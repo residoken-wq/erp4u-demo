@@ -21,6 +21,7 @@ import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 import { calculatePurchasePayable } from './purchase-payable.query';
+import { recomputePooledParentTotal } from './pooled-po-total.util';
 import { assertCatalogIdsActiveForNewDocument } from '../common/utils/catalog-delete.util';
 import { assertInspectionQuantities, getInspectionCode } from '../qc/qc-inspection.util';
 import { PO_RECEIPT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
@@ -647,7 +648,11 @@ export class PurchasingService {
                 await this.cleanupCancelledPODrafts(po, manager);
             }
             po.status = status;
-            return orders.save(po);
+            const result = await orders.save(po);
+            if (status === POStatus.CANCELLED && po.parent_po_id) {
+                await recomputePooledParentTotal(orders, po.parent_po_id, [po]);
+            }
+            return result;
         });
 
         await this.syncStatusPfo(saved, status === POStatus.ORDERED);
@@ -900,16 +905,7 @@ export class PurchasingService {
 
         const saved = await poRepo.save(po);
         if (saved.parent_po_id) {
-            const parentPo = await poRepo.findOne({
-                where: { id: saved.parent_po_id },
-                relations: ['child_pos'],
-            });
-            if (parentPo && parentPo.child_pos) {
-                parentPo.total_amount = Math.round(
-                    parentPo.child_pos.reduce((sum, child) => sum + Number(child.total_amount || 0), 0),
-                );
-                await poRepo.save(parentPo);
-            }
+            await recomputePooledParentTotal(poRepo, saved.parent_po_id, [saved]);
         }
         return saved;
     }

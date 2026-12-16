@@ -845,9 +845,11 @@ export class InventoryVouchersService {
 
       const existingCost = options?.existingCostMap?.get(lineKey);
       const canEditCountCost = Boolean(options?.canEditCost);
+      // Người không có quyền giá vốn: bỏ qua raw.unit_cost nhưng giữ đơn giá đã có trên dòng
+      // (do người có quyền đặt); dòng mới mới lấy giá vốn hiện hành.
       const unitCost =
         isCount && !canEditCountCost
-          ? defaultCost
+          ? existingCost ?? defaultCost
           : raw.unit_cost !== undefined
             ? Number(raw.unit_cost)
             : existingCost !== undefined

@@ -32,6 +32,7 @@ import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PurchaseOrder, POStatus, POType } from '../purchasing/entities/purchase-order.entity';
+import { recomputePooledParentTotal } from '../purchasing/pooled-po-total.util';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import { EXPORTED_DELIVERY_STATUSES } from '../sales/delivery-status';
 // Trạng thái đơn bán (gói SALES) — dùng chuỗi để không import entity chéo gói (module-boundaries).
@@ -1535,34 +1536,45 @@ export class InventoryService {
       }
     }
 
+    const overrideById = new Map<number, unknown>();
     if (Array.isArray(data?.items) && data.items.length > 0) {
-      const overrideById = new Map<number, unknown>();
       for (const inputItem of data.items) {
         parsePositiveReceiptUnits(inputItem?.quantity);
         if (inputItem?.id != null) {
           overrideById.set(Number(inputItem.id), inputItem.quantity);
         }
       }
-      if (linkedPo) {
-        const poItems = linkedPo.items?.length
-          ? linkedPo.items
-          : typeof poItemRepo?.find === 'function'
-            ? await poItemRepo.find({ where: { purchase_order: { id: linkedPo.id } }, relations: ['material', 'product'] })
-            : ((await poRepo.findOne({ where: { id: linkedPo.id }, relations: ['items', 'items.material', 'items.product'] }))?.items ?? []);
-        const completedReceipts = ((typeof receiptRepo?.find === 'function'
-          ? await receiptRepo.find({
-              where: { po_id: linkedPo.id, status: GoodsReceiptStatus.COMPLETED },
-              relations: ['items'],
-            })
-          : []) || []).filter((r) => r.id !== receipt.id);
-        const effectiveItems = (receipt.items || []).map((item) => ({
-          po_item_id: item.po_item_id,
-          material_id: item.material_id,
-          product_id: item.product_id,
-          quantity: overrideById.has(Number(item.id)) ? overrideById.get(Number(item.id)) : Number(item.quantity),
-        }));
+    }
+    // Always re-check head-room against the current state: a supplier return cancelled after this
+    // DRAFT was created removes the head-room it relied on, so confirming must not exceed the PO qty.
+    if (linkedPo && (receipt.items || []).length > 0) {
+      const poItems = linkedPo.items?.length
+        ? linkedPo.items
+        : typeof poItemRepo?.find === 'function'
+          ? await poItemRepo.find({ where: { purchase_order: { id: linkedPo.id } }, relations: ['material', 'product'] })
+          : ((await poRepo.findOne({ where: { id: linkedPo.id }, relations: ['items', 'items.material', 'items.product'] }))?.items ?? []);
+      const completedReceipts = ((typeof receiptRepo?.find === 'function'
+        ? await receiptRepo.find({
+            where: { po_id: linkedPo.id, status: GoodsReceiptStatus.COMPLETED },
+            relations: ['items'],
+          })
+        : []) || []).filter((r) => r.id !== receipt.id);
+      const effectiveItems = (receipt.items || []).map((item) => ({
+        po_item_id: item.po_item_id,
+        material_id: item.material_id,
+        product_id: item.product_id,
+        quantity: overrideById.has(Number(item.id)) ? overrideById.get(Number(item.id)) : Number(item.quantity),
+      }));
+      // Không sửa số lượng: chỉ kiểm lại các dòng đã gắn dòng đơn mua (phiếu nháp tạo từ PO luôn gắn),
+      // tránh chặn phiếu cũ có dòng chưa gắn po_item_id; có sửa số lượng thì kiểm đủ như trước.
+      const poItemIds = new Set(poItems.map((item) => item.id));
+      const hasItemInput = Array.isArray(data?.items) && data.items.length > 0;
+      const linesToCheck = hasItemInput
+        ? effectiveItems
+        : effectiveItems.filter((line) => line.po_item_id != null && poItemIds.has(line.po_item_id));
+      if (linesToCheck.length > 0) {
         const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager);
-        validatePoReceiptItems(linkedPo, poItems, completedReceipts, effectiveItems, returnedItems);
+        validatePoReceiptItems(linkedPo, poItems, completedReceipts, linesToCheck, returnedItems);
       }
     }
 
@@ -1942,30 +1954,7 @@ export class InventoryService {
         po.total_amount = Math.round(Number(po.total_amount || 0) + shippingFee);
         await poRepo.save(po);
         if (po.parent_po_id && shippingFee !== 0) {
-          const parentPo = await poRepo.findOne({
-            where: { id: po.parent_po_id },
-            relations: ['child_pos'],
-          });
-          if (parentPo) {
-            const children = Array.isArray(parentPo.child_pos) && parentPo.child_pos.length > 0
-              ? parentPo.child_pos
-              : typeof poRepo.find === 'function'
-                ? await poRepo.find({ where: { parent_po_id: parentPo.id } })
-                : [];
-            if (children.length > 0) {
-              parentPo.total_amount = Math.round(
-                children
-                  .filter((child) => child.status !== POStatus.CANCELLED)
-                  .reduce(
-                    (sum, child) => sum + Number(child.id === po.id ? po.total_amount : child.total_amount || 0),
-                    0,
-                  ),
-              );
-            } else {
-              parentPo.total_amount = Math.round(Number(parentPo.total_amount || 0) + shippingFee);
-            }
-            await poRepo.save(parentPo);
-          }
+          await recomputePooledParentTotal(poRepo, po.parent_po_id, [po]);
         }
       }
     }

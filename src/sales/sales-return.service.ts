@@ -485,6 +485,17 @@ export class SalesReturnService {
     if (!order) {
       throw new NotFoundException(`Đơn hàng #${salesOrderId} không tồn tại`);
     }
+    // FOR UPDATE không đi kèm relation: nạp khách hàng riêng để phiếu trả nháp mang đúng tên khách.
+    if (lockOrder && manager && order.customer_id && !order.customer) {
+      const customerRepo = manager.getRepository<{ id: number; name?: string | null }>('Customer');
+      if (typeof customerRepo?.findOne === 'function') {
+        const customer = await customerRepo.findOne({
+          where: { id: order.customer_id },
+          select: ['id', 'name'],
+        });
+        if (customer) order.customer = customer as SalesOrder['customer'];
+      }
+    }
 
     const orderItems = await orderItemRepo.find({
       where: { order_id: salesOrderId },

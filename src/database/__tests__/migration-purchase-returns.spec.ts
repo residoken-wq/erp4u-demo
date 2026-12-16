@@ -69,8 +69,9 @@ describe('Migration 1795318040000 (PurchaseReturns)', () => {
       const meta = ds.getMetadata(tableName);
       const table = Table.create(meta, ds.driver);
       if (tableName === 'purchase_returns') {
-        // vat_basis thêm ở 1795318820000; client_request_fingerprint thêm ở 1795508820000; settle_request_key thêm ở 1795598820000
-        table.columns = table.columns.filter(column => !['vat_basis', 'client_request_fingerprint', 'settle_request_key'].includes(column.name));
+        // vat_basis thêm ở 1795318820000; client_request_fingerprint thêm ở 1795508820000; settle_request_key thêm ở 1795598820000;
+        // settle_request_fingerprint thêm ở 1795728820000
+        table.columns = table.columns.filter(column => !['vat_basis', 'client_request_fingerprint', 'settle_request_key', 'settle_request_fingerprint'].includes(column.name));
         table.indices = table.indices.filter(index => index.name !== 'UQ_purchase_returns_settle_request_key');
       }
       if (tableName === 'purchase_return_items') {
