@@ -1390,6 +1390,7 @@ export class FinanceService {
                 const splits = rawSplits.length
                     ? rawSplits
                     : (this.isPurchasePayment(trans) && trans.reference_code ? [{ poCode: trans.reference_code, amount: trans.amount }] : []);
+                await this.assertPurchasePaymentReversible(splits, manager, locked.purchase);
                 await this.updatePurchasePayments(splits, -1, manager, locked.purchase);
                 if (this.isPurchasePayment(trans) && trans.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
                     await this.suppliersService.adjustDebt(trans.supplier_id, Number(trans.amount || 0), manager);
@@ -1408,6 +1409,69 @@ export class FinanceService {
             }
         }
         return { deleted: true };
+    }
+
+    /**
+     * 32-08B: không cho xoá phiếu chi PO khi phần tiền đó đã được dùng cho hoàn tiền / cấn trừ trả hàng NCC.
+     * Số được phép đảo = paid_amount hiện tại của PO (đã trừ hoàn tiền đã duyệt và phần dư chuyển cấn trừ)
+     * trừ các phiếu thu hoàn tiền trả hàng còn DRAFT. Vượt mức này thì paid_amount bị kẹp ở 0 và công nợ NCC lệch.
+     */
+    private async assertPurchasePaymentReversible(
+        splits: any[],
+        manager: EntityManager,
+        locked?: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
+    ) {
+        const byOrder = new Map<number, { order: any; ids: Set<number>; codes: Set<string>; amount: number }>();
+        for (const split of splits) {
+            if (!split?.po_id && !split?.poCode) continue;
+            const id = split.po_id ? Number(split.po_id) : undefined;
+            const code = typeof split.poCode === 'string' ? split.poCode.trim() : undefined;
+            const matched = locked?.byRef.get(id ? `id:${id}` : `code:${code}`);
+            const order = matched
+                ? locked!.locked.get(matched.id) ?? matched
+                : await (id ? this.purchasingService.getPOById(id) : this.purchasingService.getPOByCode(code!));
+            if (!order?.id) continue;
+            const entry = byOrder.get(order.id) ?? {
+                order,
+                ids: new Set<number>([Number(order.id)]),
+                codes: new Set<string>(order.po_code ? [order.po_code] : []),
+                amount: 0,
+            };
+            for (const child of matched?.child_pos ?? []) {
+                entry.ids.add(Number(child.id));
+                if (child.po_code) entry.codes.add(child.po_code);
+            }
+            entry.amount += Math.round(Number(split.amount || 0) * 100);
+            byOrder.set(order.id, entry);
+        }
+        if (!byOrder.size) return;
+        const transactions = manager.getRepository(Transaction);
+        for (const { order, ids, codes, amount } of byOrder.values()) {
+            const pendingRefunds = await transactions.find({
+                where: {
+                    reference_type: 'PURCHASE_RETURN_REFUND',
+                    status: 'DRAFT',
+                    ...(order.supplier_id ? { supplier_id: order.supplier_id } : {}),
+                },
+            });
+            let pendingCents = 0;
+            for (const refund of pendingRefunds ?? []) {
+                const allocations = Array.isArray(refund.allocations) ? refund.allocations : [];
+                const matching = allocations.filter((a: any) =>
+                    (a?.po_id && ids.has(Number(a.po_id))) || (a?.poCode && codes.has(String(a.poCode))));
+                if (matching.length) {
+                    pendingCents += matching.reduce((sum: number, a: any) => sum + Math.round(Number(a.amount || 0) * 100), 0);
+                } else if (!allocations.length && codes.has(String(refund.reference_code ?? ''))) {
+                    pendingCents += Math.round(Number(refund.amount || 0) * 100);
+                }
+            }
+            const reversibleCents = Math.round(Number(order.paid_amount || 0) * 100) - pendingCents;
+            if (amount > reversibleCents) {
+                throw new BadRequestException(
+                    `Phiếu chi đơn mua ${order.po_code || order.id} đã được dùng cho hoàn tiền / cấn trừ trả hàng NCC — không thể xoá; hãy lập bút toán điều chỉnh công nợ NCC`,
+                );
+            }
+        }
     }
 
     private async lockPayslipForVoucher(trans: Transaction, manager: EntityManager) {
