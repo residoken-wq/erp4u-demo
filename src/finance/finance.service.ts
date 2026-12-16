@@ -7,7 +7,7 @@ import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys
 import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
-import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
+import { NON_SALES_INCOME_REFERENCE_TYPES, findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
@@ -503,15 +503,7 @@ export class FinanceService {
         }
     }
 
-    private static readonly NON_SALES_INCOME_RETURN_REF_TYPES = new Set([
-        'SUPPLIER_DEBT_ADJUSTMENT',
-        'SUPPLIER_CREDIT_APPLIED',
-        'PURCHASE_RETURN_REFUND',
-        'PURCHASE_RETURN_DEBT_OFFSET',
-        'GOODS_RETURN_NPL',
-        'SALES_RETURN_COGS_REVERSAL',
-        'STOCKTAKE_SURPLUS',
-    ]);
+    private static readonly NON_SALES_INCOME_RETURN_REF_TYPES = NON_SALES_INCOME_REFERENCE_TYPES;
 
     private isSalesReceiptPayload(data: Partial<Transaction>): boolean {
         const refTypeNorm = normalizeReferenceType(data.reference_type);
@@ -526,6 +518,7 @@ export class FinanceService {
             _autoAccount: _autoFlag,
             _autoAdjustClosedPeriod: autoAdjustFlag,
             allow_overpayment: allowOverpaymentFlag,
+            order_codes: _orderCodes,
             ...restData
         } = data;
         let effectiveDate = restData.date !== undefined ? normalizeDateOnly(restData.date) : normalizeDateOnly();
@@ -756,9 +749,23 @@ export class FinanceService {
         }
     }
 
-    private assertReceiptAllocationTotal({ type, reference_type, amount, allocations }: Partial<Transaction>) {
+    private assertReceiptAllocationTotal(
+        { type, reference_type, amount, allocations, order_codes }: Partial<Transaction> & { order_codes?: unknown },
+    ) {
         const isSalesRefund = isOrderRefundTransaction({ type, reference_type });
-        if (!Array.isArray(allocations) || allocations.length === 0) return;
+        if (!Array.isArray(allocations) || allocations.length === 0) {
+            // FE gửi kèm danh sách đơn đã chọn (order_codes). Thu nhiều đơn mà không có phân bổ
+            // thì phiếu sẽ không gắn đơn nào (reference_code = null) — chặn.
+            const selectedCodes = Array.isArray(order_codes)
+                ? new Set(order_codes.map(code => String(code ?? '').trim()).filter(Boolean))
+                : new Set<string>();
+            if (selectedCodes.size >= 2 && this.isSalesReceiptPayload({ type, reference_type })) {
+                throw new BadRequestException(
+                    'Phiếu thu chọn từ 2 đơn hàng trở lên phải có danh sách phân bổ số tiền cho từng đơn.',
+                );
+            }
+            return;
+        }
         if (!this.isSalesReceiptPayload({ type, reference_type }) && !isSalesRefund) return;
 
         let total = 0;
@@ -907,8 +914,16 @@ export class FinanceService {
                     (allocatedCentsByCode.get(code) ?? 0) + Math.round(Number(alloc?.amount || 0) * 100),
                 );
             }
+            // Phiếu thu đơn bán (SALES/cấn trừ, hoặc phiếu thu tự do có ít nhất một dòng trỏ tới đơn thật):
+            // mã đơn không tồn tại sẽ né được kiểm tra vượt công nợ — chặn và nêu mã.
+            const refTypeNorm = normalizeReferenceType(trans.reference_type);
+            const orderLinked = refTypeNorm === 'SALES' || refTypeNorm === 'CUSTOMER_CREDIT_OFFSET' ||
+                [...allocatedCentsByCode.keys()].some(code => parentByCode.has(code));
             for (const [code, allocatedCents] of allocatedCentsByCode) {
                 const order = parentByCode.get(code);
+                if (!order && orderLinked) {
+                    throw new BadRequestException(`Không tìm thấy đơn hàng ${code} trong phân bổ phiếu thu.`);
+                }
                 if (!order || order.total_amount == null) continue;
                 const remaining = await this.getOrderRemainingReceivable(order, manager, options?.excludeTransactionId);
                 if (allocatedCents > Math.round(remaining * 100)) {
