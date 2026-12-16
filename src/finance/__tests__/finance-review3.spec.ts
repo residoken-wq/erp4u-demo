@@ -335,6 +335,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
       const transRepo: any = {
         create: jest.fn((d: any) => ({ ...d })),
         findOne: jest.fn().mockResolvedValue(null),
+        find: jest.fn(async () => []),
         save: jest.fn(async (d: any) => ({ id: 700, ...d })),
         manager: {
           transaction: jest.fn(async (cb: any) => {
@@ -720,6 +721,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
           return row;
         }),
         findOne: jest.fn(async ({ where }: any) => savedTxs.find((t) => t.id === where.id) ?? null),
+        find: jest.fn(async () => []),
         delete: jest.fn(async (id: number) => {
           const idx = savedTxs.findIndex((t) => t.id === id);
           if (idx >= 0) savedTxs.splice(idx, 1);
