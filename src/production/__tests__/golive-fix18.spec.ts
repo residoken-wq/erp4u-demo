@@ -7,6 +7,7 @@ import { GoodsIssueType } from '../../inventory/entities/goods-issue.entity';
 import { COST_VISIBLE_METADATA, CostVisibleOptions, stripCostFields } from '../../auth/cost-visibility';
 import { ProductionController } from '../production.controller';
 import { buildFix12Harness } from './production-flow-harness';
+import * as costApply from '../../inventory/cost-formula/cost-formula-apply.helper';
 
 async function issueAndStart(h: ReturnType<typeof buildFix12Harness>, quantity = 20) {
   const gi = await h.invService.createGoodsIssue({
@@ -38,9 +39,11 @@ describe('GOLIVE-FIX18: giá thành thực tế theo lệnh sản xuất', () =>
     expect(Number(order.actual_quantity)).toBe(10);
     expect(Number(order.actual_unit_cost)).toBe(20000);
     expect(order.cost_snapshot).toMatchObject({
-      version: 1,
+      version: 2,
       product_id: 20,
       standard_unit_cost: 50000,
+      standard_material_unit_cost: 20000,
+      standard_material_source: 'ORDER_BOM_SNAPSHOT',
       issued_material_cost: 200000,
       returned_material_cost: 0,
     });
@@ -153,5 +156,63 @@ describe('GOLIVE-FIX18: giá thành thực tế theo lệnh sản xuất', () =>
     const shown: any = stripCostFields(build(), { ...opts, canViewCost: true, canViewPurchaseCost: true });
     expect(shown.actual_unit_cost).toBe(20000);
     expect(shown.cost_snapshot.standard_unit_cost).toBe(50000);
+  });
+
+  describe('GOLIVE-COST-REVIEW-FIX: so sánh cùng loại, định mức chốt trước khi cập nhật giá', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('NPL 20k + gia công 30k: chênh lệch tính theo định mức vật tư (≈0), không so với 50k', async () => {
+      const h = buildFix12Harness();
+      // cost_price 50.000 = BOM 20.000 (2 x 10.000) + gia công 30.000
+      await issueAndStart(h, 20);
+      await h.prodService.finishProduction(
+        1, { received_quantity: 10, warehouse_code: 'KHO_TP', idempotency_key: 'fin-cr-1' }, { id: 1, name: 'Sản xuất Demo' },
+      );
+      const order = h.state.orders[0];
+      const snap = order.cost_snapshot;
+      expect(snap.version).toBe(2);
+      expect(snap.standard_unit_cost).toBe(50000);
+      expect(snap.standard_material_unit_cost).toBe(20000);
+      expect(Number(order.actual_unit_cost)).toBe(20000);
+      const variance = Number(order.actual_unit_cost) - snap.standard_material_unit_cost;
+      expect(variance).toBe(0);
+      expect(Number(order.actual_unit_cost) - snap.standard_unit_cost).toBe(-30000); // so sánh cũ (sai)
+    });
+
+    it('chốt giá định mức trước khi công thức giá thành cập nhật cost_price', async () => {
+      const h = buildFix12Harness();
+      await issueAndStart(h, 20);
+      (h.prodService as any).costFormulasService = {
+        resolveCategoryIdForItem: jest.fn(async () => null),
+        resolveEffectiveVersion: jest.fn(async () => ({ id: 1 })),
+      };
+      jest.spyOn(costApply, 'computeGoodStockBefore').mockResolvedValue({ rawStockBefore: 0, stockBefore: 0 } as any);
+      const evalSpy = jest.spyOn(costApply, 'evaluateVersionForItem').mockReturnValue({ costAfter: 61000 } as any);
+      jest.spyOn(costApply, 'recordCostOnStockHistory').mockResolvedValue(undefined as any);
+
+      await h.prodService.finishProduction(
+        1, { received_quantity: 10, warehouse_code: 'KHO_TP', idempotency_key: 'fin-cr-2' }, { id: 1, name: 'Sản xuất Demo' },
+      );
+      expect(evalSpy).toHaveBeenCalled();
+      expect(h.state.products[0].cost_price).toBe(61000);
+      expect(h.state.orders[0].cost_snapshot.standard_unit_cost).toBe(50000);
+      expect(h.state.orders[0].cost_snapshot.standard_material_unit_cost).toBe(20000);
+    });
+
+    it('lệnh không có bom_snapshot dùng BOM hiện hành; thiếu NPL thì định mức vật tư = null', async () => {
+      const h = buildFix12Harness();
+      h.state.orders[0].bom_snapshot = null;
+      const order: any = { ...h.state.orders[0], actual_received_quantity: 10, cost_snapshot: null };
+      await (h.prodService as any).applyActualCostSnapshot(order, h.manager, { standardUnitCost: 50000 });
+      expect(order.cost_snapshot.standard_material_unit_cost).toBe(20000);
+      expect(order.cost_snapshot.standard_material_source).toBe('PRODUCT_BOM');
+
+      h.state.materials.splice(0, 1);
+      const missing: any = { ...h.state.orders[0], actual_received_quantity: 10, cost_snapshot: null };
+      await (h.prodService as any).applyActualCostSnapshot(missing, h.manager, { standardUnitCost: 50000 });
+      expect(missing.cost_snapshot.standard_material_unit_cost).toBeNull();
+      expect(missing.cost_snapshot.standard_material_source).toBeNull();
+      expect(missing.cost_snapshot.standard_unit_cost).toBe(50000);
+    });
   });
 });

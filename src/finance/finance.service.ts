@@ -13,7 +13,7 @@ import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
 import { isPayablePurchaseOrder } from '../purchasing/purchase-payable.query';
-import { PurchasingService } from '../purchasing/purchasing.service';
+import { PurchasingService, pooledChildPaymentDeltas } from '../purchasing/purchasing.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import { SalesDelivery } from '../sales/sales-delivery.entity';
@@ -1437,6 +1437,8 @@ export class FinanceService {
         locked?: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
     ) {
         const byOrder = new Map<number, { order: any; ids: Set<number>; codes: Set<string>; amount: number }>();
+        // GOLIVE-COST-REVIEW-FIX: phần giảm paid_amount của từng PO con (PO gộp) đúng như updatePayments sẽ áp dụng.
+        const byChild = new Map<number, { child: any; parent: any; amount: number }>();
         for (const split of splits) {
             if (!split?.po_id && !split?.poCode) continue;
             const id = split.po_id ? Number(split.po_id) : undefined;
@@ -1456,17 +1458,43 @@ export class FinanceService {
                 entry.ids.add(Number(child.id));
                 if (child.po_code) entry.codes.add(child.po_code);
             }
-            entry.amount += Math.round(Number(split.amount || 0) * 100);
+            const splitCents = Math.round(Number(split.amount || 0) * 100);
+            entry.amount += splitCents;
             byOrder.set(order.id, entry);
+
+            const childRows = (matched?.child_pos ?? order.child_pos ?? [])
+                .map((child: any) => (locked ? locked.locked.get(Number(child.id)) : child))
+                .filter((row: any) => row?.id)
+                .sort((a: any, b: any) => Number(a.id) - Number(b.id));
+            if (String(order.type) === 'POOLED' && childRows.length > 0) {
+                const childAllocations = Array.isArray(split.child_allocations) && split.child_allocations.length > 0
+                    ? split.child_allocations.map((c: any) => ({
+                        id: c.po_id ? Number(c.po_id) : undefined,
+                        code: c.poCode,
+                        amount: -Number(c.amount),
+                    }))
+                    : undefined;
+                const deltas = pooledChildPaymentDeltas(
+                    -splitCents, childRows, Number(order.total_amount || 0), childAllocations,
+                ) ?? [];
+                for (const delta of deltas) {
+                    if (delta.cents >= 0) continue;
+                    const child = childRows.find((row: any) => Number(row.id) === Number(delta.po_id));
+                    if (!child) continue;
+                    const childEntry = byChild.get(child.id) ?? { child, parent: order, amount: 0 };
+                    childEntry.amount += -delta.cents;
+                    byChild.set(child.id, childEntry);
+                }
+            }
         }
         if (!byOrder.size) return;
         const transactions = manager.getRepository(Transaction);
-        for (const { order, ids, codes, amount } of byOrder.values()) {
+        const pendingRefundCents = async (supplierId: number | null | undefined, ids: Set<number>, codes: Set<string>) => {
             const pendingRefunds = await transactions.find({
                 where: {
                     reference_type: 'PURCHASE_RETURN_REFUND',
                     status: 'DRAFT',
-                    ...(order.supplier_id ? { supplier_id: order.supplier_id } : {}),
+                    ...(supplierId ? { supplier_id: supplierId } : {}),
                 },
             });
             let pendingCents = 0;
@@ -1480,12 +1508,23 @@ export class FinanceService {
                     pendingCents += Math.round(Number(refund.amount || 0) * 100);
                 }
             }
+            return pendingCents;
+        };
+        const blocked = (po: any) => new BadRequestException(
+            `Phiếu chi đơn mua ${po.po_code || po.id} đã được dùng cho hoàn tiền / cấn trừ trả hàng NCC — không thể xoá; hãy lập bút toán điều chỉnh công nợ NCC`,
+        );
+        for (const { order, ids, codes, amount } of byOrder.values()) {
+            const pendingCents = await pendingRefundCents(order.supplier_id, ids, codes);
             const reversibleCents = Math.round(Number(order.paid_amount || 0) * 100) - pendingCents;
-            if (amount > reversibleCents) {
-                throw new BadRequestException(
-                    `Phiếu chi đơn mua ${order.po_code || order.id} đã được dùng cho hoàn tiền / cấn trừ trả hàng NCC — không thể xoá; hãy lập bút toán điều chỉnh công nợ NCC`,
-                );
-            }
+            if (amount > reversibleCents) throw blocked(order);
+        }
+        for (const { child, parent, amount } of byChild.values()) {
+            // Hoàn tiền nháp phân bổ cho chính PO con hoặc cho PO gộp cha đều có thể kéo PO con xuống.
+            const ids = new Set<number>([Number(child.id), Number(parent.id)]);
+            const codes = new Set<string>([child.po_code, parent.po_code].filter(Boolean));
+            const pendingCents = await pendingRefundCents(child.supplier_id ?? parent.supplier_id, ids, codes);
+            const reversibleCents = Math.round(Number(child.paid_amount || 0) * 100) - pendingCents;
+            if (amount > reversibleCents) throw blocked(child);
         }
     }
 

@@ -152,4 +152,82 @@ describe('32-08B purchase payment reversal after supplier return settlement', ()
         await expect(service.deleteTransaction(91)).rejects.toMatchObject({ status: 400 });
         expect(repo.delete).not.toHaveBeenCalled();
     });
+
+    describe('GOLIVE-COST-REVIEW-FIX: pooled PO child rows', () => {
+        let childA: any;
+        let childB: any;
+
+        function pooledPayment(id: number, amount: number, childAllocations?: any[]) {
+            return {
+                id, type: 'EXPENSE', reference_type: 'PURCHASE', status: 'COMPLETED', amount, supplier_id: 7,
+                allocations: [{ po_id: 10, amount, ...(childAllocations ? { child_allocations: childAllocations } : {}) }],
+            };
+        }
+
+        beforeEach(() => {
+            po.type = 'POOLED';
+            po.total_amount = 200;
+            childA = { id: 11, po_code: 'PO-T01-A', parent_po_id: 10, supplier_id: 7, status: 'DELIVERED', total_amount: 100, paid_amount: 0 };
+            childB = { id: 12, po_code: 'PO-T01-B', parent_po_id: 10, supplier_id: 7, status: 'DELIVERED', total_amount: 100, paid_amount: 0 };
+            purchasing.lockPaymentOrders = jest.fn(async () => ({
+                byRef: new Map([['id:10', { ...po, child_pos: [childA, childB] }]]),
+                locked: new Map<number, any>([[10, po], [11, childA], [12, childB]]),
+            }));
+        });
+
+        it('payment #1 100 on P (A 50, B 50), #2 50 on A, approved refund 50 on B: deleting #1 is blocked', async () => {
+            // Sau #1: P 100, A 50, B 50. Sau #2 (trên A): A 100, P 150. Hoàn 50 đã duyệt trên B: B 0, P 100.
+            po.paid_amount = 100;
+            childA.paid_amount = 100;
+            childB.paid_amount = 0;
+            txRows = [
+                pooledPayment(1, 100, [{ po_id: 11, poCode: 'PO-T01-A', amount: 50 }, { po_id: 12, poCode: 'PO-T01-B', amount: 50 }]),
+                { ...payment(2, 50), allocations: [{ po_id: 11, amount: 50 }] },
+                refund('COMPLETED', 50, { reference_code: 'PO-T01-B', allocations: [{ po_id: 12, poCode: 'PO-T01-B', amount: 50 }] }),
+            ];
+            await expect(service.deleteTransaction(1)).rejects.toMatchObject({
+                status: 400,
+                message: expect.stringContaining('PO-T01-B'),
+            });
+            expect(purchasing.updatePayments).not.toHaveBeenCalled();
+            expect(repo.delete).not.toHaveBeenCalled();
+        });
+
+        it('legacy pooled payment without child_allocations uses the same split as updatePayments', async () => {
+            po.paid_amount = 100;
+            childA.paid_amount = 100;
+            childB.paid_amount = 0; // phần chia cũ cho B là 50 nhưng B đã về 0
+            txRows = [pooledPayment(1, 100)];
+            await expect(service.deleteTransaction(1)).rejects.toMatchObject({ status: 400 });
+            expect(repo.delete).not.toHaveBeenCalled();
+        });
+
+        it('a DRAFT refund allocated to the pooled parent also counts against the child', async () => {
+            po.paid_amount = 200;
+            childA.paid_amount = 100;
+            childB.paid_amount = 50;
+            txRows = [
+                pooledPayment(1, 100, [{ po_id: 11, amount: 50 }, { po_id: 12, amount: 50 }]),
+                refund('DRAFT', 20, { allocations: [{ po_id: 10, poCode: 'PO-T01', amount: 20 }] }),
+            ];
+            // Cha: 200 - 20 = 180 >= 100 (qua); con B: 50 - 20 = 30 < 50 -> chặn.
+            await expect(service.deleteTransaction(1)).rejects.toMatchObject({
+                status: 400,
+                message: expect.stringContaining('PO-T01-B'),
+            });
+        });
+
+        it('legitimate deletion with children still allowed', async () => {
+            po.paid_amount = 150;
+            childA.paid_amount = 100;
+            childB.paid_amount = 50;
+            txRows = [
+                pooledPayment(1, 100, [{ po_id: 11, poCode: 'PO-T01-A', amount: 50 }, { po_id: 12, poCode: 'PO-T01-B', amount: 50 }]),
+                { ...payment(2, 50), allocations: [{ po_id: 11, amount: 50 }] },
+            ];
+            await expect(service.deleteTransaction(1)).resolves.toEqual({ deleted: true });
+            expect(purchasing.updatePayments).toHaveBeenCalled();
+            expect(repo.delete).toHaveBeenCalledWith(1);
+        });
+    });
 });
