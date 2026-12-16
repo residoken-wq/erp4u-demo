@@ -47,6 +47,7 @@ import {
   generateClientIdempotencyKey,
   getCompletionValidationError,
   getConsumptionLineValidationError,
+  getProductionActualCostSummary,
   getProductionOrderCreateValidationError,
   getProductionOrderStatusMeta,
   getWorkOrderStatusMeta,
@@ -97,6 +98,8 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   prefillData,
 }) => {
   const { canCreate, canUpdate } = usePermission('PRODUCTION');
+  // Cùng bộ module với @CostVisible của ProductionController (BE cũng ẩn trường giá khi không có quyền)
+  const { canViewCost } = usePermission(['PRODUCTION', 'PURCHASE', 'FINANCE']);
 
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -974,6 +977,35 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                               ? dayjs(detailOrder.completed_at).format('DD/MM/YYYY HH:mm')
                               : '—'}
                           </Descriptions.Item>
+                          {canViewCost && (() => {
+                            const cost = getProductionActualCostSummary(detailOrder);
+                            if (!cost) return null;
+                            const fmt = (v: number | null) =>
+                              v == null ? '—' : `${v.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ₫`;
+                            return (
+                              <>
+                                <Descriptions.Item label="Giá thành thực tế / đơn vị">
+                                  <b>{fmt(cost.actualUnitCost)}</b>
+                                </Descriptions.Item>
+                                <Descriptions.Item label="Giá định mức lúc hoàn tất">
+                                  {fmt(cost.standardUnitCost)}
+                                </Descriptions.Item>
+                                <Descriptions.Item label="Chênh lệch" span={2}>
+                                  {cost.variance == null ? (
+                                    '—'
+                                  ) : (
+                                    <Text type={cost.variance > 0 ? 'danger' : cost.variance < 0 ? 'success' : undefined}>
+                                      {cost.variance > 0 ? '+' : ''}
+                                      {fmt(cost.variance)}
+                                      {cost.variancePercent != null
+                                        ? ` (${cost.variancePercent > 0 ? '+' : ''}${cost.variancePercent}%)`
+                                        : ''}
+                                    </Text>
+                                  )}
+                                </Descriptions.Item>
+                              </>
+                            );
+                          })()}
                         </>
                       )}
                       {detailOrder.status === 'CANCELLED' && (

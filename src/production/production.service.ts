@@ -1519,6 +1519,45 @@ export class ProductionService {
     };
   }
 
+  /**
+   * GOLIVE-FIX18: Chốt giá thành thực tế lên lệnh lúc hoàn tất (chỉ để đối chiếu).
+   * Không đổi Product.cost_price, không ghi bút toán. Idempotent: lệnh đã có snapshot thì giữ nguyên.
+   */
+  private async applyActualCostSnapshot(order: ProductionOrder, manager: EntityManager): Promise<void> {
+    if (order.cost_snapshot != null) return;
+    const round4 = (v: number) => Math.round(v * 10000) / 10000;
+    const cost =
+      typeof this.inventoryService?.getProductionOrderActualMaterialCost === 'function'
+        ? await this.inventoryService.getProductionOrderActualMaterialCost(
+            { id: order.id, code: order.code, pfo_id: order.pfo_id ?? null },
+            manager,
+          )
+        : null;
+    let standardUnitCost = 0;
+    if (typeof manager.getRepository === 'function') {
+      const productRepo = manager.getRepository(Product);
+      const product = typeof productRepo?.findOne === 'function'
+        ? await productRepo.findOne({ where: { id: order.product_id } })
+        : null;
+      standardUnitCost = Number(product?.cost_price ?? 0);
+    }
+    const materialCost = round4(Number(cost?.actual_material_cost ?? 0));
+    const quantity = round2(Number(order.actual_received_quantity ?? 0));
+    order.actual_material_cost = materialCost;
+    order.actual_quantity = quantity;
+    order.actual_unit_cost = quantity > 0 ? round4(materialCost / quantity) : 0;
+    order.cost_snapshot = {
+      version: 1,
+      captured_at: new Date().toISOString(),
+      product_id: Number(order.product_id),
+      standard_unit_cost: round4(Number.isFinite(standardUnitCost) ? standardUnitCost : 0),
+      issued_material_cost: round4(Number(cost?.issued_material_cost ?? 0)),
+      returned_material_cost: round4(Number(cost?.returned_material_cost ?? 0)),
+      materials: cost?.materials ?? [],
+      returns: cost?.returns ?? [],
+    };
+  }
+
   async finishProduction(
     id: number,
     dto?: CompleteProductionOrderDto,
@@ -1954,6 +1993,8 @@ export class ProductionService {
       order.completion_stock_history_id = completionStockHistoryId;
       order.completion_receipt_id = completionReceiptId;
       order.completion_note = dto?.note ? String(dto.note).trim() : null;
+      // GOLIVE-FIX18: chốt giá thành thực tế trong cùng transaction với chuyển COMPLETED.
+      await this.applyActualCostSnapshot(order, manager);
       await prodRepo.save(order);
       await recalculateProductionOrderStatus(order.id, manager);
 

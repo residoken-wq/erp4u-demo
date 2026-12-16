@@ -29,6 +29,10 @@ export const DEFAULT_COST_KEYS: readonly string[] = [
   'expected_profit',
   'so_profit',
   'totalNplCost',
+  // GOLIVE-FIX18: giá thành thực tế chốt trên lệnh sản xuất
+  'actual_material_cost',
+  'actual_unit_cost',
+  'cost_snapshot',
 ];
 
 /**

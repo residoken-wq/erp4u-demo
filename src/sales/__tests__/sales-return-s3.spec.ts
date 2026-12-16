@@ -1481,7 +1481,9 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:60:ITEM:1:SOI:601', requested_quantity: 1 }],
     });
-    await h.returnService.approveReturn(60, ret.id, {});
+    // Đơn cố định ngày 2026-11-15: sau 30 ngày sẽ quá hạn trả, nên luôn kèm lý do ngoại lệ
+    // để test chỉ kiểm khóa kỳ, không phụ thuộc ngày chạy.
+    await h.returnService.approveReturn(60, ret.id, { overdue_exception_reason: 'Ngoại lệ kiểm thử khóa kỳ' });
     await h.returnService.receiveReturn(ret.id, {});
 
     jest.spyOn(h.financeService, 'assertPeriodOpenForDate').mockImplementation(async (dateInput) => {

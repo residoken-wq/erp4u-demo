@@ -179,3 +179,30 @@ export function summarizeWorkOrderSteps(workOrders?: any[]) {
     inProgressSteps,
   };
 }
+
+export interface ProductionActualCostSummary {
+  actualUnitCost: number;
+  standardUnitCost: number | null;
+  variance: number | null;
+  variancePercent: number | null;
+}
+
+/**
+ * GOLIVE-FIX18: Giá thành thực tế chốt trên lệnh đã hoàn tất so với giá định mức lúc hoàn tất.
+ * Trả null khi lệnh chưa hoàn tất hoặc server đã ẩn trường giá (không có quyền xem giá vốn).
+ */
+export function getProductionActualCostSummary(order: any): ProductionActualCostSummary | null {
+  if (!order || order.status !== 'COMPLETED') return null;
+  if (order.actual_unit_cost == null || order.actual_unit_cost === '') return null;
+  const actualUnitCost = Number(order.actual_unit_cost);
+  if (!Number.isFinite(actualUnitCost)) return null;
+  const rawStandard = order.cost_snapshot?.standard_unit_cost;
+  const standardUnitCost =
+    rawStandard == null || rawStandard === '' || !Number.isFinite(Number(rawStandard)) ? null : Number(rawStandard);
+  const variance = standardUnitCost == null ? null : Math.round((actualUnitCost - standardUnitCost) * 10000) / 10000;
+  const variancePercent =
+    standardUnitCost == null || standardUnitCost === 0 || variance == null
+      ? null
+      : Math.round((variance / standardUnitCost) * 10000) / 100;
+  return { actualUnitCost, standardUnitCost, variance, variancePercent };
+}
