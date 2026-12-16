@@ -964,7 +964,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
       status: SalesOrderStatus.DELIVERED,
       payment_status: PaymentStatus.PAID,
       total_amount: 400000,
-      order_date: new Date('2026-12-01'),
+      order_date: new Date(),
     });
     h.state.orderItems.push({
       id: 51,
@@ -1519,7 +1519,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
         payment_status: PaymentStatus.PARTIAL_PAID,
         total_amount: 1000000,
         vat_invoice_data: [],
-        order_date: new Date('2026-12-01'),
+        order_date: new Date(),
       },
       {
         id: 72,
@@ -1530,7 +1530,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
         payment_status: PaymentStatus.PAID,
         total_amount: 700000,
         vat_invoice_data: [],
-        order_date: new Date('2026-12-01'),
+        order_date: new Date(),
       },
     );
     h.state.orderItems.push(
