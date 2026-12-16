@@ -89,3 +89,17 @@ export function sanitizeClientHtml(html: string | null | undefined, profile: 'ba
 
   return purify.sanitize(html, basicConfig) as string;
 }
+
+/**
+ * Escape giá trị văn bản trước khi chèn vào chuỗi HTML thô (cửa sổ in, document.write).
+ * Dùng cho dữ liệu người dùng nhập (tên ngân hàng, STK, chủ TK, nội dung CK...).
+ */
+export function escapeHtml(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}

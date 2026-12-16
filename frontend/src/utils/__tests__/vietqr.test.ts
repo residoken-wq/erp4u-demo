@@ -3,10 +3,11 @@ import { describe, it } from 'node:test';
 import { getVietQRBankCode } from '../vietqr.ts';
 
 describe('getVietQRBankCode', () => {
-    it('defaults to ACB when bankName is empty, null, or undefined', () => {
-        assert.equal(getVietQRBankCode(null), 'ACB');
-        assert.equal(getVietQRBankCode(undefined), 'ACB');
-        assert.equal(getVietQRBankCode(''), 'ACB');
+    it('returns null when bankName is empty, null, or undefined (no ACB default)', () => {
+        assert.equal(getVietQRBankCode(null), null);
+        assert.equal(getVietQRBankCode(undefined), null);
+        assert.equal(getVietQRBankCode(''), null);
+        assert.equal(getVietQRBankCode('   '), null);
     });
 
     it('maps known Vietnamese bank names, aliases, and unaccented variants', () => {
@@ -18,10 +19,10 @@ describe('getVietQRBankCode', () => {
         assert.equal(getVietQRBankCode('Agribank - Nông nghiệp'), 'VBA');
     });
 
-    it('falls back cleanly for bank names not in BANK_MAP', () => {
-        assert.equal(getVietQRBankCode('HSBC - Chi nhánh Hà Nội'), 'HSBC');
-        assert.equal(getVietQRBankCode('Citibank - Chi nhánh Hà Nội'), 'Citibank');
-        assert.equal(getVietQRBankCode('Ngân hàng XYZ - Chi nhánh 1'), 'XYZ');
-        assert.equal(getVietQRBankCode('ngân hàng lạ - chi nhánh 1'), 'ngân hàng lạ');
+    it('returns null for bank names it cannot recognise', () => {
+        assert.equal(getVietQRBankCode('HSBC - Chi nhánh Hà Nội'), null);
+        assert.equal(getVietQRBankCode('Citibank - Chi nhánh Hà Nội'), null);
+        assert.equal(getVietQRBankCode('Ngân hàng XYZ - Chi nhánh 1'), null);
+        assert.equal(getVietQRBankCode('ngân hàng lạ - chi nhánh 1'), null);
     });
 });

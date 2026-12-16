@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { API_URL } from '../config';
+import { escapeHtml } from './sanitizeHtml';
 
 export function formatVNDAmountWords(num: number): string {
     if (!num || num === 0) return 'Không đồng./';
@@ -481,22 +482,22 @@ export const handlePrintPaymentRequest = (options: PrintPaymentRequestOptions) =
             <tr>
                 <td style="width: 24px;"></td>
                 <td style="width: 171px; color: #111;">Tên tài khoản:</td>
-                <td class="td-val"><b>${bankHolder}</b></td>
+                <td class="td-val"><b>${escapeHtml(bankHolder)}</b></td>
             </tr>
             <tr>
                 <td></td>
                 <td style="color: #111;">Tài khoản số:</td>
-                <td class="td-val"><b>${bankAccount}</b></td>
+                <td class="td-val"><b>${escapeHtml(bankAccount)}</b></td>
             </tr>
             <tr>
                 <td></td>
                 <td style="color: #111;">Mở tại ngân hàng:</td>
-                <td class="td-val"><b>${bankName}</b></td>
+                <td class="td-val"><b>${escapeHtml(bankName)}</b></td>
             </tr>
             <tr>
                 <td></td>
                 <td style="color: #111;">Nội dung chuyển khoản:</td>
-                <td class="td-val"><b>${orderCode}</b></td>
+                <td class="td-val"><b>${escapeHtml(orderCode)}</b></td>
             </tr>
         </table>
 

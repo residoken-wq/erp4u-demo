@@ -8,8 +8,7 @@ import api from '../../utils/api';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import useMobile from '../../hooks/useMobile';
-import { getVietQRBankCode } from '../../utils/vietqr';
-import { getCompanyBankInfo, roundVietQRAmount } from '../../utils/companyBankHelper';
+import { buildVietQRImageSrc, getCompanyBankInfo, roundVietQRAmount, VIETQR_UNSUPPORTED_NOTE } from '../../utils/companyBankHelper';
 import { handlePrintPaymentRequest } from '../../utils/printPaymentRequest';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId, isCashFlowReferenceType } from '../../utils/cashAccountHelpers';
@@ -450,7 +449,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
         setQrModalData({
             amount: item.amount,
-            bankCode: bankInfo.bankCode || 'ACB',
+            bankCode: bankInfo.bankCode || '',
             bankName: bankInfo.bankName || '',
             bankAccount: bankInfo.bankAccount,
             bankHolder: bankInfo.bankHolder || '',
@@ -863,6 +862,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
             {qrModalData && (() => {
                 const roundedQrAmount = roundVietQRAmount(qrModalData.amount);
+                const qrImageSrc = buildVietQRImageSrc(qrModalData.bankCode, qrModalData.bankAccount, { amount: roundedQrAmount, addInfo: qrModalData.description });
                 return (
                 <Modal
                     title="Mã VietQR Thanh Toán"
@@ -873,13 +873,17 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     centered
                 >
                     <div style={{ textAlign: 'center' }}>
-                        <img
-                            src={`https://img.vietqr.io/image/${qrModalData.bankCode}-${qrModalData.bankAccount}-compact2.jpg?amount=${roundedQrAmount}&addInfo=${encodeURIComponent(qrModalData.description)}&accountName=${encodeURIComponent(qrModalData.bankHolder)}`}
-                            alt="VietQR" 
-                            style={{ width: '100%', maxWidth: 280, borderRadius: 8, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }} 
-                        />
+                        {qrImageSrc ? (
+                            <img
+                                src={qrImageSrc}
+                                alt="VietQR"
+                                style={{ width: '100%', maxWidth: 280, borderRadius: 8, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
+                            />
+                        ) : (
+                            <Alert type="warning" showIcon style={{ marginBottom: 16, textAlign: 'left' }} message={VIETQR_UNSUPPORTED_NOTE} />
+                        )}
                         <div style={{ fontSize: 13, textAlign: 'left', background: '#fafafa', padding: 14, borderRadius: 8, border: '1px solid #f0f0f0', lineHeight: 1.8 }}>
-                            <div><b>Ngân hàng:</b> {qrModalData.bankName} <b>({qrModalData.bankCode})</b></div>
+                            <div><b>Ngân hàng:</b> {qrModalData.bankName}{qrModalData.bankCode && <b> ({qrModalData.bankCode})</b>}</div>
                             <div><b>Số tài khoản:</b> <span style={{ color: '#272F72', fontWeight: 700, fontSize: 15 }}>{qrModalData.bankAccount}</span></div>
                             <div><b>Chủ tài khoản:</b> {qrModalData.bankHolder}</div>
                             <div><b>Số tiền:</b> <span style={{ color: '#cf1322', fontWeight: 700, fontSize: 15 }}>{roundedQrAmount.toLocaleString()}₫</span></div>

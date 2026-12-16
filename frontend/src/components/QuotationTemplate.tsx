@@ -3,7 +3,7 @@ import { Row, Col, Typography, Table, Tag, Image } from 'antd';
 import { CheckCircleFilled } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { cleanComboDescription } from '../utils/productDescription';
-import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../utils/companyBankHelper';
+import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount, VIETQR_UNSUPPORTED_NOTE } from '../utils/companyBankHelper';
 import { resolveOrderDisplayTotals } from '../utils/orderMoneyDisplay';
 
 const { Title, Text } = Typography;
@@ -22,11 +22,13 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
     const totals = resolveOrderDisplayTotals(data);
     const paidAmount = Math.round(Number(data.paid_amount) || 0);
     const remainingAmount = Math.max(0, totals.totalAmount - paidAmount);
+    // Đơn đã thu đủ: không in QR (tránh khách quét trả lần hai). Báo giá chưa thu: QR theo tổng.
+    const isFullyPaid = isOrder && paidAmount > 0 && remainingAmount <= 0;
     const finalAmount = roundVietQRAmount(remainingAmount > 0 ? remainingAmount : totals.totalAmount);
 
     const customerName = data.customer?.name || data.customer_name || data.receiver_name || 'Khách lẻ';
     const bankInfo = getCompanyBankInfo(data.company_info || data.companyConfig);
-    const qrLink = generateVietQRUrl(bankInfo, {
+    const qrLink = isFullyPaid ? null : generateVietQRUrl(bankInfo, {
         amount: finalAmount,
         orderCode: data.order_code,
     });
@@ -211,7 +213,7 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                             <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
                             <div style={{ fontSize: 18, fontWeight: '800', color: '#389e0d' }}>{remainingAmount.toLocaleString()} ₫</div>
                         </div>
-                        {bankInfo.hasBankInfo && qrLink ? (
+                        {bankInfo.hasBankInfo ? (
                             <>
                                 <div style={{ fontSize: 11, lineHeight: 1.6, textAlign: 'left', marginBottom: 15 }}>
                                     {bankInfo.bankName && <div><b>{bankInfo.bankName}</b></div>}
@@ -219,9 +221,17 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                                     {bankInfo.bankHolder && <div>Chủ TK: {bankInfo.bankHolder}</div>}
                                     <div>Nội dung: <b>{data.order_code}</b></div>
                                 </div>
-                                <div style={{ marginBottom: 5, fontSize: 11, color: '#666' }}>Quét mã để thanh toán</div>
-                                <Image src={qrLink} width={150} preview={false} />
-                                <div style={{ marginTop: 5, fontWeight: 'bold', color: '#272F72', fontSize: 12 }}>ERP4U PAYMENT</div>
+                                {qrLink ? (
+                                    <>
+                                        <div style={{ marginBottom: 5, fontSize: 11, color: '#666' }}>Quét mã để thanh toán</div>
+                                        <Image src={qrLink} width={150} preview={false} />
+                                        <div style={{ marginTop: 5, fontWeight: 'bold', color: '#272F72', fontSize: 12 }}>ERP4U PAYMENT</div>
+                                    </>
+                                ) : isFullyPaid ? (
+                                    <div style={{ fontSize: 11, color: '#389e0d', marginBottom: 10 }}>Đơn hàng đã thanh toán đủ.</div>
+                                ) : (
+                                    <div style={{ fontSize: 11, color: '#d48806', marginBottom: 10 }}>{VIETQR_UNSUPPORTED_NOTE}</div>
+                                )}
                             </>
                         ) : (
                             <div style={{ padding: '8px 12px', background: '#fffbe6', border: '1px dashed #ffe58f', borderRadius: 4, color: '#d48806', fontSize: 12, marginBottom: 10 }}>
