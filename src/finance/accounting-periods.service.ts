@@ -1,7 +1,7 @@
 import { todayVN } from '../common/business-date';
 import { lockFinanceRow } from './finance-locks';
 import { ACCOUNTING_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { LessThanOrEqual } from 'typeorm';
+import { Between, LessThanOrEqual } from 'typeorm';
 import {
   BadRequestException,
   Inject,
@@ -461,7 +461,9 @@ export class AccountingPeriodService {
     const reconByAccountId = new Map<number, AccountingPeriodReconciliation>();
     for (const r of savedRecons) reconByAccountId.set(r.cash_account_id, r);
 
+    // GOLIVE-FIX19: chỉ tải giao dịch trong kỳ (vòng lặp bên dưới vẫn lọc đúng khoảng ngày).
     const periodTxs = await transRepo.find({
+      where: { date: Between(parsed.dateFrom, parsed.dateTo) },
       relations: ['cash_account'],
       order: { date: 'ASC', id: 'ASC' },
     });

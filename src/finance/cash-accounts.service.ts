@@ -9,7 +9,8 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository } from 'typeorm';
+import { And, Between, EntityManager, In, LessThan, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
+import { firstDayOfNextMonth, isLedgerMonthKey, isSqlComparableDate } from './ledger-window.util';
 import { CashAccount } from './entities/cash-account.entity';
 import { AccountingPeriodReconciliation } from './entities/accounting-period-reconciliation.entity';
 import { Transaction } from './transaction.entity';
@@ -749,7 +750,57 @@ export class CashAccountsService {
       );
     }
 
+    const startMonth = period.dateFrom.slice(0, 7);
+    const endMonth = period.dateTo.slice(0, 7);
+    const snapshots = await this.accountingPeriodService?.getLedgerSnapshots?.(endMonth, manager) ?? [];
+    const exactMonth = period.dateFrom === startMonth + '-01' && startMonth === endMonth
+      && period.dateTo === this.resolvePeriodDates({ month: endMonth }).dateTo;
+    const current = exactMonth ? snapshots.find(snapshot => snapshot.month === startMonth) : undefined;
+    const previous = snapshots.filter(snapshot => snapshot.month < startMonth);
+
+    // Số dư mở của tài khoản: số dư đóng ở kỳ đã khoá gần nhất (cutoff) hoặc initial_balance.
+    const resolveOpeningAnchor = (acc: CashAccount) => {
+      let startingBalance = Number(acc.initial_balance || 0);
+      let cutoff: string | undefined;
+      for (const snapshot of previous) {
+        const closing = snapshot.accounts?.find(row => row.account_id === acc.id)?.closing_balance ??
+          snapshot.legacy.find(row => row.cash_account_id === acc.id)?.book_closing_balance;
+        if (closing == null) continue;
+        startingBalance = Number(closing);
+        cutoff = snapshot.month;
+        break;
+      }
+      return { startingBalance, cutoff };
+    };
+
+    // GOLIVE-FIX19: không tải toàn bảng `transactions`. Với ngày hợp lệ:
+    //  - giao dịch trong kỳ: tải đủ (kèm category/cash_account) để liệt kê + tính phát sinh;
+    //  - giao dịch trước kỳ: chỉ ảnh hưởng số dư đầu kỳ (COMPLETED) → tải 7 cột, không join,
+    //    và chỉ từ sau tháng snapshot đã khoá sớm nhất trong các tài khoản (nếu tài khoản nào cũng có).
+    // Cộng dồn vẫn dùng `computePeriodBalances` trên đúng các dòng, đúng thứ tự (date, id) như trước,
+    // nên kết quả (kể cả làm tròn số thực) giữ nguyên. Ngày không hợp lệ: giữ đường tải toàn bảng cũ.
+    const windowed =
+      isSqlComparableDate(period.dateFrom) && isSqlComparableDate(period.dateTo);
+    let preTransactions: Transaction[] = [];
+    if (windowed && !current?.accounts && targetAccounts.length > 0) {
+      const cutoffs = targetAccounts.map(acc => resolveOpeningAnchor(acc).cutoff);
+      const lowerMonth = cutoffs.every(isLedgerMonthKey)
+        ? (cutoffs as string[]).reduce((min, month) => (month < min ? month : min))
+        : undefined;
+      const upper = period.dateFrom <= period.dateTo
+        ? LessThan(period.dateFrom)
+        : LessThanOrEqual(period.dateTo);
+      preTransactions = await transRepo.find({
+        select: ['id', 'date', 'type', 'status', 'amount', 'cash_account_id', 'reference_type'],
+        where: {
+          status: 'COMPLETED',
+          date: lowerMonth ? And(MoreThanOrEqual(firstDayOfNextMonth(lowerMonth)), upper) : upper,
+        },
+        order: { date: 'ASC', id: 'ASC' },
+      });
+    }
     const allTransactions = await transRepo.find({
+      ...(windowed ? { where: { date: Between(period.dateFrom, period.dateTo) } } : {}),
       relations: ['category', 'cash_account'],
       order: { date: 'ASC', id: 'ASC' },
     });
@@ -759,25 +810,30 @@ export class CashAccountsService {
       txByAccountId.set(acc.id, []);
     }
 
+    const pushToBucket = (tx: Transaction) => {
+      const effectiveAccountId =
+        tx.cash_account_id ?? unclassifiedAcc?.id ?? null;
+      if (effectiveAccountId == null) return;
+      const bucket = txByAccountId.get(effectiveAccountId);
+      if (bucket) bucket.push(tx);
+    };
+
+    // Dòng trước kỳ luôn có ngày nhỏ hơn dòng trong kỳ → nối trước để giữ thứ tự (date, id).
+    for (const tx of preTransactions) {
+      if (!isCashFlowTransaction(tx)) continue;
+      const txDate = String(tx.date || '').slice(0, 10);
+      if (txDate > period.dateTo || !(txDate < period.dateFrom)) continue;
+      pushToBucket(tx);
+    }
+
     for (const tx of allTransactions) {
       if (!isCashFlowTransaction(tx)) continue;
       const txDate = String(tx.date || '').slice(0, 10);
       if (txDate > period.dateTo) continue;
-
-      const effectiveAccountId =
-        tx.cash_account_id ?? unclassifiedAcc?.id ?? null;
-      if (effectiveAccountId == null) continue;
-      const bucket = txByAccountId.get(effectiveAccountId);
-      if (bucket) bucket.push(tx);
+      if (windowed && txDate < period.dateFrom) continue;
+      pushToBucket(tx);
     }
 
-    const startMonth = period.dateFrom.slice(0, 7);
-    const endMonth = period.dateTo.slice(0, 7);
-    const snapshots = await this.accountingPeriodService?.getLedgerSnapshots?.(endMonth, manager) ?? [];
-    const exactMonth = period.dateFrom === startMonth + '-01' && startMonth === endMonth
-      && period.dateTo === this.resolvePeriodDates({ month: endMonth }).dateTo;
-    const current = exactMonth ? snapshots.find(snapshot => snapshot.month === startMonth) : undefined;
-    const previous = snapshots.filter(snapshot => snapshot.month < startMonth);
     const accountSummaries = current?.accounts
       ? current.accounts.filter(acc => query.accountId
         ? acc.account_id === Number(query.accountId)
@@ -786,16 +842,7 @@ export class CashAccountsService {
         const txs = txByAccountId.get(acc.id) || [];
         const frozen = current?.legacy.find(row => row.cash_account_id === acc.id);
         if (current && !frozen && !acc.is_system) return [];
-        let startingBalance = Number(acc.initial_balance || 0);
-        let cutoff: string | undefined;
-        for (const snapshot of previous) {
-          const closing = snapshot.accounts?.find(row => row.account_id === acc.id)?.closing_balance ??
-            snapshot.legacy.find(row => row.cash_account_id === acc.id)?.book_closing_balance;
-          if (closing == null) continue;
-          startingBalance = Number(closing);
-          cutoff = snapshot.month;
-          break;
-        }
+        const { startingBalance, cutoff } = resolveOpeningAnchor(acc);
         const live = computePeriodBalances(
           startingBalance,
           cutoff ? txs.filter(row => String(row.date).slice(0, 7) > cutoff!) : txs,
