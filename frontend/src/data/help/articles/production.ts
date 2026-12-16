@@ -820,7 +820,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCTION', action: 'create' }],
         audience: ['Điều độ sản xuất', 'Nhân viên sản xuất'],
-        verifiedAt: { sha: '334a32ce', date: '2026-12-16' },
+        verifiedAt: { sha: '866f38fb', date: '2026-12-16' },
         evidence: [
             'frontend/src/pages/PlanningPage.tsx:436',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:566',
@@ -859,7 +859,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: 'Đóng lệnh thiếu khi không đủ số lượng kế hoạch',
-                description: 'Khi QC cuối đạt có điều kiện, số được nhập không vượt tổng số đạt của mọi lần kiểm QC cuối không bị REJECT. Nếu QC đã kiểm hết số lượng kế hoạch và lần nhập này dùng hết số đạt còn lại, lệnh tự hoàn tất và ghi chú “Tự hoàn tất theo số đạt QC cuối”. Nếu sản xuất không đủ kế hoạch vì lý do khác, tick “Đóng lệnh thiếu”, nhập lý do (tối thiểu 5 ký tự) rồi xác nhận: để lượng thực nhận bằng 0 để chốt lệnh với số đã nhập, hoặc điền số nhập lần cuối. Lý do được lưu vào ghi chú hoàn tất.',
+                description: 'Khi QC cuối đạt có điều kiện, số được nhập không vượt tổng số đạt của mọi lần kiểm QC cuối không bị REJECT. Nếu QC đã kiểm hết số lượng kế hoạch (chỉ tính các lần kiểm không bị REJECT, nên lô bị REJECT đang làm lại chưa được tính là đã kiểm) và lần nhập này dùng hết số đạt còn lại, lệnh tự hoàn tất và ghi chú “Tự hoàn tất theo số đạt QC cuối”. Nếu sản xuất không đủ kế hoạch vì lý do khác, tick “Đóng lệnh thiếu”, nhập lý do (tối thiểu 5 ký tự) rồi xác nhận: để lượng thực nhận bằng 0 để chốt lệnh với số đã nhập, hoặc điền số nhập lần cuối. Lý do được lưu vào ghi chú hoàn tất.',
                 warning: 'Chỉ đóng thiếu được khi lệnh đã nhập thành phẩm ít nhất một lần và không còn lý do chặn khác ngoài hạn mức QC. Nếu chưa nhập gì, hãy huỷ lệnh.',
             },
             {

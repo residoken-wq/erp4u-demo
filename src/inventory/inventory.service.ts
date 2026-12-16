@@ -168,6 +168,29 @@ export interface ValidatedPoReceiptItem {
   production_order_id?: number | null;
 }
 
+/** Hạn mức đầu ra (BTP/TP) của PO gia công theo product_id, tính bằng phần trăm đơn vị (x100). */
+export function getOutsourcingOutputLimits(po: Pick<PurchaseOrder, 'type' | 'semi_finished_products'> | null | undefined): Map<number, number> {
+  const outputLimits = new Map<number, number>();
+  if (po?.type === 'OUTSOURCING' && Array.isArray(po.semi_finished_products)) {
+    for (const output of po.semi_finished_products) {
+      const productId = Number(output?.product_id);
+      const units = Math.round(Number(output?.output_quantity ?? output?.quantity ?? 1) * 100);
+      if (Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(units) && units > 0) {
+        outputLimits.set(productId, (outputLimits.get(productId) ?? 0) + units);
+      }
+    }
+  }
+  return outputLimits;
+}
+
+/** Dòng nhập/trả đầu ra gia công: không gắn dòng PO, không phải NPL, product_id nằm trong hạn mức đầu ra. */
+export function isOutsourcingOutputLine(
+  line: { po_item_id?: number | null; material_id?: number | null; product_id?: number | null },
+  outputLimits: Map<number, number>,
+): boolean {
+  return line.po_item_id == null && line.material_id == null && line.product_id != null && outputLimits.has(Number(line.product_id));
+}
+
 export function validatePoReceiptItems(
   po: PurchaseOrder,
   poItems: PurchaseOrderItem[],
@@ -182,17 +205,9 @@ export function validatePoReceiptItems(
     production_order_id?: number | null;
   }>,
   returnedItems: PurchaseReturnItem[] = [],
+  options: { skipUnresolved?: boolean } = {},
 ): ValidatedPoReceiptItem[] {
-  const outputLimits = new Map<number, number>();
-  if (po.type === 'OUTSOURCING' && Array.isArray(po.semi_finished_products)) {
-    for (const output of po.semi_finished_products) {
-      const productId = Number(output?.product_id);
-      const units = Math.round(Number(output?.output_quantity ?? output?.quantity ?? 1) * 100);
-      if (Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(units) && units > 0) {
-        outputLimits.set(productId, (outputLimits.get(productId) ?? 0) + units);
-      }
-    }
-  }
+  const outputLimits = getOutsourcingOutputLimits(po);
 
   // Store quantities in hundredths to match the receipt item's decimal scale.
   const used = new Map<number, number>();
@@ -277,6 +292,16 @@ export function validatePoReceiptItems(
     }
     const poItem = matches[0];
     if (unresolvedItemIds.has(poItem.id)) {
+      if (options.skipUnresolved) {
+        // Phiếu cũ chưa gắn dòng PO làm không tính được phần còn lại: bỏ qua dòng này (giữ hành vi trước đây).
+        return {
+          po_item_id: poItem.id,
+          material_id: poItem.material_id,
+          product_id: poItem.product_id,
+          quantity: units / 100,
+          packing_data: null,
+        };
+      }
       throw new BadRequestException('Không xác định được số lượng còn lại do phiếu nhập cũ chưa gắn dòng đơn mua');
     }
     const total = (used.get(poItem.id) ?? 0) + units;
@@ -1215,18 +1240,34 @@ export class InventoryService {
   async loadConfirmedReturnedPoItems(
     poItems: PurchaseOrderItem[],
     manager?: EntityManager,
+    po?: Pick<PurchaseOrder, 'id' | 'type' | 'semi_finished_products'> | null,
   ): Promise<PurchaseReturnItem[]> {
     const returnItemRepo = manager
       ? manager.getRepository(PurchaseReturnItem)
       : this.purchaseReturnItemRepo;
+    if (typeof returnItemRepo?.find !== 'function') return [];
     const poItemIds = poItems.map((item) => item.id).filter(Boolean);
-    if (typeof returnItemRepo?.find !== 'function' || poItemIds.length === 0) {
-      return [];
+    const result: PurchaseReturnItem[] = poItemIds.length > 0
+      ? (await returnItemRepo.find({
+          where: { po_item_id: In(poItemIds) },
+          relations: ['purchase_return'],
+        })) || []
+      : [];
+    // Dòng trả đầu ra gia công không gắn po_item_id: lấy theo PO nguồn (child_po_id) + product_id đầu ra.
+    const outputProductIds = Array.from(getOutsourcingOutputLimits(po).keys());
+    if (po?.id && outputProductIds.length > 0) {
+      const outputReturns = (await returnItemRepo.find({
+        where: {
+          child_po_id: po.id,
+          po_item_id: IsNull(),
+          material_id: IsNull(),
+          product_id: In(outputProductIds),
+        },
+        relations: ['purchase_return'],
+      })) || [];
+      result.push(...outputReturns);
     }
-    return returnItemRepo.find({
-      where: { po_item_id: In(poItemIds) },
-      relations: ['purchase_return'],
-    });
+    return result;
   }
 
   async createPurchaseReceiptDraft(poId: number, input: PurchaseReceiptDraftInput) {
@@ -1260,7 +1301,7 @@ export class InventoryService {
         where: { po_id: poId, status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
         relations: ['items'],
       });
-      const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager);
+      const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager, po);
       const items = validatePoReceiptItems(po, poItems, receipts, input.items, returnedItems);
 
       return this.createDraftReceipt({
@@ -1313,7 +1354,7 @@ export class InventoryService {
             relations: ['items'],
           })
         : [];
-      const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager);
+      const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager, po);
       itemsToSave = validatePoReceiptItems(po, poItems, existingReceipts, data.items, returnedItems);
       vatBasis = await resolvePurchaseVatBasis([po.vat_basis], this.systemService);
     }
@@ -1569,14 +1610,20 @@ export class InventoryService {
       }));
       // Không sửa số lượng: chỉ kiểm lại các dòng đã gắn dòng đơn mua (phiếu nháp tạo từ PO luôn gắn),
       // tránh chặn phiếu cũ có dòng chưa gắn po_item_id; có sửa số lượng thì kiểm đủ như trước.
+      // Dòng đầu ra gia công (không có po_item_id) cũng được kiểm theo hạn mức đầu ra của PO.
+      // Không sửa số lượng: dòng có dòng PO không xác định được phần còn lại (phiếu cũ chưa gắn) thì bỏ qua.
       const poItemIds = new Set(poItems.map((item) => item.id));
+      const outputLimits = getOutsourcingOutputLimits(linkedPo);
       const hasItemInput = Array.isArray(data?.items) && data.items.length > 0;
       const linesToCheck = hasItemInput
         ? effectiveItems
-        : effectiveItems.filter((line) => line.po_item_id != null && poItemIds.has(line.po_item_id));
+        : effectiveItems.filter((line) =>
+            (line.po_item_id != null && poItemIds.has(line.po_item_id)) || isOutsourcingOutputLine(line, outputLimits));
       if (linesToCheck.length > 0) {
-        const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager);
-        validatePoReceiptItems(linkedPo, poItems, completedReceipts, linesToCheck, returnedItems);
+        const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager, linkedPo);
+        validatePoReceiptItems(linkedPo, poItems, completedReceipts, linesToCheck, returnedItems, {
+          skipUnresolved: !hasItemInput,
+        });
       }
     }
 

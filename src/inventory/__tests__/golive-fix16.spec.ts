@@ -805,6 +805,34 @@ describe('GOLIVE-FIX16', () => {
       expect(cancelled.status).toBe('CANCELLED');
     });
 
+    it('GOLIVE-REVIEW2 2: blocks cancelling an outsourcing output return (no po_item_id) once a replacement receipt used its head-room', async () => {
+      const { service, store } = setupPurchaseReturnHarness();
+      store.pos.push({
+        id: 2, po_code: 'PO-DEMO-GC-02', type: POType.OUTSOURCING, status: POStatus.PARTIAL_DELIVERED,
+        supplier_id: 10, semi_finished_products: [{ product_id: 70, output_quantity: 100 }],
+      });
+      store.receipts.push({ id: 30, code: 'PNK-DEMO-30', po_id: 2, status: GoodsReceiptStatus.COMPLETED });
+      store.receiptItems.push({ id: 301, receipt_id: 30, po_item_id: null, material_id: null, product_id: 70, quantity: 100 });
+      store.returns.push({ id: 900, po_id: 2, return_type: 'VENDOR_RETURN', status: 'STOCK_CONFIRMED' });
+      store.returnItems.push({ id: 9001, return_id: 900, child_po_id: 2, po_item_id: null, material_id: null, product_id: 70, quantity: 20 });
+      const items = store.returnItems.filter((it) => it.return_id === 900);
+      const assertCancel = (retId: number) =>
+        (service as any).assertCancelKeepsReceiptsWithinOrdered(retId, items, undefined, 2);
+
+      // Chưa nhập bù: huỷ phiếu trả không vượt (100 nhận / 100 đặt)
+      await expect(assertCancel(900)).resolves.toBeUndefined();
+
+      // Phiếu nhập bù nháp 20 dùng phần trống: huỷ phiếu trả sẽ thành 120 / 100
+      store.receipts.push({ id: 31, code: 'PNK-DEMO-31', po_id: 2, status: GoodsReceiptStatus.DRAFT });
+      store.receiptItems.push({ id: 311, receipt_id: 31, po_item_id: null, material_id: null, product_id: 70, quantity: 20 });
+      await expect(assertCancel(900)).rejects.toThrow(/đầu ra gia công.*vượt số lượng đặt \(100\)/);
+
+      // Có phiếu trả khác còn hiệu lực trả thêm 20 thì vẫn cho huỷ (120 - 20 = 100)
+      store.returns.push({ id: 901, po_id: 2, return_type: 'VENDOR_RETURN', status: 'COMPLETED' });
+      store.returnItems.push({ id: 9011, return_id: 901, child_po_id: 2, po_item_id: null, material_id: null, product_id: 70, quantity: 20 });
+      await expect(assertCancel(900)).resolves.toBeUndefined();
+    });
+
     it('cancels linked DRAFT PURCHASE_RETURN_REFUND transaction when cancelling at STOCK_CONFIRMED', async () => {
       const { service, store } = setupPurchaseReturnHarness({ initialStockQty: 10 });
 
