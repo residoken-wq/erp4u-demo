@@ -28,7 +28,7 @@ import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { TenantContext } from '../common/tenancy/tenant-context';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { monthBoundsVN, toBusinessDate } from '../common/business-date';
+import { dayBoundsVN, monthBoundsVN, toBusinessDate } from '../common/business-date';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -283,31 +283,27 @@ export class HrService {
         const endParts = this.parseShiftClock(breakEndClock);
         if (!startParts || !endParts) return 0;
 
-        const base = new Date(checkInMs);
-        const breakStart = new Date(base);
-        breakStart.setHours(startParts[0], startParts[1], startParts[2], 0);
-        const breakEnd = new Date(base);
-        breakEnd.setHours(endParts[0], endParts[1], endParts[2], 0);
+        // Giờ nghỉ của ca là giờ Việt Nam: dựng mốc nghỉ trên ngày nghiệp vụ (+07:00)
+        // của giờ vào, không phụ thuộc múi giờ của máy chủ.
+        const HOUR_MS = 60 * 60 * 1000;
+        const DAY_MS = 24 * HOUR_MS;
+        const dayStartMs = dayBoundsVN(toBusinessDate(new Date(checkInMs))).start.getTime();
+        const clockMs = (parts: [number, number, number]) =>
+            parts[0] * HOUR_MS + parts[1] * 60 * 1000 + parts[2] * 1000;
+        const breakStartMs = dayStartMs + clockMs(startParts);
+        const breakEndMs = dayStartMs + clockMs(endParts);
 
         const overlap = (aStart: number, aEnd: number) =>
             Math.max(0, Math.min(checkOutMs, aEnd) - Math.max(checkInMs, aStart));
 
-        if (breakEnd.getTime() <= breakStart.getTime()) {
-            const nextBreakEnd = new Date(breakEnd);
-            nextBreakEnd.setDate(nextBreakEnd.getDate() + 1);
-            const prevBreakStart = new Date(breakStart);
-            prevBreakStart.setDate(prevBreakStart.getDate() - 1);
-            return overlap(breakStart.getTime(), nextBreakEnd.getTime()) +
-                overlap(prevBreakStart.getTime(), breakEnd.getTime());
+        if (breakEndMs <= breakStartMs) {
+            return overlap(breakStartMs, breakEndMs + DAY_MS) +
+                overlap(breakStartMs - DAY_MS, breakEndMs);
         }
 
-        let total = overlap(breakStart.getTime(), breakEnd.getTime());
-        if (checkOutMs > breakEnd.getTime() + 12 * 60 * 60 * 1000) {
-            const nextStart = new Date(breakStart);
-            nextStart.setDate(nextStart.getDate() + 1);
-            const nextEnd = new Date(breakEnd);
-            nextEnd.setDate(nextEnd.getDate() + 1);
-            total += overlap(nextStart.getTime(), nextEnd.getTime());
+        let total = overlap(breakStartMs, breakEndMs);
+        if (checkOutMs > breakEndMs + 12 * HOUR_MS) {
+            total += overlap(breakStartMs + DAY_MS, breakEndMs + DAY_MS);
         }
         return total;
     }
@@ -464,7 +460,10 @@ export class HrService {
         const { id: bodyId, employee: bodyEmp, ...fields } = data;
         const nextCheckIn = fields.check_in !== undefined ? fields.check_in : attendance.check_in;
         const nextCheckOut = fields.check_out !== undefined ? fields.check_out : attendance.check_out;
-        if ((fields.check_in !== undefined || fields.check_out !== undefined) && nextCheckIn && nextCheckOut) {
+        if ((fields.check_in !== undefined || fields.check_out !== undefined) && (!nextCheckIn || !nextCheckOut)) {
+            // Bỏ giờ ra (hoặc giờ vào) thì số giờ cũ không còn đúng; cột work_hours NOT NULL nên về 0.
+            fields.work_hours = 0;
+        } else if ((fields.check_in !== undefined || fields.check_out !== undefined) && nextCheckIn && nextCheckOut) {
             const employee = this.employeeRepo
                 ? await this.employeeRepo.findOne({
                     where: { id: employeeId },
@@ -796,11 +795,12 @@ export class HrService {
             return dateKey !== null && dateKey >= bounds.startDate && dateKey <= bounds.endDate;
         });
 
+        // Lấy mọi đơn nghỉ đã duyệt: nghỉ không lương bị trừ công, nghỉ có lương được cộng
+        // vào công khi tính theo chấm công.
         const rawLeaves = this.leaveRepo
             ? await this.leaveRepo.find({
                 where: {
                     employee_id: employeeId,
-                    leave_type: LeaveType.UNPAID,
                     status: LeaveStatus.APPROVED,
                 },
             })
@@ -811,11 +811,12 @@ export class HrService {
             bounds.endDate,
         );
 
-        const shiftStandardHours = Number(employee?.work_shift?.work_hours) || 0;
+        const workShift = employee?.work_shift;
+        const shiftStandardHours = Number(workShift?.work_hours) || 0;
         let overtimeHours = 0;
         if (shiftStandardHours > 0) {
             for (const att of periodAttendances) {
-                const worked = Number(att.work_hours) || 0;
+                const worked = this.netAttendanceHoursForOvertime(att, workShift);
                 if (worked > shiftStandardHours) {
                     overtimeHours += worked - shiftStandardHours;
                 }
@@ -836,6 +837,10 @@ export class HrService {
                 attendance_records_count: periodAttendances.length,
                 attendance_days: 0,
                 unpaid_leave_days: unpaidLeaveDays,
+                paid_leave_days: 0,
+                // Ca theo giờ: actual_work_days là số giờ, không có cách tính theo công chuẩn.
+                attendance_based_days: actualWorkDays,
+                standard_based_days: null as number | null,
                 overtime_hours: overtimeHours,
                 work_days_source: periodAttendances.length > 0 ? 'HOURLY_ATTENDANCE' : 'HOURLY_NO_ATTENDANCE',
             };
@@ -857,22 +862,46 @@ export class HrService {
         }
         attendanceDays = Math.round(attendanceDays * 10) / 10;
 
-        if (periodAttendances.length > 0) {
-            // Ngày nghỉ không lương thường không có chấm công nên đã không được tính;
-            // chỉ loại phần công chấm trùng ngày nghỉ đã duyệt để tránh trừ hai lần.
-            const leaveDateKeys = this.expandLeaveDateKeys(rawLeaves, bounds.startDate, bounds.endDate);
-            let overlapDays = 0;
-            for (const [key, val] of dailyMap.entries()) {
-                if (leaveDateKeys.has(key)) overlapDays += val;
+        // Ngày nghỉ không lương thường không có chấm công nên đã không được tính;
+        // chỉ loại phần công chấm trùng ngày nghỉ đã duyệt để tránh trừ hai lần.
+        const unpaidDateKeys = this.expandLeaveDateKeys(rawLeaves, bounds.startDate, bounds.endDate);
+        let overlapDays = 0;
+        let absenceDeduction = 0;
+        for (const [key, val] of dailyMap.entries()) {
+            if (unpaidDateKeys.has(key)) {
+                overlapDays += val;
+            } else {
+                // Ngày có dòng ABSENT (0) hoặc HALF_DAY (0.5) trừ phần công thiếu.
+                absenceDeduction += 1 - val;
             }
-            const actualWorkDays = Math.max(0, Math.round((attendanceDays - overlapDays) * 10) / 10);
+        }
+        const paidLeaveDays = this.countPaidLeaveDaysWithoutAttendance(
+            rawLeaves,
+            bounds.startDate,
+            bounds.endDate,
+            dailyMap,
+            unpaidDateKeys,
+        );
+        const attendanceBasedDays = Math.max(
+            0,
+            Math.round((attendanceDays - overlapDays + paidLeaveDays) * 10) / 10,
+        );
+        const standardBasedDays = Math.max(
+            0,
+            Math.round((standardWorkDays - unpaidLeaveDays - absenceDeduction) * 10) / 10,
+        );
+
+        if (periodAttendances.length > 0) {
             return {
                 calc_type: calcType,
                 standard_work_days: standardWorkDays,
-                actual_work_days: actualWorkDays,
+                actual_work_days: attendanceBasedDays,
                 attendance_records_count: periodAttendances.length,
                 attendance_days: attendanceDays,
                 unpaid_leave_days: unpaidLeaveDays,
+                paid_leave_days: paidLeaveDays,
+                attendance_based_days: attendanceBasedDays,
+                standard_based_days: standardBasedDays as number | null,
                 overtime_hours: overtimeHours,
                 work_days_source: 'ATTENDANCE',
             };
@@ -886,9 +915,87 @@ export class HrService {
             attendance_records_count: 0,
             attendance_days: 0,
             unpaid_leave_days: unpaidLeaveDays,
+            paid_leave_days: paidLeaveDays,
+            attendance_based_days: attendanceBasedDays,
+            standard_based_days: standardBasedDays as number | null,
             overtime_hours: overtimeHours,
             work_days_source: 'STANDARD_FALLBACK',
         };
+    }
+
+    /**
+     * Số giờ dùng để tính giờ làm thêm (chỉ hiển thị). Ca HOURLY đã trừ giờ nghỉ khi lưu
+     * work_hours; ca khác lưu giờ thô nên trừ phần trùng giờ nghỉ của ca trước khi so.
+     */
+    private netAttendanceHoursForOvertime(
+        att: Attendance,
+        workShift?: Pick<WorkShift, 'calc_type' | 'break_start' | 'break_end'> | null,
+    ): number {
+        const worked = Math.max(0, Number(att.work_hours) || 0);
+        if (
+            !workShift || workShift.calc_type === AttendanceCalcType.HOURLY ||
+            !workShift.break_start || !workShift.break_end || !att.check_in || !att.check_out
+        ) {
+            return worked;
+        }
+        const checkInMs = new Date(att.check_in).getTime();
+        const checkOutMs = new Date(att.check_out).getTime();
+        if (!Number.isFinite(checkInMs) || !Number.isFinite(checkOutMs) || checkOutMs <= checkInMs) {
+            return worked;
+        }
+        const overlapHours = this.computeBreakOverlapMs(
+            checkInMs,
+            checkOutMs,
+            workShift.break_start,
+            workShift.break_end,
+        ) / (60 * 60 * 1000);
+        return Math.max(0, worked - overlapHours);
+    }
+
+    /**
+     * Ngày nghỉ có lương đã duyệt (mọi loại trừ UNPAID) trong kỳ, đếm theo ngày lịch vào
+     * phần công còn thiếu của ngày đó (ngày không có chấm công dương, hoặc phần còn lại của
+     * ngày HALF_DAY). Không vượt số ngày khai trên đơn khi đơn ngắn hơn khoảng ngày lịch.
+     */
+    private countPaidLeaveDaysWithoutAttendance(
+        leaves: LeaveRequest[],
+        periodStart: string,
+        periodEnd: string,
+        dailyMap: Map<string, number>,
+        unpaidDateKeys: Set<string>,
+    ): number {
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        const utcMs = (dateStr: string) => new Date(`${dateStr}T00:00:00.000Z`).getTime();
+        const credited = new Map<string, number>();
+        let total = 0;
+
+        for (const leave of leaves) {
+            if (leave.status !== LeaveStatus.APPROVED || leave.leave_type === LeaveType.UNPAID) continue;
+            const leaveStart = this.toPeriodDateKey(leave.start_date);
+            const leaveEnd = this.toPeriodDateKey(leave.end_date);
+            if (!leaveStart || !leaveEnd || leaveEnd < leaveStart) continue;
+            if (leaveEnd < periodStart || leaveStart > periodEnd) continue;
+
+            const spanDays = Math.floor((utcMs(leaveEnd) - utcMs(leaveStart)) / DAY_MS) + 1;
+            const declaredDays = Number(leave.days);
+            let budget = Number.isFinite(declaredDays) && declaredDays > 0 && declaredDays < spanDays
+                ? declaredDays
+                : Number.POSITIVE_INFINITY;
+
+            const from = leaveStart > periodStart ? leaveStart : periodStart;
+            const to = leaveEnd < periodEnd ? leaveEnd : periodEnd;
+            for (let ms = utcMs(from); ms <= utcMs(to) && budget > 0; ms += DAY_MS) {
+                const key = new Date(ms).toISOString().slice(0, 10);
+                if (unpaidDateKeys.has(key)) continue;
+                const gap = 1 - (dailyMap.get(key) ?? 0) - (credited.get(key) ?? 0);
+                if (gap <= 0) continue;
+                const add = Math.min(gap, budget);
+                credited.set(key, (credited.get(key) ?? 0) + add);
+                budget -= add;
+                total += add;
+            }
+        }
+        return Math.round(total * 10) / 10;
     }
 
     private parseNonNegativeMoney(value: unknown): number {

@@ -335,7 +335,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: 'ca761fbf', date: '2026-12-15' },
+        verifiedAt: { sha: '064010a1', date: '2026-12-16' },
         evidence: [
             'frontend/src/App.tsx:390',
             'frontend/src/App.tsx:651',
@@ -361,7 +361,7 @@ export const HR_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): HR-016-step-01-vi.png — /hr, nhóm HR:view, HR:create
             { title: "Chọn kỳ của phiếu", description: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ." },
             // TODO(KH-014 screenshot): HR-016-step-02-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Đối chiếu công và các khoản", description: "Kiểm tra “Chuẩn” và “Thực tế”. Ca theo ngày điền “Thực tế” bằng số ngày có chấm công trong kỳ (nửa ngày tính 0,5; ngày chấm công trùng đơn nghỉ không lương đã duyệt không được tính). Nếu nhân viên chưa có chấm công nào trong kỳ, hệ thống dùng số ngày chuẩn trừ số ngày nghỉ không lương. Ca theo giờ cộng giờ chấm công trong tháng, giờ mỗi ngày đã trừ khoảng nghỉ giữa ca. Giờ vượt chuẩn ca chỉ hiện để tham khảo, không tự cộng tiền. Kiểm tra lại số thực tế trước khi lưu. Có thể nhập “Thưởng”, các khoản phụ cấp và các khoản khấu trừ “Công đoàn”, “Thuế TNCN”, “Khấu trừ khác”. Thực nhận được tính lại ở máy chủ. Tùy chọn “Tính các loại Bảo Hiểm (BHXH, BHYT, BHTN)” mặc định được chọn." },
+            { title: "Đối chiếu công và các khoản", description: "Kiểm tra “Chuẩn” và “Thực tế”. Ca theo ngày điền “Thực tế” bằng số ngày có chấm công trong kỳ (nửa ngày tính 0,5; ngày chấm công trùng đơn nghỉ không lương đã duyệt không được tính), cộng ngày nghỉ có lương đã duyệt (phép năm, ốm, thai sản, khác) rơi vào ngày chưa đủ công. Nếu nhân viên chưa có chấm công nào trong kỳ, hệ thống dùng số ngày chuẩn trừ số ngày nghỉ không lương. Khi số theo chấm công và số theo công chuẩn (công chuẩn trừ nghỉ không lương, ngày vắng và nửa ngày) lệch nhau từ 1 ngày trở lên, biểu mẫu hiện cảnh báo kèm hai nút để chọn một trong hai số. Ca theo giờ cộng giờ chấm công trong tháng, giờ mỗi ngày đã trừ khoảng nghỉ giữa ca. Giờ vượt chuẩn ca chỉ hiện để tham khảo, không tự cộng tiền. Kiểm tra lại số thực tế trước khi lưu. Có thể nhập “Thưởng”, các khoản phụ cấp và các khoản khấu trừ “Công đoàn”, “Thuế TNCN”, “Khấu trừ khác”. Thực nhận được tính lại ở máy chủ. Tùy chọn “Tính các loại Bảo Hiểm (BHXH, BHYT, BHTN)” mặc định được chọn." },
             // TODO(KH-014 screenshot): HR-016-step-03-vi.png — /hr, nhóm HR:view, HR:create
             { title: "Lưu và kiểm tra kết quả", description: "Xác nhận để lưu phiếu. Kiểm tra dòng mới và cột “Thực nhận”. Lương theo ngày dùng tỷ lệ công thực tế trên công chuẩn, còn lương theo giờ nhân mức cơ bản với giờ thực tế. Cả hai làm tròn phần lương thực tế đến nghìn đồng. Nếu báo “Lỗi lưu phiếu”, kiểm tra các trường bắt buộc và quyền tạo.", warning: "Phiếu đã duyệt được khóa sửa và xóa. Sau khi thanh toán, hệ thống cũng khóa chấm công và duyệt hoặc xóa đơn nghỉ phép của nhân viên trong kỳ tương ứng." },
             { title: "Duyệt phiếu", description: "Nhân sự có quyền cập nhật HR kiểm tra số thực nhận rồi chọn “Duyệt”. Phiếu chuyển từ “Chờ duyệt” sang “Đã duyệt” và xuất hiện trong danh sách chờ chi." },

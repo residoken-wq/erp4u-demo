@@ -32,6 +32,31 @@ export function formatWorkDaysSourceLabel(source?: string | null): string {
     return WORK_DAYS_SOURCE_LABELS[source] || source;
 }
 
+export interface WorkDaysAlternatives {
+    attendanceBasedDays: number;
+    standardBasedDays: number;
+}
+
+/**
+ * Trả về hai cách tính công khi chúng lệch nhau từ 1 ngày trở lên (ca theo ngày),
+ * để HR chọn một trong hai. Trả về null khi không có đủ hai số hoặc lệch dưới 1 ngày.
+ */
+export function getWorkDaysAlternatives(summary?: {
+    attendance_based_days?: number | string | null;
+    standard_based_days?: number | string | null;
+} | null): WorkDaysAlternatives | null {
+    if (!summary) return null;
+    const rawAttendance = summary.attendance_based_days;
+    const rawStandard = summary.standard_based_days;
+    if (rawAttendance === null || rawAttendance === undefined || rawAttendance === '') return null;
+    if (rawStandard === null || rawStandard === undefined || rawStandard === '') return null;
+    const attendanceBasedDays = Number(rawAttendance);
+    const standardBasedDays = Number(rawStandard);
+    if (!Number.isFinite(attendanceBasedDays) || !Number.isFinite(standardBasedDays)) return null;
+    if (Math.abs(attendanceBasedDays - standardBasedDays) < 1) return null;
+    return { attendanceBasedDays, standardBasedDays };
+}
+
 function nonNegativeNumber(value: unknown): number {
     const num = Number(value);
     if (!Number.isFinite(num) || num < 0) return 0;

@@ -4,6 +4,7 @@ import {
   calcStandardWorkDays,
   formatWorkDaysSourceLabel,
   calcPayslipDeductionsSummary,
+  getWorkDaysAlternatives,
 } from '../payslipHelpers.ts';
 
 describe('Frontend Payslip Helpers', () => {
@@ -44,5 +45,20 @@ describe('Frontend Payslip Helpers', () => {
     });
     assert.equal(clamped.totalDeductions, 0);
     assert.equal(clamped.netSalary, 5000000);
+  });
+
+  it('offers both work-day numbers only when they differ by at least one day', () => {
+    assert.deepEqual(
+      getWorkDaysAlternatives({ attendance_based_days: 1, standard_based_days: 26 }),
+      { attendanceBasedDays: 1, standardBasedDays: 26 },
+    );
+    assert.deepEqual(
+      getWorkDaysAlternatives({ attendance_based_days: '24', standard_based_days: '25' }),
+      { attendanceBasedDays: 24, standardBasedDays: 25 },
+    );
+    assert.equal(getWorkDaysAlternatives({ attendance_based_days: 25.5, standard_based_days: 26 }), null);
+    assert.equal(getWorkDaysAlternatives({ attendance_based_days: 18, standard_based_days: null }), null);
+    assert.equal(getWorkDaysAlternatives({}), null);
+    assert.equal(getWorkDaysAlternatives(null), null);
   });
 });
