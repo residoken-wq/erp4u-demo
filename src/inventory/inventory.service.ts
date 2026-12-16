@@ -66,7 +66,6 @@ import {
 import { resolveMaterialUnitCost } from './material-unit-cost';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
-import { SupplyMethod } from '../planning/pfo-material-requirement.entity';
 import { PfoExecutionService } from '../planning/pfo-execution.service';
 import {
   DeliveryExportLineInput,
@@ -2047,7 +2046,7 @@ export class InventoryService {
     for (const requirement of requirements) {
       if (requirement.material_id == null) continue;
       const materialId = Number(requirement.material_id);
-      const isVendor = requirement.supply_method === SupplyMethod.VENDOR_SUPPLIED;
+      const isVendor = requirement.supply_method === 'VENDOR_SUPPLIED'; // SupplyMethod.VENDOR_SUPPLIED (planning), tránh import entity khác gói
       allVendor.set(materialId, (allVendor.get(materialId) ?? true) && isVendor);
     }
     for (const [materialId, isVendor] of allVendor) {
