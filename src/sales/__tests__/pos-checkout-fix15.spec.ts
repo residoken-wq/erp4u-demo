@@ -1,6 +1,6 @@
 jest.mock('../../inventory/inventory-lock.helper', () => require('../../inventory/__tests__/mock-warehouse-locks').mockWarehouseLockQueries());
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { SalesService } from '../sales.service';
 import { SalesOrder } from '../sales-order.entity';
 import { SalesOrderItem } from '../sales-order-item.entity';
@@ -498,6 +498,189 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
         ],
       });
       expect(callArgs[8]).toBe('Nhân viên Demo');
+    });
+  });
+  describe('GOLIVE-REVIEW-FIX1: expected_total_amount guard & VN promotion date', () => {
+    it('accepts checkout when expected_total_amount matches the server total', async () => {
+      const order = await service.posCheckout(
+        {
+          client_request_id: 'REQ-EXPECT-OK',
+          items: [{ product_id: 101, quantity: 2 }], // 100,000
+          expected_total_amount: 100000,
+          payments: [{ method: 'CASH', amount: 100000, tendered_amount: 200000, cash_account_id: 1 }],
+        },
+        { id: 5, username: 'cashier1' },
+      );
+      expect(order.total_amount).toBe(100000);
+      expect(order.change_amount).toBe(100000);
+    });
+
+    it('rejects with 409 POS_TOTAL_CHANGED (server total included) when the cashier saw another total', async () => {
+      let caught: any;
+      try {
+        await service.posCheckout(
+          {
+            client_request_id: 'REQ-EXPECT-DIFF',
+            items: [{ product_id: 101, quantity: 2 }], // server: 100,000
+            expected_total_amount: 90000, // cashier saw stale price
+            payments: [{ method: 'CASH', amount: 90000, tendered_amount: 200000, cash_account_id: 1 }],
+          },
+          { id: 5, username: 'cashier1' },
+        );
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(ConflictException);
+      const body = caught.getResponse();
+      expect(body.code).toBe('POS_TOTAL_CHANGED');
+      expect(body.server_total_amount).toBe(100000);
+      expect(body.message).toMatch(/Tổng tiền đơn hàng đã thay đổi/);
+      expect(savedTransactions).toHaveLength(0);
+    });
+
+    it('compares against the final total after promotion inside the transaction', async () => {
+      promoStore.set(9, {
+        id: 9,
+        name: 'Giảm 10k',
+        description: '',
+        discount_type: DiscountType.FIXED_AMOUNT,
+        discount_value: 10000,
+        start_date: new Date('2025-01-01'),
+        end_date: new Date('2099-12-31'),
+        is_active: true,
+        applicable_customer_ids: [],
+        applicable_product_ids: [],
+        min_quantity: null as any,
+        min_order_value: null as any,
+        max_uses: null as any,
+        used_count: 0,
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+      await expect(
+        service.posCheckout(
+          {
+            client_request_id: 'REQ-EXPECT-PROMO-DIFF',
+            items: [{ product_id: 101, quantity: 2 }], // 100,000 - 10,000 = 90,000
+            promotion_id: 9,
+            expected_total_amount: 100000,
+            payments: [{ method: 'CASH', amount: 100000, cash_account_id: 1 }],
+          },
+          { id: 5, username: 'cashier1' },
+        ),
+      ).rejects.toMatchObject({ response: { code: 'POS_TOTAL_CHANGED', server_total_amount: 90000 } });
+      expect(promoStore.get(9)?.used_count).toBe(0);
+
+      const order = await service.posCheckout(
+        {
+          client_request_id: 'REQ-EXPECT-PROMO-OK',
+          items: [{ product_id: 101, quantity: 2 }],
+          promotion_id: 9,
+          expected_total_amount: 90000,
+          payments: [{ method: 'CASH', amount: 90000, cash_account_id: 1 }],
+        },
+        { id: 5, username: 'cashier1' },
+      );
+      expect(order.total_amount).toBe(90000);
+    });
+
+    it('keeps legacy behaviour when expected_total_amount is absent (cash covering a higher total)', async () => {
+      const order = await service.posCheckout(
+        {
+          client_request_id: 'REQ-EXPECT-ABSENT',
+          items: [{ product_id: 101, quantity: 2 }], // 100,000
+          payments: [{ method: 'CASH', amount: 100000, tendered_amount: 120000, cash_account_id: 1 }],
+        },
+        { id: 5, username: 'cashier1' },
+      );
+      expect(order.total_amount).toBe(100000);
+      expect(order.change_amount).toBe(20000);
+    });
+
+    describe('promotion dates at 2026-12-31T20:00:00Z (= 2027-01-01 03:00 VN)', () => {
+      beforeEach(() => {
+        jest.useFakeTimers({
+          now: new Date('2026-12-31T20:00:00Z'),
+          doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'clearImmediate', 'queueMicrotask'],
+        });
+      });
+      afterEach(() => jest.useRealTimers());
+
+      it('accepts a promotion starting 2027-01-01 at POS checkout', async () => {
+        promoStore.set(11, {
+          id: 11,
+          name: 'KM Năm mới Test',
+          description: '',
+          discount_type: DiscountType.FIXED_AMOUNT,
+          discount_value: 10000,
+          start_date: '2027-01-01' as any,
+          end_date: '2027-01-31' as any,
+          is_active: true,
+          applicable_customer_ids: [],
+          applicable_product_ids: [],
+          min_quantity: null as any,
+          min_order_value: null as any,
+          max_uses: null as any,
+          used_count: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        });
+        const order = await service.posCheckout(
+          {
+            client_request_id: 'REQ-PROMO-VN-DATE',
+            items: [{ product_id: 101, quantity: 2 }],
+            promotion_id: 11,
+            payments: [{ method: 'CASH', amount: 90000, cash_account_id: 1 }],
+          },
+          { id: 5, username: 'cashier1' },
+        );
+        expect(order.total_amount).toBe(90000);
+      });
+
+      it('rejects a promotion that ended 2026-12-31 (VN date already 2027-01-01)', async () => {
+        promoStore.set(12, {
+          id: 12,
+          name: 'KM Cuối năm Test',
+          description: '',
+          discount_type: DiscountType.FIXED_AMOUNT,
+          discount_value: 10000,
+          start_date: '2026-12-01' as any,
+          end_date: '2026-12-31' as any,
+          is_active: true,
+          applicable_customer_ids: [],
+          applicable_product_ids: [],
+          min_quantity: null as any,
+          min_order_value: null as any,
+          max_uses: null as any,
+          used_count: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        });
+        await expect(
+          service.posCheckout(
+            {
+              client_request_id: 'REQ-PROMO-VN-ENDED',
+              items: [{ product_id: 101, quantity: 2 }],
+              promotion_id: 12,
+              payments: [{ method: 'CASH', amount: 90000, cash_account_id: 1 }],
+            },
+            { id: 5, username: 'cashier1' },
+          ),
+        ).rejects.toThrow(/hết hạn/);
+      });
+
+      it('getActivePromotions filters by the VN business date', async () => {
+        const params: any[] = [];
+        const qb: any = {
+          where: jest.fn((_s: string, p?: any) => { if (p) params.push(p); return qb; }),
+          andWhere: jest.fn((_s: string, p?: any) => { if (p) params.push(p); return qb; }),
+          orderBy: jest.fn(() => qb),
+          getMany: jest.fn().mockResolvedValue([]),
+        };
+        (service as any).promotionRepo = { createQueryBuilder: jest.fn(() => qb) };
+        await service.getActivePromotions();
+        expect(params).toContainEqual({ today: '2027-01-01' });
+      });
     });
   });
 });

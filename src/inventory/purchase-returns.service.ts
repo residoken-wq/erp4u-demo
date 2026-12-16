@@ -2592,6 +2592,16 @@ export class PurchaseReturnsService {
       }
 
       if (ret.status === 'COMPLETED') {
+        if (
+          ret.settlement_method === 'CASH_REFUND' &&
+          linkedTx &&
+          linkedTx.reference_type === 'PURCHASE_RETURN_REFUND' &&
+          linkedTx.status === 'DRAFT'
+        ) {
+          throw new BadRequestException(
+            `Không thể huỷ phiếu trả hàng ${ret.code} đã tất toán hoàn tiền. Phiếu thu hoàn tiền NCC vẫn ở trạng thái nháp: hãy dùng thao tác "Chuyển sang cấn trừ công nợ" nếu NCC không hoàn tiền mặt`,
+          );
+        }
         throw new BadRequestException(
           `Không thể huỷ phiếu trả hàng đã tất toán (trạng thái hiện tại: ${ret.status})`,
         );
@@ -2615,6 +2625,9 @@ export class PurchaseReturnsService {
           : null;
       const items = (loadedItems && loadedItems.length > 0 ? loadedItems : snapshot.items) || [];
 
+      // Defensive only: a return in DRAFT/PENDING_STOCK/STOCK_CONFIRMED never has a refund receipt
+      // (only settleReturn links finance_transaction_id and moves it to COMPLETED). Kept in case of
+      // legacy/inconsistent data so a stray DRAFT refund is not left behind.
       if (
         linkedTx &&
         linkedTx.reference_type === 'PURCHASE_RETURN_REFUND' &&
@@ -3959,6 +3972,14 @@ export class PurchaseReturnsService {
       );
 
       const remainingRefund = round2(Number(ret.refund_amount || linkedTx.amount || 0));
+      // Supplier debt/credit uses the stored refund while PO paid reductions use the recomputed plan:
+      // both must describe the same amount, otherwise reject instead of silently picking one.
+      const planOverpaid = round2(Number(plan.total_overpaid_amount || 0));
+      if (Math.abs(remainingRefund - planOverpaid) > EPSILON) {
+        throw new BadRequestException(
+          `Số tiền hoàn của phiếu ${ret.code} (${remainingRefund.toLocaleString('vi-VN')}đ) không khớp số đã trả thừa tính lại từ đơn mua (${planOverpaid.toLocaleString('vi-VN')}đ). Vui lòng kiểm tra lại thanh toán đơn mua trước khi chuyển sang cấn trừ công nợ`,
+        );
+      }
       let extraDebtReduction = 0;
       let supplierCredit = 0;
       if (supplier && remainingRefund > EPSILON) {
@@ -3972,20 +3993,21 @@ export class PurchaseReturnsService {
         await supplierRepo.save(supplier);
       }
 
-      const paidReducedByPo = await this.applyOverpaidPoPaidReductions(plan, manager);
-
       ret.debt_reduced_amount = round2(
         Number(ret.debt_reduced_amount || 0) + extraDebtReduction,
       );
       ret.refund_amount = 0;
       ret.settlement_method = 'DEBT_OFFSET';
 
-      if (supplier && Number(ret.debt_reduced_amount || 0) > EPSILON) {
-        const debtAllocationInputs = await this.loadDebtAllocationInputs(
-          ret,
-          plan,
-          manager,
-        );
+      // Same order as settleReturn: read debt allocation inputs before PO paid_amount is reduced.
+      const debtAllocationInputs =
+        supplier && Number(ret.debt_reduced_amount || 0) > EPSILON
+          ? await this.loadDebtAllocationInputs(ret, plan, manager)
+          : null;
+
+      const paidReducedByPo = await this.applyOverpaidPoPaidReductions(plan, manager);
+
+      if (debtAllocationInputs) {
         await this.persistDebtAllocations(
           ret,
           plan.po_breakdown,
