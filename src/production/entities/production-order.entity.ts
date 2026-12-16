@@ -4,6 +4,29 @@ import { ProductionFulfillmentOrder } from '../../planning/pfo.entity';
 import { WorkOrder } from '../work-order.entity';
 import type { ProductionBomLine } from '../../common/utils/production-bom';
 
+export interface ProductionOrderCostSnapshotLine {
+  material_id: number;
+  /** Mã phiếu xuất NPL (hoặc mã tham chiếu phiếu nhập trả khi qty âm) */
+  reference_code: string | null;
+  goods_issue_item_id: number | null;
+  qty: number;
+  unit_cost: number;
+  amount: number;
+  /** STOCK_HISTORY: đơn giá ghi lúc xuất; MATERIAL_CURRENT: thiếu giá lúc xuất, dùng giá NPL hiện tại */
+  cost_source: 'STOCK_HISTORY' | 'MATERIAL_CURRENT';
+}
+
+export interface ProductionOrderCostSnapshot {
+  version: 1;
+  captured_at: string;
+  product_id: number;
+  standard_unit_cost: number;
+  issued_material_cost: number;
+  returned_material_cost: number;
+  materials: ProductionOrderCostSnapshotLine[];
+  returns: ProductionOrderCostSnapshotLine[];
+}
+
 @Entity('production_orders')
 @Index('IDX_production_orders_pfo_id', ['pfo_id'])
 export class ProductionOrder {
@@ -100,4 +123,17 @@ export class ProductionOrder {
 
   @Column({ type: 'timestamp', nullable: true })
   cancelled_at: Date | null;
+
+  // --- GOLIVE-FIX18: Giá thành thực tế chốt khi hoàn tất (chỉ để đối chiếu, không đổi giá định mức) ---
+  @Column({ type: 'numeric', precision: 18, scale: 4, nullable: true })
+  actual_material_cost: number | null;
+
+  @Column({ type: 'numeric', precision: 15, scale: 2, nullable: true })
+  actual_quantity: number | null;
+
+  @Column({ type: 'numeric', precision: 18, scale: 4, nullable: true })
+  actual_unit_cost: number | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  cost_snapshot: ProductionOrderCostSnapshot | null;
 }

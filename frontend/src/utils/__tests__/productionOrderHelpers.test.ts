@@ -8,6 +8,7 @@ import {
   formatConsumptionVariance,
   generateClientIdempotencyKey,
   getCompletionValidationError,
+  getProductionActualCostSummary,
   getConsumptionLineValidationError,
   getProductionOrderCreateValidationError,
   getProductionOrderStatusMeta,
@@ -214,5 +215,33 @@ describe('productionOrderHelpers (PRD-015)', () => {
 
     const k1 = generateClientIdempotencyKey('COMPLETE', 12);
     assert.ok(k1.startsWith('COMPLETE-12-'));
+  });
+});
+
+describe('getProductionActualCostSummary', () => {
+  it('returns null for non-completed orders or when cost fields are hidden', () => {
+    assert.equal(getProductionActualCostSummary(null), null);
+    assert.equal(getProductionActualCostSummary({ status: 'IN_PROGRESS', actual_unit_cost: '100' }), null);
+    assert.equal(getProductionActualCostSummary({ status: 'COMPLETED', actual_quantity: '10' }), null);
+  });
+
+  it('computes variance against the standard cost captured at completion', () => {
+    const s = getProductionActualCostSummary({
+      status: 'COMPLETED',
+      actual_unit_cost: '22000.0000',
+      cost_snapshot: { standard_unit_cost: 20000 },
+    });
+    assert.deepEqual(s, { actualUnitCost: 22000, standardUnitCost: 20000, variance: 2000, variancePercent: 10 });
+  });
+
+  it('handles a missing or zero standard cost', () => {
+    assert.deepEqual(
+      getProductionActualCostSummary({ status: 'COMPLETED', actual_unit_cost: 5000, cost_snapshot: null }),
+      { actualUnitCost: 5000, standardUnitCost: null, variance: null, variancePercent: null },
+    );
+    assert.deepEqual(
+      getProductionActualCostSummary({ status: 'COMPLETED', actual_unit_cost: 5000, cost_snapshot: { standard_unit_cost: 0 } }),
+      { actualUnitCost: 5000, standardUnitCost: 0, variance: 5000, variancePercent: null },
+    );
   });
 });

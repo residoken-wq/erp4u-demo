@@ -123,6 +123,17 @@ interface ReceiptProductionOrder {
   bom_snapshot: ProductionBomLine[] | null;
 }
 
+/** GOLIVE-FIX18: một dòng giá trị NPL thực xuất / nhập trả của lệnh sản xuất. */
+export interface ProductionMaterialCostLine {
+  material_id: number;
+  reference_code: string | null;
+  goods_issue_item_id: number | null;
+  qty: number;
+  unit_cost: number;
+  amount: number;
+  cost_source: 'STOCK_HISTORY' | 'MATERIAL_CURRENT';
+}
+
 export interface PurchaseReceiptDraftInput {
   items: {
     po_item_id?: number;
@@ -3875,6 +3886,109 @@ export class InventoryService {
       items: (issue.items || []).filter((item) => quantities.has(item.id))
         .map((item) => ({ ...item, quantity: quantities.get(item.id)! })),
     }));
+  }
+
+  /**
+   * GOLIVE-FIX18: Giá trị NPL thực xuất cho một lệnh sản xuất, theo đơn giá đã ghi trên StockHistory lúc xuất.
+   * Phần NPL nhập trả về kho gắn mã lệnh (reference_code = mã lệnh) được trừ ra. Chỉ đọc, không ghi.
+   */
+  async getProductionOrderActualMaterialCost(
+    order: { id: number; code: string; pfo_id?: number | null },
+    manager: EntityManager,
+  ): Promise<{
+    materials: ProductionMaterialCostLine[];
+    returns: ProductionMaterialCostLine[];
+    issued_material_cost: number;
+    returned_material_cost: number;
+    actual_material_cost: number;
+  }> {
+    const round4 = (v: number) => Math.round(v * 10000) / 10000;
+    const issues = await this.getProductionOrderAllocatedIssues(
+      { productionOrderId: order.id, pfoId: order.pfo_id ?? null }, manager,
+    );
+    const issueLines = issues.flatMap((issue) => (issue.items || [])
+      .filter((item) => item.material_id && Number(item.quantity) > 0)
+      .map((item) => ({ issue, item })))
+      .sort((a, b) => a.item.material_id - b.item.material_id || a.item.id - b.item.id);
+
+    const historyRepo = manager.getRepository(StockHistory);
+    const issueCodes = [...new Set(issueLines.map(({ issue }) => issue.code).filter(Boolean))];
+    const exports = issueCodes.length > 0
+      ? await historyRepo.find({ where: { reference_code: In(issueCodes), type: 'EXPORT', item_type: 'MATERIAL' } })
+      : [];
+    const returnRows = order.code
+      ? await historyRepo.find({ where: { reference_code: order.code, type: 'IMPORT', item_type: 'MATERIAL' } })
+      : [];
+
+    const materialIds = sortUniqueNumericIds([
+      ...issueLines.map(({ item }) => item.material_id),
+      ...returnRows.map((row) => Number(row.item_id)),
+    ]);
+    const materials = materialIds.length > 0
+      ? await manager.getRepository(Material).find({ where: { id: In(materialIds) } })
+      : [];
+    const currentCost = new Map(materials.map((m) => [Number(m.id), Number(m.cost_price || 0)]));
+    const hasCost = (h: StockHistory | undefined) => h != null && h.unit_cost != null && Number.isFinite(Number(h.unit_cost));
+
+    const exportByItem = new Map<number, StockHistory>();
+    const exportById = new Map<number, StockHistory>();
+    for (const h of exports) {
+      exportById.set(Number(h.id), h);
+      const itemId = Number((h.cost_inputs_snapshot as any)?.goods_issue_item_id);
+      if (Number.isSafeInteger(itemId) && itemId > 0 && hasCost(h)) exportByItem.set(itemId, h);
+    }
+
+    const materialLines: ProductionMaterialCostLine[] = issueLines.map(({ issue, item }) => {
+      let source = exportByItem.get(item.id);
+      if (!source) {
+        // Dữ liệu cũ chưa ghi goods_issue_item_id: chỉ nhận khi phiếu có đúng một dòng xuất cùng NPL.
+        const sameMaterial = exports.filter((h) => h.reference_code === issue.code &&
+          Number(h.item_id) === Number(item.material_id) && hasCost(h));
+        if (sameMaterial.length === 1) source = sameMaterial[0];
+      }
+      const qty = this.round2(Number(item.quantity));
+      const unitCost = source ? Number(source.unit_cost) : currentCost.get(Number(item.material_id)) ?? 0;
+      return {
+        material_id: Number(item.material_id),
+        reference_code: issue.code ?? null,
+        goods_issue_item_id: item.id,
+        qty,
+        unit_cost: round4(unitCost),
+        amount: round4(qty * unitCost),
+        cost_source: source ? 'STOCK_HISTORY' : 'MATERIAL_CURRENT',
+      };
+    });
+
+    const returnLines: ProductionMaterialCostLine[] = returnRows
+      .filter((row) => Number(row.quantity) > 0)
+      .sort((a, b) => Number(a.item_id) - Number(b.item_id) || Number(a.id) - Number(b.id))
+      .map((row) => {
+        const snap = (row.cost_inputs_snapshot || {}) as any;
+        const exportRow = exportById.get(Number(snap.export_stock_history_id));
+        const source = hasCost(row) ? row : hasCost(exportRow) ? exportRow : undefined;
+        const qty = this.round2(Number(row.quantity));
+        const unitCost = source ? Number(source.unit_cost) : currentCost.get(Number(row.item_id)) ?? 0;
+        const itemId = Number(snap.goods_issue_item_id);
+        return {
+          material_id: Number(row.item_id),
+          reference_code: row.reference_code ?? null,
+          goods_issue_item_id: Number.isSafeInteger(itemId) && itemId > 0 ? itemId : null,
+          qty,
+          unit_cost: round4(unitCost),
+          amount: round4(qty * unitCost),
+          cost_source: source ? 'STOCK_HISTORY' : 'MATERIAL_CURRENT',
+        };
+      });
+
+    const issued = round4(materialLines.reduce((s, l) => s + l.amount, 0));
+    const returned = round4(returnLines.reduce((s, l) => s + l.amount, 0));
+    return {
+      materials: materialLines,
+      returns: returnLines,
+      issued_material_cost: issued,
+      returned_material_cost: returned,
+      actual_material_cost: round4(Math.max(0, issued - returned)),
+    };
   }
 
   async getReceivedProductionQuantity(
