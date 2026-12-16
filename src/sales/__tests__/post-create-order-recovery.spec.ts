@@ -504,6 +504,22 @@ describe('SalesService post-create order effects recovery (38-05A)', () => {
       expect(notify.mock.calls.length).toBe(calls);
     });
 
+    it('returns 409 when the cron ran in between and left the order FAILED again (no repeat of finished effects)', async () => {
+      const notify = jest.fn(async () => { throw new Error('x'); });
+      const h = await failedOrder(notify);
+      h.orders[0].post_create_attempts = 4;
+      const origUpdate = h.orderRepo.update;
+      h.orderRepo.update = jest.fn(async (criteria: any, patch: any) => {
+        // cron vừa chạy xong một lượt: vẫn FAILED nhưng số lần chạy đã tăng
+        h.orders[0].post_create_attempts = 5;
+        return origUpdate(criteria, patch);
+      });
+      const calls = notify.mock.calls.length;
+      await expect(h.service.retryPostCreateOrderEffects(h.orders[0].id)).rejects.toMatchObject({ status: 409 });
+      expect(notify.mock.calls.length).toBe(calls);
+      expect(h.orders[0].post_create_status).toBe('FAILED');
+    });
+
     it('returns 404 for an unknown order', async () => {
       const h = createHarness();
       await expect(h.service.retryPostCreateOrderEffects(999)).rejects.toMatchObject({ status: 404 });

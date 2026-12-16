@@ -853,7 +853,8 @@ export class SalesService {
 
         const now = new Date();
         const claimed: any = await this.orderRepo.update(
-            { id: order.id, post_create_status: In(allowed) } as any,
+            // Kèm số lần chạy đã đọc: nếu cron vừa chạy xen giữa thì không chiếm được (409), tránh chạy lại hiệu ứng đã xong.
+            { id: order.id, post_create_status: In(allowed), post_create_attempts: order.post_create_attempts } as any,
             {
                 post_create_status: 'RUNNING',
                 post_create_attempts: 1,
