@@ -92,6 +92,27 @@ export interface PosPaymentResolution {
     recordedLines: ResolvedPosPaymentLine[];
 }
 
+export const POS_TOTAL_CHANGED = 'POS_TOTAL_CHANGED';
+
+/**
+ * Rejects a POS checkout when the final total the cashier saw (client cached prices / promotion)
+ * differs from the server-computed final total (integer VND, exact match). Absent expected total
+ * keeps the legacy behaviour (no comparison).
+ */
+export function assertPosExpectedTotal(expectedTotalInput: unknown, serverTotalInput: number): void {
+    if (expectedTotalInput === undefined || expectedTotalInput === null) return;
+    const serverTotal = Math.max(0, Math.round(Number(serverTotalInput) || 0));
+    const expectedTotal = Number(expectedTotalInput);
+    if (!Number.isFinite(expectedTotal) || Math.round(expectedTotal) !== serverTotal) {
+        throw new ConflictException({
+            code: POS_TOTAL_CHANGED,
+            message: `Tổng tiền đơn hàng đã thay đổi (giá hoặc khuyến mãi vừa cập nhật). Tổng mới: ${serverTotal.toLocaleString('vi-VN')}đ. Vui lòng kiểm tra lại giỏ hàng và tiền thối trước khi thanh toán.`,
+            server_total_amount: serverTotal,
+            expected_total_amount: Number.isFinite(expectedTotal) ? Math.round(expectedTotal) : null,
+        });
+    }
+}
+
 export function resolvePosPayments(
     payments: Array<{ method?: string; amount?: number; tendered_amount?: number; cash_account_id?: number; note?: string }>,
     finalTotalInput: number,
@@ -931,6 +952,7 @@ export class SalesService {
         const payments = dto.payments || [];
         const hasPromotion = dto.promotion_id !== undefined && dto.promotion_id !== null;
         if (!hasPromotion) {
+            assertPosExpectedTotal(dto.expected_total_amount, manualCalc.totalAmount);
             resolvePosPayments(payments, manualCalc.totalAmount);
         } else if (!Array.isArray(payments) || payments.length === 0) {
             throw new BadRequestException('Chưa nhập thông tin thanh toán');
@@ -1003,11 +1025,13 @@ export class SalesService {
                     throw new BadRequestException(`Chương trình khuyến mãi #${promotionId} không tồn tại`);
                 }
                 const toYmd = (d: Date | string) =>
-                    d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
+                    d instanceof Date ? toBusinessDate(d) : String(d).slice(0, 10);
                 if (!lockedPromotion.is_active) {
                     throw new BadRequestException(`Chương trình khuyến mãi "${lockedPromotion.name}" đã ngừng kích hoạt`);
                 }
-                if (toYmd(lockedPromotion.start_date) > nowStr || toYmd(lockedPromotion.end_date) < nowStr) {
+                // Promotion validity is a Vietnam business date (UTC would be off by one day before 07:00 VN).
+                const promoToday = todayVN();
+                if (toYmd(lockedPromotion.start_date) > promoToday || toYmd(lockedPromotion.end_date) < promoToday) {
                     throw new BadRequestException(`Chương trình khuyến mãi "${lockedPromotion.name}" chưa bắt đầu hoặc đã hết hạn`);
                 }
                 if (
@@ -1089,6 +1113,7 @@ export class SalesService {
                 : 0;
             const finalTotal = finalCalc.totalAmount;
 
+            assertPosExpectedTotal(dto.expected_total_amount, finalTotal);
             const paymentResolution = resolvePosPayments(payments, finalTotal);
 
             const comboComponents = new Map<string, Awaited<ReturnType<ProductsService['getComboComponents']>>>();
@@ -1361,6 +1386,8 @@ export class SalesService {
         } catch (err: any) {
             this.logger.error(`POS Checkout thất bại: ${err.message}`);
             if (err instanceof BadRequestException) throw err;
+            // Keep 409 POS_TOTAL_CHANGED intact so the FE can refresh prices and show the server total.
+            if (err instanceof ConflictException) throw err;
             throw new BadRequestException(err.message || 'Lỗi xử lý thanh toán POS');
         }
 
@@ -4983,7 +5010,7 @@ export class SalesService {
 
     async getActivePromotions() {
         try {
-            const today = new Date().toISOString().split('T')[0];
+            const today = todayVN();
             return await this.promotionRepo
                 .createQueryBuilder('p')
                 .where('p.is_active = :active', { active: true })

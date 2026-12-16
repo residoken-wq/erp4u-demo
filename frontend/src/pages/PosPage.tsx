@@ -24,6 +24,8 @@ import {
     PosPromotionOption,
     computePosPaymentBreakdown,
     evaluatePosPromotion,
+    parsePosTotalChangedError,
+    refreshCartPrices,
     isCashPaymentMethod,
     resolveEffectivePosPaymentLines,
 } from '../utils/posPayments';
@@ -443,6 +445,8 @@ const PosPage: React.FC = () => {
         shipping_fee: shippingFee,
         ...(selectedPromotionId && promotionEval.eligible ? { promotion_id: selectedPromotionId } : {}),
         payments: paymentBreakdown.normalizedPayments,
+        // Final total shown to the cashier; server rejects with 409 POS_TOTAL_CHANGED if it computes another total.
+        expected_total_amount: totalAmount,
         billing_address: 'Tại quầy',
         notes: 'Đơn bán lẻ POS',
         ...(currentShift?.id ? { pos_shift_id: currentShift.id } : {}),
@@ -505,6 +509,27 @@ const PosPage: React.FC = () => {
             }
         } catch (error: any) {
             const status = error?.response?.status;
+            const totalChanged = parsePosTotalChangedError(status, error?.response?.data);
+            if (totalChanged) {
+                checkoutAttempt.current = null;
+                try {
+                    const resProd = await api.get('/products');
+                    const freshProducts = Array.isArray(resProd.data) ? resProd.data : [];
+                    setProducts(freshProducts);
+                    setCart((prev) => refreshCartPrices(prev, freshProducts));
+                } catch {
+                    // Keep the current cart; the cashier can reload the page if prices cannot be refreshed.
+                }
+                await fetchActivePromotions();
+                const totalText = totalChanged.serverTotal !== null
+                    ? ` Tổng mới theo hệ thống: ${totalChanged.serverTotal.toLocaleString('vi-VN')}đ.`
+                    : '';
+                message.warning({
+                    content: `Giá hoặc khuyến mãi vừa thay đổi, đã cập nhật lại giỏ hàng.${totalText} Vui lòng kiểm tra tổng tiền và tiền thối trước khi thanh toán lại.`,
+                    duration: 6,
+                });
+                return;
+            }
             const rawMsg = error?.response?.data?.message || error?.message || 'Lỗi thanh toán';
             const errMsg = Array.isArray(rawMsg) ? rawMsg.join(', ') : String(rawMsg);
             message.error(`Thanh toán thất bại: ${errMsg}`);

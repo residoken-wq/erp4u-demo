@@ -908,5 +908,66 @@ describe('GOLIVE-FIX16', () => {
       expect(convertedAgain.settlement_method).toBe('DEBT_OFFSET');
       expect(store.transactions).toHaveLength(txCountBefore);
     });
+
+    describe('GOLIVE-REVIEW-FIX1: convert/cancel consistency', () => {
+      async function settleCashRefund(service: any, reqSuffix: string) {
+        const draft = await service.createDraft({
+          client_request_id: `req-rf1-${reqSuffix}`,
+          return_type: 'VENDOR_RETURN',
+          po_id: 1,
+          goods_receipt_id: 20,
+          warehouse_code: 'KHO_NPL',
+          items: [{ goods_receipt_item_id: 201, quantity: 4 }],
+          submit: true,
+        });
+        await service.confirmStock(draft.id, { confirm_request_key: `cfm-rf1-${reqSuffix}` }, { username: 'kho.demo' });
+        const settled = await service.settleReturn(
+          draft.id,
+          { settlement_method: 'CASH_REFUND', request_key: `stl-rf1-${reqSuffix}` },
+          { username: 'kt.demo' },
+        );
+        expect(settled.refund_amount).toBe(400);
+        return draft;
+      }
+
+      it('rejects convert when stored refund_amount differs from the recomputed PO overpaid amount', async () => {
+        const { service, store } = setupPurchaseReturnHarness({ initialStockQty: 10, poPaidAmount: 1000, supplierDebt: 250 });
+        const draft = await settleCashRefund(service, 'a');
+        store.returns.find((r) => r.id === draft.id).refund_amount = 300;
+
+        await expect(
+          service.convertRefundToDebtOffset(draft.id, {}, { username: 'kt.demo' }),
+        ).rejects.toThrow(/không khớp số đã trả thừa/);
+        expect(store.suppliers[0].debt).toBe(250);
+        expect(store.suppliers[0].credit_balance || 0).toBe(0);
+        expect(store.pos[0].paid_amount).toBe(1000);
+        expect(store.transactions.filter((t) => t.reference_type === 'PURCHASE_RETURN_DEBT_OFFSET')).toHaveLength(0);
+      });
+
+      it('loads debt allocation inputs before reducing PO paid_amount (same order as settleReturn)', async () => {
+        const { service } = setupPurchaseReturnHarness({ initialStockQty: 10, poPaidAmount: 1000, supplierDebt: 250 });
+        const draft = await settleCashRefund(service, 'b');
+        const loadSpy = jest.spyOn(service as any, 'loadDebtAllocationInputs');
+        const reduceSpy = jest.spyOn(service as any, 'applyOverpaidPoPaidReductions');
+
+        const converted = await service.convertRefundToDebtOffset(draft.id, {}, { username: 'kt.demo' });
+        expect(converted.settlement_method).toBe('DEBT_OFFSET');
+        expect(loadSpy).toHaveBeenCalledTimes(1);
+        expect(reduceSpy).toHaveBeenCalledTimes(1);
+        expect(loadSpy.mock.invocationCallOrder[0]).toBeLessThan(reduceSpy.mock.invocationCallOrder[0]);
+      });
+
+      it('points to "chuyển sang cấn trừ công nợ" when cancelling a COMPLETED CASH_REFUND return with a DRAFT refund receipt', async () => {
+        const { service, store } = setupPurchaseReturnHarness({ initialStockQty: 10, poPaidAmount: 1000, supplierDebt: 250 });
+        const draft = await settleCashRefund(service, 'c');
+        const stockBefore = store.stocks[0].quantity;
+
+        await expect(
+          service.cancelReturn(draft.id, { cancel_reason: 'Thử huỷ sau tất toán' }),
+        ).rejects.toThrow(/Chuyển sang cấn trừ công nợ/);
+        expect(store.transactions[0].status).toBe('DRAFT');
+        expect(store.stocks[0].quantity).toBe(stockBefore);
+      });
+    });
   });
 });

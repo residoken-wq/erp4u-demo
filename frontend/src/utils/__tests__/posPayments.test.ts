@@ -1,9 +1,12 @@
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computePosPaymentBreakdown,
   evaluatePosPromotion,
   isCashPaymentMethod,
+  parsePosTotalChangedError,
+  POS_TOTAL_CHANGED_CODE,
+  refreshCartPrices,
   resolveEffectivePosPaymentLines,
   type PosPromotionOption,
 } from '../posPayments.ts';
@@ -191,5 +194,68 @@ describe('POS Promotion Evaluation Helper', () => {
     };
     const res = evaluatePosPromotion(promo, cart, null, 300000, '2026-06-15');
     assert.deepEqual(res, { eligible: true, discountAmount: 20000, reason: null });
+  });
+});
+
+describe('GOLIVE-REVIEW-FIX1 POS total guard & VN promotion date', () => {
+  const vnPromo: PosPromotionOption = {
+    id: 7,
+    name: 'KM Test Tết',
+    discount_type: 'FIXED_AMOUNT',
+    discount_value: 10000,
+    start_date: '2027-01-01',
+    end_date: '2027-01-31',
+    is_active: true,
+    applicable_customer_ids: [],
+    applicable_product_ids: [],
+    min_quantity: null,
+    min_order_value: null,
+    max_uses: null,
+    used_count: 0,
+  };
+
+  it('uses the Vietnam business date when no date is passed (2026-12-31T20:00Z = 2027-01-01 VN)', () => {
+    mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-31T20:00:00Z') });
+    try {
+      const res = evaluatePosPromotion(vnPromo, [{ id: 1, quantity: 1, unit_price: 50000 }], null, 50000);
+      assert.deepEqual(res, { eligible: true, discountAmount: 10000, reason: null });
+      const ended = evaluatePosPromotion(
+        { ...vnPromo, start_date: '2026-12-01', end_date: '2026-12-31' },
+        [{ id: 1, quantity: 1, unit_price: 50000 }],
+        null,
+        50000,
+      );
+      assert.equal(ended.eligible, false);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it('parses only 409 POS_TOTAL_CHANGED responses', () => {
+    const info = parsePosTotalChangedError(409, {
+      code: POS_TOTAL_CHANGED_CODE,
+      message: 'Tổng tiền đơn hàng đã thay đổi',
+      server_total_amount: 120000,
+    });
+    assert.deepEqual(info, { serverTotal: 120000, message: 'Tổng tiền đơn hàng đã thay đổi' });
+    assert.equal(parsePosTotalChangedError(400, { code: POS_TOTAL_CHANGED_CODE }), null);
+    assert.equal(parsePosTotalChangedError(409, { message: 'POS_RETURN_AMOUNT_CHANGED' }), null);
+    assert.equal(parsePosTotalChangedError(409, undefined), null);
+    const noTotal = parsePosTotalChangedError(409, { code: POS_TOTAL_CHANGED_CODE });
+    assert.equal(noTotal?.serverTotal, null);
+    assert.ok(noTotal?.message);
+  });
+
+  it('refreshes cached cart prices from the latest product list', () => {
+    const cart = [
+      { id: 1, base_price: 50000, qty: 2 },
+      { id: 2, base_price: 30000, qty: 1 },
+    ];
+    const next = refreshCartPrices(cart, [{ id: 1, base_price: 55000 }]);
+    assert.deepEqual(next, [
+      { id: 1, base_price: 55000, qty: 2 },
+      { id: 2, base_price: 30000, qty: 1 },
+    ]);
+    assert.equal(next[1], cart[1]);
   });
 });

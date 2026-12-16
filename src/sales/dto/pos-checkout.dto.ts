@@ -97,6 +97,13 @@ export class PosCheckoutDto {
   @Min(1, { message: 'promotion_id phải là số nguyên dương' })
   promotion_id?: number;
 
+  // Final total (after discounts/promotion) the cashier saw. When present the server must compute
+  // exactly the same integer VND total, otherwise checkout is rejected with POS_TOTAL_CHANGED (409).
+  @IsOptional()
+  @IsNumber({}, { message: 'Tổng tiền dự kiến phải là số' })
+  @Min(0, { message: 'Tổng tiền dự kiến không được âm' })
+  expected_total_amount?: number;
+
   @IsOptional()
   @IsString()
   notes?: string;

@@ -1,3 +1,5 @@
+import { getTodayVNDateString } from './posShiftHelpers.ts';
+
 export type PosPaymentMethod = 'CASH' | 'TRANSFER' | 'CARD' | 'EWALLET';
 
 export interface PosPaymentDraftLine {
@@ -221,7 +223,8 @@ export function evaluatePosPromotion(
     return { eligible: false, discountAmount: 0, reason: 'Khuyến mãi đã ngừng kích hoạt' };
   }
 
-  const today = todayStr || new Date().toISOString().split('T')[0];
+  // Promotion validity is a Vietnam business date (UTC would be one day behind before 07:00 VN).
+  const today = todayStr || getTodayVNDateString();
   const start = String(promo.start_date || '').slice(0, 10);
   const end = String(promo.end_date || '').slice(0, 10);
   if ((start && start > today) || (end && end < today)) {
@@ -306,4 +309,49 @@ export function evaluatePosPromotion(
     discountAmount: 0,
     reason: 'Loại khuyến mãi Mua X tặng Y chưa hỗ trợ tự động tại POS',
   };
+}
+
+/** Machine code returned by POST /sales/pos/checkout (HTTP 409) when the server total differs. */
+export const POS_TOTAL_CHANGED_CODE = 'POS_TOTAL_CHANGED';
+
+export interface PosTotalChangedInfo {
+  serverTotal: number | null;
+  message: string;
+}
+
+/**
+ * Detects the 409 POS_TOTAL_CHANGED response (prices/promotion changed after the cart was built).
+ * Returns null for any other error.
+ */
+export function parsePosTotalChangedError(status: unknown, data: unknown): PosTotalChangedInfo | null {
+  if (Number(status) !== 409 || !data || typeof data !== 'object') return null;
+  const body = data as { code?: unknown; message?: unknown; server_total_amount?: unknown };
+  if (body.code !== POS_TOTAL_CHANGED_CODE) return null;
+  const rawTotal = Number(body.server_total_amount);
+  const serverTotal = body.server_total_amount !== undefined && body.server_total_amount !== null && Number.isFinite(rawTotal)
+    ? roundVnd(rawTotal)
+    : null;
+  const message = typeof body.message === 'string' && body.message.trim()
+    ? body.message
+    : 'Tổng tiền đơn hàng đã thay đổi. Vui lòng kiểm tra lại giỏ hàng trước khi thanh toán.';
+  return { serverTotal, message };
+}
+
+/**
+ * Replaces cached cart prices with the latest product prices (matched by id). Items whose
+ * product is no longer in the list keep their current price.
+ */
+export function refreshCartPrices<T extends { id: number; base_price: number }>(
+  cart: T[],
+  freshProducts: Array<{ id: number; base_price: number }>,
+): T[] {
+  const priceById = new Map<number, number>();
+  for (const p of freshProducts || []) {
+    const price = Number(p?.base_price);
+    if (Number.isFinite(price)) priceById.set(Number(p.id), price);
+  }
+  return cart.map((item) => {
+    const price = priceById.get(Number(item.id));
+    return price === undefined || price === Number(item.base_price) ? item : { ...item, base_price: price };
+  });
 }
