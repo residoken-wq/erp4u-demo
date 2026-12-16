@@ -59,6 +59,38 @@ function legacyDistributePooledPayment(
     });
 }
 
+/**
+ * Phần thay đổi paid_amount của từng PO con khi ghi/đảo một khoản trên PO gộp, đúng như updatePayments áp dụng:
+ * có child_allocations thì theo đúng từng dòng; không có thì chỉ xác định được cho chiều âm (đảo) theo
+ * cách chia cũ. Chiều dương không có child_allocations cần công nợ từng PO con (async) nên trả null.
+ * childRows phải là các PO con đã khoá, sắp theo id tăng dần.
+ */
+export function pooledChildPaymentDeltas(
+    amountCents: number,
+    childRows: PurchaseOrder[],
+    parentTotal: number,
+    childAllocations?: { id?: number; code?: string; amount: number }[],
+): { po_id: number; poCode: string; cents: number }[] | null {
+    if (Array.isArray(childAllocations) && childAllocations.length > 0) {
+        const deltas: { po_id: number; poCode: string; cents: number }[] = [];
+        for (const row of childRows) {
+            const match = childAllocations.find(
+                c => (c.id !== undefined && Number(c.id) === Number(row.id)) || (c.code && c.code === row.po_code),
+            );
+            if (!match) continue;
+            deltas.push({ po_id: row.id, poCode: row.po_code, cents: Math.round(Number(match.amount || 0) * 100) });
+        }
+        return deltas;
+    }
+    if (amountCents < 0) {
+        return legacyDistributePooledPayment(amountCents, childRows, parentTotal).map(share => ({
+            ...share,
+            poCode: childRows.find(row => row.id === share.po_id)?.po_code ?? '',
+        }));
+    }
+    return null;
+}
+
 export function distributePooledPaymentCents(
     amountCents: number,
     childRows: { id: number; po_code?: string; total_amount?: number }[],
@@ -1062,27 +1094,25 @@ export class PurchasingService {
 
             if (order.type === POType.POOLED && childRows.length > 0) {
                 const appliedChildSplits: { po_id: number; poCode: string; amount: number }[] = [];
+                const parentTotal = Number(order.total_amount || 0);
+                const knownDeltas = pooledChildPaymentDeltas(amountCents, childRows, parentTotal, childAllocations);
                 if (Array.isArray(childAllocations) && childAllocations.length > 0) {
-                    for (const row of childRows) {
-                        const match = childAllocations.find(
-                            c => (c.id !== undefined && Number(c.id) === Number(row.id)) || (c.code && c.code === row.po_code),
-                        );
-                        if (!match) continue;
-                        const deltaCents = Math.round(Number(match.amount || 0) * 100);
-                        const nextChildCents = Math.max(0, Math.round(Number(row.paid_amount || 0) * 100) + deltaCents);
+                    for (const delta of knownDeltas ?? []) {
+                        const row = childRows.find(r => r.id === delta.po_id);
+                        if (!row) continue;
+                        const nextChildCents = Math.max(0, Math.round(Number(row.paid_amount || 0) * 100) + delta.cents);
                         row.paid_amount = nextChildCents / 100;
                         await repo.save(row);
                         appliedChildSplits.push({
                             po_id: row.id,
                             poCode: row.po_code,
-                            amount: deltaCents / 100,
+                            amount: delta.cents / 100,
                         });
                     }
                 } else {
-                    const parentTotal = Number(order.total_amount || 0);
                     let shares;
-                    if (amountCents < 0) {
-                        shares = legacyDistributePooledPayment(amountCents, childRows, parentTotal);
+                    if (knownDeltas) {
+                        shares = knownDeltas;
                     } else {
                         const weights = await Promise.all(childRows.map(async child => ({
                             id: child.id,

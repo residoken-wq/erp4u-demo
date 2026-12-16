@@ -1523,7 +1523,11 @@ export class ProductionService {
    * GOLIVE-FIX18: Chốt giá thành thực tế lên lệnh lúc hoàn tất (chỉ để đối chiếu).
    * Không đổi Product.cost_price, không ghi bút toán. Idempotent: lệnh đã có snapshot thì giữ nguyên.
    */
-  private async applyActualCostSnapshot(order: ProductionOrder, manager: EntityManager): Promise<void> {
+  private async applyActualCostSnapshot(
+    order: ProductionOrder,
+    manager: EntityManager,
+    opts: { standardUnitCost?: number | null } = {},
+  ): Promise<void> {
     if (order.cost_snapshot != null) return;
     const round4 = (v: number) => Math.round(v * 10000) / 10000;
     const cost =
@@ -1533,29 +1537,82 @@ export class ProductionService {
             manager,
           )
         : null;
-    let standardUnitCost = 0;
-    if (typeof manager.getRepository === 'function') {
-      const productRepo = manager.getRepository(Product);
-      const product = typeof productRepo?.findOne === 'function'
-        ? await productRepo.findOne({ where: { id: order.product_id } })
+    // GOLIVE-COST-REVIEW-FIX: ưu tiên giá định mức đã chốt trước khi lần hoàn tất này cập nhật cost_price.
+    let standardUnitCost =
+      opts.standardUnitCost != null && Number.isFinite(Number(opts.standardUnitCost))
+        ? Number(opts.standardUnitCost)
         : null;
-      standardUnitCost = Number(product?.cost_price ?? 0);
+    if (standardUnitCost == null) {
+      standardUnitCost = (await this.readProductCostPrice(order.product_id, manager)) ?? 0;
     }
+    const materialStandard = await this.computeStandardMaterialUnitCost(order, manager);
     const materialCost = round4(Number(cost?.actual_material_cost ?? 0));
     const quantity = round2(Number(order.actual_received_quantity ?? 0));
     order.actual_material_cost = materialCost;
     order.actual_quantity = quantity;
     order.actual_unit_cost = quantity > 0 ? round4(materialCost / quantity) : 0;
     order.cost_snapshot = {
-      version: 1,
+      version: 2,
       captured_at: new Date().toISOString(),
       product_id: Number(order.product_id),
       standard_unit_cost: round4(Number.isFinite(standardUnitCost) ? standardUnitCost : 0),
+      standard_material_unit_cost:
+        materialStandard.unitCost != null ? round4(materialStandard.unitCost) : null,
+      standard_material_source: materialStandard.source,
       issued_material_cost: round4(Number(cost?.issued_material_cost ?? 0)),
       returned_material_cost: round4(Number(cost?.returned_material_cost ?? 0)),
       materials: cost?.materials ?? [],
       returns: cost?.returns ?? [],
     };
+  }
+
+  private async readProductCostPrice(productId: number, manager: EntityManager): Promise<number | null> {
+    if (typeof manager?.getRepository !== 'function') return null;
+    const productRepo = manager.getRepository(Product);
+    if (typeof productRepo?.findOne !== 'function') return null;
+    const product = await productRepo.findOne({ where: { id: productId } });
+    if (!product) return null;
+    const value = Number(product.cost_price ?? 0);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  /**
+   * Định mức vật tư / đơn vị thành phẩm: BOM của lệnh (bom_snapshot; lệnh cũ dùng BOM hiện hành)
+   * × giá NPL lúc hoàn tất (cost_price, thiếu thì cost_per_unit), cùng công thức tab BOM của calculateCostPrice.
+   * Trả null khi không có BOM hoặc thiếu dữ liệu NPL.
+   */
+  private async computeStandardMaterialUnitCost(
+    order: ProductionOrder,
+    manager: EntityManager,
+  ): Promise<{ unitCost: number | null; source: 'ORDER_BOM_SNAPSHOT' | 'PRODUCT_BOM' | null }> {
+    const none = { unitCost: null, source: null } as const;
+    try {
+      const source = order.bom_snapshot != null ? 'ORDER_BOM_SNAPSHOT' : 'PRODUCT_BOM';
+      let sku = order.product?.sku;
+      if (!sku && order.bom_snapshot == null && typeof manager?.getRepository === 'function') {
+        const product = await manager.getRepository(Product)?.findOne?.({ where: { id: order.product_id } });
+        sku = product?.sku;
+      }
+      const boms = await this.getOrderBom(order, sku);
+      if (!Array.isArray(boms) || boms.length === 0) return none;
+      if (typeof manager?.getRepository !== 'function') return none;
+      const materialRepo = manager.getRepository<any>('Material');
+      if (typeof materialRepo?.find !== 'function') return none;
+      const ids = sortUniqueNumericIds(boms.map((b) => b.material_id));
+      const materials = await materialRepo.find({ where: { id: In(ids) } });
+      const byId = new Map<number, any>((materials || []).map((m: any) => [Number(m.id), m]));
+      let total = 0;
+      for (const bom of boms) {
+        const material = byId.get(Number(bom.material_id));
+        if (!material) return none;
+        const unitPrice = Number(material.cost_price || material.cost_per_unit || 0);
+        if (!Number.isFinite(unitPrice)) return none;
+        total += unitPrice * productionMaterialQuantity(1, bom);
+      }
+      return Number.isFinite(total) ? { unitCost: total, source } : none;
+    } catch {
+      return none;
+    }
   }
 
   async finishProduction(
@@ -1757,6 +1814,9 @@ export class ProductionService {
       }
 
       let finalReceivedQty = 0;
+      // GOLIVE-COST-REVIEW-FIX: giá thành định mức (toàn bộ) trước khi lần hoàn tất này cập nhật cost_price.
+      // Nhánh nhập trực tiếp đọc lại sau khi khoá master SP, trước IMPORT / công thức giá.
+      let standardUnitCostBefore = await this.readProductCostPrice(order.product_id, manager);
       let completionStockHistoryId: number | null = null;
       let completionReceiptId: number | null = null;
       const assertQcQuantity = (quantity: number) => {
@@ -1887,6 +1947,7 @@ export class ProductionService {
           [{ warehouseCode, itemType: 'PRODUCT', itemId: order.product_id }],
           manager,
         );
+        standardUnitCostBefore = await this.readProductCostPrice(order.product_id, manager);
 
         let evaluatedCost: EvaluatedItemCostResult | null = null;
         let prodRepoForCost: Repository<Product> | null = null;
@@ -1994,7 +2055,7 @@ export class ProductionService {
       order.completion_receipt_id = completionReceiptId;
       order.completion_note = dto?.note ? String(dto.note).trim() : null;
       // GOLIVE-FIX18: chốt giá thành thực tế trong cùng transaction với chuyển COMPLETED.
-      await this.applyActualCostSnapshot(order, manager);
+      await this.applyActualCostSnapshot(order, manager, { standardUnitCost: standardUnitCostBefore });
       await prodRepo.save(order);
       await recalculateProductionOrderStatus(order.id, manager);
 

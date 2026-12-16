@@ -17,10 +17,16 @@ export interface ProductionOrderCostSnapshotLine {
 }
 
 export interface ProductionOrderCostSnapshot {
-  version: 1;
+  /** 1: bản cũ (chỉ có giá thành định mức toàn bộ); 2: thêm định mức vật tư / đơn vị */
+  version: 1 | 2;
   captured_at: string;
   product_id: number;
+  /** Giá thành định mức toàn bộ (Product.cost_price) trước khi lần hoàn tất này cập nhật giá */
   standard_unit_cost: number;
+  /** v2: định mức vật tư / đơn vị = BOM của lệnh × giá NPL lúc hoàn tất; null khi không tính được */
+  standard_material_unit_cost?: number | null;
+  /** v2: nguồn BOM dùng tính định mức vật tư */
+  standard_material_source?: 'ORDER_BOM_SNAPSHOT' | 'PRODUCT_BOM' | null;
   issued_material_cost: number;
   returned_material_cost: number;
   materials: ProductionOrderCostSnapshotLine[];

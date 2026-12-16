@@ -225,23 +225,54 @@ describe('getProductionActualCostSummary', () => {
     assert.equal(getProductionActualCostSummary({ status: 'COMPLETED', actual_quantity: '10' }), null);
   });
 
-  it('computes variance against the standard cost captured at completion', () => {
+  it('v2: computes variance against the material standard, not the full standard cost', () => {
     const s = getProductionActualCostSummary({
       status: 'COMPLETED',
       actual_unit_cost: '22000.0000',
-      cost_snapshot: { standard_unit_cost: 20000 },
+      cost_snapshot: { version: 2, standard_unit_cost: 50000, standard_material_unit_cost: 20000 },
     });
-    assert.deepEqual(s, { actualUnitCost: 22000, standardUnitCost: 20000, variance: 2000, variancePercent: 10 });
+    assert.deepEqual(s, {
+      actualUnitCost: 22000,
+      standardMaterialUnitCost: 20000,
+      standardUnitCost: 50000,
+      variance: 2000,
+      variancePercent: 10,
+    });
+    const equal = getProductionActualCostSummary({
+      status: 'COMPLETED',
+      actual_unit_cost: 20000,
+      cost_snapshot: { version: 2, standard_unit_cost: 50000, standard_material_unit_cost: '20000' },
+    });
+    assert.equal(equal?.variance, 0);
   });
 
-  it('handles a missing or zero standard cost', () => {
+  it('v1 snapshot or missing material standard: hides variance, keeps full standard as reference', () => {
     assert.deepEqual(
-      getProductionActualCostSummary({ status: 'COMPLETED', actual_unit_cost: 5000, cost_snapshot: null }),
-      { actualUnitCost: 5000, standardUnitCost: null, variance: null, variancePercent: null },
+      getProductionActualCostSummary({ status: 'COMPLETED', actual_unit_cost: 20000, cost_snapshot: { version: 1, standard_unit_cost: 50000 } }),
+      { actualUnitCost: 20000, standardMaterialUnitCost: null, standardUnitCost: 50000, variance: null, variancePercent: null },
     );
     assert.deepEqual(
-      getProductionActualCostSummary({ status: 'COMPLETED', actual_unit_cost: 5000, cost_snapshot: { standard_unit_cost: 0 } }),
-      { actualUnitCost: 5000, standardUnitCost: 0, variance: 5000, variancePercent: null },
+      getProductionActualCostSummary({
+        status: 'COMPLETED',
+        actual_unit_cost: 20000,
+        cost_snapshot: { version: 2, standard_unit_cost: 50000, standard_material_unit_cost: null },
+      }),
+      { actualUnitCost: 20000, standardMaterialUnitCost: null, standardUnitCost: 50000, variance: null, variancePercent: null },
+    );
+    assert.deepEqual(
+      getProductionActualCostSummary({ status: 'COMPLETED', actual_unit_cost: 5000, cost_snapshot: null }),
+      { actualUnitCost: 5000, standardMaterialUnitCost: null, standardUnitCost: null, variance: null, variancePercent: null },
+    );
+  });
+
+  it('handles a zero material standard', () => {
+    assert.deepEqual(
+      getProductionActualCostSummary({
+        status: 'COMPLETED',
+        actual_unit_cost: 5000,
+        cost_snapshot: { version: 2, standard_unit_cost: 0, standard_material_unit_cost: 0 },
+      }),
+      { actualUnitCost: 5000, standardMaterialUnitCost: 0, standardUnitCost: 0, variance: 5000, variancePercent: null },
     );
   });
 });

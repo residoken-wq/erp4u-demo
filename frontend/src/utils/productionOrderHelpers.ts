@@ -181,28 +181,43 @@ export function summarizeWorkOrderSteps(workOrders?: any[]) {
 }
 
 export interface ProductionActualCostSummary {
+  /** Giá vật tư (NPL) thực tế / đơn vị: chỉ gồm NPL đã xuất trừ NPL nhập trả */
   actualUnitCost: number;
+  /** Định mức vật tư / đơn vị (snapshot v2); null với snapshot v1 hoặc không tính được */
+  standardMaterialUnitCost: number | null;
+  /** Giá thành định mức toàn bộ (BOM + gia công + logistics + BTP) lúc bắt đầu hoàn tất, chỉ để tham khảo */
   standardUnitCost: number | null;
+  /** Chênh lệch so với định mức vật tư; null khi không có định mức vật tư */
   variance: number | null;
   variancePercent: number | null;
 }
 
+function toFiniteOrNull(raw: unknown): number | null {
+  if (raw == null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
 /**
- * GOLIVE-FIX18: Giá thành thực tế chốt trên lệnh đã hoàn tất so với giá định mức lúc hoàn tất.
+ * GOLIVE-FIX18 / GOLIVE-COST-REVIEW-FIX: giá vật tư thực tế chốt trên lệnh đã hoàn tất, so với định mức vật tư
+ * (cùng loại chi phí). Snapshot v1 không có định mức vật tư nên không tính chênh lệch.
  * Trả null khi lệnh chưa hoàn tất hoặc server đã ẩn trường giá (không có quyền xem giá vốn).
  */
 export function getProductionActualCostSummary(order: any): ProductionActualCostSummary | null {
   if (!order || order.status !== 'COMPLETED') return null;
-  if (order.actual_unit_cost == null || order.actual_unit_cost === '') return null;
-  const actualUnitCost = Number(order.actual_unit_cost);
-  if (!Number.isFinite(actualUnitCost)) return null;
-  const rawStandard = order.cost_snapshot?.standard_unit_cost;
-  const standardUnitCost =
-    rawStandard == null || rawStandard === '' || !Number.isFinite(Number(rawStandard)) ? null : Number(rawStandard);
-  const variance = standardUnitCost == null ? null : Math.round((actualUnitCost - standardUnitCost) * 10000) / 10000;
-  const variancePercent =
-    standardUnitCost == null || standardUnitCost === 0 || variance == null
+  const actualUnitCost = toFiniteOrNull(order.actual_unit_cost);
+  if (actualUnitCost == null) return null;
+  const snapshot = order.cost_snapshot;
+  const standardUnitCost = toFiniteOrNull(snapshot?.standard_unit_cost);
+  const standardMaterialUnitCost =
+    Number(snapshot?.version) >= 2 ? toFiniteOrNull(snapshot?.standard_material_unit_cost) : null;
+  const variance =
+    standardMaterialUnitCost == null
       ? null
-      : Math.round((variance / standardUnitCost) * 10000) / 100;
-  return { actualUnitCost, standardUnitCost, variance, variancePercent };
+      : Math.round((actualUnitCost - standardMaterialUnitCost) * 10000) / 10000;
+  const variancePercent =
+    standardMaterialUnitCost == null || standardMaterialUnitCost === 0 || variance == null
+      ? null
+      : Math.round((variance / standardMaterialUnitCost) * 10000) / 100;
+  return { actualUnitCost, standardMaterialUnitCost, standardUnitCost, variance, variancePercent };
 }

@@ -984,16 +984,14 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                               v == null ? '—' : `${v.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ₫`;
                             return (
                               <>
-                                <Descriptions.Item label="Giá thành thực tế / đơn vị">
+                                <Descriptions.Item label="Giá vật tư thực tế / đơn vị">
                                   <b>{fmt(cost.actualUnitCost)}</b>
                                 </Descriptions.Item>
-                                <Descriptions.Item label="Giá định mức lúc hoàn tất">
-                                  {fmt(cost.standardUnitCost)}
+                                <Descriptions.Item label="Định mức vật tư / đơn vị">
+                                  {fmt(cost.standardMaterialUnitCost)}
                                 </Descriptions.Item>
-                                <Descriptions.Item label="Chênh lệch" span={2}>
-                                  {cost.variance == null ? (
-                                    '—'
-                                  ) : (
+                                {cost.variance != null && (
+                                  <Descriptions.Item label="Chênh lệch" span={2}>
                                     <Text type={cost.variance > 0 ? 'danger' : cost.variance < 0 ? 'success' : undefined}>
                                       {cost.variance > 0 ? '+' : ''}
                                       {fmt(cost.variance)}
@@ -1001,7 +999,12 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                                         ? ` (${cost.variancePercent > 0 ? '+' : ''}${cost.variancePercent}%)`
                                         : ''}
                                     </Text>
-                                  )}
+                                  </Descriptions.Item>
+                                )}
+                                <Descriptions.Item label="Giá thành định mức (toàn bộ) lúc bắt đầu hoàn tất" span={2}>
+                                  <Text type="secondary">
+                                    {fmt(cost.standardUnitCost)} (gồm vật tư, gia công, logistics; chỉ để tham khảo, không dùng tính chênh lệch)
+                                  </Text>
                                 </Descriptions.Item>
                               </>
                             );

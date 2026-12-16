@@ -820,7 +820,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCTION', action: 'create' }],
         audience: ['Điều độ sản xuất', 'Nhân viên sản xuất'],
-        verifiedAt: { sha: 'b2b1fb79', date: '2026-12-16' },
+        verifiedAt: { sha: 'b2f31824', date: '2026-12-16' },
         evidence: [
             'frontend/src/pages/PlanningPage.tsx:436',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:566',
@@ -859,7 +859,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: 'Kiểm tra kết quả',
-                description: 'Mở lại chi tiết để kiểm tra lệnh đã hoàn tất, lượng thực nhận, kho nhập và phiếu đối chiếu nếu có. Cùng Kho rà nhật ký theo mã thành phẩm và chứng từ để xác nhận chỉ có lần nhập tương ứng. Người có quyền xem giá vốn thấy thêm “Giá thành thực tế / đơn vị” (chi phí nguyên vật liệu đã xuất cho lệnh, trừ phần nhập trả, chia cho lượng thực nhận), “Giá định mức lúc hoàn tất” và “Chênh lệch”. Số này được chốt khi hoàn tất và không đổi khi sau đó sửa định mức hay giá vốn.',
+                description: 'Mở lại chi tiết để kiểm tra lệnh đã hoàn tất, lượng thực nhận, kho nhập và phiếu đối chiếu nếu có. Cùng Kho rà nhật ký theo mã thành phẩm và chứng từ để xác nhận chỉ có lần nhập tương ứng. Người có quyền xem giá vốn thấy thêm “Giá vật tư thực tế / đơn vị” (chi phí nguyên vật liệu đã xuất cho lệnh, trừ phần nhập trả, chia cho lượng thực nhận), “Định mức vật tư / đơn vị” (BOM của lệnh nhân giá NPL lúc hoàn tất) và “Chênh lệch” giữa hai số này. Nếu lệnh không tính được định mức vật tư (thiếu BOM hoặc lệnh hoàn tất trước khi có số này), mục “Chênh lệch” được ẩn. “Giá thành định mức (toàn bộ) lúc bắt đầu hoàn tất” gồm cả gia công và logistics nên chỉ để tham khảo, không dùng để tính chênh lệch. Các số này được chốt khi hoàn tất và không đổi khi sau đó sửa định mức hay giá vốn.',
             },
         ],
     },
