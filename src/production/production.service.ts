@@ -1827,12 +1827,27 @@ export class ProductionService {
         }
       };
 
+      const assertWithinPlanForSiblings = (quantity: number) => {
+        if (hasUncompletedSameSkuSiblings && round2(quantity) > round2(check.plannedRemaining)) {
+          throw new BadRequestException(
+            `Lượng thực nhận (${round2(quantity)}) vượt số lượng kế hoạch còn lại của lệnh ${order.code} (${check.plannedRemaining}). ` +
+              'Cùng PFO còn lệnh sản xuất khác cùng sản phẩm chưa hoàn thành, phần nhập dư phải để đối chiếu cho lệnh đó.',
+          );
+        }
+      };
+
       if (requestedReceiptIds.length > 0) {
+        if (parsedExplicitQty !== null) assertWithinPlanForSiblings(parsedExplicitQty);
         const sortedReceiptIds = [...requestedReceiptIds].sort((a, b) => a - b);
         if (typeof this.inventoryService?.claimReceiptForProductionOrder === 'function') {
           let totalAllocated = 0;
-          let remainingOrderBudget = parsedExplicitQty ?? check.plannedRemaining;
+          // Có lệnh anh em cùng SKU chưa hoàn thành: ngân sách không vượt KH còn lại để phần dư phiếu nhập
+          // còn cho lệnh anh em. Không có anh em: giữ hành vi cũ (nhận đủ lượng trên phiếu, cho phép vượt KH).
+          let remainingOrderBudget = hasUncompletedSameSkuSiblings
+            ? round2(Math.min(parsedExplicitQty ?? check.plannedRemaining, check.plannedRemaining))
+            : Number.POSITIVE_INFINITY;
           for (const recId of sortedReceiptIds) {
+            if (remainingOrderBudget <= 0) break;
             const claimed = await this.inventoryService.claimReceiptForProductionOrder(
               {
                 receiptId: recId,
@@ -1840,17 +1855,28 @@ export class ProductionService {
                 productionOrderCode: order.code,
                 productId: order.product_id,
                 pfoId: order.pfo_id ?? null,
-                orderQuantity: sortedReceiptIds.length === 1 ? check.plannedRemaining : remainingOrderBudget,
+                orderQuantity:
+                  sortedReceiptIds.length === 1 || !Number.isFinite(remainingOrderBudget)
+                    ? check.plannedRemaining
+                    : remainingOrderBudget,
                 explicitQuantity: sortedReceiptIds.length === 1 ? parsedExplicitQty : null,
                 hasUncompletedSameSkuSiblings,
+                maxQuantity: Number.isFinite(remainingOrderBudget) ? remainingOrderBudget : null,
               },
               manager,
             );
             totalAllocated = round2(totalAllocated + Number(claimed.allocatedQuantity || 0));
-            remainingOrderBudget = round2(Math.max(0, remainingOrderBudget - Number(claimed.allocatedQuantity || 0)));
+            if (Number.isFinite(remainingOrderBudget)) {
+              remainingOrderBudget = round2(Math.max(0, remainingOrderBudget - Number(claimed.allocatedQuantity || 0)));
+            }
             if (completionReceiptId === null) {
               completionReceiptId = claimed.receiptId;
             }
+          }
+          if (totalAllocated <= 0) {
+            throw new BadRequestException(
+              `Lệnh ${order.code} không còn số lượng kế hoạch để đối chiếu với các phiếu nhập đã chọn`,
+            );
           }
           if (sortedReceiptIds.length > 1 && parsedExplicitQty !== null && round2(parsedExplicitQty) !== totalAllocated) {
             throw new BadRequestException(
@@ -1897,6 +1923,7 @@ export class ProductionService {
           finalReceivedQty = totalAllocated;
         }
         assertQcQuantity(finalReceivedQty);
+        assertWithinPlanForSiblings(finalReceivedQty);
         if (check.alreadyReceived > 0 && finalReceivedQty > check.plannedRemaining) {
           throw new BadRequestException(`Số lượng nhập vượt số lượng kế hoạch còn lại (${check.plannedRemaining})`);
         }
@@ -2106,21 +2133,8 @@ export class ProductionService {
               const hasOpenWo = Array.from(woById.values()).some(
                 (w) => w.status !== WorkOrderStatus.COMPLETED && w.status !== WorkOrderStatus.CANCELLED,
               );
-              let hasOpenMilestones = false;
-              try {
-                const milestoneRepo = typeof manager.getRepository === 'function'
-                  ? manager.getRepository<any>('PfoMilestone')
-                  : null;
-                if (milestoneRepo && typeof milestoneRepo.find === 'function') {
-                  const milestones = await milestoneRepo.find({ where: { pfo_id: pfo.id } });
-                  hasOpenMilestones = (milestones || []).some(
-                    (m: any) => m.status !== 'COMPLETED' && m.status !== 'CANCELLED',
-                  );
-                }
-              } catch {
-                // Ignore in isolated tests without PfoMilestone metadata
-              }
-              targetPfoStatus = hasOpenWo || hasOpenMilestones
+              // Mốc tiến độ PFO chỉ để theo dõi, không chặn tự đóng PFO.
+              targetPfoStatus = hasOpenWo
                 ? PfoStatus.RECONCILIATION
                 : PfoStatus.CLOSED;
             }

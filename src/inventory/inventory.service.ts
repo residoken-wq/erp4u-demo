@@ -9,6 +9,8 @@ import {
 import {
   acquireClientRequestLock,
   canonicalClientRequestFingerprint,
+  fingerprintId,
+  fingerprintText,
   clientRequestFingerprint,
   extractClientRequestId,
   normalizeClientRequestId,
@@ -2474,16 +2476,23 @@ export class InventoryService {
       : [];
     const fingerprint = clientRequestId
       ? canonicalClientRequestFingerprint({
-          type: data?.type || GoodsIssueType.OUTSOURCING,
-          delivery_mode: data?.delivery_mode || GoodsIssueDeliveryMode.PER_ORDER,
-          po_id: poId,
-          supplier_id: data?.supplier_id || null,
-          pfo_id: effectivePfoId,
-          production_order_id: productionOrderId,
-          issue_date: data?.issue_date || null,
-          vehicle: data?.vehicle || null,
-          note: data?.note || null,
-          items: normalizedItems,
+          type: fingerprintText(data?.type) || GoodsIssueType.OUTSOURCING,
+          delivery_mode: fingerprintText(data?.delivery_mode) || GoodsIssueDeliveryMode.PER_ORDER,
+          po_id: fingerprintId(poId),
+          supplier_id: fingerprintId(data?.supplier_id),
+          pfo_id: fingerprintId(effectivePfoId),
+          production_order_id: fingerprintId(productionOrderId),
+          issue_date: fingerprintText(data?.issue_date),
+          vehicle: fingerprintText(data?.vehicle),
+          note: fingerprintText(data?.note),
+          items: normalizedItems.map((item: any) => ({
+            material_id: fingerprintId(item.material_id),
+            product_id: fingerprintId(item.product_id),
+            quantity: item.quantity,
+            material_category: fingerprintText(item.material_category),
+            note: fingerprintText(item.note),
+            supplier_id: fingerprintId(item.supplier_id),
+          })),
         })
       : null;
 
@@ -3310,10 +3319,10 @@ export class InventoryService {
 
     const fingerprint = canonicalClientRequestFingerprint({
       scope: 'PFO_MATERIAL_REQUIREMENT_ISSUE',
-      reqId: Number(params.reqId),
+      reqId: fingerprintId(params.reqId),
       issueQty: this.round2(qty),
-      supplier_id: params.supplier_id ?? null,
-      note: params.note ?? null,
+      supplier_id: fingerprintId(params.supplier_id),
+      note: fingerprintText(params.note),
     });
 
     return this.goodsIssueRepo.manager.transaction(async (manager) => {
@@ -4492,6 +4501,8 @@ export class InventoryService {
       orderQuantity: number;
       explicitQuantity?: number | null;
       hasUncompletedSameSkuSiblings?: boolean;
+      /** Trần lượng được nhận từ phiếu này (ngân sách còn lại của lệnh khi đối chiếu nhiều phiếu). */
+      maxQuantity?: number | null;
     },
     manager: EntityManager,
   ): Promise<{ receiptId: number; receiptCode: string; allocatedQuantity: number }> {
@@ -4635,6 +4646,15 @@ export class InventoryService {
       targetQty = explicitQty;
     } else if (params.hasUncompletedSameSkuSiblings && plannedQty > 0 && availableQty > plannedQty) {
       targetQty = plannedQty;
+    }
+    if (params.maxQuantity !== undefined && params.maxQuantity !== null && Number.isFinite(Number(params.maxQuantity))) {
+      const cap = this.round2(Math.max(0, Number(params.maxQuantity)));
+      if (cap <= 0) {
+        throw new BadRequestException(
+          `Lệnh sản xuất ${params.productionOrderCode} đã nhận đủ số lượng, không cần đối chiếu thêm phiếu ${receipt.code}`,
+        );
+      }
+      targetQty = this.round2(Math.min(targetQty, cap));
     }
 
     let left = targetQty;

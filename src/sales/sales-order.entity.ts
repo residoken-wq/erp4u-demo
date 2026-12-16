@@ -221,4 +221,12 @@ export class SalesOrder {
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
   change_amount: number;
+
+  /** Số lần đã chạy hiệu ứng sau tạo đơn (checklist/log/thông báo); dừng tự thử lại khi đạt trần. */
+  @Column({ type: 'int', default: 0 })
+  post_create_attempts: number;
+
+  /** Thời điểm lần chạy gần nhất (đặt khi tạo đơn và mỗi lần nhận việc); dùng làm cửa sổ chống chạy trùng. */
+  @Column({ type: 'timestamp', nullable: true })
+  post_create_last_attempt_at: Date | null;
 }

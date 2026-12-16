@@ -307,6 +307,30 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
       expect(ok.allocatedQuantity).toBe(10);
     });
 
+    it('caps a claim at maxQuantity and rejects a zero budget (multi-receipt sibling budget)', async () => {
+      const { state, invService, manager } = createReceiptHarness();
+      state.orders.push({ id: 2, code: 'LSX-010', product_id: 100, quantity: 10, status: 'IN_PROGRESS' });
+      state.receipts.push({
+        id: 51, code: 'PNK-51', po_id: null, pfo_id: null, production_order_id: null,
+        status: GoodsReceiptStatus.COMPLETED, note: 'Nhap cho lenh LSX-010',
+      });
+      state.receiptItems.push({ id: 511, receipt_id: 51, product_id: 100, production_order_id: null, quantity: 10, allocated_quantity: 0 });
+
+      await expect(
+        invService.claimReceiptForProductionOrder(
+          { receiptId: 51, productionOrderId: 2, productionOrderCode: 'LSX-010', productId: 100, orderQuantity: 10, maxQuantity: 0 },
+          manager,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      const capped = await invService.claimReceiptForProductionOrder(
+        { receiptId: 51, productionOrderId: 2, productionOrderCode: 'LSX-010', productId: 100, orderQuantity: 10, maxQuantity: 4 },
+        manager,
+      );
+      expect(capped.allocatedQuantity).toBe(4);
+      expect(state.receiptItems.find((it: any) => it.id === 511).allocated_quantity).toBe(4);
+    });
+
     it('N1 and N6: finds a note-only receipt and rejects completion one cent above its available quantity', async () => {
       const { state, prodService, invService, manager } = createReceiptHarness();
       state.orders.push({ id: 1, code: 'LSX-01', product_id: 100, quantity: 10, status: 'IN_PROGRESS' });

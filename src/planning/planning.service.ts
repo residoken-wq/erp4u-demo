@@ -499,7 +499,7 @@ export class PlanningService {
         return this.planRepo.save(plan);
     }
 
-    private async assertPfoClosable(planId: number, plan: ProductionFulfillmentOrder): Promise<void> {
+    private async assertPfoClosable(planId: number, _plan: ProductionFulfillmentOrder): Promise<void> {
         const manager = this.planRepo?.manager;
         const getSafeRepo = (entityName: string) => {
             try {
@@ -535,17 +535,11 @@ export class PlanningService {
             .filter(wo => wo.status !== WorkOrderStatus.COMPLETED && wo.status !== WorkOrderStatus.CANCELLED)
             .map(wo => `${wo.code || `WO#${wo.id}`} (${wo.status})`);
 
-        const milestoneRepo = getSafeRepo('PfoMilestone');
-        const milestones: any[] = milestoneRepo
-            ? (await milestoneRepo.find({ where: { pfo_id: planId } })) || []
-            : (plan.milestones || []);
-        const openMilestones = milestones
-            .filter(m => m.status !== 'COMPLETED' && m.status !== 'CANCELLED')
-            .map(m => `${m.step_name || m.milestone_type || `Mốc #${m.id}`} (${m.status})`);
+        // Mốc tiến độ (PfoMilestone) chỉ để theo dõi: app không có luồng hoàn thành/huỷ mốc,
+        // nên không dùng làm điều kiện chặn đóng PFO.
 
         const openParts: string[] = [];
         if (openWorkOrders.length > 0) openParts.push(`Công việc: ${openWorkOrders.join(', ')}`);
-        if (openMilestones.length > 0) openParts.push(`Mốc sản xuất: ${openMilestones.join(', ')}`);
         if (openProductionOrders.length > 0) openParts.push(`Lệnh sản xuất: ${openProductionOrders.join(', ')}`);
 
         if (openParts.length > 0) {

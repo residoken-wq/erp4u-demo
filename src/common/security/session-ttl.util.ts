@@ -5,6 +5,10 @@ export const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_SESSION_TTL_SECONDS = 24 * 60 * 60;
 
 const TTL_PATTERN = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)$/i;
+/** Số nguyên dương không đơn vị = giây (giống jsonwebtoken expiresIn dạng số). */
+const PLAIN_SECONDS_PATTERN = /^\d+$/;
+export const MAX_SESSION_TTL = '30d';
+export const MAX_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const UNIT_MULTIPLIER_MS: Record<string, number> = {
   ms: 1,
   s: 1000,
@@ -24,8 +28,9 @@ export interface ParsedSessionTtl {
 }
 
 /**
- * Parse a session duration env string (e.g. '1d', '12h', '30m') into ms/seconds.
- * Falls back to 1d and emits a warning when the configured value is invalid.
+ * Parse a session duration env string (e.g. '1d', '12h', '30m', or plain seconds '3600') into ms/seconds.
+ * Falls back to 1d and emits a warning when the configured value is invalid;
+ * values above 30d are capped at 30d with a warning.
  */
 export function parseSessionTtl(
   raw: string | undefined,
@@ -42,10 +47,10 @@ export function parseSessionTtl(
   }
 
   const trimmed = raw.trim();
-  const match = TTL_PATTERN.exec(trimmed);
+  const match = TTL_PATTERN.exec(PLAIN_SECONDS_PATTERN.test(trimmed) ? `${trimmed}s` : trimmed);
   if (!match) {
     warn(
-      `[Security] Invalid ${envName}="${trimmed}" (expected format like 1d, 12h, 30m). Falling back to default ${DEFAULT_SESSION_TTL}.`,
+      `[Security] Invalid ${envName}="${trimmed}" (expected format like 1d, 12h, 30m or seconds like 3600). Falling back to default ${DEFAULT_SESSION_TTL}.`,
     );
     return {
       ttlMs: DEFAULT_SESSION_TTL_MS,
@@ -68,6 +73,18 @@ export function parseSessionTtl(
       ttlSeconds: DEFAULT_SESSION_TTL_SECONDS,
       normalized: DEFAULT_SESSION_TTL,
       usedDefault: true,
+    };
+  }
+
+  if (ttlMs > MAX_SESSION_TTL_MS) {
+    warn(
+      `[Security] ${envName}="${trimmed}" exceeds the maximum session duration ${MAX_SESSION_TTL}. Using ${MAX_SESSION_TTL}.`,
+    );
+    return {
+      ttlMs: MAX_SESSION_TTL_MS,
+      ttlSeconds: Math.floor(MAX_SESSION_TTL_MS / 1000),
+      normalized: MAX_SESSION_TTL,
+      usedDefault: false,
     };
   }
 
