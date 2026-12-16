@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Header, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe, ForbiddenException } from '@nestjs/common';
 import { EmployeeDirectory, HrSensitiveInterceptor, SkipHrSensitive } from './hr-sensitive.interceptor';
 import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
@@ -281,12 +281,21 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('payslips/work-summary')
-    getPayslipWorkSummary(
+    async getPayslipWorkSummary(
+        @Request() req: any,
         @Query('employee_id') employeeId: string,
         @Query('month') month: string,
         @Query('year') year: string,
         @Query('standard_work_days') standardWorkDays?: string,
     ) {
+        // Cùng phạm vi như danh sách phiếu lương: không có HR_SENSITIVE:view thì chỉ xem của chính mình.
+        if (!(await hasPermission(req.user, this.permCache, 'HR_SENSITIVE', 'view'))) {
+            const userId = Number(req.user?.id ?? req.user?.userId);
+            const employee = userId ? await this.hrService.findEmployeeByUserId(userId) : null;
+            if (!employee || +employeeId !== employee.id) {
+                throw new ForbiddenException('Không có quyền xem số công của nhân viên khác');
+            }
+        }
         return this.hrService.getPayslipWorkSummary(
             +employeeId,
             +month,
