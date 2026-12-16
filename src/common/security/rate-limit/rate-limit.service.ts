@@ -7,6 +7,7 @@ import {
 } from './rate-limit.types';
 import { RateLimitedException } from './rate-limit.exception';
 import { TenantContext } from '../../tenancy/tenant-context';
+import { getRequestClientIp } from '../../utils/client-ip.util';
 
 @Injectable()
 export class RateLimitService {
@@ -16,20 +17,10 @@ export class RateLimitService {
   ) {}
 
   /**
-   * Extract normalized client IP from Express request, respecting reverse proxy headers.
+   * IP client của request: dùng req.ip theo trust proxy (xem getRequestClientIp), mặc định 127.0.0.1.
    */
   getClientIp(req: any): string {
-    if (!req) return '127.0.0.1';
-    if (req.ip && typeof req.ip === 'string') return req.ip;
-
-    const forwarded = req.headers?.['x-forwarded-for'];
-    if (forwarded) {
-      const list = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-      const ip = list.split(',')[0].trim();
-      if (ip) return ip;
-    }
-
-    return req.socket?.remoteAddress || '127.0.0.1';
+    return getRequestClientIp(req) || '127.0.0.1';
   }
 
   /**

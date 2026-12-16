@@ -7,6 +7,7 @@ import { Request } from 'express';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
+import { getRequestClientIp } from '../common/utils/client-ip.util';
 
 const MAX_USER_AGENT_LENGTH = 500;
 const pingBody = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: true });
@@ -47,6 +48,23 @@ function isPrivateOrLocalIp(ip?: string): boolean {
     return false;
 }
 
+/**
+ * IP ghi nhận cho lượt truy cập: dùng req.ip theo trust proxy.
+ * `client_ip` trong payload chỉ được dùng khi chạy local (NODE_ENV khác production)
+ * và IP server nhận được là địa chỉ nội bộ.
+ */
+export function resolveAnalyticsClientIp(
+    req: Request,
+    clientIp: string | undefined,
+    nodeEnv: string | undefined = process.env.NODE_ENV,
+): string {
+    const ip_address = getRequestClientIp(req);
+    if (nodeEnv !== 'production' && isPrivateOrLocalIp(ip_address) && clientIp && !isPrivateOrLocalIp(clientIp)) {
+        return clientIp.trim();
+    }
+    return ip_address;
+}
+
 @Controller('public/analytics')
 @RequiresPackage(PackageKey.MARKETING)
 export class AnalyticsController {
@@ -64,33 +82,11 @@ export class AnalyticsController {
             return { success: false, error: 'session_id is required' };
         }
 
-        // 1. Cloudflare connecting IP
-        const cfIp = req.headers['cf-connecting-ip'] as string;
-        // 2. Cloudflare country code (e.g. 'VN', 'US')
+        // Cloudflare country code (e.g. 'VN', 'US')
         const cfCountry = req.headers['cf-ipcountry'] as string;
-        // 3. True-Client-IP
-        const trueClientIp = req.headers['true-client-ip'] as string;
-        // 4. X-Real-IP
-        const xRealIp = req.headers['x-real-ip'] as string;
-        // 5. X-Forwarded-For (take the first client IP in chain)
-        const xForwardedFor = req.headers['x-forwarded-for'] as string;
-        let xffFirst: string | undefined;
-        if (xForwardedFor) {
-            const parts = xForwardedFor.split(',').map(p => p.trim()).filter(Boolean);
-            if (parts.length > 0) {
-                const nonPrivate = parts.find(p => !isPrivateOrLocalIp(p));
-                xffFirst = nonPrivate || parts[0];
-            }
-        }
 
-        // Determine server-detected IP
-        let ip_address = cfIp || trueClientIp || xRealIp || xffFirst || req.ip || req.socket.remoteAddress || '';
-        ip_address = ip_address.replace(/^::ffff:/, '').trim();
-
-        // If server-detected IP is private/local and client reported a public client_ip in payload
-        if (isPrivateOrLocalIp(ip_address) && body.client_ip && !isPrivateOrLocalIp(body.client_ip)) {
-            ip_address = body.client_ip.trim();
-        }
+        // IP theo req.ip (trust proxy); client_ip trong payload chỉ dùng khi chạy local
+        const ip_address = resolveAnalyticsClientIp(req, body.client_ip);
 
         const user_agent = (body.user_agent || req.headers['user-agent'] || '').slice(0, MAX_USER_AGENT_LENGTH);
 

@@ -26,6 +26,20 @@ export interface ConfigureCoreAppOptions {
 }
 
 /**
+ * Giá trị `trust proxy` của Express lấy từ env TRUST_PROXY: số hop (vd `2` khi có CDN trước Nginx),
+ * `true`/`false`, hoặc danh sách địa chỉ/subnet tin cậy (vd `loopback, 10.0.0.0/8`). Mặc định 1 hop.
+ */
+export function resolveTrustProxy(raw?: string): boolean | number | string {
+  const value = (raw ?? '').trim();
+  if (!value) return 1;
+  if (/^\d+$/.test(value)) return Number(value);
+  const lower = value.toLowerCase();
+  if (lower === 'true') return true;
+  if (lower === 'false') return false;
+  return value;
+}
+
+/**
  * Common configuration for ERP4U core application.
  * Used by both standalone core (main.ts) and cloud wrapper (erp4u-cloud).
  */
@@ -40,7 +54,7 @@ export async function configureCoreApp(
   }
 
   // Trust reverse proxy (Nginx / NPM) for X-Forwarded-* headers
-  app.set('trust proxy', opts?.trustProxy ?? 1);
+  app.set('trust proxy', opts?.trustProxy ?? resolveTrustProxy(process.env.TRUST_PROXY));
 
   // Create uploads folder if not exists
   const uploadDir = opts?.uploadDir || join(process.cwd(), 'uploads');

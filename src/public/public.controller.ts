@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Response } from 'express';
 import { isEmail } from 'class-validator';
+import { getRequestClientIp } from '../common/utils/client-ip.util';
 import { SystemConfig } from '../system/system-config.entity';
 import { SalesService } from '../sales/sales.service';
 import { SystemService } from '../system/system.service';
@@ -235,7 +236,7 @@ export class PublicController {
         }
 
         // --- LOG VIEW PORTAL ---
-        const ip = req.headers['x-forwarded-for'] || req.connection?.remoteAddress || '';
+        const ip = getRequestClientIp(req);
         const ua = req.headers['user-agent'] || '';
         let device = 'Desktop';
         if (/mobile/i.test(ua)) device = 'Mobile';
@@ -367,7 +368,7 @@ export class PublicController {
         if (body?.action !== 'ACCEPT' && body?.action !== 'REJECT') {
             throw new HttpException('Invalid quote action', HttpStatus.BAD_REQUEST);
         }
-        const ip = req.headers['x-forwarded-for'] || req.connection?.remoteAddress;
+        const ip = getRequestClientIp(req) || undefined;
         const userAgent = req.headers['user-agent'];
         const metadata = { ip, userAgent };
 
