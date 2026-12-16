@@ -909,6 +909,56 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       expect(okPosted.warnings).toBeUndefined();
     });
 
+    it('PUR-REVIEW-FIX 5: non-cost user edit keeps unit cost set by cost user; new line by non-cost user gets default cost', async () => {
+      const { service } = setupStocktakeHarness();
+      const costActor = { id: 6, name: 'Kế toán kho Demo', can_view_cost: true };
+      const warehouseActor = { id: 5, name: 'Nhân viên kho Demo', can_view_cost: false };
+
+      const created = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          scope_type: 'CUSTOM',
+          items: [
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, unit_cost: 50000, counted_quantity: 9 },
+          ],
+        },
+        costActor,
+      );
+      const costSet = await service.update(
+        created.id,
+        { items: [{ warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, unit_cost: 42000, counted_quantity: 9 }] },
+        costActor,
+      );
+      expect(costSet.items[0].unit_cost).toBe(42000);
+
+      const edited = await service.update(
+        created.id,
+        {
+          items: [
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, unit_cost: 1, counted_quantity: 8 },
+          ],
+        },
+        warehouseActor,
+      );
+      expect(edited.items[0].unit_cost).toBe(42000);
+      expect(edited.items[0].total_value).toBe(-84000);
+
+      const createdMat = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_NPL',
+          scope_type: 'CUSTOM',
+          items: [
+            { warehouse_code: 'KHO_NPL', item_type: 'MATERIAL', item_id: 10, unit_cost: 7, counted_quantity: 1 },
+          ],
+        },
+        warehouseActor,
+      );
+      // Dòng mới do người không có quyền giá vốn: lấy giá vốn hiện hành
+      expect(createdMat.items[0].unit_cost).toBe(30000);
+    });
+
     it('40-05: ignores client unit_cost on COUNT create/update for normal warehouse user and fills current master cost', async () => {
       const { service, state } = setupStocktakeHarness();
       const warehouseActor = { id: 5, name: 'Nhân viên kho Demo', can_view_cost: false };
@@ -941,7 +991,8 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       );
       expect(createdMat.items[0].unit_cost).toBe(30000);
 
-      // Master cost updates -> draft update by normal warehouse user ignores client unit_cost and fills current master cost
+      // Master cost updates -> draft update by normal warehouse user ignores client unit_cost and keeps the line's existing cost
+      // (PUR-REVIEW-FIX 5: không ghi đè đơn giá đã có trên dòng)
       state.products[0].cost_price = 65000;
       state.materials[0].cost_price = 38000;
 
@@ -955,8 +1006,8 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         warehouseActor,
       );
 
-      expect(updated.items[0].unit_cost).toBe(65000);
-      expect(updated.items[0].total_value).toBe(-130000);
+      expect(updated.items[0].unit_cost).toBe(50000);
+      expect(updated.items[0].total_value).toBe(-100000);
 
       const updatedMat = await service.update(
         createdMat.id,
@@ -967,8 +1018,8 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         },
         warehouseActor,
       );
-      expect(updatedMat.items[0].unit_cost).toBe(38000);
-      expect(updatedMat.items[0].total_value).toBe(38000);
+      expect(updatedMat.items[0].unit_cost).toBe(30000);
+      expect(updatedMat.items[0].total_value).toBe(30000);
 
       // Controller passes can_view_cost from PermissionCacheService
       const mockService = {

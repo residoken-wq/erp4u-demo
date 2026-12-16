@@ -771,6 +771,40 @@ describe('GOLIVE-FIX16', () => {
       expect(inventoryService.updatePODeliveryStatus).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['COMPLETED', GoodsReceiptStatus.COMPLETED],
+      ['DRAFT', GoodsReceiptStatus.DRAFT],
+    ])('PUR-REVIEW-FIX 1: blocks cancelling a STOCK_CONFIRMED return once a %s replacement receipt used its head-room', async (_label, replacementStatus) => {
+      const { service, store, inventoryService } = setupPurchaseReturnHarness({ initialStockQty: 10 });
+
+      const draft = await service.createDraft({
+        client_request_id: `req-prf1-${_label}`,
+        return_type: 'VENDOR_RETURN',
+        po_id: 1,
+        goods_receipt_id: 20,
+        warehouse_code: 'KHO_NPL',
+        items: [{ goods_receipt_item_id: 201, quantity: 4 }],
+        submit: true,
+      });
+      await service.confirmStock(draft.id, { confirm_request_key: `cfm-prf1-${_label}` }, { username: 'kho.demo' });
+
+      // Phiếu nhập bù 4 dùng phần trống do phiếu trả mở ra (10 nhận - 4 trả + 4 bù = 10 đặt)
+      store.receipts.push({ id: 21, code: 'PNK-DEMO-21', po_id: 1, status: replacementStatus });
+      store.receiptItems.push({ id: 211, receipt_id: 21, po_item_id: 101, material_id: 50, quantity: 4 });
+      const adjustCalls = inventoryService.adjustStock.mock.calls.length;
+
+      await expect(
+        service.cancelReturn(draft.id, { cancel_reason: 'Thử huỷ sau nhập bù' }, { username: 'kho.demo' }),
+      ).rejects.toThrow(/huỷ hoặc điều chỉnh phiếu nhập bù trước/);
+      expect(inventoryService.adjustStock).toHaveBeenCalledTimes(adjustCalls);
+      expect(store.returns.find((r) => r.id === draft.id)?.status).toBe('STOCK_CONFIRMED');
+
+      // Phiếu nhập bù đã huỷ -> cho huỷ phiếu trả
+      store.receipts.find((r) => r.id === 21)!.status = GoodsReceiptStatus.CANCELLED;
+      const cancelled = await service.cancelReturn(draft.id, { cancel_reason: 'Huỷ sau khi bỏ nhập bù' });
+      expect(cancelled.status).toBe('CANCELLED');
+    });
+
     it('cancels linked DRAFT PURCHASE_RETURN_REFUND transaction when cancelling at STOCK_CONFIRMED', async () => {
       const { service, store } = setupPurchaseReturnHarness({ initialStockQty: 10 });
 

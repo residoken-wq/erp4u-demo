@@ -160,6 +160,45 @@ interface ValidatedReturnDraft {
   vat_basis?: PurchaseVatBasis | null;
 }
 
+/**
+ * Dấu vân tay ổn định cho nội dung quyết định của lệnh tất toán phiếu trả NCC:
+ * cách tất toán, giá chứng từ (sắp theo dòng), phí ship hoàn, mã điều chỉnh VAT, ngày, phương thức.
+ * Ghi chú không tính (không đổi số liệu).
+ */
+export function settleRequestFingerprint(dto: SettlePurchaseReturnDto = {}): string {
+  const num = (value: unknown) => {
+    if (value === undefined || value === null || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.round(n * 100) / 100 : String(value);
+  };
+  const text = (value: unknown) =>
+    value === undefined || value === null ? null : String(value).trim() || null;
+  const date = (value: unknown) => {
+    const raw = text(value);
+    if (!raw) return null;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? raw : parsed.toISOString().split('T')[0];
+  };
+  const prices = Array.isArray(dto?.document_prices)
+    ? dto.document_prices
+        .map((p) => ({
+          item_id: num(p?.item_id),
+          unit_price: num(p?.unit_price),
+          vat_rate: num(p?.vat_rate),
+          document: text(p?.document),
+        }))
+        .sort((a, b) => String(a.item_id).localeCompare(String(b.item_id), 'en', { numeric: true }))
+    : null;
+  return canonicalClientRequestFingerprint({
+    settlement_method: text(dto?.settlement_method),
+    document_prices: prices,
+    shipping_fee_refund: num(dto?.shipping_fee_refund),
+    supplier_vat_adjust_code: text(dto?.supplier_vat_adjust_code),
+    date: date(dto?.date),
+    payment_method: text(dto?.payment_method),
+  });
+}
+
 @Injectable()
 export class PurchaseReturnsService {
   private readonly logger = new Logger(PurchaseReturnsService.name);
@@ -2528,6 +2567,95 @@ export class PurchaseReturnsService {
     return paidReducedByPo;
   }
 
+  /**
+   * Huỷ phiếu trả NCC đã xuất kho sẽ thu hồi phần "được nhập bù" mà phiếu đã mở ra trên dòng PO.
+   * Chặn khi phiếu nhập (nháp + hoàn tất) đã dùng phần đó, nếu không tổng nhập sẽ vượt số lượng đặt.
+   * Gọi sau khi đã khoá PO (lockSourceParents) để xếp hàng với luồng xác nhận phiếu nhập.
+   */
+  private async assertCancelKeepsReceiptsWithinOrdered(
+    returnId: number,
+    returnItems: Array<{ po_item_id?: number | null }>,
+    manager: EntityManager,
+  ): Promise<void> {
+    const poItemIds = Array.from(
+      new Set(
+        returnItems
+          .map((item) => Number(item.po_item_id))
+          .filter((pid) => Number.isInteger(pid) && pid > 0),
+      ),
+    );
+    if (poItemIds.length === 0) return;
+
+    const poItemRepo = this.getRepo(PurchaseOrderItem, this.poItemRepo, manager);
+    const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
+    const receiptItemRepo = this.getRepo(GoodsReceiptItem, this.receiptItemRepo, manager);
+    const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+    const retItemRepo = this.getRepo(PurchaseReturnItem, this.returnItemRepo, manager);
+    if (
+      typeof poItemRepo?.find !== 'function' ||
+      typeof receiptItemRepo?.find !== 'function' ||
+      typeof receiptRepo?.find !== 'function'
+    ) {
+      return;
+    }
+
+    const toUnits = (value: unknown) => Math.round(Number(value || 0) * 100);
+    const poItems = (await poItemRepo.find({ where: { id: In(poItemIds) } })) || [];
+
+    const receiptItems = (await receiptItemRepo.find({ where: { po_item_id: In(poItemIds) } })) || [];
+    const receiptIds = Array.from(new Set(receiptItems.map((ri) => ri.receipt_id).filter(Boolean)));
+    const liveReceiptIds = new Set(
+      receiptIds.length > 0
+        ? ((await receiptRepo.find({
+            where: {
+              id: In(receiptIds),
+              status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]),
+            },
+          })) || []).map((r) => r.id)
+        : [],
+    );
+    const received = new Map<number, number>();
+    for (const ri of receiptItems) {
+      if (!liveReceiptIds.has(ri.receipt_id)) continue;
+      received.set(ri.po_item_id, (received.get(ri.po_item_id) ?? 0) + toUnits(ri.quantity));
+    }
+
+    const otherReturnItems =
+      typeof retItemRepo?.find === 'function'
+        ? ((await retItemRepo.find({ where: { po_item_id: In(poItemIds) } })) || []).filter(
+            (ri) => ri.return_id !== returnId,
+          )
+        : [];
+    const otherReturnIds = Array.from(new Set(otherReturnItems.map((ri) => ri.return_id).filter(Boolean)));
+    const activeOtherReturnIds = new Set(
+      otherReturnIds.length > 0 && typeof retRepo?.find === 'function'
+        ? ((await retRepo.find({
+            where: {
+              id: In(otherReturnIds),
+              return_type: 'VENDOR_RETURN',
+              status: In(['STOCK_CONFIRMED', 'COMPLETED']),
+            },
+          })) || []).map((r) => r.id)
+        : [],
+    );
+    const returned = new Map<number, number>();
+    for (const ri of otherReturnItems) {
+      if (!activeOtherReturnIds.has(ri.return_id) || !ri.po_item_id) continue;
+      returned.set(ri.po_item_id, (returned.get(ri.po_item_id) ?? 0) + toUnits(ri.quantity));
+    }
+
+    for (const poItem of poItems) {
+      const net = (received.get(poItem.id) ?? 0) - (returned.get(poItem.id) ?? 0);
+      const ordered = toUnits(poItem.quantity);
+      if (net > ordered) {
+        throw new BadRequestException(
+          `Không thể huỷ phiếu trả hàng: dòng đơn mua #${poItem.id} đã có phiếu nhập bù, nếu huỷ thì tổng nhập ` +
+            `(${net / 100}) vượt số lượng đặt (${ordered / 100}). Hãy huỷ hoặc điều chỉnh phiếu nhập bù trước.`,
+        );
+      }
+    }
+  }
+
   async cancelReturn(
     id: number,
     dto: CancelPurchaseReturnDto = {},
@@ -2624,6 +2752,10 @@ export class PurchaseReturnsService {
             })
           : null;
       const items = (loadedItems && loadedItems.length > 0 ? loadedItems : snapshot.items) || [];
+
+      if (wasStockConfirmed && ret.return_type === 'VENDOR_RETURN') {
+        await this.assertCancelKeepsReceiptsWithinOrdered(ret.id, items, manager);
+      }
 
       // Defensive only: a return in DRAFT/PENDING_STOCK/STOCK_CONFIRMED never has a refund receipt
       // (only settleReturn links finance_transaction_id and moves it to COMPLETED). Kept in case of
@@ -3499,6 +3631,14 @@ export class PurchaseReturnsService {
     if (settleRequestKey && settleRequestKey.length > 160) {
       throw new BadRequestException('request_key không được vượt quá 160 ký tự');
     }
+    const settleFingerprint = settleRequestKey ? settleRequestFingerprint(dto) : null;
+    const assertSameSettlePayload = (stored?: string | null) => {
+      if (stored && settleFingerprint && stored !== settleFingerprint) {
+        throw new ConflictException(
+          'request_key đã được dùng để tất toán phiếu này với nội dung khác. Vui lòng tải lại phiếu trước khi gửi lại.',
+        );
+      }
+    };
     const txDate = dto?.date
       ? new Date(dto.date).toISOString().split('T')[0]
       : new Date().toISOString().split('T')[0];
@@ -3546,6 +3686,7 @@ export class PurchaseReturnsService {
         settleRequestKey &&
         snapshot.settle_request_key === settleRequestKey
       ) {
+        assertSameSettlePayload(snapshot.settle_request_fingerprint);
         return;
       }
 
@@ -3583,6 +3724,7 @@ export class PurchaseReturnsService {
         settleRequestKey &&
         ret.settle_request_key === settleRequestKey
       ) {
+        assertSameSettlePayload(ret.settle_request_fingerprint);
         return;
       }
       if (ret.supplier_id !== snapshot.supplier_id) {
@@ -3829,6 +3971,7 @@ export class PurchaseReturnsService {
       ret.completed_at = new Date();
       if (settleRequestKey) {
         ret.settle_request_key = settleRequestKey;
+        ret.settle_request_fingerprint = settleFingerprint;
       }
       if (dto?.note !== undefined && dto?.note !== null) {
         ret.note = dto.note;

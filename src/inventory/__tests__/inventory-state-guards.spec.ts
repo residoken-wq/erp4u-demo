@@ -220,12 +220,34 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       expect(mockSupplierRepo.save).not.toHaveBeenCalled();
     });
 
+    it('PUR-REVIEW-FIX 1: re-checks PO head-room on confirm without item overrides (replacement draft after return cancelled)', async () => {
+      const po = { id: 10, status: POStatus.PARTIAL_DELIVERED, supplier_id: 1, total_amount: 0, items: [{ id: 1, material_id: 1, quantity: 10 }] };
+      const receipt = {
+        id: 3,
+        code: 'PNK-003',
+        po_id: 10,
+        status: GoodsReceiptStatus.DRAFT,
+        shipping_fee: 0,
+        items: [{ id: 300, material_id: 1, po_item_id: 1, quantity: 4 }],
+        purchase_order: po,
+      };
+      mockReceiptRepo.findOne.mockResolvedValue(receipt);
+      mockPoRepo.findOne.mockResolvedValue(po);
+      // Đã nhận đủ 10; phiếu trả từng mở chỗ cho nhập bù đã bị huỷ nên không còn được trừ
+      mockReceiptRepo.find.mockResolvedValue([
+        { id: 1, status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 1, material_id: 1, quantity: 10 }] },
+      ]);
+
+      await expect(service.confirmReceipt(3)).rejects.toThrow('Số lượng nhập vượt số lượng còn lại trên đơn mua');
+      expect(mockStockRepo.save).not.toHaveBeenCalled();
+    });
+
     it.each([
       [POStatus.CONFIRMED],
       [POStatus.ORDERED],
       [POStatus.PARTIAL_DELIVERED],
     ])('allows confirmReceipt when linked PO is in %s', async (poStatus) => {
-      const po = { id: 10, status: poStatus, supplier_id: 1, total_amount: 0, items: [{ id: 1, quantity: 10 }] };
+      const po = { id: 10, status: poStatus, supplier_id: 1, total_amount: 0, items: [{ id: 1, material_id: 1, quantity: 10 }] };
       const receipt = {
         id: 2,
         code: 'PNK-002',

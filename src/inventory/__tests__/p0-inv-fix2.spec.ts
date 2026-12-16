@@ -1060,7 +1060,7 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
           status: GoodsReceiptStatus.DRAFT,
           shipping_fee: 0,
           items: [{ id: 101, material_id: 50, product_id: null, po_item_id: 301, quantity: 10 }],
-          purchase_order: { id: 20, status: POStatus.CONFIRMED, supplier_id: 5, total_amount: 0, items: [{ id: 301, quantity: 10, unit_price: 1000 }] },
+          purchase_order: { id: 20, status: POStatus.CONFIRMED, supplier_id: 5, total_amount: 0, items: [{ id: 301, material_id: 50, quantity: 10, unit_price: 1000 }] },
         },
         supplier: { id: 5, debt: 0 },
         stockCount: 0,

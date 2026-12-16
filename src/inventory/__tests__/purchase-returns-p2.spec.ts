@@ -1,6 +1,6 @@
 jest.mock('../inventory-lock.helper', () => require('./mock-warehouse-locks').mockWarehouseLockQueries());
 
-import { BadRequestException, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PermissionCacheService } from '../../auth/permission-cache.service';
@@ -530,13 +530,43 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(offsetTx.supplier_id).toBe(1);
       expect(offsetTx.vat_invoice_code).toBe('VAT-ADJ-001');
 
-      // Idempotent retry với cùng request_key
+      // Idempotent retry với cùng request_key (gửi lại đúng nội dung)
       const retried = await service.settleReturn(
         ret.id,
-        { settlement_method: 'DEBT_OFFSET', request_key: 'settle-req-1' },
+        {
+          settlement_method: 'DEBT_OFFSET',
+          shipping_fee_refund: 20000,
+          supplier_vat_adjust_code: 'VAT-ADJ-001',
+          request_key: 'settle-req-1',
+        },
         { full_name: 'Kế toán A' },
       );
       expect(retried.finance_transaction_id).toBe(settled.finance_transaction_id);
+      expect(settled.settle_request_fingerprint).toMatch(/^[0-9a-f]{64}$/);
+
+      // PUR-REVIEW-FIX 3: cùng request_key nhưng nội dung khác -> 409, không tất toán lại
+      await expect(
+        service.settleReturn(
+          ret.id,
+          {
+            settlement_method: 'DEBT_OFFSET',
+            shipping_fee_refund: 30000,
+            supplier_vat_adjust_code: 'VAT-ADJ-001',
+            request_key: 'settle-req-1',
+          },
+          { full_name: 'Kế toán A' },
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      // Dữ liệu cũ chưa có fingerprint: chấp nhận replay
+      const stored = store.returns.find((r: any) => r.id === ret.id);
+      stored.settle_request_fingerprint = null;
+      const legacyReplay = await service.settleReturn(
+        ret.id,
+        { settlement_method: 'CASH_REFUND', request_key: 'settle-req-1' },
+        { full_name: 'Kế toán A' },
+      );
+      expect(legacyReplay.finance_transaction_id).toBe(settled.finance_transaction_id);
       expect(store.suppliers[0].debt).toBe(1100000 - 460000);
     });
 

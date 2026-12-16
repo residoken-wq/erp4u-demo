@@ -201,4 +201,8 @@ export class PurchaseReturn {
 
   @Column({ type: 'varchar', length: 160, nullable: true })
   settle_request_key: string | null;
+
+  // Dấu vân tay nội dung lệnh tất toán (cùng request_key mà nội dung khác -> 409). NULL = dữ liệu cũ.
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  settle_request_fingerprint: string | null;
 }
