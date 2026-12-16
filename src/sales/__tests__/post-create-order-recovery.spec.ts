@@ -427,4 +427,114 @@ describe('SalesService post-create order effects recovery (38-05A)', () => {
       expect(h.orders[0].post_create_state?.log_done).toBe(false);
     });
   });
+
+  describe('manual visibility and retry (POST-CREATE-ATTENTION)', () => {
+    const attnOrderData = {
+      customer_id: 1,
+      assigned_to_id: 99,
+      user_id: 7,
+      username: 'nhanvien.demo',
+      items: [{ sku: 'SKU-01', quantity: 1, unit_price: 50000 }],
+    };
+
+    async function failedOrder(notifyImpl: jest.Mock) {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const h = createHarness({ notifyImpl });
+      await h.service.createOrder(attnOrderData);
+      expect(h.orders[0].post_create_status).toBe('FAILED');
+      return h;
+    }
+
+    it('retries a NEEDS_ATTENTION order immediately: attempts reset to 1, COMPLETED on success', async () => {
+      let fail = true;
+      const notify = jest.fn(async () => {
+        if (fail) throw new Error('Kênh thông báo lỗi');
+        return {};
+      });
+      const h = await failedOrder(notify);
+      h.orders[0].post_create_status = 'NEEDS_ATTENTION';
+      h.orders[0].post_create_attempts = SalesService.POST_CREATE_MAX_ATTEMPTS;
+      fail = false;
+
+      const res = await h.service.retryPostCreateOrderEffects(h.orders[0].id);
+      expect(res).toEqual({ id: h.orders[0].id, post_create_status: 'COMPLETED', post_create_attempts: 1, post_create_error: null });
+      expect(h.orders[0].post_create_status).toBe('COMPLETED');
+      expect(h.orders[0].post_create_attempts).toBe(1);
+      expect(h.orders[0].post_create_error).toBeNull();
+      // log đã thành công lần đầu, không ghi trùng
+      expect(h.systemService.logAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('a retry that fails again goes back to FAILED with 1 attempt so the cron keeps retrying later, not right away', async () => {
+      const notify = jest.fn(async () => {
+        throw new Error('Kênh thông báo lỗi');
+      });
+      const h = await failedOrder(notify);
+      h.orders[0].post_create_attempts = 4;
+
+      const res = await h.service.retryPostCreateOrderEffects(h.orders[0].id);
+      expect(res.post_create_status).toBe('FAILED');
+      expect(res.post_create_attempts).toBe(1);
+      expect(h.orders[0].post_create_attempts).toBe(1);
+      expect(h.orders[0].post_create_error).toContain('Kênh thông báo lỗi');
+      // Mốc thời gian vừa đặt nằm trong cửa sổ: cron chưa nhận lại ngay
+      expect(await h.service.retryPendingPostCreateOrderEffects()).toEqual({ processed: 0, succeeded: 0, failed: 0 });
+    });
+
+    it.each(['RUNNING', 'COMPLETED', 'PENDING'])('rejects retry with 409 when post_create_status is %s', async (status) => {
+      const h = await failedOrder(jest.fn(async () => { throw new Error('x'); }));
+      h.orders[0].post_create_status = status;
+      h.orders[0].post_create_attempts = 3;
+      await expect(h.service.retryPostCreateOrderEffects(h.orders[0].id)).rejects.toMatchObject({ status: 409 });
+      expect(h.orders[0].post_create_status).toBe(status);
+      expect(h.orders[0].post_create_attempts).toBe(3);
+    });
+
+    it('returns 409 when another run claims the order between read and claim (no double run)', async () => {
+      const notify = jest.fn(async () => { throw new Error('x'); });
+      const h = await failedOrder(notify);
+      const origUpdate = h.orderRepo.update;
+      h.orderRepo.update = jest.fn(async (criteria: any, patch: any) => {
+        h.orders[0].post_create_status = 'RUNNING'; // cron/người khác vừa nhận
+        return origUpdate(criteria, patch);
+      });
+      const calls = notify.mock.calls.length;
+      await expect(h.service.retryPostCreateOrderEffects(h.orders[0].id)).rejects.toMatchObject({ status: 409 });
+      expect(notify.mock.calls.length).toBe(calls);
+    });
+
+    it('returns 404 for an unknown order', async () => {
+      const h = createHarness();
+      await expect(h.service.retryPostCreateOrderEffects(999)).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('lists FAILED/NEEDS_ATTENTION orders with only tracking columns, capped', async () => {
+      const h = createHarness();
+      const calls: Record<string, any[]> = {};
+      const qb: any = {};
+      for (const m of ['select', 'where', 'andWhere', 'orderBy', 'addOrderBy', 'take']) {
+        qb[m] = jest.fn((...args: any[]) => { calls[m] = args; return qb; });
+      }
+      qb.getManyAndCount = jest.fn(async () => [[{
+        id: 5, order_code: 'SO-DEMO-05', status: 'SO_PENDING', post_create_status: 'NEEDS_ATTENTION',
+        post_create_attempts: '10', post_create_last_attempt_at: null, post_create_error: 'x', order_date: null,
+        customer_name: 'Khách hàng Demo 01',
+      }], 1]);
+      h.orderRepo.createQueryBuilder = jest.fn(() => qb);
+
+      const res = await h.service.listPostCreateAttentionOrders(null);
+      expect(calls.where[1]).toEqual({ attnStatuses: ['FAILED', 'NEEDS_ATTENTION'] });
+      expect(calls.take[0]).toBe(SalesService.POST_CREATE_ATTENTION_LIMIT);
+      expect(calls.select[0]).not.toContain('owner.customer_name');
+      expect(res).toEqual({
+        total: 1,
+        items: [{
+          id: 5, order_code: 'SO-DEMO-05', status: 'SO_PENDING', post_create_status: 'NEEDS_ATTENTION',
+          post_create_attempts: 10, post_create_last_attempt_at: null, post_create_error: 'x', order_date: null,
+        }],
+      });
+      expect(qb.andWhere).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -773,6 +773,120 @@ export class SalesService {
         return { processed, succeeded, failed };
     }
 
+    /** Trạng thái hiệu ứng sau tạo đơn cần người xem: lỗi đang chờ thử lại hoặc đã hết lượt tự động. */
+    static readonly POST_CREATE_ATTENTION_STATUSES = ['FAILED', 'NEEDS_ATTENTION'];
+    static readonly POST_CREATE_ATTENTION_LIMIT = 200;
+
+    /**
+     * Danh sách đơn có hiệu ứng sau tạo đơn bị lỗi (FAILED/NEEDS_ATTENTION) của tenant hiện tại.
+     * Chỉ trả cột cần cho màn theo dõi, áp phạm vi phụ trách như danh sách đơn, tối đa 200 dòng.
+     */
+    async listPostCreateAttentionOrders(actor?: ScopeActor | null): Promise<{
+        total: number;
+        items: Array<{
+            id: number;
+            order_code: string;
+            status: string;
+            post_create_status: string;
+            post_create_attempts: number;
+            post_create_last_attempt_at: Date | null;
+            post_create_error: string | null;
+            order_date: Date | null;
+        }>;
+    }> {
+        const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'owner') : null;
+        const qb = this.orderRepo
+            .createQueryBuilder('owner')
+            .select([
+                'owner.id',
+                'owner.order_code',
+                'owner.status',
+                'owner.post_create_status',
+                'owner.post_create_attempts',
+                'owner.post_create_last_attempt_at',
+                'owner.post_create_error',
+                'owner.order_date',
+            ])
+            .where('owner.post_create_status IN (:...attnStatuses)', {
+                attnStatuses: SalesService.POST_CREATE_ATTENTION_STATUSES,
+            });
+        if (scope) qb.andWhere(scope.sql, scope.parameters);
+        qb.orderBy('owner.post_create_last_attempt_at', 'DESC', 'NULLS LAST')
+            .addOrderBy('owner.id', 'DESC')
+            .take(SalesService.POST_CREATE_ATTENTION_LIMIT);
+        const [rows, total] = await qb.getManyAndCount();
+        return {
+            total,
+            items: rows.map((o: any) => ({
+                id: o.id,
+                order_code: o.order_code,
+                status: o.status,
+                post_create_status: o.post_create_status,
+                post_create_attempts: Number(o.post_create_attempts || 0),
+                post_create_last_attempt_at: o.post_create_last_attempt_at ?? null,
+                post_create_error: o.post_create_error ?? null,
+                order_date: o.order_date ?? null,
+            })),
+        };
+    }
+
+    /**
+     * Chạy lại thủ công hiệu ứng sau tạo đơn cho đơn FAILED/NEEDS_ATTENTION.
+     * Nhận việc bằng UPDATE có điều kiện (đặt RUNNING, lượt về 1, mốc thời gian = bây giờ) nên cron
+     * không nhận trùng trong cửa sổ chống chạy trùng; sau đó chạy ngay qua đường xử lý sẵn có.
+     * Lỗi lần này chỉ tính 1 lượt, cron sẽ tự thử lại tiếp như đơn mới bị lỗi.
+     */
+    async retryPostCreateOrderEffects(orderId: number): Promise<{
+        id: number;
+        post_create_status: string;
+        post_create_attempts: number;
+        post_create_error: string | null;
+    }> {
+        const order = await this.orderRepo.findOne({ where: { id: orderId } as any });
+        if (!order) throw new NotFoundException(`Không tìm thấy đơn hàng #${orderId}`);
+        const allowed = SalesService.POST_CREATE_ATTENTION_STATUSES;
+        const conflict = () =>
+            new ConflictException(
+                `Đơn ${order.order_code} đang ở trạng thái ${order.post_create_status}; chỉ chạy lại được khi lỗi hoặc cần xử lý`,
+            );
+        if (!allowed.includes(order.post_create_status)) throw conflict();
+
+        const now = new Date();
+        const claimed: any = await this.orderRepo.update(
+            { id: order.id, post_create_status: In(allowed) } as any,
+            {
+                post_create_status: 'RUNNING',
+                post_create_attempts: 1,
+                post_create_last_attempt_at: now,
+            } as any,
+        );
+        if (!claimed || Number(claimed.affected ?? 0) < 1) {
+            const fresh = await this.orderRepo.findOne({ where: { id: order.id } as any });
+            if (fresh) order.post_create_status = fresh.post_create_status;
+            throw conflict();
+        }
+        order.post_create_status = 'RUNNING';
+        order.post_create_attempts = 1;
+        order.post_create_last_attempt_at = now;
+
+        const state = order.post_create_state || {};
+        await this.runPostCreateOrderEffects(
+            order,
+            {
+                user_id: state.actor_user_id ?? undefined,
+                username: state.actor_username ?? undefined,
+            },
+            undefined,
+            { claimedAttempts: 1 },
+        );
+        return {
+            id: order.id,
+            post_create_status: order.post_create_status,
+            post_create_attempts: Number(order.post_create_attempts || 0),
+            post_create_error: order.post_create_error ?? null,
+        };
+    }
+
     @Cron('*/5 * * * *')
     async retryPendingPostCreateEffectsCron() {
         const tenants = this.tenantRegistry
