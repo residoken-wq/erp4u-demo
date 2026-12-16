@@ -10,6 +10,7 @@ import QuickTaskModal from '../components/QuickTaskModal';
 import SalesOrderDetail from '../components/SalesOrderDetail';
 import { SalesKpiDashboard } from '../components/sales/SalesKpiDashboard';
 import SalesReturnListPanel from '../components/sales/SalesReturnListPanel';
+import PostCreateAttentionAlert from '../components/sales/PostCreateAttentionAlert';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
@@ -443,6 +444,8 @@ const SalesPage: React.FC = () => {
                 {/* STATS CARDS - GSAP & Glassmorphism */}
                 <SalesKpiDashboard metrics={metrics} isMobile={!!isMobile} />
             </div>
+
+            <PostCreateAttentionAlert canRetry={canUpdate} onRetried={fetchData} />
 
             <Card
                 title={

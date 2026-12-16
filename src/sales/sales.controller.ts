@@ -63,6 +63,23 @@ export class SalesController {
     @Get('samples/all')
     getAllSamples(@Req() req?: any) { return this.s.getAllSamples(req?.user ?? null); }
 
+    // --- ĐƠN LỖI HIỆU ỨNG SAU TẠO (checklist/nhật ký/thông báo) ---
+    @Perm('SALES', 'view')
+    @Get('post-create/attention')
+    @RequirePermission('SALES', 'can_view')
+    listPostCreateAttention(@Req() req?: any) {
+        return this.s.listPostCreateAttentionOrders(req?.user ?? null);
+    }
+
+    @Perm('SALES', 'update')
+    @Post(':id/post-create/retry')
+    @HttpCode(200)
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
+    @RequirePermission('SALES', 'can_update')
+    retryPostCreate(@Param('id', ParseIntPipe) id: number) {
+        return this.s.retryPostCreateOrderEffects(id);
+    }
+
     // --- ANALYTICS DASHBOARD ---
     @Perm('SALES', 'view')
     @Get('analytics')
