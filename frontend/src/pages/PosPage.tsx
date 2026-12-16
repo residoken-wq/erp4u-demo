@@ -8,7 +8,7 @@ import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import usePermission from '../hooks/usePermission';
 import { calculateOrderTotals } from '../utils/salesCalculation';
-import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
+import { getCompanyBankInfo, generateVietQRUrl, VIETQR_UNSUPPORTED_NOTE } from '../utils/companyBankHelper';
 import PosReturnModal from '../components/sales/PosReturnModal';
 import { posReceiptQr, posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft, writePosReturnDraft } from '../utils/posReturn';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
@@ -1242,8 +1242,12 @@ const PosPage: React.FC = () => {
         const totalVal = Number(printedOrder.total_amount) || printCalc.totalAmount;
 
         const bankInfo = getCompanyBankInfo(companyConfig);
-        const qrcodeUrl = generateVietQRUrl(bankInfo, {
-            amount: totalVal,
+        // QR chỉ cho phần còn phải thu; đã thu đủ thì không in QR (tránh khách quét trả lần hai).
+        const posPaid = Math.round(Number(printedOrder.paid_amount) || 0);
+        const posRemaining = Math.max(0, Math.round(totalVal) - posPaid);
+        const posFullyPaid = posPaid > 0 && posRemaining <= 0;
+        const qrcodeUrl = posFullyPaid ? null : generateVietQRUrl(bankInfo, {
+            amount: posPaid > 0 ? posRemaining : totalVal,
             orderCode: printedOrder.order_code,
         });
 
@@ -1353,12 +1357,21 @@ const PosPage: React.FC = () => {
                             <span>{Number(printedOrder.change_amount).toLocaleString('vi-VN')}đ</span>
                         </div>
                     )}
-                    {bankInfo.hasBankInfo && qrcodeUrl ? (
+                    {bankInfo.hasBankInfo ? (
                         <div style={{ textAlign: 'center', marginTop: 20 }}>
-                            <div style={{ marginBottom: 5, fontSize: 12 }}>Quét mã để thanh toán / Chuyển khoản</div>
-                            <img src={qrcodeUrl} alt="VietQR" style={{ width: 180, height: 180 }} />
+                            {qrcodeUrl ? (
+                                <>
+                                    <div style={{ marginBottom: 5, fontSize: 12 }}>Quét mã để thanh toán / Chuyển khoản</div>
+                                    <img src={qrcodeUrl} alt="VietQR" style={{ width: 180, height: 180 }} />
+                                </>
+                            ) : posFullyPaid ? (
+                                <div style={{ marginBottom: 5, fontSize: 12, color: '#389e0d' }}>Đã thanh toán đủ</div>
+                            ) : (
+                                <div style={{ marginBottom: 5, fontSize: 11, color: '#d48806' }}>{VIETQR_UNSUPPORTED_NOTE}</div>
+                            )}
                             {bankInfo.bankName && <div style={{ fontSize: 11, color: '#555' }}>{bankInfo.bankName}</div>}
                             <div style={{ fontSize: 11, color: '#333' }}>STK: {bankInfo.bankAccount}</div>
+                            {bankInfo.bankHolder && <div style={{ fontSize: 11, color: '#333' }}>Chủ TK: {bankInfo.bankHolder}</div>}
                         </div>
                     ) : (
                         <div style={{ textAlign: 'center', marginTop: 15, padding: '6px 10px', background: '#fffbe6', border: '1px dashed #ffe58f', borderRadius: 4, color: '#d48806', fontSize: 11 }}>

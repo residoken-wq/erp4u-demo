@@ -7,9 +7,10 @@ import { LinkOutlined, CheckCircleOutlined, SolutionOutlined, FileDoneOutlined, 
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
-import { getVietQRBankCode } from '../utils/vietqr';
-import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../utils/companyBankHelper';
+import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from '../utils/vietqr';
+import { buildVietQRImageSrc, getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../utils/companyBankHelper';
 import { resolveOrderDisplayTotals } from '../utils/orderMoneyDisplay';
+import { buildPosBankLinesHtml, buildQuoteBankInfoHtml } from '../utils/printBankInfoHtml';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import { isSystemAdmin } from '../utils/permissions';
 import PackageLockedPage from './PackageLockedPage';
@@ -303,7 +304,8 @@ const PortalQuotePage: React.FC = () => {
         qrAmount = roundVietQRAmount(qrAmount);
 
         const rawBankCode = getVietQRBankCode(sellerBankName);
-        const qrLink = `https://img.vietqr.io/image/${rawBankCode}-${sellerBankAccount}-compact2.jpg?amount=${qrAmount}&addInfo=${data.order_code}&accountName=${encodeURIComponent(sellerBankHolder)}`;
+        const qrLink = buildVietQRImageSrc(rawBankCode, sellerBankAccount, { amount: qrAmount, addInfo: data.order_code });
+        const qrNoteHtml = `<div style="font-size: 11px; color: #d48806;">${VIETQR_UNSUPPORTED_NOTE}</div>`;
 
         if (mode === 'pos') {
             const posHtml = `<!DOCTYPE html>
@@ -383,10 +385,11 @@ const PortalQuotePage: React.FC = () => {
             <span>Đã cọc:</span>
             <span>${paidAmount.toLocaleString('vi-VN')}đ</span>
         </div>` : ''}
-        <div style="text-align: center; margin-top: 20px;">
-            <div style="margin-bottom: 5px; font-size: 12px;">Quét mã để thanh toán / Chuyển khoản</div>
-            <img src="${qrLink}" alt="VietQR" style="width: 180px; height: 180px;" />
-        </div>
+        ${sellerBankAccount ? `<div style="text-align: center; margin-top: 20px;">
+            ${qrLink ? `<div style="margin-bottom: 5px; font-size: 12px;">Quét mã để thanh toán / Chuyển khoản</div>
+            <img src="${qrLink}" alt="VietQR" style="width: 180px; height: 180px;" />` : qrNoteHtml}
+            ${buildPosBankLinesHtml({ bankName: sellerBankName, bankAccount: sellerBankAccount, bankHolder: sellerBankHolder })}
+        </div>` : ''}
         <div style="text-align: center; margin-top: 15px; font-size: 12px; border-top: 1px dashed #000; padding-top: 10px;">
             Trân trọng cảm ơn quý khách!
         </div>
@@ -673,17 +676,12 @@ const PortalQuotePage: React.FC = () => {
                         </div>
                     </div>
                     
-                    <div class="bank-info">
-                        <div><b>NH:</b> ${sellerBankName}</div>
-                        <div><b>STK:</b> ${sellerBankAccount}</div>
-                        <div><b>Chủ TK:</b> ${sellerBankHolder}</div>
-                        <div><b>ND CK:</b> <b style="color:${primaryColor};">${data.order_code}</b></div>
-                    </div>
+                    ${buildQuoteBankInfoHtml({ bankName: sellerBankName, bankAccount: sellerBankAccount, bankHolder: sellerBankHolder, transferContent: data.order_code }, primaryColor)}
                 </div>
                 
                 <div class="qr-box">
-                    <img src="${qrLink}" alt="QR" />
-                    <div class="qr-label">ERP4U PAYMENT</div>
+                    ${qrLink ? `<img src="${qrLink}" alt="QR" />
+                    <div class="qr-label">ERP4U PAYMENT</div>` : qrNoteHtml}
                 </div>
             </div>
             ` : ''}
@@ -1793,7 +1791,19 @@ const PortalQuotePage: React.FC = () => {
                                 const sellerBankName = bankInfo.bankName || '';
                                 const sellerBankAccount = bankInfo.bankAccount || '';
                                 const sellerBankHolder = bankInfo.bankHolder || '';
-                                const rawBankCode = bankInfo.bankCode || 'ACB';
+                                const rawBankCode = bankInfo.bankCode;
+                                const bankDetails = sellerBankAccount ? (
+                                    <div style={{ fontSize: 12, textAlign: 'left', lineHeight: '1.6', marginTop: 8 }}>
+                                        {sellerBankName && <div>Ngân hàng: <b>{sellerBankName}</b></div>}
+                                        <div>STK: <b>{sellerBankAccount}</b></div>
+                                        {sellerBankHolder && <div>Chủ TK: {sellerBankHolder}</div>}
+                                    </div>
+                                ) : null;
+                                const renderQr = (src: string | null, style: React.CSSProperties) => (
+                                    src
+                                        ? <img src={src} alt="VietQR" style={style} />
+                                        : <div style={{ fontSize: 12, color: '#d48806' }}>{VIETQR_UNSUPPORTED_NOTE}</div>
+                                );
                                 
                                 const pendingDrafts = (data.payments || []).filter((p: any) => p.status === 'DRAFT');
                                 const hasPayments = data.payments && data.payments.length > 0;
@@ -1808,11 +1818,7 @@ const PortalQuotePage: React.FC = () => {
                                                 return (
                                                 <div key={draft.id} style={{ marginBottom: 12, padding: 12, border: '1px solid #faad14', borderRadius: 8, background: '#fffbe6' }}>
                                                     <div style={{ color: '#d46b08', fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>YÊU CẦU THANH TOÁN</div>
-                                                    <img
-                                                        src={`https://img.vietqr.io/image/${rawBankCode}-${sellerBankAccount}-compact2.jpg?amount=${roundedDraftAmount}&addInfo=${encodeURIComponent(data.order_code)}&accountName=${encodeURIComponent(sellerBankHolder)}`}
-                                                        alt="VietQR" 
-                                                        style={{ width: 160, borderRadius: 6 }} 
-                                                    />
+                                                    {renderQr(buildVietQRImageSrc(rawBankCode, sellerBankAccount, { amount: roundedDraftAmount, addInfo: data.order_code }), { width: 160, borderRadius: 6 })}
                                                     <div style={{ marginTop: 8, fontSize: 13, textAlign: 'left', lineHeight: '1.6', background: '#fff', padding: '8px 12px', borderRadius: 6, border: '1px solid #ffe58f' }}>
                                                         <div>Số tiền: <b style={{ color: '#cf1322', fontSize: 15 }}>{roundedDraftAmount.toLocaleString()}đ</b></div>
                                                         {draft.description && <div>Nội dung CK: <b>{draft.description}</b></div>}
@@ -1820,6 +1826,7 @@ const PortalQuotePage: React.FC = () => {
                                                 </div>
                                                 );
                                             })}
+                                            {bankDetails}
                                         </div>
                                     );
                                 }
@@ -1846,7 +1853,8 @@ const PortalQuotePage: React.FC = () => {
                                     return (
                                         <div style={{ textAlign: 'center', marginBottom: 20, padding: 10, background: '#fcfcfc', borderRadius: 8 }}>
                                             <div style={{ fontSize: 12, color: '#999', marginBottom: 8 }}>Quét mã để thanh toán</div>
-                                            <img src={`https://img.vietqr.io/image/${rawBankCode}-${sellerBankAccount}-compact2.jpg?amount=${roundVietQRAmount(qrAmount)}&addInfo=${encodeURIComponent(data.order_code)}&accountName=${encodeURIComponent(sellerBankHolder)}`} alt="VietQR" style={{ width: 160 }} />
+                                            {renderQr(buildVietQRImageSrc(rawBankCode, sellerBankAccount, { amount: roundVietQRAmount(qrAmount), addInfo: data.order_code }), { width: 160 })}
+                                            {bankDetails}
                                         </div>
                                     );
                                 }

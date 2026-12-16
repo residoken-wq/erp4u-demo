@@ -17,7 +17,8 @@ import {
 } from '@ant-design/icons';
 import api from '../utils/api';
 import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MB } from '../utils/uploadLimits';
-import { getVietQRBankCode } from '../utils/vietqr';
+import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from '../utils/vietqr';
+import { buildVietQRImageSrc } from '../utils/companyBankHelper';
 import ReactQuill from 'react-quill';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
@@ -413,8 +414,8 @@ const CompanyConfigTab: React.FC = () => {
 
     const rawBankCode = getVietQRBankCode(bankValues.bank);
     const qrTestUrl = bankValues.account 
-        ? `https://img.vietqr.io/image/${rawBankCode}-${bankValues.account}-compact2.jpg?amount=100000&addInfo=TEST_PAYMENT&accountName=${encodeURIComponent(bankValues.holder)}`
-        : '';
+        ? buildVietQRImageSrc(rawBankCode, bankValues.account, { amount: 100000, addInfo: 'TEST PAYMENT' })
+        : null;
 
     if (loading) return <div style={{ textAlign: 'center', padding: 50 }}><Spin size="large" tip="Đang tải dữ liệu..." /></div>;
 
@@ -520,13 +521,23 @@ const CompanyConfigTab: React.FC = () => {
                             />
 
                             <div style={{ textAlign: 'center', padding: '16px 0' }}>
-                                {qrTestUrl ? (
+                                {bankValues.account ? (
                                     <div>
-                                        <img 
-                                            src={qrTestUrl} 
-                                            alt="VietQR Preview" 
-                                            style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 8, border: '1px solid #eee', background: '#fff', padding: 6 }} 
-                                        />
+                                        {qrTestUrl ? (
+                                            <img
+                                                src={qrTestUrl}
+                                                alt="VietQR Preview"
+                                                style={{ width: 200, height: 200, objectFit: 'contain', borderRadius: 8, border: '1px solid #eee', background: '#fff', padding: 6 }}
+                                            />
+                                        ) : (
+                                            <Alert
+                                                type="warning"
+                                                showIcon
+                                                style={{ textAlign: 'left' }}
+                                                message={rawBankCode ? 'Số tài khoản không hợp lệ để tạo QR (chỉ gồm chữ và số, tối đa 19 ký tự)' : VIETQR_UNSUPPORTED_NOTE}
+                                                description={rawBankCode ? undefined : 'Không nhận ra ngân hàng từ tên đã nhập. Hãy nhập tên hoặc mã ngân hàng (ví dụ: Vietcombank, BIDV, Sacombank).'}
+                                            />
+                                        )}
                                         <div style={{ marginTop: 12, fontSize: 12, color: '#666', lineHeight: 1.6 }}>
                                             <div><b>Ngân hàng:</b> {bankValues.bank || '-'}</div>
                                             <div><b>Số TK:</b> <span style={{ color: '#0050b3', fontWeight: 700 }}>{bankValues.account || '-'}</span></div>

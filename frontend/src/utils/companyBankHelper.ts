@@ -1,52 +1,8 @@
-const BANK_MAP = [
-  { code: 'ACB', keywords: ['acb', 'á châu', 'a chau'] },
-  { code: 'VCB', keywords: ['vietcombank', 'vcb', 'ngoại thương', 'ngoai thuong'] },
-  { code: 'TCB', keywords: ['techcombank', 'tcb', 'kỹ thương', 'ky thuong'] },
-  { code: 'MB', keywords: ['mbbank', 'mb bank', 'mb', 'quân đội', 'quan doi'] },
-  { code: 'ICB', keywords: ['vietinbank', 'ctg', 'công thương', 'cong thuong'] },
-  { code: 'BIDV', keywords: ['bidv', 'đầu tư và phát triển', 'dau tu va phat trien'] },
-  { code: 'VPB', keywords: ['vpbank', 'vpb', 'thịnh vượng', 'thinh vuong'] },
-  { code: 'TPB', keywords: ['tpbank', 'tpb', 'tiên phong', 'tien phong'] },
-  { code: 'STB', keywords: ['sacombank', 'stb', 'sài gòn thương tín', 'sai gon thuong tin'] },
-  { code: 'HDB', keywords: ['hdbank', 'hdb', 'phát triển tp.hcm', 'phat trien tphcm'] },
-  { code: 'VIB', keywords: ['vib', 'quốc tế', 'quoc te'] },
-  { code: 'SHB', keywords: ['shb', 'sài gòn - hà nội', 'sai gon ha noi'] },
-  { code: 'MSB', keywords: ['msb', 'hàng hải', 'hang hai', 'maritime'] },
-  { code: 'LPB', keywords: ['lpbank', 'lpb', 'lienvietpostbank', 'bưu điện liên việt', 'buu dien lien viet'] },
-  { code: 'OCB', keywords: ['ocb', 'phương đông', 'phuong dong'] },
-  { code: 'BVB', keywords: ['bvbank', 'bvb', 'bản việt', 'ban viet'] },
-  { code: 'NAB', keywords: ['namabank', 'nab', 'nam á', 'nam a'] },
-  { code: 'BAB', keywords: ['bacabank', 'bab', 'bắc á', 'bac a'] },
-  { code: 'ABB', keywords: ['abbank', 'abb', 'an bình', 'an binh'] },
-  { code: 'SEAB', keywords: ['seabank', 'seab', 'đông nam á', 'dong nam a'] },
-  { code: 'SGB', keywords: ['saigonbank', 'sgb', 'sài gòn công thương', 'sai gon cong thuong'] },
-  { code: 'PVCB', keywords: ['pvcombank', 'pvcb', 'đại chúng', 'dai chung'] },
-  { code: 'VAB', keywords: ['vietabank', 'vab', 'việt á', 'viet a'] },
-  { code: 'VBA', keywords: ['agribank', 'vba', 'nông nghiệp', 'nong nghiep'] }
-];
+import { NAPAS_BANK_BIN, buildVietQRPayload } from './qr/vietqr.ts';
+import { qrSvgDataUrl } from './qr/qrEncoder.ts';
+import { getVietQRBankCode } from './qr/vietqrBanks.ts';
 
-export const getVietQRBankCode = (bankName: string | undefined | null): string => {
-  if (!bankName) return 'ACB';
-
-  const lower = bankName.toLowerCase();
-  for (const b of BANK_MAP) {
-    if (b.keywords.some(k => lower.includes(k))) return b.code;
-  }
-
-  const parts = bankName.split('-');
-  const cleanParts = parts.map(p => p.trim());
-  const upperCode = cleanParts.find(p => !p.includes(' ') && /^[A-Z0-9]+$/.test(p));
-  if (upperCode) return upperCode;
-
-  const singleWord = cleanParts.find(p => !p.includes(' '));
-  if (singleWord) return singleWord;
-
-  const words = bankName.split(' ');
-  const upperWord = words.find(w => /^[A-Z0-9]{2,}$/.test(w));
-  if (upperWord) return upperWord;
-
-  return cleanParts[0] || 'ACB';
-};
+export { getVietQRBankCode, resolveVietQRBank, VIETQR_UNSUPPORTED_NOTE } from './qr/vietqrBanks.ts';
 
 export interface CompanyBankConfig {
   COMPANY_NAME?: string | null;
@@ -136,19 +92,38 @@ export function generateVietQRUrl(
   const bankCode = getVietQRBankCode(rawBankName);
   if (!bankCode) return null;
 
-  const template = options?.template || 'compact2';
-  const amount = roundVietQRAmount(options?.amount);
-  const addInfo = options?.orderCode ? encodeURIComponent(options.orderCode.trim()) : '';
-  const accountName = rawBankHolder ? encodeURIComponent(rawBankHolder.trim()) : '';
+  return buildVietQRImageSrc(bankCode, rawAccount, {
+    amount: options?.amount,
+    addInfo: options?.orderCode,
+  });
+}
 
-  let url = `https://img.vietqr.io/image/${bankCode}-${rawAccount}-${template}.jpg`;
-  const params: string[] = [];
-  if (amount > 0) params.push(`amount=${amount}`);
-  if (addInfo) params.push(`addInfo=${addInfo}`);
-  if (accountName) params.push(`accountName=${accountName}`);
+/** Bỏ khoảng trắng, dấu chấm, gạch ngang trong số tài khoản. */
+export function normalizeVietQRAccount(raw: unknown): string {
+  return String(raw ?? '').replace(/[\s.-]/g, '');
+}
 
-  if (params.length > 0) {
-    url += `?${params.join('&')}`;
+/**
+ * Ảnh QR VietQR sinh tại chỗ (data URL SVG) theo chuẩn NAPAS/EMVCo — không gọi dịch vụ ngoài.
+ * Trả null nếu không có BIN cho mã ngân hàng, số tài khoản không hợp lệ hoặc số tiền vượt giới hạn.
+ */
+export function buildVietQRImageSrc(
+  bankCode: string | null | undefined,
+  accountNumber: string | null | undefined,
+  options?: { amount?: unknown; addInfo?: string | null },
+): string | null {
+  const bin = bankCode ? NAPAS_BANK_BIN[String(bankCode).toUpperCase()] : undefined;
+  const account = normalizeVietQRAccount(accountNumber);
+  if (!bin || !account) return null;
+  try {
+    const payload = buildVietQRPayload({
+      bankBin: bin,
+      accountNumber: account,
+      amount: roundVietQRAmount(options?.amount),
+      purpose: options?.addInfo ?? '',
+    });
+    return qrSvgDataUrl(payload);
+  } catch {
+    return null;
   }
-  return url;
 }
