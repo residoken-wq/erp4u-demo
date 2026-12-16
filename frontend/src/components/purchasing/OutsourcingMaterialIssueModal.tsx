@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress, Tooltip } from 'antd';
 import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined, RollbackOutlined, FilterOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
-import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId';
+import { createPaymentRequestId, requestIdAfterSubmitError, resolveStableRequestId } from '../../utils/paymentRequestId';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import {
@@ -206,7 +206,16 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             fetchIssueHistory();
             onRefresh?.();
         } catch (e: any) {
-            message.error(e?.response?.data?.message || 'Lỗi tạo phiếu xuất kho');
+            if (e?.response?.status === 409) {
+                // Mã yêu cầu đã dùng cho nội dung khác (người dùng đã sửa phiếu): cấp mã mới để gửi lại
+                issueRequestIdRef.current = requestIdAfterSubmitError(issueRequestIdRef.current, e, `pxk-${currentPO.id}`);
+                message.error(
+                    (e?.response?.data?.message || 'Yêu cầu xuất kho trùng mã với yêu cầu khác')
+                    + '. Kiểm tra lịch sử phiếu xuất rồi bấm tạo lại nếu vẫn cần xuất.',
+                );
+            } else {
+                message.error(e?.response?.data?.message || 'Lỗi tạo phiếu xuất kho');
+            }
         }
         setLoading(false);
     };

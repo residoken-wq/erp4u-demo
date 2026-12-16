@@ -23,3 +23,14 @@ export function resolveStableRequestId(currentId: string | undefined | null, pre
   }
   return createPaymentRequestId(prefix);
 }
+
+/**
+ * After a failed submit: keep the same request ID for retries (network/5xx), but issue a new one when the
+ * server answered 409 (ID already used for a different payload), so an edited request can be resubmitted.
+ */
+export function requestIdAfterSubmitError(currentId: string | null | undefined, error: any, prefix: string): string | null {
+  if (error?.response?.status === 409) {
+    return createPaymentRequestId(prefix);
+  }
+  return currentId ?? null;
+}

@@ -13,7 +13,7 @@ import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-ba
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Not, Raw, DataSource, EntityManager, IsNull, FindManyOptions, FindOptionsWhere, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Not, Or, Raw, DataSource, EntityManager, IsNull, FindManyOptions, FindOptionsWhere, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -539,9 +539,17 @@ export class SalesService {
             last_attempt_at: null,
         };
         order.post_create_error = null;
+        order.post_create_attempts = 0;
+        // Mốc thời gian tạo: cron chỉ nhận đơn PENDING sau cửa sổ thử lại, nhường lượt đầu cho request.
+        order.post_create_last_attempt_at = new Date();
 
         return orderRepo.save(order);
     }
+
+    /** Trần số lần chạy hiệu ứng sau tạo đơn; quá trần chuyển NEEDS_ATTENTION, cần người xử lý. */
+    static readonly POST_CREATE_MAX_ATTEMPTS = 10;
+    /** Cửa sổ chống chạy trùng: lần chạy (kể cả RUNNING bị treo) cũ hơn mức này mới được nhận lại. */
+    static readonly POST_CREATE_RETRY_WINDOW_MS = 5 * 60 * 1000;
 
     private async persistPostCreateTracking(
         orderId: number,
@@ -563,7 +571,56 @@ export class SalesService {
         }
     }
 
-    async runPostCreateOrderEffects(saved: SalesOrder, data: any = {}, manager?: EntityManager) {
+    /**
+     * Nhận việc chạy hiệu ứng sau tạo đơn bằng UPDATE có điều kiện (chỉ 1 bên thắng giữa request và cron).
+     * - REQUEST: đơn vừa tạo, PENDING và chưa chạy lần nào.
+     * - RETRY (cron): PENDING/FAILED/RUNNING treo, chưa đạt trần, lần chạy gần nhất cũ hơn cửa sổ.
+     * Trả về số lần chạy sau khi nhận, hoặc null nếu bên khác đã nhận.
+     */
+    private async claimPostCreateEffects(
+        order: SalesOrder,
+        mode: 'REQUEST' | 'RETRY',
+        manager?: EntityManager,
+    ): Promise<number | null> {
+        const repo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+        const prevAttempts = Number(order.post_create_attempts || 0);
+        const nextAttempts = prevAttempts + 1;
+        if (!repo || typeof repo.update !== 'function') return nextAttempts;
+        const now = new Date();
+        const cutoff = new Date(now.getTime() - SalesService.POST_CREATE_RETRY_WINDOW_MS);
+        const criteria: any =
+            mode === 'REQUEST'
+                ? { id: order.id, post_create_status: 'PENDING', post_create_attempts: 0 }
+                : {
+                      id: order.id,
+                      post_create_status: In(['PENDING', 'FAILED', 'RUNNING']),
+                      post_create_attempts: prevAttempts,
+                      post_create_last_attempt_at: Or(IsNull(), LessThan(cutoff)),
+                  };
+        if (mode === 'RETRY' && prevAttempts >= SalesService.POST_CREATE_MAX_ATTEMPTS) return null;
+        const result: any = await repo.update(criteria, {
+            post_create_status: 'RUNNING',
+            post_create_attempts: nextAttempts,
+            post_create_last_attempt_at: now,
+        } as any);
+        if (!result || Number(result.affected ?? 0) < 1) return null;
+        order.post_create_status = 'RUNNING';
+        order.post_create_attempts = nextAttempts;
+        order.post_create_last_attempt_at = now;
+        return nextAttempts;
+    }
+
+    async runPostCreateOrderEffects(
+        saved: SalesOrder,
+        data: any = {},
+        manager?: EntityManager,
+        options?: { claimedAttempts?: number },
+    ) {
+        const attempts = options?.claimedAttempts ?? (await this.claimPostCreateEffects(saved, 'REQUEST', manager));
+        if (attempts == null) {
+            this.logger.warn(`Post-create effects for order #${saved.id} already claimed elsewhere; skipping`);
+            return;
+        }
         const prevState = saved.post_create_state || {};
         const state: NonNullable<SalesOrder['post_create_state']> = {
             checklist_done: Boolean(prevState.checklist_done),
@@ -571,14 +628,15 @@ export class SalesService {
             notification_done: Boolean(prevState.notification_done),
             actor_user_id: data?.user_id ?? prevState.actor_user_id ?? null,
             actor_username: data?.username ?? prevState.actor_username ?? null,
-            attempts: Number(prevState.attempts || 0) + 1,
+            attempts,
             last_attempt_at: new Date().toISOString(),
         };
+        const stateBefore = { checklist_done: state.checklist_done, log_done: state.log_done };
 
-        try {
+        const runEffects = async (effectsManager?: EntityManager) => {
             // AUTO-INIT CHECKLIST (idempotent by task_code)
             if (!state.checklist_done) {
-                await this.applyChecklistStage(saved.id, saved.status, manager);
+                await this.applyChecklistStage(saved.id, saved.status, effectsManager);
                 state.checklist_done = true;
             }
 
@@ -593,7 +651,7 @@ export class SalesService {
                     undefined,
                     undefined,
                     undefined,
-                    manager,
+                    effectsManager,
                 );
                 state.log_done = true;
             }
@@ -613,22 +671,40 @@ export class SalesService {
                 }
                 state.notification_done = true;
             }
+        };
+
+        // Trong transaction của bên gọi: chạy trong SAVEPOINT (manager.transaction lồng nhau) để lỗi DB
+        // chỉ rollback phần hiệu ứng, không làm hỏng transaction tạo đơn.
+        const useSavepoint = Boolean(manager && typeof (manager as any).transaction === 'function');
+
+        try {
+            if (useSavepoint) {
+                await manager!.transaction((savepointManager) => runEffects(savepointManager));
+            } else {
+                await runEffects(manager);
+            }
 
             saved.post_create_status = 'COMPLETED';
             saved.post_create_state = state;
             saved.post_create_error = null;
             await this.persistPostCreateTracking(saved.id, 'COMPLETED', state, null, manager);
         } catch (err: any) {
+            if (useSavepoint) {
+                // Checklist/log ghi qua savepoint đã bị rollback cùng lỗi
+                state.checklist_done = stateBefore.checklist_done;
+                state.log_done = stateBefore.log_done;
+            }
             const errMsg = err?.message ? String(err.message).slice(0, 1000) : 'Post-create effect failed';
             this.logger.error(
                 `Post-create order effects failed for ${saved.order_code} (#${saved.id}): ${errMsg}`,
                 err?.stack,
             );
-            saved.post_create_status = 'FAILED';
+            const failedStatus = attempts >= SalesService.POST_CREATE_MAX_ATTEMPTS ? 'NEEDS_ATTENTION' : 'FAILED';
+            saved.post_create_status = failedStatus;
             saved.post_create_state = state;
             saved.post_create_error = errMsg;
             try {
-                await this.persistPostCreateTracking(saved.id, 'FAILED', state, errMsg, manager);
+                await this.persistPostCreateTracking(saved.id, failedStatus, state, errMsg, manager);
             } catch (persistErr: any) {
                 this.logger.error(
                     `Failed to persist post-create failure state for order #${saved.id}: ${persistErr?.message || persistErr}`,
@@ -645,9 +721,25 @@ export class SalesService {
         if (!this.orderRepo || typeof this.orderRepo.find !== 'function') {
             return { processed: 0, succeeded: 0, failed: 0 };
         }
+        const max = SalesService.POST_CREATE_MAX_ATTEMPTS;
+        const cutoff = new Date(Date.now() - SalesService.POST_CREATE_RETRY_WINDOW_MS);
+        const retryable = ['PENDING', 'FAILED', 'RUNNING'];
+
+        // Đơn đã hết lượt (kể cả RUNNING treo ở lần cuối) chuyển trạng thái cần người xử lý
+        if (typeof this.orderRepo.update === 'function') {
+            await this.orderRepo.update(
+                {
+                    post_create_status: In(retryable),
+                    post_create_attempts: MoreThanOrEqual(max),
+                    post_create_last_attempt_at: Or(IsNull(), LessThan(cutoff)),
+                } as any,
+                { post_create_status: 'NEEDS_ATTENTION' } as any,
+            );
+        }
+
         const pendingOrders = await this.orderRepo.find({
-            where: { post_create_status: In(['PENDING', 'FAILED']) },
-            order: { id: 'ASC' },
+            where: { post_create_status: In(retryable), post_create_attempts: LessThan(max) } as any,
+            order: { post_create_last_attempt_at: { direction: 'ASC', nulls: 'FIRST' }, id: 'ASC' } as any,
             take: limit,
         });
 
@@ -655,13 +747,22 @@ export class SalesService {
         let succeeded = 0;
         let failed = 0;
         for (const order of pendingOrders || []) {
-            if (order.post_create_status === 'COMPLETED') continue;
+            if (order.post_create_status === 'COMPLETED' || order.post_create_status === 'NEEDS_ATTENTION') continue;
+            const lastAttempt = order.post_create_last_attempt_at ? new Date(order.post_create_last_attempt_at) : null;
+            if (lastAttempt && lastAttempt.getTime() >= cutoff.getTime()) continue;
+            const claimedAttempts = await this.claimPostCreateEffects(order, 'RETRY');
+            if (claimedAttempts == null) continue;
             processed += 1;
             const state = order.post_create_state || {};
-            await this.runPostCreateOrderEffects(order, {
-                user_id: state.actor_user_id ?? undefined,
-                username: state.actor_username ?? undefined,
-            });
+            await this.runPostCreateOrderEffects(
+                order,
+                {
+                    user_id: state.actor_user_id ?? undefined,
+                    username: state.actor_username ?? undefined,
+                },
+                undefined,
+                { claimedAttempts },
+            );
             if (order.post_create_status === 'COMPLETED') {
                 succeeded += 1;
             } else {

@@ -8,6 +8,26 @@ import { SalesChecklistItem } from '../sales-checklist-item.entity';
 import { Customer } from '../../customers/customer.entity';
 import { SalesService } from '../sales.service';
 
+// Đánh giá điều kiện where kiểu TypeORM (giá trị thường, In, LessThan, MoreThanOrEqual, IsNull, Or) trên dữ liệu giả
+function matchValue(actual: any, cond: any): boolean {
+  if (cond && typeof cond === 'object' && '_type' in cond) {
+    const v = cond._value;
+    switch (cond._type) {
+      case 'in': return v.includes(actual);
+      case 'isNull': return actual === null || actual === undefined;
+      case 'lessThan': return actual != null && (actual instanceof Date ? actual.getTime() < v.getTime() : actual < v);
+      case 'moreThanOrEqual': return actual != null && actual >= v;
+      case 'or': return v.some((c: any) => matchValue(actual, c));
+      default: throw new Error(`Unsupported operator ${cond._type}`);
+    }
+  }
+  return (actual ?? null) === (cond ?? null) || Number(actual) === Number(cond) && cond !== null;
+}
+function matchWhere(row: any, where: any): boolean {
+  return Object.keys(where || {}).every((k) => matchValue(row[k], where[k]));
+}
+const PAST = () => new Date(Date.now() - SalesService.POST_CREATE_RETRY_WINDOW_MS - 1000);
+
 describe('SalesService post-create order effects recovery (38-05A)', () => {
   function createHarness(opts?: {
     logActionImpl?: jest.Mock;
@@ -31,19 +51,13 @@ describe('SalesService post-create order effects recovery (38-05A)', () => {
         return saved;
       }),
       update: jest.fn(async (criteria: any, patch: any) => {
-        const target = orders.find((o) => Number(o.id) === Number(criteria.id));
-        if (target) {
-          Object.assign(target, patch);
-          return { affected: 1 };
-        }
-        return { affected: 0 };
+        const targets = orders.filter((o) => matchWhere(o, criteria));
+        for (const target of targets) Object.assign(target, patch);
+        return { affected: targets.length };
       }),
       find: jest.fn(async (options?: any) => {
-        const statuses = options?.where?.post_create_status?.value;
-        if (Array.isArray(statuses)) {
-          return orders.filter((o) => statuses.includes(o.post_create_status));
-        }
-        return orders;
+        const rows = orders.filter((o) => matchWhere(o, options?.where));
+        return rows.map((o) => ({ ...o }));
       }),
       findOne: jest.fn(async ({ where }: any) => orders.find((o) => Number(o.id) === Number(where?.id)) || null),
       createQueryBuilder: jest.fn(() => ({
@@ -187,6 +201,8 @@ describe('SalesService post-create order effects recovery (38-05A)', () => {
       systemService,
       notificationsService,
       checklistRepo,
+      mockManager,
+      orderRepo,
     };
   }
 
@@ -234,6 +250,10 @@ describe('SalesService post-create order effects recovery (38-05A)', () => {
     expect(loggerErrorSpy).toHaveBeenCalled();
     expect(h.checklists).toHaveLength(1);
     expect(notifyMock).not.toHaveBeenCalled();
+
+    // Lần thử lại ngay trong cửa sổ chống chạy trùng bị bỏ qua
+    expect(await h.service.retryPendingPostCreateOrderEffects()).toEqual({ processed: 0, succeeded: 0, failed: 0 });
+    h.orders[0].post_create_last_attempt_at = PAST();
 
     // Retry recovers remaining steps without re-creating checklist
     const firstRetry = await h.service.retryPendingPostCreateOrderEffects();
@@ -286,11 +306,125 @@ describe('SalesService post-create order effects recovery (38-05A)', () => {
     expect(saved.post_create_state?.notification_done).toBe(false);
     expect(logActionMock).toHaveBeenCalledTimes(1);
 
+    h.orders[0].post_create_last_attempt_at = PAST();
     const retry = await h.service.retryPendingPostCreateOrderEffects();
     expect(retry).toEqual({ processed: 1, succeeded: 1, failed: 0 });
     // logAction must NOT be called a second time
     expect(logActionMock).toHaveBeenCalledTimes(1);
     expect(notifyMock).toHaveBeenCalledTimes(2);
     expect(h.orders[0].post_create_status).toBe('COMPLETED');
+  });
+
+  describe('GOLIVE-PROD-REVIEW-FIX #4-#6: claim, attempt cap, savepoint', () => {
+    const orderData = {
+      customer_id: 1,
+      assigned_to_id: 99,
+      user_id: 1,
+      username: 'sales01',
+      items: [{ sku: 'SKU-01', quantity: 1, unit_price: 50000 }],
+    };
+
+    it('does not let the cron pick a freshly created PENDING order or one RUNNING within the window; reclaims stale RUNNING', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const h = createHarness();
+      await h.service.createOrder(orderData);
+      expect(h.orders[0].post_create_status).toBe('COMPLETED');
+      expect(h.orders[0].post_create_attempts).toBe(1);
+
+      // Đơn PENDING vừa tạo (request chưa kịp nhận việc): cron bỏ qua
+      h.orders.push({ ...h.orders[0], id: 2, post_create_status: 'PENDING', post_create_attempts: 0,
+        post_create_last_attempt_at: new Date(), post_create_state: { checklist_done: false, log_done: false, notification_done: false } });
+      // Đơn đang RUNNING trong cửa sổ: cron bỏ qua
+      h.orders.push({ ...h.orders[1], id: 3, post_create_status: 'RUNNING', post_create_attempts: 1 });
+      expect(await h.service.retryPendingPostCreateOrderEffects()).toEqual({ processed: 0, succeeded: 0, failed: 0 });
+
+      // RUNNING treo quá cửa sổ (tiến trình chết giữa chừng): cron nhận lại và hoàn tất
+      h.orders[2].post_create_last_attempt_at = PAST();
+      expect(await h.service.retryPendingPostCreateOrderEffects()).toEqual({ processed: 1, succeeded: 1, failed: 0 });
+      expect(h.orders[2].post_create_status).toBe('COMPLETED');
+      expect(h.orders[2].post_create_attempts).toBe(2);
+      expect(h.orders[1].post_create_status).toBe('PENDING');
+    });
+
+    it('lets only one of two concurrent runs claim the same order', async () => {
+      const h = createHarness();
+      await h.service.createOrder(orderData);
+      h.orders[0].post_create_status = 'FAILED';
+      h.orders[0].post_create_last_attempt_at = PAST();
+      h.orders[0].post_create_state = { checklist_done: true, log_done: true, notification_done: false };
+
+      const [a, b] = await Promise.all([
+        h.service.retryPendingPostCreateOrderEffects(),
+        h.service.retryPendingPostCreateOrderEffects(),
+      ]);
+      expect(a.processed + b.processed).toBe(1);
+      expect(h.notificationsService.create).toHaveBeenCalledTimes(2); // 1 lần khi tạo đơn + 1 lần thử lại
+      expect(h.orders[0].post_create_attempts).toBe(2);
+
+      // Request chạy lại cho đơn không còn PENDING lần đầu: không nhận việc
+      await h.service.runPostCreateOrderEffects(h.orders[0] as any, {});
+      expect(h.notificationsService.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops retrying after the max attempts by moving the order to NEEDS_ATTENTION', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const notifyMock = jest.fn(async () => {
+        throw new Error('Kênh thông báo lỗi');
+      });
+      const h = createHarness({ notifyImpl: notifyMock });
+      await h.service.createOrder(orderData);
+      expect(h.orders[0].post_create_status).toBe('FAILED');
+
+      const max = SalesService.POST_CREATE_MAX_ATTEMPTS;
+      h.orders[0].post_create_attempts = max - 1;
+      h.orders[0].post_create_last_attempt_at = PAST();
+      expect(await h.service.retryPendingPostCreateOrderEffects()).toEqual({ processed: 1, succeeded: 0, failed: 1 });
+      expect(h.orders[0].post_create_status).toBe('NEEDS_ATTENTION');
+      expect(h.orders[0].post_create_attempts).toBe(max);
+
+      h.orders[0].post_create_last_attempt_at = PAST();
+      const callsBefore = notifyMock.mock.calls.length;
+      expect(await h.service.retryPendingPostCreateOrderEffects()).toEqual({ processed: 0, succeeded: 0, failed: 0 });
+      expect(notifyMock.mock.calls.length).toBe(callsBefore);
+
+      // RUNNING treo ở lần cuối cũng chuyển NEEDS_ATTENTION thay vì kẹt mãi
+      h.orders.push({ ...h.orders[0], id: 2, post_create_status: 'RUNNING', post_create_attempts: max, post_create_last_attempt_at: PAST() });
+      await h.service.retryPendingPostCreateOrderEffects();
+      expect(h.orders[1].post_create_status).toBe('NEEDS_ATTENTION');
+    });
+
+    it('runs effects in a savepoint when a caller manager is passed: DB error rolls back only the effects and FAILED is recorded', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const logActionMock = jest.fn(async () => {
+        throw new Error('duplicate key in audit log');
+      });
+      const h = createHarness({ logActionImpl: logActionMock });
+      const savepoints: string[] = [];
+      h.mockManager.transaction = jest.fn(async (cb: (m: any) => Promise<any>) => {
+        const checklistCount = h.checklists.length;
+        savepoints.push('SAVEPOINT');
+        try {
+          const res = await cb(h.mockManager);
+          savepoints.push('RELEASE');
+          return res;
+        } catch (e) {
+          h.checklists.splice(checklistCount); // ROLLBACK TO SAVEPOINT
+          savepoints.push('ROLLBACK TO SAVEPOINT');
+          throw e;
+        }
+      });
+
+      const saved = await h.service.createOrder(orderData, undefined, h.mockManager);
+
+      expect(savepoints).toEqual(['SAVEPOINT', 'ROLLBACK TO SAVEPOINT']);
+      expect(saved.id).toBe(1);
+      expect(saved.post_create_status).toBe('FAILED');
+      expect(h.orders[0].post_create_status).toBe('FAILED');
+      expect(h.orders[0].post_create_error).toContain('duplicate key in audit log');
+      // Checklist đã rollback cùng savepoint nên trạng thái ghi nhận chưa xong để cron làm lại
+      expect(h.checklists).toHaveLength(0);
+      expect(h.orders[0].post_create_state?.checklist_done).toBe(false);
+      expect(h.orders[0].post_create_state?.log_done).toBe(false);
+    });
   });
 });

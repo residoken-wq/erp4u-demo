@@ -36,6 +36,22 @@ export function canonicalClientRequestFingerprint(payload: unknown): string {
   return createHash('sha256').update(json).digest('hex');
 }
 
+/** Chuẩn hoá id cho fingerprint: "5" và 5 cho cùng kết quả; rỗng -> null. */
+export function fingerprintId(value: unknown): number | string | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : text;
+}
+
+/** Chuẩn hoá chuỗi cho fingerprint: trim, gộp khoảng trắng; rỗng -> null. */
+export function fingerprintText(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim().replace(/\s+/g, ' ');
+  return text || null;
+}
+
 /** Advisory lock theo transaction cho một khoá idempotency (chỉ Postgres). */
 export async function acquireClientRequestLock(
   manager: EntityManager | undefined,

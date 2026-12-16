@@ -1,6 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   acquireClientRequestLock,
+  canonicalClientRequestFingerprint,
+  fingerprintId,
+  fingerprintText,
   clientRequestFingerprint,
   extractClientRequestId,
   normalizeClientRequestId,
@@ -33,5 +36,18 @@ describe('client-request-id.util', () => {
     expect(manager.query).not.toHaveBeenCalled();
     await acquireClientRequestLock(manager, 7, 'KEY-01', 'postgres');
     expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock'), [7, 'KEY-01']);
+  });
+
+  it('normalizes ids and text so "5" and 5 produce the same fingerprint', () => {
+    expect(fingerprintId('5')).toBe(5);
+    expect(fingerprintId(' 5 ')).toBe(5);
+    expect(fingerprintId('')).toBeNull();
+    expect(fingerprintId(undefined)).toBeNull();
+    expect(fingerprintId('ABC')).toBe('ABC');
+    expect(fingerprintText('  Ghi   chú ')).toBe('Ghi chú');
+    expect(fingerprintText('   ')).toBeNull();
+    const a = canonicalClientRequestFingerprint({ supplier_id: fingerprintId('5'), note: fingerprintText(' x ') });
+    const b = canonicalClientRequestFingerprint({ supplier_id: fingerprintId(5), note: fingerprintText('x') });
+    expect(a).toBe(b);
   });
 });

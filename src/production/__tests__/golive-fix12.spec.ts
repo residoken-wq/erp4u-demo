@@ -83,6 +83,19 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
 
       expect(replay.id).toBe(first.id);
       expect(h.state.issues).toHaveLength(1);
+
+      // Id dạng chuỗi và ghi chú có khoảng trắng thừa vẫn là cùng yêu cầu (fingerprint chuẩn hoá)
+      const replayStringIds = await h.invService.createGoodsIssue({
+        type: GoodsIssueType.PRODUCTION,
+        pfo_id: '10',
+        production_order_id: '1',
+        client_request_id: 'pxk-pfo10-attempt-1',
+        issue_date: '2026-12-15',
+        note: '  Xuất đợt 1 ',
+        items: [{ material_id: '50', quantity: '8' }],
+      });
+      expect(replayStringIds.id).toBe(first.id);
+      expect(h.state.issues).toHaveLength(1);
       expect(h.advisoryLocks).toContainEqual({ ns: 22, key: 'pxk-pfo10-attempt-1' });
 
       await expect(
@@ -264,7 +277,7 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
       expect(h.state.workOrders[0].status).toBe(WorkOrderStatus.COMPLETED);
     });
 
-    it('blocks closing PFO when any WorkOrder or PfoMilestone is still open, listing open items in 400 error', async () => {
+    it('blocks closing PFO when any WorkOrder is still open, listing open items in 400 error; PENDING milestones do not block', async () => {
       const h = buildFix12Harness();
       h.state.orders[0].status = 'COMPLETED';
       h.state.pfos[0].status = PfoStatus.RECONCILIATION;
@@ -282,18 +295,25 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         status: MilestoneStatus.PENDING,
       });
 
-      await expect(h.planningService.updatePfoStatus(10, PfoStatus.CLOSED)).rejects.toThrow(
-        /WO-OPEN-51.*Kiểm tra đóng gói/,
-      );
+      await expect(h.planningService.updatePfoStatus(10, PfoStatus.CLOSED)).rejects.toThrow(/WO-OPEN-51/);
 
-      // Đóng/huỷ toàn bộ công việc và mốc -> cho phép đóng PFO
+      // Đóng công việc; mốc tiến độ vẫn PENDING (app không có luồng hoàn thành mốc) -> vẫn cho đóng PFO
       h.state.workOrders[0].status = WorkOrderStatus.COMPLETED;
-      h.state.milestones[0].status = MilestoneStatus.COMPLETED;
       const closed = await h.planningService.updatePfoStatus(10, PfoStatus.CLOSED);
       expect(closed.status).toBe(PfoStatus.CLOSED);
+      expect(h.state.milestones[0].status).toBe(MilestoneStatus.PENDING);
     });
 
-    it('finishProduction does not auto-close PFO to CLOSED when an unlinked WorkOrder or milestone is still open', async () => {
+    it('still blocks closing PFO when a ProductionOrder is genuinely open, even with only PENDING milestones', async () => {
+      const h = buildFix12Harness();
+      h.state.orders[0].status = 'IN_PROGRESS';
+      h.state.pfos[0].status = PfoStatus.RECONCILIATION;
+      h.state.milestones.push({ id: 83, pfo_id: 10, step_name: 'Mốc theo dõi', status: MilestoneStatus.PENDING });
+
+      await expect(h.planningService.updatePfoStatus(10, PfoStatus.CLOSED)).rejects.toThrow(/Lệnh sản xuất/);
+    });
+
+    it('finishProduction does not auto-close PFO to CLOSED when an unlinked WorkOrder is still open', async () => {
       const h = buildFix12Harness();
       h.state.orders[0].status = 'IN_PROGRESS';
       h.state.workOrders.push({
@@ -318,6 +338,22 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
 
       expect(finished.status).toBe('COMPLETED');
       expect(h.state.pfos[0].status).toBe(PfoStatus.RECONCILIATION);
+    });
+
+    it('finishProduction auto-closes PFO when everything is done and only PENDING/IN_PROGRESS milestones remain', async () => {
+      const h = buildFix12Harness();
+      h.state.orders[0].status = 'IN_PROGRESS';
+      h.state.milestones.push({ id: 84, pfo_id: 10, step_name: 'Mốc theo dõi', status: MilestoneStatus.PENDING });
+      h.state.milestones.push({ id: 85, pfo_id: 10, step_name: 'Mốc đang chạy', status: MilestoneStatus.IN_PROGRESS });
+
+      const finished = await h.prodService.finishProduction(
+        1,
+        { received_quantity: 10, warehouse_code: 'KHO_TP', idempotency_key: 'fin-ms-close' },
+        { id: 1, name: 'Sản xuất Demo' },
+      );
+
+      expect(finished.status).toBe('COMPLETED');
+      expect(h.state.pfos[0].status).toBe(PfoStatus.CLOSED);
     });
   });
 });

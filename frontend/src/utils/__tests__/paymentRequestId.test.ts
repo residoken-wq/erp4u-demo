@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CLIENT_REQUEST_ID_RE,
   createPaymentRequestId,
+  requestIdAfterSubmitError,
   resolveStableRequestId,
 } from '../paymentRequestId.ts';
 
@@ -37,4 +38,14 @@ test('inventory prefixes (inv-adj, inv-xfer) reuse the shared request-id util', 
   assert.match(adj, CLIENT_REQUEST_ID_RE);
   const xfer = createPaymentRequestId('inv-xfer');
   assert.equal(resolveStableRequestId(xfer, 'inv-xfer'), xfer);
+});
+
+test('requestIdAfterSubmitError issues a new id only on 409 conflict', () => {
+  const current = createPaymentRequestId('pxk-7');
+  assert.equal(requestIdAfterSubmitError(current, { response: { status: 500 } }, 'pxk-7'), current);
+  assert.equal(requestIdAfterSubmitError(current, new Error('network'), 'pxk-7'), current);
+  const next = requestIdAfterSubmitError(current, { response: { status: 409 } }, 'pxk-7');
+  assert.ok(next && next !== current);
+  assert.match(next as string, CLIENT_REQUEST_ID_RE);
+  assert.ok((next as string).startsWith('pxk-7-'));
 });

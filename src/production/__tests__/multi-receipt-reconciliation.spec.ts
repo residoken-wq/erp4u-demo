@@ -199,4 +199,83 @@ describe('ProductionService multi-receipt reconciliation (33-11)', () => {
     expect(done.completion_receipt_id).toBe(41);
     expect(h.claimedCalls.map((c) => c.receiptId)).toEqual([41, 42]);
   });
+
+  describe('same-SKU sibling orders (GOLIVE-PROD-REVIEW-FIX #3)', () => {
+    // Mock claim theo đúng ngữ nghĩa inventory: theo dõi lượng còn lại trên phiếu, tôn trọng maxQuantity
+    function withStatefulClaims(h: any, receipts: Array<{ id: number; code: string; product_quantity: number }>) {
+      const available = new Map<number, number>(receipts.map((r) => [r.id, r.product_quantity]));
+      h.inventoryService.claimReceiptForProductionOrder.mockImplementation(async (params: any) => {
+        h.claimedCalls.push(params);
+        const rec = receipts.find((r) => r.id === Number(params.receiptId));
+        const left = available.get(rec!.id) ?? 0;
+        if (left <= 0) throw new ConflictException(`Phiếu ${rec!.code} đã được đối chiếu hết`);
+        let take = left;
+        if (params.explicitQuantity != null) take = params.explicitQuantity;
+        else if (params.hasUncompletedSameSkuSiblings && left > params.orderQuantity) take = params.orderQuantity;
+        if (params.maxQuantity != null) take = Math.min(take, params.maxQuantity);
+        available.set(rec!.id, left - take);
+        return { receiptId: rec!.id, receiptCode: rec!.code, allocatedQuantity: take };
+      });
+      return available;
+    }
+
+    const receipts = [
+      { id: 61, code: 'PNK-A', product_quantity: 100 },
+      { id: 62, code: 'PNK-B', product_quantity: 50 },
+    ];
+    const buildOrders = () => [
+      { id: 7, code: 'LSX-X', status: 'IN_PROGRESS', product_id: 10, quantity: 100, pfo_id: 50 },
+      { id: 8, code: 'LSX-Y', status: 'IN_PROGRESS', product_id: 10, quantity: 50, pfo_id: 50 },
+    ];
+
+    it('caps X at its plan when A+B are selected, leaving B for Y, then Y completes with B', async () => {
+      const h = createHarness({ orders: buildOrders(), completedReceipts: receipts });
+      const available = withStatefulClaims(h, receipts);
+
+      const doneX = await h.service.finishProduction(7, { receipt_ids: [61, 62] }, { id: 1, name: 'Kho Demo' });
+      expect(doneX.status).toBe('COMPLETED');
+      expect(doneX.actual_received_quantity).toBe(100);
+      expect(h.claimedCalls.map((c: any) => c.receiptId)).toEqual([61]);
+      expect(h.claimedCalls[0].maxQuantity).toBe(100);
+      expect(available.get(62)).toBe(50);
+
+      h.claimedCalls.length = 0;
+      const doneY = await h.service.finishProduction(8, { receipt_ids: [62] }, { id: 1, name: 'Kho Demo' });
+      expect(doneY.status).toBe('COMPLETED');
+      expect(doneY.actual_received_quantity).toBe(50);
+      expect(available.get(62)).toBe(0);
+    });
+
+    it('rejects an explicit quantity above the plan remaining on the first completion when siblings exist', async () => {
+      const h = createHarness({ orders: buildOrders(), completedReceipts: receipts });
+      const available = withStatefulClaims(h, receipts);
+
+      await expect(
+        h.service.finishProduction(7, { receipt_ids: [61, 62], received_quantity: 150 }),
+      ).rejects.toThrow(/vượt số lượng kế hoạch còn lại của lệnh LSX-X/);
+      await expect(
+        h.service.finishProduction(7, { receipt_id: 61, received_quantity: 150 } as any),
+      ).rejects.toThrow(BadRequestException);
+      expect(h.claimedCalls).toHaveLength(0);
+      expect(available.get(61)).toBe(100);
+    });
+
+    it('keeps single-order over-plan receipts (no siblings) unchanged', async () => {
+      const h = createHarness({
+        orders: [{ id: 9, code: 'LSX-Z', status: 'IN_PROGRESS', product_id: 10, quantity: 100, pfo_id: 50 }],
+        completedReceipts: [
+          { id: 71, code: 'PNK-C', product_quantity: 60 },
+          { id: 72, code: 'PNK-D', product_quantity: 60 },
+        ],
+      });
+      withStatefulClaims(h, [
+        { id: 71, code: 'PNK-C', product_quantity: 60 },
+        { id: 72, code: 'PNK-D', product_quantity: 60 },
+      ]);
+
+      const done = await h.service.finishProduction(9, { receipt_ids: [71, 72] }, { id: 1, name: 'Kho Demo' });
+      expect(done.actual_received_quantity).toBe(120);
+      expect(h.claimedCalls.every((c: any) => c.maxQuantity === null)).toBe(true);
+    });
+  });
 });

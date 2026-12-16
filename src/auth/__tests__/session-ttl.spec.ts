@@ -47,6 +47,27 @@ describe('Configurable Session TTL (41-13)', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('treats a plain positive integer as seconds (jsonwebtoken semantics)', () => {
+    const warn = jest.fn();
+    expect(parseSessionTtl('3600', 'AUTH_SESSION_TTL', warn)).toMatchObject({ ttlSeconds: 3600, ttlMs: 3600 * 1000, usedDefault: false });
+    expect(parseSessionTtl(' 86400 ', 'PORTAL_SESSION_TTL', warn).ttlMs).toBe(86400 * 1000);
+    expect(warn).not.toHaveBeenCalled();
+    expect(parseSessionTtl('0', 'AUTH_SESSION_TTL', warn).usedDefault).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps values above 30 days at 30 days with a warning', () => {
+    const warn = jest.fn();
+    expect(parseSessionTtl('30d', 'AUTH_SESSION_TTL', warn).ttlSeconds).toBe(30 * 86400);
+    expect(warn).not.toHaveBeenCalled();
+    for (const big of ['31d', '5w', '99999999', '1000000h']) {
+      const parsed = parseSessionTtl(big, 'AUTH_SESSION_TTL', warn);
+      expect(parsed).toMatchObject({ ttlSeconds: 30 * 86400, ttlMs: 30 * 86400 * 1000, normalized: '30d', usedDefault: false });
+    }
+    expect(warn).toHaveBeenCalledTimes(4);
+    expect(warn.mock.calls[0][0]).toContain('maximum');
+  });
+
   it('logs a warning and falls back to 1 day when value is invalid', () => {
     const warn = jest.fn();
     for (const bad of ['abc', '0d', '-2h', '500ms', '10x']) {
