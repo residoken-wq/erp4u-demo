@@ -392,6 +392,20 @@ export class SalesService {
     }
 
     async createOrderFromPromotion(promotionId: number, orderData: any, manager?: EntityManager) {
+        const existingVars =
+            orderData?.contract_variables &&
+            typeof orderData.contract_variables === 'object' &&
+            !Array.isArray(orderData.contract_variables)
+                ? orderData.contract_variables
+                : {};
+        const enrichedOrderData = {
+            ...orderData,
+            contract_variables: {
+                ...existingVars,
+                promotion_id: promotionId,
+            },
+        };
+
         const runInTx = async (manager?: EntityManager) => {
             const promoRepo = manager ? manager.getRepository(Promotion) : this.promotionRepo;
             const result = await promoRepo
@@ -406,12 +420,12 @@ export class SalesService {
                 throw new BadRequestException('Chương trình khuyến mãi đã hết lượt sử dụng');
             }
 
-            return this.createOrderCore(orderData, manager);
+            return this.createOrderCore(enrichedOrderData, manager);
         };
 
         if (manager) {
             const saved = await runInTx(manager);
-            await this.runPostCreateOrderEffects(saved, orderData, manager);
+            await this.runPostCreateOrderEffects(saved, enrichedOrderData, manager);
             return saved;
         }
 
@@ -419,7 +433,7 @@ export class SalesService {
             ? await this.dataSource.transaction((manager) => runInTx(manager))
             : await runInTx();
 
-        await this.runPostCreateOrderEffects(saved, orderData);
+        await this.runPostCreateOrderEffects(saved, enrichedOrderData);
         return saved;
     }
 
@@ -477,6 +491,7 @@ export class SalesService {
             paid_amount: 0,
             payment_status: PaymentStatus.UNPAID,
             order_source: orderSource,
+            ...(data.contract_variables !== undefined ? { contract_variables: data.contract_variables } : {}),
         });
 
         const validItems = (data.items || []).filter((i: any) => i.sku);
@@ -1881,6 +1896,36 @@ export class SalesService {
         return exported;
     }
 
+    /**
+     * Hoàn 1 lượt dùng khuyến mãi khi đơn chuyển sang CANCELLED lần đầu.
+     * Idempotent qua cờ `promotion_usage_released` trong `contract_variables`.
+     */
+    private async releasePromotionUsageOnCancel(order: SalesOrder, manager?: EntityManager): Promise<boolean> {
+        const rawVars = order?.contract_variables;
+        const vars = rawVars && typeof rawVars === 'object' && !Array.isArray(rawVars) ? rawVars : null;
+        if (!vars || vars.promotion_usage_released) return false;
+
+        const promotionId = Number(vars.promotion_id);
+        if (!Number.isInteger(promotionId) || promotionId <= 0) return false;
+
+        const promoRepo = manager?.getRepository ? (manager.getRepository(Promotion) ?? this.promotionRepo) : this.promotionRepo;
+        if (!promoRepo) return false;
+
+        await promoRepo
+            .createQueryBuilder()
+            .update(Promotion)
+            .set({ used_count: () => 'GREATEST(used_count - 1, 0)' })
+            .where('id = :id', { id: promotionId })
+            .execute();
+
+        order.contract_variables = {
+            ...vars,
+            promotion_usage_released: true,
+            promotion_usage_released_at: new Date().toISOString(),
+        };
+        return true;
+    }
+
     // --- CANCEL ORDER ---
     async cancelOrder(id: number, reason: string) {
         const cancel = async (manager?: EntityManager) => {
@@ -1908,6 +1953,7 @@ export class SalesService {
                 await this.removeDraftVatInvoice(order, invoices, invoice.ikey, orders);
             }
             await this.releaseOrderBookings(order, manager);
+            await this.releasePromotionUsageOnCancel(order, manager);
             order.status = SalesOrderStatus.CANCELLED;
             order.cancel_reason = reason;
             return orders.save(order);
@@ -2980,6 +3026,9 @@ export class SalesService {
         } else {
             await this.releaseOrderBookings(order, manager);
             await this.projectsService.cancelSOProject(order.id, manager);
+            if (await this.releasePromotionUsageOnCancel(order, manager)) {
+                await orders.update({ id: order.id }, { contract_variables: order.contract_variables });
+            }
         }
         return order;
     }
