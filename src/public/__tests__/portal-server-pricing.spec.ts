@@ -314,6 +314,7 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
         getOne: jest.fn().mockResolvedValue(null),
       };
       const orderRepo = {
+        update: jest.fn(async () => ({ affected: 1 })),
         create: jest.fn((o) => ({ id: 55, ...o })),
         save: jest.fn(async (o) => ({ id: 55, ...o })),
         createQueryBuilder: jest.fn(() => orderQb),
@@ -409,6 +410,8 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
       expect(saved.status).toBe(SalesOrderStatus.QUOTATION);
       expect(saved.order_source).toBe('B2B_PORTAL_PROMO');
       expect(saved.total_amount).toBe(216000);
+      expect(saved.contract_variables).toMatchObject({ promotion_id: 7 });
+      expect(orderRepo.update).toHaveBeenCalledWith({ id: saved.id }, { contract_variables: expect.objectContaining({ promotion_id: 7 }) });
     });
 
     it.each(['WEBSITE', 'B2B_PORTAL'])('uses the current catalog price for %s and retains the source', async order_source => {

@@ -249,6 +249,8 @@ export function agingBucketForDays(daysPast: number): '0-30' | '31-60' | '61-90'
     return '0-30';
 }
 
+const SERVER_PROMOTION_VAR_KEYS = ['promotion_id', 'promotion_name', 'promotion_discount_amount', 'promotion_usage_released', 'promotion_usage_released_at'] as const;
+
 @Injectable()
 export class SalesService {
     private readonly logger = new Logger(SalesService.name);
@@ -406,7 +408,16 @@ export class SalesService {
                 throw new BadRequestException('Chương trình khuyến mãi đã hết lượt sử dụng');
             }
 
-            return this.createOrderCore(orderData, manager);
+            const created = await this.createOrderCore(orderData, manager);
+            // promotion_id do server ghi (không lấy từ dữ liệu người dùng) để huỷ đơn hoàn đúng lượt KM.
+            const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+            created.contract_variables = {
+                ...(created.contract_variables && typeof created.contract_variables === 'object' && !Array.isArray(created.contract_variables)
+                    ? created.contract_variables : {}),
+                promotion_id: promotionId,
+            };
+            await orderRepo.update({ id: created.id }, { contract_variables: created.contract_variables });
+            return created;
         };
 
         if (manager) {
@@ -1881,6 +1892,36 @@ export class SalesService {
         return exported;
     }
 
+    /**
+     * Hoàn 1 lượt dùng khuyến mãi khi đơn chuyển sang CANCELLED lần đầu.
+     * Idempotent qua cờ `promotion_usage_released` trong `contract_variables`.
+     */
+    private async releasePromotionUsageOnCancel(order: SalesOrder, manager?: EntityManager): Promise<boolean> {
+        const rawVars = order?.contract_variables;
+        const vars = rawVars && typeof rawVars === 'object' && !Array.isArray(rawVars) ? rawVars : null;
+        if (!vars || vars.promotion_usage_released) return false;
+
+        const promotionId = Number(vars.promotion_id);
+        if (!Number.isInteger(promotionId) || promotionId <= 0) return false;
+
+        const promoRepo = manager?.getRepository ? (manager.getRepository(Promotion) ?? this.promotionRepo) : this.promotionRepo;
+        if (!promoRepo) return false;
+
+        await promoRepo
+            .createQueryBuilder()
+            .update(Promotion)
+            .set({ used_count: () => 'GREATEST(used_count - 1, 0)' })
+            .where('id = :id', { id: promotionId })
+            .execute();
+
+        order.contract_variables = {
+            ...vars,
+            promotion_usage_released: true,
+            promotion_usage_released_at: new Date().toISOString(),
+        };
+        return true;
+    }
+
     // --- CANCEL ORDER ---
     async cancelOrder(id: number, reason: string) {
         const cancel = async (manager?: EntityManager) => {
@@ -1908,6 +1949,7 @@ export class SalesService {
                 await this.removeDraftVatInvoice(order, invoices, invoice.ikey, orders);
             }
             await this.releaseOrderBookings(order, manager);
+            await this.releasePromotionUsageOnCancel(order, manager);
             order.status = SalesOrderStatus.CANCELLED;
             order.cancel_reason = reason;
             return orders.save(order);
@@ -2299,7 +2341,20 @@ export class SalesService {
 
             // --- CONTRACT BUILDER DATA ---
             if (data.contract_html !== undefined) order.contract_html = data.contract_html;
-            if (data.contract_variables !== undefined) order.contract_variables = data.contract_variables;
+            if (data.contract_variables !== undefined) {
+                // Giữ các khoá KM do server ghi: người dùng không được gài/xoá để huỷ đơn hoàn lượt KM tuỳ ý.
+                const prevVars = order.contract_variables && typeof order.contract_variables === 'object' && !Array.isArray(order.contract_variables)
+                    ? order.contract_variables : {};
+                const nextVars = data.contract_variables && typeof data.contract_variables === 'object' && !Array.isArray(data.contract_variables)
+                    ? { ...data.contract_variables } : data.contract_variables;
+                if (nextVars && typeof nextVars === 'object' && !Array.isArray(nextVars)) {
+                    for (const key of SERVER_PROMOTION_VAR_KEYS) {
+                        delete nextVars[key];
+                        if (prevVars[key] !== undefined) nextVars[key] = prevVars[key];
+                    }
+                }
+                order.contract_variables = nextVars;
+            }
             if (data.contract_template_id !== undefined) order.contract_template_id = data.contract_template_id;
             if (data.contract_status !== undefined) order.contract_status = data.contract_status;
 
@@ -2980,6 +3035,9 @@ export class SalesService {
         } else {
             await this.releaseOrderBookings(order, manager);
             await this.projectsService.cancelSOProject(order.id, manager);
+            if (await this.releasePromotionUsageOnCancel(order, manager)) {
+                await orders.update({ id: order.id }, { contract_variables: order.contract_variables });
+            }
         }
         return order;
     }
