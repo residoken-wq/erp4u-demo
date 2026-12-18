@@ -44,6 +44,7 @@ import {
   SettleSalesReturnDto,
   UpdateSalesReturnDto,
 } from './dto/sales-return.dto';
+import { releasePromotionUsageIfFullyReturned } from './promotion-usage.helper';
 import { EasyInvoiceService } from './easyinvoice.service';
 import { ConfirmPosReturnDto, PosReturnPreviewDto } from './dto/pos-return-preview.dto';
 import { PosShift } from './pos-shifts/pos-shift.entity';
@@ -2441,6 +2442,9 @@ export class SalesReturnService {
 
     const saved = await retRepo.save(ret);
     saved.items = items;
+
+    // Trả toàn bộ đơn → hoàn lượt khuyến mãi (order đã khoá FOR UPDATE; idempotent)
+    await releasePromotionUsageIfFullyReturned(order, manager);
 
     // Task 3 (2): Record non-cash COGS reversal transaction from snapshot
     if (totalReversedCost > 0 && this.financeService) {

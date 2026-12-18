@@ -47,6 +47,7 @@ import { SalesTarget } from './sales-target.entity';
 import { Customer } from '../customers/customer.entity';
 import { ProjectsService } from '../projects/projects.service';
 import { Promotion } from './promotion.entity';
+import { releasePromotionUsage, releasePromotionUsageAndPersist } from './promotion-usage.helper';
 import { HrService } from '../hr/hr.service';
 import { EasyInvoiceService } from './easyinvoice.service';
 import { EInvoiceValidationException } from './einvoice-lines.util';
@@ -1897,29 +1898,7 @@ export class SalesService {
      * Idempotent qua cờ `promotion_usage_released` trong `contract_variables`.
      */
     private async releasePromotionUsageOnCancel(order: SalesOrder, manager?: EntityManager): Promise<boolean> {
-        const rawVars = order?.contract_variables;
-        const vars = rawVars && typeof rawVars === 'object' && !Array.isArray(rawVars) ? rawVars : null;
-        if (!vars || vars.promotion_usage_released) return false;
-
-        const promotionId = Number(vars.promotion_id);
-        if (!Number.isInteger(promotionId) || promotionId <= 0) return false;
-
-        const promoRepo = manager?.getRepository ? (manager.getRepository(Promotion) ?? this.promotionRepo) : this.promotionRepo;
-        if (!promoRepo) return false;
-
-        await promoRepo
-            .createQueryBuilder()
-            .update(Promotion)
-            .set({ used_count: () => 'GREATEST(used_count - 1, 0)' })
-            .where('id = :id', { id: promotionId })
-            .execute();
-
-        order.contract_variables = {
-            ...vars,
-            promotion_usage_released: true,
-            promotion_usage_released_at: new Date().toISOString(),
-        };
-        return true;
+        return releasePromotionUsage(order, manager, this.promotionRepo);
     }
 
     // --- CANCEL ORDER ---
@@ -3064,6 +3043,14 @@ export class SalesService {
         // Release any booked inventory before deleting items
         await this.releaseOrderBookings(order);
 
+        // Hoàn lượt khuyến mãi (idempotent) trước khi xoá dòng
+        const quoteVars: any = order.contract_variables;
+        if (quoteVars && typeof quoteVars === 'object' && quoteVars.promotion_id && !quoteVars.promotion_usage_released) {
+            await (this.dataSource ?? this.orderRepo.manager).transaction(
+                (manager) => releasePromotionUsageAndPersist(order, manager, this.promotionRepo),
+            );
+        }
+
         // Xóa các items liên quan
         await this.itemRepo.delete({ order: { id } });
 
@@ -3136,6 +3123,7 @@ export class SalesService {
             const items = manager.getRepository(SalesOrderItem);
             order.items = await items.find({ where: { order_id: id }, relations: ['product'] });
             await this.releaseOrderBookings(order, manager);
+            await releasePromotionUsageAndPersist(order, manager, this.promotionRepo);
             await items.delete({ order: { id } });
 
             const checklists = manager.getRepository(SalesChecklist);
