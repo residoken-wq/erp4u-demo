@@ -249,6 +249,8 @@ export function agingBucketForDays(daysPast: number): '0-30' | '31-60' | '61-90'
     return '0-30';
 }
 
+const SERVER_PROMOTION_VAR_KEYS = ['promotion_id', 'promotion_name', 'promotion_discount_amount', 'promotion_usage_released', 'promotion_usage_released_at'] as const;
+
 @Injectable()
 export class SalesService {
     private readonly logger = new Logger(SalesService.name);
@@ -392,20 +394,6 @@ export class SalesService {
     }
 
     async createOrderFromPromotion(promotionId: number, orderData: any, manager?: EntityManager) {
-        const existingVars =
-            orderData?.contract_variables &&
-            typeof orderData.contract_variables === 'object' &&
-            !Array.isArray(orderData.contract_variables)
-                ? orderData.contract_variables
-                : {};
-        const enrichedOrderData = {
-            ...orderData,
-            contract_variables: {
-                ...existingVars,
-                promotion_id: promotionId,
-            },
-        };
-
         const runInTx = async (manager?: EntityManager) => {
             const promoRepo = manager ? manager.getRepository(Promotion) : this.promotionRepo;
             const result = await promoRepo
@@ -420,12 +408,21 @@ export class SalesService {
                 throw new BadRequestException('Chương trình khuyến mãi đã hết lượt sử dụng');
             }
 
-            return this.createOrderCore(enrichedOrderData, manager);
+            const created = await this.createOrderCore(orderData, manager);
+            // promotion_id do server ghi (không lấy từ dữ liệu người dùng) để huỷ đơn hoàn đúng lượt KM.
+            const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+            created.contract_variables = {
+                ...(created.contract_variables && typeof created.contract_variables === 'object' && !Array.isArray(created.contract_variables)
+                    ? created.contract_variables : {}),
+                promotion_id: promotionId,
+            };
+            await orderRepo.update({ id: created.id }, { contract_variables: created.contract_variables });
+            return created;
         };
 
         if (manager) {
             const saved = await runInTx(manager);
-            await this.runPostCreateOrderEffects(saved, enrichedOrderData, manager);
+            await this.runPostCreateOrderEffects(saved, orderData, manager);
             return saved;
         }
 
@@ -433,7 +430,7 @@ export class SalesService {
             ? await this.dataSource.transaction((manager) => runInTx(manager))
             : await runInTx();
 
-        await this.runPostCreateOrderEffects(saved, enrichedOrderData);
+        await this.runPostCreateOrderEffects(saved, orderData);
         return saved;
     }
 
@@ -491,7 +488,6 @@ export class SalesService {
             paid_amount: 0,
             payment_status: PaymentStatus.UNPAID,
             order_source: orderSource,
-            ...(data.contract_variables !== undefined ? { contract_variables: data.contract_variables } : {}),
         });
 
         const validItems = (data.items || []).filter((i: any) => i.sku);
@@ -2345,7 +2341,20 @@ export class SalesService {
 
             // --- CONTRACT BUILDER DATA ---
             if (data.contract_html !== undefined) order.contract_html = data.contract_html;
-            if (data.contract_variables !== undefined) order.contract_variables = data.contract_variables;
+            if (data.contract_variables !== undefined) {
+                // Giữ các khoá KM do server ghi: người dùng không được gài/xoá để huỷ đơn hoàn lượt KM tuỳ ý.
+                const prevVars = order.contract_variables && typeof order.contract_variables === 'object' && !Array.isArray(order.contract_variables)
+                    ? order.contract_variables : {};
+                const nextVars = data.contract_variables && typeof data.contract_variables === 'object' && !Array.isArray(data.contract_variables)
+                    ? { ...data.contract_variables } : data.contract_variables;
+                if (nextVars && typeof nextVars === 'object' && !Array.isArray(nextVars)) {
+                    for (const key of SERVER_PROMOTION_VAR_KEYS) {
+                        delete nextVars[key];
+                        if (prevVars[key] !== undefined) nextVars[key] = prevVars[key];
+                    }
+                }
+                order.contract_variables = nextVars;
+            }
             if (data.contract_template_id !== undefined) order.contract_template_id = data.contract_template_id;
             if (data.contract_status !== undefined) order.contract_status = data.contract_status;
 
