@@ -135,9 +135,14 @@ export function inventoryUi(user: User) {
 
 export function apiKeysUi(user: User) {
     const permissionHook = load('../../hooks/usePermission.ts', { react }, user);
-    const { default: Settings } = load('../../pages/SystemSettingsPage.tsx', {
+    const { ApiKeysTab } = load('../../pages/settings/ApiKeysTab.tsx', {
         react, antd, '@ant-design/icons': icons,
-        'react-router-dom': { useLocation: () => ({ search: '' }) },
+        '../../hooks/usePermission': permissionHook,
+    }, user);
+    const { default: Settings } = load('../../pages/SystemSettingsPage.tsx', {
+        react, antd: { ...antd, Grid: { useBreakpoint: () => ({ md: true }) } }, '@ant-design/icons': icons,
+        'react-router-dom': { useLocation: () => ({ search: '?tab=api_keys' }), useNavigate: () => noOp },
+        './settings/ApiKeysTab': { ApiKeysTab },
         '../hooks/usePermission': permissionHook,
         '../hooks/useEntitlements': { useEntitlements: () => ({ isEnabled: () => false, loading: false }) },
         '../config/packages': load('../../config/packages.ts', {}),
@@ -146,11 +151,11 @@ export function apiKeysUi(user: User) {
         '../utils/premiumGuards': { canRenderSystemSettingsPackageTab: () => false },
         '../components/copilot/voice/voiceStateMachine': { canAccessAiAdminSettings: () => false },
     }, user);
-    const tab = findElement(Settings(), Tabs).props.items.find(({ key }: { key: string }) => key === 'api_keys');
-    if (!tab) return null;
+    const page = Settings();
+    const menuItems = findElement(page, Menu).props.items as { children: { key: string }[] }[];
+    if (!menuItems.some(({ children }) => children.some(({ key }) => key === 'api_keys'))) return null;
 
-    const panel = React.Children.only(tab.children.props.children) as Element;
-    const tree = (panel.type as () => Element)();
+    const tree = (findElement(page, ApiKeysTab).type as () => Element)();
     const { columns } = findElement(tree, Table).props;
     const action = columns.find(({ key }: { key: string }) => key === 'action');
     const activeToken = { id: 1, is_active: true };
