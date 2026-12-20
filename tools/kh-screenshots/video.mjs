@@ -217,7 +217,7 @@ export function brandedFfmpegArgs({ rawPath, musicPath, outputPath, rawSeconds, 
         '-y', '-i', rawPath, '-i', musicPath,
         '-filter_complex',
         `[0:v]setpts=PTS/${speed},fps=25[v];` +
-        `[1:a]atrim=0:${out},asetpts=PTS-STARTPTS,volume=0.32,afade=t=in:d=1.2,afade=t=out:st=${fadeOutStart}:d=2.5[a]`,
+        `[1:a]atrim=0:${out},asetpts=PTS-STARTPTS,volume=0.45,afade=t=in:d=1.2,afade=t=out:st=${fadeOutStart}:d=2.5[a]`,
         '-map', '[v]', '-map', '[a]',
         '-c:v', 'libvpx-vp9', '-crf', '33', '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '4',
         '-c:a', 'libopus', '-b:a', '96k',
