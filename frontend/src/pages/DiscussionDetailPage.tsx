@@ -5,14 +5,12 @@ import { ArrowLeftOutlined, CommentOutlined, DeleteOutlined, EditOutlined, UserO
 import { useParams, useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import 'dayjs/locale/vi';
 import api from '../utils/api';
 import RichTextEditor from '../components/common/RichTextEditor';
 import { brandColors } from '../theme/brand';
 import { isEditedLabel, canEditDiscussion, canEditComment } from '../utils/discussionUi';
 
 dayjs.extend(relativeTime);
-dayjs.locale('vi');
 
 const { Title, Text } = Typography;
 const { Option } = Select;

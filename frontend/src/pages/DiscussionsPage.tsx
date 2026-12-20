@@ -6,14 +6,12 @@ import api from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import 'dayjs/locale/vi';
 import RichTextEditor from '../components/common/RichTextEditor';
 import { brandColors } from '../theme/brand';
 import { isNewBadge, isEditedLabel } from '../utils/discussionUi';
 import { hasPermission } from '../utils/permissions';
 
 dayjs.extend(relativeTime);
-dayjs.locale('vi');
 
 const { Option } = Select;
 const { Title, Text } = Typography;

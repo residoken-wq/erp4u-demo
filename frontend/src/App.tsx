@@ -2,6 +2,7 @@
 // ERP4U Frontend Application
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Layout, Menu, theme, Button, Avatar, Dropdown, Modal, Form, Input, message, Alert, ConfigProvider } from 'antd';
+import viVN from 'antd/locale/vi_VN';
 import { antdTheme, brandColors } from './theme/brand';
 import type { MenuProps } from 'antd';
 import {
@@ -40,7 +41,7 @@ import {
 import { allowedImportTypes } from './utils/importPermissions';
 
 ConfigProvider.config({
-    holderRender: (children) => <ConfigProvider theme={antdTheme}>{children}</ConfigProvider>,
+    holderRender: (children) => <ConfigProvider theme={antdTheme} locale={viVN}>{children}</ConfigProvider>,
 });
 
 const { Header, Content, Footer, Sider } = Layout;
@@ -806,7 +807,7 @@ const App: React.FC = () => {
     }, [initialSession]);
 
     return (
-        <ConfigProvider theme={antdTheme}>
+        <ConfigProvider theme={antdTheme} locale={viVN}>
             <EntitlementsProvider enabled={isAuthenticated && !isPublicRoute}>
                 <SubscriptionProvider isAuthenticated={isAuthenticated && !isPublicRoute}>
                     <AppShell
