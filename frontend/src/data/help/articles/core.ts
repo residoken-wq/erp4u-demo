@@ -28,8 +28,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Đăng nhập', path: '/login' },
         steps: [
-            // TODO(KH-014 screenshot): COR-001-step-01-vi.png — /login, Người dùng được cấp tài khoản
             {
+                image: '/help/screenshots/COR-001-step-01-vi.webp',
                 title: '1. Nhập thông tin đăng nhập',
                 description: 'Mở /login, nhập “Tên đăng nhập” và “Mật khẩu” đã được cấp. Nếu bạn mở trang này từ cổng thông tin khách hàng trong cùng phiên duyệt, hãy đăng nhập bằng tài khoản ERP4U.',
             },
@@ -108,8 +108,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Hồ sơ cá nhân', path: '/profile' },
         steps: [
-            // TODO(KH-014 screenshot): COR-003-step-01-vi.png — /profile, Nhân viên có tài khoản liên kết hồ sơ
             {
+                image: '/help/screenshots/COR-003-step-01-vi.webp',
                 title: '1. Mở hồ sơ của mình',
                 description: 'Chọn “Hồ sơ cá nhân” (/profile). Phần thông tin nhân viên cần gói HR và tài khoản đã liên kết hồ sơ.',
             },
@@ -162,8 +162,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '04/12/2026',
         deepLink: { label: 'Danh sách User', path: '/users' },
         steps: [
-            // TODO(KH-014 screenshot): COR-004-step-01-vi.png — /users, Người quản lý tài khoản
             {
+                image: '/help/screenshots/COR-004-step-01-vi.png',
                 title: '1. Kiểm tra suất sử dụng',
                 description: 'Mở “Danh sách User” và xem “Người dùng: đã dùng / tối đa”. Nếu chạm trần gói, nút “Thêm User” bị vô hiệu. Nếu máy chủ trả USER_LIMIT_REACHED, màn hình làm mới số suất.',
             },
@@ -217,8 +217,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '07/12/2026',
         deepLink: { label: 'Nhóm & Phân quyền', path: '/users/groups' },
         steps: [
-            // TODO(KH-014 screenshot): COR-005-step-01-vi.png — /users/groups, Người quản lý nhóm người dùng
             {
+                image: '/help/screenshots/COR-005-step-01-vi.png',
                 title: '1. Tạo nhóm',
                 description: 'Vào “Nhóm & Phân quyền”, bấm “Tạo Nhóm Mới”. Nhập “Tên Nhóm” như Nhóm Test 01 và điền “Mô tả” nếu cần.',
             },
@@ -263,8 +263,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Nhật ký RBAC', path: '/system/rbac' },
         steps: [
-            // TODO(KH-014 screenshot): COR-007-step-01-vi.png — /system/rbac, Người phụ trách kiểm tra quyền
             {
+                image: '/help/screenshots/COR-007-step-01-vi.webp',
                 title: '1. Mở nhật ký',
                 description: 'Mở “Nhật ký RBAC”. Kiểm tra hệ thống đang ở SHADOW (ghi nhận) hay ENFORCE (thực thi).',
             },
@@ -300,8 +300,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Nhật ký hoạt động', path: '/system/logs' },
         steps: [
-            // TODO(KH-014 screenshot): COR-008-step-01-vi.png — /system/logs, Người theo dõi hoạt động hệ thống
             {
+                image: '/help/screenshots/COR-008-step-01-vi.webp',
                 title: '1. Mở nhật ký',
                 description: 'Mở “Nhật ký hoạt động”. Trang “Giám sát hệ thống” hiển thị danh sách nhật ký trong tab “Nhật ký hoạt động”.',
             },
@@ -399,8 +399,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): COR-010-step-01-vi.png — /sales, Nhân viên bán hàng
             {
+                image: '/help/screenshots/COR-010-step-01-vi.webp',
                 title: '1. Mở biểu mẫu lead',
                 description: 'Mở “Leads & Báo giá”, chọn tab “Leads” rồi bấm “Tạo Lead Mới” hoặc “Tạo” trên di động. Bấm “+ Thêm KH Mới” ở cuối biểu mẫu để hiện hai trường nhập khách mới.',
             },
@@ -445,8 +445,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:update. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): COR-011-step-01-vi.png — /customers, Nhân viên cập nhật hồ sơ khách hàng
             {
+                image: '/help/screenshots/COR-011-step-01-vi.png',
                 title: '1. Mở hồ sơ để cập nhật',
                 description: 'Vào “Danh sách Khách hàng”, tìm Khách hàng Test 01 và bấm biểu tượng bút ở dòng tương ứng.',
             },
@@ -494,8 +494,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kế toán tra cứu chân dung với SALES:view. Chuyển yêu cầu cập nhật ghi chú chân dung cho Kinh doanh có SALES:update. Nút “AI Phân tích 360°” cần gói AI và quyền SALES:view. Khi nút bị mờ, rê chuột để xem lý do.",
             },
-            // TODO(KH-014 screenshot): COR-012-step-01-vi.png — /customers, Nhân viên bán hàng
             {
+                image: '/help/screenshots/COR-012-step-01-vi.png',
                 title: '1. Mở chân dung',
                 description: 'Vào “Danh sách Khách hàng”, tìm Khách hàng Test 01 rồi chọn thao tác “Chân dung 360°”.',
             },
@@ -537,8 +537,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
-            // TODO(KH-014 screenshot): COR-014-step-01-vi.png — /orders, Nhân viên ghi nhận thanh toán đơn bán
             {
+                image: '/help/screenshots/COR-014-step-01-vi.webp',
                 title: '1. Mở thanh toán của đơn bán',
                 description: 'Mở đơn có khách hàng Test 01, chọn tab “3. Thanh toán” hoặc “3. TT” trên di động và bấm “Thêm thanh toán” hoặc “Thêm TT” trên di động.',
             },
@@ -582,8 +582,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '08/12/2026',
         deepLink: { label: 'Nhà cung cấp (NPL)', path: '/suppliers' },
         steps: [
-            // TODO(KH-014 screenshot): COR-015-step-01-vi.png — /suppliers, Nhân viên phụ trách nhà cung cấp
             {
+                image: '/help/screenshots/COR-015-step-01-vi.webp',
                 title: '1. Mở biểu mẫu',
                 description: 'Mở “Nhà cung cấp (NPL)” và bấm “Thêm Mới”. Trên di động dùng nút dấu cộng.',
             },
@@ -626,8 +626,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Nhà cung cấp (NPL)', path: '/suppliers' },
         steps: [
-            // TODO(KH-014 screenshot): COR-016-step-01-vi.png — /suppliers, Nhân viên phụ trách bảng giá nhà cung cấp
             {
+                image: '/help/screenshots/COR-016-step-01-vi.webp',
                 title: '1. Mở bảng giá',
                 description: 'Trong “Nhà cung cấp (NPL)”, tìm Công ty Test 01 và chọn “Bảng giá”. Chuẩn bị mã nguyên liệu đã có trong danh mục.',
             },
@@ -665,8 +665,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Sản phẩm (Lẻ)', path: '/products' },
         steps: [
-            // TODO(KH-014 screenshot): COR-017-step-01-vi.png — /products, Nhân viên quản lý danh mục sản phẩm
             {
+                image: '/help/screenshots/COR-017-step-01-vi.webp',
                 title: '1. Mở biểu mẫu sản phẩm',
                 description: 'Chọn “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” → “Thêm Mới”.',
             },
@@ -703,8 +703,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Sản phẩm (Lẻ)', path: '/products' },
         steps: [
-            // TODO(KH-014 screenshot): COR-018-step-01-vi.png — /products, Nhân viên quản lý biến thể
             {
+                image: '/help/screenshots/COR-018-step-01-vi.webp',
                 title: '1. Chọn sản phẩm nguồn',
                 description: 'Trong “Sản phẩm (Lẻ)”, tìm Sản phẩm Test 01 và chọn thao tác “Tạo Biến thể mới từ Sản phẩm này”.',
             },
@@ -743,8 +743,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Combo sản phẩm', path: '/combos' },
         steps: [
-            // TODO(KH-014 screenshot): COR-019-step-01-vi.png — /combos, Nhân viên quản lý combo
             {
+                image: '/help/screenshots/COR-019-step-01-vi.png',
                 title: '1. Tạo hồ sơ combo',
                 description: 'Chọn “Quản lý sản phẩm” → “Combo sản phẩm” → “Tạo Combo”. Nhập “Mã Combo” CB-TEST-01 và “Tên Combo” Combo Test 01.',
             },
@@ -782,8 +782,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Danh mục & Định giá', path: '/categories' },
         steps: [
-            // TODO(KH-014 screenshot): COR-020-step-01-vi.png — /categories, Nhân viên quản lý danh mục sản phẩm
             {
+                image: '/help/screenshots/COR-020-step-01-vi.png',
                 title: '1. Mở danh mục',
                 description: 'Chọn “Quản lý sản phẩm” → “Danh mục & Định giá” → “Thêm Danh Mục”.',
             },
@@ -821,8 +821,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Nhà gia công', path: '/manufacturers' },
         steps: [
-            // TODO(KH-014 screenshot): COR-021-step-01-vi.png — /manufacturers, Nhân viên phụ trách xưởng gia công
             {
+                image: '/help/screenshots/COR-021-step-01-vi.png',
                 title: '1. Mở biểu mẫu xưởng',
                 description: 'Chọn “Nhà gia công” và bấm “Thêm Xưởng”.',
             },
@@ -863,8 +863,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Quy cách đóng gói (Packing List)', path: '/packing-specs' },
         steps: [
-            // TODO(KH-014 screenshot): COR-022-step-01-vi.png — /packing-specs, Nhân viên khai báo đóng gói
             {
+                image: '/help/screenshots/COR-022-step-01-vi.png',
                 title: '1. Mở biểu mẫu đóng gói',
                 description: 'Chọn “Quy cách đóng gói (Packing List)” → “Thêm Quy Cách Mới”.',
             },
@@ -904,8 +904,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Sản phẩm (Lẻ)', path: '/products' },
         steps: [
-            // TODO(KH-014 screenshot): COR-023-step-01-vi.png — /products, Nhân viên cập nhật chi phí sản phẩm
             {
+                image: '/help/screenshots/COR-023-step-01-vi.webp',
                 title: '1. Mở tab chi phí',
                 description: 'Trong “Sản phẩm (Lẻ)”, mở hồ sơ Sản phẩm Test 01 và chọn “Logistics & Khác”.',
             },
@@ -957,8 +957,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): COR-024-step-01-vi.png — /upload, Nhân viên nhập dữ liệu danh mục
             {
+                image: '/help/screenshots/COR-024-step-01-vi.webp',
                 title: '1. Chuẩn bị file mẫu',
                 description: 'Trong “Nhập liệu (Excel)”, chọn “5. Khách Hàng (CRM)” hoặc “6. Nhà Cung Cấp” và bấm “Tải File Mẫu” cho từng loại cần nhập. Dùng từng mẫu riêng, ví dụ Khách hàng Test 01 và Công ty Test 01. Mở trang cần quyền xem PRODUCT, INVENTORY hoặc SALES.',
             },
@@ -1005,8 +1005,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '09/12/2026',
         deepLink: { label: 'Nhập liệu (Excel)', path: '/upload' },
         steps: [
-            // TODO(KH-014 screenshot): COR-025-step-01-vi.png — /upload, Nhân viên nhập dữ liệu danh mục
             {
+                image: '/help/screenshots/COR-025-step-01-vi.webp',
                 title: '1. Chuẩn bị file mẫu',
                 description: 'Trong “Nhập liệu (Excel)”, chọn “2. Sản Phẩm” và bấm “Tải File Mẫu” cho từng loại cần nhập. Điền SKU SP-TEST-01 và tên Sản phẩm Test 01 vào các cột tương ứng trong mẫu.',
             },
@@ -1054,8 +1054,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '09/12/2026',
         deepLink: { label: 'Nhập liệu (Excel)', path: '/upload' },
         steps: [
-            // TODO(KH-014 screenshot): COR-026-step-01-vi.png — /upload, Nhân viên nhập dữ liệu danh mục
             {
+                image: '/help/screenshots/COR-026-step-01-vi.webp',
                 title: '1. Chuẩn bị file mẫu',
                 description: 'Trong “Nhập liệu (Excel)”, chọn “1. Nguyên Liệu” và “3. Định Mức (BOM)” và bấm “Tải File Mẫu” cho từng loại cần nhập. Nhập nguyên liệu trước khi dùng mã đó trong BOM (mã nguyên liệu đã tồn tại sẽ không bị ghi đè tồn kho; mã mới có tồn > 0 sẽ ghi tồn đầu kỳ vào kho mặc định). Chuẩn bị sản phẩm đã có và khai báo mã sản phẩm, mã nguyên liệu cùng định mức tiêu hao theo file mẫu. API chấp nhận quyền tạo INVENTORY hoặc PRODUCT.',
             },
@@ -1105,8 +1105,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Công việc chung', path: '/workspace' },
         steps: [
-            // TODO(KH-014 screenshot): COR-027-step-01-vi.png — /workspace, Người dùng đã đăng nhập và có dự án để ghi giờ
             {
+                image: '/help/screenshots/COR-027-step-01-vi.png',
                 title: '1. Tạo công việc',
                 description: 'Trong “Công việc chung”, chọn “Công việc & Nhắc nhở” → “Thêm Công Việc”. Nhập “Tên công việc” Công việc Test 01 và chọn “Dự án” nếu sẽ ghi giờ từ màn hình dự án. Xác nhận để lưu.',
             },
@@ -1152,8 +1152,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Công việc chung', path: '/workspace?tab=discussions' },
         steps: [
-            // TODO(KH-014 screenshot): COR-028-step-01-vi.png — /workspace?tab=discussions, Thành viên dùng gói PROJECTS
             {
+                image: '/help/screenshots/COR-028-step-01-vi.png',
                 title: '1. Mở thảo luận',
                 description: 'Vào “Công việc chung” và chọn “Thảo luận”. Tab cần gói PROJECTS. Bạn có thể lọc danh sách theo nhóm được phép xem, kể cả khi thiếu quyền xem trang quản trị nhóm. Bấm “Thảo luận mới” để tạo bài.',
             },
@@ -1196,8 +1196,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Thông báo nội bộ', path: '/announcements' },
         steps: [
-            // TODO(KH-014 screenshot): COR-029-step-01-vi.png — /announcements, Người quản lý bảng tin nội bộ
             {
+                image: '/help/screenshots/COR-029-step-01-vi.png',
                 title: '1. Soạn thông báo',
                 description: 'Mở “Thông báo nội bộ” và bấm “Tạo thông báo”. Nhập “Tiêu đề” Bảng tin Test 01 và “Nội dung”.',
             },
@@ -1239,8 +1239,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Trang chính', path: '/' },
         steps: [
-            // TODO(KH-014 screenshot): COR-030-step-01-vi.png — /, Người dùng đã đăng nhập
             {
+                image: '/help/screenshots/COR-030-step-01-vi.webp',
                 title: '1. Mở danh sách thông báo',
                 description: 'Bấm biểu tượng chuông ở đầu trang để mở “Thông báo”.',
             },
