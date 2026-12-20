@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Steps, InputNumber, Row, Col, Checkbox, Popconfirm, Typography } from 'antd';
-import { ReloadOutlined, ExperimentOutlined, NodeIndexOutlined, DeleteOutlined, PlusOutlined, SaveOutlined, ArrowRightOutlined } from '@ant-design/icons';
+import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, InputNumber, Row, Col, Checkbox } from 'antd';
+import { ReloadOutlined, ExperimentOutlined, NodeIndexOutlined, DeleteOutlined, PlusOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
+import { routingPayload } from '../utils/productionRoute';
 
-const { Text } = Typography;
+// usePermission theo dõi tham chiếu mảng này trong useEffect.
+const COST_MODULES = ['PRODUCTION', 'PRODUCT', 'FINANCE'];
 
 const ProductionRoutePage: React.FC = () => {
   const canUpdate = usePermission('PRODUCT', 'update');
-  const { canViewCost } = usePermission(['PRODUCTION', 'PRODUCT', 'FINANCE']);
+  const { canViewCost } = usePermission(COST_MODULES);
   const [products, setProducts] = useState<any[]>([]);
   const [supplierError, setSupplierError] = useState(false);
   const [manufacturers, setManufacturers] = useState<any[]>([]);
@@ -69,13 +71,7 @@ const ProductionRoutePage: React.FC = () => {
   const handleSave = async (values: any) => {
       if (!canUpdate) return;
       try {
-          const routings = (values.routings || []).map((r: any) => {
-              if (!canViewCost) {
-                  const { cost, ...rest } = r;
-                  return rest;
-              }
-              return r;
-          });
+          const routings = routingPayload(values.routings, canViewCost);
           await api.post(`/products/${currentProduct.id}/routings`, routings);
           message.success('Đã lưu quy trình sản xuất');
           setIsModalOpen(false);
