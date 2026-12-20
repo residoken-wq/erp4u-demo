@@ -46,8 +46,8 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Thiết kế In ấn & Thêu', path: '/designs' },
         related: ["DES-003", "DES-012", "designs-guide", "GLO-006", "GLO-007"],
         steps: [
-            // TODO(KH-014 screenshot): DES-001-step-01-vi.png — /designs, Nhân viên thiết kế
             {
+                image: '/help/screenshots/DES-001-step-01-vi.png',
                 title: "Mở biểu mẫu tạo đơn thiết kế",
                 description: "Vào menu “Thiết kế In ấn & Thêu” (/designs), mở tab “Đơn Thiết Kế” và bấm nút “Tạo Đơn Thiết Kế” ở góc phải phía trên danh sách.",
             },

@@ -70,8 +70,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ['COR-002'],
         deepLink: { label: 'Mở màn hình', path: '/users' },
         steps: [
-            // TODO(KH-014 screenshot): FAQ-002-step-01-vi.png — /users, Người dùng
             {
+                image: '/help/screenshots/FAQ-002-step-01-vi.png',
                 title: '1. Khi gặp “Mật khẩu mới phải có ít nhất 8 ký tự”',
                 description: 'Chọn mật khẩu mới có ít nhất 8 ký tự. Nếu quên mật khẩu và trang đăng nhập có nút “Quên mật khẩu?”, làm theo bài “Quên mật khẩu”. Nếu doanh nghiệp chưa cấu hình gửi email hoặc bạn vẫn chưa nhận được email đặt lại, liên hệ quản trị viên. Tại màn hình người dùng, người được phân quyền có thể mở “Đổi mật khẩu”, đặt mật khẩu mới và kiểm tra thông báo thành công.',
             },
@@ -366,8 +366,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): FAQ-009-step-01-vi.png — /sales, Nhân viên bán hàng
             {
+                image: '/help/screenshots/FAQ-009-step-01-vi.webp',
                 title: '1. Khi gặp “Chỉ có thể chuyển đổi khi ở trạng thái Báo giá (QUOTATION)”',
                 description: 'Tải lại danh sách báo giá và mở đúng chứng từ. Chỉ chọn thao tác tại hộp “Xác nhận chốt đơn?” khi chứng từ còn là báo giá. Nếu đã chốt, tìm đơn tương ứng ở /orders.',
             },
@@ -453,8 +453,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ['SAL-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/orders' },
         steps: [
-            // TODO(KH-014 screenshot): FAQ-012-step-01-vi.png — /orders, Nhân viên bán hàng
             {
+                image: '/help/screenshots/FAQ-012-step-01-vi.webp',
                 title: '1. Khi gặp “Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng”',
                 description: 'Nếu thao tác “Hủy Đơn” bị chặn, đối chiếu trạng thái của đơn và phiếu giao. Đơn đã giao hoặc đã hoàn thành không thể hủy. Với đơn đã xuất kho một phần, hệ thống báo “Đơn đã xuất kho một phần, cần lập phiếu trả hàng/hoàn kho trước khi huỷ” — cần lập phiếu trả hàng/hoàn kho trước khi hủy. Với đơn còn đủ điều kiện, dùng “Hủy Đơn” theo SAL-009. Khi hủy thành công, hệ thống giải phóng hàng giữ và tự xóa hóa đơn VAT nháp.',
             },
@@ -581,8 +581,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ['BP-002', 'BP-004', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/inventory' },
         steps: [
-            // TODO(KH-014 screenshot): FAQ-015-step-01-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/FAQ-015-step-01-vi.webp',
                 title: '1. Khi gặp “Lỗi nhập kho” hoặc nút Nhập Kho bị khóa',
                 description: 'Mở lại “Nhập chờ duyệt” và đối chiếu mã phiếu, ngày nhận, lượng thực nhận và trạng thái PO. Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED đều bị chặn). Nếu phiếu còn ở trạng thái nháp (DRAFT), vẫn có thể xóa/hủy phiếu nháp kể cả khi PO đã đóng hoặc hủy.',
             },
@@ -664,8 +664,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ['BP-002', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
-            // TODO(KH-014 screenshot): FAQ-017-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
+                image: '/help/screenshots/FAQ-017-step-01-vi.png',
                 title: '1. Khi gặp “Đơn mua hàng phải có ít nhất 1 mặt hàng”',
                 description: 'Trong nháp PO, thêm mặt hàng theo nhu cầu đã kiểm tra rồi xác nhận lại. Khi hoàn tất, kiểm tra đơn mới trước khi tạo phiếu kho.',
             },
@@ -888,8 +888,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ['PRD-025', 'PRD-032', 'GLO-012'],
         deepLink: { label: 'Mở màn hình', path: '/qc' },
         steps: [
-            // TODO(KH-014 screenshot): FAQ-024-step-01-vi.png — /qc, Nhân viên kế hoạch / sản xuất
             {
+                image: '/help/screenshots/FAQ-024-step-01-vi.png',
                 title: '1. Đối chiếu kết quả kiểm',
                 description: 'Mở phiếu QC và kiểm tra lại cỡ mẫu, các lỗi đã ghi và tiêu chí áp dụng. Với kế hoạch AQL, đối chiếu số lỗi từng mức với Ac và Re trên phiếu. Người kiểm xác nhận kết quả cuối và ghi số lượng chấp nhận, số lượng loại của từng dòng.',
             },
@@ -1216,8 +1216,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ["HR-007","HR-008","HR-009"],
         deepLink: { label: "Mở màn hình", path: "/hr" },
         steps: [
-            // TODO(KH-014 screenshot): FAQ-029-step-01-vi.png — /hr, Nhân sự
             {
+                image: '/help/screenshots/FAQ-029-step-01-vi.webp',
                 title: "1. Đối chiếu ngày, nhân viên và trạng thái kỳ lương",
                 description: "Mở “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 và mở biểu tượng danh sách. Kiểm tra dòng của ngày cần tìm và cột “Check-in”. Nếu đã có dòng, dùng HR-009 để điều chỉnh; nếu thiếu cả dòng, dùng “Tạo thủ công” theo HR-008. Lưu ý: nếu tháng đó đã có phiếu lương được đánh dấu đã trả cho nhân viên, thao tác check-out, sửa và xóa chấm công trong tháng sẽ bị khóa.",
             },

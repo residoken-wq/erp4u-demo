@@ -93,8 +93,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         related: ["COR-005","COR-007","GS-005"],
         deepLink: { label: "Mở màn hình", path: "/users/groups" },
         steps: [
-            // TODO(KH-014 screenshot): GLO-003-step-01-vi.png — /users/groups, Quản trị viên
             {
+                image: '/help/screenshots/GLO-003-step-01-vi.png',
                 title: "1. Đọc quyền theo nhóm",
                 description: "RBAC là kiểm soát truy cập theo vai trò. Trong ERP4U, “Nhóm & Phân quyền” quản lý ma trận quyền theo nhóm. Quyền xem danh sách nhóm tách với quyền lưu ma trận. Đối chiếu bài COR-005 khi thay đổi quyền.",
             },
@@ -132,8 +132,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         related: ["COR-017","COR-020","GS-006","INV-001"],
         deepLink: { label: "Mở màn hình", path: "/products" },
         steps: [
-            // TODO(KH-014 screenshot): GLO-004-step-01-vi.png — /products, Người dùng
             {
+                image: '/help/screenshots/GLO-004-step-01-vi.webp',
                 title: "1. Nhận biết bản ghi dùng lại",
                 description: "Danh mục chứa dữ liệu dùng lại trên nhiều chứng từ. Ví dụ Sản phẩm Test 01 được lưu trong “Sản phẩm (Lẻ)” rồi có thể được chọn khi lập đơn bán. Đối chiếu đúng hồ sơ sản phẩm trước khi chọn vào chứng từ.",
             },
