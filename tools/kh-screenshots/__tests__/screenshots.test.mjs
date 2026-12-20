@@ -8,7 +8,7 @@ import { scanSource, readSources } from '../manifest.mjs';
 import { applyScreenshots, resolveImageFile, screenshotDir } from '../apply.mjs';
 import { DEMO_ROLES, resolveDemoRole } from '../roles.mjs';
 import { loadScenarios, parseScenario } from '../scenarios.mjs';
-import { computeVideoSpeedup, MAX_VIDEO_SECONDS, parseFfmpegDuration } from '../video.mjs';
+import { computeItsscale, computeVideoSpeedup, MAX_VIDEO_SECONDS, parseFfmpegDuration } from '../video.mjs';
 
 const directory = fileURLToPath(new URL('../', import.meta.url));
 const help = 'frontend/src/data/help';
@@ -199,6 +199,18 @@ test('scenarios parseScenario kiểm tra thao tác hợp lệ, từ chối CSS s
     for (const scenario of salesScenarios.values()) {
         assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
     }
+
+    const processScenarios = await loadScenarios(join(directory, 'scenarios', 'processes.mjs'));
+    assert.equal(processScenarios.size, 16);
+    for (const scenario of processScenarios.values()) {
+        assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
+    }
+
+    const industryScenarios = await loadScenarios(join(directory, 'scenarios', 'industries.mjs'));
+    assert.equal(industryScenarios.size, 7);
+    for (const scenario of industryScenarios.values()) {
+        assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
+    }
 });
 
 test('video giữ nguyên video <= 30s và tính tăng tốc hợp lý khi vượt 30s', () => {
@@ -218,6 +230,8 @@ test('video giữ nguyên video <= 30s và tính tăng tốc hợp lý khi vư�
 
     assert.equal(parseFfmpegDuration('  Duration: 00:01:05.42, start: 0.000000'), 65.42);
     assert.equal(parseFfmpegDuration('no duration'), null);
+    assert.equal(computeItsscale(2), 0.5);
+    assert.throws(() => computeItsscale(0), /không hợp lệ/);
 });
 
 test('apply hỗ trợ gắn thêm ảnh nhiều bước từ extraSteps và giữ idempotent', async t => {

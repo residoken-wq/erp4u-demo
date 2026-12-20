@@ -55,6 +55,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
                 description: "SKU là mã biến thể cỡ áo (COR-018). BOM là định mức vật tư (PRD-001). PFO là lệnh kế hoạch, QC là kiểm tra chất lượng lô gia công (BP-003).",
             },
             {
+                image: '/help/screenshots/IND-001-step-05-vi.png',
                 title: "Bản đồ quy trình",
                 description: "Kinh doanh chốt báo giá theo BP-001. Sản xuất xem định tuyến theo PRD-031. Người có PRODUCT:update lưu thay đổi định tuyến. Nếu cần gia công, dùng BP-003 để tính nhu cầu, kiểm tra lô và nhập hàng trước khi trở lại BP-001 để xuất và ghi thu.",
             },
@@ -146,6 +147,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
                 description: "PO là đơn mua hàng, phiếu nhập ghi lượng thực nhận (BP-002). SO là đơn bán (BP-001). Phải thu và phải trả là số dư theo chứng từ (FIN-008).",
             },
             {
+                image: '/help/screenshots/IND-002-step-05-vi.png',
                 title: "Bản đồ quy trình",
                 description: "Mua hàng tạo và sửa PO. Kho xác nhận lượng nhận từng đợt. Kế toán xem PO và ghi khoản trả theo quyền tài chính trong BP-002. Dùng BP-001 để xuất theo SO và BP-005/BP-006 để đối chiếu số dư.",
             },
@@ -228,6 +230,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
                 description: "BOM là định mức cấu thành (PRD-001). Routing là quy trình công đoạn. Sản xuất xem định tuyến tại Định nghĩa Quy trình (PRD-031). Lưu định tuyến cần PRODUCT:update. MRP tính nhu cầu vật tư theo lệnh (BP-003).",
             },
             {
+                image: '/help/screenshots/IND-003-step-05-vi.webp',
                 title: "Bản đồ quy trình",
                 description: "Dùng BP-003 để chuẩn bị định mức và tính nhu cầu theo PFO. Nếu gia công, áp dụng nhánh QC và nhập hàng. Dùng BP-004 để đối chiếu kiểm đếm với sổ kho.",
             },
@@ -306,6 +309,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
                 description: "Dự án chung là hồ sơ công việc nội bộ (PJT-001). Mốc là điểm theo dõi trong dự án (PJT-004). Danh mục thu chi phân loại giao dịch vận hành (FIN-001).",
             },
             {
+                image: '/help/screenshots/IND-004-step-05-vi.webp',
                 title: "Bản đồ quy trình",
                 description: "Tạo dự án, thêm mốc và theo dõi công việc nội bộ. Chỉ áp dụng BP-005 cho công nợ của SO thương mại và khoản thực thu tương ứng.",
             },
@@ -390,6 +394,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
                 description: "SO là đơn bán tham chiếu khi ghi thu (BP-005). Mốc là điểm theo dõi trong dự án (PJT-004). Thời gian làm được ghi trên công việc (COR-027).",
             },
             {
+                image: '/help/screenshots/IND-005-step-05-vi.png',
                 title: "Bản đồ quy trình",
                 description: "Chốt báo giá theo đoạn đầu BP-001. Theo dõi công việc và mốc trong dự án, rồi áp dụng BP-005 cho khoản phải thu của SO.",
             },
@@ -467,6 +472,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
                 description: "POS là màn hình bán tại quầy (SAL-016). SKU là mã tra hàng (COR-017). Chênh lệch tồn là sai khác giữa kiểm đếm và sổ kho (BP-004).",
             },
             {
+                image: '/help/screenshots/IND-006-step-05-vi.png',
                 title: "Bản đồ quy trình",
                 description: "Chọn hàng, kiểm tra tổng tiền và thanh toán. POS chỉ bán lượng tồn chưa được giữ cho đơn khác. Khi có thông báo thiếu hàng, kiểm tra tồn khả dụng và giảm số lượng trên giỏ theo lượng còn bán được. Khi có chênh lệch tồn, đối chiếu theo BP-004.",
             },
@@ -545,6 +551,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
                 description: "SKU là mã đối chiếu sản phẩm (COR-017). SO là đơn bán xử lý trong ERP (SAL-006). Phiếu giao và mã vận đơn dùng để tra giao nhận (INV-025).",
             },
             {
+                image: '/help/screenshots/IND-007-step-05-vi.png',
                 title: "Bản đồ quy trình",
                 description: "Với SO đã có trong ERP, áp dụng nhánh lập phiếu, xuất hàng và thu tiền của BP-001. Tra trạng thái giao và mã vận đơn theo INV-025.",
             },
