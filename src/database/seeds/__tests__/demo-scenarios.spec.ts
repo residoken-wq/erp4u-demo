@@ -62,9 +62,9 @@ describe('demo scenario runner', () => {
   });
 
   it('rejects an unimplemented code before starting the application context', async () => {
-    const options = parseScenarioOptions(['--tenant', 'demo', '--only', 'S01,S11'], env);
+    const options = parseScenarioOptions(['--tenant', 'demo', '--only', 'S01,S12'], env);
     const withContext = jest.fn();
-    await expect(runScenarios(options, demoScenarios, withContext)).rejects.toThrow('S11');
+    await expect(runScenarios(options, demoScenarios, withContext)).rejects.toThrow('S12');
     expect(withContext).not.toHaveBeenCalled();
   });
 
@@ -85,7 +85,9 @@ describe('demo scenario runner', () => {
   it('leaves opt-in period close out of a run without --only', async () => {
     const options = parseScenarioOptions(['--tenant', 'demo', '--dry-run'], env);
     const report = await runScenarios(options, demoScenarios, jest.fn());
-    expect(report.map(row => row.code)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S09', 'S10']);
+    expect(report.map(row => row.code)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S09', 'S10', 'S11']);
+    expect(report.find(row => row.code === 'S11')).toMatchObject({ status: 'planned' });
+    expect(demoScenarios[demoScenarios.length - 2].code).toBe('S11');
     expect(demoScenarios[demoScenarios.length - 1]).toMatchObject({ code: 'S08', optIn: true });
   });
 

@@ -3,6 +3,9 @@ import { AccountingPeriod } from '../../../finance/entities/accounting-period.en
 import { DiscussionComment } from '../../../discussions/entities/discussion-comment.entity';
 import { Discussion } from '../../../discussions/entities/discussion.entity';
 import { Customer } from '../../../customers/customer.entity';
+import { Candidate } from '../../../hr/entities/candidate.entity';
+import { JobPost } from '../../../hr/entities/job-post.entity';
+import { MarketingCampaign } from '../../../marketing/entities/marketing-campaign.entity';
 import { EmployeeReview, ReviewStatus } from '../../../hr/entities/employee-review.entity';
 import { LeaveRequest, LeaveStatus } from '../../../hr/entities/leave-request.entity';
 import { Payslip } from '../../../hr/entities/payslip.entity';
@@ -83,6 +86,41 @@ function describeIsolatedDemo(
 }
 
 describeIsolatedDemo('Demo HR and internal operations on Postgres', 'operations', options => {
+  it('creates the S11 showcase once without dispatching campaigns or completing production', async () => {
+    const selected = { ...options, only: ['S11'] };
+    const verify = () => TenantContext.run(options.tenant, () => withScenarioServices(async ({ manager, now }) => {
+      const jobs = await manager.getRepository(JobPost).findBy({ title: Like('DEMO-S11%') });
+      expect(jobs).toEqual([expect.objectContaining({ status: 'PUBLISHED', show_on_website: false })]);
+      const candidates = await manager.getRepository(Candidate).find({
+        where: { job_post_id: jobs[0].id }, order: { email: 'ASC' },
+      });
+      expect(candidates.map(row => row.status)).toEqual(['NEW', 'ASSESSED', 'INTERVIEW_SCHEDULED']);
+      const campaigns = await manager.getRepository(MarketingCampaign).findBy({ name: Like('DEMO-S11%') });
+      expect(campaigns).toHaveLength(2);
+      for (const campaign of campaigns) {
+        expect(campaign).toMatchObject({ status: 'DRAFT', started_at: null, target_count: 0 });
+        expect(campaign.scheduled_at.getTime()).toBeGreaterThan(now.getTime());
+      }
+      const order = await manager.getRepository(SalesOrder).findOneByOrFail({ order_code: 'DEMO-S11-SO' });
+      expect(order.customer_name).toBe('Khách hàng Test 01');
+      const deliveries = await manager.getRepository(SalesDelivery).findBy({ order_id: order.id });
+      expect(deliveries).toEqual([expect.objectContaining({ tracking_code: 'DEMO-S11-VD', shipping_provider: 'OTHER' })]);
+      expect(Number(deliveries[0].shipping_cost)).toBeGreaterThan(0);
+      const product = await manager.getRepository(Product).findOneByOrFail({ sku: productionSku('S03') });
+      const orders = await manager.getRepository(ProductionOrder).findBy({ code: 'DEMO-S11-LSX' });
+      expect(orders).toEqual([expect.objectContaining({
+        product_id: product.id, status: 'IN_PROGRESS', completed_at: null,
+      })]);
+      expect(orders[0].bom_snapshot).toHaveLength(1);
+    }));
+    for (const status of ['created', 'skipped']) {
+      expect(await runScenarios(selected, demoScenarios, withScenarioServices)).toEqual([
+        expect.objectContaining({ code: 'S11', status }),
+      ]);
+      await verify();
+    }
+  });
+
   it('creates approved leave, unpaid payroll, project tasks and a completed sample return once', async () => {
     const selected = { ...options, only: ['S09', 'S10'] };
     const expected = (status: string) => ['S09', 'S10'].map(code => expect.objectContaining({ code, status }));

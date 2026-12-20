@@ -18,6 +18,7 @@ import { AccountingPeriodService } from '../../../finance/accounting-periods.ser
 import { PurchaseReturnsService } from '../../../inventory/purchase-returns.service';
 import { SalesReturnService } from '../../../sales/sales-return.service';
 import { DiscussionsService } from '../../../discussions/discussions.service';
+import { MarketingService } from '../../../marketing/marketing.service';
 import { HrService } from '../../../hr/hr.service';
 import { InventorySamplesService } from '../../../inventory/samples/inventory-samples.service';
 import { ProjectsService } from '../../../projects/projects.service';
@@ -86,6 +87,7 @@ export async function withScenarioServices<Result>(
           salesReturns: module.get(SalesReturnService, { strict: false }),
           purchaseReturns: module.get(PurchaseReturnsService, { strict: false }),
           periods: module.get(AccountingPeriodService, { strict: false }),
+          marketing: module.get(MarketingService, { strict: false }),
           hr: module.get(HrService, { strict: false }),
           projects: module.get(ProjectsService, { strict: false }),
           tasks: module.get(TasksService, { strict: false }),
