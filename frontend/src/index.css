@@ -146,7 +146,6 @@ body {
 @media (max-width: 767px) {
   /* Bảng không khai báo scroll vẫn cuộn ngang được thay vì tràn khung */
   .ant-table-wrapper .ant-table-content { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .ant-table-wrapper .ant-table-cell { white-space: nowrap; }
   .ant-table-wrapper .ant-table-pagination { flex-wrap: wrap; row-gap: 8px; justify-content: center; }
   /* Modal rộng gần toàn màn hình */
   .ant-modal { max-width: calc(100vw - 16px) !important; margin: 8px auto !important; }
@@ -160,8 +159,6 @@ body {
   .ant-input, .ant-input-number, .ant-select-selector, .ant-picker { min-height: 36px; }
   /* Tránh iOS tự phóng to khi focus ô nhập */
   input, textarea, select { font-size: 16px; }
-  /* Tabs cuộn ngang, không xuống dòng */
-  .ant-tabs-nav-wrap { overflow: hidden; }
   /* Nhóm nút/ô lọc xuống dòng gọn */
   .ant-space-compact { max-width: 100%; }
   .ant-descriptions-item-label { white-space: normal; }
