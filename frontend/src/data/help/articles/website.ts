@@ -375,8 +375,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Chọn “Xem website”",
-                description: "Nút mở trang danh sách sản phẩm trên địa chỉ demo cố định trong tab mới. Dùng tenant demo phù hợp để kiểm tra dữ liệu đã lưu.",
-                tip: "Nếu tab không mở đúng môi trường demo, ghi nhận URL thực tế để QA đối chiếu.",
+                description: "Nút mở trang “/san-pham” trên website doanh nghiệp trong tab mới. Địa chỉ lấy từ “Website Doanh Nghiệp” ở Cài đặt > Thông tin công ty.",
+                tip: "Nút không hiện khi chưa khai báo website doanh nghiệp hoặc địa chỉ không hợp lệ (chỉ nhận http/https).",
             },
         ],
     },

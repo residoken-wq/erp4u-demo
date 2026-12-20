@@ -91,7 +91,7 @@ const PortalLoginPage: React.FC = () => {
             <div style={styles.container}>
                 {/* Logo */}
                 <div style={styles.logoSection}>
-                    <a href="https://demo.erp4u.local" target="_blank" rel="noopener noreferrer" style={styles.logoLink}>
+                    <div>
                         <img
                             src="/logo-erp4u.png"
                             alt="ERP4U"
@@ -99,7 +99,7 @@ const PortalLoginPage: React.FC = () => {
                             onError={(e) => { e.currentTarget.src = '/favicon.svg'; }}
                         />
                         <div style={styles.logoSub}>Cổng Đối Tác B2B</div>
-                    </a>
+                    </div>
                 </div>
 
                 {/* Card */}
@@ -218,7 +218,7 @@ const PortalLoginPage: React.FC = () => {
 
                 {/* Footer info */}
                 <div style={styles.footer}>
-                    <p>Chưa có tài khoản? <a href="https://demo.erp4u.local/lien-he" style={styles.footerLink}>Đăng ký đối tác</a></p>
+                    <p>Chưa có tài khoản? Đăng ký đối tác</p>
                     <p style={{ marginTop: 4, fontSize: 12, color: '#aaa' }}>
                         © 2026 ERP4U — Công ty TNHH Sản xuất Mẫu
                     </p>
@@ -268,9 +268,6 @@ const styles: Record<string, React.CSSProperties> = {
     logoSection: {
         textAlign: 'center' as const,
         marginBottom: 32,
-    },
-    logoLink: {
-        textDecoration: 'none',
     },
     logoText: {
         fontSize: 36,
@@ -404,11 +401,6 @@ const styles: Record<string, React.CSSProperties> = {
         marginTop: 24,
         fontSize: 13,
         color: '#888',
-    },
-    footerLink: {
-        color: '#272F72',
-        fontWeight: 600,
-        textDecoration: 'none',
     },
 };
 

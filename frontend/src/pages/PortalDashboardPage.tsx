@@ -417,7 +417,7 @@ const PortalDashboardPage: React.FC = () => {
             {/* ===== HEADER ===== */}
             <header style={S.header}>
                 <div style={S.headerInner}>
-                    <a href="https://demo.erp4u.local" target="_blank" rel="noopener noreferrer" style={S.headerLogo}>
+                    <div style={S.headerLogo}>
                         <img
                             src="/logo-erp4u.png"
                             alt="ERP4U"
@@ -425,7 +425,7 @@ const PortalDashboardPage: React.FC = () => {
                             onError={(e) => { e.currentTarget.src = '/favicon.svg'; }}
                         />
                         {!isMobile && <span style={{ fontSize: 12, color: '#aaa', marginLeft: 10 }}>Cổng Đối Tác</span>}
-                    </a>
+                    </div>
                     <div style={S.headerRight}>
                         <span style={{ fontSize: 14, color: '#555' }}>
                             Xin chào, <strong style={{ color: '#272F72' }}>{customer.name}</strong>
@@ -1056,9 +1056,6 @@ const PortalDashboardPage: React.FC = () => {
             {/* ===== FOOTER ===== */}
             <footer style={S.footer}>
                 <p>© 2026 ERP4U — Công ty TNHH Sản xuất Mẫu | Cổng Đối Tác B2B</p>
-                <p style={{ fontSize: 11, marginTop: 4 }}>
-                    <a href="https://demo.erp4u.local" style={{ color: '#272F72', textDecoration: 'none' }}>demo.erp4u.local</a>
-                </p>
             </footer>
 
             {/* Image Preview Modal */}
