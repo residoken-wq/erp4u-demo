@@ -43,20 +43,23 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
-            // TODO(KH-014 screenshot): INV-005-step-01-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/INV-005-step-01-vi.png',
                 title: '1. Tìm hàng trong “Toàn bộ hệ thống”',
                 description: 'Mở “Nhập xuất kho”, chọn “Toàn bộ hệ thống” và tìm mã NPL-TEST-01 hoặc tên Vải Test 01. Đọc số lượng tại “Tổng Tồn Hệ Thống”.',
             },
             {
+                image: '/help/screenshots/INV-005-step-02-vi.png',
                 title: '2. Kiểm tra kho cụ thể',
                 description: 'Chọn tab kho tương ứng và đọc cột tồn của kho đó. Một số tab như kho lỗi, thanh lý và BTP ẩn các dòng có tồn bằng 0.',
             },
             {
+                image: '/help/screenshots/INV-005-step-03-vi.png',
                 title: '3. Đối chiếu với “Nhật Ký GD”',
                 description: 'Tìm giao dịch tương ứng theo mã hàng và chứng từ, đối chiếu “Kho”, “SL” có dấu cộng hoặc trừ và “Tồn sau”. Nhật ký tải tối đa 100 giao dịch gần nhất.',
             },
             {
+                image: '/help/screenshots/INV-005-step-04-vi.png',
                 title: '4. Đối chiếu chứng từ của lệnh sản xuất',
                 description: 'Đối chiếu tiêu hao với phiếu xuất NPL gốc. Ghi tiêu hao chỉ cập nhật lượng thực dùng. Khi đã có phiếu nhập thành phẩm được xác nhận, chuyển mã phiếu cho Sản xuất chọn đối chiếu lúc hoàn tất lệnh và kiểm tra lần nhập tương ứng trong nhật ký.',
             },
@@ -97,13 +100,14 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
-            // TODO(KH-014 screenshot): INV-006-step-01-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/INV-006-step-01-vi.png',
                 title: '1. Mở yêu cầu xuất kho',
                 description: 'Chọn “Yêu cầu Xuất kho” và mở rộng phiếu của Khách hàng Test 01. Đối chiếu SKU và “Số lượng” trên các dòng.',
                 tip: 'Để sửa phiếu xuất kho NPL nháp, cần INVENTORY:update. Nếu thiếu quyền xem Mua hàng, tìm mã PO hoặc tên nhà cung cấp trong ô “PO tham chiếu”. Kiểm tra và chọn “Nhà Gia công (Mặc định)” nếu cần.',
             },
             {
+                image: '/help/screenshots/INV-006-step-02-vi.png',
                 title: '2. Đọc lượng khả dụng',
                 description: 'So sánh “Tồn kho thực tế”, “Booking” và “Approve”. “Tồn kho khả dụng” trên bảng bằng tồn thực tế trừ “Approve”. Ví dụ tồn thực tế 20, Booking 8 và Approve 5 thì khả dụng là 15.',
             },
@@ -165,12 +169,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
-            // TODO(KH-014 screenshot): INV-007-step-01-vi.png — /orders, Nhân viên bán hàng và nhân viên kế hoạch
             {
+                image: '/help/screenshots/INV-007-step-01-vi.png',
                 title: '1. Giữ kho từ đơn bán',
                 description: 'Mở SO của Khách hàng Test 01 trong “Đơn Hàng (SO)” và chọn “Giữ Kho (Book)”. Hệ thống thử giữ phần chưa book của từng dòng theo tồn ngoài kho mẫu trừ lượng đã duyệt. Dòng giữ thành công chuyển sang chờ duyệt với hạn 5 ngày. Nếu có SKU thiếu hàng, kiểm tra kết quả từng dòng trước khi thử lại.',
             },
             {
+                image: '/help/screenshots/INV-007-step-02-vi.png',
                 title: '2. Duyệt từ lệnh sản xuất',
                 description: 'Khi có lệnh SX liên quan, người có quyền duyệt mở lệnh trong “Lập Kế Hoạch SX”, vào “Thông tin BOM” và chọn “Duyệt book” trên dòng “Chờ duyệt”. Kiểm tra dòng chuyển sang “Đã duyệt”.',
             },
@@ -217,12 +222,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
-            // TODO(KH-014 screenshot): INV-009-step-01-vi.png — /purchasing, Nhân viên mua hàng và kế hoạch
             {
+                image: '/help/screenshots/INV-009-step-01-vi.png',
                 title: '1. Mở NPL cần cấp cho PO gia công',
                 description: 'Trong “Gia Công” (di động: “GC”), mở “Xuất Kho NPL” trên PO liên kết lệnh SX. Chọn “Y/c bổ sung” trên dòng cần thêm vật tư.',
             },
             {
+                image: '/help/screenshots/INV-009-step-02-vi.png',
                 title: '2. Gửi số lượng và lý do',
                 description: 'Nhập “Số lượng cần bổ sung” từ 1 trở lên và điền “Ghi chú/Lý do” nếu cần. Chọn “Gửi yêu cầu” và kiểm tra thông báo “Đã gửi yêu cầu bổ sung NPL thành công”. Nếu báo lỗi, kiểm tra liên kết lệnh SX và dòng NPL.',
                 warning: 'Nếu lệnh SX (PFO) đã qua giai đoạn sản xuất hoặc PO đã hoàn thành/hủy, các thao tác xác nhận xuất hoặc giao NPL trên cùng màn hình sẽ bị khóa.',
@@ -289,20 +295,22 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             {
+                image: '/help/screenshots/INV-010-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Mua hàng dùng PURCHASE:create để tạo PO gộp tại Đơn Mua Hàng & GC. Bước tạo PO vật tư từ lệnh sản xuất dùng quyền PRODUCTION của màn kế hoạch. Kế toán xem PO với PURCHASE:view và chuyển yêu cầu tạo hoặc sửa PO cho Mua hàng.",
             },
-            // TODO(KH-014 screenshot): INV-010-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
+                image: '/help/screenshots/INV-010-step-01-vi.png',
                 title: '1. Chọn PO nguồn',
                 description: 'Trên giao diện máy tính, mở “Mua NPL” và chọn các PO nháp, hoặc chọn PO từ “Tổng Hợp Nhu Cầu NPL”. Không chọn chung PO NPL và gia công. Màn hình từ chối PO ngoài trạng thái DRAFT.',
             },
             {
+                image: '/help/screenshots/INV-010-step-02-vi.png',
                 title: '2. Chọn nhà cung cấp và gộp',
                 description: 'Bấm “Gộp PO” từ “Mua NPL” hoặc “+ Tạo PO Gộp” từ tab nhu cầu. Nếu PO thuộc nhiều nhà cung cấp, kiểm tra cảnh báo trước khi tiếp tục. Trong “Chọn Nhà Cung Cấp cho PO”, chọn Công ty Test 01 và xác nhận. Sau thông báo “Gộp PO thành công!”, tìm mã mới trong “PO Gộp”.',
             },
-            // TODO(KH-014 screenshot): INV-010-step-03-vi.png — /planning, nhân viên kế hoạch PRODUCTION:view/create
             {
+                image: '/help/screenshots/INV-010-step-03-vi.png',
                 title: '3. Tạo PO nguồn từ lệnh sản xuất khi cần',
                 description: 'Trong “Lập Kế Hoạch SX”, mở lệnh có nhu cầu mua Vải Test 01. Vào “Nhu cầu NPL”, kiểm tra lượng cần mua và “Nhà Cung Cấp (NCC)”, rồi chọn “Tạo PO Vật Tư”. Kiểm tra PO DRAFT trong “PO_NPL”.',
                 warning: 'Khi tạo lại từ lệnh SX, hệ thống có thể thay các PO và phiếu xuất nháp hiện có của lệnh. Kiểm tra chứng từ trước khi tiếp tục.',
@@ -354,13 +362,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
-            // TODO(KH-014 screenshot): INV-011-step-01-vi.png — /purchasing, Nhân viên mua hàng và nhà cung cấp
             {
+                image: '/help/screenshots/INV-011-step-01-vi.png',
                 title: '1. Lấy liên kết của PO',
                 description: 'Nhân viên mua hàng mở mã PO, chọn “Copy Link Portal” và chuyển liên kết cho nhà cung cấp của PO. Nhà cung cấp mở liên kết riêng của chứng từ.',
             },
-            // TODO(KH-014 screenshot): INV-011-step-02-vi.png — /portal/po/:uuid, nhà cung cấp có liên kết riêng
             {
+                image: '/help/screenshots/INV-011-step-02-vi.png',
                 title: '2. Xác nhận hoặc từ chối',
                 description: 'Khi có nút “Xác nhận đơn hàng”, nhà cung cấp kiểm tra đơn và chọn “Xác nhận” trong hộp thoại. Portal hiển thị “Đã xác nhận” (CONFIRMED). Nếu từ chối, chọn “Từ chối”, nhập “Lý do từ chối” bắt buộc và chọn “Xác nhận từ chối”. PO chuyển CANCELLED.',
             },
@@ -421,29 +429,34 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             {
+                image: '/help/screenshots/INV-012-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kế toán tra cứu PO với PURCHASE:view và thực hiện thanh toán theo quyền FINANCE. Mua hàng tạo PO với PURCHASE:create và lưu thay đổi với PURCHASE:update. Nếu thiếu nút được phân công, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): INV-012-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
+                image: '/help/screenshots/INV-012-step-01-vi.png',
                 title: '1. Tìm PO và đọc trạng thái',
                 description: 'Trong “Đơn Mua Hàng & GC”, mở “Mua NPL” (di động: “NPL”) hoặc “Tất cả PO” (di động: “Tất cả”). Tìm mã PO Test 01, đọc cột “Trạng thái” và bấm mã PO hoặc “Xem”.',
             },
             {
+                image: '/help/screenshots/INV-012-step-02-vi.png',
                 title: '2. So sánh thông tin đặt và giao',
                 description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.',
                 warning: 'Kho chỉ xác nhận nhập kho được khi PO đang ở trạng thái Đã xác nhận (CONFIRMED), Đã đặt hàng (ORDERED) hoặc Giao 1 phần (PARTIAL_DELIVERED). PO Nháp, Đã gửi, Đã giao đủ, Hoàn thành hoặc Đã hủy sẽ bị khóa xác nhận nhập kho.',
             },
             {
+                image: '/help/screenshots/INV-012-step-03-vi.png',
                 title: '3. Kiểm tra phiếu đi kèm khi hủy PO',
                 description: 'Nếu PO còn đủ điều kiện, dùng “Hủy PO” và xác nhận. Kiểm tra PO và các phiếu liên kết. Hệ thống chuyển phiếu nhập nháp sang Đã hủy và xóa phiếu xuất NPL nháp đi kèm.',
             },
             {
+                image: '/help/screenshots/INV-012-step-04-vi.png',
                 title: '4. Đóng PO giao thiếu khi NCC ngừng giao',
                 description: 'Với quyền PURCHASE:update, mở chi tiết PO đang “Giao 1 phần”, chọn “Đóng PO giao thiếu”, nhập lý do bắt buộc và chọn “Xác nhận”. Ví dụ: “NCC Test 01 đã giao 8/10 sản phẩm và xác nhận không giao 2 sản phẩm còn lại”. PO chuyển sang “Hoàn tất” và hiển thị cảnh báo “Đơn đã đóng giao thiếu” kèm lý do. PO dừng nhận hàng và công nợ phải trả tính theo giá trị hàng đã thực nhận.',
                 warning: 'Nút chỉ hiện với PO không phải đơn mua gộp và đang “Giao 1 phần”. PO cần ít nhất một phiếu nhập kho đã xác nhận. Nếu còn phiếu nhập kho nháp, xác nhận phiếu nếu kho đã nhận hàng hoặc xóa phiếu nếu không còn dùng.',
             },
             {
+                image: '/help/screenshots/INV-012-step-05-vi.png',
                 title: '5. Chuyển PO về nháp để chỉnh sửa',
                 description: 'Với quyền “Lùi trạng thái chứng từ”, mở chi tiết PO ở trạng thái “Đã gửi”, “Đã xác nhận” hoặc “Đã đặt hàng”. Chọn “Chuyển về nháp”, nhập lý do bắt buộc và chọn “Xác nhận”. Kiểm tra PO đã chuyển sang “Nháp” trước khi chỉnh sửa.',
                 warning: 'Nếu nút không hiện, kiểm tra quyền, trạng thái và khoản đã thanh toán. Nếu hệ thống từ chối dù nút hiện, kiểm tra phiếu nhập kho nháp hoặc đã xác nhận và phiếu xuất kho liên kết. Các phiếu này hoặc khoản thanh toán đã ghi nhận sẽ chặn thao tác.',
@@ -552,17 +565,18 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '12/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
-            // TODO(KH-014 screenshot): INV-013-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
+                image: '/help/screenshots/INV-013-step-01-vi.png',
                 title: '1. Tạo phiếu nhập nháp từ PO',
                 description: 'Nếu có quyền cập nhật đơn mua hoặc tạo phiếu kho, mở PO NPL đã xác nhận, đã đặt hàng hoặc đã giao một phần rồi bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này.',
             },
-            // TODO(KH-014 screenshot): INV-013-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
+                image: '/help/screenshots/INV-013-step-02-vi.png',
                 title: '2. Ghi lượng thực nhận của đợt',
                 description: 'Trong “Nhập xuất kho” → “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho” trên phiếu. Kiểm tra “Ngày nhận hàng thực tế” và nhập “SỐ LƯỢNG THỰC NHẬN” theo đợt. Ví dụ PO 100 m, đợt đầu nhận 40 m thì ghi 40 m.',
             },
             {
+                image: '/help/screenshots/INV-013-step-03-vi.png',
                 title: '3. Xác nhận nhập kho và theo dõi phần còn lại',
                 description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO chuyển “Giao đủ” khi lượng nhập ròng của mỗi dòng đạt đủ số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 100 m và đã xuất trả 5 m thì còn 95 m nhập ròng: PO về “Giao 1 phần” và có thể nhập bù tối đa 5 m. Nếu trả hết hàng đã nhập, PO quay về “Đã đặt hàng”. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác. Khi xác nhận, công nợ nhà cung cấp tăng theo giá trị lượng nhận cộng phí vận chuyển; có cộng VAT hay không theo cơ sở VAT đã chốt trên PO lúc tạo PO (lấy từ lựa chọn “Tính tổng PO và công nợ NCC” trong Cài đặt, mặc định sau VAT). Đổi cài đặt sau đó không tính lại PO và phiếu trả NCC đã tạo.',
                 warning: 'Vì sao nút Nhập Kho bị khóa hoặc báo lỗi? Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Riêng phiếu nhập nháp (DRAFT) chưa cộng tồn kho nên vẫn xóa/hủy được kể cả khi PO đã đóng hoặc hủy để dọn phiếu treo.',
@@ -618,13 +632,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
-            // TODO(KH-014 screenshot): INV-018-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
+                image: '/help/screenshots/INV-018-step-01-vi.png',
                 title: '1. Tạo phiếu cho sản phẩm trên PO gia công',
                 description: 'Mở PO gia công (trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED) có dòng thành phẩm Sản phẩm Test 01 và chọn “Tạo Phiếu Kho”. Người có quyền tạo phiếu kho hoặc quyền cập nhật đơn mua đều thấy nút này; Kho vẫn là bên xác nhận nhập. Kiểm tra phiếu nháp đúng chứng từ và đúng dòng sản phẩm.',
             },
-            // TODO(KH-014 screenshot): INV-018-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
+                image: '/help/screenshots/INV-018-step-02-vi.png',
                 title: '2. Xác nhận nhận thành phẩm',
                 description: 'Trong “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, đối chiếu lượng thực nhận và chọn “Xác nhận Nhập Kho”. Kiểm tra phiếu COMPLETED và tồn thành phẩm. Với dòng sản phẩm thuộc PO gia công thiếu liên kết dòng PO, backend chuyển vào kho BTP. Khi PO có nhà cung cấp và sản phẩm có BOM, xác nhận còn trừ tồn NPL tại nhà cung cấp theo định mức nhân lượng nhận.',
                 warning: 'Thao tác xác nhận nhập kho bị chặn nếu PO gia công còn DRAFT/SENT hoặc đã DELIVERED/COMPLETED/CANCELLED. Phiếu nhập nháp (DRAFT) vẫn xóa được nếu PO đã hoàn thành hoặc hủy.',
@@ -704,12 +718,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '04/12/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
-            // TODO(KH-014 screenshot): INV-019-step-01-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/INV-019-step-01-vi.png',
                 title: '1. Mở phiếu chờ xuất',
                 description: 'Trong “Yêu cầu Xuất kho”, mở rộng phiếu chờ xuất (PENDING_EXPORT) của Khách hàng Test 01 và đối chiếu SKU, số lượng cùng số liệu tồn dùng để xuất. Kho không thể xác nhận xuất phiếu của SO đã hủy hoặc đã hoàn thành.',
             },
             {
+                image: '/help/screenshots/INV-019-step-02-vi.png',
                 title: '2. Xác nhận xuất kho',
                 description: 'Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho?”. Hệ thống kiểm tra kho xuất đang hoạt động và cho phép xuất thành phẩm. Hệ thống đối chiếu lượng còn phải giao theo phân bổ trên từng dòng đơn. Khi xác nhận thành công, phiếu chuyển sang SHIPPED, tồn kho thành phẩm giảm và hệ thống ghi nhận giá vốn. Lượng giữ đã duyệt giảm theo lượng xuất được phân bổ. Lượng giữ tạm giảm nếu vượt lượng còn phải giao sau lần xuất. Đơn bán tự chuyển sang “Giao 1 phần” hoặc “Đã giao hàng” theo lượng đã xuất của từng SKU. Kiểm tra phiếu ở “Phiếu Xuất kho”. Nếu phiếu đã xử lý hoặc không còn chờ xuất, tải lại danh sách để kiểm tra.',
                 warning: 'Vì sao không xóa được phiếu đã xuất kho? Phiếu đã chuyển SHIPPED hoặc COMPLETED đã trừ tồn kho và ghi giá vốn nên hệ thống khóa xóa và khóa sửa dòng hàng/trạng thái; nếu xuất sai cần lập phiếu trả hàng theo quy trình kho.',
@@ -756,12 +771,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
-            // TODO(KH-014 screenshot): INV-020-step-01-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/INV-020-step-01-vi.png',
                 title: '1. Chọn sản phẩm cần chuyển',
                 description: 'Trong “Nhập xuất kho”, tìm Sản phẩm Test 01 và chọn “Báo lỗi (Chuyển sang Kho Lỗi)” tại dòng sản phẩm có thao tác này.',
             },
             {
+                image: '/help/screenshots/INV-020-step-02-vi.png',
                 title: '2. Kiểm tra kho và số lượng',
                 description: 'Đối chiếu “Từ Kho” và “Đến Kho”, nhập “Số lượng chuyển” và ghi chú nếu cần. Hai kho phải khác nhau. Kiểm tra đủ hàng thực tế trước khi chọn “Xác nhận Chuyển”. Sau thông báo “Chuyển kho thành công”, đối chiếu tồn ở cả hai kho.',
             },
@@ -807,17 +823,19 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '12/12/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
-            // TODO(KH-014 screenshot): INV-022-step-01-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/INV-022-step-01-vi.png',
                 title: '1. Chọn kho và chiều điều chỉnh',
                 description: 'Bấm “Điều Chỉnh Kho”. Tại “Chọn Kho tác động”, chọn kho đang hoạt động trong danh mục kho. Kiểm tra “Loại hàng”, rồi chọn “NHẬP (+)” để tăng hoặc “XUẤT (-)” để giảm.',
             },
             {
+                image: '/help/screenshots/INV-022-step-02-vi.png',
                 title: '2. Ghi lượng chênh lệch và kiểm tra lại',
                 description: 'Chọn “Mã hàng”, nhập “Số lượng” chênh lệch và ghi “Mã tham chiếu” như DC-TEST-01 nếu có. Ví dụ tồn 20 và đếm thực tế 18 thì xuất 2. Chọn “Xác nhận” và đối chiếu “Tồn sau” trong “Nhật Ký GD”.',
                 warning: 'Số lượng nhập vào phải lớn hơn 0. Mặc định hệ thống chặn xuất vượt tồn; chỉ khi bật “Cho phép xuất kho khi không đủ tồn (tồn âm)” trong Cài đặt hệ thống mới cho phép tồn âm.',
             },
             {
+                image: '/help/screenshots/INV-022-step-03-vi.png',
                 title: '3. Khi điều chỉnh tồn cần duyệt',
                 description: 'Nếu Cài đặt hệ thống bật “Duyệt điều chỉnh tồn kho” (mặc định tắt), phải nhập “Lý do điều chỉnh”. Chọn “Xác nhận” chỉ tạo phiếu chờ duyệt, tồn kho chưa đổi. Người có quyền INVENTORY_ADJ_APPROVE:update mở tab “Điều chỉnh chờ duyệt”, chọn “Duyệt” để ghi tồn (mã phiếu DCT-… làm mã tham chiếu trong “Nhật Ký GD”) hoặc “Từ chối” kèm lý do.',
                 warning: 'Người lập phiếu không tự duyệt được phiếu của mình. Chốt phiếu kiểm kê khi bật cài đặt cũng tạo phiếu chờ duyệt cho từng dòng lệch. Khi tắt cài đặt, điều chỉnh tồn ghi ngay như trước; phiếu đang chờ vẫn duyệt hoặc từ chối được.',
@@ -858,12 +876,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '02/12/2026',
         deepLink: { label: 'Giao nhận', path: '/inventory/deliveries' },
         steps: [
-            // TODO(KH-014 screenshot): INV-025-step-01-vi.png — /inventory/deliveries, Nhân viên giao nhận
             {
+                image: '/help/screenshots/INV-025-step-01-vi.png',
                 title: '1. Tìm phiếu giao nhận',
                 description: 'Mở “Giao nhận”. Tìm theo mã SO, mã vận đơn, tên khách hoặc SĐT. Có thể dùng bộ lọc đơn vị vận chuyển, trạng thái và khoảng ngày để thu hẹp kết quả.',
             },
             {
+                image: '/help/screenshots/INV-025-step-02-vi.png',
                 title: '2. Đối chiếu trạng thái và mã vận đơn',
                 description: 'Xác định đúng đơn của Khách hàng Test 01, kiểm tra trạng thái phiếu và mã vận đơn nếu đã có. Dùng phiếu xuất liên quan để đối chiếu các đơn đang “Chờ xuất kho”. Việc chuyển phiếu sang đã xuất kho (SHIPPED) chỉ thực hiện khi Kho xác nhận xuất tại /inventory.',
                 warning: 'Với đơn bán đã giao hoặc hoàn thành, vẫn có thể tra cứu, đồng bộ trạng thái/cước vận đơn và lập phiếu chi cước nháp. Với đơn đã hủy (CANCELLED), chỉ cho phép hủy vận đơn hoặc đồng bộ trạng thái hủy từ hãng vận chuyển.',
@@ -909,12 +928,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
-            // TODO(KH-014 screenshot): INV-026-step-01-vi.png — /orders, Nhân viên bán hàng phụ trách giao nhận
             {
+                image: '/help/screenshots/INV-026-step-01-vi.png',
                 title: '1. Mở phiếu giao trong đơn bán',
                 description: 'Mở SO của Khách hàng Test 01, chọn “4. Giao hàng” (di động: “4. GH”). Trên phiếu GHTK có thao tác tương ứng, chọn “Đẩy đơn sang GHTK”. Cần phiếu có thông tin giao nhận và cấu hình hãng phù hợp.',
             },
             {
+                image: '/help/screenshots/INV-026-step-02-vi.png',
                 title: '2. Kiểm tra phương thức gửi và xác nhận',
                 description: 'Xem thông tin giao tại bưu cục hoặc lấy tại kho, rồi chọn “Đẩy đơn GHTK”. Kiểm tra mã vận đơn trả về trên phiếu. Mã bắt đầu bằng GHTK-DEMO dùng cho luồng demo. Nếu báo lỗi, kiểm tra dữ liệu phiếu trước khi thử lại.',
                 warning: 'Dùng môi trường thử và dữ liệu giả khi thực hành. Đẩy/đồng bộ GHTK không thay thế bước Kho xác nhận xuất kho tại /inventory. Với đơn đã giao/hoàn thành vẫn đồng bộ được vận đơn; với đơn đã hủy (CANCELLED) chỉ được hủy hoặc đồng bộ trạng thái hủy (bị chặn đẩy đơn mới và in nhãn A6).',
@@ -967,16 +987,18 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '08/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
-            // TODO(KH-014 screenshot): INV-027-step-01-vi.png — /orders, Nhân viên bán hàng phụ trách giao nhận
             {
+                image: '/help/screenshots/INV-027-step-01-vi.png',
                 title: '1. Mở biểu mẫu đặt xe',
                 description: 'Mở SO của Khách hàng Test 01 → “4. Giao hàng” (di động: “4. GH”). Trên phiếu có thao tác tương ứng, chọn “Đặt xe Lalamove (Hỏa tốc / Xe tải)”.',
             },
             {
+                image: '/help/screenshots/INV-027-step-02-vi.png',
                 title: '2. Kiểm tra điểm lấy, điểm giao và giá',
                 description: 'Chọn loại xe, đối chiếu địa chỉ và thông tin người nhận. Nhấn “Lấy tọa độ & báo giá” (hoặc nhập tọa độ thủ công rồi chọn “Lấy lại báo giá”) để xác định tọa độ và xem cước. Kiểm tra chế độ tích hợp và cước trước khi tiếp tục.',
             },
             {
+                image: '/help/screenshots/INV-027-step-03-vi.png',
                 title: '3. Xác nhận đặt xe',
                 description: 'Chọn “Xác nhận Đặt Xe Lalamove” và kiểm tra mã đơn hiển thị. Khi có lỗi, kiểm tra dữ liệu giao nhận và báo giá trước khi thử lại.',
                 warning: 'Dùng Sandbox Test hoặc chế độ Demo để thực hành với dữ liệu giả. Đồng bộ Lalamove không thay thế bước Kho xác nhận xuất kho tại /inventory. Với đơn đã giao/hoàn thành vẫn đồng bộ được trạng thái và cước cuối; với đơn đã hủy (CANCELLED) chỉ được hủy hoặc đồng bộ trạng thái hủy (bị chặn đặt xe mới, tăng phí ưu tiên và xem chi tiết chuyến).',
@@ -1016,19 +1038,23 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Mở Kho', path: '/inventory' },
         steps: [
             {
+                image: '/help/screenshots/INV-023-step-01-vi.png',
                 title: '1. Mua hàng lập phiếu trả NCC (PTN)',
                 description: 'Trong chi tiết đơn mua (PO), mở “Quản lý Giao hàng” và chọn “Trả hàng NCC”. Để trả theo phiếu nhập kho (PNK) đã hoàn tất, chọn “Trả hàng” trên dòng tương ứng trong “Lịch sử Phiếu Nhập Kho”. Với PO gộp, chọn “Trả hàng theo PO con” và phân bổ từng dòng về đúng PO con và dòng hàng gốc. Chọn hàng, nhập số lượng trong hạn mức còn được trả, kho và lý do, rồi bấm “Gửi Kho xác nhận”.',
                 warning: 'Quá 30 ngày tính từ ngày nhập hoặc xuất gốc, hệ thống cảnh báo và vẫn cho tiếp tục. Kiểm tra thỏa thuận với NCC trước khi gửi.',
             },
             {
+                image: '/help/screenshots/INV-023-step-02-vi.png',
                 title: '2. Mua hàng hoặc Sản xuất lập phiếu nhập hoàn NPL (PHN)',
                 description: 'Khi nhà gia công trả nguyên phụ liệu (NPL) đã cấp, mở phiếu xuất kho gia công đã xác nhận hoặc đã giao và chọn “Hoàn NPL”. Nhập số lượng thực nhận trong giới hạn còn được hoàn, chọn kho nhận, ghi lý do và bấm “Gửi Kho xác nhận”.',
             },
             {
+                image: '/help/screenshots/INV-023-step-03-vi.png',
                 title: '3. Kho xác nhận hàng thực xuất hoặc thực nhập',
                 description: 'Trong Kho, mở tab “Trả hàng NCC / Hoàn NPL” và lọc “Chờ Kho xác nhận”. Kiểm đếm, đối chiếu số lượng từng dòng, chọn kho và ngày thực xuất hoặc thực nhập. Khi xác nhận, phiếu PTN giảm tồn kho xuất và phiếu PHN tăng tồn kho nhận, đồng thời giảm lượng NPL còn giữ tại NCC. Phiếu chuyển sang “Kho đã xuất/nhập”.',
             },
             {
+                image: '/help/screenshots/INV-023-step-04-vi.png',
                 title: '4. Kế toán chốt tất toán',
                 description: 'Trong Kế toán, mở tab “Trả hàng NCC” và chọn phiếu Kho đã xác nhận. Với PTN, đối chiếu giá trị hàng trả, VAT và phân bổ theo từng PO con nếu có. Nhập tay cước vận chuyển NCC đồng ý bù, mặc định là 0. Chọn “Cấn trừ công nợ” hoặc “Tạo phiếu thu NCC hoàn tiền” khi có phần đã trả vượt. Khi tiền về, duyệt phiếu thu đang ở trạng thái nháp. Với PHN, chọn “Nhập hoàn NPL (điều chỉnh chi phí)” để ghi giảm chi phí NPL đã xuất.',
                 warning: 'Bút toán điều chỉnh công nợ và áp Credit NCC đã ghi sổ là bất biến. Tài chính chặn sửa hoặc xóa trực tiếp. Khi cần đảo bút toán, xử lý qua luồng trả hàng. Số tiền áp Credit bị giới hạn bởi số dư Credit của NCC, nên số dư không thể âm khi cấn trừ.',
@@ -1071,12 +1097,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Kho hàng mẫu", path: '/inventory/samples' },
         steps: [
-            // TODO(KH-014 screenshot): INV-029-step-01-vi.webp — /inventory/samples, Nhân viên kho mẫu
             {
+                image: '/help/screenshots/INV-029-step-01-vi.webp',
                 title: "1. Tìm mã hàng mẫu",
                 description: "Trong “Kho hàng & NCC”, mở “Kho hàng mẫu”. Ở “Tồn Kho Hàng Mẫu”, nhập SKU giả DEMO-MAU-01 vào “Tìm kiếm SKU/Tên SP...” rồi đối chiếu dòng của sản phẩm.",
             },
             {
+                image: '/help/screenshots/INV-029-step-02-vi.webp',
                 title: "2. Đối chiếu lịch sử",
                 description: "Mở “Lịch sử Nhập/Xuất Mẫu” để đối chiếu các phiếu nhập và xuất của hàng mẫu. Hai tab chỉ dùng để tra cứu khi thực hiện các bước này. Khi lập hoặc sửa phiếu mẫu, ở “Chọn Báo giá / SO”, người thiếu quyền xem đơn bán có thể tìm theo mã hoặc tên khách hàng. Đối chiếu tên khách trên kết quả trước khi liên kết phiếu.",
                 tip: "Nếu thiếu dữ liệu, xóa từ khóa và kiểm tra quyền INVENTORY:view cùng gói INVENTORY.",
@@ -1121,19 +1148,23 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Kiểm kê kho', path: '/inventory/stocktake' },
         steps: [
             {
+                image: '/help/screenshots/INV-021-step-01-vi.png',
                 title: '1. Chọn kho và chụp số sổ',
                 description: 'Mở “Kiểm kê kho” và bấm “Lập phiếu kiểm kê”. Chọn kho, ngày và phạm vi kiểm kê. Có thể lấy toàn bộ hàng hợp lệ, chỉ sản phẩm, chỉ nguyên vật liệu, theo danh mục hoặc theo danh sách mã tự chọn. Nếu cần, bật tùy chọn chỉ lấy mặt hàng có tồn khác 0 tại kho đã chọn. Bấm “Tạo phiếu & Chụp số sổ” để ghi số tồn tại thời điểm lập phiếu.',
             },
             {
+                image: '/help/screenshots/INV-021-step-02-vi.png',
                 title: '2. Nhập và lưu số đếm',
                 description: 'Nhập số đếm thực tế trên lưới hoặc bấm “Tải sheet CSV”, điền cột counted_quantity rồi chọn “Nhập số đếm CSV”. Giữ nguyên item_type và code để hệ thống khớp dòng. Kiểm tra cảnh báo nhập và bấm “Lưu số đếm”. Nhập 0 khi đã đếm và xác nhận hết hàng. Để trống khi chưa đếm.',
             },
             {
+                image: '/help/screenshots/INV-021-step-03-vi.png',
                 title: '3. Đối chiếu chênh lệch và chốt',
                 description: 'Chênh lệch bằng số đếm trừ số sổ. Ví dụ SKU-DEMO-01 có số sổ 20 và đếm được 18 thì chênh lệch là -2. Kiểm tra các dòng chưa đếm, chênh lệch và biến động sau chụp. Khi đã lưu đủ số đếm và các dòng ổn định, chọn “Chốt kiểm kê” và xác nhận. Giá trị chênh lệch tính theo giá vốn hiện hành của mặt hàng lúc chốt. Khi tắt “Duyệt điều chỉnh tồn kho”, hệ thống điều chỉnh tồn lúc chốt và lập bút toán không dùng tiền theo mã phiếu kiểm kê, gồm một bút toán chi cho tổng giá trị hàng thiếu và một bút toán thu cho tổng giá trị hàng thừa. Khi bật “Duyệt điều chỉnh tồn kho”, mỗi dòng lệch tạo một phiếu điều chỉnh chờ duyệt và bút toán chênh lệch được ghi theo mã phiếu điều chỉnh khi duyệt. Dòng mới trên phiếu lấy đơn giá theo giá vốn hiện hành của mặt hàng. Người không có quyền xem giá vốn không sửa được đơn giá; khi người này sửa số đếm, đơn giá đã có trên dòng (kể cả đơn giá do người có quyền giá vốn nhập) được giữ nguyên. Sau khi chốt, nếu tồn mới của mặt hàng thấp hơn lượng đang giữ chỗ cho đơn, hệ thống hiện cảnh báo kèm danh sách mặt hàng và kho; phiếu vẫn được chốt, giữ chỗ không tự huỷ, cần kiểm tra lại các đơn liên quan.',
                 warning: 'Một dòng biến động sau lúc chụp sẽ chặn chốt cả phiếu. Chọn “Chụp lại số sổ dòng biến động”, đếm lại các dòng vừa được xóa số đếm, lưu rồi chốt lại. Nếu kỳ kế toán chứa ngày của phiếu đã khóa, hệ thống từ chối chốt và không ghi kho.',
             },
             {
+                image: '/help/screenshots/INV-021-step-04-vi.png',
                 title: '4. Đảo phiếu đã chốt nhầm',
                 description: 'Nếu phiếu đã chốt có số đếm sai, mở phiếu và chọn “Đảo”, rồi xác nhận “Đảo phiếu”. Hệ thống tạo phiếu đảo liên kết với phiếu gốc, đưa tồn về như trước khi chốt và ghi nhật ký người đảo. Phiếu gốc hiện nhãn “Đã đảo” kèm mã phiếu đảo. Mỗi phiếu chỉ đảo được một lần. Sau đó lập phiếu kiểm kê mới để ghi số đúng.',
                 warning: 'Hệ thống từ chối đảo khi kỳ kế toán chứa ngày của phiếu đã khóa, hoặc khi đảo làm tồn của một mặt hàng bị âm. Thông báo lỗi nêu rõ mặt hàng đó.',
@@ -1175,18 +1206,22 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Danh mục kho', path: '/inventory/warehouses' },
         steps: [
             {
+                image: '/help/screenshots/INV-001-step-01-vi.png',
                 title: '1. Tạo kho',
                 description: 'Mở “Danh mục kho” và chọn “Thêm kho” với quyền INVENTORY:create. Nhập mã kho, tên và chọn loại kho, rồi bấm “Tạo kho”. Ví dụ dùng mã KHO_DEMO_01 trên môi trường thử.',
             },
             {
+                image: '/help/screenshots/INV-001-step-02-vi.png',
                 title: '2. Sửa thông tin kho',
                 description: 'Với quyền INVENTORY:update, chọn “Sửa” trên dòng kho rồi bấm “Lưu thay đổi”. Mã kho được khóa sau khi tạo. Kho hệ thống vẫn cho sửa thông tin như tên và ghi chú, nhưng không cho đổi loại, gỡ cờ hệ thống, ngừng sử dụng hoặc xóa.',
             },
             {
+                image: '/help/screenshots/INV-001-step-03-vi.png',
                 title: '3. Ngừng sử dụng kho tùy chỉnh',
                 description: 'Chọn “Ngừng” trên dòng kho và xác nhận. Hệ thống giữ lịch sử của kho. Dùng bộ lọc “Ngừng sử dụng” để tìm lại kho và chọn “Mở lại” khi cần.',
             },
             {
+                image: '/help/screenshots/INV-001-step-04-vi.png',
                 title: '4. Xoá kho tạo nhầm',
                 description: 'Chỉ xoá được kho tùy chỉnh chưa có tồn, lịch sử, phiếu kho hay lệnh sản xuất. Kho đã phát sinh dữ liệu sẽ báo “không thể xoá” kèm gợi ý “Ngừng sử dụng”. Hệ thống ghi người xoá hoặc ngừng sử dụng kho vào nhật ký hoạt động.',
             },
@@ -1229,14 +1264,17 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Tồn đầu kỳ', path: '/inventory/opening-stock' },
         steps: [
             {
+                image: '/help/screenshots/INV-004-step-01-vi.png',
                 title: '1. Chọn kho và nhập số liệu',
                 description: 'Với INVENTORY:create, mở “Tồn đầu kỳ” → “Lập phiếu tồn đầu kỳ” và chọn kho đang hoạt động. Chọn “Thêm dòng”, chọn loại hàng và mã sản phẩm hoặc mã NPL rồi nhập số lượng. Nếu nhập nhiều dòng, chọn “Tải CSV mẫu”, điền các cột item_type, code, quantity, unit_cost, note rồi chọn “Import CSV”. Dùng PRODUCT cho sản phẩm và MATERIAL cho NPL. Khi có dòng CSV hợp lệ, lưới được thay bằng các dòng vừa nhập. Kiểm tra lưới và danh sách dòng bị bỏ qua trước khi lưu.',
             },
             {
+                image: '/help/screenshots/INV-004-step-02-vi.png',
                 title: '2. Xem trước và lưu nháp',
                 description: 'Bấm “Xem trước đối chiếu”. Kiểm tra kho, mã hàng, số tồn trước, số lượng nhập và tồn dự kiến sau chốt. Xử lý các dòng xung đột, rồi bấm “Lưu phiếu nháp”. Phiếu nháp chưa ghi tồn kho.',
             },
             {
+                image: '/help/screenshots/INV-004-step-03-vi.png',
                 title: '3. Chốt và kiểm tra kết quả',
                 description: 'Với INVENTORY:update, mở “Đối chiếu / Chốt” trên dòng phiếu nháp, rà lại số liệu rồi chọn “Chốt tồn đầu kỳ”. Phiếu chuyển sang “Đã chốt” và chỉ chốt được một lần. Mở “Xem đối chiếu” và dùng mã phiếu để kiểm tra nhật ký kho.',
                 warning: 'Nếu bất kỳ mã hàng nào tại kho đã có lịch sử giao dịch, kể cả khi tồn hiện tại bằng 0, hoặc đang có tồn khác 0, hệ thống chặn toàn bộ phiếu. Dùng INV-022 để ghi phần chênh lệch cho cặp mã hàng và kho đó.',
@@ -1274,14 +1312,17 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         related: ["SAL-010","INV-022"],
         steps: [
             {
+                image: '/help/screenshots/INV-008-step-01-vi.png',
                 title: "Tìm đúng dòng booking",
                 description: "Mở /planning trong gói PRODUCTION và chọn tab Booking giữ hàng. Dùng ô Tìm SKU, SO, KH... để tìm đơn và đối chiếu đúng SKU Demo 01. Cần PRODUCTION:view để vào trang và PRODUCTION:update để hoàn tác dòng Đã duyệt.",
             },
             {
+                image: '/help/screenshots/INV-008-step-02-vi.png',
                 title: "Xác nhận hoàn tác",
                 description: "Bấm biểu tượng Hoàn tác booking trên dòng Đã duyệt rồi chọn Xác nhận. Khi thấy “Đã chuyển về trạng thái Chờ duyệt”, kiểm tra dòng sau khi danh sách tải lại. Hệ thống giảm lượng booking đã duyệt tương ứng và đặt hạn booking tạm thêm 5 ngày.",
             },
             {
+                image: '/help/screenshots/INV-008-step-03-vi.png',
                 title: "Kiểm tra khi bị chặn",
                 description: "Nếu thấy “Chỉ có thể hoàn tác booking đã duyệt” hoặc “Booking không tồn tại”, tải lại danh sách và kiểm tra dòng. Nếu thấy “Sản phẩm [SKU] đã xuất kho, không thể hoàn tác booking”, đối chiếu SKU trên chứng từ xuất của đơn và trao đổi với người phụ trách kho.",
             },
@@ -1383,26 +1424,31 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
+                image: '/help/screenshots/INV-024-step-01-vi.png',
                 title: '1. Kinh doanh hoặc thu ngân mở chứng từ gốc',
                 description: 'Chuẩn bị mã đơn và dòng đã xuất kho. Trong “Đơn Hàng (SO)” (/orders), mở đơn và chọn “Khách trả hàng” trên thanh thao tác hoặc trong menu trên điện thoại. Nếu khách trả từ một lần giao cụ thể, mở “4. Giao hàng” (“4. GH” trên điện thoại) và chọn “Khách trả hàng (từ phiếu giao này)” trên phiếu giao. Kiểm tra các dòng của phiếu giao đã được chọn sẵn. Tại POS (/sales/pos), chọn “Khách trả hàng”, tìm theo mã đơn POS hoặc tên khách, rồi bấm “Trả hàng” ở đúng đơn.',
                 tip: 'Cần SALES:view để tra cứu, SALES:create để lập phiếu và SALES:update để gửi duyệt. Ví dụ giả: đơn SO-DEMO-01 của Khách hàng Demo 01 đã xuất 3 áo và khách yêu cầu trả 2 áo.',
             },
             {
+                image: '/help/screenshots/INV-024-step-02-vi.png',
                 title: '2. Chọn nguồn xuất, nhập số lượng và gửi duyệt',
                 description: 'Nhập “Lý do trả hàng”, chọn đúng dòng trong “Sản phẩm & Nguồn xuất” và đối chiếu “Đã xuất”, “Đã trả / Giữ” và “Còn trả”. Đặt “SL trả” bằng số khách đề nghị trả. Kiểm tra “Tình trạng dự kiến” và “Kho dự kiến” trước khi bấm “Gửi duyệt” để chuyển sang Chờ duyệt (PENDING_APPROVAL). Nếu cần bổ sung thông tin, bấm “Lưu nháp” (DRAFT) và gửi duyệt sau trong tab “Phiếu trả hàng” hoặc “10. Trả hàng” (“10. Trả” trên điện thoại) của đơn.',
                 tip: 'Bắt buộc có lý do dạng văn bản và ít nhất một dòng có SL trả dương. SL trả điền sẵn bằng số còn trả, tối đa bằng “Còn trả”, đến hai chữ số thập phân với hàng thường và theo số bộ nguyên với combo. Mặc định tình trạng là hàng đạt và kho là KHO_TP. “Ghi chú thêm” là tùy chọn.',
             },
             {
+                image: '/help/screenshots/INV-024-step-03-vi.png',
                 title: '3. Quản lý duyệt hoặc trả lại để sửa',
                 description: 'Vào “Đơn Hàng (SO)” → “Phiếu trả hàng”, lọc “Chờ duyệt” và bấm “Duyệt”. Kiểm tra “SL duyệt” theo số yêu cầu và hạn mức còn trả. Với phiếu quá hạn, điền “Lý do duyệt ngoại lệ quá hạn” rồi bấm “Xác nhận duyệt”. Phiếu chuyển sang Đã duyệt (Chờ nhập kho), mã APPROVED, và giữ số lượng đã duyệt. Nếu cần người lập sửa, chọn “Từ chối”, nhập “Lý do từ chối” để đưa phiếu về Nháp.',
                 warning: 'Cần SALES:update cùng quyền “Duyệt phiếu trả hàng” (SALES_RETURN_APPROVE:update) do quản trị cấp.',
             },
             {
+                image: '/help/screenshots/INV-024-step-04-vi.png',
                 title: '4. Kho xác nhận số hàng thực nhận',
                 description: 'Vào “Nhập xuất kho” (/inventory) → “Hàng Khách Trả”. Với phiếu “Chờ nhập kho (Đã duyệt)”, bấm “Xác nhận nhập kho”. Nhập “SL thực nhận” theo từng dòng, từ 0 đến SL duyệt, với ít nhất một dòng dương. Chọn “Tình trạng thực tế” và kiểm tra “Kho đích”. Chọn “Hàng đạt (nhập kho bán)” cho hàng bán được vào “Kho Thành Phẩm (KHO_TP)” và “Hàng lỗi” cho hàng lỗi vào “Kho Hàng Lỗi (KHO_LOI)”. Bấm “Xác nhận nhập kho” để ghi nhập tồn và chuyển phiếu sang Đã nhập kho (RECEIVED).',
                 tip: 'Cần INVENTORY:view và INVENTORY:update. SL thực nhận điền sẵn theo SL duyệt. Giữ đúng lô nguồn nếu có và kiểm đủ bộ với combo. Khi duyệt 2 áo nhưng chỉ nhận 1, sửa SL thực nhận thành 1 và ghi lý do tại “Ghi chú kiểm nhận kho” nếu cần. Hệ thống giải phóng phần dư để Kinh doanh lập phiếu mới khi hàng đến.',
             },
             {
+                image: '/help/screenshots/INV-024-step-05-vi.png',
                 title: '5. Kế toán quyết toán hàng đã nhận',
                 description: 'Vào “Tài chính” (/finance) → “Hàng Khách Trả”, chọn “Đã nhập kho (Chờ kế toán)” và bấm “Xử lý Kế toán”. Đối chiếu giá trị hàng thực nhận, “Cấn trừ công nợ chưa thu” và số tiền còn có thể hoàn hoặc ghi có. Hệ thống cấn trừ phần phải thu trước. Nếu số tiền hoàn tối đa bằng 0, bấm “Xác nhận cấn trừ công nợ”. Nếu còn khoản đã thu phải xử lý, chọn “Hoàn tiền theo phương thức gốc (tạo phiếu chi mới)” và bấm “Xác nhận hoàn tiền”. Đối chiếu phiếu chi mới với phiếu thu gốc theo từng phương thức, kể cả khi đơn POS thu bằng nhiều phương thức.',
                 tip: 'Cần FINANCE:view và FINANCE:update. Nếu khách đã định danh đồng ý, chọn “Ghi có số dư khách hàng (Credit)”, đánh dấu ô xác nhận khách đã đồng ý và bấm “Xác nhận ghi có cho khách hàng”. Với POS khách lẻ, dùng phương án hoàn tiền theo phương thức gốc. “Số tiền hoàn / ghi có” mặc định theo gợi ý, giới hạn bởi mức tối đa hiển thị. Ghi chú kế toán là tùy chọn.',

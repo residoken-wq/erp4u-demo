@@ -133,20 +133,27 @@ export async function finalizeVideo(
         appliedSpeed = 1;
         res = spawnSync(
             ffmpegBin,
-            [
-                '-y',
-                '-ss', String(trimSeconds),
-                '-i', rawVideoPath,
-                '-an',
-                '-c:v', 'libvpx',
-                '-deadline', 'realtime',
-                '-cpu-used', '5',
-                '-crf', '32',
-                '-b:v', '0',
-                outputPath,
-            ],
-            { encoding: 'utf8', timeout: 60_000 },
+            ['-y', '-ss', String(trimSeconds), '-i', rawVideoPath, '-an', '-c:v', 'copy', outputPath],
+            { encoding: 'utf8', timeout: 30_000 },
         );
+        if (res.status !== 0 || !existsSync(outputPath)) {
+            res = spawnSync(
+                ffmpegBin,
+                [
+                    '-y',
+                    '-ss', String(trimSeconds),
+                    '-i', rawVideoPath,
+                    '-an',
+                    '-c:v', 'libvpx',
+                    '-deadline', 'realtime',
+                    '-cpu-used', '5',
+                    '-crf', '32',
+                    '-b:v', '0',
+                    outputPath,
+                ],
+                { encoding: 'utf8', timeout: 60_000 },
+            );
+        }
     }
     if (res.status !== 0 || !existsSync(outputPath)) {
         await copyFileAsync(rawVideoPath, outputPath);
