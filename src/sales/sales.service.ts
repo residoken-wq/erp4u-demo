@@ -1,3 +1,4 @@
+import { computeContractOrderHash, isContractStale, resolveContractCode } from './contract.helper';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
@@ -2159,6 +2160,7 @@ export class SalesService {
 
         return {
             ...order,
+            contract_stale: isContractStale(order),
             ...this.scopedCustomerFields(order, scope ?? null),
             customer_name: order.customer?.name || order.customer_name || null,
             paid_amount: info.paid_amount,
@@ -2186,7 +2188,7 @@ export class SalesService {
         return this.updateOrderFields(id, data, undefined, undefined, actor);
     }
 
-    private async updateOrderFields(id: number, data: any, transition?: SalesOrderStatus, sampleApproval?: boolean, actor?: ScopeActor | null) {
+    private async updateOrderFields(id: number, data: any, transition?: SalesOrderStatus, sampleApproval?: boolean, actor?: ScopeActor | null, inTxHook?: (manager: EntityManager | undefined, saved: SalesOrder) => Promise<void>) {
         const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'order') : null;
         const runInTransaction = async <T>(fn: (manager?: EntityManager) => Promise<T>): Promise<T> => {
             if (typeof this.dataSource?.transaction === 'function') {
@@ -2319,6 +2321,8 @@ export class SalesService {
             if (data.assigned_to_id !== undefined) order.assigned_to = data.assigned_to_id ? { id: data.assigned_to_id } as any : null;
 
             // --- CONTRACT BUILDER DATA ---
+            const prevContractVars: Record<string, any> = order.contract_variables && typeof order.contract_variables === 'object' && !Array.isArray(order.contract_variables)
+                ? { ...order.contract_variables } : {};
             if (data.contract_html !== undefined) order.contract_html = data.contract_html;
             if (data.contract_variables !== undefined) {
                 // Giữ các khoá KM do server ghi: người dùng không được gài/xoá để huỷ đơn hoàn lượt KM tuỳ ý.
@@ -2481,6 +2485,17 @@ export class SalesService {
                 order.total_amount = calc.totalAmount;
             }
 
+            // Lưu hợp đồng: server cố định số hợp đồng và dấu băm đơn tại thời điểm lưu (phát hiện hợp đồng lệch đơn).
+            if (data.contract_html !== undefined || data.contract_variables !== undefined) {
+                const vars = order.contract_variables && typeof order.contract_variables === 'object' && !Array.isArray(order.contract_variables)
+                    ? { ...order.contract_variables } : {};
+                vars.contract_code = resolveContractCode(order.id, prevContractVars.contract_code, vars.contract_code);
+                if (data.contract_html !== undefined) vars.contract_order_hash = computeContractOrderHash(order);
+                else if (prevContractVars.contract_order_hash !== undefined) vars.contract_order_hash = prevContractVars.contract_order_hash;
+                else delete vars.contract_order_hash;
+                order.contract_variables = vars;
+            }
+
             const saved = await orders.save(order);
             if (
                 hasPricingFieldChange &&
@@ -2490,6 +2505,8 @@ export class SalesService {
             ) {
                 await this.financeService.syncSOPaymentStatus(saved.order_code, manager);
             }
+
+            if (inTxHook) await inTxHook(manager, saved);
 
             return { saved, oldOrder };
         });
@@ -2608,27 +2625,62 @@ export class SalesService {
 
     // --- REVISIONS ---
     async createRevision(orderId: number, userId?: number, username?: string) {
-        const order = await this.orderRepo.findOne({ where: { id: orderId }, relations: ['items', 'items.product'] });
+        const order = await this.createRevisionCore(orderId, undefined);
+        await this.systemService.logAction('SALES', 'CREATE_REVISION', `Created Version ${order.version - 1} for ${order.order_code}`, userId, username, order.order_code);
+        return this.getRevisions(orderId);
+    }
+
+    /** Ghi một version (snapshot + tăng version đơn); dùng chung cho endpoint cũ và lưu hợp đồng + version. */
+    private async createRevisionCore(orderId: number, manager: EntityManager | undefined, username?: string, userId?: number) {
+        const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+        const versions = manager?.getRepository(SalesOrderVersion) ?? this.versionRepo;
+        const order = await orders.findOne({ where: { id: orderId }, relations: ['items', 'items.product'] });
         if (!order) throw new NotFoundException('Order not found');
 
         // Snapshot current data
         const snapshot = { ...order };
-        delete snapshot.id; // Avoid ID conflict in snapshot if strictly used
+        delete (snapshot as any).id; // Avoid ID conflict in snapshot if strictly used
 
-        const version = this.versionRepo.create({
+        const version = versions.create({
             order,
             version_number: order.version,
             data_snapshot: snapshot,
             created_by: username || String(userId)
         });
-        await this.versionRepo.save(version);
+        await versions.save(version);
 
         // Increment Order Version
         order.version = (order.version || 1) + 1;
-        await this.orderRepo.save(order);
+        await orders.save(order);
+        return order;
+    }
 
-        await this.systemService.logAction('SALES', 'CREATE_REVISION', `Created Version ${order.version - 1} for ${order.order_code}`, userId, username, order.order_code);
-        return this.getRevisions(orderId);
+    /**
+     * Lưu hợp đồng và (tuỳ chọn) tạo version trong CÙNG một giao dịch: lỗi ở bước nào thì không bước nào được ghi.
+     * Quyền SALES update/create và phạm vi chủ đơn do controller kiểm tra.
+     */
+    async saveContract(id: number, body: any, actor?: ScopeActor | null) {
+        const createVersion = body?.create_version === true;
+        const patch = {
+            contract_template_id: body?.contract_template_id,
+            contract_html: body?.contract_html,
+            contract_variables: body?.contract_variables,
+            contract_status: createVersion ? 'OFFICIAL' : (body?.contract_status ?? 'DRAFT'),
+        };
+        if (typeof patch.contract_html !== 'string' || !patch.contract_html.trim()) {
+            throw new BadRequestException('Nội dung hợp đồng không được để trống');
+        }
+        let revisionOrder: SalesOrder | undefined;
+        const result = await this.updateOrderFields(id, patch, undefined, undefined, actor, async (manager, saved) => {
+            if (createVersion) {
+                revisionOrder = await this.createRevisionCore(saved.id, manager, (actor as any)?.username, (actor as any)?.id);
+            }
+        });
+        if (revisionOrder) {
+            await this.systemService.logAction('SALES', 'CREATE_REVISION', `Created Version ${revisionOrder.version - 1} for ${revisionOrder.order_code}`, (actor as any)?.id, (actor as any)?.username, revisionOrder.order_code);
+            return this.findOne(id, actor);
+        }
+        return result;
     }
 
     async getRevisions(orderId: number) {

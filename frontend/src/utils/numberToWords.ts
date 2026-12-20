@@ -1,5 +1,5 @@
 export function numberToWords(num: number): string {
-    if (num === 0) return "không đồng";
+    if (num === 0) return "Không đồng";
     if (!Number.isFinite(num)) return String(num);
 
     const isNegative = num < 0;

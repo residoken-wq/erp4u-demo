@@ -1,14 +1,14 @@
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import SafeHtml from '../common/SafeHtml';
-import { Grid, Modal, Form, Select, Button, Checkbox, Row, Col, Input, Divider, Card, AutoComplete, message, Spin } from 'antd';
+import { Grid, Modal, Form, Select, Button, Checkbox, Row, Col, Input, Divider, Card, AutoComplete, message, Spin, Alert } from 'antd';
 import { PrinterOutlined, ReloadOutlined, SaveOutlined, FileSyncOutlined, EyeOutlined, EyeInvisibleOutlined, SyncOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import api from '../../utils/api';
 import { numberToWords } from '../../utils/numberToWords';
 import { resolveOrderDisplayTotals } from '../../utils/orderMoneyDisplay';
-import { escapeHtml, fillContractTemplate, textToHtml, buildContractPrintDocument } from '../../utils/contractRender';
+import { escapeHtml, fillContractTemplate, textToHtml, buildContractPrintDocument, resolveContractCode, placeItemsTable } from '../../utils/contractRender';
 
 const formatImgUrl = (url?: string) => {
     if (!url) return '';
@@ -87,6 +87,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     // Detect which text_content vars are used in current template
     const [activeTextContentVars, setActiveTextContentVars] = useState<string[]>([]);
     const [isUsingSavedHtml, setIsUsingSavedHtml] = useState(false);
+    const isStale = Boolean(initialData?.contract_stale);
 
     // Fetch seller info on mount
     useEffect(() => {
@@ -255,7 +256,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             einvoice_email: initialData.customer?.einvoice_email || '...',
 
             order_code: initialData.order_code || '...',
-            contract_code: `TLG/${dayjs().format('YYYY')}-${initialData.id || ''}`,
+            contract_code: resolveContractCode(initialData, dayjs().format('YYYY')),
             order_date: dayjs(initialData.order_date).format('DD/MM/YYYY'),
             total_amount_text: resolveOrderDisplayTotals(initialData).totalAmount.toLocaleString('vi-VN') + ' đ',
 
@@ -295,7 +296,10 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
         });
 
         // 3. Generate Appendix
-        let appendixHtml = '';
+        let productAppendixHtml = '';
+        let imagesAppendixHtml = '';
+        let productTableHtml = '';
+        let productInlineHtml = '';
 
         // Product List
         if (values.include_product_list) {
@@ -339,9 +343,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                             </tr>
             `;
 
-            appendixHtml += `
-                <div style="page-break-before: always;">
-                    <h3 style="text-align: center; text-transform: uppercase; margin-top: 30px;">Phụ Lục 01: Danh Sách Sản Phẩm</h3>
+            productTableHtml = `
                     <table border="1" style="width:100%; border-collapse:collapse; margin-top: 20px;">
                         <thead>
                             <tr style="background:#f5f5f5">
@@ -374,13 +376,19 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                             ${tfootHtml}
                         </tfoot>
                     </table>
+            `;
+            productInlineHtml = `<div style="margin: 12px 0;">${productTableHtml}</div>`;
+            productAppendixHtml = `
+                <div style="page-break-before: always;">
+                    <h3 style="text-align: center; text-transform: uppercase; margin-top: 30px;">Phụ Lục 01: Danh Sách Sản Phẩm</h3>
+                    ${productTableHtml}
                 </div>
             `;
         }
 
         // Images Appendix
         if (appendixImages.length > 0) {
-            appendixHtml += `
+            imagesAppendixHtml = `
                 <div style="page-break-before: always;">
                     <h3 style="text-align: center; text-transform: uppercase; margin-top: 30px;">Phụ Lục 02: Hình Ảnh Tham Khảo</h3>
                     <div style="display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; margin-top: 20px;">
@@ -419,13 +427,9 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             `;
         }
 
-        // Replace {{items_table}} if it exists in main content (legacy support), otherwise append to end
-        if (content.includes('{{items_table}}')) {
-            content = content.replace('{{items_table}}', ''); // Clear placeholder to avoid dupes if we append
-        }
-
-        // Append Appendix
-        content += appendixHtml;
+        // {{items_table}}: chèn bảng sản phẩm đúng vị trí placeholder; không có placeholder thì nối phụ lục sản phẩm ở cuối.
+        // Phụ lục hình ảnh luôn nằm sau cùng.
+        content = placeItemsTable(content, productInlineHtml, productAppendixHtml) + imagesAppendixHtml;
 
         setIsUsingSavedHtml(false);
         setPreviewHtml(content);
@@ -434,6 +438,17 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     const { canCreate, canUpdate } = usePermission('SALES');
     const handleSave = async (createVersion: boolean = false) => {
         if (!canUpdate || (createVersion && !canCreate)) return;
+        if (isStale && isUsingSavedHtml) {
+            const proceed = await new Promise<boolean>((resolve) => Modal.confirm({
+                title: 'Hợp đồng đang lệch với đơn',
+                content: 'Nội dung hợp đồng đã lưu chưa phản ánh các thay đổi mới của đơn. Bấm "Tạo lại hợp đồng" để cập nhật trước khi lưu, hoặc chọn lưu nguyên bản cũ.',
+                okText: 'Vẫn lưu bản cũ',
+                cancelText: 'Quay lại',
+                onOk: () => resolve(true),
+                onCancel: () => resolve(false),
+            }));
+            if (!proceed) return;
+        }
         try {
             setSaving(true);
             const values = form.getFieldsValue();
@@ -488,20 +503,15 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             let finalHtmlToSave = previewHtml.replace(/<span style="color:red; background: #ffe6e6; border-bottom: 1px dotted red;"> \[Điền: [^\]]+\] <\/span>/g, '...');
             finalHtmlToSave = finalHtmlToSave.replace(/<span style="color:purple; background: #f3e8ff; border-bottom: 1px dotted purple;"> \[Soạn: [^\]]+\] <\/span>/g, '...');
             
-            await api.put(`/sales/${initialData.id}`, {
+            // Một lệnh duy nhất: server lưu hợp đồng và (nếu cần) tạo version trong cùng giao dịch.
+            await api.put(`/sales/${initialData.id}/contract`, {
                 contract_template_id: values.template_id,
                 contract_html: finalHtmlToSave,
                 contract_variables: { ...values, appendixImages },
-                contract_status: createVersion ? 'OFFICIAL' : 'DRAFT'
+                create_version: createVersion,
             });
-            
-            if (createVersion) {
-                await api.post(`/sales/${initialData.id}/revision`);
-                message.success("Đã lưu hợp đồng và tạo Version mới!");
-            } else {
-                message.success("Đã lưu bản nháp hợp đồng thành công!");
-            }
-            
+            message.success(createVersion ? "Đã lưu hợp đồng và tạo Version mới!" : "Đã lưu bản nháp hợp đồng thành công!");
+
             if (onSuccess) onSuccess();
         } catch(e) {
             message.error("Lỗi khi lưu hợp đồng");
@@ -578,6 +588,16 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                  </div>
             ]}
         >
+            {isStale && isUsingSavedHtml && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message="Hợp đồng lệch với đơn"
+                    description="Đơn đã được sửa (sản phẩm, số lượng, giá, VAT hoặc chiết khấu) sau khi lưu hợp đồng."
+                    action={<Button size="small" type="primary" icon={<SyncOutlined />} onClick={handleGeneratePreview}>Tạo lại hợp đồng</Button>}
+                />
+            )}
             <Row gutter={isMobile ? 0 : 24} style={isMobile ? undefined : { height: '70vh' }}>
                 <Col xs={24} md={7} style={isMobile ? { marginBottom: 12 } : { borderRight: '1px solid #f0f0f0', height: '100%', overflowY: 'auto', paddingRight: 10 }}>
                     <Form form={form} layout="vertical" onValuesChange={() => {

@@ -2,11 +2,14 @@ import { SalesService } from '../sales.service';
 import { PaymentStatus, SalesOrder, SalesOrderStatus } from '../sales-order.entity';
 import { SalesOrderItem } from '../sales-order-item.entity';
 import { Customer } from '../../customers/customer.entity';
+import { SalesOrderVersion } from '../sales-order-version.entity';
+import { computeContractOrderHash, isContractStale } from '../contract.helper';
 
 describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + syncSOPaymentStatus', () => {
   const buildService = (initialOrder: Partial<SalesOrder>) => {
     let orderState: any = {
       id: 1,
+      version: 1,
       order_code: 'SO-DEMO-UPD-01',
       status: SalesOrderStatus.SO_PENDING,
       customer_name: 'Khách hàng Demo 01',
@@ -51,8 +54,14 @@ describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + s
       findOne: jest.fn(async () => null),
     };
 
+    const versionRepo: any = {
+      create: jest.fn((v: any) => ({ ...v })),
+      save: jest.fn(async (v: any) => v),
+    };
+
     const manager: any = {
       getRepository: jest.fn((entity: any) => {
+        if (entity === SalesOrderVersion) return versionRepo;
         if (entity === SalesOrder) return orderRepo;
         if (entity === SalesOrderItem) return itemRepo;
         if (entity === Customer) return customerRepo;
@@ -123,7 +132,7 @@ describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + s
       ...orderState,
     }));
 
-    return { service, orderRepo, dataSource, manager, financeService, getState: () => orderState };
+    return { service, orderRepo, dataSource, manager, financeService, versionRepo, getState: () => orderState };
   };
 
   it('lưu hợp đồng: ghi contract_html/variables nhưng giữ khoá khuyến mãi do server sở hữu, không đổi tổng tiền', async () => {
@@ -207,5 +216,59 @@ describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + s
     // 1,000,000 - 10% (100,000) = 900,000; + 10% VAT (90,000) + 50,000 ship = 1,040,000
     expect(afterDiscount.discount_amount).toBe(100000);
     expect(afterDiscount.total_amount).toBe(1040000);
+  });
+
+  it('lưu hợp đồng lần đầu cố định số hợp đồng, lần sau mở lại/lưu lại không đổi số', async () => {
+    const { service, getState } = buildService({});
+    await service.update(1, { contract_html: '<p>HD</p>', contract_variables: { contract_code: 'TLG/2099-777' } });
+    expect(getState().contract_variables.contract_code).toMatch(/^TLG\/\d{4}-1$/);
+    const fixed = getState().contract_variables.contract_code;
+    await service.update(1, { contract_html: '<p>HD v2</p>', contract_variables: { contract_code: 'TLG/2001-1', sign_date: '01/01/2027' } });
+    expect(getState().contract_variables.contract_code).toBe(fixed);
+    expect(getState().contract_variables.sign_date).toBe('01/01/2027');
+  });
+
+  it('client không tự đặt được dấu băm đơn; lưu hợp đồng ghi dấu băm hiện tại và phát hiện đơn bị sửa sau đó', async () => {
+    const { service, getState } = buildService({});
+    await service.update(1, { contract_html: '<p>HD</p>', contract_variables: { contract_order_hash: 'gia-mao' } });
+    const vars = getState().contract_variables;
+    expect(vars.contract_order_hash).toBe(computeContractOrderHash(getState()));
+    expect(isContractStale(getState())).toBe(false);
+
+    await service.update(1, { vat_rate: 8 });
+    expect(isContractStale(getState())).toBe(true);
+    expect(getState().contract_variables.contract_order_hash).toBe(vars.contract_order_hash);
+
+    await service.update(1, { contract_html: '<p>HD tạo lại</p>', contract_variables: {} });
+    expect(isContractStale(getState())).toBe(false);
+  });
+
+  it('saveContract: lưu hợp đồng OFFICIAL và tạo version trong cùng một giao dịch', async () => {
+    const { service, dataSource, versionRepo, getState } = buildService({});
+    const res: any = await service.saveContract(1, {
+      contract_template_id: 3, contract_html: '<p>HD</p>', contract_variables: { sign_date: '20/12/2026' }, create_version: true,
+    }, { id: 5, username: 'nv.test01' } as any);
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(getState().contract_status).toBe('OFFICIAL');
+    expect(getState().contract_html).toBe('<p>HD</p>');
+    expect(versionRepo.save).toHaveBeenCalledTimes(1);
+    expect(versionRepo.create).toHaveBeenCalledWith(expect.objectContaining({ version_number: 1, created_by: 'nv.test01' }));
+    expect(getState().version).toBe(2);
+    expect(res.contract_status).toBe('OFFICIAL');
+  });
+
+  it('saveContract: lỗi khi tạo version làm cả giao dịch lỗi (không có bước PUT độc lập commit trước)', async () => {
+    const { service, dataSource, versionRepo } = buildService({});
+    versionRepo.save.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.saveContract(1, { contract_html: '<p>HD</p>', create_version: true }, { id: 5 } as any)).rejects.toThrow('db down');
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('saveContract bản nháp không tạo version và từ chối nội dung rỗng', async () => {
+    const { service, versionRepo, getState } = buildService({});
+    await service.saveContract(1, { contract_html: '<p>HD</p>' }, { id: 5 } as any);
+    expect(getState().contract_status).toBe('DRAFT');
+    expect(versionRepo.save).not.toHaveBeenCalled();
+    await expect(service.saveContract(1, { contract_html: '  ' }, { id: 5 } as any)).rejects.toThrow();
   });
 });

@@ -4,8 +4,8 @@ import { numberToWords } from '../numberToWords.ts';
 
 describe('numberToWords', () => {
     it('handles zero and sub-unit decimals', () => {
-        assert.equal(numberToWords(0), 'không đồng');
-        assert.equal(numberToWords(-0), 'không đồng');
+        assert.equal(numberToWords(0), 'Không đồng');
+        assert.equal(numberToWords(-0), 'Không đồng');
         assert.equal(numberToWords(0.4), 'Không đồng');
     });
 
