@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Table, Button, Tag } from 'antd';
 import { HistoryOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { formatRevisionCreator } from '../../utils/revisionCreator';
 import { calculateRevisionTotals } from '../../utils/moneyDisplayHelpers';
 
 interface Revision {
@@ -137,7 +138,7 @@ const RevisionHistoryModal: React.FC<Props> = ({
                 columns={[
                     { title: 'Version', dataIndex: 'version_number', render: (v) => <Tag>v{v}</Tag> },
                     { title: 'Ngày tạo', dataIndex: 'created_at', render: (t) => dayjs(t).format('DD/MM/YYYY HH:mm') },
-                    { title: 'Người tạo', dataIndex: 'created_by' },
+                    { title: 'Người tạo', dataIndex: 'created_by', render: (v: any) => formatRevisionCreator(v) },
                     {
                         title: 'Action', render: (r) => (
                             <Button size="small" onClick={() => showRevisionDetail(r)}>Xem chi tiết</Button>
