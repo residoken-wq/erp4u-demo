@@ -36,10 +36,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-006", "HR-007"],
         steps: [
-            // TODO(KH-014 screenshot): HR-001-step-01-vi.png — /hr, nhóm HR:view, HR:create, HR:update
-            { title: "Mở hồ sơ", description: "Trong “Nhân sự (HR)” → “Nhân viên”, chọn “Thêm nhân viên”. Để cập nhật hồ sơ đã có, chọn biểu tượng bút chì ở dòng tương ứng." },
-            // TODO(KH-014 screenshot): HR-001-step-02-vi.png — /hr, nhóm HR:view, HR:create, HR:update
-            { title: "Nhập và lưu thông tin", description: "Nhập “Họ và tên” (bắt buộc), ví dụ Nhân viên Test 01. Có thể nhập “SĐT” (0900000001), “Phòng ban”, “Chức vụ”, “Ngày vào làm” (DD/MM/YYYY), “Lương cơ bản” hoặc chọn “Ca làm việc” đã tạo. Xác nhận hộp thoại để lưu. Kiểm tra dòng vừa lưu trong bảng. Nếu gặp “Lỗi lưu nhân viên”, kiểm tra trường bắt buộc và quyền tạo hoặc cập nhật." },
+            { image: '/help/screenshots/HR-001-step-01-vi.png', title: "Mở hồ sơ", description: "Trong “Nhân sự (HR)” → “Nhân viên”, chọn “Thêm nhân viên”. Để cập nhật hồ sơ đã có, chọn biểu tượng bút chì ở dòng tương ứng." },
+            { image: '/help/screenshots/HR-001-step-02-vi.png', title: "Nhập và lưu thông tin", description: "Nhập “Họ và tên” (bắt buộc), ví dụ Nhân viên Test 01. Có thể nhập “SĐT” (0900000001), “Phòng ban”, “Chức vụ”, “Ngày vào làm” (DD/MM/YYYY), “Lương cơ bản” hoặc chọn “Ca làm việc” đã tạo. Xác nhận hộp thoại để lưu. Kiểm tra dòng vừa lưu trong bảng. Nếu gặp “Lỗi lưu nhân viên”, kiểm tra trường bắt buộc và quyền tạo hoặc cập nhật." },
         ],
     },
     {
@@ -78,12 +76,9 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-001", "HR-016"],
         steps: [
-            // TODO(KH-014 screenshot): HR-006-step-01-vi.png — /hr, nhóm HR:view, HR:create, HR:update
-            { title: "Mở biểu mẫu ca", description: "Trong “Nhân sự (HR)” → “Ca”, chọn “Thêm ca làm việc”. Với ca đã có, chọn biểu tượng bút chì." },
-            // TODO(KH-014 screenshot): HR-006-step-02-vi.png — /hr, nhóm HR:view, HR:create, HR:update
-            { title: "Đặt giờ và cách tính công", description: "Nhập “Tên ca” (Ca Test 01), “Giờ bắt đầu” (08:00) và “Giờ kết thúc” (17:00). Ba trường này bắt buộc. “Mã ca” và giờ nghỉ trưa là tùy chọn. Mặc định “Số giờ làm” là 8, “Tính công” là “Theo ngày”, “Trễ (phút)” là 15 và “Số ngày làm/tuần” là “6 ngày (T2-T7)”. Có thể chọn “Theo giờ” hoặc “5 ngày (T2-T6)”." },
-            // TODO(KH-014 screenshot): HR-006-step-03-vi.png — /hr, nhóm HR:view, HR:create, HR:update
-            { title: "Kiểm tra ca đã lưu", description: "Xác nhận hộp thoại và kiểm tra ca trong bảng. Nếu thấy “Lỗi lưu ca”, kiểm tra trường bắt buộc và quyền. Sau khi tạo ca, có thể gán ca tại trường “Ca làm việc” trong hồ sơ nhân viên." },
+            { image: '/help/screenshots/HR-006-step-01-vi.png', title: "Mở biểu mẫu ca", description: "Trong “Nhân sự (HR)” → “Ca”, chọn “Thêm ca làm việc”. Với ca đã có, chọn biểu tượng bút chì." },
+            { image: '/help/screenshots/HR-006-step-02-vi.png', title: "Đặt giờ và cách tính công", description: "Nhập “Tên ca” (Ca Test 01), “Giờ bắt đầu” (08:00) và “Giờ kết thúc” (17:00). Ba trường này bắt buộc. “Mã ca” và giờ nghỉ trưa là tùy chọn. Mặc định “Số giờ làm” là 8, “Tính công” là “Theo ngày”, “Trễ (phút)” là 15 và “Số ngày làm/tuần” là “6 ngày (T2-T7)”. Có thể chọn “Theo giờ” hoặc “5 ngày (T2-T6)”." },
+            { image: '/help/screenshots/HR-006-step-03-vi.png', title: "Kiểm tra ca đã lưu", description: "Xác nhận hộp thoại và kiểm tra ca trong bảng. Nếu thấy “Lỗi lưu ca”, kiểm tra trường bắt buộc và quyền. Sau khi tạo ca, có thể gán ca tại trường “Ca làm việc” trong hồ sơ nhân viên." },
         ],
     },
     {
@@ -121,10 +116,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-008", "HR-009"],
         steps: [
-            // TODO(KH-014 screenshot): HR-007-step-01-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Ghi nhận vào ca", description: "Trong “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 và bấm “CHECK IN”. Hệ thống lưu giờ vào và trạng thái PRESENT hoặc LATE. Nếu bản ghi mới nhất hôm nay đang mở, hệ thống trả lại bản ghi đó." },
-            // TODO(KH-014 screenshot): HR-007-step-02-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Ghi nhận ra ca", description: "Bấm “CHECK OUT”, rồi chọn biểu tượng danh sách để kiểm tra “Check-in”, “Check-out” và “Giờ làm”. Nếu hôm nay chưa có bản ghi, màn hình báo “Lỗi check-out”. Chọn đúng nhân viên và kiểm tra giờ vào trước khi thử lại.", warning: "Nếu tháng hiện tại đã có phiếu lương đã thanh toán cho nhân viên, thao tác CHECK OUT và chỉnh sửa/xóa chấm công trong tháng đó sẽ bị khóa." },
+            { image: '/help/screenshots/HR-007-step-01-vi.png', title: "Ghi nhận vào ca", description: "Trong “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 và bấm “CHECK IN”. Hệ thống lưu giờ vào và trạng thái PRESENT hoặc LATE. Nếu bản ghi mới nhất hôm nay đang mở, hệ thống trả lại bản ghi đó." },
+            { image: '/help/screenshots/HR-007-step-02-vi.png', title: "Ghi nhận ra ca", description: "Bấm “CHECK OUT”, rồi chọn biểu tượng danh sách để kiểm tra “Check-in”, “Check-out” và “Giờ làm”. Nếu hôm nay chưa có bản ghi, màn hình báo “Lỗi check-out”. Chọn đúng nhân viên và kiểm tra giờ vào trước khi thử lại.", warning: "Nếu tháng hiện tại đã có phiếu lương đã thanh toán cho nhân viên, thao tác CHECK OUT và chỉnh sửa/xóa chấm công trong tháng đó sẽ bị khóa." },
         ],
     },
     {
@@ -159,10 +152,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-007", "HR-009"],
         steps: [
-            // TODO(KH-014 screenshot): HR-008-step-01-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Kiểm tra bản ghi hiện có", description: "Trong “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 rồi chọn biểu tượng danh sách. Nếu ngày cần bổ sung đã có dòng, dùng hướng dẫn điều chỉnh công." },
-            // TODO(KH-014 screenshot): HR-008-step-02-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Tạo dòng còn thiếu", description: "Chọn “Tạo thủ công”. Điền “Nhân viên” và “Ngày” (bắt buộc, DD/MM/YYYY). Điền “Giờ vào” và “Giờ ra” theo HH:mm nếu có dữ liệu, rồi kiểm tra “Trạng thái” (mặc định “Có mặt”). Xác nhận và kiểm tra dòng mới. Khi có cả hai mốc, “Giờ làm” là chênh lệch giữa hai giờ. Nếu báo “Lỗi lưu”, kiểm tra nhân viên, ngày và quyền tạo.", warning: "Lưu ý: nếu tháng của bản ghi đã có phiếu lương đã thanh toán cho nhân viên, việc sửa hoặc xóa chấm công trong tháng đó sẽ bị khóa." },
+            { image: '/help/screenshots/HR-008-step-01-vi.png', title: "Kiểm tra bản ghi hiện có", description: "Trong “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 rồi chọn biểu tượng danh sách. Nếu ngày cần bổ sung đã có dòng, dùng hướng dẫn điều chỉnh công." },
+            { image: '/help/screenshots/HR-008-step-02-vi.png', title: "Tạo dòng còn thiếu", description: "Chọn “Tạo thủ công”. Điền “Nhân viên” và “Ngày” (bắt buộc, DD/MM/YYYY). Điền “Giờ vào” và “Giờ ra” theo HH:mm nếu có dữ liệu, rồi kiểm tra “Trạng thái” (mặc định “Có mặt”). Xác nhận và kiểm tra dòng mới. Khi có cả hai mốc, “Giờ làm” là chênh lệch giữa hai giờ. Nếu báo “Lỗi lưu”, kiểm tra nhân viên, ngày và quyền tạo.", warning: "Lưu ý: nếu tháng của bản ghi đã có phiếu lương đã thanh toán cho nhân viên, việc sửa hoặc xóa chấm công trong tháng đó sẽ bị khóa." },
         ],
     },
     {
@@ -198,10 +189,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-007", "HR-008"],
         steps: [
-            // TODO(KH-014 screenshot): HR-009-step-01-vi.png — /hr, nhóm HR:view, HR:update
-            { title: "Mở bản ghi cần sửa", description: "Trong “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 và biểu tượng danh sách. Tại dòng cần sửa, chọn biểu tượng bút chì để mở “Sửa chấm công”." },
-            // TODO(KH-014 screenshot): HR-009-step-02-vi.png — /hr, nhóm HR:view, HR:update
-            { title: "Sửa và đối chiếu", description: "Kiểm tra “Nhân viên” và “Ngày” bắt buộc, điều chỉnh “Giờ vào”, “Giờ ra” hoặc “Trạng thái” rồi xác nhận. Khi có cả hai mốc giờ, màn hình tính lại số giờ làm. Đối chiếu dòng sau khi thấy “Đã cập nhật”. Nếu báo “Lỗi lưu”, kiểm tra trường bắt buộc và quyền cập nhật.", warning: "Vì sao không sửa hoặc xóa được bản ghi chấm công? Khi tháng của bản ghi đã có phiếu lương được đánh dấu đã trả cho nhân viên đó, hệ thống khóa toàn bộ thao tác sửa và xóa chấm công trong kỳ lương đã thanh toán." },
+            { image: '/help/screenshots/HR-009-step-01-vi.png', title: "Mở bản ghi cần sửa", description: "Trong “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 và biểu tượng danh sách. Tại dòng cần sửa, chọn biểu tượng bút chì để mở “Sửa chấm công”." },
+            { image: '/help/screenshots/HR-009-step-02-vi.png', title: "Sửa và đối chiếu", description: "Kiểm tra “Nhân viên” và “Ngày” bắt buộc, điều chỉnh “Giờ vào”, “Giờ ra” hoặc “Trạng thái” rồi xác nhận. Khi có cả hai mốc giờ, màn hình tính lại số giờ làm. Đối chiếu dòng sau khi thấy “Đã cập nhật”. Nếu báo “Lỗi lưu”, kiểm tra trường bắt buộc và quyền cập nhật.", warning: "Vì sao không sửa hoặc xóa được bản ghi chấm công? Khi tháng của bản ghi đã có phiếu lương được đánh dấu đã trả cho nhân viên đó, hệ thống khóa toàn bộ thao tác sửa và xóa chấm công trong kỳ lương đã thanh toán." },
         ],
     },
     {
@@ -238,10 +227,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-011", "HR-012"],
         steps: [
-            // TODO(KH-014 screenshot): HR-010-step-01-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Mở đơn nghỉ", description: "Trong “Nhân sự (HR)” → “Nghỉ phép”, chọn “Đăng ký nghỉ phép”. Chọn “Nhân viên” (Nhân viên Test 01) và “Loại nghỉ” (mặc định “Phép năm”)." },
-            // TODO(KH-014 screenshot): HR-010-step-02-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Chọn thời gian và gửi đơn", description: "Nhập “Từ ngày” và “Đến ngày” (bắt buộc, DD/MM/YYYY). Hệ thống đếm cả ngày đầu lẫn ngày cuối. Với đơn một ngày nghỉ nửa buổi, chọn “Nghỉ nửa ngày (0.5)” và kiểm tra “Số ngày nghỉ” là 0,5. Xác nhận và kiểm tra dòng “Chờ duyệt” (PENDING). Nếu báo “Lỗi tạo đơn”, kiểm tra các trường bắt buộc và quyền tạo.", warning: "Đơn nghỉ sau khi đã được duyệt hoặc từ chối không thể đảo ngược hoặc xóa. Nếu tháng nghỉ phép đã trả lương cho nhân viên, thao tác duyệt/từ chối/xóa đơn trong tháng đó cũng bị khóa." },
+            { image: '/help/screenshots/HR-010-step-01-vi.png', title: "Mở đơn nghỉ", description: "Trong “Nhân sự (HR)” → “Nghỉ phép”, chọn “Đăng ký nghỉ phép”. Chọn “Nhân viên” (Nhân viên Test 01) và “Loại nghỉ” (mặc định “Phép năm”)." },
+            { image: '/help/screenshots/HR-010-step-02-vi.png', title: "Chọn thời gian và gửi đơn", description: "Nhập “Từ ngày” và “Đến ngày” (bắt buộc, DD/MM/YYYY). Hệ thống đếm cả ngày đầu lẫn ngày cuối. Với đơn một ngày nghỉ nửa buổi, chọn “Nghỉ nửa ngày (0.5)” và kiểm tra “Số ngày nghỉ” là 0,5. Xác nhận và kiểm tra dòng “Chờ duyệt” (PENDING). Nếu báo “Lỗi tạo đơn”, kiểm tra các trường bắt buộc và quyền tạo.", warning: "Đơn nghỉ sau khi đã được duyệt hoặc từ chối không thể đảo ngược hoặc xóa. Nếu tháng nghỉ phép đã trả lương cho nhân viên, thao tác duyệt/từ chối/xóa đơn trong tháng đó cũng bị khóa." },
         ],
     },
     {
@@ -278,10 +265,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-010", "HR-012"],
         steps: [
-            // TODO(KH-014 screenshot): HR-011-step-01-vi.png — /hr, nhóm HR:view, HR:update
-            { title: "Đối chiếu đơn chờ duyệt", description: "Trong “Nhân sự (HR)” → “Nghỉ phép”, tìm dòng “Chờ duyệt” (PENDING) của Nhân viên Test 01. Kiểm tra “Loại”, “Từ ngày”, “Đến ngày” và “Số ngày”." },
-            // TODO(KH-014 screenshot): HR-011-step-02-vi.png — /hr, nhóm HR:view, HR:update
-            { title: "Ghi quyết định", description: "Chọn “Duyệt” hoặc “Từ chối”. Kiểm tra dòng chuyển sang “Đã duyệt” (APPROVED) hoặc “Từ chối” (REJECTED). Nếu báo “Lỗi duyệt đơn”, kiểm tra đơn còn tồn tại, kỳ lương chưa trả và quyền cập nhật. Với phép năm được duyệt, chọn lại nhân viên để đối chiếu số dư.", warning: "Khi kỳ lương của đơn Chờ duyệt đã được thanh toán, các nút duyệt, từ chối và xóa được thay bằng nút “Thao tác” bị vô hiệu hóa. Rê chuột lên nút để xem “Kỳ lương đã được thanh toán.” Đơn đã duyệt hoặc từ chối cũng bị khóa và hiển thị “Đơn nghỉ phép đã được xử lý.”" },
+            { image: '/help/screenshots/HR-011-step-01-vi.png', title: "Đối chiếu đơn chờ duyệt", description: "Trong “Nhân sự (HR)” → “Nghỉ phép”, tìm dòng “Chờ duyệt” (PENDING) của Nhân viên Test 01. Kiểm tra “Loại”, “Từ ngày”, “Đến ngày” và “Số ngày”." },
+            { image: '/help/screenshots/HR-011-step-02-vi.png', title: "Ghi quyết định", description: "Chọn “Duyệt” hoặc “Từ chối”. Kiểm tra dòng chuyển sang “Đã duyệt” (APPROVED) hoặc “Từ chối” (REJECTED). Nếu báo “Lỗi duyệt đơn”, kiểm tra đơn còn tồn tại, kỳ lương chưa trả và quyền cập nhật. Với phép năm được duyệt, chọn lại nhân viên để đối chiếu số dư.", warning: "Khi kỳ lương của đơn Chờ duyệt đã được thanh toán, các nút duyệt, từ chối và xóa được thay bằng nút “Thao tác” bị vô hiệu hóa. Rê chuột lên nút để xem “Kỳ lương đã được thanh toán.” Đơn đã duyệt hoặc từ chối cũng bị khóa và hiển thị “Đơn nghỉ phép đã được xử lý.”" },
         ],
     },
     {
@@ -315,10 +300,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-010", "HR-011"],
         steps: [
-            // TODO(KH-014 screenshot): HR-012-step-01-vi.png — /hr, nhóm HR:view
-            { title: "Chọn nhân viên", description: "Trong “Nhân sự (HR)” → “Nghỉ phép”, dùng ô “Chọn nhân viên xem số dư phép...” và chọn Nhân viên Test 01." },
-            // TODO(KH-014 screenshot): HR-012-step-02-vi.png — /hr, nhóm HR:view
-            { title: "Đối chiếu số dư năm hiện tại", description: "Đọc “Phép năm”, “Tồn năm trước”, “Đã sử dụng” và “Còn lại”. Hệ thống trừ tổng ngày của đơn phép năm đã duyệt có ngày bắt đầu thuộc năm đang xem. Khi chưa có thiết lập, hệ thống dùng 12 ngày phép năm và 0 ngày tồn." },
+            { image: '/help/screenshots/HR-012-step-01-vi.png', title: "Chọn nhân viên", description: "Trong “Nhân sự (HR)” → “Nghỉ phép”, dùng ô “Chọn nhân viên xem số dư phép...” và chọn Nhân viên Test 01." },
+            { image: '/help/screenshots/HR-012-step-02-vi.png', title: "Đối chiếu số dư năm hiện tại", description: "Đọc “Phép năm”, “Tồn năm trước”, “Đã sử dụng” và “Còn lại”. Hệ thống trừ tổng ngày của đơn phép năm đã duyệt có ngày bắt đầu thuộc năm đang xem. Khi chưa có thiết lập, hệ thống dùng 12 ngày phép năm và 0 ngày tồn." },
         ],
     },
     {
@@ -358,12 +341,9 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-006", "HR-017", "HR-019"],
         steps: [
-            // TODO(KH-014 screenshot): HR-016-step-01-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Chọn kỳ của phiếu", description: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ." },
-            // TODO(KH-014 screenshot): HR-016-step-02-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Đối chiếu công và các khoản", description: "Kiểm tra “Chuẩn” và “Thực tế”. Ca theo ngày điền “Thực tế” bằng số ngày có chấm công trong kỳ (nửa ngày tính 0,5; ngày chấm công trùng đơn nghỉ không lương đã duyệt không được tính), cộng ngày nghỉ có lương đã duyệt (phép năm, ốm, thai sản, khác) rơi vào ngày chưa đủ công. Nếu nhân viên chưa có chấm công nào trong kỳ, hệ thống dùng số ngày chuẩn trừ số ngày nghỉ không lương. Khi số theo chấm công và số theo công chuẩn (công chuẩn trừ nghỉ không lương, ngày vắng và nửa ngày) lệch nhau từ 1 ngày trở lên, biểu mẫu hiện cảnh báo kèm hai nút để chọn một trong hai số. Ca theo giờ cộng giờ chấm công trong tháng, giờ mỗi ngày đã trừ khoảng nghỉ giữa ca. Giờ vượt chuẩn ca chỉ hiện để tham khảo, không tự cộng tiền. Kiểm tra lại số thực tế trước khi lưu. Có thể nhập “Thưởng”, các khoản phụ cấp và các khoản khấu trừ “Công đoàn”, “Thuế TNCN”, “Khấu trừ khác”. Thực nhận được tính lại ở máy chủ. Tùy chọn “Tính các loại Bảo Hiểm (BHXH, BHYT, BHTN)” mặc định được chọn." },
-            // TODO(KH-014 screenshot): HR-016-step-03-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Lưu và kiểm tra kết quả", description: "Xác nhận để lưu phiếu. Kiểm tra dòng mới và cột “Thực nhận”. Lương theo ngày dùng tỷ lệ công thực tế trên công chuẩn, còn lương theo giờ nhân mức cơ bản với giờ thực tế. Cả hai làm tròn phần lương thực tế đến nghìn đồng. Nếu báo “Lỗi lưu phiếu”, kiểm tra các trường bắt buộc và quyền tạo.", warning: "Phiếu đã duyệt được khóa sửa và xóa. Sau khi thanh toán, hệ thống cũng khóa chấm công và duyệt hoặc xóa đơn nghỉ phép của nhân viên trong kỳ tương ứng." },
+            { image: '/help/screenshots/HR-016-step-01-vi.png', title: "Chọn kỳ của phiếu", description: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ." },
+            { image: '/help/screenshots/HR-016-step-02-vi.png', title: "Đối chiếu công và các khoản", description: "Kiểm tra “Chuẩn” và “Thực tế”. Ca theo ngày điền “Thực tế” bằng số ngày có chấm công trong kỳ (nửa ngày tính 0,5; ngày chấm công trùng đơn nghỉ không lương đã duyệt không được tính), cộng ngày nghỉ có lương đã duyệt (phép năm, ốm, thai sản, khác) rơi vào ngày chưa đủ công. Nếu nhân viên chưa có chấm công nào trong kỳ, hệ thống dùng số ngày chuẩn trừ số ngày nghỉ không lương. Khi số theo chấm công và số theo công chuẩn (công chuẩn trừ nghỉ không lương, ngày vắng và nửa ngày) lệch nhau từ 1 ngày trở lên, biểu mẫu hiện cảnh báo kèm hai nút để chọn một trong hai số. Ca theo giờ cộng giờ chấm công trong tháng, giờ mỗi ngày đã trừ khoảng nghỉ giữa ca. Giờ vượt chuẩn ca chỉ hiện để tham khảo, không tự cộng tiền. Kiểm tra lại số thực tế trước khi lưu. Có thể nhập “Thưởng”, các khoản phụ cấp và các khoản khấu trừ “Công đoàn”, “Thuế TNCN”, “Khấu trừ khác”. Thực nhận được tính lại ở máy chủ. Tùy chọn “Tính các loại Bảo Hiểm (BHXH, BHYT, BHTN)” mặc định được chọn." },
+            { image: '/help/screenshots/HR-016-step-03-vi.png', title: "Lưu và kiểm tra kết quả", description: "Xác nhận để lưu phiếu. Kiểm tra dòng mới và cột “Thực nhận”. Lương theo ngày dùng tỷ lệ công thực tế trên công chuẩn, còn lương theo giờ nhân mức cơ bản với giờ thực tế. Cả hai làm tròn phần lương thực tế đến nghìn đồng. Nếu báo “Lỗi lưu phiếu”, kiểm tra các trường bắt buộc và quyền tạo.", warning: "Phiếu đã duyệt được khóa sửa và xóa. Sau khi thanh toán, hệ thống cũng khóa chấm công và duyệt hoặc xóa đơn nghỉ phép của nhân viên trong kỳ tương ứng." },
             { title: "Duyệt phiếu", description: "Nhân sự có quyền cập nhật HR kiểm tra số thực nhận rồi chọn “Duyệt”. Phiếu chuyển từ “Chờ duyệt” sang “Đã duyệt” và xuất hiện trong danh sách chờ chi." },
             { title: "Chi lương", description: "Kế toán có quyền tạo phiếu trong Tài chính mở “Tài chính (Thu/Chi)” → “Chi lương”. Chọn “Chi” trên phiếu đã duyệt, chọn quỹ hoặc tài khoản rồi xác nhận. Hệ thống tạo phiếu chi và ghi nhận phiếu lương đã thanh toán." },
         ],
@@ -402,10 +382,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-016", "HR-019"],
         steps: [
-            // TODO(KH-014 screenshot): HR-017-step-01-vi.png — /hr, nhóm HR:view
-            { title: "Lọc danh sách", description: "Trong “Nhân sự (HR)” → “Lương”, nhập Nhân viên Test 01 vào “Tìm tên nhân viên...” và chọn khoảng “Từ tháng” đến “Đến tháng” (MM/YYYY). Nếu không có dòng, xóa bộ lọc hoặc kiểm tra tháng đã có phiếu." },
-            // TODO(KH-014 screenshot): HR-017-step-02-vi.png — /hr, nhóm HR:view
-            { title: "Đối chiếu phiếu trong kết quả", description: "Xem cột “Thực nhận” và tổng của các dòng sau lọc. Kiểm tra “Chờ duyệt”, “Đã duyệt” hoặc “Đã thanh toán”, rồi chọn “Xem” ở dòng cần đối chiếu để mở “Phiếu Lương”.", warning: "Vì sao không sửa hoặc xóa được phiếu lương? Phiếu đã duyệt được khóa sửa và xóa. Khi đã thanh toán, hệ thống còn khóa chấm công và duyệt hoặc xóa đơn nghỉ phép của nhân viên trong tháng đó." },
+            { image: '/help/screenshots/HR-017-step-01-vi.png', title: "Lọc danh sách", description: "Trong “Nhân sự (HR)” → “Lương”, nhập Nhân viên Test 01 vào “Tìm tên nhân viên...” và chọn khoảng “Từ tháng” đến “Đến tháng” (MM/YYYY). Nếu không có dòng, xóa bộ lọc hoặc kiểm tra tháng đã có phiếu." },
+            { image: '/help/screenshots/HR-017-step-02-vi.png', title: "Đối chiếu phiếu trong kết quả", description: "Xem cột “Thực nhận” và tổng của các dòng sau lọc. Kiểm tra “Chờ duyệt”, “Đã duyệt” hoặc “Đã thanh toán”, rồi chọn “Xem” ở dòng cần đối chiếu để mở “Phiếu Lương”.", warning: "Vì sao không sửa hoặc xóa được phiếu lương? Phiếu đã duyệt được khóa sửa và xóa. Khi đã thanh toán, hệ thống còn khóa chấm công và duyệt hoặc xóa đơn nghỉ phép của nhân viên trong tháng đó." },
         ],
     },
     {
@@ -440,10 +418,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-016", "HR-017"],
         steps: [
-            // TODO(KH-014 screenshot): HR-019-step-01-vi.png — /hr, nhóm HR:view
-            { title: "Tìm phiếu của nhân viên", description: "Trong “Nhân sự (HR)” → “Lương”, dùng “Tìm tên nhân viên...” để tìm Nhân viên Test 01. Có thể giới hạn bằng “Từ tháng” và “Đến tháng”." },
-            // TODO(KH-014 screenshot): HR-019-step-02-vi.png — /hr, nhóm HR:view
-            { title: "Mở phiếu và kiểm tra", description: "Chọn “Xem” tại dòng đúng tháng. Đối chiếu tháng và năm trong “Phiếu Lương” với dòng trong bảng. Nếu chưa có kết quả, mở rộng bộ lọc và kiểm tra phiếu đã được tạo." },
+            { image: '/help/screenshots/HR-019-step-01-vi.png', title: "Tìm phiếu của nhân viên", description: "Trong “Nhân sự (HR)” → “Lương”, dùng “Tìm tên nhân viên...” để tìm Nhân viên Test 01. Có thể giới hạn bằng “Từ tháng” và “Đến tháng”." },
+            { image: '/help/screenshots/HR-019-step-02-vi.png', title: "Mở phiếu và kiểm tra", description: "Chọn “Xem” tại dòng đúng tháng. Đối chiếu tháng và năm trong “Phiếu Lương” với dòng trong bảng. Nếu chưa có kết quả, mở rộng bộ lọc và kiểm tra phiếu đã được tạo." },
         ],
     },
     {
@@ -480,10 +456,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-021"],
         steps: [
-            // TODO(KH-014 screenshot): HR-020-step-01-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Mở tin tuyển dụng mới", description: "Trong “Nhân sự (HR)” → “Tuyển Dụng” → “Tin Tuyển Dụng”, chọn “Tạo JD Mới”." },
-            // TODO(KH-014 screenshot): HR-020-step-02-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Nhập nội dung rồi lưu nháp", description: "Điền “Tiêu đề JD” (Vị trí Test 01) và “Đường dẫn (Slug)” (vi-tri-test-01). Cả hai bắt buộc. Có thể điền “Phòng ban” và “Chi tiết Mô Tả Công Việc (JD)”. Giữ “Trạng thái tuyển dụng” ở “Nháp (Chưa công bố)” rồi chọn “Lưu thông tin”. Kiểm tra tin mới ở trạng thái DRAFT. Nếu báo “Lỗi khi lưu dữ liệu”, kiểm tra trường bắt buộc và quyền tạo." },
+            { image: '/help/screenshots/HR-020-step-01-vi.png', title: "Mở tin tuyển dụng mới", description: "Trong “Nhân sự (HR)” → “Tuyển Dụng” → “Tin Tuyển Dụng”, chọn “Tạo JD Mới”." },
+            { image: '/help/screenshots/HR-020-step-02-vi.png', title: "Nhập nội dung rồi lưu nháp", description: "Điền “Tiêu đề JD” (Vị trí Test 01) và “Đường dẫn (Slug)” (vi-tri-test-01). Cả hai bắt buộc. Có thể điền “Phòng ban” và “Chi tiết Mô Tả Công Việc (JD)”. Giữ “Trạng thái tuyển dụng” ở “Nháp (Chưa công bố)” rồi chọn “Lưu thông tin”. Kiểm tra tin mới ở trạng thái DRAFT. Nếu báo “Lỗi khi lưu dữ liệu”, kiểm tra trường bắt buộc và quyền tạo." },
         ],
     },
     {
@@ -517,8 +491,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-020", "HR-026"],
         steps: [
-            // TODO(KH-014 screenshot): HR-021-step-01-vi.png — /hr, nhóm HR:view
-            { title: "Mở danh sách ứng viên", description: "Trong “Nhân sự (HR)” → “Tuyển Dụng” → “Ứng Viên”, tìm dòng Ứng viên Test 01 đã có trong dữ liệu demo." },
+            { image: '/help/screenshots/HR-021-step-01-vi.png', title: "Mở danh sách ứng viên", description: "Trong “Nhân sự (HR)” → “Tuyển Dụng” → “Ứng Viên”, tìm dòng Ứng viên Test 01 đã có trong dữ liệu demo." },
             // TODO(KH-014 screenshot): HR-021-step-02-vi.png — /hr, nhóm HR:view
             { title: "Đối chiếu hồ sơ", description: "Kiểm tra “Vị trí”, “Trạng thái” và “Nguồn”. Chọn “Xem CV” khi dòng có liên kết CV. Nếu gặp “Lỗi tải danh sách ứng viên”, kiểm tra gói HR và quyền nhóm HR:view." },
         ],
@@ -562,10 +535,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         related: ["HR-001"],
         steps: [
-            // TODO(KH-014 screenshot): HR-023-step-01-vi.png — /hr, nhóm HR:view, HR:create, HR:update
-            { title: "Chuẩn bị và tạo đợt", description: "Trong “Nhân sự (HR)” → “Đánh giá 360” → “Đợt đánh giá 360”, chọn “Tạo đợt đánh giá”. Cần có nhân viên và câu hỏi đã cấu hình. Nhập “Tên đợt đánh giá” (Đợt đánh giá Test 01) và số câu theo danh mục. Các ô “Số câu …” mặc định 0. Xác nhận để tạo đợt DRAFT." },
-            // TODO(KH-014 screenshot): HR-023-step-02-vi.png — /hr, nhóm HR:view, HR:create, HR:update
-            { title: "Công bố và kiểm tra", description: "Chọn “Publish” trên đợt DRAFT, đọc hộp xác nhận rồi xác nhận khi sẵn sàng giao bài cho toàn bộ nhân viên trong danh sách. Kiểm tra trạng thái ACTIVE. Nếu báo “Lỗi Publish”, tải lại và kiểm tra trạng thái trước khi thử lại.", warning: "Người đánh giá chỉ nộp được bài đánh giá 360 khi đợt đang ở trạng thái ACTIVE và bài chưa nộp (PENDING); khi đợt còn DRAFT, đã đóng (COMPLETED) hoặc bài đã nộp (SUBMITTED), hệ thống không cho phép nộp." },
+            { image: '/help/screenshots/HR-023-step-01-vi.png', title: "Chuẩn bị và tạo đợt", description: "Trong “Nhân sự (HR)” → “Đánh giá 360” → “Đợt đánh giá 360”, chọn “Tạo đợt đánh giá”. Cần có nhân viên và câu hỏi đã cấu hình. Nhập “Tên đợt đánh giá” (Đợt đánh giá Test 01) và số câu theo danh mục. Các ô “Số câu …” mặc định 0. Xác nhận để tạo đợt DRAFT." },
+            { image: '/help/screenshots/HR-023-step-02-vi.png', title: "Công bố và kiểm tra", description: "Chọn “Publish” trên đợt DRAFT, đọc hộp xác nhận rồi xác nhận khi sẵn sàng giao bài cho toàn bộ nhân viên trong danh sách. Kiểm tra trạng thái ACTIVE. Nếu báo “Lỗi Publish”, tải lại và kiểm tra trạng thái trước khi thử lại.", warning: "Người đánh giá chỉ nộp được bài đánh giá 360 khi đợt đang ở trạng thái ACTIVE và bài chưa nộp (PENDING); khi đợt còn DRAFT, đã đóng (COMPLETED) hoặc bài đã nộp (SUBMITTED), hệ thống không cho phép nộp." },
             { title: "Xem kết quả bài đánh giá", description: "Người làm bài có thể mở thẻ “Đánh giá” trong hồ sơ cá nhân, chọn “Xem kết quả” trên bài đã hoàn thành rồi đối chiếu câu trả lời với mục “Gợi ý của AI — cần người duyệt” nếu có. AI chỉ gợi ý, người dùng xác nhận." },
         ],
     },

@@ -212,3 +212,25 @@ test('apply hỗ trợ gắn thêm ảnh nhiều bước từ extraSteps và gi�
         extraSteps: [{ articleId: 'COR-001', stepIndex: 0, file: 'COR-001-step-01-vi.png' }],
     }), 0);
 });
+
+test('apply gắn ảnh cho bước viết trên một dòng và chạy lại không đổi', async t => {
+    const repo = await fixture(t);
+    const oneLine = `    {
+        id: 'COR-001',
+        steps: [
+            // TODO(KH-014 screenshot): ${filename} — /orders, Nhân viên, chỉ xem
+            { title: "Bước 1", description: "Mô tả, có dấu phẩy" },
+            { title: "Bước 2" },
+        ],
+    },
+`;
+    await writeFile(join(repo, topics), oneLine);
+    await mkdir(join(repo, screenshotDir), { recursive: true });
+    await writeFile(join(repo, screenshotDir, filename), 'fixture');
+    assert.equal(await applyScreenshots(repo), 1);
+    const updated = await readFile(join(repo, topics), 'utf8');
+    assert.match(updated, new RegExp(`\\{ image: '/help/screenshots/${filename}', title: "Bước 1"`));
+    assert.doesNotMatch(updated, /TODO/);
+    assert.equal(await applyScreenshots(repo), 0);
+    assert.equal(await readFile(join(repo, topics), 'utf8'), updated);
+});
