@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { generateManifest, readAllArticleMetadata, root } from './manifest.mjs';
 import { screenshotDir } from './apply.mjs';
 import { loginWithDemoButton, resolveChromiumExecutable, resolveDemoRole } from './roles.mjs';
-import { MAX_BRANDED_VIDEO_SECONDS } from './video.mjs';
+import { BRANDED_SPEED, MAX_BRANDED_VIDEO_SECONDS, finalizeBrandedVideo, findFullFfmpeg } from './video.mjs';
+import { writeBackgroundMusic } from './music.mjs';
 import { SIDEBAR_BLUR_CSS, executeScenarioStep, loadScenarios, settlePage } from './scenarios.mjs';
 import { finalizeVideo, findFfmpegExecutable } from './video.mjs';
 import { CURSOR_SCRIPT, takeStill } from './cursor-overlay.mjs';
@@ -367,6 +368,8 @@ async function run() {
     let stage = 'configuration';
     let failed = false;
     const tmpVideoRoot = await mkdtemp(join(tmpdir(), 'kh-media-vid-'));
+    let fullFfmpeg;
+    let musicPath = null;
     const skipVideo = process.env.KH_SHOT_SKIP_VIDEO === '1';
 
     try {
@@ -516,7 +519,7 @@ async function run() {
                         capturedSteps.push({ stepIndex: step.stepIndex, ...image, status: 'ok' });
                     }
                     if (recordVideo) {
-                        await page.waitForTimeout(task.scenario.resultHoldMs);
+                        await page.waitForTimeout(Math.round(task.scenario.resultHoldMs * BRANDED_SPEED));
                         await playBrandCard(page, outroHtml(), OUTRO_MS);
                     }
                     row.status = 'ok';
@@ -554,7 +557,16 @@ async function run() {
                 const rawPath = await videoHandle.path().catch(() => null);
                 if (rawPath && existsSync(rawPath)) {
                     const outVideoPath = join(mediaRoot, task.articleId, 'video.webm');
-                    const videoResult = await finalizeVideo(rawPath, outVideoPath, {
+                    let videoResult = null;
+                    if (task.scenario) {
+                        if (fullFfmpeg === undefined) fullFfmpeg = findFullFfmpeg();
+                        if (fullFfmpeg && !musicPath) {
+                            musicPath = await writeBackgroundMusic(join(tmpVideoRoot, 'bgm.wav'), 120);
+                        }
+                        videoResult = await finalizeBrandedVideo(rawPath, outVideoPath, { musicPath, ffmpegBin: fullFfmpeg });
+                        if (!videoResult) console.warn(`${task.articleId}: thiếu ffmpeg đầy đủ (libopus/vp9) — video không có nhạc, không tăng tốc.`);
+                    }
+                    if (!videoResult) videoResult = await finalizeVideo(rawPath, outVideoPath, {
                         // Có thương hiệu: giữ tốc độ thật để người xem theo kịp con trỏ; chỉ tua khi quá 60s.
                         maxSeconds: task.scenario ? MAX_BRANDED_VIDEO_SECONDS : (task.scenario?.maxVideoSeconds ?? 30),
                     });

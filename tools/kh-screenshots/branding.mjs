@@ -15,8 +15,9 @@ export const BRAND = {
     tagline: 'Connecting Ideas & Explorers',
 };
 
-export const INTRO_MS = 3000;
-export const OUTRO_MS = 3500;
+// Quay dài hơn 1,25 lần vì video được tăng tốc 1,25 khi hậu kỳ → intro 3s, ending 3,5s.
+export const INTRO_MS = 3750;
+export const OUTRO_MS = 4375;
 /** Thời lượng intro + ending cộng thêm vào giới hạn video nội dung. */
 export const BRAND_SECONDS = Math.ceil((INTRO_MS + OUTRO_MS) / 1000) + 1;
 
