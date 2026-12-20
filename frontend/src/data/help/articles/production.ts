@@ -83,6 +83,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: "Mở Lập Kế Hoạch SX", path: '/planning' },
         steps: [
             {
+                image: '/help/screenshots/PRD-002-step-00-vi.webp',
                 title: "1. Chọn cơ sở tính BOM",
                 description: "Trong “Lập Kế Hoạch SX” → “Kanban Theo Dõi (PFO)”, mở PFO-TEST-01. Chọn “Tính BOM theo SO” để dùng số lượng đơn bán hoặc “Tính BOM theo KHSX” để dùng số lượng kế hoạch. Quyền PRODUCTION:update bật các nút ở đầu chi tiết.",
             },
@@ -147,6 +148,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             // TODO(KH-014 screenshot): PRD-003-step-02-vi.png — /products, Nhân viên quản lý dữ liệu sản phẩm
             {
+                image: '/help/screenshots/PRD-003-step-01-vi.webp',
                 title: "2. Nhập định mức và NPL",
                 description: "Điền “Tên Bán Thành Phẩm (BTP)”. Kiểm tra “Mã SKU BTP (Tự động)”, “Định mức SP” (tối thiểu 0,01) và “Đơn vị tính” (mặc định cái). Dùng “Lấy NPL từ BOM” khi sản phẩm chính đã có BOM, hoặc “+ Thêm NPL” để chọn vật tư, định mức và “Hao hụt (%)”.",
             },
@@ -193,11 +195,13 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: "Mở Sản phẩm (Lẻ)", path: '/products' },
         steps: [
             {
+                image: '/help/screenshots/PRD-006-step-00-vi.webp',
                 title: "1. Mở SKU đích",
                 description: "Trong “Sản phẩm (Lẻ)”, bấm biểu tượng bút chì của SKU đích và mở “Quản lý Biến thể”.",
             },
             // TODO(KH-014 screenshot): PRD-006-step-02-vi.png — /products, Nhân viên quản lý dữ liệu sản phẩm
             {
+                image: '/help/screenshots/PRD-006-step-01-vi.webp',
                 title: "2. Chọn BOM từ dòng SKU nguồn",
                 description: "Trong “Biến thể cùng loại”, bấm “BOM” ở dòng nguồn. Đọc chiều sao chép trong hộp xác nhận. BOM hiện có trên SKU đích sẽ bị thay thế.",
             },
@@ -237,6 +241,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: "Mở Sản phẩm (Lẻ)", path: '/products' },
         steps: [
             {
+                image: '/help/screenshots/PRD-007-step-00-vi.webp',
                 title: "1. Chọn sản phẩm có định mức",
                 description: "Mở “Sản phẩm (Lẻ)” và tìm Sản phẩm Test 01. Nhóm quyền cần bật xem giá vốn để thấy cột “Giá vốn” và nút tính.",
             },
@@ -283,10 +288,12 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: "Mở Sản phẩm (Lẻ)", path: '/products' },
         steps: [
             {
+                image: '/help/screenshots/PRD-008-step-00-vi.webp',
                 title: "Quyền thao tác",
                 description: "Ở Định nghĩa Quy trình, Sản xuất tra cứu định tuyến theo PRD-031. Người phụ trách dữ liệu sản phẩm cần PRODUCT:update để lưu công đoạn. Nếu thiếu nút lưu, liên hệ quản trị kiểm tra quyền.",
             },
             {
+                image: '/help/screenshots/PRD-008-step-01-vi.webp',
                 title: "1. Mở quy trình của sản phẩm",
                 description: "Trong “Sản phẩm (Lẻ)”, bấm biểu tượng bút chì trên dòng Sản phẩm Test 01 rồi chọn “Quy Trình Gia Công”. Chuẩn bị công đoạn trong “DM Công Đoạn” trước khi thêm. Nếu thiếu quyền xem danh mục sản xuất, bạn có thể tìm công đoạn theo mã hoặc tên trực tiếp trong bộ chọn.",
             },
@@ -329,11 +336,13 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: "Mở DM Công Đoạn", path: '/processes' },
         steps: [
             {
+                image: '/help/screenshots/PRD-009-step-00-vi.webp',
                 title: "1. Mở biểu mẫu tạo công đoạn",
                 description: "Vào “DM Công Đoạn” và bấm “Thêm Công Đoạn”.",
             },
             // TODO(KH-014 screenshot): PRD-009-step-02-vi.png — /processes, Nhân viên quản trị danh mục sản xuất
             {
+                image: '/help/screenshots/PRD-009-step-01-vi.webp',
                 title: "2. Điền thông tin và kiểm tra danh mục",
                 description: "Nhập “Mã (Viết liền, không dấu)” như TEST_MAY, “Tên Công Đoạn”, “Đơn Vị Tính (để tính lương/gia công)” và “Đơn Giá Định Mức (Tham khảo)”. Bốn trường đều bắt buộc, giá mặc định 0. Xác nhận biểu mẫu và kiểm tra dòng sau thông báo “Thành công”. Khi gặp “Lỗi lưu”, đối chiếu lại mã và các trường bắt buộc.",
             },
@@ -429,6 +438,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             // TODO(KH-014 screenshot): PRD-016-step-02-vi.png — /planning, Nhân viên kế hoạch gia công
             {
+                image: '/help/screenshots/PRD-016-step-01-vi.webp',
                 title: "2. Chọn công đoạn và xưởng",
                 description: "Dùng “Thêm công đoạn” trên nhóm sản phẩm cần giao. Điền “Công Đoạn Gia Công”, chọn “Nhà Gia Công (Xưởng Phụ Trách)” và kiểm tra “SL Kế hoạch” cùng “Đơn Giá / SP”.",
             },
@@ -717,6 +727,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): PRD-030-step-01-vi.png — /production-dashboard, Nhân viên theo dõi sản xuất
             {
+                image: '/help/screenshots/PRD-030-step-00-vi.webp',
                 title: "1. Đọc số liệu kế hoạch",
                 description: "Mở “Dashboard Sản xuất”. Xem “Kế hoạch đang SX”, “KH Hoàn thành” và “KH Quá hạn”, rồi mở “Kế hoạch SX” để đối chiếu mã và trạng thái từng kế hoạch.",
             },
@@ -799,10 +810,12 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Mở Lập Kế Hoạch SX', path: '/planning' },
         steps: [
             {
+                image: '/help/screenshots/PRD-019-step-00-vi.webp',
                 title: 'Mở tab Tiêu hao NPL',
                 description: 'Trong “Lập Kế Hoạch SX” → “Lệnh sản xuất”, bấm “Chi tiết” trên lệnh nội bộ ở trạng thái “Đang sản xuất”, rồi mở tab “Tiêu hao NPL”. Quyền PRODUCTION:view cho phép xem, quyền PRODUCTION:create cho phép ghi nhận.',
             },
             {
+                image: '/help/screenshots/PRD-019-step-01-vi.webp',
                 title: 'Chọn dòng xuất và ghi lượng đã dùng',
                 description: 'Trong “Ghi nhận phiếu tiêu hao thực tế”, chọn dòng phiếu xuất đã xác nhận hoặc đã giao còn số dư. Kiểm tra mã phiếu, mã NPL và lượng còn lại. Ô “Lượng tiêu hao thực tế” tự điền lượng còn lại. Sửa thành lượng thực dùng lớn hơn 0 và tối đa bằng số còn lại của dòng, điền ngày hoặc ghi chú nếu cần, rồi bấm “Ghi nhận tiêu hao”.',
             },
@@ -845,6 +858,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Mở Lập Kế Hoạch SX', path: '/planning' },
         steps: [
             {
+                image: '/help/screenshots/PRD-028-step-00-vi.webp',
                 title: 'Mở thao tác hoàn tất',
                 description: 'Trong “Lập Kế Hoạch SX” → “Lệnh sản xuất”, bấm “Hoàn tất” trên lệnh đang sản xuất hoặc mở “Chi tiết” và bấm “Hoàn tất & Nhập TP”. Thao tác cần quyền PRODUCTION:create.',
             },
@@ -922,14 +936,17 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Mở Lập Kế Hoạch SX', path: '/planning' },
         steps: [
             {
+                image: '/help/screenshots/PRD-015-step-00-vi.webp',
                 title: '1. Mở biểu mẫu tạo lệnh',
                 description: 'Trong “Lập Kế Hoạch SX”, bấm “Tạo Lệnh SX”. Có thể tạo lệnh độc lập, chọn một đơn bán trong “Danh sách cần lập KHSX” trước khi bấm, hoặc mở chi tiết PFO (trên thanh công cụ hoặc tại tab “Tiến độ công đoạn (WO)” khi PFO chưa có Lệnh SX) và bấm “Tạo Lệnh SX” để điền sẵn liên kết kế hoạch.',
             },
             {
+                image: '/help/screenshots/PRD-015-step-01-vi.webp',
                 title: '2. Điền thông tin và tạo lệnh',
                 description: 'Chọn SKU, nhập số lượng lớn hơn 0 và chọn thời gian dự kiến. Hạn hoàn thành phải từ ngày bắt đầu trở đi. Ví dụ chọn SKU-DEMO-01 với số lượng 20. Để trống mã lệnh để hệ thống tự sinh, hoặc nhập mã chưa dùng. Có thể liên kết PFO còn hiệu lực và nhập mã đơn bán. Để giao lệnh cho nhà cung cấp gia công, chọn ở trường “Xưởng / Đối tác gia công (tùy chọn)” ngay khi tạo lệnh. Khi có PFO và để trống mã đơn bán, hệ thống lấy mã đơn từ PFO nếu có. Bấm “Tạo Lệnh Sản Xuất”.',
             },
             {
+                image: '/help/screenshots/PRD-015-step-02-vi.webp',
                 title: '3. Kiểm tra lệnh và công đoạn',
                 warning: 'Nếu tab “Lệnh sản xuất” hiện “Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.” hoặc thông báo có tên gói, danh sách lệnh chưa tải được. Nhờ quản trị viên tenant kiểm tra gói đang bật.',
                 description: 'Mở tab “Lệnh sản xuất” và xem chi tiết lệnh vừa tạo. ProductionOrder ID xác định lệnh sản xuất, WorkOrder ID xác định phiếu công việc. Các bước công đoạn lấy từ định tuyến của SKU. Nếu thấy “Không có routing”, kiểm tra định tuyến của SKU. Với lệnh ở trạng thái PLANNED, dùng “Bắt đầu” để chuyển sang thực hiện. Với quyền PRODUCTION:update, dùng “Bắt đầu công đoạn” hoặc “Hoàn thành” để cập nhật trạng thái công đoạn. Hai nút này chỉ cập nhật trạng thái, còn đối tác gia công được chọn ở biểu mẫu tạo lệnh.',
