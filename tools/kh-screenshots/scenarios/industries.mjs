@@ -30,11 +30,13 @@ async function blurSidebar({ page }) {
 const setup = [{ type: 'custom', fn: blurSidebar }];
 const applyBlur = { type: 'custom', fn: blurSidebar };
 
-function industryStart(id, { route, role = 'Admin', tabName, extraActions = [] }) {
+function industryStart(id, { route, role = 'Admin', tabName, extraActions = [], result, expect, write = false }) {
     return {
         route,
         role,
         setup,
+        result,
+        allowSameOriginWrite: write,
         steps: [
             {
                 stepIndex: 4,
@@ -42,49 +44,83 @@ function industryStart(id, { route, role = 'Admin', tabName, extraActions = [] }
                 actions: [
                     { type: 'goto', path: route },
                     applyBlur,
-                    ...(tabName ? [{ type: 'click', role: 'tab', name: tabName, optional: true }] : []),
+                    ...(tabName ? [{ type: 'click', role: 'tab', name: tabName }] : []),
                     ...extraActions,
-                    { type: 'wait', ms: 600 },
+                    { type: 'expect', ...expect },
                 ],
             },
         ],
     };
 }
 
+const search = placeholder => ({ type: 'fill', placeholder, value: 'DEMO-S' });
+const demoRow = { role: 'row', name: /DEMO-S\d+/i };
+const course = 'Khai giảng Demo ' + String(Date.now()).slice(-6);
+
 export default {
     'IND-001': industryStart('IND-001', {
         route: '/sales',
         role: 'Kinh Doanh',
         tabName: /Báo Giá/i,
+        extraActions: [search('Tìm kiếm...')],
+        result: 'Bảng báo giá hiển thị mã báo giá mẫu.',
+        expect: { role: 'row', name: /#DEMO-S\d+/i },
     }),
     'IND-002': industryStart('IND-002', {
         route: '/purchasing',
         role: 'Admin',
         tabName: /Tất cả PO/i,
+        extraActions: [search('Tìm PO...'), { type: 'click', text: /^DEMO-S\d+.*PO/i }],
+        result: 'Xem số dư của đơn mua mẫu.',
+        expect: { within: 'dialog', text: 'Còn lại', exact: true },
     }),
     'IND-003': industryStart('IND-003', {
         route: '/planning',
         role: 'Admin',
         tabName: /Lệnh sản xuất/i,
+        extraActions: [search(/Tìm mã lệnh, SKU/)],
+        result: 'Lọc lệnh sản xuất theo mã lệnh hoặc SKU mẫu.',
+        expect: demoRow,
     }),
     'IND-004': industryStart('IND-004', {
         route: '/projects',
         role: 'Admin',
+        write: true,
+        extraActions: [
+            { type: 'click', role: 'heading', name: /^(DEMO-S\d+|Dự án (Test|Demo)\b)/i },
+            { type: 'click', role: 'tab', name: /^Mốc \(/ },
+            { type: 'click', role: 'button', name: /Thêm mốc/ },
+            { type: 'fill', within: 'dialog', label: 'Tên mốc', value: course },
+            { type: 'click', within: 'dialog', role: 'button', name: 'Lưu' },
+        ],
+        result: 'Mốc khai giảng vừa lưu xuất hiện trong bảng mốc.',
+        expect: { role: 'row', name: new RegExp(course) },
     }),
     'IND-005': industryStart('IND-005', {
         route: '/projects',
         role: 'Admin',
         extraActions: [
-            { type: 'click', text: /Dự án Test 01/i, optional: true },
-            { type: 'wait', ms: 600 },
+            { type: 'click', role: 'heading', name: /^(DEMO-S\d+|Dự án (Test|Demo)\b)/i },
+            { type: 'click', role: 'tab', name: 'Phân tích chi phí' },
         ],
+        result: 'Đối chiếu chi phí thực tế và dự toán dự án.',
+        expect: { text: 'Tổng chi phí (THỰC / DỰ TOÁN)' },
     }),
     'IND-006': industryStart('IND-006', {
         route: '/sales/pos',
         role: 'Kinh Doanh',
+        extraActions: [
+            search(/Tìm sản phẩm \(Tên, SKU/),
+            { type: 'click', role: 'button', name: /^(plus )?Thêm$/i },
+        ],
+        result: 'Giỏ hàng có sản phẩm mẫu để kiểm tra trước thanh toán.',
+        expect: { role: 'button', name: 'minus', exact: true },
     }),
     'IND-007': industryStart('IND-007', {
         route: '/website-products',
         role: 'Admin',
+        extraActions: [search('Tìm kiếm...')],
+        result: 'Đối chiếu SKU mẫu và cờ hiển thị trên website.',
+        expect: demoRow,
     }),
 };

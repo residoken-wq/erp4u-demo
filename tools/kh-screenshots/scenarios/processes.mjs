@@ -40,66 +40,34 @@ async function blurSidebar({ page }) {
 const setup = [{ type: 'custom', fn: blurSidebar }];
 const applyBlur = { type: 'custom', fn: blurSidebar };
 
-async function openFirstVisibleOrder(page, preferText = /SO-2612-0001|SO-2026-001|DEMO-S02-SO/i) {
-    const preferred = page.getByRole('row', { name: preferText }).first();
-    const row = (await preferred.isVisible().catch(() => false))
-        ? preferred
-        : page.getByRole('row').filter({ has: page.getByRole('button') }).nth(1);
-    await row.waitFor({ state: 'visible' });
-    await row.getByRole('button').first().click();
-    await page.getByRole('dialog').last().waitFor({ state: 'visible' });
+const projectTitle = 'Dự án Test BP-013-' + String(Date.now()).slice(-6);
+const button = name => ({ type: 'click', role: 'button', name });
+const dialogButton = name => ({ ...button(name), within: 'dialog' });
+const inDialog = text => ({ within: 'dialog', text });
+
+async function openFirstVisibleOrder(page) {
+    await page.getByPlaceholder('Tìm kiếm...', { exact: true }).fill('DEMO-S');
+    await page.getByText(/^DEMO-S\d+.*SO/i).first().click();
+    await page.getByRole('dialog').last().waitFor();
 }
 
-async function openFirstVisiblePO(page, preferText = /DEMO-S07-PO|PO-GC-PFO2|DEMO-S05-PO|PO-/i) {
-    const table = page.getByRole('table').first();
-    const link = table.locator('a').filter({ hasText: preferText }).first();
-    if (await link.isVisible().catch(() => false)) {
-        await link.click();
-    } else {
-        await table.locator('tbody tr a').first().click();
-    }
-    await page.getByRole('dialog').last().waitFor({ state: 'visible' });
+async function openFirstVisiblePO(page) {
+    await page.getByPlaceholder('Tìm PO...').fill('DEMO-S');
+    await page.getByText(/^DEMO-S\d+.*PO/i).first().click();
+    await page.getByRole('dialog').last().waitFor();
 }
 
 async function openFirstPfoCard(page) {
-    const kanbanTab = page.getByRole('tab', { name: /Kanban Theo Dõi/i }).first();
-    if (await kanbanTab.isVisible().catch(() => false)) {
-        await kanbanTab.click();
-        await page.waitForTimeout(500);
-    }
-    const card = page.locator('.ant-tabs-tabpane-active .ant-card').first();
-    if (await card.isVisible().catch(() => false)) {
-        await card.click();
-        await page.getByRole('dialog').last().waitFor({ state: 'visible' }).catch(() => {});
-        return true;
-    }
-    return false;
+    await page.getByRole('tab', { name: /Kanban Theo Dõi/i }).click();
+    const card = page.locator('.ant-tabs-tabpane-active .ant-card').filter({ hasText: /DEMO-S\d+/i }).last();
+    if (!await card.isVisible()) return false;
+    await card.click();
+    await page.getByRole('dialog').last().waitFor();
+    return true;
 }
 
 async function switchInventoryTab(page, pattern) {
-    await page.waitForTimeout(700);
-    const tab = page.getByRole('tab', { name: pattern }).first();
-    await tab.waitFor({ state: 'visible' });
-    await tab.scrollIntoViewIfNeeded().catch(() => {});
-    await tab.click({ force: true });
-    await page.waitForTimeout(400);
-    if ((await tab.getAttribute('aria-selected')) !== 'true') {
-        await tab.click({ force: true });
-        await page.waitForTimeout(500);
-    }
-}
-
-async function pickDropdownOption(page, pattern) {
-    const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
-    await dropdown.waitFor({ state: 'visible' });
-    const item = pattern
-        ? dropdown.locator('.ant-select-item-option').filter({ hasText: pattern }).first()
-        : dropdown.locator('.ant-select-item-option').first();
-    if (await item.isVisible().catch(() => false)) {
-        await item.click();
-    } else {
-        await dropdown.locator('.ant-select-item-option').first().click();
-    }
+    await page.getByRole('tab', { name: pattern }).click();
 }
 
 export default {
@@ -107,6 +75,7 @@ export default {
         route: '/sales',
         role: 'Admin',
         setup,
+        result: 'Mở phiếu thu của đơn bán mẫu, chưa ghi tiền.',
         steps: [
             {
                 stepIndex: 1,
@@ -115,7 +84,6 @@ export default {
                     { type: 'goto', path: '/sales' },
                     applyBlur,
                     { type: 'click', role: 'tab', name: /Báo Giá/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -131,7 +99,6 @@ export default {
                             if (!opened) {
                                 await page.getByRole('tab', { name: /Booking giữ hàng/i }).click();
                             }
-                            await page.waitForTimeout(400);
                         },
                     },
                 ],
@@ -145,7 +112,6 @@ export default {
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisibleOrder(page); } },
                     { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng|4\. GH/i },
                     { type: 'click', within: 'dialog', role: 'button', name: /Tạo Phiếu Xuất Kho/i, optional: true },
-                    { type: 'wait', ms: 400 },
                 ],
             },
             {
@@ -155,7 +121,6 @@ export default {
                     { type: 'goto', path: '/inventory' },
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Yêu cầu Xuất kho/i); } },
-                    { type: 'wait', ms: 400 },
                 ],
             },
             {
@@ -166,8 +131,8 @@ export default {
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisibleOrder(page); } },
                     { type: 'click', within: 'dialog', role: 'tab', name: /3\. Thanh toán|3\. TT/i },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i, optional: true },
-                    { type: 'wait', ms: 400 },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i },
+                    { type: 'expect', within: 'dialog', text: 'Thêm Đợt Thanh Toán' },
                 ],
             },
         ],
@@ -177,6 +142,7 @@ export default {
         route: '/purchasing',
         role: 'Admin',
         setup,
+        result: 'Kiểm tra khoản chi cho đơn mua trước khi thanh toán.',
         steps: [
             {
                 stepIndex: 1,
@@ -185,7 +151,6 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     applyBlur,
                     { type: 'click', role: 'tab', name: /Tổng Hợp Nhu Cầu NPL/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -193,7 +158,6 @@ export default {
                 file: 'BP-002-step-02-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Tất cả PO/i },
-                    { type: 'wait', ms: 400 },
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisiblePO(page); } },
                 ],
             },
@@ -203,8 +167,7 @@ export default {
                 actions: [
                     { type: 'goto', path: '/inventory' },
                     applyBlur,
-                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập Kho Chờ Duyệt/i); } },
-                    { type: 'wait', ms: 400 },
+                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập chờ duyệt/i); } },
                 ],
             },
             {
@@ -214,9 +177,9 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisiblePO(page); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /Lịch sử thanh toán/i, optional: true },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i, optional: true },
-                    { type: 'wait', ms: 400 },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /Lịch sử thanh toán/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i },
+                    { type: 'expect', within: 'dialog', text: 'Số tiền chi (₫)' },
                 ],
             },
         ],
@@ -226,6 +189,8 @@ export default {
         route: '/products',
         role: 'Admin',
         setup,
+        result: 'Xác nhận nhập kho phiếu mẫu sau đối chiếu.',
+        allowSameOriginWrite: true,
         steps: [
             {
                 stepIndex: 0,
@@ -236,13 +201,12 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page }) => {
-                            const row = page.getByRole('row', { name: /DEMO-S03-SP|DEMO-S04-SP/i }).first();
+                            const row = page.getByRole('row', { name: /DEMO-S\d+-SP/i }).first();
                             await row.waitFor({ state: 'visible' });
                             await row.getByRole('button', { name: /edit/i }).first().click();
                             const dlg = page.getByRole('dialog').last();
                             await dlg.waitFor({ state: 'visible' });
                             await dlg.getByRole('tab', { name: /BOM/i }).first().click();
-                            await page.waitForTimeout(400);
                         },
                     },
                 ],
@@ -260,7 +224,6 @@ export default {
                             if (!opened) {
                                 await page.getByRole('tab', { name: /Lệnh sản xuất/i }).click();
                             }
-                            await page.waitForTimeout(400);
                         },
                     },
                 ],
@@ -281,8 +244,16 @@ export default {
                 actions: [
                     { type: 'goto', path: '/inventory' },
                     applyBlur,
-                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập Kho Chờ Duyệt/i); } },
-                    { type: 'wait', ms: 400 },
+                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập chờ duyệt/i); } },
+                    { type: 'custom', fn: async ({ page }) => {
+                        const row = page.getByRole('row').filter({
+                            has: page.locator('td > b, td .ant-tag').filter({ hasText: /^DEMO-S\d+/i }),
+                        });
+                        await row.locator('button:enabled').filter({ hasText: /Nhập Kho/ }).first().click();
+                    } },
+                    { type: 'wait', ...inDialog('Ngày nhận hàng thực tế') },
+                    dialogButton(/Xác nhận Nhập Kho/),
+                    { type: 'expect', text: 'Đã nhập kho thành công' },
                 ],
             },
         ],
@@ -292,6 +263,8 @@ export default {
         route: '/inventory',
         role: 'Quản Lý Kho',
         setup,
+        result: 'Ghi điều chỉnh tăng tồn mẫu hoặc tạo phiếu chờ duyệt.',
+        allowSameOriginWrite: true,
         steps: [
             {
                 stepIndex: 0,
@@ -299,9 +272,8 @@ export default {
                 actions: [
                     { type: 'goto', path: '/inventory' },
                     applyBlur,
-                    { type: 'fill', placeholder: /Tìm tên SP \/ SKU/i, value: 'DEMO-TEST-SP', optional: true },
+                    { type: 'fill', placeholder: /Tìm tên SP \/ SKU/i, value: 'DEMO-S', optional: true },
                     { type: 'click', role: 'tab', name: /Nhật Ký GD/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -309,9 +281,12 @@ export default {
                 file: 'BP-004-step-02-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Toàn bộ hệ thống/i },
-                    { type: 'wait', ms: 400 },
                     { type: 'click', role: 'button', name: /Điều Chỉnh Kho/i },
                     { type: 'wait', role: 'dialog' },
+                    { type: 'select', within: 'dialog', label: 'Mã hàng', search: 'DEMO-S', option: /^DEMO-S\d+/i },
+                    { type: 'fill', within: 'dialog', label: 'Lý do điều chỉnh', value: 'Kiểm đếm Demo 01' },
+                    dialogButton('Xác nhận'),
+                    { type: 'expect', text: /Điều chỉnh thành công|Đã tạo phiếu .* chờ duyệt/ },
                 ],
             },
         ],
@@ -321,6 +296,7 @@ export default {
         route: '/finance',
         role: 'Kế Toán',
         setup,
+        result: 'Đối chiếu bảng công nợ phải thu sau khi kiểm tra đơn bán.',
         steps: [
             {
                 stepIndex: 1,
@@ -328,7 +304,6 @@ export default {
                 actions: [
                     { type: 'goto', path: '/finance?tab=CASHFLOW' },
                     applyBlur,
-                    { type: 'wait', ms: 800 },
                 ],
             },
             {
@@ -337,10 +312,9 @@ export default {
                 actions: [
                     { type: 'goto', path: '/orders' },
                     applyBlur,
-                    { type: 'custom', fn: async ({ page }) => { await openFirstVisibleOrder(page, /SO-2026-002|SO-2612-0001/i); } },
+                    { type: 'custom', fn: async ({ page }) => { await openFirstVisibleOrder(page); } },
                     { type: 'click', within: 'dialog', role: 'tab', name: /3\. Thanh toán|3\. TT/i },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i, optional: true },
-                    { type: 'wait', ms: 400 },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i },
                 ],
             },
             {
@@ -349,7 +323,8 @@ export default {
                 actions: [
                     { type: 'goto', path: '/finance?tab=CASHFLOW' },
                     applyBlur,
-                    { type: 'wait', ms: 800 },
+                    { type: 'scroll', text: 'Công nợ phải thu' },
+                    { type: 'expect', text: 'Công nợ phải thu' },
                 ],
             },
         ],
@@ -359,6 +334,7 @@ export default {
         route: '/finance',
         role: 'Admin',
         setup,
+        result: 'Kiểm tra số còn lại trong lịch sử chi của PO.',
         steps: [
             {
                 stepIndex: 1,
@@ -367,7 +343,6 @@ export default {
                     { type: 'goto', path: '/finance?tab=CASHFLOW' },
                     applyBlur,
                     { type: 'scroll', direction: 'down' },
-                    { type: 'wait', ms: 600 },
                 ],
             },
             {
@@ -377,9 +352,8 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisiblePO(page); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /Lịch sử thanh toán/i, optional: true },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i, optional: true },
-                    { type: 'wait', ms: 400 },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /Lịch sử thanh toán/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i },
                 ],
             },
             {
@@ -387,7 +361,7 @@ export default {
                 file: 'BP-006-step-03-vi.png',
                 actions: [
                     { type: 'press', key: 'Escape' },
-                    { type: 'wait', ms: 400 },
+                    { type: 'expect', within: 'dialog', text: 'Còn lại cần thanh toán' },
                 ],
             },
         ],
@@ -397,6 +371,7 @@ export default {
         route: '/designs',
         role: 'Admin',
         setup,
+        result: 'Đối chiếu trạng thái in trong bảng gửi xưởng.',
         steps: [
             {
                 stepIndex: 0,
@@ -429,7 +404,6 @@ export default {
                 actions: [
                     { type: 'press', key: 'Escape' },
                     { type: 'click', role: 'tab', name: /Xếp Sơ Đồ Đa Mặt/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -437,7 +411,6 @@ export default {
                 file: 'BP-007-step-03-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Đơn Thiết Kế/i },
-                    { type: 'wait', ms: 400 },
                 ],
             },
             {
@@ -445,7 +418,7 @@ export default {
                 file: 'BP-007-step-04-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Bảng Gửi Xưởng In/i },
-                    { type: 'wait', ms: 500 },
+                    { type: 'expect', role: 'columnheader', name: 'Trạng thái in' },
                 ],
             },
         ],
@@ -455,6 +428,7 @@ export default {
         route: '/planning',
         role: 'Admin',
         setup,
+        result: 'Đối chiếu lượng giao trên phiếu nhập chờ duyệt sau gia công.',
         steps: [
             {
                 stepIndex: 0,
@@ -463,7 +437,6 @@ export default {
                     { type: 'goto', path: '/planning' },
                     applyBlur,
                     { type: 'click', role: 'tab', name: /Nhu cầu GC/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -473,7 +446,6 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     applyBlur,
                     { type: 'click', role: 'tab', name: /Gia Công/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -482,16 +454,16 @@ export default {
                 actions: [
                     { type: 'goto', path: '/inventory' },
                     applyBlur,
-                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Phiếu Xuất NPL/i); } },
-                    { type: 'wait', ms: 400 },
+                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Xuất NPL gia công/i); } },
                 ],
             },
             {
                 stepIndex: 3,
                 file: 'BP-008-step-04-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập Kho Chờ Duyệt/i); } },
-                    { type: 'wait', ms: 400 },
+                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập chờ duyệt/i); } },
+                    { type: 'scroll', role: 'columnheader', name: 'Tổng SL Giao (PNK)' },
+                    { type: 'expect', role: 'columnheader', name: 'Tổng SL Giao (PNK)' },
                 ],
             },
         ],
@@ -501,6 +473,7 @@ export default {
         route: '/qc',
         role: 'Admin',
         setup,
+        result: 'Xem phiếu nhập chờ duyệt theo PO sau kiểm tra chất lượng.',
         steps: [
             {
                 stepIndex: 0,
@@ -518,7 +491,6 @@ export default {
                 actions: [
                     { type: 'press', key: 'Escape' },
                     { type: 'click', role: 'tab', name: /Danh sách Phiếu QC/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -526,7 +498,6 @@ export default {
                 file: 'BP-009-step-03-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Thống kê NCC/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -535,8 +506,8 @@ export default {
                 actions: [
                     { type: 'goto', path: '/inventory' },
                     applyBlur,
-                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập Kho Chờ Duyệt/i); } },
-                    { type: 'wait', ms: 400 },
+                    { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập chờ duyệt/i); } },
+                    { type: 'expect', role: 'columnheader', name: 'PO Liên Quan & Đối Tác' },
                 ],
             },
         ],
@@ -546,6 +517,8 @@ export default {
         route: '/customers',
         role: 'Kinh Doanh',
         setup,
+        result: 'Lưu đơn bán đầu tiên với khách hàng và sản phẩm thử.',
+        allowSameOriginWrite: true,
         steps: [
             {
                 stepIndex: 1,
@@ -575,7 +548,6 @@ export default {
                     { type: 'goto', path: '/sales' },
                     applyBlur,
                     { type: 'click', role: 'tab', name: /Leads/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -592,7 +564,14 @@ export default {
                 file: 'BP-010-step-04-vi.png',
                 actions: [
                     { type: 'press', key: 'Escape' },
-                    { type: 'wait', ms: 400 },
+                    { type: 'goto', path: '/orders' },
+                    button(/Tạo Đơn Mới/),
+                    { type: 'select', within: 'dialog', label: 'Khách hàng', search: 'Khách hàng Test 01', option: /Khách hàng Test 01/i },
+                    { type: 'fill', within: 'dialog', placeholder: 'Nhập ghi chú cho khách hàng...', value: 'Đơn đầu tiên Demo 01' },
+                    dialogButton(/Thêm sản phẩm/i),
+                    { type: 'select', within: 'table', role: 'combobox', search: 'Sản phẩm Test 01', option: /Sản phẩm Test 01/i },
+                    dialogButton(/Lưu Thông Tin/i),
+                    { type: 'expect', text: 'Tạo đơn hàng thành công' },
                 ],
             },
         ],
@@ -602,6 +581,7 @@ export default {
         route: '/hr',
         role: 'Nhân Sự',
         setup,
+        result: 'Tra danh sách tài sản cần đối chiếu khi kết thúc công tác.',
         steps: [
             {
                 stepIndex: 1,
@@ -648,14 +628,13 @@ export default {
                 file: 'BP-011-step-03-vi.png',
                 actions: [
                     { type: 'press', key: 'Escape' },
-                    { type: 'wait', ms: 400 },
                     applyBlur,
                     {
                         type: 'custom',
                         fn: async ({ page }) => {
                             const row = page.getByRole('row', { name: /Nhân viên Test/i }).first();
                             await row.waitFor({ state: 'visible' });
-                            await row.getByRole('button').first().click();
+                            await row.getByRole('button', { name: /^edit$/i }).click();
                             await page.getByRole('dialog').last().waitFor({ state: 'visible' });
                         },
                     },
@@ -667,8 +646,8 @@ export default {
                 actions: [
                     { type: 'press', key: 'Escape' },
                     { type: 'click', role: 'tab', name: /Tài sản/i },
-                    { type: 'wait', ms: 500 },
                     applyBlur,
+                    { type: 'expect', role: 'columnheader', name: 'Tên tài sản' },
                 ],
             },
         ],
@@ -678,6 +657,7 @@ export default {
         route: '/hr',
         role: 'Admin',
         setup,
+        result: 'Kiểm tra quỹ chi cho phiếu lương mẫu đã duyệt, không chi tiền.',
         steps: [
             {
                 stepIndex: 0,
@@ -686,7 +666,6 @@ export default {
                     { type: 'goto', path: '/hr' },
                     applyBlur,
                     { type: 'click', role: 'tab', name: /Chấm công/i },
-                    { type: 'wait', ms: 600 },
                 ],
             },
             {
@@ -694,7 +673,6 @@ export default {
                 file: 'BP-012-step-02-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Nghỉ phép/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -702,10 +680,8 @@ export default {
                 file: 'BP-012-step-03-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Lương/i },
-                    { type: 'wait', ms: 500 },
                     applyBlur,
                     { type: 'click', role: 'button', name: /Tạo phiếu lương/i, optional: true },
-                    { type: 'wait', ms: 400 },
                 ],
             },
             {
@@ -713,8 +689,12 @@ export default {
                 file: 'BP-012-step-04-vi.png',
                 actions: [
                     { type: 'press', key: 'Escape' },
-                    { type: 'wait', ms: 400 },
                     applyBlur,
+                    { type: 'custom', fn: async ({ page }) => {
+                        const rows = page.getByRole('row', { name: /DEMO-S\d+|Nhân viên (Test|Demo)|Demo \d+/i });
+                        await rows.getByRole('button', { name: /\bChi$/ }).first().click();
+                    } },
+                    { type: 'expect', within: 'dialog', text: 'Quỹ / Tài khoản chi lương' },
                 ],
             },
         ],
@@ -724,6 +704,8 @@ export default {
         route: '/projects',
         role: 'Admin',
         setup,
+        result: 'Sau khi rà soát chi phí, dự án thử hiển thị Hoàn thành.',
+        allowSameOriginWrite: true,
         steps: [
             {
                 stepIndex: 0,
@@ -731,16 +713,13 @@ export default {
                 actions: [
                     { type: 'goto', path: '/projects' },
                     applyBlur,
-                    { type: 'click', role: 'button', name: /New Project/i },
+                    { type: 'click', role: 'button', name: /Tạo dự án/i },
                     { type: 'wait', role: 'dialog' },
                     {
                         type: 'custom',
                         fn: async ({ page }) => {
                             const dlg = page.getByRole('dialog').last();
-                            const titleInput = dlg.getByLabel(/Project Title/i).first();
-                            if (await titleInput.isVisible().catch(() => false)) {
-                                await titleInput.fill('Dự án Test 01');
-                            }
+                            await dlg.getByLabel('Tên dự án').fill(projectTitle);
                         },
                     },
                 ],
@@ -753,23 +732,10 @@ export default {
                         type: 'custom',
                         fn: async ({ page }) => {
                             const dlg = page.getByRole('dialog').last();
-                            await dlg.getByRole('button', { name: /^OK$/i }).click();
-                            await page.waitForTimeout(700);
-                            const link = page.getByText('Dự án Test 01').first();
-                            if (await link.isVisible().catch(() => false)) {
-                                await link.click();
-                                await page.waitForTimeout(700);
-                            }
-                            const tasksTab = page.getByRole('tab', { name: /Tasks/i }).first();
-                            if (await tasksTab.isVisible().catch(() => false)) {
-                                await tasksTab.click();
-                                await page.waitForTimeout(400);
-                            }
-                            const newTaskBtn = page.getByRole('button', { name: /New Task/i }).first();
-                            if (await newTaskBtn.isVisible().catch(() => false)) {
-                                await newTaskBtn.click();
-                                await page.waitForTimeout(400);
-                            }
+                            await dlg.getByRole('button', { name: 'Lưu' }).click();
+                            await page.getByRole('heading', { name: projectTitle, exact: true }).click();
+                            await page.getByRole('tab', { name: /^Công việc \(/ }).click();
+                            await page.getByRole('button', { name: /Thêm công việc/ }).click();
                         },
                     },
                     applyBlur,
@@ -780,8 +746,7 @@ export default {
                 file: 'BP-013-step-03-vi.png',
                 actions: [
                     { type: 'press', key: 'Escape' },
-                    { type: 'click', role: 'tab', name: /Timeline|Milestones/i, optional: true },
-                    { type: 'wait', ms: 400 },
+                    { type: 'click', role: 'tab', name: /^Mốc \(/ },
                     applyBlur,
                 ],
             },
@@ -789,9 +754,19 @@ export default {
                 stepIndex: 3,
                 file: 'BP-013-step-04-vi.png',
                 actions: [
-                    { type: 'click', role: 'tab', name: /Cost Analysis/i, optional: true },
-                    { type: 'wait', ms: 400 },
+                    { type: 'click', role: 'tab', name: /Phân tích chi phí/ },
                     applyBlur,
+                    { type: 'wait', text: 'Tổng chi phí (THỰC / DỰ TOÁN)' },
+                    button(/Quay lại danh sách dự án/),
+                    { type: 'fill', placeholder: 'Tìm dự án...', value: projectTitle },
+                    { type: 'custom', fn: async ({ page }) => {
+                        await page.locator('label').filter({ has: page.locator('input[value="list"]') }).click();
+                    } },
+                    { ...button(/ellipsis/i), within: { rowText: projectTitle } },
+                    { type: 'click', role: 'menuitem', name: /Chỉnh sửa dự án/ },
+                    { type: 'select', within: 'dialog', label: 'Trạng thái', option: /^Hoàn thành$/ },
+                    dialogButton(/^Lưu$/),
+                    { type: 'expect', within: { rowText: projectTitle }, text: 'Hoàn thành', exact: true },
                 ],
             },
         ],
@@ -801,6 +776,8 @@ export default {
         route: '/marketing',
         role: 'Admin',
         setup,
+        result: 'Chốt báo giá mẫu thành đơn hàng, không gửi chiến dịch.',
+        allowSameOriginWrite: true,
         steps: [
             {
                 stepIndex: 0,
@@ -809,7 +786,6 @@ export default {
                     { type: 'goto', path: '/marketing' },
                     applyBlur,
                     { type: 'click', role: 'tab', name: /Phân khúc/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -828,7 +804,6 @@ export default {
                     { type: 'goto', path: '/sales' },
                     applyBlur,
                     { type: 'click', role: 'tab', name: /Leads/i },
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -836,7 +811,14 @@ export default {
                 file: 'BP-014-step-04-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Báo Giá/i },
-                    { type: 'wait', ms: 500 },
+                    { type: 'fill', placeholder: 'Tìm kiếm...', value: 'DEMO-S' },
+                    { type: 'custom', fn: async ({ page }) => {
+                        const quotes = page.getByRole('row', { name: /#DEMO-S\d+/i });
+                        await quotes.getByRole('button', { name: /^check$/i }).first().click();
+                        await page.getByText('Xác nhận chốt đơn?', { exact: true }).waitFor();
+                        await page.locator('.ant-popconfirm:visible button.ant-btn-primary').click();
+                    } },
+                    { type: 'expect', text: 'Đã chốt báo giá!' },
                 ],
             },
         ],
@@ -846,6 +828,7 @@ export default {
         route: '/orders',
         role: 'Admin',
         setup,
+        result: 'Mở chi tiết đơn bán mẫu để rà soát sản phẩm.',
         steps: [
             {
                 stepIndex: 0,
@@ -853,7 +836,6 @@ export default {
                 actions: [
                     { type: 'goto', path: '/website-products' },
                     applyBlur,
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -863,7 +845,6 @@ export default {
                     { type: 'goto', path: '/orders' },
                     applyBlur,
                     { type: 'click', role: 'button', name: /Tạo Đơn Mới/i, optional: true },
-                    { type: 'wait', ms: 400 },
                 ],
             },
             {
@@ -872,7 +853,6 @@ export default {
                 actions: [
                     { type: 'press', key: 'Escape' },
                     { type: 'click', role: 'tab', name: /Tất cả/i, optional: true },
-                    { type: 'wait', ms: 400 },
                 ],
             },
             {
@@ -880,7 +860,7 @@ export default {
                 file: 'BP-015-step-04-vi.png',
                 actions: [
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisibleOrder(page); } },
-                    { type: 'wait', ms: 400 },
+                    { type: 'expect', within: 'dialog', role: 'tab', name: /Thông tin & Sản phẩm/ },
                 ],
             },
         ],
@@ -890,6 +870,7 @@ export default {
         route: '/',
         role: 'Admin',
         setup,
+        result: 'Đối chiếu đơn mua mẫu trên ERP, không gửi yêu cầu đến Copilot.',
         steps: [
             {
                 stepIndex: 0,
@@ -900,10 +881,9 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page }) => {
-                            const fab = page.locator('.ant-float-btn').last();
+                            const fab = page.locator('.ant-float-btn').filter({ has: page.locator('.anticon-robot') });
                             await fab.waitFor({ state: 'visible' });
                             await fab.click();
-                            await page.waitForTimeout(600);
                         },
                     },
                 ],
@@ -917,7 +897,6 @@ export default {
                         placeholder: /Hỏi ERP4U Copilot/i,
                         value: 'Tóm tắt các đơn mua hàng và đơn bán hàng cần xử lý hôm nay',
                     },
-                    { type: 'wait', ms: 400 },
                 ],
             },
             {
@@ -926,7 +905,6 @@ export default {
                 actions: [
                     { type: 'goto', path: '/help/AI-009' },
                     applyBlur,
-                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -935,7 +913,8 @@ export default {
                 actions: [
                     { type: 'goto', path: '/purchasing' },
                     applyBlur,
-                    { type: 'wait', ms: 500 },
+                    { type: 'custom', fn: async ({ page }) => { await openFirstVisiblePO(page); } },
+                    { type: 'expect', within: 'dialog', role: 'tab', name: /Chi tiết Đơn hàng/ },
                 ],
             },
         ],
