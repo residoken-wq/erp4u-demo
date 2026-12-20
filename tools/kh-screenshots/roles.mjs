@@ -91,12 +91,17 @@ export function resolveChromiumExecutable(defaultPath) {
     if (process.platform !== 'win32') return undefined;
     const cacheDir = join(homedir(), 'AppData', 'Local', 'ms-playwright');
     if (!existsSync(cacheDir)) return undefined;
-    const dirs = readdirSync(cacheDir, { withFileTypes: true })
-        .filter(d => d.isDirectory() && d.name.startsWith('chromium-'))
-        .map(d => d.name)
-        .sort()
-        .reverse();
-    for (const dir of dirs) {
+    // Ưu tiên chrome-headless-shell: bản chrome.exe đầy đủ ở chế độ headless quay video
+    // bị hụt ~90px đáy khung (dải xám), headless-shell quay đủ 1440x900.
+    const names = readdirSync(cacheDir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
+    const byVersion = prefix => names.filter(n => n.startsWith(prefix)).sort().reverse();
+    for (const dir of byVersion('chromium_headless_shell-')) {
+        for (const rel of ['chrome-headless-shell-win64/chrome-headless-shell.exe', 'chrome-win/headless_shell.exe']) {
+            const candidate = join(cacheDir, dir, rel);
+            if (existsSync(candidate)) return candidate;
+        }
+    }
+    for (const dir of byVersion('chromium-')) {
         for (const rel of ['chrome-win64/chrome.exe', 'chrome-win/chrome.exe']) {
             const candidate = join(cacheDir, dir, rel);
             if (existsSync(candidate)) return candidate;

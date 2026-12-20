@@ -5,6 +5,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 export const MAX_VIDEO_SECONDS = 30;
+/** Giới hạn khi có intro/ending thương hiệu (nội dung ≤ 30s + thẻ thương hiệu). */
+export const MAX_BRANDED_VIDEO_SECONDS = 60;
 export const TARGET_VIDEO_SECONDS = 26;
 
 /**
@@ -18,8 +20,8 @@ export function computeVideoSpeedup(
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
         throw new Error(`Thời lượng video không hợp lệ: ${durationSeconds}`);
     }
-    if (!Number.isFinite(maxSeconds) || maxSeconds <= 0 || maxSeconds > MAX_VIDEO_SECONDS) {
-        throw new Error(`Giới hạn video tối đa phải nằm trong (0, ${MAX_VIDEO_SECONDS}] giây.`);
+    if (!Number.isFinite(maxSeconds) || maxSeconds <= 0 || maxSeconds > MAX_BRANDED_VIDEO_SECONDS) {
+        throw new Error(`Giới hạn video tối đa phải nằm trong (0, ${MAX_BRANDED_VIDEO_SECONDS}] giây.`);
     }
     if (durationSeconds <= maxSeconds) {
         return {

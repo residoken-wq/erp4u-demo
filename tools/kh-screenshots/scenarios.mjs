@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { MAX_VIDEO_SECONDS } from './video.mjs';
+import { boxCenter } from './cursor-overlay.mjs';
 
 export const ALLOWED_ACTION_TYPES = new Set([
     'goto',
@@ -10,6 +11,7 @@ export const ALLOWED_ACTION_TYPES = new Set([
     'select',
     'date',
     'wait',
+    'expect',
     'hover',
     'scroll',
     'custom',
@@ -55,6 +57,13 @@ export function parseScenario(articleId, raw) {
         throw new Error(`Kịch bản ${articleId} phải có ít nhất 1 bước trong steps.`);
     }
 
+    const resultHoldMs = raw.resultHoldMs ?? 2500;
+    if (!Number.isSafeInteger(resultHoldMs) || resultHoldMs < 0 || resultHoldMs > 2_147_483_647) {
+        throw new Error(`Kịch bản ${articleId}: resultHoldMs không hợp lệ.`);
+    }
+    if (raw.result !== undefined && (typeof raw.result !== 'string' || !raw.result.trim())) {
+        throw new Error(`Kịch bản ${articleId}: result cần mô tả kết quả.`);
+    }
     const seenStepIndices = new Set();
     const steps = raw.steps.map((step, idx) => {
         const stepLabel = `${articleId} step[${idx}]`;
@@ -129,6 +138,10 @@ export function parseScenario(articleId, raw) {
         role: raw.role,
         requiresLogin: raw.requiresLogin !== false,
         maxVideoSeconds,
+        result: raw.result,
+        resultHoldMs,
+        allowSameOriginWrite: raw.allowSameOriginWrite === true,
+        warnings: steps.some(step => step.actions.some(a => a.type === 'expect')) ? [] : ['video-no-result'],
         setup: Array.isArray(raw.setup) ? raw.setup : [],
         steps,
     };
@@ -195,6 +208,15 @@ export async function settlePage(page, { timeout = 20_000, pauseMs = 300 } = {})
     if (pauseMs > 0) await page.waitForTimeout(pauseMs);
 }
 
+async function pointAt(page, loc, timeout) {
+    await loc.scrollIntoViewIfNeeded({ timeout });
+    const box = await loc.boundingBox({ timeout });
+    if (!box) return;
+    const { x, y } = boxCenter(box);
+    await page.mouse.move(x, y, { steps: 15 });
+    await page.waitForTimeout(300);
+}
+
 export async function executeAction(page, action, ctx) {
     const timeout = ctx.timeout ?? 20_000;
     switch (action.type) {
@@ -215,15 +237,23 @@ export async function executeAction(page, action, ctx) {
             } else {
                 await loc.waitFor({ state: 'visible', timeout });
             }
-            await loc.scrollIntoViewIfNeeded().catch(() => {});
+            if (ctx.recordVideo) await pointAt(page, loc, timeout);
+            else await loc.scrollIntoViewIfNeeded().catch(() => {});
             await loc.click({ timeout, force: Boolean(action.force) });
             break;
         }
         case 'fill': {
             const loc = resolveLocator(page, action);
             await loc.waitFor({ state: 'visible', timeout });
-            await loc.scrollIntoViewIfNeeded().catch(() => {});
-            await loc.fill(String(action.value), { timeout });
+            if (ctx.recordVideo) {
+                await pointAt(page, loc, timeout);
+                await loc.click({ timeout });
+                await loc.fill('', { timeout });
+                await loc.pressSequentially(String(action.value), { delay: 40, timeout });
+            } else {
+                await loc.scrollIntoViewIfNeeded().catch(() => {});
+                await loc.fill(String(action.value), { timeout });
+            }
             break;
         }
         case 'press': {
@@ -238,7 +268,8 @@ export async function executeAction(page, action, ctx) {
         case 'select': {
             const loc = resolveLocator(page, action);
             await loc.waitFor({ state: 'visible', timeout });
-            await loc.scrollIntoViewIfNeeded().catch(() => {});
+            if (ctx.recordVideo) await pointAt(page, loc, timeout);
+            else await loc.scrollIntoViewIfNeeded().catch(() => {});
             await loc.click({ timeout });
             if (action.search !== undefined) {
                 await page.keyboard.type(String(action.search), { delay: 20 });
@@ -250,15 +281,21 @@ export async function executeAction(page, action, ctx) {
             const hasOpt = await optItem.count().catch(() => 0);
             const opt = hasOpt ? optItem : dropdown.getByText(action.option, { exact: action.exact }).first();
             await opt.waitFor({ state: 'visible', timeout });
+            if (ctx.recordVideo) await pointAt(page, opt, timeout);
             await opt.click({ timeout });
             break;
         }
         case 'date': {
             const loc = resolveLocator(page, action);
             await loc.waitFor({ state: 'visible', timeout });
+            if (ctx.recordVideo) await pointAt(page, loc, timeout);
             await loc.click({ timeout });
             await loc.fill(String(action.value), { timeout });
             await loc.press('Enter');
+            break;
+        }
+        case 'expect': {
+            await resolveLocator(page, action).waitFor({ state: 'visible', timeout });
             break;
         }
         case 'wait': {
@@ -272,6 +309,7 @@ export async function executeAction(page, action, ctx) {
         case 'hover': {
             const loc = resolveLocator(page, action);
             await loc.waitFor({ state: 'visible', timeout });
+            if (ctx.recordVideo) await pointAt(page, loc, timeout);
             await loc.hover({ timeout });
             break;
         }
