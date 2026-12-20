@@ -1,4 +1,4 @@
-import { sanitizeClientHtml } from './sanitizeHtml';
+import { sanitizeClientHtml } from './sanitizeHtml.ts';
 
 /** Thoát ký tự HTML cho giá trị người dùng/khách hàng chèn vào mẫu hợp đồng. */
 export function escapeHtml(value: unknown): string {
