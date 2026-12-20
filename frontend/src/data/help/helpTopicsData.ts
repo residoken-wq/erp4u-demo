@@ -999,7 +999,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-015-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
                 title: '2. Xác nhận lượng thực cấp',
-                description: 'Trong “Nhập xuất kho” → “Phiếu Xuất NPL (Gia Công)”, chọn “Xác nhận xuất”. Đối chiếu “SL Yêu cầu”, nhập “Thực cấp”, kiểm tra “Nhà gia công” rồi chọn “Xác nhận”. Phiếu chuyển “Đã duyệt (Chờ giao)” (CONFIRMED). Với dòng NPL có nhà gia công, hệ thống trừ kho NPL và cộng tồn tại nhà gia công khi xác nhận. Sau khi xác nhận, không thể đổi PFO, PO hoặc nhà gia công trên phiếu.',
+                description: 'Trong “Nhập xuất kho” → “Xuất NPL gia công”, chọn “Xác nhận xuất”. Đối chiếu “SL Yêu cầu”, nhập “Thực cấp”, kiểm tra “Nhà gia công” rồi chọn “Xác nhận”. Phiếu chuyển “Đã duyệt (Chờ giao)” (CONFIRMED). Với dòng NPL có nhà gia công, hệ thống trừ kho NPL và cộng tồn tại nhà gia công khi xác nhận. Sau khi xác nhận, không thể đổi PFO, PO hoặc nhà gia công trên phiếu.',
                 warning: 'Hệ thống khóa sửa liên kết, xác nhận xuất và đánh dấu đã giao khi lệnh sản xuất (PFO) đã qua giai đoạn sản xuất (READY_TO_SHIP, RECEIVING, RECONCILIATION, CLOSED) hoặc PO liên kết đang ở DRAFT, COMPLETED hoặc CANCELLED.',
             },
             {

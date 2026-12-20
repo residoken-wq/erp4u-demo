@@ -584,7 +584,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-015-step-01-vi.png — /inventory, Nhân viên kho
             {
                 title: '1. Khi gặp “Lỗi nhập kho” hoặc nút Nhập Kho bị khóa',
-                description: 'Mở lại “Nhập Kho Chờ Duyệt” và đối chiếu mã phiếu, ngày nhận, lượng thực nhận và trạng thái PO. Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED đều bị chặn). Nếu phiếu còn ở trạng thái nháp (DRAFT), vẫn có thể xóa/hủy phiếu nháp kể cả khi PO đã đóng hoặc hủy.',
+                description: 'Mở lại “Nhập chờ duyệt” và đối chiếu mã phiếu, ngày nhận, lượng thực nhận và trạng thái PO. Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED đều bị chặn). Nếu phiếu còn ở trạng thái nháp (DRAFT), vẫn có thể xóa/hủy phiếu nháp kể cả khi PO đã đóng hoặc hủy.',
             },
         ],
     },

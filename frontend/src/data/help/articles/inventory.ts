@@ -573,7 +573,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-013-step-02-vi.png',
                 title: '2. Ghi lượng thực nhận của đợt',
-                description: 'Trong “Nhập xuất kho” → “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho” trên phiếu. Kiểm tra “Ngày nhận hàng thực tế” và nhập “SỐ LƯỢNG THỰC NHẬN” theo đợt. Ví dụ PO 100 m, đợt đầu nhận 40 m thì ghi 40 m.',
+                description: 'Trong “Nhập xuất kho” → “Nhập chờ duyệt”, chọn “Nhập Kho” trên phiếu. Kiểm tra “Ngày nhận hàng thực tế” và nhập “SỐ LƯỢNG THỰC NHẬN” theo đợt. Ví dụ PO 100 m, đợt đầu nhận 40 m thì ghi 40 m.',
             },
             {
                 image: '/help/screenshots/INV-013-step-03-vi.png',
@@ -640,7 +640,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-018-step-02-vi.png',
                 title: '2. Xác nhận nhận thành phẩm',
-                description: 'Trong “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, đối chiếu lượng thực nhận và chọn “Xác nhận Nhập Kho”. Kiểm tra phiếu COMPLETED và tồn thành phẩm. Với dòng sản phẩm thuộc PO gia công thiếu liên kết dòng PO, backend chuyển vào kho BTP. Khi PO có nhà cung cấp và sản phẩm có BOM, xác nhận còn trừ tồn NPL tại nhà cung cấp theo định mức nhân lượng nhận.',
+                description: 'Trong “Nhập chờ duyệt”, chọn “Nhập Kho”, đối chiếu lượng thực nhận và chọn “Xác nhận Nhập Kho”. Kiểm tra phiếu COMPLETED và tồn thành phẩm. Với dòng sản phẩm thuộc PO gia công thiếu liên kết dòng PO, backend chuyển vào kho BTP. Khi PO có nhà cung cấp và sản phẩm có BOM, xác nhận còn trừ tồn NPL tại nhà cung cấp theo định mức nhân lượng nhận.',
                 warning: 'Thao tác xác nhận nhập kho bị chặn nếu PO gia công còn DRAFT/SENT hoặc đã DELIVERED/COMPLETED/CANCELLED. Phiếu nhập nháp (DRAFT) vẫn xóa được nếu PO đã hoàn thành hoặc hủy.',
             },
         ],

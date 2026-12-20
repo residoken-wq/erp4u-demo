@@ -1,5 +1,6 @@
+import { splitSalesFooter } from '../utils/salesFooter';
 import React, { useEffect, useState } from 'react';
-import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, MenuProps, Alert, Card, Space, Spin, Image } from 'antd';
+import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, Alert, Card, Space, Spin, Image } from 'antd';
 import { Drawer } from 'antd';
 import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined, RollbackOutlined } from '@ant-design/icons';
 import ExcelJS from 'exceljs';
@@ -1311,6 +1312,57 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         });
     };
 
+    const canSave = initialData?.id ? canUpdateSales : canCreateSales;
+    const showConfirm = !isMobile && !isQuotation && canUpdateSales && !!initialData?.id
+        && initialData.status === 'SO_PENDING' && !confirmedOrder?.confirmed_at;
+    const canComplete = canUpdateSales && !isQuotation && initialData?.status === 'DELIVERED';
+    const actions: {
+        key: string;
+        label: string;
+        icon: React.ReactNode;
+        onClick?: () => void;
+        danger?: boolean;
+        disabled?: boolean;
+    }[] = [];
+
+    if (initialData && isQuotation) {
+        if (canCreateSales) actions.push({ key: 'rev', label: 'Tạo Version Mới', icon: <CopyOutlined />, onClick: handleCreateRevision });
+        actions.push({ key: 'hist', label: 'Lịch sử', icon: <HistoryOutlined />, onClick: () => setRevisionModalOpen(true) });
+    }
+    if (initialData && !isQuotation && initialData.status !== 'CANCELLED') {
+        if (canCreateSales && initialData.status !== 'COMPLETED') {
+            actions.push({ key: 'book', label: 'Giữ Kho (Book)', icon: <LockOutlined />, onClick: handleBookItems });
+        }
+        if (isMarketingEnabled) {
+            actions.push({
+                key: 'zns_send',
+                label: canUpdateSales ? 'Gửi ZNS Xác Nhận' : 'Gửi ZNS Xác Nhận (Cần quyền SALES:update)',
+                icon: <MessageOutlined />,
+                disabled: !canUpdateSales,
+                onClick: canUpdateSales ? () => setSendZnsModalOpen(true) : undefined,
+            });
+        }
+        if (canCreateProject) actions.push({ key: 'proj', label: 'Tạo Dự án', icon: <AppstoreAddOutlined />, onClick: handleCreateProject });
+    }
+    if (!isMobile || initialData) {
+        actions.push({ key: 'copy_q', label: isMobile ? 'Copy từ Báo giá / Đơn cũ' : 'Copy Báo Giá Cũ', icon: <CopyOutlined />, onClick: handleOpenCopyModal });
+    }
+    if (canReturnThisOrder) actions.push({ key: 'return', label: 'Khách trả hàng', icon: <RollbackOutlined />, onClick: () => setReturnModalOpen(true) });
+    if (isMobile && canComplete) actions.push({ key: 'comp', label: 'Hoàn tất', icon: <CheckCircleOutlined />, onClick: handleCompleteOrder });
+    if (canUpdateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') {
+        actions.push({ key: 'cancel', label: 'Hủy Đơn', icon: <DeleteOutlined />, danger: true, onClick: () => setCancelModalOpen(true) });
+    }
+    if (canDeleteSales && initialData && isQuotation) {
+        actions.push({ key: 'del_q', label: 'Xóa Báo Giá', icon: <DeleteOutlined />, danger: true, onClick: () => confirmDelete('quote', initialData.id) });
+    }
+    if (canDeleteSales && !isQuotation && initialData?.status === 'SO_PENDING') {
+        actions.push({ key: 'del_o', label: 'Xóa đơn hàng', icon: <DeleteOutlined />, danger: true, onClick: () => confirmDelete('order', initialData.id) });
+    }
+
+    const primaryCount = 1 + Number(canSave) + Number(showConfirm) + Number(!isMobile && canComplete);
+    const { visible, menu } = splitSalesFooter(actions, primaryCount, Boolean(isMobile));
+    const footerSize = isMobile ? 'small' : 'middle';
+
     return (
         <Drawer
             title={
@@ -1353,133 +1405,30 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 mask: { backdropFilter: 'blur(4px)', backgroundColor: 'rgba(0,0,0,0.2)' }
             }}
             footer={
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
-                    <Button size={isMobile ? 'small' : 'middle'} onClick={onClose}>Đóng</Button>
-                    {(initialData?.id ? canUpdateSales : canCreateSales) && <Button size={isMobile ? 'small' : 'middle'} type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
-                        {isMobile ? 'Lưu' : 'Lưu Thông Tin'}
-                    </Button>}
-                    {isMobile ? (
-                        initialData && (
-                            <Dropdown
-                                menu={{
-                                    items: [
-                                        ...(isQuotation ? [
-                                            ...(canCreateSales ? [                                            { key: 'rev', label: 'Tạo Version Mới', icon: <CopyOutlined />, onClick: handleCreateRevision }] : []),
-                                            { key: 'hist', label: 'Lịch sử', icon: <HistoryOutlined />, onClick: () => setRevisionModalOpen(true) },
-                                            ...(canDeleteSales ? [                                            { key: 'del_q', label: <span style={{color: 'red'}}>Xóa Báo Giá</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('quote', initialData.id) }] : [])
-                                        ] : []),
-                                        ...(isMarketingEnabled && !isQuotation && initialData.status !== 'CANCELLED' ? [
-                                            canUpdateSales ? {
-                                                key: 'zns_send',
-                                                label: 'Gửi ZNS Xác Nhận',
-                                                icon: <MessageOutlined style={{ color: '#0068ff' }} />,
-                                                onClick: () => setSendZnsModalOpen(true)
-                                            } : {
-                                                key: 'zns_send',
-                                                label: 'Gửi ZNS Xác Nhận (Cần quyền SALES:update)',
-                                                disabled: true,
-                                                icon: <MessageOutlined style={{ color: '#bfbfbf' }} />
-                                            }
-                                        ] : []),
-                                        { key: 'copy_q', label: 'Copy từ Báo giá / Đơn cũ', icon: <CopyOutlined style={{ color: '#0958d9' }} />, onClick: handleOpenCopyModal },
-                                        ...(canUpdateSales && !isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
-                                            { key: 'cancel', label: <span style={{color: 'red'}}>Hủy Đơn</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => setCancelModalOpen(true) }
-                                        ] : []),
-                                        ...(canCreateProject && !isQuotation && initialData.status !== 'CANCELLED' ? [
-                                            { key: 'proj', label: 'Tạo Dự án', icon: <AppstoreAddOutlined />, onClick: handleCreateProject }
-                                        ] : []),
-                                        ...(canCreateSales && !isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
-                                            { key: 'book', label: 'Giữ Kho (Book)', icon: <LockOutlined />, onClick: handleBookItems }
-                                        ] : []),
-                                        ...(canReturnThisOrder ? [
-                                            { key: 'return', label: 'Khách trả hàng', icon: <RollbackOutlined style={{ color: '#cf1322' }} />, onClick: () => setReturnModalOpen(true) }
-                                        ] : []),
-                                        ...(canDeleteSales && !isQuotation && initialData.status === 'SO_PENDING' ? [
-                                            { key: 'del_o', label: <span style={{color: 'red'}}>Xóa đơn hàng</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('order', initialData.id) }
-                                        ] : []),
-                                        ...(canUpdateSales && !isQuotation && initialData.status === 'DELIVERED' ? [
-                                            { key: 'comp', label: <span style={{color: '#52c41a'}}>Hoàn tất</span>, icon: <CheckCircleOutlined style={{color: '#52c41a'}}/>, onClick: handleCompleteOrder }
-                                        ] : [])
-                                    ]
-                                }}
-                                trigger={['click']}
-                                placement="bottomRight"
-                            >
-                                <Button size="small" icon={<MoreOutlined />}>Thêm</Button>
-                            </Dropdown>
-                        )
-                    ) : (
-                        <>
-                            {canCreateSales && isQuotation && initialData && (
-                                <Button size="middle" icon={<CopyOutlined />} onClick={handleCreateRevision}>Tạo Version Mới</Button>
-                            )}
-                            {canDeleteSales && isQuotation && initialData && (
-                                <Button size="middle" danger icon={<DeleteOutlined />} onClick={() => confirmDelete('quote', initialData.id)}>Xóa Báo Giá</Button>
-                            )}
-                            {isQuotation && initialData && (
-                                <Button size="middle" icon={<HistoryOutlined />} onClick={() => setRevisionModalOpen(true)}>Lịch sử</Button>
-                            )}
-
-                            <Button
-                                size="middle"
-                                icon={<CopyOutlined style={{ color: '#0958d9' }} />}
-                                onClick={handleOpenCopyModal}
-                                style={{ borderColor: '#91caff', color: '#0958d9', background: '#f0f5ff' }}
-                            >
-                                Copy Báo Giá Cũ
-                            </Button>
-
-                            {!isQuotation && canUpdateSales && initialData?.id && initialData.status === 'SO_PENDING' && !confirmedOrder?.confirmed_at && (
-                                <Popconfirm title="Ghi nhận xác nhận đơn hàng?" okText="Xác nhận" cancelText="Huỷ" onConfirm={handleConfirmOrder}>
-                                    <Button loading={confirmingOrder}>Xác nhận đơn</Button>
-                                </Popconfirm>
-                            )}
-                            {(isMarketingEnabled && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
-                                canUpdateSales ? (
-                                    <Button
-                                        size="middle"
-                                        icon={<MessageOutlined style={{ color: '#0068ff' }} />}
-                                        onClick={() => setSendZnsModalOpen(true)}
-                                        style={{ borderColor: '#91d5ff', color: '#0068ff', background: '#f0f5ff' }}
-                                    >
-                                        Gửi ZNS Xác Nhận
-                                    </Button>
-                                ) : (
-                                    <Tooltip title="Cần quyền SALES:update để gửi ZNS Xác Nhận.">
-                                        <span>
-                                            <Button
-                                                size="middle"
-                                                disabled
-                                                icon={<MessageOutlined />}
-                                            >
-                                                Gửi ZNS Xác Nhận
-                                            </Button>
-                                        </span>
-                                    </Tooltip>
-                                )
-                            )}
-
-                            {(canUpdateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
-                                <Button size="middle" danger icon={<DeleteOutlined />} onClick={() => setCancelModalOpen(true)}>Hủy Đơn</Button>
-                            )}
-                            {(canCreateProject && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
-                                <Button size="middle" icon={<AppstoreAddOutlined />} onClick={handleCreateProject}>Tạo Dự án</Button>
-                            )}
-                            {(canCreateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
-                                <Button size="middle" icon={<LockOutlined />} onClick={handleBookItems} style={{ borderColor: '#fa8c16', color: '#fa8c16' }}>Giữ Kho (Book)</Button>
-                            )}
-                            {canReturnThisOrder && (
-                                <Button size="middle" icon={<RollbackOutlined />} onClick={() => setReturnModalOpen(true)} style={{ borderColor: '#cf1322', color: '#cf1322' }}>Khách trả hàng</Button>
-                            )}
-                            {(canDeleteSales && !isQuotation && initialData && initialData.status === 'SO_PENDING') && (
-                                <Button size="middle" danger type="dashed" icon={<DeleteOutlined />} onClick={() => confirmDelete('order', initialData.id)}>Xóa đơn hàng</Button>
-                            )}
-                            {(canUpdateSales && !isQuotation && initialData?.status === 'DELIVERED') && (
-                                <Button size="middle" type="primary" danger icon={<CheckCircleOutlined />} onClick={handleCompleteOrder}>Hoàn tất đơn hàng</Button>
-                            )}
-                        </>
+                <Space wrap size={6} style={{ width: '100%', justifyContent: 'flex-end' }}>
+                    <Button size={footerSize} onClick={onClose}>Đóng</Button>
+                    {canSave && (
+                        <Button size={footerSize} type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
+                            {isMobile ? 'Lưu' : 'Lưu Thông Tin'}
+                        </Button>
                     )}
-                </div>
+                    {showConfirm && (
+                        <Popconfirm title="Ghi nhận xác nhận đơn hàng?" okText="Xác nhận" cancelText="Huỷ" onConfirm={handleConfirmOrder}>
+                            <Button loading={confirmingOrder}>Xác nhận đơn</Button>
+                        </Popconfirm>
+                    )}
+                    {!isMobile && canComplete && (
+                        <Button type="primary" danger icon={<CheckCircleOutlined />} onClick={handleCompleteOrder}>Hoàn tất đơn hàng</Button>
+                    )}
+                    {visible.map(({ key, label, ...props }) => (
+                        <Button key={key} {...props}>{label}</Button>
+                    ))}
+                    {menu.length > 0 && (
+                        <Dropdown menu={{ items: menu }} trigger={['click']} placement="topRight">
+                            <Button size={footerSize} icon={<MoreOutlined />}>Thêm</Button>
+                        </Dropdown>
+                    )}
+                </Space>
             }
         >
             {aiDraftId && (

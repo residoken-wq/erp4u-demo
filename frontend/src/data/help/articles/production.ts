@@ -631,7 +631,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): PRD-022-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
                 title: "2. Mở phiếu chờ duyệt tại kho",
-                description: "Vào “Nhập xuất kho” (/inventory) → “Nhập Kho Chờ Duyệt”. Đối chiếu PO và mặt hàng rồi bấm “Nhập Kho” trên phiếu tương ứng.",
+                description: "Vào “Nhập xuất kho” (/inventory) → “Nhập chờ duyệt”. Đối chiếu PO và mặt hàng rồi bấm “Nhập Kho” trên phiếu tương ứng.",
             },
             {
                 title: "3. Xác nhận số thực nhận",

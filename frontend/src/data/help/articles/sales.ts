@@ -109,7 +109,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-002-step-02-vi.png',
                 title: "2. Tạo phiên bản",
-                description: "Chọn “Tạo Version Mới”. Trên màn hình nhỏ, mở “Thêm” trước. Hệ thống lưu dữ liệu đã lưu trên máy chủ và tăng số phiên bản.",
+                description: "Chọn “Tạo Version Mới”. Nếu nút không hiện trực tiếp ở chân màn hình, mở “Thêm” trước. Hệ thống lưu dữ liệu đã lưu trên máy chủ và tăng số phiên bản.",
                 warning: "Lưu nội dung cần đưa vào ảnh chụp trước khi tạo phiên bản. Khi gặp “Lỗi tạo revision”, mở lịch sử để kiểm tra trước khi thử lại.",
             },
             {
@@ -294,7 +294,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-009-step-01-vi.png',
                 title: "1. Mở đơn cần hủy",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Hủy Đơn”. Trên màn hình nhỏ, tìm thao tác trong menu “Thêm”.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Hủy Đơn”. Nếu nút không hiện trực tiếp ở chân màn hình, tìm trong menu “Thêm”.",
             },
             {
                 image: '/help/screenshots/SAL-009-step-02-vi.png',
@@ -858,7 +858,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-021-step-01-vi.png',
                 title: "1. Mở thao tác giữ kho",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Giữ Kho (Book)”. Trên màn hình nhỏ, mở “Thêm” trước.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Giữ Kho (Book)”. Nếu nút không hiện trực tiếp ở chân màn hình, mở “Thêm” trước.",
             },
             {
                 image: '/help/screenshots/SAL-021-step-02-vi.png',
