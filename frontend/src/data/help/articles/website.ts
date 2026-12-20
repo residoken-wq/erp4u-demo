@@ -254,13 +254,13 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         related: ["WEB-009","WEB-011","GLO-004"],
         deepLink: { label: "Mở Sản phẩm (Bán online)", path: '/website-products' },
         steps: [
-            // TODO(KH-014 screenshot): WEB-008-step-01-vi.png — /website-products, Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update
             {
+                image: '/help/screenshots/WEB-008-step-01-vi.png',
                 title: "1. Mở “Sản phẩm (Bán online)”",
                 description: "Trong “CMS Website”, mở màn hình và dùng “Tìm kiếm...” để tìm Sản phẩm Test 01 theo tên hoặc SKU.",
             },
-            // TODO(KH-014 screenshot): WEB-008-step-02-vi.png — /website-products, Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update
             {
+                image: '/help/screenshots/WEB-008-step-02-vi.png',
                 title: "2. Đổi công tắc “Hiển thị”",
                 description: "Bật “ON” để đánh dấu hiển thị, hoặc chọn “OFF” để ẩn. Sau khi lưu, màn hình thông báo “Đã hiển thị trên website” hoặc “Đã ẩn khỏi website”.",
                 tip: "Nếu thấy “Có lỗi xảy ra”, dùng “Làm mới” và kiểm tra lại công tắc. Danh sách công khai còn lọc theo trạng thái hoạt động của sản phẩm.",
@@ -297,13 +297,13 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         related: ["WEB-008"],
         deepLink: { label: "Mở Sản phẩm (Bán online)", path: '/website-products' },
         steps: [
-            // TODO(KH-014 screenshot): WEB-009-step-01-vi.png — /website-products, Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update
             {
+                image: '/help/screenshots/WEB-009-step-01-vi.png',
                 title: "1. Sửa “Giá Website”",
                 description: "Mở “Sản phẩm (Bán online)”, tìm Sản phẩm Test 01 rồi nhập giá bằng số, ví dụ 120000. Rời ô để lưu. Màn hình báo “Đã cập nhật giá website” khi thành công. Ô dùng giá gốc khi giá website chưa có hoặc bằng 0.",
             },
-            // TODO(KH-014 screenshot): WEB-009-step-02-vi.png — /website-products, Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update
             {
+                image: '/help/screenshots/WEB-009-step-02-vi.png',
                 title: "2. Sửa “Thứ tự”",
                 description: "Nhập giá trị từ 0 trở lên. Màn hình gửi thay đổi ngay khi giá trị đổi. Dùng “Làm mới” để kiểm tra giá trị đã lưu nếu gặp “Có lỗi xảy ra”.",
             },
@@ -368,8 +368,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         related: ["WEB-008"],
         deepLink: { label: "Mở Sản phẩm (Bán online)", path: '/website-products' },
         steps: [
-            // TODO(KH-014 screenshot): WEB-011-step-01-vi.png — /website-products, Người dùng có quyền nhóm PRODUCT:view
             {
+                image: '/help/screenshots/WEB-011-step-01-vi.png',
                 title: "1. Mở “Sản phẩm (Bán online)”",
                 description: "Kiểm tra mẫu Sản phẩm Test 01 trong danh sách.",
             },
@@ -469,8 +469,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         related: ["SAL-006","WEB-008","GLO-006"],
         deepLink: { label: "Mở Đơn Hàng (SO)", path: '/orders' },
         steps: [
-            // TODO(KH-014 screenshot): WEB-014-step-01-vi.png — /orders, Người dùng có quyền nhóm SALES:view
             {
+                image: '/help/screenshots/WEB-014-step-01-vi.png',
                 title: "1. Mở “Đơn Hàng (SO)”",
                 description: "Dùng tài khoản có quyền xem đơn bán để mở /orders. Cần có đơn demo đã nhận từ website.",
             },
