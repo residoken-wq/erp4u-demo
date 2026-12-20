@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Card, Table, Button, Tag, Modal, Form, Input, Select, DatePicker, message, Row, Col, Progress, Statistic, List, Avatar, Tooltip, Space, Radio, Typography, Dropdown, Menu } from 'antd';
 import { PlusOutlined, DeleteOutlined, EditOutlined, FolderOutlined, RightOutlined, ProjectOutlined, CheckCircleOutlined, ClockCircleOutlined, AppstoreOutlined, BarsOutlined, SearchOutlined, UserOutlined, MoreOutlined, EllipsisOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import { projectStatusLabel } from '../utils/projectLabels';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
@@ -17,14 +18,6 @@ const STATUS_COLORS: Record<string, string> = {
     COMPLETED: 'blue',
     ARCHIVED: 'purple',
     ON_HOLD: 'orange'
-};
-
-const STATUS_LABELS: Record<string, string> = {
-    PLANNING: 'Planning',
-    ACTIVE: 'Active',
-    COMPLETED: 'Completed',
-    ARCHIVED: 'Archived',
-    ON_HOLD: 'On Hold'
 };
 
 const ProjectsPage: React.FC = () => {
@@ -61,7 +54,7 @@ const ProjectsPage: React.FC = () => {
             ]);
             setProjects(resProjects.data);
             setManagers(resUsers.data);
-        } catch (e) { message.error('Failed to load projects'); }
+        } catch (e) { message.error('Không thể tải danh sách dự án'); }
         setLoading(false);
     };
 
@@ -81,24 +74,24 @@ const ProjectsPage: React.FC = () => {
 
             if (editingProject) {
                 await api.put(`/projects/${editingProject.id}`, payload);
-                message.success('Project updated');
+                message.success('Đã cập nhật dự án');
             } else {
                 await api.post('/projects', payload);
-                message.success('Project created');
+                message.success('Đã tạo dự án');
             }
             setIsModalOpen(false);
             fetchData();
-        } catch (e) { message.error('Failed to save project'); }
+        } catch (e) { message.error('Không thể lưu dự án'); }
     };
 
     const handleDelete = async (id: number) => {
         if (!canDelete) return;
-        if (!window.confirm('Are you sure you want to delete this project?')) return;
+        if (!window.confirm('Bạn có chắc muốn xoá dự án này không?')) return;
         try {
             await api.delete(`/projects/${id}`);
-            message.success('Project deleted');
+            message.success('Đã xoá dự án');
             fetchData();
-        } catch (e) { message.error('Failed to delete'); }
+        } catch (e) { message.error('Không thể xoá'); }
     };
 
     // Calculate Statistics
@@ -142,38 +135,38 @@ const ProjectsPage: React.FC = () => {
 
     const columns = [
         {
-            title: 'Project Name', dataIndex: 'title',
+            title: 'Tên dự án', dataIndex: 'title',
             render: (t: string, r: any) => (
                 <div style={{ cursor: 'pointer', color: '#272F72', fontWeight: 500 }} onClick={() => navigate(`/projects/${r.id}`)}>
                     <FolderOutlined style={{ marginRight: 8 }} />
-                    {r.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ border: 'none', background: '#fff0f6', color: '#eb2f96' }}>Đơn Hàng</Tag>}
+                    {r.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ border: 'none', background: '#fff0f6', color: '#eb2f96' }}>Đơn hàng</Tag>}
                     {t}
                 </div>
             )
         },
         {
-            title: 'Manager', dataIndex: 'manager',
+            title: 'Người quản lý', dataIndex: 'manager',
             render: (u: any) => u ? (
                 <Space>
                     <Avatar size="small" style={{ backgroundColor: '#272F72' }}>{getInitials(u.full_name)}</Avatar>
                     <Text>{u.full_name}</Text>
                 </Space>
-            ) : <Tag>Unassigned</Tag>
+            ) : <Tag>Chưa phân công</Tag>
         },
         {
-            title: 'Status', dataIndex: 'status',
-            render: (s: string) => <Tag color={STATUS_COLORS[s] || 'default'}>{STATUS_LABELS[s] || s}</Tag>
+            title: 'Trạng thái', dataIndex: 'status',
+            render: (s: string) => <Tag color={STATUS_COLORS[s] || 'default'}>{projectStatusLabel(s)}</Tag>
         },
         {
-            title: 'Timeline',
+            title: 'Thời gian thực hiện',
             render: (r: any) => (
                 <div style={{ fontSize: 13, color: '#666' }}>
-                    {r.start_date ? dayjs(r.start_date).format('DD/MM/YY') : 'TBD'} &rarr; {r.end_date ? dayjs(r.end_date).format('DD/MM/YY') : 'TBD'}
+                    {r.start_date ? dayjs(r.start_date).format('DD/MM/YY') : 'Chưa xác định'} &rarr; {r.end_date ? dayjs(r.end_date).format('DD/MM/YY') : 'Chưa xác định'}
                 </div>
             )
         },
         {
-            title: 'Progress',
+            title: 'Tiến độ',
             render: (r: any) => <Progress percent={getProgress(r)} size="small" strokeColor={{ '0%': '#108ee9', '100%': '#87d068' }} status={r.status === 'ACTIVE' ? 'active' : 'normal'} />
         },
         {
@@ -186,11 +179,11 @@ const ProjectsPage: React.FC = () => {
                             form.setFieldsValue({ ...r, start_date: r.start_date ? dayjs(r.start_date) : null, end_date: r.end_date ? dayjs(r.end_date) : null });
                             setIsModalOpen(true);
                         }}>
-                            Edit Project
+                            Chỉnh sửa dự án
                         </Menu.Item>}
                         {canUpdate && canDelete && <Menu.Divider />}
                         {canDelete && <Menu.Item key="2" danger icon={<DeleteOutlined />} onClick={() => handleDelete(r.id)}>
-                            Delete Project
+                            Xoá dự án
                         </Menu.Item>}
                     </Menu>
                 );
@@ -217,7 +210,7 @@ const ProjectsPage: React.FC = () => {
                 <Col xs={12} sm={12} md={6}>
                     <Card bordered={false} className="stat-card stat-total" style={{ borderRadius: 16, overflow: 'hidden', position: 'relative' }}>
                         <div style={{ position: 'relative', zIndex: 2 }}>
-                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Total Projects</div>
+                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Tổng số dự án</div>
                             <div style={{ color: '#fff', fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <ProjectOutlined style={{ opacity: 0.8 }} /> {stats.total}
                             </div>
@@ -228,7 +221,7 @@ const ProjectsPage: React.FC = () => {
                 <Col xs={12} sm={12} md={6}>
                     <Card bordered={false} className="stat-card stat-active" style={{ borderRadius: 16, overflow: 'hidden', position: 'relative' }}>
                         <div style={{ position: 'relative', zIndex: 2 }}>
-                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Active</div>
+                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Đang chạy</div>
                             <div style={{ color: '#fff', fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <CheckCircleOutlined style={{ opacity: 0.8 }} /> {stats.active}
                             </div>
@@ -239,7 +232,7 @@ const ProjectsPage: React.FC = () => {
                 <Col xs={12} sm={12} md={6}>
                     <Card bordered={false} className="stat-card stat-planning" style={{ borderRadius: 16, overflow: 'hidden', position: 'relative' }}>
                         <div style={{ position: 'relative', zIndex: 2 }}>
-                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>In Planning</div>
+                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Lập kế hoạch</div>
                             <div style={{ color: '#fff', fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <ClockCircleOutlined style={{ opacity: 0.8 }} /> {stats.planning}
                             </div>
@@ -250,7 +243,7 @@ const ProjectsPage: React.FC = () => {
                 <Col xs={12} sm={12} md={6}>
                     <Card bordered={false} className="stat-card stat-completed" style={{ borderRadius: 16, overflow: 'hidden', position: 'relative' }}>
                         <div style={{ position: 'relative', zIndex: 2 }}>
-                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Completed</div>
+                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Hoàn thành</div>
                             <div style={{ color: '#fff', fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <CheckCircleOutlined style={{ opacity: 0.8 }} /> {stats.completed}
                             </div>
@@ -270,7 +263,7 @@ const ProjectsPage: React.FC = () => {
                 <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
                     <Col xs={24} md={12} style={{ display: 'flex', gap: 12, marginBottom: isMobile ? 16 : 0, flexWrap: 'wrap' }}>
                         <Search
-                            placeholder="Search projects..."
+                            placeholder="Tìm dự án..."
                             allowClear
                             onChange={(e) => setSearchText(e.target.value)}
                             style={{ width: isMobile ? '100%' : 220 }}
@@ -280,20 +273,20 @@ const ProjectsPage: React.FC = () => {
                             style={{ width: isMobile ? 'calc(50% - 6px)' : 130 }}
                             onChange={(val) => setFilterType(val)}
                         >
-                            <Option value="ALL">All Types</Option>
-                            <Option value="SO_PROJECT">SO Project</Option>
-                            <Option value="GENERAL">General</Option>
+                            <Option value="ALL">Tất cả loại</Option>
+                            <Option value="SO_PROJECT">Theo đơn hàng</Option>
+                            <Option value="GENERAL">Dự án chung</Option>
                         </Select>
                         <Select
                             defaultValue="ALL"
                             style={{ width: isMobile ? 'calc(50% - 6px)' : 130 }}
                             onChange={(val) => setFilterStatus(val)}
                         >
-                            <Option value="ALL">All Status</Option>
-                            <Option value="PLANNING">Planning</Option>
-                            <Option value="ACTIVE">Active</Option>
-                            <Option value="COMPLETED">Completed</Option>
-                            <Option value="ON_HOLD">On Hold</Option>
+                            <Option value="ALL">Mọi trạng thái</Option>
+                            <Option value="PLANNING">{projectStatusLabel('PLANNING')}</Option>
+                            <Option value="ACTIVE">{projectStatusLabel('ACTIVE')}</Option>
+                            <Option value="COMPLETED">{projectStatusLabel('COMPLETED')}</Option>
+                            <Option value="ON_HOLD">{projectStatusLabel('ON_HOLD')}</Option>
                         </Select>
                     </Col>
                     <Col xs={24} md={12} style={{ textAlign: isMobile ? 'left' : 'right', display: 'flex', justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 12 }}>
@@ -306,7 +299,7 @@ const ProjectsPage: React.FC = () => {
                             form.resetFields();
                             setIsModalOpen(true);
                         }}>
-                            New Project
+                            Tạo dự án
                         </Button>}
                     </Col>
                 </Row>
@@ -354,9 +347,9 @@ const ProjectsPage: React.FC = () => {
                                                     {r.title}
                                                 </Title>
                                                 <Space size={4} wrap>
-                                                    {r.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ border: 'none', background: '#fff0f6', color: '#eb2f96', margin: 0, fontSize: 11 }}>Đơn Hàng</Tag>}
+                                                    {r.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ border: 'none', background: '#fff0f6', color: '#eb2f96', margin: 0, fontSize: 11 }}>Đơn hàng</Tag>}
                                                     <Text type="secondary" style={{ fontSize: 12 }}>
-                                                        {r.start_date ? dayjs(r.start_date).format('MMM DD') : 'TBD'} &rarr; {r.end_date ? dayjs(r.end_date).format('MMM DD') : 'TBD'}
+                                                        {r.start_date ? dayjs(r.start_date).format('DD/MM') : 'Chưa xác định'} &rarr; {r.end_date ? dayjs(r.end_date).format('DD/MM') : 'Chưa xác định'}
                                                     </Text>
                                                 </Space>
                                             </div>
@@ -365,7 +358,7 @@ const ProjectsPage: React.FC = () => {
 
                                     <div style={{ marginBottom: 16, marginTop: 'auto' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                                            <Text type="secondary" style={{ fontSize: 13, fontWeight: 500 }}>Progress</Text>
+                                            <Text type="secondary" style={{ fontSize: 13, fontWeight: 500 }}>Tiến độ</Text>
                                             <Text strong style={{ fontSize: 13, color: getProgress(r) === 100 ? '#52c41a' : '#272F72' }}>{getProgress(r)}%</Text>
                                         </div>
                                         <Progress 
@@ -379,7 +372,7 @@ const ProjectsPage: React.FC = () => {
 
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f0f0f0', paddingTop: 16, marginTop: 8 }}>
                                         <Space size={4}>
-                                            <Tooltip title={r.manager?.full_name || 'Unassigned Manager'}>
+                                            <Tooltip title={r.manager?.full_name || 'Chưa có người quản lý'}>
                                                 {r.manager ? (
                                                     <Avatar size="small" style={{ backgroundColor: '#272F72', border: '1px solid #fff' }}>{getInitials(r.manager.full_name)}</Avatar>
                                                 ) : (
@@ -397,7 +390,7 @@ const ProjectsPage: React.FC = () => {
                                             )}
                                         </Space>
                                         <Tag color={STATUS_COLORS[r.status] || 'default'} style={{ margin: 0, borderRadius: 4, border: 'none', fontWeight: 500 }}>
-                                            {STATUS_LABELS[r.status] || r.status}
+                                            {projectStatusLabel(r.status)}
                                         </Tag>
                                     </div>
                                 </Card>
@@ -409,7 +402,9 @@ const ProjectsPage: React.FC = () => {
 
             {/* Create/Edit Modal */}
             <Modal
-                title={editingProject ? "Edit Project" : "New Project"}
+                okText="Lưu"
+                cancelText="Huỷ"
+                title={editingProject ? "Chỉnh sửa dự án" : "Tạo dự án"}
                 open={isModalOpen && (editingProject ? canUpdate : canCreate)}
                 onCancel={() => setIsModalOpen(false)}
                 onOk={() => form.submit()}
@@ -417,32 +412,32 @@ const ProjectsPage: React.FC = () => {
                 centered
             >
                 <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ status: 'PLANNING', project_type: 'GENERAL' }}>
-                    <Form.Item name="title" label="Project Title" rules={[{ required: true }]}><Input size="large" placeholder="Enter project name..." /></Form.Item>
-                    <Form.Item name="description" label="Description"><Input.TextArea rows={3} placeholder="Optional project description..." /></Form.Item>
+                    <Form.Item name="title" label="Tên dự án" rules={[{ required: true, message: 'Vui lòng nhập tên dự án' }]}><Input size="large" placeholder="Nhập tên dự án..." /></Form.Item>
+                    <Form.Item name="description" label="Mô tả"><Input.TextArea rows={3} placeholder="Mô tả dự án (không bắt buộc)" /></Form.Item>
                     <Row gutter={16}>
                         <Col span={8}>
-                            <Form.Item name="status" label="Status">
+                            <Form.Item name="status" label="Trạng thái">
                                 <Select size="large">
-                                    <Option value="PLANNING">Planning</Option>
-                                    <Option value="ACTIVE">Active</Option>
-                                    <Option value="COMPLETED">Completed</Option>
-                                    <Option value="ARCHIVED">Archived</Option>
-                                    <Option value="ON_HOLD">On Hold</Option>
+                                    <Option value="PLANNING">{projectStatusLabel('PLANNING')}</Option>
+                                    <Option value="ACTIVE">{projectStatusLabel('ACTIVE')}</Option>
+                                    <Option value="COMPLETED">{projectStatusLabel('COMPLETED')}</Option>
+                                    <Option value="ARCHIVED">{projectStatusLabel('ARCHIVED')}</Option>
+                                    <Option value="ON_HOLD">{projectStatusLabel('ON_HOLD')}</Option>
                                 </Select>
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="project_type" label="Project Type">
+                            <Form.Item name="project_type" label="Loại dự án">
                                 <Select size="large">
-                                    <Option value="GENERAL">General Project</Option>
-                                    <Option value="SO_PROJECT" disabled>Sales Order Project</Option>
+                                    <Option value="GENERAL">Dự án chung</Option>
+                                    <Option value="SO_PROJECT" disabled>Dự án theo đơn hàng</Option>
                                 </Select>
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="manager_id" label="Project Manager">
-                                <Select size="large" showSearch optionFilterProp="children" placeholder="Select a manager...">
-                                    <Option value={null}>Unassigned</Option>
+                            <Form.Item name="manager_id" label="Người quản lý">
+                                <Select size="large" showSearch optionFilterProp="children" placeholder="Chọn người quản lý...">
+                                    <Option value={null}>Chưa phân công</Option>
                                     {managers.map(u => <Option key={u.id} value={u.id}>{u.full_name}</Option>)}
                                 </Select>
                             </Form.Item>
@@ -450,13 +445,13 @@ const ProjectsPage: React.FC = () => {
                     </Row>
                     <Row gutter={16}>
                         <Col span={12}>
-                            <Form.Item name="start_date" label="Start Date">
-                                <DatePicker size="large" style={{ width: '100%' }} format="DD/MM/YYYY" />
+                            <Form.Item name="start_date" label="Ngày bắt đầu">
+                                <DatePicker placeholder="Chọn ngày" size="large" style={{ width: '100%' }} format="DD/MM/YYYY" />
                             </Form.Item>
                         </Col>
                         <Col span={12}>
-                            <Form.Item name="end_date" label="End Date (Expected)">
-                                <DatePicker size="large" style={{ width: '100%' }} format="DD/MM/YYYY" />
+                            <Form.Item name="end_date" label="Ngày kết thúc dự kiến">
+                                <DatePicker placeholder="Chọn ngày" size="large" style={{ width: '100%' }} format="DD/MM/YYYY" />
                             </Form.Item>
                         </Col>
                     </Row>

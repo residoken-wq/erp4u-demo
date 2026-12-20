@@ -1112,12 +1112,12 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Bắt đầu ghi giờ',
-                description: 'Với gói PROJECTS và quyền PROJECTS:view, mở Dự án Test 01 trong “Quản lý Dự án”, chọn “Tasks” rồi bấm “Start Working” ở Công việc Test 01. Kiểm tra đồng hồ bắt đầu chạy.',
-                warning: 'Nếu thấy “Failed to start timer”, kiểm tra bạn là người tạo, người được giao việc hoặc có quyền PROJECTS:update.',
+                description: 'Với gói PROJECTS và quyền PROJECTS:view, mở Dự án Test 01 trong “Quản lý Dự án”, chọn “Công việc” rồi bấm “Bắt đầu làm” ở Công việc Test 01. Kiểm tra đồng hồ bắt đầu chạy.',
+                warning: 'Nếu thấy “Không thể bắt đầu tính giờ”, kiểm tra bạn là người tạo, người được giao việc hoặc có quyền PROJECTS:update.',
             },
             {
                 title: '3. Lưu thời gian',
-                description: 'Bấm “Stop”. Trong “Log Work”, có thể nhập mô tả rồi xác nhận. Sau thông báo “Timer stopped and logged”, kiểm tra nhật ký thời gian của công việc.',
+                description: 'Bấm “Dừng”. Trong “Ghi nhật ký công việc”, có thể nhập mô tả rồi xác nhận. Sau thông báo “Đã dừng và ghi lại thời gian làm việc”, kiểm tra nhật ký thời gian của công việc.',
             },
         ],
     },

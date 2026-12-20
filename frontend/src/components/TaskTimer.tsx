@@ -63,10 +63,10 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
         try {
             await api.post(`/tasks/${taskId}/start-timer`, { user_id: user.id });
             setIsRunning(true);
-            message.success('Timer started');
+            message.success('Đã bắt đầu tính giờ');
             startLocalTimer();
             if (onUpdate) onUpdate();
-        } catch (e) { message.error('Failed to start timer'); }
+        } catch (e) { message.error('Không thể bắt đầu tính giờ'); }
     };
 
     const handleStopClick = () => {
@@ -83,9 +83,9 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
             if (intervalId) clearInterval(intervalId);
             setIsModalOpen(false);
             setLogDescription('');
-            message.success('Timer stopped and logged');
+            message.success('Đã dừng và ghi lại thời gian làm việc');
             if (onUpdate) onUpdate();
-        } catch (e) { message.error('Failed to stop timer'); }
+        } catch (e) { message.error('Không thể dừng tính giờ'); }
     };
 
     const formatTime = (totalSeconds: number) => {
@@ -105,7 +105,7 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
                     onClick={handleStart}
                     style={{ backgroundColor: '#52c41a', borderColor: '#52c41a' }}
                 >
-                    Start Working
+                    Bắt đầu làm
                 </Button>
             ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -126,23 +126,25 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
                         icon={<PauseOutlined />}
                         onClick={handleStopClick}
                     >
-                        Stop
+                        Dừng
                     </Button>
                 </div>
             )}
 
             <Modal
-                title="Log Work"
+                okText="Lưu"
+                cancelText="Huỷ"
+                title="Ghi nhật ký công việc"
                 open={isModalOpen}
                 onOk={handleConfirmStop}
                 onCancel={() => setIsModalOpen(false)}
             >
-                <p>Describe what you worked on:</p>
+                <p>Mô tả công việc đã làm</p>
                 <Input.TextArea
                     rows={3}
                     value={logDescription}
                     onChange={e => setLogDescription(e.target.value)}
-                    placeholder="E.g. Fixed bug in login module..."
+                    placeholder="Ví dụ: Đã sửa lỗi đăng nhập..."
                 />
             </Modal>
         </div>
