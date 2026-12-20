@@ -414,9 +414,24 @@ async function run() {
 
             const todoByStep = new Map((task.todos ?? []).map(t => [t.stepIndex, t]));
             const preferredExt = task.file.toLowerCase().endsWith('.webp') ? 'webp' : 'png';
-            // Trang mã hoá WebP nằm ở context riêng, không quay video.
-            const encoderContext = await browser.newContext();
-            const encoder = await encoderContext.newPage();
+            // Trang mã hoá WebP: context riêng (không quay video), chỉ tạo khi cần.
+            // Mở tab mới làm trang chính bị coi là ẩn (lệnh chờ timeout, video dài),
+            // nên luôn đưa trang chính lên trước sau mỗi lần mã hoá.
+            let encoderContext = null;
+            let encoderPage = null;
+            const encoder = {
+                async evaluate(fn, arg) {
+                    if (!encoderPage) {
+                        encoderContext = await browser.newContext();
+                        encoderPage = await encoderContext.newPage();
+                    }
+                    try {
+                        return await encoderPage.evaluate(fn, arg);
+                    } finally {
+                        await page.bringToFront().catch(() => {});
+                    }
+                },
+            };
 
             const apiErrors = [];
             const onResponse = response => {
@@ -485,7 +500,7 @@ async function run() {
             } finally {
                 page.off('response', onResponse);
                 await context.close().catch(() => { failed = true; });
-                await encoderContext.close().catch(() => {});
+                await encoderContext?.close().catch(() => {});
             }
 
             if (videoHandle && row.status === 'ok') {
