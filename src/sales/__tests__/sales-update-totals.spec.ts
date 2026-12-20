@@ -126,6 +126,28 @@ describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + s
     return { service, orderRepo, dataSource, manager, financeService, getState: () => orderState };
   };
 
+  it('lưu hợp đồng: ghi contract_html/variables nhưng giữ khoá khuyến mãi do server sở hữu, không đổi tổng tiền', async () => {
+    const { service, getState } = buildService({
+      contract_variables: { promotion_id: 9, promotion_name: 'KM Test', promotion_discount_amount: 50000, client_request_id: 'REQ-1' },
+    });
+
+    await service.update(1, {
+      contract_html: '<p>Hợp đồng Khách hàng Test 01</p>',
+      contract_template_id: 3,
+      contract_status: 'DRAFT',
+      contract_variables: { sign_date: '20/12/2026', promotion_id: 999, promotion_usage_released: true, appendixImages: [] },
+    });
+
+    const s = getState();
+    expect(s.contract_html).toBe('<p>Hợp đồng Khách hàng Test 01</p>');
+    expect(s.contract_template_id).toBe(3);
+    expect(s.contract_variables.sign_date).toBe('20/12/2026');
+    expect(s.contract_variables.promotion_id).toBe(9);
+    expect(s.contract_variables.promotion_name).toBe('KM Test');
+    expect(s.contract_variables.promotion_usage_released).toBeUndefined();
+    expect(s.total_amount).toBe(1130000);
+  });
+
   it('PATCH chỉ đổi note giữ nguyên vat_rate, shipping_fee, discount và total_amount', async () => {
     const { service, financeService, getState } = buildService({});
 
