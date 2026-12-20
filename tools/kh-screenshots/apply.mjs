@@ -97,10 +97,30 @@ export async function applyScreenshots(repo = root, options = {}) {
 
         let fileModified = false;
         for (const op of ops) {
+            const expected = `image: '/help/screenshots/${op.file}',`;
+            const openText = lines[op.openLine];
+            if (/^\s*\{.+\},\s*$/.test(openText)) {
+                // Bước viết trên một dòng: { title: "...", description: "..." },
+                const existingImage = openText.match(/[{,]\s*image\s*:\s*['"]([^'"]+)['"]/)?.[1];
+                const expectedPath = `/help/screenshots/${op.file}`;
+                if (existingImage && existingImage !== expectedPath) {
+                    throw new Error(`Bước đã có ảnh khác tại ${op.source}`);
+                }
+                if (!existingImage) {
+                    lines[op.openLine] = openText.replace(/^(\s*)\{\s*/, `$1{ ${expected} `);
+                    fileModified = true;
+                    count++;
+                }
+                if (op.todoLine !== null) {
+                    lines.splice(op.todoLine, 1);
+                    fileModified = true;
+                    if (existingImage) count++;
+                }
+                continue;
+            }
             const closing = lines.findIndex((line, index) =>
                 index > op.openLine && line.trimEnd() === op.indent + '},');
             if (closing === -1) throw new Error(`Không tìm thấy cuối bước tại ${op.source}`);
-            const expected = `image: '/help/screenshots/${op.file}',`;
             const existing = lines.slice(op.openLine + 1, closing).find(line =>
                 line.startsWith(op.indent + '    ') && /^image\s*:/.test(line.slice(op.indent.length + 4)));
             if (existing && existing.trim() !== expected) {
