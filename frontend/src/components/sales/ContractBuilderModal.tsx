@@ -1,13 +1,14 @@
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import SafeHtml from '../common/SafeHtml';
-import { Modal, Form, Select, Button, Checkbox, Row, Col, Input, Divider, Card, AutoComplete, message, Spin } from 'antd';
+import { Grid, Modal, Form, Select, Button, Checkbox, Row, Col, Input, Divider, Card, AutoComplete, message, Spin } from 'antd';
 import { PrinterOutlined, ReloadOutlined, SaveOutlined, FileSyncOutlined, EyeOutlined, EyeInvisibleOutlined, SyncOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import api from '../../utils/api';
 import { numberToWords } from '../../utils/numberToWords';
 import { resolveOrderDisplayTotals } from '../../utils/orderMoneyDisplay';
+import { escapeHtml, fillContractTemplate, textToHtml, buildContractPrintDocument } from '../../utils/contractRender';
 
 const formatImgUrl = (url?: string) => {
     if (!url) return '';
@@ -73,6 +74,8 @@ const BUILT_IN_VARS = [
 
 const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, initialData, templates }) => {
     const [form] = Form.useForm();
+    const screens = Grid.useBreakpoint();
+    const isMobile = !screens.md;
     const [appendixImages, setAppendixImages] = useState<string[]>([]);
     const [previewHtml, setPreviewHtml] = useState('');
     const [customVariables, setCustomVariables] = useState<string[]>([]);
@@ -254,7 +257,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             order_code: initialData.order_code || '...',
             contract_code: `TLG/${dayjs().format('YYYY')}-${initialData.id || ''}`,
             order_date: dayjs(initialData.order_date).format('DD/MM/YYYY'),
-            total_amount_text: resolveOrderDisplayTotals(initialData).totalAmount.toLocaleString() + ' đ',
+            total_amount_text: resolveOrderDisplayTotals(initialData).totalAmount.toLocaleString('vi-VN') + ' đ',
 
             // Seller info from settings
             ...sellerInfo,
@@ -267,18 +270,12 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
         // Convert text_content newlines to <br/> for HTML rendering
         TEXT_CONTENT_KEYS.forEach(key => {
             if (data[key] && typeof data[key] === 'string') {
-                data[key] = data[key].replace(/\n/g, '<br/>');
+                data[key] = textToHtml(data[key]);
             }
         });
 
-        // 2. Replace Placeholders
-        Object.keys(data).forEach(key => {
-            if (data[key] !== undefined && data[key] !== null) {
-                // Ensure strictly global replace
-                const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
-                content = content.replace(regex, (data as any)[key]);
-            }
-        });
+        // 2. Replace Placeholders (giá trị được thoát HTML)
+        content = fillContractTemplate(content, data, TEXT_CONTENT_KEYS);
         
         // Ensure unknown variables are not completely hidden or left as {{code}}, maybe leave them so user sees they are missing?
         // We leave them so the user knows they need to fill them, or we can replace them with a red span.
@@ -322,7 +319,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             if (vat > 0) {
                 tfootHtml += `
                              <tr>
-                                <td colspan="5" style="text-align:right; padding: 8px;">Thuế GTGT (${initialData.vat_rate || 0}%):</td>
+                                <td colspan="5" style="text-align:right; padding: 8px;">Thuế GTGT (${escapeHtml(initialData.vat_rate || 0)}%):</td>
                                 <td style="text-align:right; padding: 8px;">${vat.toLocaleString('vi-VN')}</td>
                             </tr>
                 `;
@@ -361,13 +358,13 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 <tr>
                                     <td style="text-align:center; padding: 8px;">${index + 1}</td>
                                     <td style="text-align:center; padding: 8px;">
-                                        ${(item.image_url || item.product?.image_url) ? `<img src="${formatImgUrl(item.image_url || item.product?.image_url)}" style="width: 50px; height: 50px; object-fit: cover;" />` : ''}
+                                        ${(item.image_url || item.product?.image_url) ? `<img src="${escapeHtml(formatImgUrl(item.image_url || item.product?.image_url))}" style="width: 50px; height: 50px; object-fit: cover;" />` : ''}
                                     </td>
                                     <td style="padding: 8px;">
-                                        <div><b>${item.sku || 'SP'}</b></div>
-                                        <div style="font-size: 12px; color: #666;">${item.product?.name || ''}</div>
+                                        <div><b>${escapeHtml(item.sku || 'SP')}</b></div>
+                                        <div style="font-size: 12px; color: #666;">${escapeHtml(item.product?.name || '')}</div>
                                     </td>
-                                    <td style="text-align:center; padding: 8px;">${item.quantity}</td>
+                                    <td style="text-align:center; padding: 8px;">${escapeHtml(item.quantity)}</td>
                                     <td style="text-align:right; padding: 8px;">${Number(item.unit_price || 0).toLocaleString('vi-VN')}</td>
                                     <td style="text-align:right; padding: 8px;">${Math.round(Number(item.quantity || 0) * Number(item.unit_price || 0)).toLocaleString('vi-VN')}</td>
                                 </tr>
@@ -406,13 +403,13 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 }
                                 
                                 if (captionText) {
-                                    captionHtml = `<div style="margin-top: 8px; font-size: 14px; font-weight: 500; color: #333;">${captionText}</div>`;
+                                    captionHtml = `<div style="margin-top: 8px; font-size: 14px; font-weight: 500; color: #333;">${escapeHtml(captionText)}</div>`;
                                 }
                             }
                             
                             return `
                                 <div style="text-align: center; border: 1px solid #ddd; padding: 10px; border-radius: 8px; max-width: 320px;">
-                                    <img src="${formatImgUrl(img)}" style="max-width: 300px; max-height: 300px; object-fit: contain;" />
+                                    <img src="${escapeHtml(formatImgUrl(img))}" style="max-width: 300px; max-height: 300px; object-fit: contain;" />
                                     ${captionHtml}
                                 </div>
                             `;
@@ -469,7 +466,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
                 order_code: initialData.order_code || '',
                 order_date: dayjs(initialData.order_date).format('DD/MM/YYYY'),
-                total_amount_text: resolveOrderDisplayTotals(initialData).totalAmount.toLocaleString() + ' đ',
+                total_amount_text: resolveOrderDisplayTotals(initialData).totalAmount.toLocaleString('vi-VN') + ' đ',
                 ...sellerInfo,
                 ...values,
                 sign_date: values.sign_date ? dayjs(values.sign_date).format('DD/MM/YYYY') : '',
@@ -479,16 +476,11 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             // Convert text_content newlines to <br/> for saved HTML
             TEXT_CONTENT_KEYS.forEach(key => {
                 if (dataToSave[key] && typeof dataToSave[key] === 'string') {
-                    dataToSave[key] = dataToSave[key].replace(/\n/g, '<br/>');
+                    dataToSave[key] = textToHtml(dataToSave[key]);
                 }
             });
             
-            Object.keys(dataToSave).forEach(key => {
-                if (dataToSave[key] !== undefined && dataToSave[key] !== null) {
-                    const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
-                    cleanContent = cleanContent.replace(regex, (dataToSave as any)[key]);
-                }
-            });
+            cleanContent = fillContractTemplate(cleanContent, dataToSave, TEXT_CONTENT_KEYS);
             // (Note: Optional: We don't append the product table directly into the saved HTML string if we want it strictly dynamic, 
             // but for a true snapshot, the previewHtml should be what is saved).
             // Let's just save the `previewHtml` as it represents what the user saw, but we replace the red spans with empty string or keep them.
@@ -521,11 +513,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     const handlePrint = () => {
         const printWindow = window.open('', '_blank');
         if (printWindow) {
-            printWindow.document.write(`
-                <html>
-                    <head>
-                        <title>In Hợp Đồng - ${initialData.order_code}</title>
-                        <style>
+            printWindow.document.write(buildContractPrintDocument(`In Hợp Đồng - ${initialData.order_code || ''}`, previewHtml, `
                             @page { 
                                 size: A4 portrait; 
                                 margin: 10mm 12mm 10mm 12mm; 
@@ -549,11 +537,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 body { padding: 0 !important; }
                                 .no-print { display: none; }
                             }
-                        </style>
-                    </head>
-                    <body>${previewHtml}</body>
-                </html>
-            `);
+                        `));
             printWindow.document.close();
             // Wait for images to load?
             setTimeout(() => {
@@ -573,10 +557,10 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             title={<span style={{ fontWeight: 'bold' }}>Soạn Thảo Hợp Đồng</span>}
             open={open}
             onCancel={onCancel}
-            width={1200}
-            style={{ top: 20 }}
+            width={isMobile ? '100vw' : 1200}
+            style={isMobile ? { top: 0, maxWidth: '100vw', margin: 0, paddingBottom: 0 } : { top: 20 }}
             footer={[
-                 <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }} key="footer-group">
+                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, width: '100%' }} key="footer-group">
                     <div>
                         {canUpdate && <Button key="save_draft" type="default" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving}>
                             Lưu Bản Nháp
@@ -594,8 +578,8 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                  </div>
             ]}
         >
-            <Row gutter={24} style={{ height: '70vh' }}>
-                <Col span={7} style={{ borderRight: '1px solid #f0f0f0', height: '100%', overflowY: 'auto', paddingRight: 10 }}>
+            <Row gutter={isMobile ? 0 : 24} style={isMobile ? undefined : { height: '70vh' }}>
+                <Col xs={24} md={7} style={isMobile ? { marginBottom: 12 } : { borderRight: '1px solid #f0f0f0', height: '100%', overflowY: 'auto', paddingRight: 10 }}>
                     <Form form={form} layout="vertical" onValuesChange={() => {
                         // If they change any field, we regenerate preview from the template
                         setTimeout(handleGeneratePreview, 200);
@@ -734,7 +718,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                         </Card>
                     </Form>
                 </Col>
-                <Col span={17} style={{ height: '100%', overflowY: 'auto', background: '#e8e8e8', padding: '20px 40px' }}>
+                <Col xs={24} md={17} style={isMobile ? { overflow: 'auto', background: '#e8e8e8', padding: '10px 4px' } : { height: '100%', overflowY: 'auto', background: '#e8e8e8', padding: '20px 40px' }}>
                     {isUsingSavedHtml && (
                         <div style={{ marginBottom: 15, padding: '12px 16px', background: '#e6f4ff', border: '1px solid #91caff', borderRadius: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div>
@@ -754,7 +738,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                         html={previewHtml}
                         style={{
                             background: 'white',
-                            padding: '40px 60px',
+                            padding: isMobile ? '16px 12px' : '40px 60px',
                             minHeight: '100%',
                             boxShadow: '0 2px 10px rgba(0,0,0,0.15)',
                             opacity: saving ? 0.6 : 1
