@@ -106,8 +106,8 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
                 description: "Ví dụ, nếu nhóm có SALES:view và gói SALES đang bật, mở “Bán hàng (CRM)” → “Đơn Hàng (SO)”.",
                 tip: "Nếu thiếu mục hoặc gặp màn hình báo gói chưa được kích hoạt, hỏi quản trị viên về quyền của nhóm và gói của màn hình đó.",
             },
-            // TODO(KH-014 screenshot): GS-004-step-03-vi.png — /help, người dùng mới đã đăng nhập
             {
+                image: '/help/screenshots/GS-004-step-03-vi.png',
                 title: "3. Mở “Hướng dẫn sử dụng”",
                 description: "Chọn “Tài Liệu Hướng Dẫn (Docs & SOP)” để xem các bài thao tác. Việc điều hướng không tạo hoặc sửa chứng từ.",
             },
@@ -166,12 +166,13 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
                 description: "Mở “Hệ thống & Phân quyền” → “Danh sách User”. Chọn “Thêm User”.",
                 tip: "Khi nút bị khóa và hiện “Đã đạt số người dùng tối đa của gói”, kiểm tra hạn mức trước khi tạo thêm.",
             },
-            // TODO(KH-014 screenshot): GS-005-step-02-vi.png — /users, người quản trị người dùng (USERS:view, USERS:create)
             {
+                image: '/help/screenshots/GS-005-step-02-vi.png',
                 title: "2. Điền tài khoản và nhóm",
                 description: "“Tên đăng nhập”, “Mật khẩu”, “Họ và tên” và “Nhóm quyền (Role)” là bắt buộc. Ví dụ dùng test01, Người dùng Test 01 và “Email” tùy chọn test01@example.com. Chọn nhóm phù hợp. Máy chủ kiểm tra nhóm được gán có quyền vượt quá quyền của người tạo hay không.",
             },
             {
+                image: '/help/screenshots/GS-005-step-02-vi.png',
                 title: "3. Xác nhận và kiểm tra nhóm",
                 description: "Xác nhận hộp thoại. Khi thấy “Tạo user mới thành công”, kiểm tra tài khoản và nhóm trên danh sách. Nhóm quyền quyết định các quyền được trả về khi đăng nhập.",
                 tip: "Nếu máy chủ từ chối, kiểm tra tên đăng nhập đã dùng, hạn mức hoặc quyền gán nhóm với người quản trị.",
@@ -220,12 +221,13 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
                 title: "1. Chọn “Thêm Danh Mục”",
                 description: "Mở “Quản lý sản phẩm” → “Danh mục & Định giá” rồi chọn “Thêm Danh Mục”.",
             },
-            // TODO(KH-014 screenshot): GS-006-step-02-vi.png — /categories, người quản lý danh mục sản phẩm (PRODUCT:view, PRODUCT:create)
             {
+                image: '/help/screenshots/GS-006-step-02-vi.png',
                 title: "2. Nhập mã, tên và biên lợi nhuận nếu có",
                 description: "Điền “Mã Danh Mục” và “Tên Danh Mục”, ví dụ DM-TEST-01 và Danh mục Test 01. Cả hai đều bắt buộc. Nếu trường “% Biên Lợi Nhuận Gộp (Margin)” xuất hiện, nhập giá trị từ 0 đến 90%, mặc định 30%.",
             },
             {
+                image: '/help/screenshots/GS-006-step-02-vi.png',
                 title: "3. Xác nhận và kiểm tra danh mục",
                 description: "Xác nhận hộp thoại rồi kiểm tra mã vừa tạo trong bảng. Nếu thấy “Mã danh mục đã tồn tại”, dùng mã khác hoặc kiểm tra bản ghi hiện có.",
                 tip: "Khi sửa một danh mục đã có sản phẩm, thay đổi biên lợi nhuận có thể cập nhật giá bán các sản phẩm thuộc danh mục.",
@@ -289,13 +291,14 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
                 title: "1. Tải mẫu sản phẩm",
                 description: "Mở “Nhập liệu (Excel)”. Ở thẻ “2. Sản Phẩm”, chọn “Mở Công Cụ Import”, rồi chọn “Tải File Mẫu” trong hộp thoại.",
             },
-            // TODO(KH-014 screenshot): GS-007-step-02-vi.png — /upload, người nhập dữ liệu sản phẩm (PRODUCT:view, PRODUCT:create)
             {
+                image: '/help/screenshots/GS-007-step-02-vi.png',
                 title: "2. Điền mẫu và chọn file",
                 description: "Trên trang tính đầu tiên, giữ tiêu đề cột và xóa các dòng minh họa. Thêm một dòng với cột SKU là SP-IMPORT-TEST-01 và cột Name là Sản phẩm Test 01. Chỉ dùng tệp .xlsx (Excel 2007+) tối đa 10 MB và mặc định không quá 5.000 dòng dữ liệu, không tính dòng tiêu đề. Với tệp .xls, mở trong Excel và lưu thành .xlsx. Sau đó thả file vào vùng “Kéo thả file vào đây hoặc click để chọn file”.",
                 warning: "Công cụ gửi file ngay khi chọn. Các dòng thiếu SKU bị bỏ qua. Với SKU đã tồn tại, hệ thống chỉ cập nhật thông tin danh mục và không đổi tồn kho; nếu cột tồn khác tồn hiện tại, hệ thống giữ nguyên tồn cũ và báo cảnh báo để bạn dùng phiếu kiểm kê/điều chỉnh. Với SKU mới có tồn > 0, tồn đầu kỳ được ghi vào kho mặc định kèm lịch sử kho.",
             },
             {
+                image: '/help/screenshots/GS-007-step-02-vi.png',
                 title: "3. Đối chiếu kết quả từng dòng",
                 description: "Xem số dòng thành công, danh sách lỗi và cảnh báo (nếu có). Kiểm tra SKU ở “Sản phẩm (Lẻ)”. Nếu chỉ một số dòng lỗi, sửa lỗi rồi nhập lại các dòng đó.",
                 tip: "Nếu thấy “Không có dữ liệu nào được import.”, kiểm tra trang tính đầu tiên và cột SKU.",
@@ -351,8 +354,8 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
                 title: "1. Chọn “Thêm Mới”",
                 description: "Mở “Bán hàng (CRM)” → “Danh sách Khách hàng”, chọn “Thêm Mới” rồi dùng thẻ “Thông tin khách hàng”.",
             },
-            // TODO(KH-014 screenshot): GS-008-step-02-vi.png — /customers, nhân viên bán hàng (SALES:view, SALES:create)
             {
+                image: '/help/screenshots/GS-008-step-02-vi.png',
                 title: "2. Nhập thông tin và chọn phân loại",
                 description: "Điền “Tên Khách Hàng” bắt buộc, ví dụ Khách hàng Test 01. Có thể để trống “Mã KH” để hệ thống cấp mã. “SĐT” và “Email” là tùy chọn, ví dụ 0900000001 và test01@example.com. Đổi “Phân Loại” từ mặc định “Tiềm Năng” sang “Khách Hàng”.",
             },
@@ -409,12 +412,13 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
                 description: "Mở “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” rồi chọn “Thêm Mới”. Hộp thoại “Thêm Sản Phẩm Mới” mở ra.",
                 tip: "Nếu thiếu nút, kiểm tra quyền PRODUCT:create của nhóm.",
             },
-            // TODO(KH-014 screenshot): GS-009-step-02-vi.png — /products, người quản lý sản phẩm (PRODUCT:view, PRODUCT:create)
             {
+                image: '/help/screenshots/GS-009-step-02-vi.png',
                 title: "2. Điền SKU và tên",
                 description: "Điền hai trường bắt buộc “Mã Sản Phẩm (SKU)” và “Tên Sản Phẩm”, ví dụ SP-TEST-01 và Sản phẩm Test 01. Có thể điền “ĐVT” và chọn một danh mục ở “Phân loại”.",
             },
             {
+                image: '/help/screenshots/GS-009-step-02-vi.png',
                 title: "3. Chọn “Tạo Sản Phẩm & Tiếp tục”",
                 description: "Sau thông báo “Đã tạo sản phẩm mới thành công. Vui lòng thiết lập BOM/Quy trình.”, hộp thoại chuyển sang phần cấu hình tiếp theo. Kiểm tra SKU trong danh sách.",
                 tip: "Nếu hiện “Lỗi lưu”, kiểm tra SKU trùng trước khi thử lại.",
