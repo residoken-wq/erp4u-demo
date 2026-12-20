@@ -1,40 +1,125 @@
-import { readdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readSources, root } from './manifest.mjs';
+import { readSources, root, scanArticleMetadata } from './manifest.mjs';
 
 export const screenshotDir = 'frontend/public/help/screenshots';
+const defaultReportPath = new URL('capture-report.json', import.meta.url);
 
-export async function applyScreenshots(repo = root) {
+async function loadExtraStepImages(repo, options) {
+    if (Array.isArray(options?.extraSteps)) return options.extraSteps;
+    if (repo !== root || options?.ignoreReport) return [];
+    const reportFile = fileURLToPath(defaultReportPath);
+    if (!existsSync(reportFile)) return [];
+    try {
+        const report = JSON.parse(await readFile(reportFile, 'utf8'));
+        if (!Array.isArray(report)) return [];
+        const extras = [];
+        for (const row of report) {
+            if (row?.status !== 'ok' || !row.articleId || !Array.isArray(row.capturedSteps)) continue;
+            for (const step of row.capturedSteps) {
+                if (step?.status === 'ok' && Number.isInteger(step.stepIndex) && step.file) {
+                    extras.push({
+                        articleId: row.articleId,
+                        stepIndex: step.stepIndex,
+                        file: step.file,
+                    });
+                }
+            }
+        }
+        return extras;
+    } catch {
+        return [];
+    }
+}
+
+export async function applyScreenshots(repo = root, options = {}) {
     const sources = await readSources(repo);
     const files = await readdir(resolve(repo, screenshotDir), { withFileTypes: true }).catch(error => {
         if (error.code === 'ENOENT') return [];
         throw error;
     });
     const images = new Set(files.filter(file => file.isFile()).map(file => file.name));
+    const extras = await loadExtraStepImages(repo, options);
+    const extraByArticle = new Map();
+    for (const item of extras) {
+        if (!images.has(item.file)) continue;
+        if (!extraByArticle.has(item.articleId)) extraByArticle.set(item.articleId, new Map());
+        extraByArticle.get(item.articleId).set(item.stepIndex, item.file);
+    }
+
     const changes = [];
     let count = 0;
+
     for (const { path, text, matches } of sources) {
-        if (!matches.some(({ entry }) => images.has(entry.file))) continue;
+        const hasTodoMatch = matches.some(({ entry }) => images.has(entry.file));
+        const articlesMeta = scanArticleMetadata(path, text);
+        const hasExtraMatch = articlesMeta.some(meta => extraByArticle.has(meta.id));
+        if (!hasTodoMatch && !hasExtraMatch) continue;
+
         const eol = text.includes('\r\n') ? '\r\n' : '\n';
         const lines = text.split(eol);
-        for (const { entry, indent, todoLine, openLine } of matches.reverse()) {
+        const ops = [];
+
+        const matchedStepKeys = new Set();
+        for (const { entry, indent, todoLine, openLine } of matches) {
             if (!images.has(entry.file)) continue;
-            const closing = lines.findIndex((line, index) =>
-                index > openLine && line.trimEnd() === indent + '},');
-            if (closing === -1) throw new Error(`Không tìm thấy cuối bước tại ${entry.source}`);
-            const expected = `image: '/help/screenshots/${entry.file}',`;
-            const existing = lines.slice(openLine + 1, closing).find(line =>
-                line.startsWith(indent + '    ') && /^image\s*:/.test(line.slice(indent.length + 4)));
-            if (existing && existing.trim() !== expected) {
-                throw new Error(`Bước đã có ảnh khác tại ${entry.source}`);
-            }
-            if (!existing) lines.splice(openLine + 1, 0, indent + '    ' + expected);
-            lines.splice(todoLine, 1);
-            count++;
+            matchedStepKeys.add(`${entry.articleId}#${entry.stepIndex}`);
+            ops.push({
+                openLine,
+                indent,
+                todoLine,
+                file: entry.file,
+                source: entry.source,
+            });
         }
-        changes.push({ path, text: lines.join(eol) });
+
+        for (const meta of articlesMeta) {
+            const stepMap = extraByArticle.get(meta.id);
+            if (!stepMap) continue;
+            for (const step of meta.steps) {
+                const file = stepMap.get(step.stepIndex);
+                if (!file || matchedStepKeys.has(`${meta.id}#${step.stepIndex}`)) continue;
+                const lineText = lines[step.openLine];
+                const indent = lineText.match(/^([ \t]*)\{/)?.[1] ?? '';
+                ops.push({
+                    openLine: step.openLine,
+                    indent,
+                    todoLine: null,
+                    file,
+                    source: `${path}:${step.openLine + 1}`,
+                });
+            }
+        }
+
+        ops.sort((a, b) => b.openLine - a.openLine);
+
+        let fileModified = false;
+        for (const op of ops) {
+            const closing = lines.findIndex((line, index) =>
+                index > op.openLine && line.trimEnd() === op.indent + '},');
+            if (closing === -1) throw new Error(`Không tìm thấy cuối bước tại ${op.source}`);
+            const expected = `image: '/help/screenshots/${op.file}',`;
+            const existing = lines.slice(op.openLine + 1, closing).find(line =>
+                line.startsWith(op.indent + '    ') && /^image\s*:/.test(line.slice(op.indent.length + 4)));
+            if (existing && existing.trim() !== expected) {
+                throw new Error(`Bước đã có ảnh khác tại ${op.source}`);
+            }
+            if (!existing) {
+                lines.splice(op.openLine + 1, 0, op.indent + '    ' + expected);
+                fileModified = true;
+                count++;
+            }
+            if (op.todoLine !== null) {
+                lines.splice(op.todoLine, 1);
+                fileModified = true;
+                if (existing) count++;
+            }
+        }
+        if (fileModified) changes.push({ path, text: lines.join(eol) });
     }
+
     for (const change of changes) await writeFile(resolve(repo, change.path), change.text);
     return count;
 }
