@@ -85,3 +85,18 @@ export const formatRevenueTooltipItem = (d: any) => ({
     name: d?.type != null ? String(d.type) : 'Doanh thu',
     value: formatVND(d?.value),
 });
+
+const compactNumber = new Intl.NumberFormat('vi-VN', {
+    maximumFractionDigits: 1,
+    useGrouping: false,
+});
+
+export function formatCompactVnd(value: number | string): string {
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) return '0';
+    const abs = Math.abs(amount);
+    if (abs >= 1_000_000_000) return compactNumber.format(amount / 1_000_000_000) + ' tỷ';
+    if (abs >= 1_000_000) return compactNumber.format(amount / 1_000_000) + 'M';
+    if (abs >= 1_000) return compactNumber.format(amount / 1_000) + 'K';
+    return String(Math.round(amount));
+}
