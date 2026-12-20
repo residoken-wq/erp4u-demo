@@ -26,8 +26,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         related: ["AI-004","AI-007","AI-011"],
         deepLink: { label: "Mở trang ERP", path: '/' },
         steps: [
-            // TODO(KH-014 screenshot): AI-001-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
+                image: '/help/screenshots/AI-001-step-01-vi.webp',
                 title: "1. Mở “ERP4U Copilot”",
                 description: "Trên một phiên ERP đã đăng nhập, mở bảng Copilot và xem ô hỏi đáp.",
             },
@@ -58,8 +58,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         related: ["AI-004","AI-016","AI-018","GLO-001","GLO-002"],
         deepLink: { label: "Mở trang ERP", path: "/" },
         steps: [
-            // TODO(KH-014 screenshot): AI-002-step-01-vi.png — /, Người quản trị tenant Cloud có quyền nhóm SYSTEM:view
             {
+                image: '/help/screenshots/AI-002-step-01-vi.webp',
                 title: "1. Kiểm tra gói AI đã bật",
                 description: "Trong phiên ERP đã đăng nhập, kiểm tra nút “ERP4U Copilot”. Ứng dụng chỉ gắn bảng Copilot khi gói AI được bật.",
             },
@@ -92,8 +92,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         related: ["AI-016","AI-018","GLO-003"],
         deepLink: { label: "Mở trang ERP", path: '/' },
         steps: [
-            // TODO(KH-014 screenshot): AI-003-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
+                image: '/help/screenshots/AI-003-step-01-vi.webp',
                 title: "1. Đặt câu hỏi về cách thao tác",
                 description: "Hỏi cách thực hiện một thao tác, chẳng hạn “Tôi kiểm tra tồn kho ở đâu?”.",
             },
@@ -129,8 +129,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         related: ["AI-005"],
         deepLink: { label: "Mở trang ERP", path: '/' },
         steps: [
-            // TODO(KH-014 screenshot): AI-004-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
+                image: '/help/screenshots/AI-004-step-01-vi.webp',
                 title: "1. Mở “ERP4U Copilot”",
                 description: "Chọn nút nổi trong phiên ERP đã đăng nhập với gói AI.",
             },
@@ -164,8 +164,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         related: ["AI-006","AI-017"],
         deepLink: { label: "Mở trang ERP", path: '/' },
         steps: [
-            // TODO(KH-014 screenshot): AI-005-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
+                image: '/help/screenshots/AI-005-step-01-vi.webp',
                 title: "1. Nhập câu hỏi",
                 description: "Tại ô “Hỏi ERP4U Copilot bất cứ điều gì về ERP...”, nhập câu hỏi trong 4.000 ký tự, ví dụ “Tôi kiểm tra tồn kho ở đâu?”.",
             },
@@ -350,8 +350,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         related: ["AI-005","AI-006","AI-008"],
         deepLink: { label: "Mở Cảnh báo", path: "/alerts" },
         steps: [
-            // TODO(KH-014 screenshot): AI-010-step-01-vi.png — /alerts, Người dùng có quyền nhóm xem cảnh báo tương ứng
             {
+                image: '/help/screenshots/AI-010-step-01-vi.webp',
                 title: "1. Mở “Cảnh báo”",
                 description: "Tại một cảnh báo demo mà nhóm được phép xem, chọn “Hỏi Copilot”. Bảng Copilot điền sẵn câu hỏi có mã cảnh báo và chờ người dùng gửi.",
             },
@@ -384,8 +384,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         related: ["AI-012","AI-018"],
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
         steps: [
-            // TODO(KH-014 screenshot): AI-011-step-01-vi.png — /, Người dùng có quyền nhóm PURCHASE:create
             {
+                image: '/help/screenshots/AI-011-step-01-vi.webp',
                 title: "1. Chọn “Đính kèm chứng từ (Ảnh, PDF, XML)”",
                 description: "OCR mặc định tắt. Sau khi quản trị viên bật OCR, đọc thông báo và đồng ý trên giao diện trước khi tải chứng từ demo giả lập. PDF và ảnh được gửi cho nhà cung cấp AI để trích xuất, còn XML được phân tích trực tiếp.",
             },
@@ -583,8 +583,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         related: ["AI-003","AI-008","GLO-001","GLO-003"],
         deepLink: { label: "Mở trang ERP", path: '/' },
         steps: [
-            // TODO(KH-014 screenshot): AI-016-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
+                image: '/help/screenshots/AI-016-step-01-vi.webp',
                 title: "1. Kiểm tra gói AI",
                 description: "Trong phiên đã đăng nhập, kiểm tra sự hiện diện của nút “ERP4U Copilot”. Ứng dụng chỉ gắn bảng Copilot khi gói AI được bật.",
             },
@@ -733,8 +733,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         updatedAt: '02/12/2026',
         deepLink: { label: "Yêu cầu tư vấn", path: '/chatbot/requests' },
         steps: [
-            // TODO(KH-014 screenshot): AI-020-step-01-vi.webp — /chatbot/requests, Nhân viên tư vấn dùng AI Cloud
             {
+                image: '/help/screenshots/AI-020-step-01-vi.png',
                 title: "1. Đặt bộ lọc",
                 description: "Mở “Trợ lý AI” → “Yêu cầu tư vấn”. Nhập mã của yêu cầu demo vào “Tìm mã YC, SĐT khách...” hoặc chọn “Mới tiếp nhận” ở “Lọc trạng thái”.",
             },
@@ -811,8 +811,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         updatedAt: '02/12/2026',
         deepLink: { label: "AI Dashboard", path: '/ai-dashboard' },
         steps: [
-            // TODO(KH-014 screenshot): AI-022-step-01-vi.webp — /ai-dashboard, Quản trị viên xem số liệu AI Cloud
             {
+                image: '/help/screenshots/AI-022-step-01-vi.png',
                 title: "1. Mở và làm mới báo cáo",
                 description: "Mở mục “AI Dashboard” trong “Hệ thống & Phân quyền” trên tenant dùng gói AI. Bấm “Làm mới”.",
             },
