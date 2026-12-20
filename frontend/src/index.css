@@ -141,3 +141,30 @@ body {
   border: none !important; 
   box-shadow: none !important;
 }
+
+/* ===== Responsive chung cho mobile (UX-MOBILE1) ===== */
+@media (max-width: 767px) {
+  /* Bảng không khai báo scroll vẫn cuộn ngang được thay vì tràn khung */
+  .ant-table-wrapper .ant-table-content { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .ant-table-wrapper .ant-table-cell { white-space: nowrap; }
+  .ant-table-wrapper .ant-table-pagination { flex-wrap: wrap; row-gap: 8px; justify-content: center; }
+  /* Modal rộng gần toàn màn hình */
+  .ant-modal { max-width: calc(100vw - 16px) !important; margin: 8px auto !important; }
+  .ant-modal .ant-modal-content { padding: 16px; }
+  .ant-modal .ant-modal-body { max-height: calc(100vh - 160px); overflow-y: auto; }
+  /* Drawer không vượt quá màn hình */
+  .ant-drawer-content-wrapper { max-width: 100vw; }
+  /* Vùng chạm tối thiểu 36px cho nút và ô nhập */
+  .ant-btn:not(.ant-btn-sm):not(.ant-btn-icon-only) { min-height: 36px; }
+  .ant-btn-icon-only { min-width: 36px; min-height: 36px; }
+  .ant-input, .ant-input-number, .ant-select-selector, .ant-picker { min-height: 36px; }
+  /* Tránh iOS tự phóng to khi focus ô nhập */
+  input, textarea, select { font-size: 16px; }
+  /* Tabs cuộn ngang, không xuống dòng */
+  .ant-tabs-nav-wrap { overflow: hidden; }
+  /* Nhóm nút/ô lọc xuống dòng gọn */
+  .ant-space-compact { max-width: 100%; }
+  .ant-descriptions-item-label { white-space: normal; }
+  .ant-card .ant-card-head { padding: 0 12px; }
+  .ant-card .ant-card-body { padding: 12px; }
+}

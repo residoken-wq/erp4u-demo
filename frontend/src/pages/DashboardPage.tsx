@@ -259,8 +259,8 @@ const DashboardPage: React.FC = () => {
     return (
         <div style={{ padding: '0 0 24px' }}>
             {/* HEADER */}
-            <Row gutter={16} align="middle" style={{ marginBottom: 24 }}>
-                <Col flex="auto">
+            <Row gutter={[16, 12]} align="middle" style={{ marginBottom: 24 }}>
+                <Col xs={24} sm={16} md={18}>
                     <Title level={3} style={{ margin: 0, background: 'linear-gradient(135deg, #272F72, #722ed1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
                         Xin chào, {user?.full_name || 'User'}!
                     </Title>
@@ -268,10 +268,11 @@ const DashboardPage: React.FC = () => {
                         <ClockCircleOutlined /> {dayjs().format('dddd, DD/MM/YYYY')}
                     </Text>
                 </Col>
-                <Col>
+                <Col xs={24} sm={8} md={6} style={{ textAlign: 'right' }}>
                     {hasPerm('SALES') && (
                         <Button
                             type="primary"
+                            block
                             icon={<PlusOutlined />}
                             onClick={() => navigate('/sales/pos')}
                             style={{ borderRadius: 8, background: 'linear-gradient(135deg, #272F72, #722ed1)' }}
@@ -415,21 +416,21 @@ const DashboardPage: React.FC = () => {
                             <Row gutter={[16, 16]}>
                                 {hasPerm('SALES') && (
                                     <>
-                                        <Col span={6}><QuickAction title="Tạo Báo Giá" icon={<FileTextOutlined />} color="#272F72" onClick={() => navigate('/sales')} /></Col>
-                                        <Col span={6}><QuickAction title="Đơn Hàng (SO)" icon={<ShoppingCartOutlined />} color="#722ed1" onClick={() => navigate('/orders')} /></Col>
-                                        <Col span={6}><QuickAction title="Khách Hàng" icon={<UserOutlined />} color="#13c2c2" onClick={() => navigate('/customers')} /></Col>
+                                        <Col xs={12} sm={8} md={12} lg={6}><QuickAction title="Tạo Báo Giá" icon={<FileTextOutlined />} color="#272F72" onClick={() => navigate('/sales')} /></Col>
+                                        <Col xs={12} sm={8} md={12} lg={6}><QuickAction title="Đơn Hàng (SO)" icon={<ShoppingCartOutlined />} color="#722ed1" onClick={() => navigate('/orders')} /></Col>
+                                        <Col xs={12} sm={8} md={12} lg={6}><QuickAction title="Khách Hàng" icon={<UserOutlined />} color="#13c2c2" onClick={() => navigate('/customers')} /></Col>
                                     </>
                                 )}
                                 {hasPerm('INVENTORY') && (
-                                    <Col span={6}><QuickAction title="Kiểm Kho" icon={<DropboxOutlined />} color="#faad14" onClick={() => navigate('/inventory')} /></Col>
+                                    <Col xs={12} sm={8} md={12} lg={6}><QuickAction title="Kiểm Kho" icon={<DropboxOutlined />} color="#faad14" onClick={() => navigate('/inventory')} /></Col>
                                 )}
                                 {hasPerm('PRODUCT') && (
-                                    <Col span={6}><QuickAction title="Sản Phẩm" icon={<ShopOutlined />} color="#eb2f96" onClick={() => navigate('/products')} /></Col>
+                                    <Col xs={12} sm={8} md={12} lg={6}><QuickAction title="Sản Phẩm" icon={<ShopOutlined />} color="#eb2f96" onClick={() => navigate('/products')} /></Col>
                                 )}
                                 {hasPerm('PRODUCTION') && (
-                                    <Col span={6}><QuickAction title="Lệnh Sản Xuất" icon={<ExperimentOutlined />} color="#fa541c" onClick={() => navigate('/planning')} /></Col>
+                                    <Col xs={12} sm={8} md={12} lg={6}><QuickAction title="Lệnh Sản Xuất" icon={<ExperimentOutlined />} color="#fa541c" onClick={() => navigate('/planning')} /></Col>
                                 )}
-                                <Col span={6}><QuickAction title="Hồ Sơ Cá Nhân" icon={<IdcardOutlined />} color="#52c41a" onClick={() => navigate('/profile')} /></Col>
+                                <Col xs={12} sm={8} md={12} lg={6}><QuickAction title="Hồ Sơ Cá Nhân" icon={<IdcardOutlined />} color="#52c41a" onClick={() => navigate('/profile')} /></Col>
                             </Row>
                         </Card>
                     </Col>

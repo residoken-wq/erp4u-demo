@@ -1048,7 +1048,7 @@ const InventoryPage: React.FC = () => {
                 <Tabs activeKey={activeTab} onChange={setActiveTab} type="card">
                     {/* TAB TỔNG HỢP: HIỆN TẤT CẢ */}
                     <Tabs.TabPane tab={<span><AppstoreOutlined /> Toàn bộ hệ thống</span>} key="ALL_STOCKS">
-                        <Table dataSource={filteredMasterData} columns={getStockColumns()} size="small" rowKey="key" pagination={{ pageSize: 10 }} />
+                        <Table dataSource={filteredMasterData} columns={getStockColumns()} size="small" rowKey="key" scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
                     </Tabs.TabPane>
 
                     {/* CÁC TAB KHO CON: LỌC THEO LOGIC */}
@@ -1074,7 +1074,7 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB LỊCH SỬ */}
                     <Tabs.TabPane tab={<span><HistoryOutlined /> Nhật Ký GD</span>} key="HISTORY">
-                        <Table dataSource={history} columns={historyColumns} size="small" rowKey="id" pagination={{ pageSize: 15 }} />
+                        <Table dataSource={history} columns={historyColumns} size="small" rowKey="id" scroll={{ x: 'max-content' }} pagination={{ pageSize: 15 }} />
                     </Tabs.TabPane>
 
                     {/* TAB YÊU CẦU XUẤT KHO (New) */}

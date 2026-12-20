@@ -287,7 +287,7 @@ const CustomersPage: React.FC = () => {
                 <div style={{ marginBottom: 16 }}>
                     <Input placeholder="Tìm kiếm..." prefix={<SearchOutlined style={{ color: '#ccc' }} />} style={{ width: isMobile ? '100%' : 300 }} value={searchText} onChange={e => setSearchText(e.target.value)} allowClear />
                 </div>
-                <Table columns={columns} dataSource={filteredData} rowKey="id" loading={loading} bordered pagination={{ pageSize: 10 }} />
+                <Table columns={columns} dataSource={filteredData} rowKey="id" loading={loading} bordered scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
             </Card>
 
             <Modal
@@ -398,7 +398,7 @@ const CustomersPage: React.FC = () => {
                             children: (
                                 <div>
                                     <div style={{ marginBottom: 16, background: '#f5f5f5', padding: 10, borderRadius: 8 }}>
-                                        <Space size={20} align="center">
+                                        <Space size={20} align="center" wrap>
                                             <span>Lọc theo năm:</span>
                                             <DatePicker picker="year" value={filterYear} onChange={setFilterYear} allowClear placeholder="Tất cả" />
                                             <Divider type="vertical" />
@@ -413,7 +413,7 @@ const CustomersPage: React.FC = () => {
                                         rowKey="id"
                                         size="small"
                                         pagination={{ pageSize: 5 }}
-                                        scroll={{ y: 200 }}
+                                        scroll={{ x: 'max-content', y: 200 }}
                                     />
                                 </div>
                             )
