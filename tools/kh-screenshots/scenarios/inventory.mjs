@@ -3,50 +3,197 @@
  * Ưu tiên getByRole / getByText / getByPlaceholder / getByLabel, chỉ dùng dữ liệu giả.
  */
 
-async function pickDropdownOption(page, pattern) {
+import { boxCenter } from '../cursor-overlay.mjs';
+
+async function pointAt(page, loc, ctx, timeout = 20_000) {
+    if (!ctx?.recordVideo) {
+        await loc.scrollIntoViewIfNeeded().catch(() => {});
+        return;
+    }
+    await loc.scrollIntoViewIfNeeded({ timeout }).catch(() => {});
+    const box = await loc.boundingBox({ timeout }).catch(() => null);
+    if (!box) return;
+    const { x, y } = boxCenter(box);
+    await page.mouse.move(x, y, { steps: 12 });
+    await page.waitForTimeout(120);
+}
+
+async function moveClick(page, loc, ctx, opts = {}) {
+    const timeout = ctx?.timeout ?? 20_000;
+    await loc.waitFor({ state: 'visible', timeout });
+    await pointAt(page, loc, ctx, timeout);
+    await loc.click({ timeout, ...opts });
+}
+
+async function moveHover(page, loc, ctx) {
+    const timeout = ctx?.timeout ?? 20_000;
+    await loc.waitFor({ state: 'visible', timeout });
+    await pointAt(page, loc, ctx, timeout);
+    await loc.hover({ timeout });
+}
+
+async function moveFill(page, loc, value, ctx) {
+    const timeout = ctx?.timeout ?? 20_000;
+    await loc.waitFor({ state: 'visible', timeout });
+    await pointAt(page, loc, ctx, timeout);
+    if (ctx?.recordVideo) {
+        await loc.click({ timeout });
+        await loc.fill('', { timeout });
+        await loc.pressSequentially(String(value), { delay: 20, timeout });
+    } else {
+        await loc.fill(String(value), { timeout });
+    }
+}
+
+async function pickDropdownOption(page, pattern, ctx) {
     const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
     await dropdown.waitFor({ state: 'visible' });
     const item = pattern
         ? dropdown.locator('.ant-select-item-option').filter({ hasText: pattern }).first()
         : dropdown.locator('.ant-select-item-option').first();
-    if (await item.isVisible().catch(() => false)) {
-        await item.click();
-    } else {
-        await dropdown.locator('.ant-select-item-option').first().click();
-    }
+    const target = (await item.isVisible().catch(() => false))
+        ? item
+        : dropdown.locator('.ant-select-item-option').first();
+    await moveClick(page, target, ctx);
 }
 
-async function openTabAndWait(page, tabPattern) {
+async function openTabAndWait(page, tabPattern, ctx) {
     const tab = page.getByRole('tab', { name: tabPattern }).first();
-    if (await tab.isVisible().catch(() => false)) {
-        await tab.scrollIntoViewIfNeeded().catch(() => {});
-        await tab.click({ force: true });
-        await page.waitForTimeout(350);
+    const wrap = page.locator('.ant-tabs-nav-wrap').first();
+    const box = await tab.boundingBox().catch(() => null);
+    const wrapBox = await wrap.boundingBox().catch(() => null);
+    const insideWrap = box && box.width > 0 && box.height > 0
+        && (!wrapBox || (box.x >= wrapBox.x - 2 && box.x + box.width <= wrapBox.x + wrapBox.width + 2));
+    if (insideWrap) {
+        await moveClick(page, tab, ctx, { force: true });
+        await page.waitForTimeout(250);
         if ((await tab.getAttribute('aria-selected')) === 'true') {
-            await page.waitForTimeout(300);
+            await page.waitForTimeout(200);
             return;
         }
     }
     const moreBtn = page.locator('.ant-tabs-nav-more:visible').first();
     if (await moreBtn.isVisible().catch(() => false)) {
-        await moreBtn.click();
+        await moveClick(page, moreBtn, ctx);
         await page.waitForTimeout(250);
-        const menuItem = page.locator('.ant-tabs-dropdown-menu-item').filter({ hasText: tabPattern }).first();
+        const menuItem = page.locator('.ant-tabs-dropdown-menu-item, .ant-dropdown-menu-item, [role="menuitem"]').filter({ hasText: tabPattern }).first();
         if (await menuItem.isVisible().catch(() => false)) {
-            await menuItem.click();
-            await page.waitForTimeout(500);
+            await moveClick(page, menuItem, ctx);
+            await page.waitForTimeout(350);
             return;
         }
+        await page.keyboard.press('Escape');
     }
-    await tab.waitFor({ state: 'visible' });
-    await tab.click({ force: true });
-    await page.waitForTimeout(500);
+    await tab.scrollIntoViewIfNeeded().catch(() => {});
+    await moveClick(page, tab, ctx, { force: true });
+    await page.waitForTimeout(350);
+}
+
+async function withRoleHelper(ctx, role, fn) {
+    const session = await ctx.getSessionForRole(role ?? ctx.role);
+    const helperCtx = await ctx.browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: session });
+    try {
+        const hp = await helperCtx.newPage();
+        await hp.goto(new URL('/inventory', ctx.base).href, { waitUntil: 'domcontentloaded' });
+        const apiJson = (path, init = {}) => hp.evaluate(async ({ p, o }) => {
+            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+            const headers = {
+                ...(o.body ? { 'Content-Type': 'application/json' } : {}),
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            };
+            const r = await fetch(p, { ...o, headers });
+            const txt = await r.text();
+            let data = null;
+            try { data = JSON.parse(txt); } catch { data = txt; }
+            return { ok: r.ok, status: r.status, data };
+        }, { p: path, o: init });
+        return await fn({ hp, apiJson });
+    } finally {
+        await helperCtx.close();
+    }
+}
+
+async function createTempPo(apiJson, { code, supplierCode = /DEMO-TEST-NCC-01|Test 07|Test 05/i, materialCode = /DEMO-TEST-NPL-01|DEMO-S07-NPL/i, qty = 10, status = 'DRAFT' }) {
+    const supRes = await apiJson('/api/suppliers');
+    const sups = Array.isArray(supRes.data) ? supRes.data : (supRes.data?.data ?? supRes.data?.items ?? []);
+    const sup = sups.find(s => supplierCode.test(String(s.code || '') + ' ' + String(s.name || ''))) || sups[0];
+    const matRes = await apiJson('/api/materials');
+    const mats = Array.isArray(matRes.data) ? matRes.data : (matRes.data?.data ?? matRes.data?.items ?? []);
+    const mat = mats.find(m => materialCode.test(String(m.code || '') + ' ' + String(m.name || ''))) || mats[0];
+    if (!sup || !mat) throw new Error('Không tìm thấy NCC hoặc NPL mẫu để tạo PO.');
+    const created = await apiJson('/api/purchasing', {
+        method: 'POST',
+        body: JSON.stringify({
+            po_code: code,
+            supplier_id: sup.id,
+            note: 'PO mẫu minh họa Knowledge Hub',
+            items: [{ material_id: mat.id, description: mat.name || mat.code, quantity: qty, unit_price: 10000 }],
+        }),
+    });
+    if (!created.ok) throw new Error(`Tạo PO mẫu thất bại: ${created.status}`);
+    let po = created.data;
+    if (status === 'SENT' || status === 'CONFIRMED') {
+        const s1 = await apiJson(`/api/purchasing/${po.id}/status`, { method: 'POST', body: JSON.stringify({ status: 'SENT' }) });
+        if (!s1.ok) throw new Error(`Chuyển SENT thất bại: ${s1.status}`);
+        po = s1.data;
+    }
+    if (status === 'CONFIRMED') {
+        const s2 = await apiJson(`/api/purchasing/${po.id}/status`, { method: 'POST', body: JSON.stringify({ status: 'CONFIRMED' }) });
+        if (!s2.ok) throw new Error(`Chuyển CONFIRMED thất bại: ${s2.status}`);
+        po = s2.data;
+    }
+    return { po, sup, mat };
+}
+
+async function createBookedOrderWithPfo(apiJson, { book = false, confirmBook = false } = {}) {
+    const custRes = await apiJson('/api/customers');
+    const custs = Array.isArray(custRes.data) ? custRes.data : (custRes.data?.data ?? custRes.data?.items ?? []);
+    const cust = custs.find(c => /Khách hàng Test 01|DEMO-TEST-KH-01/i.test(String(c.code || '') + ' ' + String(c.name || ''))) || custs[0];
+    const prodRes = await apiJson('/api/products');
+    const prods = Array.isArray(prodRes.data) ? prodRes.data : (prodRes.data?.data ?? prodRes.data?.items ?? []);
+    const prod = prods.find(p => /DEMO-TEST-SP-01/i.test(String(p.sku || ''))) || prods[0];
+    if (!cust || !prod) throw new Error('Không tìm thấy Khách hàng hoặc Sản phẩm Test 01.');
+    const suffix = String(Date.now()).slice(-4);
+    const soRes = await apiJson('/api/sales', {
+        method: 'POST',
+        body: JSON.stringify({
+            customer_id: cust.id,
+            status: 'SO_PENDING',
+            notes: `Đơn mẫu booking ${suffix}`,
+            items: [{ product_id: prod.id, sku: prod.sku, quantity: 1, unit_price: 100000 }],
+        }),
+    });
+    if (!soRes.ok) throw new Error(`Tạo SO mẫu thất bại: ${soRes.status}`);
+    const so = soRes.data;
+    const pfoCode = `PFO-BK-${suffix}`;
+    const pfoRes = await apiJson('/api/planning/pfo/generate', {
+        method: 'POST',
+        body: JSON.stringify({ orderCode: so.order_code, code: pfoCode }),
+    });
+    if (!pfoRes.ok) throw new Error(`Tạo PFO mẫu thất bại: ${pfoRes.status}`);
+    const pfo = pfoRes.data;
+    if (book && so.items?.[0]?.id) {
+        await apiJson(`/api/sales/${so.id}/book-items`, {
+            method: 'POST',
+            body: JSON.stringify({ items: [{ itemId: so.items[0].id, quantity: 1 }] }),
+        });
+    }
+    if (confirmBook) {
+        await apiJson(`/api/planning/${pfo.id}/confirm-bookings`, {
+            method: 'POST',
+            body: JSON.stringify({}),
+        });
+    }
+    return { so, pfo };
 }
 
 export default {
     'INV-001': {
         route: '/inventory/warehouses',
         role: 'Quản Lý Kho',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 28,
+        result: 'Kho mẫu mới được tạo, cập nhật ghi chú, ngừng sử dụng và hiển thị khi lọc “Ngừng sử dụng”.',
         steps: [
             {
                 stepIndex: 0,
@@ -61,9 +208,9 @@ export default {
                             const dialog = page.getByRole('dialog').last();
                             const code = `KHO_TEST_${String(Date.now()).slice(-4)}`;
                             ctx.shared.whCode = code;
-                            await dialog.getByLabel(/Mã kho/i).fill(code);
-                            await dialog.getByLabel(/Tên kho/i).fill(`Kho Test ${code.slice(-4)}`);
-                            await dialog.getByLabel(/Ghi chú/i).fill('Kho mẫu dùng để minh họa hướng dẫn');
+                            await moveFill(page, dialog.getByLabel(/Mã kho/i), code, ctx);
+                            await moveFill(page, dialog.getByLabel(/Tên kho/i), `Kho Test ${code.slice(-4)}`, ctx);
+                            await moveFill(page, dialog.getByLabel(/Ghi chú/i), 'Mẫu', ctx);
                         },
                     },
                 ],
@@ -73,16 +220,16 @@ export default {
                 file: 'INV-001-step-02-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /Tạo kho/i },
-                    { type: 'wait', ms: 700 },
+                    { type: 'wait', text: /Đã tạo kho mới/i },
                     {
                         type: 'custom',
                         fn: async ({ page, ctx }) => {
                             const row = page.getByRole('row', { name: new RegExp(ctx.shared.whCode, 'i') }).first();
                             await row.waitFor({ state: 'visible' });
-                            await row.getByRole('button', { name: /Sửa/i }).click();
+                            await moveClick(page, row.getByRole('button', { name: /Sửa/i }), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await dialog.getByLabel(/Ghi chú/i).fill('Kho Test 01 - cập nhật ghi chú');
+                            await moveFill(page, dialog.getByLabel(/Ghi chú/i), 'Cập nhật ghi chú', ctx);
                         },
                     },
                 ],
@@ -92,15 +239,14 @@ export default {
                 file: 'INV-001-step-03-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /Lưu thay đổi/i },
-                    { type: 'wait', ms: 600 },
+                    { type: 'wait', text: /Đã cập nhật kho/i },
                     {
                         type: 'custom',
                         fn: async ({ page, ctx }) => {
                             const row = page.getByRole('row', { name: new RegExp(ctx.shared.whCode, 'i') }).first();
                             await row.waitFor({ state: 'visible' });
-                            const stopBtn = row.getByRole('button', { name: /Ngừng/i });
-                            await stopBtn.click();
-                            await page.waitForTimeout(300);
+                            await moveClick(page, row.getByRole('button', { name: /Ngừng/i }), ctx);
+                            await page.waitForTimeout(250);
                         },
                     },
                 ],
@@ -111,20 +257,21 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /OK|Xác nhận|Ngừng/i }).last();
                             if (await confirmBtn.isVisible().catch(() => false)) {
-                                await confirmBtn.click();
-                                await page.waitForTimeout(500);
+                                await moveClick(page, confirmBtn, ctx);
+                                await page.waitForTimeout(450);
                             }
                             const statusFilter = page.getByRole('combobox').first();
                             if (await statusFilter.isVisible().catch(() => false)) {
-                                await statusFilter.click({ force: true });
-                                await pickDropdownOption(page, /Ngừng sử dụng|Tất cả/i);
-                                await page.waitForTimeout(400);
+                                await moveClick(page, statusFilter, ctx, { force: true });
+                                await pickDropdownOption(page, /Ngừng sử dụng/i, ctx);
+                                await page.waitForTimeout(350);
                             }
                         },
                     },
+                    { type: 'expect', role: 'row', name: /KHO_TEST_.*Ngừng dùng/i },
                 ],
             },
         ],
@@ -133,6 +280,47 @@ export default {
     'INV-004': {
         route: '/inventory/opening-stock',
         role: 'Quản Lý Kho',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 28,
+        result: 'Phiếu tồn đầu kỳ được lưu nháp, đối chiếu số liệu và chốt thành công (trạng thái Đã chốt).',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    const session = await ctx.getSessionForRole(ctx.role);
+                    const helperCtx = await ctx.browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: session });
+                    try {
+                        const hp = await helperCtx.newPage();
+                        await hp.goto(new URL('/inventory/opening-stock', ctx.base).href, { waitUntil: 'domcontentloaded' });
+                        const code = `KHO_TDK_${String(Date.now()).slice(-4)}`;
+                        ctx.shared.whCode = code;
+                        ctx.shared.whName = `Kho TĐK Test ${code.slice(-4)}`;
+                        const res = await hp.evaluate(async ({ code, name }) => {
+                            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+                            const r = await fetch('/api/inventory/warehouses', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                                },
+                                body: JSON.stringify({
+                                    code,
+                                    name,
+                                    type: 'GENERAL',
+                                    allowed_types: ['PRODUCT', 'MATERIAL'],
+                                    color: 'geekblue',
+                                    note: 'Kho mẫu tồn đầu kỳ',
+                                }),
+                            });
+                            return { ok: r.ok, status: r.status, body: await r.text() };
+                        }, { code, name: ctx.shared.whName });
+                        if (!res.ok) throw new Error(`Tạo kho tạm thất bại: ${res.status} ${res.body}`);
+                    } finally {
+                        await helperCtx.close();
+                    }
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
@@ -143,22 +331,21 @@ export default {
                     { type: 'wait', role: 'dialog' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            const whCombo = dialog.getByLabel(/Kho áp dụng/i);
-                            await whCombo.click({ force: true });
-                            await pickDropdownOption(page, /Kho Test 01|KHO_TP/i);
-                            await dialog.getByLabel(/Ghi chú phiếu/i).fill('Phiếu tồn đầu kỳ mẫu Test 01');
-                            await dialog.getByRole('button', { name: /Thêm dòng/i }).click();
-                            await page.waitForTimeout(300);
+                            await moveClick(page, dialog.getByLabel(/Kho áp dụng/i), ctx, { force: true });
+                            await page.keyboard.type(ctx.shared.whCode, { delay: 15 });
+                            await page.waitForTimeout(200);
+                            await pickDropdownOption(page, new RegExp(`${ctx.shared.whCode}|${ctx.shared.whName}`, 'i'), ctx);
+                            await moveFill(page, dialog.getByLabel(/Ghi chú phiếu/i), 'TĐK Test 01', ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /Thêm dòng/i }), ctx);
+                            await page.waitForTimeout(250);
                             const row = dialog.getByRole('table').getByRole('row').nth(1);
-                            const itemCombo = row.getByRole('combobox').nth(1);
-                            await itemCombo.click({ force: true });
+                            await moveClick(page, row.getByRole('combobox').nth(1), ctx, { force: true });
                             await page.keyboard.type('Sản phẩm Test 01', { delay: 15 });
-                            await page.waitForTimeout(300);
-                            await pickDropdownOption(page, /Sản phẩm Test 01|DEMO-TEST-SP-01/i);
-                            const qtyInput = row.getByRole('spinbutton').first();
-                            await qtyInput.fill('10');
+                            await page.waitForTimeout(250);
+                            await pickDropdownOption(page, /Sản phẩm Test 01|DEMO-TEST-SP-01/i, ctx);
+                            await moveFill(page, row.getByRole('spinbutton').first(), '10', ctx);
                         },
                     },
                 ],
@@ -168,7 +355,7 @@ export default {
                 file: 'INV-004-step-02-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /Xem trước đối chiếu/i },
-                    { type: 'wait', ms: 700 },
+                    { type: 'wait', ms: 500 },
                 ],
             },
             {
@@ -176,18 +363,22 @@ export default {
                 file: 'INV-004-step-03-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /Lưu phiếu nháp/i },
-                    { type: 'wait', ms: 700 },
+                    { type: 'wait', text: /Đã lưu phiếu nháp tồn đầu kỳ/i },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const btn = page.getByRole('button', { name: /Đối chiếu \/ Chốt/i }).first();
-                            if (await btn.isVisible().catch(() => false)) {
-                                await btn.click();
-                                await page.getByRole('dialog').last().waitFor({ state: 'visible' });
-                                await page.waitForTimeout(400);
-                            }
+                        fn: async ({ page, ctx }) => {
+                            const targetRow = page.getByRole('row', { name: new RegExp(`${ctx.shared.whCode}|${ctx.shared.whName}`, 'i') }).first();
+                            await targetRow.waitFor({ state: 'visible' });
+                            await moveClick(page, targetRow.getByRole('button', { name: /Đối chiếu \/ Chốt/i }).first(), ctx);
+                            const dialog = page.getByRole('dialog').last();
+                            await dialog.waitFor({ state: 'visible' });
+                            const postBtn = dialog.getByRole('button', { name: /Chốt tồn đầu kỳ/i }).first();
+                            await moveClick(page, postBtn, ctx);
+                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /OK|Xác nhận|Chốt/i }).last();
+                            await moveClick(page, confirmBtn, ctx);
                         },
                     },
+                    { type: 'expect', within: 'dialog', text: /^Đã chốt$/i },
                 ],
             },
         ],
@@ -196,6 +387,8 @@ export default {
     'INV-005': {
         route: '/inventory',
         role: 'Quản Lý Kho',
+        maxVideoSeconds: 26,
+        result: 'Hiển thị tồn kho Sản phẩm Test 01 theo từng kho và đối chiếu chi tiết biến động trong Nhật Ký GD.',
         steps: [
             {
                 stepIndex: 0,
@@ -204,12 +397,12 @@ export default {
                     { type: 'goto', path: '/inventory' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Toàn bộ hệ thống/i);
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Toàn bộ hệ thống/i, ctx);
                             const search = page.getByPlaceholder(/Tìm|SKU|Mã/i).first();
                             if (await search.isVisible().catch(() => false)) {
-                                await search.fill('Test');
-                                await page.waitForTimeout(400);
+                                await moveFill(page, search, 'Test', ctx);
+                                await page.waitForTimeout(300);
                             }
                         },
                     },
@@ -221,13 +414,13 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const search = page.getByPlaceholder(/Tìm|SKU|Mã/i).first();
                             if (await search.isVisible().catch(() => false)) {
                                 await search.fill('');
-                                await page.waitForTimeout(200);
+                                await page.waitForTimeout(150);
                             }
-                            await openTabAndWait(page, /Kho Nguyên Phụ Liệu/i);
+                            await openTabAndWait(page, /Kho Nguyên Phụ Liệu/i, ctx);
                         },
                     },
                 ],
@@ -236,14 +429,17 @@ export default {
                 stepIndex: 2,
                 file: 'INV-005-step-03-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Nhật Ký GD/i); } },
+                    { type: 'custom', fn: async ({ page, ctx }) => { await openTabAndWait(page, /Nhật Ký GD/i, ctx); } },
+                    { type: 'expect', role: 'row', name: /DEMO-TEST-|KHO_/i },
                 ],
             },
             {
                 stepIndex: 3,
                 file: 'INV-005-step-04-vi.png',
+                capture: true,
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Phiếu Xuất NPL/i); } },
+                    { type: 'custom', fn: async ({ page, ctx }) => { await openTabAndWait(page, /Phiếu Xuất NPL/i, ctx); } },
+                    { type: 'expect', role: 'table' },
                 ],
             },
         ],
@@ -252,6 +448,8 @@ export default {
     'INV-006': {
         route: '/inventory',
         role: 'Quản Lý Kho',
+        maxVideoSeconds: 24,
+        result: 'Bảng Kho Thành Phẩm hiển thị đầy đủ Tồn kho thực tế, Booking, Approve và Tồn kho khả dụng.',
         steps: [
             {
                 stepIndex: 0,
@@ -260,12 +458,12 @@ export default {
                     { type: 'goto', path: '/inventory' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Yêu cầu Xuất kho/i);
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Yêu cầu Xuất kho/i, ctx);
                             const expandBtn = page.locator('.ant-tabs-tabpane-active .ant-table-row-expand-icon').first();
                             if (await expandBtn.isVisible().catch(() => false)) {
-                                await expandBtn.click();
-                                await page.waitForTimeout(400);
+                                await moveClick(page, expandBtn, ctx);
+                                await page.waitForTimeout(300);
                             }
                         },
                     },
@@ -275,7 +473,8 @@ export default {
                 stepIndex: 1,
                 file: 'INV-006-step-02-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Kho Thành Phẩm/i); } },
+                    { type: 'custom', fn: async ({ page, ctx }) => { await openTabAndWait(page, /Kho Thành Phẩm/i, ctx); } },
+                    { type: 'expect', role: 'row', name: /DEMO-TEST-SP-01/i },
                 ],
             },
         ],
@@ -284,6 +483,9 @@ export default {
     'INV-020': {
         route: '/inventory',
         role: 'Quản Lý Kho',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 24,
+        result: 'Thông báo “Chuyển kho thành công” xuất hiện sau khi điều chuyển 1 sản phẩm sang Kho Hàng Lỗi.',
         steps: [
             {
                 stepIndex: 0,
@@ -292,14 +494,12 @@ export default {
                     { type: 'goto', path: '/inventory' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Kho Thành Phẩm/i);
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Kho Thành Phẩm/i, ctx);
                             const row = page.getByRole('row', { name: /DEMO-TEST-SP-05|Sản phẩm Test 05/i }).first();
                             await row.waitFor({ state: 'visible' });
                             const defectBtn = row.getByTitle(/Báo lỗi/i).first();
-                            await defectBtn.scrollIntoViewIfNeeded();
-                            await defectBtn.hover();
-                            await page.waitForTimeout(300);
+                            await moveHover(page, defectBtn, ctx);
                         },
                     },
                 ],
@@ -310,18 +510,23 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const row = page.getByRole('row', { name: /DEMO-TEST-SP-05|Sản phẩm Test 05/i }).first();
-                            await row.getByTitle(/Báo lỗi/i).first().click();
+                            await moveClick(page, row.getByTitle(/Báo lỗi/i).first(), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
                             const qty = dialog.getByRole('spinbutton').first();
                             if (await qty.isVisible().catch(() => false)) {
-                                await qty.fill('1');
+                                await moveFill(page, qty, '1', ctx);
                             }
-                            await page.waitForTimeout(300);
+                            const note = dialog.getByLabel(/Ghi chú \/ Lý do/i);
+                            if (await note.isVisible().catch(() => false)) {
+                                await moveFill(page, note, 'Hàng lỗi Test 01', ctx);
+                            }
                         },
                     },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Xác nhận Chuyển/i },
+                    { type: 'expect', text: /Chuyển kho thành công/i },
                 ],
             },
         ],
@@ -330,6 +535,9 @@ export default {
     'INV-021': {
         route: '/inventory/stocktake',
         role: 'Quản Lý Kho',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 28,
+        result: 'Phiếu kiểm kê được lập, lưu số đếm thực tế và chốt thành công (trạng thái Đã chốt).',
         steps: [
             {
                 stepIndex: 0,
@@ -340,14 +548,18 @@ export default {
                     { type: 'wait', role: 'dialog' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            const whCombo = dialog.getByLabel(/Kho kiểm kê/i);
-                            await whCombo.click({ force: true });
-                            await pickDropdownOption(page, /KHO_NPL|Kho Nguyên Phụ Liệu/i);
-                            const scopeCombo = dialog.getByLabel(/Phạm vi kiểm kê/i);
-                            await scopeCombo.click({ force: true });
-                            await pickDropdownOption(page, /Toàn bộ/i);
+                            await moveClick(page, dialog.getByLabel(/Kho kiểm kê/i), ctx, { force: true });
+                            await pickDropdownOption(page, /KHO_TP|Kho Thành Phẩm/i, ctx);
+                            await moveClick(page, dialog.getByLabel(/Phạm vi kiểm kê/i), ctx, { force: true });
+                            await pickDropdownOption(page, /Chọn thủ công từng mã/i, ctx);
+                            const itemSelect = dialog.getByLabel(/Chọn danh sách SKU/i);
+                            await moveClick(page, itemSelect, ctx, { force: true });
+                            await page.keyboard.type('DEMO-TEST-SP-04', { delay: 15 });
+                            await page.waitForTimeout(250);
+                            await pickDropdownOption(page, /DEMO-TEST-SP-04|Sản phẩm Test 04/i, ctx);
+                            await page.keyboard.press('Escape');
                         },
                     },
                 ],
@@ -357,28 +569,16 @@ export default {
                 file: 'INV-021-step-02-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /Tạo phiếu & Chụp số sổ/i },
-                    { type: 'wait', ms: 1000 },
+                    { type: 'wait', text: /Đã lập phiếu/i },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const openBtn = page.getByRole('button', { name: /Mở|Kiểm đếm|Chi tiết/i }).first();
-                            if (await openBtn.isVisible().catch(() => false)) {
-                                await openBtn.click();
-                                await page.waitForTimeout(500);
-                            }
-                            const scope = (await page.getByRole('dialog').last().isVisible().catch(() => false))
-                                ? page.getByRole('dialog').last()
-                                : page;
-                            const input = scope.getByRole('spinbutton').first();
-                            if (await input.isVisible().catch(() => false)) {
-                                await input.fill('8');
-                                await page.waitForTimeout(200);
-                            }
-                            const saveBtn = scope.getByRole('button', { name: /Lưu số đếm/i }).first();
-                            if (await saveBtn.isVisible().catch(() => false)) {
-                                await saveBtn.click();
-                                await page.waitForTimeout(500);
-                            }
+                        fn: async ({ page, ctx }) => {
+                            const dialog = page.getByRole('dialog').last();
+                            await dialog.waitFor({ state: 'visible' });
+                            const input = dialog.getByRole('spinbutton').first();
+                            await moveFill(page, input, '49', ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /Lưu số đếm/i }).first(), ctx);
+                            await page.getByText(/Đã lưu số đếm thực tế/i).waitFor({ state: 'visible' });
                         },
                     },
                 ],
@@ -389,34 +589,15 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const scope = (await page.getByRole('dialog').last().isVisible().catch(() => false))
-                                ? page.getByRole('dialog').last()
-                                : page;
-                            const closeBtn = scope.getByRole('button', { name: /Chốt kiểm kê/i }).first();
-                            if (await closeBtn.isVisible().catch(() => false)) {
-                                await closeBtn.scrollIntoViewIfNeeded();
-                                await closeBtn.hover();
-                                await page.waitForTimeout(300);
-                            }
-                        },
-                    },
-                ],
-            },
-            {
-                stepIndex: 3,
-                file: 'INV-021-step-04-vi.png',
-                actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            if (await dialog.isVisible().catch(() => false)) {
-                                await page.keyboard.press('Escape');
-                                await page.waitForTimeout(400);
-                            }
+                            const closeBtn = dialog.getByRole('button', { name: /Chốt kiểm kê/i }).first();
+                            await moveClick(page, closeBtn, ctx);
+                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /Chốt kiểm kê|OK|Xác nhận/i }).last();
+                            await moveClick(page, confirmBtn, ctx);
                         },
                     },
+                    { type: 'expect', within: 'dialog', text: /^Đã chốt$/i },
                 ],
             },
         ],
@@ -425,6 +606,9 @@ export default {
     'INV-022': {
         route: '/inventory',
         role: 'Quản Lý Kho',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 26,
+        result: 'Phiếu điều chỉnh tăng kho được xác nhận và ghi nhận mã tham chiếu DC-TEST-01 trong Nhật Ký GD.',
         steps: [
             {
                 stepIndex: 0,
@@ -435,12 +619,11 @@ export default {
                     { type: 'wait', role: 'dialog' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            const whCombo = dialog.getByLabel(/Chọn Kho tác động/i);
-                            await whCombo.click({ force: true });
-                            await pickDropdownOption(page, /KHO_TP|Kho Thành Phẩm/i);
-                            await dialog.getByText(/NHẬP \(\+\)/i).click();
+                            await moveClick(page, dialog.getByLabel(/Chọn Kho tác động/i), ctx, { force: true });
+                            await pickDropdownOption(page, /KHO_TP|Kho Thành Phẩm/i, ctx);
+                            await moveClick(page, dialog.getByText(/NHẬP \(\+\)/i), ctx);
                         },
                     },
                 ],
@@ -451,15 +634,14 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            const itemCombo = dialog.getByLabel(/Mã hàng/i);
-                            await itemCombo.click({ force: true });
+                            await moveClick(page, dialog.getByLabel(/Mã hàng/i), ctx, { force: true });
                             await page.keyboard.type('Sản phẩm Test 01', { delay: 15 });
-                            await page.waitForTimeout(300);
-                            await pickDropdownOption(page, /Sản phẩm Test 01|DEMO-TEST-SP-01/i);
-                            await dialog.getByLabel(/Số lượng/i).fill('1');
-                            await dialog.getByLabel(/Mã tham chiếu/i).fill('DC-TEST-01');
+                            await page.waitForTimeout(250);
+                            await pickDropdownOption(page, /Sản phẩm Test 01|DEMO-TEST-SP-01/i, ctx);
+                            await moveFill(page, dialog.getByLabel(/Số lượng/i), '1', ctx);
+                            await moveFill(page, dialog.getByLabel(/Mã tham chiếu/i), 'DC-TEST-01', ctx);
                         },
                     },
                 ],
@@ -470,14 +652,16 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            await dialog.getByLabel(/Lý do điều chỉnh/i).fill('Kiểm đếm định kỳ mẫu Test 01');
-                            await dialog.getByRole('button', { name: /Xác nhận/i }).click();
-                            await page.waitForTimeout(600);
-                            await openTabAndWait(page, /Nhật Ký GD/i);
+                            await moveFill(page, dialog.getByLabel(/Lý do điều chỉnh/i), 'Kiểm đếm định kỳ Test 01', ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /Xác nhận/i }), ctx);
+                            await dialog.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
+                            await page.waitForTimeout(350);
+                            await openTabAndWait(page, /Nhật Ký GD/i, ctx);
                         },
                     },
+                    { type: 'expect', role: 'row', name: /DC-TEST-01/i },
                 ],
             },
         ],
@@ -486,6 +670,8 @@ export default {
     'INV-025': {
         route: '/inventory/deliveries',
         role: 'Quản Lý Kho',
+        maxVideoSeconds: 22,
+        result: 'Danh sách giao nhận hiển thị phiếu giao và trạng thái vận đơn của Khách hàng Test.',
         steps: [
             {
                 stepIndex: 0,
@@ -494,11 +680,11 @@ export default {
                     { type: 'goto', path: '/inventory/deliveries' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const search = page.getByPlaceholder(/Tìm|SO|vận đơn|khách/i).first();
                             if (await search.isVisible().catch(() => false)) {
-                                await search.fill('Khách hàng Test');
-                                await page.waitForTimeout(400);
+                                await moveFill(page, search, 'Khách hàng Test', ctx);
+                                await page.waitForTimeout(350);
                             }
                         },
                     },
@@ -510,15 +696,14 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const row = page.getByRole('row', { name: /DEMO-S06-SO|Khách hàng Test/i }).first();
                             if (await row.isVisible().catch(() => false)) {
-                                await row.scrollIntoViewIfNeeded();
-                                await row.hover();
+                                await moveHover(page, row, ctx);
                             }
-                            await page.waitForTimeout(300);
                         },
                     },
+                    { type: 'expect', role: 'row', name: /DEMO-S06-SO|Khách hàng Test/i },
                 ],
             },
         ],
@@ -527,6 +712,8 @@ export default {
     'INV-029': {
         route: '/inventory/samples',
         role: 'Quản Lý Kho',
+        maxVideoSeconds: 22,
+        result: 'Hiển thị tồn kho hàng mẫu DEMO-S10-MAU và bảng Lịch sử Nhập/Xuất Mẫu.',
         steps: [
             {
                 stepIndex: 0,
@@ -535,12 +722,12 @@ export default {
                     { type: 'goto', path: '/inventory/samples' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Tồn Kho Hàng Mẫu/i);
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Tồn Kho Hàng Mẫu/i, ctx);
                             const search = page.getByPlaceholder(/Tìm kiếm SKU/i).first();
                             if (await search.isVisible().catch(() => false)) {
-                                await search.fill('DEMO-S10-MAU');
-                                await page.waitForTimeout(300);
+                                await moveFill(page, search, 'DEMO-S10-MAU', ctx);
+                                await page.waitForTimeout(250);
                             }
                         },
                     },
@@ -550,7 +737,8 @@ export default {
                 stepIndex: 1,
                 file: 'INV-029-step-02-vi.webp',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Lịch sử Nhập\/Xuất Mẫu/i); } },
+                    { type: 'custom', fn: async ({ page, ctx }) => { await openTabAndWait(page, /Lịch sử Nhập\/Xuất Mẫu/i, ctx); } },
+                    { type: 'expect', role: 'row', name: /DEMO-S10-MAU|Xuất|Nhập/i },
                 ],
             },
         ],
@@ -559,6 +747,20 @@ export default {
     'INV-007': {
         route: '/orders',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 26,
+        result: 'Đơn bán được giữ kho (Book) thành công và hiển thị thông báo giữ kho (Bước 2 duyệt trên /planning hiện bị chặn bởi lỗi backend PFO).',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const { so } = await createBookedOrderWithPfo(apiJson, { book: false, confirmBook: false });
+                        ctx.shared.soCode = so.order_code;
+                    });
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
@@ -567,33 +769,28 @@ export default {
                     { type: 'goto', path: '/orders' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const row = page.getByRole('row', { name: /SO-2612-0001|SO-2026-001/i }).first();
-                            await row.waitFor({ state: 'visible' });
-                            await row.getByRole('button').first().click();
+                        fn: async ({ page, ctx }) => {
+                            const search = page.getByPlaceholder(/Tìm mã đơn|Tìm kiếm|Khách hàng/i).first();
+                            if (await search.isVisible().catch(() => false)) {
+                                await moveFill(page, search, ctx.shared.soCode, ctx);
+                                await page.waitForTimeout(300);
+                            }
+                            const row = page.getByRole('row', { name: new RegExp(ctx.shared.soCode, 'i') }).first();
+                            await moveClick(page, row.getByRole('button').first(), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
                             const bookBtn = dialog.getByRole('button', { name: /Giữ Kho \(Book\)/i }).first();
-                            if (await bookBtn.isVisible().catch(() => false)) {
-                                await bookBtn.click();
-                                await page.waitForTimeout(500);
-                            }
+                            await moveClick(page, bookBtn, ctx);
                         },
                     },
+                    { type: 'expect', text: /Đã giữ kho|Chờ duyệt/i },
                 ],
             },
             {
                 stepIndex: 1,
                 file: 'INV-007-step-02-vi.png',
-                actions: [
-                    { type: 'goto', path: '/planning' },
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Booking giữ hàng/i);
-                        },
-                    },
-                ],
+                capture: false,
+                actions: [],
             },
         ],
     },
@@ -601,6 +798,27 @@ export default {
     'INV-008': {
         route: '/planning',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 24,
+        result: 'Booking đã duyệt được hoàn tác và chuyển về trạng thái “Chờ duyệt”.',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const existing = await apiJson('/api/planning/bookings');
+                        const list = Array.isArray(existing.data) ? existing.data : [];
+                        const confirmed = list.find(b => b.booking_status === 'CONFIRMED');
+                        if (confirmed) {
+                            ctx.shared.soCode = confirmed.order_code;
+                            return;
+                        }
+                        const { so } = await createBookedOrderWithPfo(apiJson, { book: true, confirmBook: true });
+                        ctx.shared.soCode = so.order_code;
+                    });
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
@@ -609,12 +827,12 @@ export default {
                     { type: 'goto', path: '/planning' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Booking giữ hàng/i);
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Booking giữ hàng/i, ctx);
                             const search = page.getByPlaceholder(/Tìm SKU/i).first();
                             if (await search.isVisible().catch(() => false)) {
-                                await search.fill('DEMO');
-                                await page.waitForTimeout(300);
+                                await moveFill(page, search, ctx.shared.soCode || 'DEMO', ctx);
+                                await page.waitForTimeout(250);
                             }
                         },
                     },
@@ -626,12 +844,10 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const revertBtn = page.getByRole('button', { name: /Hoàn tác/i }).first();
-                            if (await revertBtn.isVisible().catch(() => false)) {
-                                await revertBtn.hover();
-                            }
-                            await page.waitForTimeout(300);
+                        fn: async ({ page, ctx }) => {
+                            const revertBtn = page.getByRole('button', { name: /Hoàn tác booking/i }).first();
+                            await moveClick(page, revertBtn, ctx);
+                            await page.getByRole('dialog').last().waitFor({ state: 'visible' });
                         },
                     },
                 ],
@@ -640,16 +856,8 @@ export default {
                 stepIndex: 2,
                 file: 'INV-008-step-03-vi.png',
                 actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            const search = page.getByPlaceholder(/Tìm SKU/i).first();
-                            if (await search.isVisible().catch(() => false)) {
-                                await search.fill('');
-                                await page.waitForTimeout(300);
-                            }
-                        },
-                    },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Xác nhận/i },
+                    { type: 'expect', role: 'row', name: /Chờ duyệt/i },
                 ],
             },
         ],
@@ -658,6 +866,8 @@ export default {
     'INV-009': {
         route: '/purchasing',
         role: 'Admin',
+        maxVideoSeconds: 24,
+        result: 'Hiển thị biểu mẫu “Yêu cầu bổ sung NPL” đã điền số lượng và lý do (dừng trước khi gửi do lỗi backend mrp_data trên môi trường demo).',
         steps: [
             {
                 stepIndex: 0,
@@ -666,28 +876,21 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const row = page.getByRole('row', { name: /PO-GC-|Gia công/i }).first();
+                        fn: async ({ page, ctx }) => {
+                            const search = page.getByPlaceholder(/Tìm PO/i).first();
+                            if (await search.isVisible().catch(() => false)) {
+                                await moveFill(page, search, 'PO-GC-PFO2', ctx);
+                                await page.waitForTimeout(300);
+                            }
+                            const row = page.getByRole('row', { name: /PO-GC-PFO2/i }).first();
                             await row.waitFor({ state: 'visible' });
-                            for (const idx of [1, 2, 0]) {
-                                const btn = row.getByRole('button').nth(idx);
-                                if (!(await btn.isVisible().catch(() => false))) continue;
-                                const txt = (await btn.innerText().catch(() => '')).trim();
-                                if (/Hủy/i.test(txt)) continue;
-                                await btn.click();
-                                await page.waitForTimeout(400);
-                                if (await page.getByRole('dialog').last().isVisible().catch(() => false)) break;
-                            }
+                            // Button 0 là nút mở rộng (+), Button 1 là Xuất Kho NPL
+                            await moveClick(page, row.getByRole('button').nth(1), ctx);
                             const dialog = page.getByRole('dialog').last();
-                            if (!(await dialog.isVisible().catch(() => false))) {
-                                await row.getByText(/PO-GC-/i).first().click();
-                                await dialog.waitFor({ state: 'visible' });
-                            }
+                            await dialog.waitFor({ state: 'visible' });
                             const addBtn = dialog.getByRole('button', { name: /Y\/c bổ sung/i }).first();
-                            if (await addBtn.isVisible().catch(() => false)) {
-                                await addBtn.click();
-                                await page.waitForTimeout(400);
-                            }
+                            await moveClick(page, addBtn, ctx);
+                            await page.getByRole('dialog').last().waitFor({ state: 'visible' });
                         },
                     },
                 ],
@@ -698,19 +901,14 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            const spin = dialog.getByRole('spinbutton').first();
-                            if (await spin.isVisible().catch(() => false)) {
-                                await spin.fill('2');
-                            }
-                            const note = dialog.getByRole('textbox').first();
-                            if (await note.isVisible().catch(() => false)) {
-                                await note.fill('Bổ sung NPL mẫu Test 01');
-                            }
-                            await page.waitForTimeout(300);
+                            await moveFill(page, dialog.getByRole('spinbutton').first(), '2', ctx);
+                            await moveFill(page, dialog.getByRole('textbox').first(), 'Bổ sung NPL Test 01', ctx);
                         },
                     },
+                    { type: 'hover', within: 'dialog', role: 'button', name: /Gửi yêu cầu/i },
+                    { type: 'expect', within: 'dialog', role: 'button', name: /Gửi yêu cầu/i },
                 ],
             },
         ],
@@ -719,36 +917,80 @@ export default {
     'INV-010': {
         route: '/purchasing',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 26,
+        result: 'Gộp 2 PO nháp thành công và hiển thị PO gộp mới trong tab “PO Gộp”.',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const s = String(Date.now()).slice(-4);
+                        const a = await createTempPo(apiJson, { code: `PO-NPL-A-${s}`, qty: 2, status: 'DRAFT' });
+                        const b = await createTempPo(apiJson, { code: `PO-NPL-B-${s}`, qty: 3, status: 'DRAFT' });
+                        ctx.shared.poA = a.po.po_code;
+                        ctx.shared.poB = b.po.po_code;
+                        ctx.shared.supName = a.sup.name;
+                    });
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
                 file: 'INV-010-step-00-vi.png',
                 actions: [
                     { type: 'goto', path: '/purchasing' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Mua NPL/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Mua NPL/i, ctx);
+                            await openTabAndWait(page, new RegExp(ctx.shared.supName, 'i'), ctx);
+                        },
+                    },
                 ],
             },
             {
                 stepIndex: 1,
                 file: 'INV-010-step-01-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Tổng Hợp Nhu Cầu NPL/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            for (const code of [ctx.shared.poA, ctx.shared.poB]) {
+                                const row = page.getByRole('row', { name: new RegExp(code, 'i') }).first();
+                                await row.waitFor({ state: 'visible' });
+                                await moveClick(page, row.getByRole('checkbox').first(), ctx);
+                            }
+                        },
+                    },
                 ],
             },
             {
                 stepIndex: 2,
                 file: 'INV-010-step-02-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /PO Gộp/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            await moveClick(page, page.getByRole('button', { name: /Gộp PO/i }).first(), ctx);
+                            const dialog = page.getByRole('dialog').last();
+                            await dialog.waitFor({ state: 'visible' });
+                            await moveClick(page, dialog.getByRole('combobox').first(), ctx, { force: true });
+                            await pickDropdownOption(page, new RegExp(ctx.shared.supName, 'i'), ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /OK/i }).last(), ctx);
+                            await page.getByText(/Gộp PO thành công!/i).waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+                            await openTabAndWait(page, /PO Gộp/i, ctx);
+                        },
+                    },
+                    { type: 'expect', role: 'row', name: /Gộp|PO/i },
                 ],
             },
             {
                 stepIndex: 3,
                 file: 'INV-010-step-03-vi.png',
-                actions: [
-                    { type: 'goto', path: '/planning' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Nhu cầu NPL/i); } },
-                ],
+                capture: false,
+                actions: [],
             },
         ],
     },
@@ -756,20 +998,19 @@ export default {
     'INV-011': {
         route: '/purchasing',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 24,
+        result: 'Nhà cung cấp xác nhận đơn hàng trên Portal NCC và trạng thái chuyển sang “Đã xác nhận”.',
         setup: [
             {
                 type: 'custom',
-                fn: async ({ page, ctx }) => {
-                    await page.goto(new URL('/purchasing', ctx.base).href, { waitUntil: 'domcontentloaded' });
-                    const pos = await page.evaluate(async () => {
-                        const token = localStorage.getItem('token') || localStorage.getItem('access_token');
-                        const headers = token ? { Authorization: `Bearer ${token}` } : {};
-                        const res = await fetch('/api/purchasing', { headers });
-                        return res.ok ? res.json() : [];
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const s = String(Date.now()).slice(-4);
+                        const { po } = await createTempPo(apiJson, { code: `PO-PRT-${s}`, qty: 5, status: 'SENT' });
+                        ctx.shared.poCode = po.po_code;
+                        ctx.shared.poPortalPath = `/portal/po/${po.uuid}`;
                     });
-                    const list = Array.isArray(pos) ? pos : (pos?.data ?? pos?.items ?? []);
-                    const match = list.find(p => p?.po_code === 'DEMO-S07-PO') || list.find(p => p?.uuid);
-                    ctx.shared.poPortalPath = match?.uuid ? `/portal/po/${match.uuid}` : null;
                 },
             },
         ],
@@ -781,13 +1022,12 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const poLink = page.getByText(/DEMO-S07-PO/i).first();
-                            await poLink.waitFor({ state: 'visible' });
-                            await poLink.click();
+                        fn: async ({ page, ctx }) => {
+                            const poLink = page.getByText(new RegExp(ctx.shared.poCode, 'i')).first();
+                            await moveClick(page, poLink, ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await dialog.getByRole('button', { name: /Copy Link Portal/i }).hover();
+                            await moveHover(page, dialog.getByRole('button', { name: /Copy Link Portal/i }), ctx);
                         },
                     },
                 ],
@@ -799,11 +1039,16 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page, ctx, settle }) => {
-                            if (!ctx.shared.poPortalPath) throw new Error('Không tìm thấy uuid PO Portal.');
                             await page.goto(new URL(ctx.shared.poPortalPath, ctx.base).href, { waitUntil: 'domcontentloaded' });
                             await settle();
+                            const confirmOrderBtn = page.getByRole('button', { name: /Xác nhận đơn hàng/i }).first();
+                            await moveClick(page, confirmOrderBtn, ctx);
+                            const modal = page.getByRole('dialog').last();
+                            await modal.waitFor({ state: 'visible' });
+                            await moveClick(page, modal.getByRole('button', { name: /^Xác nhận$/i }).last(), ctx);
                         },
                     },
+                    { type: 'expect', text: /Đã xác nhận/i },
                 ],
             },
         ],
@@ -812,13 +1057,15 @@ export default {
     'INV-012': {
         route: '/purchasing',
         role: 'Admin',
+        maxVideoSeconds: 22,
+        result: 'Chi tiết PO DEMO-S07-PO hiển thị trạng thái Giao 1 phần và lịch sử phiếu nhập kho trong Quản lý Giao hàng.',
         steps: [
             {
                 stepIndex: 0,
                 file: 'INV-012-step-00-vi.png',
                 actions: [
                     { type: 'goto', path: '/purchasing' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Tất cả PO/i); } },
+                    { type: 'custom', fn: async ({ page, ctx }) => { await openTabAndWait(page, /Tất cả PO/i, ctx); } },
                 ],
             },
             {
@@ -827,10 +1074,14 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
+                            const search = page.getByPlaceholder(/Tìm PO/i).first();
+                            if (await search.isVisible().catch(() => false)) {
+                                await moveFill(page, search, 'DEMO-S07-PO', ctx);
+                                await page.waitForTimeout(300);
+                            }
                             const poLink = page.getByText(/DEMO-S07-PO/i).first();
-                            await poLink.waitFor({ state: 'visible' });
-                            await poLink.click();
+                            await moveClick(page, poLink, ctx);
                             await page.getByRole('dialog').last().waitFor({ state: 'visible' });
                         },
                     },
@@ -841,47 +1092,7 @@ export default {
                 file: 'INV-012-step-02-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'tab', name: /Quản lý Giao hàng/i },
-                    { type: 'wait', ms: 400 },
-                ],
-            },
-            {
-                stepIndex: 3,
-                file: 'INV-012-step-03-vi.png',
-                actions: [
-                    { type: 'hover', within: 'dialog', role: 'button', name: /Hủy PO/i },
-                ],
-            },
-            {
-                stepIndex: 4,
-                file: 'INV-012-step-04-vi.png',
-                actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            const dialog = page.getByRole('dialog').last();
-                            const btn = dialog.getByRole('button', { name: /Đóng PO giao thiếu/i }).first();
-                            if (await btn.isVisible().catch(() => false)) {
-                                await btn.click();
-                                await page.waitForTimeout(400);
-                            }
-                        },
-                    },
-                ],
-            },
-            {
-                stepIndex: 5,
-                file: 'INV-012-step-05-vi.png',
-                actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            const dialogs = page.getByRole('dialog');
-                            if ((await dialogs.count()) > 1) {
-                                await page.keyboard.press('Escape');
-                                await page.waitForTimeout(300);
-                            }
-                        },
-                    },
+                    { type: 'expect', within: 'dialog', text: /Lịch sử Phiếu Nhập Kho/i },
                 ],
             },
         ],
@@ -890,6 +1101,21 @@ export default {
     'INV-013': {
         route: '/purchasing',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 28,
+        result: 'Phiếu nhập kho NPL được xác nhận nhập 4/10 và PO chuyển sang trạng thái “Giao 1 phần”.',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const s = String(Date.now()).slice(-4);
+                        const { po } = await createTempPo(apiJson, { code: `PO-NHAP-${s}`, qty: 10, status: 'CONFIRMED' });
+                        ctx.shared.poCode = po.po_code;
+                    });
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
@@ -898,18 +1124,13 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const poLink = page.getByText(/DEMO-S07-PO/i).first();
-                            await poLink.waitFor({ state: 'visible' });
-                            await poLink.click();
+                        fn: async ({ page, ctx }) => {
+                            const poLink = page.getByText(new RegExp(ctx.shared.poCode, 'i')).first();
+                            await moveClick(page, poLink, ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await dialog.getByRole('tab', { name: /Quản lý Giao hàng/i }).click();
-                            await page.waitForTimeout(400);
-                            const createBtn = dialog.getByRole('button', { name: /Tạo Phiếu Kho/i }).first();
-                            if (await createBtn.isEnabled().catch(() => false)) {
-                                await createBtn.hover();
-                            }
+                            await moveClick(page, dialog.getByRole('button', { name: /Tạo Phiếu Kho/i }).first(), ctx);
+                            await dialog.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
                         },
                     },
                 ],
@@ -921,13 +1142,17 @@ export default {
                     { type: 'goto', path: '/inventory' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Nhập Kho Chờ Duyệt/i);
-                            const importBtn = page.getByRole('button', { name: /Nhập Kho/i }).first();
-                            if (await importBtn.isVisible().catch(() => false)) {
-                                await importBtn.click();
-                                await page.getByRole('dialog').last().waitFor({ state: 'visible' });
-                            }
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Nhập Kho Chờ Duyệt/i, ctx);
+                            const row = page.getByRole('row', { name: new RegExp(ctx.shared.poCode, 'i') }).first();
+                            await row.waitFor({ state: 'visible' });
+                            await moveClick(page, row.getByRole('button', { name: /Nhập Kho/i }).first(), ctx);
+                            const dialog = page.getByRole('dialog').last();
+                            await dialog.waitFor({ state: 'visible' });
+                            const qtyInput = dialog.getByRole('table').getByRole('spinbutton').first();
+                            await moveFill(page, qtyInput, '4', ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /Xác nhận Nhập Kho/i }).last(), ctx);
+                            await dialog.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
                         },
                     },
                 ],
@@ -937,18 +1162,7 @@ export default {
                 file: 'INV-013-step-03-vi.png',
                 actions: [
                     { type: 'goto', path: '/purchasing' },
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            const poLink = page.getByText(/DEMO-S07-PO/i).first();
-                            await poLink.waitFor({ state: 'visible' });
-                            await poLink.click();
-                            const dialog = page.getByRole('dialog').last();
-                            await dialog.waitFor({ state: 'visible' });
-                            await dialog.getByRole('tab', { name: /Quản lý Giao hàng/i }).click();
-                            await page.waitForTimeout(400);
-                        },
-                    },
+                    { type: 'expect', role: 'row', name: /PO-NHAP-.*Giao 1 phần/i },
                 ],
             },
         ],
@@ -957,6 +1171,50 @@ export default {
     'INV-018': {
         route: '/purchasing',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 28,
+        result: 'Phiếu nhập thành phẩm từ PO gia công được tạo và xác nhận nhập kho thành công.',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const supRes = await apiJson('/api/suppliers');
+                        const sups = Array.isArray(supRes.data) ? supRes.data : (supRes.data?.data ?? supRes.data?.items ?? []);
+                        const sup = sups.find(s => /Test 04|PROCESSING/i.test(String(s.code || '') + ' ' + String(s.type || ''))) || sups[0];
+                        const prodRes = await apiJson('/api/products');
+                        const prods = Array.isArray(prodRes.data) ? prodRes.data : (prodRes.data?.data ?? prodRes.data?.items ?? []);
+                        const prod = prods.find(p => /DEMO-TEST-SP-01/i.test(String(p.sku || ''))) || prods[0];
+                        const plansRes = await apiJson('/api/planning');
+                        const plans = Array.isArray(plansRes.data) ? plansRes.data : [];
+                        const pfo = plans.find(p => p.status === 'DRAFT') || plans[0];
+                        if (!sup || !prod || !pfo) throw new Error('Thiếu dữ liệu mẫu PFO/NCC/SP để tạo PO gia công.');
+                        await apiJson(`/api/planning/pfo/${pfo.id}/process-routing`, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                routing: [{
+                                    step_name: 'Gia công Test',
+                                    vendor_id: sup.id,
+                                    vendor_name: sup.name,
+                                    product_id: prod.id,
+                                    product_name: prod.name,
+                                    unit_price: 30000,
+                                    planned_quantity: 2,
+                                }],
+                            }),
+                        });
+                        await apiJson(`/api/planning/pfo/${pfo.id}/generate-pos`, { method: 'POST', body: JSON.stringify({}) });
+                        const posRes = await apiJson(`/api/planning/pfo/${pfo.id}/pos`);
+                        const gcList = posRes.data?.pos_gc || [];
+                        const gcPo = gcList[0];
+                        if (!gcPo) throw new Error('Không sinh được PO gia công từ PFO.');
+                        await apiJson(`/api/purchasing/${gcPo.id}/status`, { method: 'POST', body: JSON.stringify({ status: 'SENT' }) });
+                        await apiJson(`/api/purchasing/${gcPo.id}/status`, { method: 'POST', body: JSON.stringify({ status: 'CONFIRMED' }) });
+                        ctx.shared.poCode = gcPo.po_code;
+                    });
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
@@ -965,21 +1223,17 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const poLink = page.getByText(/PO-GC-/i).first();
-                            await poLink.waitFor({ state: 'visible' });
-                            await poLink.click();
+                        fn: async ({ page, ctx }) => {
+                            const poLink = page.getByText(new RegExp(ctx.shared.poCode, 'i')).first();
+                            await moveClick(page, poLink, ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
                             const btpTab = dialog.getByRole('tab', { name: /Bán thành phẩm/i }).first();
                             if (await btpTab.isVisible().catch(() => false)) {
-                                await btpTab.click();
-                                await page.waitForTimeout(300);
+                                await moveClick(page, btpTab, ctx);
                             }
-                            const createBtn = dialog.getByRole('button', { name: /Tạo Phiếu Kho/i }).first();
-                            if (await createBtn.isVisible().catch(() => false)) {
-                                await createBtn.hover();
-                            }
+                            await moveClick(page, dialog.getByRole('button', { name: /Tạo Phiếu Kho/i }).first(), ctx);
+                            await dialog.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
                         },
                     },
                 ],
@@ -989,7 +1243,24 @@ export default {
                 file: 'INV-018-step-02-vi.png',
                 actions: [
                     { type: 'goto', path: '/inventory' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Nhập Kho Chờ Duyệt/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Nhập Kho Chờ Duyệt/i, ctx);
+                            const row = page.getByRole('row', { name: new RegExp(ctx.shared.poCode, 'i') }).first();
+                            await row.waitFor({ state: 'visible' });
+                            await moveClick(page, row.getByRole('button', { name: /Nhập Kho/i }).first(), ctx);
+                            const dialog = page.getByRole('dialog').last();
+                            await dialog.waitFor({ state: 'visible' });
+                            const qtyInput = dialog.getByRole('table').getByRole('spinbutton').first();
+                            await moveFill(page, qtyInput, '2', ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /Xác nhận Nhập Kho/i }).last(), ctx);
+                            await dialog.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
+                            await page.waitForTimeout(300);
+                            await openTabAndWait(page, /Nhật Ký GD/i, ctx);
+                        },
+                    },
+                    { type: 'expect', role: 'row', name: /DEMO-TEST-SP-01.*Nhập/i },
                 ],
             },
         ],
@@ -998,6 +1269,41 @@ export default {
     'INV-026': {
         route: '/orders',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 26,
+        result: 'Hiển thị màn hình xác nhận “Đẩy đơn GHTK” cho phiếu giao (dừng trước bước gửi theo quy tắc an toàn).',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const sos = await apiJson('/api/sales');
+                        const list = Array.isArray(sos.data) ? sos.data : (sos.data?.data ?? sos.data?.items ?? []);
+                        const so = list.find(s => s.order_code === 'SO-2612-0001') || list.find(s => /Khách hàng Test/i.test(String(s.customer_name || s.customer?.name || '')));
+                        if (!so) throw new Error('Không tìm thấy SO mẫu cho INV-026.');
+                        ctx.shared.soCode = so.order_code;
+                        const delivRes = await apiJson(`/api/sales/${so.id}/delivery`, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                code: `PXK-GHTK-${String(Date.now()).slice(-4)}`,
+                                date: new Date().toISOString().slice(0, 10),
+                                note: 'Phiếu mẫu kiểm thử GHTK',
+                                delivery_address: '123 Đường Demo, Quận 1, TP.HCM',
+                                contact_name: 'Khách hàng Test 01',
+                                contact_phone: '0900000001',
+                                shipping_carrier: 'GHTK',
+                                shipping_provider: 'GHTK',
+                                status: 'PENDING_EXPORT',
+                                items: [],
+                            }),
+                        });
+                        if (delivRes.ok && delivRes.data?.code) {
+                            ctx.shared.deliveryCode = delivRes.data.code;
+                        }
+                    });
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
@@ -1006,35 +1312,18 @@ export default {
                     { type: 'goto', path: '/orders' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const row = page.getByRole('row', { name: /SO-2612-0001|SO-2026-001/i }).first();
-                            await row.waitFor({ state: 'visible' });
-                            await row.getByRole('button').first().click();
+                        fn: async ({ page, ctx }) => {
+                            const search = page.getByPlaceholder(/Tìm mã đơn|Tìm kiếm|Khách hàng/i).first();
+                            if (await search.isVisible().catch(() => false)) {
+                                await moveFill(page, search, ctx.shared.soCode, ctx);
+                                await page.waitForTimeout(300);
+                            }
+                            const row = page.getByRole('row', { name: new RegExp(ctx.shared.soCode, 'i') }).first();
+                            await moveClick(page, row.getByRole('button').first(), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await dialog.getByRole('tab', { name: /4\. Giao hàng/i }).click({ force: true });
-                            await page.waitForTimeout(600);
-                            const existingRow = dialog.locator('.ant-tabs-tabpane-active tbody tr').first();
-                            if (!(await existingRow.isVisible().catch(() => false))) {
-                                const createBtn = dialog.getByRole('button', { name: /Tạo Phiếu Xuất Kho/i }).first();
-                                if (await createBtn.isVisible().catch(() => false)) {
-                                    await createBtn.click();
-                                    await page.waitForTimeout(400);
-                                    const modal = page.getByRole('dialog').last();
-                                    const carrierCombo = modal.getByRole('combobox').first();
-                                    if (await carrierCombo.isVisible().catch(() => false)) {
-                                        await carrierCombo.click({ force: true });
-                                        await pickDropdownOption(page, /GHTK|Giao Hàng Tiết Kiệm/i);
-                                    }
-                                    const okBtn = modal.getByRole('button', { name: /OK|Tạo|Lưu/i }).last();
-                                    if (await okBtn.isVisible().catch(() => false)) {
-                                        await okBtn.click();
-                                        await page.waitForTimeout(700);
-                                    }
-                                }
-                            }
-                            await dialog.getByRole('tab', { name: /4\. Giao hàng/i }).click({ force: true });
-                            await page.waitForTimeout(400);
+                            await moveClick(page, dialog.getByRole('tab', { name: /4\. Giao hàng/i }), ctx, { force: true });
+                            await page.waitForTimeout(450);
                         },
                     },
                 ],
@@ -1045,18 +1334,18 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            const delivRow = dialog.locator('.ant-tabs-tabpane-active tbody tr:not(.ant-table-placeholder)').first();
-                            if (await delivRow.isVisible().catch(() => false)) {
-                                const moreBtn = delivRow.getByRole('button').last();
-                                if (await moreBtn.isVisible().catch(() => false)) {
-                                    await moreBtn.click();
-                                    await page.waitForTimeout(350);
-                                }
-                            }
+                            const delivRow = ctx.shared.deliveryCode
+                                ? dialog.getByRole('row', { name: new RegExp(ctx.shared.deliveryCode, 'i') }).first()
+                                : dialog.locator('.ant-tabs-tabpane-active tbody tr:not(.ant-table-placeholder)').last();
+                            await delivRow.waitFor({ state: 'visible' });
+                            await moveClick(page, delivRow.getByRole('button').last(), ctx);
+                            const ghtkItem = page.locator('.ant-dropdown-menu-item, [role="menuitem"]').filter({ hasText: /Đẩy đơn sang GHTK/i }).first();
+                            await moveClick(page, ghtkItem, ctx);
                         },
                     },
+                    { type: 'expect', within: 'dialog', role: 'button', name: /Vẫn tạo Demo|Đẩy đơn GHTK/i },
                 ],
             },
         ],
@@ -1065,6 +1354,50 @@ export default {
     'INV-019': {
         route: '/inventory',
         role: 'Quản Lý Kho',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 24,
+        result: 'Phiếu xuất kho chờ duyệt được xác nhận và chuyển sang tab “Phiếu Xuất kho” (trạng thái Đã xuất kho).',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const custRes = await apiJson('/api/customers');
+                        const custs = Array.isArray(custRes.data) ? custRes.data : (custRes.data?.data ?? custRes.data?.items ?? []);
+                        const cust = custs.find(c => /Khách hàng Test 01|DEMO-TEST-KH-01/i.test(String(c.code || '') + ' ' + String(c.name || ''))) || custs[0];
+                        const prodRes = await apiJson('/api/products');
+                        const prods = Array.isArray(prodRes.data) ? prodRes.data : (prodRes.data?.data ?? prodRes.data?.items ?? []);
+                        const prod = prods.find(p => /DEMO-TEST-SP-01/i.test(String(p.sku || ''))) || prods[0];
+                        const soRes = await apiJson('/api/sales', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                customer_id: cust.id,
+                                status: 'SO_PENDING',
+                                notes: 'Đơn mẫu xuất kho Test',
+                                items: [{ product_id: prod.id, sku: prod.sku, quantity: 1, unit_price: 100000 }],
+                            }),
+                        });
+                        const so = soRes.data;
+                        const pxkCode = `PXK-DEMO-${String(Date.now()).slice(-4)}`;
+                        await apiJson(`/api/sales/${so.id}/delivery`, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                code: pxkCode,
+                                date: new Date().toISOString().slice(0, 10),
+                                note: 'Xuất kho mẫu Knowledge Hub',
+                                delivery_address: '123 Đường Demo, TP.HCM',
+                                contact_name: 'Khách hàng Test 01',
+                                contact_phone: '0900000001',
+                                shipping_carrier: 'Chành xe / Nội bộ',
+                                status: 'PENDING_EXPORT',
+                                items: [{ sku: prod.sku, quantity: 1 }],
+                            }),
+                        });
+                        ctx.shared.pxkCode = pxkCode;
+                    });
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
@@ -1073,12 +1406,14 @@ export default {
                     { type: 'goto', path: '/inventory' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Yêu cầu Xuất kho/i);
-                            const expandBtn = page.locator('.ant-tabs-tabpane-active .ant-table-row-expand-icon').first();
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Yêu cầu Xuất kho/i, ctx);
+                            const row = page.getByRole('row', { name: new RegExp(ctx.shared.pxkCode, 'i') }).first();
+                            await row.waitFor({ state: 'visible' });
+                            const expandBtn = row.locator('.ant-table-row-expand-icon').first();
                             if (await expandBtn.isVisible().catch(() => false)) {
-                                await expandBtn.click();
-                                await page.waitForTimeout(400);
+                                await moveClick(page, expandBtn, ctx);
+                                await page.waitForTimeout(300);
                             }
                         },
                     },
@@ -1090,16 +1425,16 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const shipBtn = page.locator('.ant-tabs-tabpane-active').getByRole('button', { name: /Xuất Kho/i }).first();
-                            if (await shipBtn.isVisible().catch(() => false)) {
-                                await shipBtn.click();
-                                await page.waitForTimeout(400);
-                            } else {
-                                await openTabAndWait(page, /Phiếu Xuất kho/i);
-                            }
+                        fn: async ({ page, ctx }) => {
+                            const row = page.getByRole('row', { name: new RegExp(ctx.shared.pxkCode, 'i') }).first();
+                            await moveClick(page, row.getByRole('button', { name: /Xuất Kho/i }).first(), ctx);
+                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /OK|Xác nhận|Yes/i }).last();
+                            await moveClick(page, confirmBtn, ctx);
+                            await page.getByText(/Đã xác nhận xuất kho/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+                            await openTabAndWait(page, /^\s*Phiếu Xuất kho\s*$/i, ctx);
                         },
                     },
+                    { type: 'expect', role: 'row', name: /Đã xuất kho/i },
                 ],
             },
         ],
@@ -1108,6 +1443,8 @@ export default {
     'INV-027': {
         route: '/orders',
         role: 'Admin',
+        maxVideoSeconds: 24,
+        result: 'Hiển thị biểu mẫu xác nhận đặt xe Lalamove với nút “Xác nhận Đặt Xe Lalamove” (dừng trước bước đặt xe).',
         steps: [
             {
                 stepIndex: 0,
@@ -1116,19 +1453,16 @@ export default {
                     { type: 'goto', path: '/orders' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const row = page.getByRole('row', { name: /DEMO-S02-SO|DEMO-S06-SO/i }).first();
-                            await row.waitFor({ state: 'visible' });
-                            await row.getByRole('button').first().click();
+                        fn: async ({ page, ctx }) => {
+                            const row = page.getByRole('row', { name: /SO-2612-0001|Khách hàng Test 01/i }).first();
+                            await moveClick(page, row.getByRole('button').first(), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await dialog.getByRole('tab', { name: /4\. Giao hàng/i }).click();
-                            await page.waitForTimeout(500);
-                            const menuBtn = dialog.getByRole('table').getByRole('button').last();
-                            if (await menuBtn.isVisible().catch(() => false)) {
-                                await menuBtn.click();
-                                await page.waitForTimeout(300);
-                            }
+                            await moveClick(page, dialog.getByRole('tab', { name: /4\. Giao hàng/i }), ctx, { force: true });
+                            await page.waitForTimeout(450);
+                            const delivRow = dialog.locator('.ant-tabs-tabpane-active tbody tr:not(.ant-table-placeholder)').last();
+                            await moveClick(page, delivRow.getByRole('button').last(), ctx);
+                            await page.waitForTimeout(250);
                         },
                     },
                 ],
@@ -1139,13 +1473,10 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const lalamoveItem = page.getByText(/Đặt xe Lalamove/i).first();
-                            if (await lalamoveItem.isVisible().catch(() => false)) {
-                                await lalamoveItem.click();
-                                await page.getByRole('dialog').last().waitFor({ state: 'visible' });
-                                await page.waitForTimeout(400);
-                            }
+                        fn: async ({ page, ctx }) => {
+                            const lalamoveItem = page.locator('.ant-dropdown-menu-item, [role="menuitem"]').filter({ hasText: /Đặt xe Lalamove/i }).first();
+                            await moveClick(page, lalamoveItem, ctx);
+                            await page.getByRole('dialog').last().waitFor({ state: 'visible' });
                         },
                     },
                 ],
@@ -1154,17 +1485,8 @@ export default {
                 stepIndex: 2,
                 file: 'INV-027-step-03-vi.png',
                 actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            const dialog = page.getByRole('dialog').last();
-                            const quoteBtn = dialog.getByRole('button', { name: /Lấy tọa độ|Xác nhận Đặt Xe/i }).first();
-                            if (await quoteBtn.isVisible().catch(() => false)) {
-                                await quoteBtn.hover();
-                            }
-                            await page.waitForTimeout(300);
-                        },
-                    },
+                    { type: 'hover', within: 'dialog', role: 'button', name: /Xác nhận Đặt Xe Lalamove/i },
+                    { type: 'expect', within: 'dialog', role: 'button', name: /Xác nhận Đặt Xe Lalamove/i },
                 ],
             },
         ],
@@ -1173,6 +1495,9 @@ export default {
     'INV-023': {
         route: '/purchasing',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 28,
+        result: 'Phiếu trả hàng NCC được gửi Kho xác nhận xuất trả và kế toán chốt tất toán thành công.',
         steps: [
             {
                 stepIndex: 0,
@@ -1181,19 +1506,26 @@ export default {
                     { type: 'goto', path: '/purchasing' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
+                            const search = page.getByPlaceholder(/Tìm PO/i).first();
+                            if (await search.isVisible().catch(() => false)) {
+                                await moveFill(page, search, 'DEMO-S07-PO', ctx);
+                                await page.waitForTimeout(300);
+                            }
                             const poLink = page.getByText(/DEMO-S07-PO/i).first();
-                            await poLink.waitFor({ state: 'visible' });
-                            await poLink.click();
+                            await moveClick(page, poLink, ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await dialog.getByRole('tab', { name: /Quản lý Giao hàng/i }).click();
-                            await page.waitForTimeout(400);
-                            const retBtn = dialog.getByRole('button', { name: /Trả hàng NCC/i }).first();
-                            if (await retBtn.isEnabled().catch(() => false)) {
-                                await retBtn.click();
-                                await page.waitForTimeout(400);
-                            }
+                            await moveClick(page, dialog.getByRole('tab', { name: /Quản lý Giao hàng/i }), ctx);
+                            await page.waitForTimeout(350);
+                            await moveClick(page, dialog.getByRole('button', { name: /Trả hàng NCC/i }).first(), ctx);
+                            const retDlg = page.getByRole('dialog').last();
+                            await retDlg.waitFor({ state: 'visible' });
+                            await moveClick(page, retDlg.getByRole('table').getByRole('checkbox').first(), ctx);
+                            await moveFill(page, retDlg.getByRole('table').getByRole('spinbutton').first(), '1', ctx);
+                            await moveFill(page, retDlg.getByPlaceholder(/Vải lỗi/i).first(), 'Hàng lỗi Test 01', ctx);
+                            await moveClick(page, retDlg.getByRole('button', { name: /Gửi Kho xác nhận/i }).first(), ctx);
+                            await page.getByText(/Đã tạo phiếu trả hàng NCC/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
                         },
                     },
                 ],
@@ -1201,10 +1533,8 @@ export default {
             {
                 stepIndex: 1,
                 file: 'INV-023-step-02-vi.png',
-                actions: [
-                    { type: 'goto', path: '/purchasing' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Trả hàng NCC/i); } },
-                ],
+                capture: false,
+                actions: [],
             },
             {
                 stepIndex: 2,
@@ -1213,14 +1543,14 @@ export default {
                     { type: 'goto', path: '/inventory' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            await openTabAndWait(page, /Trả hàng NCC/i);
-                            const statusSelect = page.locator('.ant-tabs-tabpane-active').getByRole('combobox').first();
-                            if (await statusSelect.isVisible().catch(() => false)) {
-                                await statusSelect.click({ force: true });
-                                await pickDropdownOption(page, /Tất cả/i);
-                                await page.waitForTimeout(400);
-                            }
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Trả hàng NCC/i, ctx);
+                            const confirmBtn = page.locator('.ant-tabs-tabpane-active').getByRole('button', { name: /Xác nhận xuất/i }).first();
+                            await moveClick(page, confirmBtn, ctx);
+                            const dlg = page.getByRole('dialog').last();
+                            await dlg.waitFor({ state: 'visible' });
+                            await moveClick(page, dlg.getByRole('button', { name: /Xác nhận xuất trả NCC/i }).last(), ctx);
+                            await page.getByText(/Đã xác nhận xuất trả/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
                         },
                     },
                 ],
@@ -1230,7 +1560,25 @@ export default {
                 file: 'INV-023-step-04-vi.png',
                 actions: [
                     { type: 'goto', path: '/finance' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Trả hàng NCC/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Trả hàng NCC/i, ctx);
+                            const settleBtn = page.locator('.ant-tabs-tabpane-active').getByRole('button', { name: /Chốt Kế toán/i }).first();
+                            await moveClick(page, settleBtn, ctx);
+                            const dlg = page.getByRole('dialog').last();
+                            await dlg.waitFor({ state: 'visible' });
+                            await moveClick(page, dlg.getByRole('button', { name: /Xác nhận chốt tất toán/i }).last(), ctx);
+                            await dlg.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
+                            const statusSelect = page.locator('.ant-tabs-tabpane-active').getByRole('combobox').first();
+                            if (await statusSelect.isVisible().catch(() => false)) {
+                                await moveClick(page, statusSelect, ctx, { force: true });
+                                await pickDropdownOption(page, /Hoàn tất/i, ctx);
+                                await page.waitForTimeout(350);
+                            }
+                        },
+                    },
+                    { type: 'expect', role: 'row', name: /PTN-.*Hoàn tất/i },
                 ],
             },
         ],
@@ -1239,6 +1587,41 @@ export default {
     'INV-024': {
         route: '/orders',
         role: 'Admin',
+        allowSameOriginWrite: true,
+        maxVideoSeconds: 28,
+        result: 'Phiếu khách trả hàng được gửi duyệt, duyệt, kho xác nhận nhập lại và hiển thị chờ kế toán tại /finance.',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    await withRoleHelper(ctx, 'Admin', async ({ apiJson }) => {
+                        const sos = await apiJson('/api/sales');
+                        const list = Array.isArray(sos.data) ? sos.data : [];
+                        for (const code of ['DEMO-S03-SO', 'DEMO-S04-SO', 'DEMO-S02-SO']) {
+                            const so = list.find(s => s.order_code === code);
+                            if (!so) continue;
+                            const ret = await apiJson(`/api/sales/${so.id}/returnable`);
+                            if (Number(ret.data?.total_returnable_quantity || 0) > 0) {
+                                ctx.shared.soCode = code;
+                                return;
+                            }
+                        }
+                        const s04 = list.find(s => s.order_code === 'DEMO-S04-SO');
+                        if (s04) {
+                            const rets = await apiJson(`/api/sales/${s04.id}/returns`);
+                            const pending = (Array.isArray(rets.data) ? rets.data : []).find(r => r.status === 'PENDING_APPROVAL');
+                            if (pending) {
+                                await apiJson(`/api/sales/${s04.id}/returns/${pending.id}/cancel`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ reason: 'Reset demo test' }),
+                                });
+                            }
+                            ctx.shared.soCode = 'DEMO-S04-SO';
+                        }
+                    });
+                },
+            },
+        ],
         steps: [
             {
                 stepIndex: 0,
@@ -1247,18 +1630,19 @@ export default {
                     { type: 'goto', path: '/orders' },
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            const row = page.getByRole('row', { name: /DEMO-S02-SO|DEMO-S06-SO/i }).first();
-                            await row.waitFor({ state: 'visible' });
-                            await row.getByRole('button').first().click();
+                        fn: async ({ page, ctx }) => {
+                            const targetCode = ctx.shared.soCode || 'DEMO-S03-SO';
+                            const search = page.getByPlaceholder(/Tìm mã đơn|Tìm kiếm|Khách hàng/i).first();
+                            if (await search.isVisible().catch(() => false)) {
+                                await moveFill(page, search, targetCode, ctx);
+                                await page.waitForTimeout(300);
+                            }
+                            const row = page.getByRole('row', { name: new RegExp(targetCode, 'i') }).first();
+                            await moveClick(page, row.getByRole('button').first(), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            const retBtn = dialog.getByRole('button', { name: /Khách trả hàng/i }).first();
-                            if (await retBtn.isVisible().catch(() => false)) {
-                                await retBtn.click();
-                                await page.getByRole('dialog').last().waitFor({ state: 'visible' });
-                                await page.waitForTimeout(400);
-                            }
+                            await moveClick(page, dialog.getByRole('button', { name: /Khách trả hàng/i }).first(), ctx);
+                            await page.getByRole('dialog').last().waitFor({ state: 'visible' });
                         },
                     },
                 ],
@@ -1269,13 +1653,13 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
+                        fn: async ({ page, ctx }) => {
                             const dialog = page.getByRole('dialog').last();
-                            const reason = dialog.getByRole('textbox').first();
-                            if (await reason.isVisible().catch(() => false)) {
-                                await reason.fill('Khách hàng Test 02 đổi kích thước');
-                            }
-                            await page.waitForTimeout(300);
+                            await moveFill(page, dialog.getByPlaceholder(/Khách đổi size/i).first(), 'Khách Test đổi mẫu', ctx);
+                            await moveClick(page, dialog.getByRole('table').getByRole('checkbox').first(), ctx);
+                            await moveFill(page, dialog.getByRole('table').getByRole('spinbutton').first(), '1', ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /Gửi duyệt/i }).first(), ctx);
+                            await page.getByText(/Đã lập và gửi duyệt/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
                         },
                     },
                 ],
@@ -1285,7 +1669,23 @@ export default {
                 file: 'INV-024-step-03-vi.png',
                 actions: [
                     { type: 'goto', path: '/orders' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Phiếu trả hàng/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Phiếu trả hàng/i, ctx);
+                            const row = page.getByRole('row', { name: /Chờ duyệt/i }).first();
+                            await row.waitFor({ state: 'visible' });
+                            await moveClick(page, row.getByRole('button', { name: /Duyệt/i }).first(), ctx);
+                            const dlg = page.getByRole('dialog').last();
+                            await dlg.waitFor({ state: 'visible' });
+                            const exInput = dlg.getByRole('textbox').first();
+                            if (await exInput.isVisible().catch(() => false)) {
+                                await moveFill(page, exInput, 'Duyệt mẫu Demo', ctx);
+                            }
+                            await moveClick(page, dlg.getByRole('button', { name: /Xác nhận duyệt/i }).last(), ctx);
+                            await page.getByText(/Đã duyệt phiếu trả/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+                        },
+                    },
                 ],
             },
             {
@@ -1293,7 +1693,18 @@ export default {
                 file: 'INV-024-step-04-vi.png',
                 actions: [
                     { type: 'goto', path: '/inventory' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Hàng Khách Trả/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            await openTabAndWait(page, /Hàng Khách Trả/i, ctx);
+                            const recBtn = page.locator('.ant-tabs-tabpane-active').getByRole('button', { name: /Xác nhận nhập kho/i }).first();
+                            await moveClick(page, recBtn, ctx);
+                            const dlg = page.getByRole('dialog').last();
+                            await dlg.waitFor({ state: 'visible' });
+                            await moveClick(page, dlg.getByRole('button', { name: /Xác nhận nhập kho/i }).last(), ctx);
+                            await page.getByText(/Đã xác nhận nhập lại kho/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+                        },
+                    },
                 ],
             },
             {
@@ -1301,7 +1712,8 @@ export default {
                 file: 'INV-024-step-05-vi.png',
                 actions: [
                     { type: 'goto', path: '/finance' },
-                    { type: 'custom', fn: async ({ page }) => { await openTabAndWait(page, /Hàng Khách Trả/i); } },
+                    { type: 'custom', fn: async ({ page, ctx }) => { await openTabAndWait(page, /Hàng Khách Trả/i, ctx); } },
+                    { type: 'expect', role: 'row', name: /DEMO-S0[234]-SO/i },
                 ],
             },
         ],
