@@ -64,6 +64,28 @@ function isBlockedMutationPath(pathname) {
     return /\/(system\/settings|send-email|send-zns|zns|email|sms|webhooks?)\b/i.test(pathname);
 }
 
+async function writeWebp(encoder, png, directory, file) {
+    let bytes;
+    for (const quality of [0.9, 0.8, 0.7, 0.6]) {
+        const webp = await encoder.evaluate(async ({ data, q }) => {
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + data;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            canvas.getContext('2d').drawImage(image, 0, 0);
+            return canvas.toDataURL('image/webp', q);
+        }, { data: png.toString('base64'), q: quality });
+        const prefix = 'data:image/webp;base64,';
+        if (!webp.startsWith(prefix)) throw new CaptureError('error', 'webp-encoding');
+        bytes = Buffer.from(webp.slice(prefix.length), 'base64');
+        if (bytes.length <= MAX_IMAGE_BYTES) break;
+    }
+    await writeFile(resolve(directory, file), bytes);
+    return { file, bytes: bytes.length };
+}
+
 async function optimizeAndWriteImage(page, encoder, filename, directory) {
     const png = await page.screenshot({
         timeout,
@@ -79,24 +101,7 @@ async function optimizeAndWriteImage(page, encoder, filename, directory) {
     let bytes = png;
 
     if (filename.toLowerCase().endsWith('.webp')) {
-        for (const quality of [0.9, 0.8, 0.7, 0.6]) {
-            const webp = await encoder.evaluate(async ({ data, q }) => {
-                const image = new Image();
-                image.src = 'data:image/png;base64,' + data;
-                await image.decode();
-                const canvas = document.createElement('canvas');
-                canvas.width = image.naturalWidth;
-                canvas.height = image.naturalHeight;
-                canvas.getContext('2d').drawImage(image, 0, 0);
-                return canvas.toDataURL('image/webp', q);
-            }, { data: png.toString('base64'), q: quality });
-            const prefix = 'data:image/webp;base64,';
-            if (!webp.startsWith(prefix)) throw new CaptureError('error', 'webp-encoding');
-            bytes = Buffer.from(webp.slice(prefix.length), 'base64');
-            if (bytes.length <= MAX_IMAGE_BYTES) break;
-        }
-        await writeFile(outPath, bytes);
-        return bytes.length;
+        return writeWebp(encoder, png, directory, filename);
     }
 
     await writeFile(outPath, bytes);
@@ -125,7 +130,12 @@ async function optimizeAndWriteImage(page, encoder, filename, directory) {
             await rm(optPath, { force: true });
         }
     }
-    return bytes.length;
+    if (bytes.length > MAX_IMAGE_BYTES && /\.png$/i.test(filename)) {
+        const result = await writeWebp(encoder, png, directory, filename.replace(/\.png$/i, '.webp'));
+        await rm(outPath);
+        return result;
+    }
+    return { file: filename, bytes: bytes.length };
 }
 
 async function discoverScenarios() {
@@ -404,9 +414,9 @@ async function run() {
 
             const todoByStep = new Map((task.todos ?? []).map(t => [t.stepIndex, t]));
             const preferredExt = task.file.toLowerCase().endsWith('.webp') ? 'webp' : 'png';
-            const needsWebpEncoder = preferredExt === 'webp'
-                || (task.scenario?.steps ?? []).some(s => s.file?.toLowerCase().endsWith('.webp'));
-            const encoder = needsWebpEncoder ? await context.newPage() : undefined;
+            // Trang mã hoá WebP nằm ở context riêng, không quay video.
+            const encoderContext = await browser.newContext();
+            const encoder = await encoderContext.newPage();
 
             const apiErrors = [];
             const onResponse = response => {
@@ -443,8 +453,9 @@ async function run() {
                         }
                         const matchedTodo = todoByStep.get(step.stepIndex);
                         const filename = step.file ?? matchedTodo?.file ?? defaultStepFilename(task.articleId, step.stepIndex, preferredExt);
-                        const bytes = await optimizeAndWriteImage(page, encoder, filename, directory);
-                        capturedSteps.push({ stepIndex: step.stepIndex, file: filename, bytes, status: 'ok' });
+                        const image = await optimizeAndWriteImage(page, encoder, filename, directory);
+                        if (filename === task.file || !capturedSteps.length) row.file = image.file;
+                        capturedSteps.push({ stepIndex: step.stepIndex, ...image, status: 'ok' });
                     }
                     row.status = 'ok';
                     row.reason = 'scenario';
@@ -460,8 +471,9 @@ async function run() {
                         throw new CaptureError('403', 'route-unavailable-or-forbidden');
                     }
                     if (!isLoginPage && page.url() !== target.href) throw new CaptureError('error', 'unexpected-redirect');
-                    const bytes = await optimizeAndWriteImage(page, encoder, task.file, directory);
-                    capturedSteps.push({ stepIndex: task.todos?.[0]?.stepIndex ?? 0, file: task.file, bytes, status: 'ok' });
+                    const image = await optimizeAndWriteImage(page, encoder, task.file, directory);
+                    row.file = image.file;
+                    capturedSteps.push({ stepIndex: task.todos?.[0]?.stepIndex ?? 0, ...image, status: 'ok' });
                     row.status = 'ok';
                     row.reason = isLoginPage ? undefined : 'page-only';
                     row.capturedSteps = capturedSteps;
@@ -473,6 +485,7 @@ async function run() {
             } finally {
                 page.off('response', onResponse);
                 await context.close().catch(() => { failed = true; });
+                await encoderContext.close().catch(() => {});
             }
 
             if (videoHandle && row.status === 'ok') {

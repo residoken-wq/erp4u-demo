@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { scanSource, readSources } from '../manifest.mjs';
-import { applyScreenshots, screenshotDir } from '../apply.mjs';
+import { applyScreenshots, resolveImageFile, screenshotDir } from '../apply.mjs';
 import { DEMO_ROLES, resolveDemoRole } from '../roles.mjs';
 import { loadScenarios, parseScenario } from '../scenarios.mjs';
 import { computeVideoSpeedup, MAX_VIDEO_SECONDS, parseFfmpegDuration } from '../video.mjs';
@@ -35,6 +35,32 @@ async function fixture(t) {
     await mkdir(join(repo, help, 'articles'), { recursive: true });
     return repo;
 }
+
+test('chọn đúng tên trước, chỉ đổi giữa PNG và WebP khi thiếu ảnh', () => {
+    const both = new Set(['x.png', 'x.webp']);
+    assert.equal(resolveImageFile('x.png', both), 'x.png');
+    assert.equal(resolveImageFile('x.webp', both), 'x.webp');
+    assert.equal(resolveImageFile('x.webp', new Set(['x.png'])), 'x.png');
+    assert.equal(resolveImageFile('x.png', new Set(['x.webp'])), 'x.webp');
+    assert.equal(resolveImageFile('y.png', both), undefined);
+    assert.equal(resolveImageFile('x.jpg', both), undefined);
+});
+
+test('apply dùng WebP thay PNG thiếu và không chèn trùng khi đọc lại báo cáo', async t => {
+    const repo = await fixture(t);
+    const webp = filename.replace('.png', '.webp');
+    await writeFile(join(repo, topics), source);
+    await mkdir(join(repo, screenshotDir), { recursive: true });
+    await writeFile(join(repo, screenshotDir, webp), 'fixture');
+    assert.equal(await applyScreenshots(repo), 1);
+    const result = await readFile(join(repo, topics), 'utf8');
+    assert.ok(result.includes(`image: '/help/screenshots/${webp}',`));
+    assert.doesNotMatch(result, /TODO/);
+    assert.equal(result.match(/image:/g).length, 1);
+    const extraSteps = [{ articleId: 'COR-001', stepIndex: 1, file: filename }];
+    assert.equal(await applyScreenshots(repo, { extraSteps }), 0);
+    assert.equal(await readFile(join(repo, topics), 'utf8'), result);
+});
 
 test('manifest xác định bài, bước, ghi chú và vị trí TODO', () => {
     const [{ entry }] = scanSource(topics, source);
