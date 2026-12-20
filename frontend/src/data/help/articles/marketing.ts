@@ -38,16 +38,18 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Marketing", path: '/marketing' },
         steps: [
-            // TODO(KH-014 screenshot): MKT-001-step-01-vi.png — /marketing, Nhân viên marketing (MARKETING:view, MARKETING:create)
             {
+                image: '/help/screenshots/MKT-001-step-01-vi.png',
                 title: "1. Mở biểu mẫu",
                 description: "Mở “Marketing” khi gói MARKETING và add-on OMNICHANNEL đã bật. Bấm “Tạo Chiến dịch”.",
             },
             {
+                image: '/help/screenshots/MKT-001-step-02-vi.png',
                 title: "2. Nhập thông tin và lưu",
                 description: "Điền “Tên chiến dịch” (bắt buộc), ví dụ Chiến dịch Test 01, và chọn “Loại” (bắt buộc), ví dụ “Email Marketing”. “Mô tả”, “Phân khúc khách hàng” và “Thời gian gửi” có thể để trống. Bấm “Lưu”.",
             },
             {
+                image: '/help/screenshots/MKT-001-step-03-vi.png',
                 title: "3. Kiểm tra bản nháp",
                 description: "Tìm chiến dịch ở tab “Chiến dịch” sau thông báo “Tạo chiến dịch thành công”. Trạng thái mặc định DRAFT xác nhận hệ thống đã lưu bản nháp.",
                 warning: "Nếu thấy “Lỗi lưu”, kiểm tra quyền MARKETING:create và các trường bắt buộc. Việc lưu bản nháp chưa xác nhận tin đã gửi.",
@@ -86,8 +88,8 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Marketing", path: '/marketing' },
         steps: [
-            // TODO(KH-014 screenshot): MKT-003-step-01-vi.png — /marketing, Nhân viên marketing (MARKETING:view)
             {
+                image: '/help/screenshots/MKT-003-step-01-vi.png',
                 title: "1. Mở danh sách phân khúc",
                 description: "Mở “Marketing” khi gói MARKETING và add-on OMNICHANNEL đã bật, rồi chọn tab “Phân khúc”.",
             },
@@ -131,8 +133,8 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Quản lý Kênh", path: '/social/channels' },
         steps: [
-            // TODO(KH-014 screenshot): MKT-019-step-01-vi.webp — /social/channels, Nhân viên quản lý kênh dùng Omnichannel Cloud
             {
+                image: '/help/screenshots/MKT-019-step-01-vi.webp',
                 title: "1. Mở danh sách kênh",
                 description: "Vào “Kênh Bán Hàng Social” → “Quản lý Kênh” trên tenant có Omnichannel. Tìm Shop Demo 01 trong cột “Tên Shop” và đối chiếu “Nền tảng”. Trong màn hình “Marketing”, TikTok Inbox và TikTok Comments cần gói MARKETING, add-on OMNICHANNEL và quyền MARKETING:view để xem danh sách. Cần thêm MARKETING:create để đồng bộ hoặc trả lời.",
             },
@@ -169,12 +171,13 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Đơn hàng từ Sàn", path: '/social/orders' },
         steps: [
-            // TODO(KH-014 screenshot): MKT-020-step-01-vi.webp — /social/orders, Nhân viên theo dõi đơn dùng Omnichannel Cloud
             {
+                image: '/help/screenshots/MKT-020-step-01-vi.webp',
                 title: "1. Lọc danh sách đơn",
                 description: "Vào “Kênh Bán Hàng Social” → “Đơn hàng từ Sàn”. Chọn “Nền tảng” và “Trạng thái” phù hợp với đơn demo, ví dụ Shopee và “Chờ xử lý” (PENDING).",
             },
             {
+                image: '/help/screenshots/MKT-020-step-02-vi.webp',
                 title: "2. Mở đơn để đối chiếu",
                 description: "Tại đơn demo, bấm nút có chú giải “Xem chi tiết” rồi đối chiếu mã trong khung “Chi tiết đơn”. Xem các tab “Thông tin” và “Sản phẩm”. Thao tác xem giữ nguyên trạng thái đồng bộ.",
                 tip: "Nếu danh sách trống, bỏ bộ lọc trạng thái và bấm “Làm mới”.",
