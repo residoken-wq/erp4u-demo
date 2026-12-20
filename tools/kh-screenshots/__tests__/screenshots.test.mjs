@@ -266,6 +266,7 @@ test('kịch bản inventory hợp lệ và video dưới giới hạn', async (
     assert.equal(invScenarios.size, 22);
     for (const scenario of invScenarios.values()) {
         assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
+    }
 });
 
 test('kịch bản projects và marketing hợp lệ và không dùng selector CSS', async () => {
