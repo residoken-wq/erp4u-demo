@@ -549,7 +549,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             // TODO(KH-014 screenshot): SAL-006-step-02-vi.png — /orders, nhân viên SALES:view và SALES:create
             {
                 title: '2. Chọn “Khách hàng” và thêm sản phẩm',
-                description: 'Chọn khách đã có trong trường “Khách hàng”. Nhấn “+ Thêm sản phẩm” trên máy tính hoặc “Thêm sản phẩm” trên màn hình nhỏ. Tại “Chọn SP (Tìm tên hoặc mã SKU)”, chọn sản phẩm rồi kiểm tra số lượng và “Đơn giá”.',
+                description: 'Chọn khách đã có trong trường “Khách hàng”. Nhấn “Thêm sản phẩm”. Tại “Chọn SP (Tìm tên hoặc mã SKU)”, chọn sản phẩm rồi kiểm tra số lượng và “Đơn giá”.',
             },
             {
                 title: '3. Chọn “Lưu Thông Tin” và kiểm tra kết quả',

@@ -3010,7 +3010,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             </div>
                             <Space size={6} wrap>
                                 <Button size="small" type="primary" ghost icon={<PlusOutlined />} onClick={handleAddLeg}>
-                                    + Thêm chặng
+                                    Thêm chặng
                                 </Button>
                                 <Button size="small" onClick={handleApplyChanhXePreset} style={{ color: '#0958d9', borderColor: '#91caff' }}>
                                     Mẫu 3 Chặng Chành Xe

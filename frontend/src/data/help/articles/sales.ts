@@ -52,7 +52,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-001-step-02-vi.png',
                 title: "2. Nhập thông tin",
-                description: "Chọn “Khách hàng” và “Ngày đặt”. Dùng “+ Thêm sản phẩm” (màn hình nhỏ: “Thêm sản phẩm”) để chọn mặt hàng, kiểm tra số lượng và “Đơn giá”.",
+                description: "Chọn “Khách hàng” và “Ngày đặt”. Dùng “Thêm sản phẩm” để chọn mặt hàng, kiểm tra số lượng và “Đơn giá”.",
             },
             {
                 image: '/help/screenshots/SAL-001-step-03-vi.png',

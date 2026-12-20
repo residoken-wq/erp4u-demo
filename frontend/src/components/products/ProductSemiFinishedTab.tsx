@@ -322,7 +322,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <Space>
                     <Button type="dashed" icon={<PlusOutlined />} onClick={handleAddBtp} style={{ borderColor: '#722ed1', color: '#722ed1', fontWeight: 600 }}>
-                        + Thêm Bán Thành Phẩm
+                        Thêm Bán Thành Phẩm
                     </Button>
                 </Space>
                 {canSaveComponents && <Button
@@ -509,7 +509,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
                                         onClick={() => handleAddComponent(btpIndex)}
                                         style={{ borderColor: '#722ed1', color: '#722ed1' }}
                                     >
-                                        + Thêm NPL
+                                        Thêm NPL
                                     </Button>
                                 </Space>
                             </div>

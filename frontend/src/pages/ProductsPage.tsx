@@ -4,6 +4,7 @@ import type { MenuProps } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, BuildOutlined, SettingOutlined, SyncOutlined, LinkOutlined, TagOutlined, FileTextOutlined, SendOutlined, ForkOutlined, ScissorOutlined, FolderOpenOutlined, EyeOutlined, PrinterOutlined, StarOutlined, StarFilled, BranchesOutlined, WarningOutlined, CloseCircleOutlined, ApartmentOutlined, HistoryOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
+import useResponsiveModalWidth from '../hooks/useResponsiveModalWidth';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
@@ -77,6 +78,9 @@ const ProductsPage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
     const isMobile = useMobile();
+    const productModalWidth = useResponsiveModalWidth(1400);
+    const variantAndBookingModalWidth = useResponsiveModalWidth(800);
+    const similarProductsModalWidth = useResponsiveModalWidth(950);
 
     // Advanced Filters
     const [filterCategory, setFilterCategory] = useState<number | null>(null);
@@ -599,6 +603,7 @@ const ProductsPage: React.FC = () => {
                                 content={
                                     <div style={{ maxWidth: 440, maxHeight: 260, overflowY: 'auto' }}>
                                         <Table
+                                            scroll={{ x: 'max-content' }}
                                             size="small"
                                             pagination={false}
                                             dataSource={r.duplicateMatches}
@@ -1191,7 +1196,7 @@ const ProductsPage: React.FC = () => {
                 onOk={() => {
                     if (activeTab === '1') { form.submit(); } else { setIsModalOpen(false); }
                 }}
-                width={1400}
+                width={productModalWidth}
                 okText={editingItem ? "Lưu Thông Tin Chung" : "Tạo Sản Phẩm & Tiếp tục"}
             >
                 <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
@@ -1429,7 +1434,7 @@ const ProductsPage: React.FC = () => {
                 okText="Tạo & Sao chép BOM"
                 onOk={() => variantForm.submit()}
                 destroyOnClose={true}
-                width={800}
+                width={variantAndBookingModalWidth}
             >
                 <Form form={variantForm} layout="vertical" onFinish={handleCreateVariant} initialValues={{ base_sku: baseProductForVariant?.sku }}>
                     <Form.Item name="base_sku" label="SKU Gốc" ><Input disabled /></Form.Item>
@@ -1467,7 +1472,7 @@ const ProductsPage: React.FC = () => {
                 open={bookingDetailModalOpen}
                 onCancel={() => setBookingDetailModalOpen(false)}
                 footer={null}
-                width={800}
+                width={variantAndBookingModalWidth}
             >
                 <Table
                     dataSource={bookingDetailData}
@@ -1509,7 +1514,7 @@ const ProductsPage: React.FC = () => {
                         Đóng
                     </Button>
                 ]}
-                width={950}
+                width={similarProductsModalWidth}
             >
                 {similarModalTarget && (
                     <div>
@@ -1556,6 +1561,7 @@ const ProductsPage: React.FC = () => {
                                         Tìm thấy <b>{matches.length}</b> sản phẩm có tên tương đồng (≥ {similarModalThreshold}%):
                                     </div>
                                     <Table
+                                        scroll={{ x: 'max-content' }}
                                         dataSource={matches}
                                         rowKey={(m: any) => m.product?.id || m.product?.sku}
                                         size="small"

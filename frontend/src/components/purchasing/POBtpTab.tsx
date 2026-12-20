@@ -434,7 +434,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <Space>
                     <Button type="dashed" icon={<PlusOutlined />} onClick={handleAddBtp} style={{ borderColor: '#722ed1', color: '#722ed1', fontWeight: 600 }}>
-                        + Thêm Bán Thành Phẩm
+                        Thêm Bán Thành Phẩm
                     </Button>
                     {candidateProducts.length > 0 && (
                         <Button type="dashed" icon={<CheckCircleOutlined />} onClick={handleLoadBtpFromProducts} style={{ color: '#52c41a', borderColor: '#52c41a' }}>
@@ -734,7 +734,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
                                         onClick={() => handleAddComponent(btpIndex)}
                                         style={{ borderColor: '#722ed1', color: '#722ed1' }}
                                     >
-                                        + Thêm NPL
+                                        Thêm NPL
                                     </Button>
                                 </Space>
                             </div>
