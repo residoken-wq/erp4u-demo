@@ -6,7 +6,6 @@ import api from '../utils/api';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import 'dayjs/locale/vi';
 import {
     NotificationItem,
     openNotificationStream,
@@ -23,7 +22,6 @@ import {
 } from '../utils/notificationStreamHelper';
 
 dayjs.extend(relativeTime);
-dayjs.locale('vi');
 
 const { Text } = Typography;
 

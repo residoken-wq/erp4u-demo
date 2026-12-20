@@ -118,13 +118,14 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, payslips, onRefresh }) =
         },
         {
             title: 'Thao tác',
+            width: 240,
             render: (_: any, r: any) => (
                 r.status !== 'PENDING' || isPayrollLocked(payslips, r.employee_id, r.start_date, r.end_date) ? (
                     <Tooltip title={r.status !== 'PENDING' ? 'Đơn nghỉ phép đã được xử lý.' : 'Kỳ lương đã được thanh toán.'}>
                         <span><Button size="small" disabled>Thao tác</Button></span>
                     </Tooltip>
                 ) : (
-                    <Space>
+                    <Space wrap>
                         <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => handleApprove(r.id, true)}>Duyệt</Button>
                         <Button size="small" danger icon={<CloseCircleOutlined />} onClick={() => handleApprove(r.id, false)}>Từ chối</Button>
                         <Popconfirm title="Xóa đơn này?" onConfirm={() => handleDelete(r.id)}>
@@ -195,7 +196,7 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, payslips, onRefresh }) =
                 columns={columns}
                 rowKey="id"
                 size="small"
-                scroll={{ x: 900 }}
+                scroll={{ x: 'max-content' }}
                 pagination={{ pageSize: 10, showSizeChanger: false }}
             />
 

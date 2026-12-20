@@ -10,14 +10,12 @@ import {
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import 'dayjs/locale/vi';
 import api from '../utils/api';
 import { hasPermission } from '../utils/permissions';
 import LeadCareModal from '../components/crm/LeadCareModal';
 import AlertsSummaryWidget from '../components/dashboard/AlertsSummaryWidget';
 
 dayjs.extend(relativeTime);
-dayjs.locale('vi');
 
 const { Title, Text } = Typography;
 
