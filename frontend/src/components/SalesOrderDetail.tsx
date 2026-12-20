@@ -1659,7 +1659,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     Copy từ Báo giá / Đơn cũ
                                 </Button>
                                 <Button type="primary" ghost onClick={handleAddItem} icon={<PlusOutlined />}>
-                                    + Thêm sản phẩm
+                                    Thêm sản phẩm
                                 </Button>
                             </Space>
                         </div>

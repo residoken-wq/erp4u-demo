@@ -143,7 +143,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Mở cấu hình BTP",
-                description: "Trong “Sản phẩm (Lẻ)”, bấm biểu tượng bút chì trên dòng Sản phẩm Test 01. Mở “Bán Thành Phẩm” rồi chọn “+ Thêm Bán Thành Phẩm”.",
+                description: "Trong “Sản phẩm (Lẻ)”, bấm biểu tượng bút chì trên dòng Sản phẩm Test 01. Mở “Bán Thành Phẩm” rồi chọn “Thêm Bán Thành Phẩm”.",
             },
             // TODO(KH-014 screenshot): PRD-003-step-02-vi.png — /products, Nhân viên quản lý dữ liệu sản phẩm
             {

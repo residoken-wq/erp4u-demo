@@ -13,6 +13,7 @@ import api from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
+import useResponsiveModalWidth from '../hooks/useResponsiveModalWidth';
 import useMobile from '../hooks/useMobile';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewGoodsReceiptModal from '../components/documents/ScanReviewGoodsReceiptModal';
@@ -55,6 +56,8 @@ const InventoryPage: React.FC = () => {
     const [convertBtpRequestId, setConvertBtpRequestId] = useState('');
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
+    const receiptModalWidth = useResponsiveModalWidth(800);
+    const detailModalWidth = useResponsiveModalWidth(900);
 
     const [isAiScanModalOpen, setIsAiScanModalOpen] = useState(false);
     const [aiScanData, setAiScanData] = useState<any>(null);
@@ -1063,6 +1066,7 @@ const InventoryPage: React.FC = () => {
                             key={wh.code}
                         >
                             <Table
+                                scroll={{ x: 'max-content' }}
                                 dataSource={getDataByWarehouse(wh.code)} // <--- LỌC DỮ LIỆU Ở ĐÂY
                                 columns={getStockColumns(wh.code)}
                                 size="small"
@@ -1080,12 +1084,14 @@ const InventoryPage: React.FC = () => {
                     {/* TAB YÊU CẦU XUẤT KHO (New) */}
                     <Tabs.TabPane tab={<span><ArrowUpOutlined /> Yêu cầu Xuất kho <Badge count={pendingDeliveries.length} offset={[5, 0]} /></span>} key="EXPORT_REQUESTS">
                         <Table
+                            scroll={{ x: 'max-content' }}
                             dataSource={pendingDeliveries}
                             rowKey="id"
                             size="small"
                             expandable={{
                                 expandedRowRender: record => (
                                     <Table
+                                        scroll={{ x: 'max-content' }}
                                         dataSource={record.items}
                                         size="small"
                                         pagination={false}
@@ -1147,12 +1153,14 @@ const InventoryPage: React.FC = () => {
                     {/* TAB DANH SÁCH PHIẾU XUẤT KHO ĐÃ HOÀN THÀNH (New) */}
                     <Tabs.TabPane tab={<span><CheckCircleOutlined /> Phiếu Xuất kho</span>} key="COMPLETED_EXPORTS">
                         <Table
+                            scroll={{ x: 'max-content' }}
                             dataSource={completedDeliveries}
                             rowKey="id"
                             size="small"
                             expandable={{
                                 expandedRowRender: record => (
                                     <Table
+                                        scroll={{ x: 'max-content' }}
                                         dataSource={record.items}
                                         size="small"
                                         pagination={false}
@@ -1178,12 +1186,14 @@ const InventoryPage: React.FC = () => {
                     {/* TAB PHIẾU XUẤT NPL (GIA CÔNG) */}
                     <Tabs.TabPane tab={<span><AppstoreOutlined /> Phiếu Xuất NPL (Gia Công) {goodsIssues.filter(g => g.status === 'DRAFT').length > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{goodsIssues.filter(g => g.status === 'DRAFT').length}</Tag>}</span>} key="GOODS_ISSUE">
                         <Table
+                            scroll={{ x: 'max-content' }}
                             dataSource={goodsIssues}
                             rowKey="id"
                             size="small"
                             expandable={{
                                 expandedRowRender: record => (
                                     <Table
+                                        scroll={{ x: 'max-content' }}
                                         dataSource={record.items}
                                         size="small"
                                         pagination={false}
@@ -1323,6 +1333,7 @@ const InventoryPage: React.FC = () => {
                     {/* TAB PHIẾU NHẬP KHO CHỜ DUYỆT */}
                     <Tabs.TabPane tab={<span><InboxOutlined /> Nhập Kho Chờ Duyệt <Badge count={pendingReceipts.length} offset={[5, 0]} /></span>} key="RECEIPTS">
                         <Table
+                            scroll={{ x: 'max-content' }}
                             dataSource={pendingReceipts}
                             rowKey="id"
                             size="small"
@@ -1715,6 +1726,7 @@ const InventoryPage: React.FC = () => {
                             {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => openCarrierModal()}>Thêm ĐVVC</Button>}
                         </div>
                         <Table
+                            scroll={{ x: 'max-content' }}
                             dataSource={shippingCarriers}
                             rowKey="id"
                             size="small"
@@ -1952,7 +1964,7 @@ const InventoryPage: React.FC = () => {
                 onOk={handleConfirmReceipt}
                 confirmLoading={confirmingReceipt}
                 okText="Xác nhận Nhập Kho"
-                width={800}
+                width={receiptModalWidth}
             >
                 <Form form={confirmReceiptForm} layout="vertical">
                     <Row gutter={16}>
@@ -1979,6 +1991,7 @@ const InventoryPage: React.FC = () => {
                     <Divider orientation="left">Chi tiết hàng hóa thực nhận</Divider>
                     {selectedReceipt && (
                         <Table
+                            scroll={{ x: 'max-content' }}
                             dataSource={selectedReceipt.items}
                             rowKey="id"
                             size="small"
@@ -2065,7 +2078,7 @@ const InventoryPage: React.FC = () => {
                 onCancel={() => { if (!confirmingGi) setIsConfirmGiModalOpen(false); }}
                 onOk={handleConfirmGiSubmit}
                 confirmLoading={confirmingGi}
-                width={900}
+                width={detailModalWidth}
                 okText="Xác nhận"
                 cancelText="Hủy"
             >
@@ -2087,6 +2100,7 @@ const InventoryPage: React.FC = () => {
                     </Select>
                 </div>
                 <Table
+                    scroll={{ x: 'max-content' }}
                     dataSource={confirmGiItems}
                     rowKey="id"
                     size="small"
@@ -2171,7 +2185,7 @@ const InventoryPage: React.FC = () => {
                 open={isEditGiModalOpen && canUpdate}
                 onCancel={() => setIsEditGiModalOpen(false)}
                 onOk={handleEditGiSubmit}
-                width={900}
+                width={detailModalWidth}
                 okText="Lưu thay đổi"
                 cancelText="Hủy"
             >
@@ -2283,6 +2297,7 @@ const InventoryPage: React.FC = () => {
                     <Alert type="warning" message="Phiếu đã chốt, không thể thay đổi danh sách vật tư và số lượng" style={{ marginBottom: 16 }} />
                 )}
                 <Table
+                    scroll={{ x: 'max-content' }}
                     dataSource={editGiItems}
                     rowKey="key"
                     size="small"
