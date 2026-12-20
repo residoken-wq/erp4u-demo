@@ -10,6 +10,7 @@ import {
     PictureOutlined, GlobalOutlined, StarOutlined, DollarOutlined, EyeOutlined, RollbackOutlined
 } from '@ant-design/icons';
 import api from '../../utils/api';
+import { buildDriverNote, defaultShippingRemarks } from '../../utils/shippingNotes';
 import usePermission from '../../hooks/usePermission';
 import usePendingActions from '../../hooks/usePendingActions';
 import { useEntitlements } from '../../hooks/useEntitlements';
@@ -935,7 +936,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
         const count = delivery.package_count || packageCount || 1;
         const spec = delivery.packing_spec_name || packingSpecName || '';
-        const note = `Giao ${count} kiện ${spec ? `(${spec})` : 'hàng sản phẩm mẫu'} - Đơn ${order.code}. ${delivery.note || ''}`.trim();
+        const note = buildDriverNote(count, spec, order.order_code, delivery.note);
         setLalamoveRemarks(note);
 
         setLalamoveServiceType('VAN_500KG');
@@ -1991,7 +1992,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             recipientName: shipContactName || 'Người nhận hàng',
                             recipientPhone: shipContactPhone || '+84900000000',
                             recipientAddress: extractAddressString(shipAddress),
-                            remarks: shipNote || `Giao hàng đơn ${order.code}`,
+                            remarks: shipNote || defaultShippingRemarks(order.order_code),
                             isPODEnabled: true,
                         });
                         const isMockPush = pushRes.data?.is_mock;
@@ -4282,7 +4283,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             <div>
                                 <div style={{ fontWeight: 700, color: '#eb6100', fontSize: 16 }}>Đặt Xe Lalamove - Giao Hỏa Tốc & Xe Tải</div>
                                 <div style={{ fontSize: 12, color: '#64748b', fontWeight: 400 }}>
-                                    Phiếu xuất: <b>{selectedDeliveryForLalamove?.code}</b> • Đơn hàng: <b>{order?.code}</b>
+                                    Phiếu xuất: <b>{selectedDeliveryForLalamove?.code}</b> • Đơn hàng: <b>{order?.order_code ?? ''}</b>
                                 </div>
                             </div>
                         </div>

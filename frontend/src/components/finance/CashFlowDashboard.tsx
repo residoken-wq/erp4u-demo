@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons';
 import { Line, Area } from '@ant-design/plots';
 import api from '../../utils/api';
+import { formatCompactVnd } from '../../utils/chartHelpers';
 import dayjs from 'dayjs';
 
 interface CashFlowSummary {
@@ -189,7 +190,7 @@ const CashFlowDashboard: React.FC = () => {
                                 labelFormatter: (v: string) => dayjs(v).format('DD/MM'),
                             },
                             y: {
-                                labelFormatter: (v: number) => `${(Number(v) / 1000000).toFixed(0)}M`,
+                                labelFormatter: formatCompactVnd,
                             },
                         }}
                         tooltip={{
