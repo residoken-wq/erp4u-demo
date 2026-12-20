@@ -314,3 +314,44 @@ test('SIDEBAR_BLUR_CSS làm mờ thanh menu', async () => {
     const { SIDEBAR_BLUR_CSS } = await import('../scenarios.mjs');
     assert.match(SIDEBAR_BLUR_CSS, /blur\(/);
 });
+
+test('apply ưu tiên TODO sau bước không đánh số dù báo cáo trỏ vào bước đầu', async t => {
+    const repo = await fixture(t);
+    const file = 'COR-001-step-01-vi.webp';
+    const options = { extraSteps: [{ articleId: 'COR-001', stepIndex: 0, file }] };
+    const input = source.replace('Bước 1', 'Quyền thao tác').replace('Bước 2', '1. Mở đơn')
+        .replace(filename, 'COR-001-step-01-vi.png');
+    await writeFile(join(repo, topics), '');
+    await writeFile(join(repo, article), input);
+    await mkdir(join(repo, screenshotDir), { recursive: true });
+    await writeFile(join(repo, screenshotDir, file), 'fixture');
+
+    assert.equal(await applyScreenshots(repo, options), 1);
+    const expected = input.replace(/            \/\/ TODO[^\n]+\n            \{\n/,
+        "            {\n                image: '/help/screenshots/" + file + "',\n");
+    assert.equal(await readFile(join(repo, article), 'utf8'), expected);
+    assert.equal(await applyScreenshots(repo, options), 0);
+    assert.equal(await readFile(join(repo, article), 'utf8'), expected);
+});
+
+test('extraSteps chỉ gắn theo số bước và giữ nguyên ảnh có sẵn', async t => {
+    const repo = await fixture(t);
+    const input = `    {
+        id: 'COR-001',
+        steps: [
+            { title: 'Quyền thao tác' },
+            { title: '1. Mở đơn', image: '/other.webp' },
+            { stepNumber: 2, title: 'Xem đơn' },
+        ],
+    },
+`;
+    await writeFile(join(repo, topics), input);
+    await mkdir(join(repo, screenshotDir), { recursive: true });
+    const extraSteps = ['COR-001-step-01-vi.png', filename].map((file, stepIndex) =>
+        ({ articleId: 'COR-001', file, stepIndex }));
+    for (const { file } of extraSteps) await writeFile(join(repo, screenshotDir, file), 'fixture');
+    assert.equal(await applyScreenshots(repo, { extraSteps }), 1);
+    assert.equal(await readFile(join(repo, topics), 'utf8'),
+        input.replace('{ stepNumber', "{ image: '/help/screenshots/" + filename + "', stepNumber"));
+    assert.equal(await applyScreenshots(repo, { extraSteps }), 0);
+});

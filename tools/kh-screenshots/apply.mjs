@@ -14,6 +14,20 @@ export function resolveImageFile(file, images) {
     return images.has(alternate) ? alternate : undefined;
 }
 
+function stepBody(lines, openLine, indent) {
+    if (/^\s*\{.+\},?\s*$/.test(lines[openLine])) return lines[openLine];
+    for (let i = openLine + 1; i < lines.length; i++) {
+        if (lines[i].trimEnd() === indent + '},') return lines.slice(openLine, i + 1).join('\n');
+    }
+}
+
+function readStepNumber(body) {
+    const explicit = body.match(/[{,]\s*stepNumber\s*:\s*(\d+)\b/)?.[1];
+    const title = body.match(/[{,]\s*title\s*:\s*['"]\s*([^'"]*)/)?.[1];
+    const number = explicit ?? title?.match(/^Bước\s+(\d+)\b/iu)?.[1] ?? title?.match(/^(\d+)[.)]/)?.[1];
+    return number ? Number(number) : undefined;
+}
+
 async function loadExtraStepImages(repo, options) {
     if (Array.isArray(options?.extraSteps)) return options.extraSteps;
     if (repo !== root || options?.ignoreReport) return [];
@@ -54,7 +68,8 @@ export async function applyScreenshots(repo = root, options = {}) {
         const file = resolveImageFile(item.file, images);
         if (!file) continue;
         if (!extraByArticle.has(item.articleId)) extraByArticle.set(item.articleId, new Map());
-        extraByArticle.get(item.articleId).set(item.stepIndex, file);
+        const number = file.match(/-step-(\d+)-vi\.(?:png|webp)$/i)?.[1];
+        extraByArticle.get(item.articleId).set(Number(number ?? item.stepNumber ?? item.stepIndex + 1), file);
     }
 
     const changes = [];
@@ -70,11 +85,16 @@ export async function applyScreenshots(repo = root, options = {}) {
         const lines = text.split(eol);
         const ops = [];
 
-        const matchedStepKeys = new Set();
+        // Báo cáo có thể dùng chỉ số khác vị trí thực khi bài có bước dẫn nhập.
+        const todoLines = new Set(matches.map(match => match.openLine));
+        const imageKey = file => file.replace(/\.(png|webp)$/i, '');
+        const reserved = new Set(matches.map(({ entry }) => imageKey(entry.file)));
+        for (const match of text.matchAll(/\bimage\s*:\s*['"]\/help\/screenshots\/([^'"]+)['"]/g)) {
+            reserved.add(imageKey(match[1]));
+        }
         for (const { entry, indent, todoLine, openLine } of matches) {
             const file = resolveImageFile(entry.file, images);
             if (!file) continue;
-            matchedStepKeys.add(`${entry.articleId}#${entry.stepIndex}`);
             ops.push({
                 openLine,
                 indent,
@@ -88,10 +108,14 @@ export async function applyScreenshots(repo = root, options = {}) {
             const stepMap = extraByArticle.get(meta.id);
             if (!stepMap) continue;
             for (const step of meta.steps) {
-                const file = stepMap.get(step.stepIndex);
-                if (!file || matchedStepKeys.has(`${meta.id}#${step.stepIndex}`)) continue;
+                if (todoLines.has(step.openLine)) continue;
                 const lineText = lines[step.openLine];
                 const indent = lineText.match(/^([ \t]*)\{/)?.[1] ?? '';
+                const body = stepBody(lines, step.openLine, indent);
+                if (!body) continue;
+                const file = stepMap.get(readStepNumber(body));
+                if (!file || reserved.has(imageKey(file)) || /[{,]\s*image\s*:/.test(body)) continue;
+                reserved.add(imageKey(file));
                 ops.push({
                     openLine: step.openLine,
                     indent,
@@ -107,44 +131,23 @@ export async function applyScreenshots(repo = root, options = {}) {
         let fileModified = false;
         for (const op of ops) {
             const expected = `image: '/help/screenshots/${op.file}',`;
-            const openText = lines[op.openLine];
-            if (/^\s*\{.+\},\s*$/.test(openText)) {
-                // Bước viết trên một dòng: { title: "...", description: "..." },
-                const existingImage = openText.match(/[{,]\s*image\s*:\s*['"]([^'"]+)['"]/)?.[1];
-                const expectedPath = `/help/screenshots/${op.file}`;
-                if (existingImage && existingImage !== expectedPath) {
-                    throw new Error(`Bước đã có ảnh khác tại ${op.source}`);
+            const body = stepBody(lines, op.openLine, op.indent);
+            if (!body) throw new Error(`Không tìm thấy cuối bước tại ${op.source}`);
+            if (/[{,]\s*image\s*:/.test(body)) {
+                const existing = body.match(/[{,]\s*image\s*:\s*['"]([^'"]+)['"]/)?.[1];
+                if (existing !== `/help/screenshots/${op.file}`) {
+                    if (op.todoLine !== null) throw new Error(`Bước đã có ảnh khác tại ${op.source}`);
+                    continue;
                 }
-                if (!existingImage) {
-                    lines[op.openLine] = openText.replace(/^(\s*)\{\s*/, `$1{ ${expected} `);
-                    fileModified = true;
-                    count++;
-                }
-                if (op.todoLine !== null) {
-                    lines.splice(op.todoLine, 1);
-                    fileModified = true;
-                    if (existingImage) count++;
-                }
-                continue;
-            }
-            const closing = lines.findIndex((line, index) =>
-                index > op.openLine && line.trimEnd() === op.indent + '},');
-            if (closing === -1) throw new Error(`Không tìm thấy cuối bước tại ${op.source}`);
-            const existing = lines.slice(op.openLine + 1, closing).find(line =>
-                line.startsWith(op.indent + '    ') && /^image\s*:/.test(line.slice(op.indent.length + 4)));
-            if (existing && existing.trim() !== expected) {
-                throw new Error(`Bước đã có ảnh khác tại ${op.source}`);
-            }
-            if (!existing) {
+                if (op.todoLine === null) continue;
+            } else if (body.includes('\n')) {
                 lines.splice(op.openLine + 1, 0, op.indent + '    ' + expected);
-                fileModified = true;
-                count++;
+            } else {
+                lines[op.openLine] = body.replace(/^(\s*)\{\s*/, `$1{ ${expected} `);
             }
-            if (op.todoLine !== null) {
-                lines.splice(op.todoLine, 1);
-                fileModified = true;
-                if (existing) count++;
-            }
+            if (op.todoLine !== null) lines.splice(op.todoLine, 1);
+            fileModified = true;
+            count++;
         }
         if (fileModified) changes.push({ path, text: lines.join(eol) });
     }
