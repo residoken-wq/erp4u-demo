@@ -18,6 +18,7 @@ import { PackageKey } from '../../config/packages';
 import { getDeliveryZnsActionState } from '../../utils/premiumGuards';
 import { API_URL } from '../../config';
 import dayjs from 'dayjs';
+import { escapeHtml } from '../../utils/sanitizeHtml';
 import AttachmentUpload from '../common/AttachmentUpload';
 import { parseWebsiteOrderNote, ParsedShippingInfo, smartParseVietnameseAddress, VIETNAM_PROVINCES } from '../../utils/orderNoteParser';
 import {
@@ -2058,7 +2059,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             <!DOCTYPE html>
             <html>
             <head>
-                <title>In Phiếu Xuất Kho - ${delivery.code}</title>
+                <title>In Phiếu Xuất Kho - ${escapeHtml(delivery.code)}</title>
                 <style>
                     @page { size: A4 portrait; margin: 10mm 12mm 10mm 12mm; }
                     * { box-sizing: border-box; }
@@ -2098,28 +2099,28 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             <body>
                 <div class="header">
                     <div class="header-logo">
-                        <img src="${window.location.origin}/company_header.png" alt="Company Header" style="max-height: 80px; max-width: 100%;" />
+                        <img src="${escapeHtml(window.location.origin)}/company_header.png" alt="Company Header" style="max-height: 80px; max-width: 100%;" />
                     </div>
                     <div class="title-section">
                         <h2>PHIẾU XUẤT KHO</h2>
                         <div style="font-style:italic; font-size: 14px;">Ngày ${dayjs(delivery.delivery_date).format('DD')} tháng ${dayjs(delivery.delivery_date).format('MM')} năm ${dayjs(delivery.delivery_date).format('YYYY')}</div>
-                        <div style="margin-top:5px; font-size:12px; font-style:italic;">Số PXK: <b>${delivery.code}</b></div>
+                        <div style="margin-top:5px; font-size:12px; font-style:italic;">Số PXK: <b>${escapeHtml(delivery.code)}</b></div>
                     </div>
                 </div>
 
                 <div class="info-grid">
                     <div class="info-row">
                         <div class="info-label">Khách hàng:</div>
-                        <div class="info-val" style="text-transform:uppercase; font-weight:bold;">${order.customer_name || order.customer?.name}</div>
-                        <div style="font-size:12px;">Số BG: <b>${order.order_code}</b></div>
+                        <div class="info-val" style="text-transform:uppercase; font-weight:bold;">${escapeHtml(order.customer_name || order.customer?.name)}</div>
+                        <div style="font-size:12px;">Số BG: <b>${escapeHtml(order.order_code)}</b></div>
                     </div>
                     <div class="info-row">
                         <div class="info-label">Địa chỉ giao hàng:</div>
-                        <div class="info-val">${dAddr}</div>
+                        <div class="info-val">${escapeHtml(dAddr)}</div>
                     </div>
                     <div class="info-row">
                         <div class="info-label">Liên hệ:</div>
-                        <div class="info-val">${fullContact}</div>
+                        <div class="info-val">${escapeHtml(fullContact)}</div>
                     </div>
                     <div class="info-row">
                         <div class="info-label">Xuất tại kho:</div>
@@ -2129,13 +2130,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     <div class="info-row">
                         <div class="info-label">Quy cách đóng gói:</div>
                         <div class="info-val">
-                            <b>${delivery.packing_spec_name || 'Đóng gói chuẩn'}</b>
-                            ${delivery.package_count ? ` - <b>${delivery.package_count}</b> kiện` : ''} 
-                            ${delivery.package_length ? ` (KT: ${delivery.package_length}x${delivery.package_width}x${delivery.package_height} cm)` : ''}
-                            ${delivery.weight_gram ? ` - TL cước: ${delivery.weight_gram}g` : ''}
+                            <b>${escapeHtml(delivery.packing_spec_name || 'Đóng gói chuẩn')}</b>
+                            ${delivery.package_count ? ` - <b>${escapeHtml(delivery.package_count)}</b> kiện` : ''} 
+                            ${delivery.package_length ? ` (KT: ${escapeHtml(delivery.package_length)}x${escapeHtml(delivery.package_width)}x${escapeHtml(delivery.package_height)} cm)` : ''}
+                            ${delivery.weight_gram ? ` - TL cước: ${escapeHtml(delivery.weight_gram)}g` : ''}
                         </div>
                     </div>` : ''}
-                    ${delivery.note ? `<div class="info-row"><div class="info-label">Ghi chú phiếu:</div><div class="info-val">${delivery.note}</div></div>` : ''}
+                    ${delivery.note ? `<div class="info-row"><div class="info-label">Ghi chú phiếu:</div><div class="info-val">${escapeHtml(delivery.note)}</div></div>` : ''}
                 </div>
 
                 <table>
@@ -2153,12 +2154,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <tr>
                             <td>${item.index}</td>
                             <td style="text-align:left;">
-                                <div style="font-weight:bold;">${item.name}</div>
-                                <div style="font-size:12px; font-style:italic; color:#555;">${item.sku}</div>
+                                <div style="font-weight:bold;">${escapeHtml(item.name)}</div>
+                                <div style="font-size:12px; font-style:italic; color:#555;">${escapeHtml(item.sku)}</div>
                             </td>
-                            <td>${item.unit}</td>
-                            <td>${item.qty}</td>
-                            <td style="text-align:left;">${item.note}</td>
+                            <td>${escapeHtml(item.unit)}</td>
+                            <td>${escapeHtml(item.qty)}</td>
+                            <td style="text-align:left;">${escapeHtml(item.note)}</td>
                         </tr>
                         `).join('')}
                     </tbody>
@@ -2171,7 +2172,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     </div>
                     <div class="footer-col">
                         <div class="role">Người lập phiếu</div>
-                        <div style="margin-top:70px; font-weight:bold;">${order.assigned_to?.full_name || 'Admin'}</div>
+                        <div style="margin-top:70px; font-weight:bold;">${escapeHtml(order.assigned_to?.full_name || 'Admin')}</div>
                     </div>
                     <div class="footer-col">
                         <div class="role">Thủ kho</div>

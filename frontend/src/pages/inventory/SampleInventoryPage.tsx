@@ -5,6 +5,7 @@ import api from '../../utils/api';
 import { fetchLookup } from '../../utils/lookups';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
+import { escapeHtml } from '../../utils/sanitizeHtml';
 
 const { Title } = Typography;
 const { Option } = Select;
@@ -204,7 +205,7 @@ const SampleInventoryPage: React.FC = () => {
             <!DOCTYPE html>
             <html>
             <head>
-                <title>In Phiếu Xuất Kho Hàng Mẫu - ${tx.code}</title>
+                <title>In Phiếu Xuất Kho Hàng Mẫu - ${escapeHtml(tx.code)}</title>
                 <style>
                     @page { size: A4 portrait; margin: 10mm 12mm 10mm 12mm; }
                     * { box-sizing: border-box; }
@@ -244,28 +245,28 @@ const SampleInventoryPage: React.FC = () => {
             <body>
                 <div class="header">
                     <div class="header-logo">
-                        <img src="${window.location.origin}/company_header.png" alt="Company Header" style="max-height: 80px; max-width: 100%;" />
+                        <img src="${escapeHtml(window.location.origin)}/company_header.png" alt="Company Header" style="max-height: 80px; max-width: 100%;" />
                     </div>
                     <div class="title-section">
                         <h2>PHIẾU XUẤT KHO<br>HÀNG MẪU</h2>
                         <div style="font-style:italic; font-size: 14px;">Ngày ${dayjs(tx.created_at).format('DD')} tháng ${dayjs(tx.created_at).format('MM')} năm ${dayjs(tx.created_at).format('YYYY')}</div>
-                        <div style="margin-top:5px; font-size:12px; font-style:italic;">Số PXK: <b>${tx.code}</b></div>
+                        <div style="margin-top:5px; font-size:12px; font-style:italic;">Số PXK: <b>${escapeHtml(tx.code)}</b></div>
                     </div>
                 </div>
 
                 <div class="info-grid">
                     <div class="info-row">
                         <div class="info-label">Khách hàng nhận:</div>
-                        <div class="info-val" style="text-transform:uppercase; font-weight:bold;">${customerName}</div>
-                        ${refOrder ? `<div style="font-size:12px;">Kèm đơn: <b>${refOrder}</b></div>` : ''}
+                        <div class="info-val" style="text-transform:uppercase; font-weight:bold;">${escapeHtml(customerName)}</div>
+                        ${refOrder ? `<div style="font-size:12px;">Kèm đơn: <b>${escapeHtml(refOrder)}</b></div>` : ''}
                     </div>
                     <div class="info-row">
                         <div class="info-label">Địa chỉ:</div>
-                        <div class="info-val">${customerAddress}</div>
+                        <div class="info-val">${escapeHtml(customerAddress)}</div>
                     </div>
                     <div class="info-row">
                         <div class="info-label">Điện thoại:</div>
-                        <div class="info-val">${customerPhone}</div>
+                        <div class="info-val">${escapeHtml(customerPhone)}</div>
                     </div>
                     ${tx.deposit_amount ? `
                     <div class="info-row">
@@ -273,7 +274,7 @@ const SampleInventoryPage: React.FC = () => {
                         <div class="info-val" style="font-weight:bold; color:red;">${deposit}</div>
                     </div>
                     ` : ''}
-                    ${tx.note ? `<div class="info-row"><div class="info-label">Ghi chú phiếu:</div><div class="info-val">${tx.note}</div></div>` : ''}
+                    ${tx.note ? `<div class="info-row"><div class="info-label">Ghi chú phiếu:</div><div class="info-val">${escapeHtml(tx.note)}</div></div>` : ''}
                 </div>
 
                 <table>
@@ -291,12 +292,12 @@ const SampleInventoryPage: React.FC = () => {
                         <tr>
                             <td>${idx + 1}</td>
                             <td style="text-align:left;">
-                                <div style="font-weight:bold;">${item.product?.name || ''}</div>
-                                <div style="font-size:12px; font-style:italic; color:#555;">${item.product?.sku || ''}</div>
+                                <div style="font-weight:bold;">${escapeHtml(item.product?.name || '')}</div>
+                                <div style="font-size:12px; font-style:italic; color:#555;">${escapeHtml(item.product?.sku || '')}</div>
                             </td>
-                            <td>${item.product?.unit || 'Cái'}</td>
-                            <td>${item.quantity}</td>
-                            <td style="text-align:left;">${item.note || ''}</td>
+                            <td>${escapeHtml(item.product?.unit || 'Cái')}</td>
+                            <td>${escapeHtml(item.quantity)}</td>
+                            <td style="text-align:left;">${escapeHtml(item.note || '')}</td>
                         </tr>
                         `).join('')}
                     </tbody>

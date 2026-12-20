@@ -9,6 +9,7 @@ import api from '../../utils/api';
 import { numberToWords } from '../../utils/numberToWords';
 import { resolveOrderDisplayTotals } from '../../utils/orderMoneyDisplay';
 import { escapeHtml, fillContractTemplate, textToHtml, buildContractPrintDocument, resolveContractCode, placeItemsTable } from '../../utils/contractRender';
+import { sanitizePrintImageUrl } from '../../utils/portalPrintHtml';
 
 const formatImgUrl = (url?: string) => {
     if (!url) return '';
@@ -22,7 +23,7 @@ const formatImgUrl = (url?: string) => {
     } catch(e) {}
     if (!url) return '';
     // Handle Google Drive URLs - use thumbnail endpoint (uc?export=view is deprecated/blocked)
-    if (url.includes('drive.google.com')) {
+    if (/^https?:\/\//i.test(url) && url.includes('drive.google.com')) {
         let id = '';
         // Format: /file/d/FILE_ID/...
         const fileMatch = url.match(/\/d\/([a-zA-Z0-9_-]+)/);
@@ -38,11 +39,7 @@ const formatImgUrl = (url?: string) => {
             return `https://drive.google.com/thumbnail?id=${id}&sz=w1000`;
         }
     }
-    // Handle relative URLs (e.g. /uploads/...)
-    if (url && !url.startsWith('http') && !url.startsWith('data:')) {
-        return `${window.location.origin}${url}`;
-    }
-    return url || '';
+    return sanitizePrintImageUrl(url, { origin: window.location.origin, uploadsMode: 'origin' });
 };
 
 interface Props {
@@ -280,18 +277,19 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
         
         // Ensure unknown variables are not completely hidden or left as {{code}}, maybe leave them so user sees they are missing?
         // We leave them so the user knows they need to fill them, or we can replace them with a red span.
+        const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         extractedVars.forEach(key => {
              if (!data[key]) {
-                  const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
-                  content = content.replace(regex, `<span style="color:red; background: #ffe6e6; border-bottom: 1px dotted red;"> [Điền: ${key}] </span>`);
+                  const regex = new RegExp(`\\{\\{${escapeRegex(key)}\\}\\}`, 'g');
+                  content = content.replace(regex, () => `<span style="color:red; background: #ffe6e6; border-bottom: 1px dotted red;"> [Điền: ${escapeHtml(key)}] </span>`);
              }
         });
 
         // Also mark unfilled text_content vars
         TEXT_CONTENT_KEYS.forEach(key => {
             if (!values[key]) {
-                const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
-                content = content.replace(regex, `<span style="color:purple; background: #f3e8ff; border-bottom: 1px dotted purple;"> [Soạn: ${key}] </span>`);
+                const regex = new RegExp(`\\{\\{${escapeRegex(key)}\\}\\}`, 'g');
+                content = content.replace(regex, () => `<span style="color:purple; background: #f3e8ff; border-bottom: 1px dotted purple;"> [Soạn: ${escapeHtml(key)}] </span>`);
             }
         });
 
@@ -356,11 +354,13 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                             </tr>
                         </thead>
                         <tbody>
-                            ${initialData.items?.map((item: any, index: number) => `
+                            ${initialData.items?.map((item: any, index: number) => {
+                                const imgSrc = formatImgUrl(item.image_url || item.product?.image_url);
+                                return `
                                 <tr>
                                     <td style="text-align:center; padding: 8px;">${index + 1}</td>
                                     <td style="text-align:center; padding: 8px;">
-                                        ${(item.image_url || item.product?.image_url) ? `<img src="${escapeHtml(formatImgUrl(item.image_url || item.product?.image_url))}" style="width: 50px; height: 50px; object-fit: cover;" />` : ''}
+                                        ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" style="width: 50px; height: 50px; object-fit: cover;" />` : ''}
                                     </td>
                                     <td style="padding: 8px;">
                                         <div><b>${escapeHtml(item.sku || 'SP')}</b></div>
@@ -370,7 +370,8 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                     <td style="text-align:right; padding: 8px;">${Number(item.unit_price || 0).toLocaleString('vi-VN')}</td>
                                     <td style="text-align:right; padding: 8px;">${Math.round(Number(item.quantity || 0) * Number(item.unit_price || 0)).toLocaleString('vi-VN')}</td>
                                 </tr>
-                            `).join('')}
+                            `;
+                            }).join('')}
                         </tbody>
                         <tfoot>
                             ${tfootHtml}
@@ -415,9 +416,11 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 }
                             }
                             
+                            const imgSrc = formatImgUrl(img);
+                            if (!imgSrc && !captionHtml) return '';
                             return `
                                 <div style="text-align: center; border: 1px solid #ddd; padding: 10px; border-radius: 8px; max-width: 320px;">
-                                    <img src="${escapeHtml(formatImgUrl(img))}" style="max-width: 300px; max-height: 300px; object-fit: contain;" />
+                                    ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" style="max-width: 300px; max-height: 300px; object-fit: contain;" />` : ''}
                                     ${captionHtml}
                                 </div>
                             `;

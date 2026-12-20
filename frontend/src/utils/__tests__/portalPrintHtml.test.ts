@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { JSDOM } from 'jsdom';
+import {
+  buildPortalPurchasePrintHtml,
+  buildPortalQuotePrintHtml,
+  sanitizeCssColor,
+  sanitizePrintImageUrl,
+} from '../portalPrintHtml.ts';
+import { buildPaymentRequestHtml } from '../printPaymentRequestHtml.ts';
+import { buildPOPrintHtml } from '../printPurchasingTemplate.ts';
+
+const XSS_IMG = '<img src=x onerror=alert(1)>';
+const XSS_SCRIPT = '<script>alert("xss")</script>';
+
+const savedGlobals = {
+  window: (globalThis as any).window,
+  document: (globalThis as any).document,
+  Node: (globalThis as any).Node,
+};
+
+function assertNoInjectedXssDom(html: string, label: string) {
+  assert.ok(!html.includes('<img src=x'), `${label}: vẫn còn thẻ <img src=x chưa escape`);
+  assert.ok(!html.includes(XSS_SCRIPT), `${label}: vẫn còn thẻ <script> chưa escape`);
+  const parsed = new JSDOM(html);
+  const { document } = parsed.window;
+  for (const script of Array.from(document.querySelectorAll('script'))) {
+    assert.ok(!script.textContent?.includes('alert('), `${label}: phát hiện script inject thực thi được`);
+  }
+  for (const el of Array.from(document.querySelectorAll('*'))) {
+    for (const attr of Array.from(el.attributes)) {
+      if (attr.name.toLowerCase().startsWith('on')) {
+        assert.ok(!attr.value.includes('alert('), `${label}: phát hiện attribute ${attr.name} inject`);
+      }
+      if (attr.name.toLowerCase() === 'src' || attr.name.toLowerCase() === 'href') {
+        assert.ok(!/^\s*javascript:/i.test(attr.value), `${label}: phát hiện URL javascript: ở ${attr.name}`);
+      }
+    }
+  }
+}
+
+describe('portalPrintHtml & print template escaping', () => {
+  before(() => {
+    const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
+    (globalThis as any).window = dom.window;
+    (globalThis as any).document = dom.window.document;
+    (globalThis as any).Node = dom.window.Node;
+  });
+
+  after(() => {
+    for (const k of ['window', 'document', 'Node'] as const) {
+      if (savedGlobals[k] === undefined) delete (globalThis as any)[k];
+      else (globalThis as any)[k] = savedGlobals[k];
+    }
+  });
+
+  it('sanitizePrintImageUrl chỉ chấp nhận http(s), /uploads/ và data:image/', () => {
+    assert.equal(sanitizePrintImageUrl('https://example.com/a.png'), 'https://example.com/a.png');
+    assert.equal(sanitizePrintImageUrl('http://example.com/a.png'), 'http://example.com/a.png');
+    assert.equal(
+      sanitizePrintImageUrl('/uploads/seal.png', { apiUrl: 'https://api.example.com', uploadsMode: 'api' }),
+      'https://api.example.com/upload/files/seal.png',
+    );
+    assert.equal(
+      sanitizePrintImageUrl('/uploads/item.png', { origin: 'https://app.example.com', uploadsMode: 'origin' }),
+      'https://app.example.com/uploads/item.png',
+    );
+    assert.equal(sanitizePrintImageUrl('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
+
+    assert.equal(sanitizePrintImageUrl('javascript:alert(1)'), '');
+    assert.equal(sanitizePrintImageUrl('data:text/html,<script>alert(1)</script>'), '');
+    assert.equal(sanitizePrintImageUrl('vbscript:msgbox(1)'), '');
+    assert.equal(sanitizePrintImageUrl('/etc/passwd'), '');
+  });
+
+  it('sanitizeCssColor từ chối chuỗi chèn CSS/HTML', () => {
+    assert.equal(sanitizeCssColor('#123abc'), '#123abc');
+    assert.equal(sanitizeCssColor('navy'), 'navy');
+    assert.equal(sanitizeCssColor('red;}</style><script>alert(1)</script>'), '#0050b3');
+  });
+
+  it('Portal Quote A4 vô hiệu hoá XSS trong thông tin khách, sản phẩm, điều khoản và URL ảnh', () => {
+    const html = buildPortalQuotePrintHtml({
+      apiUrl: 'https://api.example.com',
+      origin: 'https://app.example.com',
+      mode: 'standard',
+      data: {
+        uuid: 'u1"><script>alert(1)</script>',
+        status: 'CONFIRMED',
+        order_code: `DH01${XSS_SCRIPT}`,
+        order_date: '2026-12-20',
+        print_primary_color: 'red;}</style><script>alert(9)</script>',
+        print_header_banner: 'javascript:alert(1)',
+        company_stamp_image: 'data:text/html,<script>alert(2)</script>',
+        print_footer_note: `Ghi chú chân trang ${XSS_IMG}`,
+        note: `Ghi chú đơn ${XSS_SCRIPT}`,
+        terms_content: `Điều khoản 1\n${XSS_IMG}`,
+        customer: {
+          name: `Khách hàng Demo 01 ${XSS_IMG}`,
+          phone: '0900000001',
+          address: `123 Đường A ${XSS_SCRIPT}`,
+          tax_code: `0101234567${XSS_IMG}`,
+        },
+        company_info: {
+          COMPANY_NAME: `Công ty Demo ${XSS_SCRIPT}`,
+          COMPANY_ADDRESS: `Địa chỉ CT ${XSS_IMG}`,
+          COMPANY_BANK_NAME: 'Vietcombank',
+          COMPANY_BANK_ACCOUNT: '0123456789',
+          COMPANY_BANK_HOLDER: `Chủ TK ${XSS_IMG}`,
+        },
+        items: [
+          {
+            sku: `SP01${XSS_IMG}`,
+            image_url: 'javascript:alert(3)',
+            vat_content: `Tên VAT ${XSS_SCRIPT}`,
+            customer_note: `Ghi chú SP ${XSS_IMG}`,
+            variant_color: `Đỏ ${XSS_IMG}`,
+            quantity: 2,
+            unit_price: 50000,
+            subtotal: 100000,
+            product: {
+              name: `Sản phẩm A ${XSS_IMG}`,
+              unit: `Cái${XSS_SCRIPT}`,
+              customer_description: `<p><b>Mô tả đẹp</b></p><img src=x onerror=alert(1)>${XSS_SCRIPT}`,
+            },
+          },
+        ],
+      },
+    });
+
+    assertNoInjectedXssDom(html, 'Portal Quote A4');
+    assert.ok(!html.includes('javascript:alert('), 'URL javascript: phải bị bỏ');
+    assert.ok(!html.includes('data:text/html'), 'URL data:text/html phải bị bỏ');
+    assert.ok(html.includes('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'));
+    assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+    assert.ok(html.includes('<b>Mô tả đẹp</b>'), 'HTML giàu định dạng hợp lệ trong mô tả vẫn giữ được');
+    assert.ok(html.includes('color: #0050b3;'), 'Fallback màu hợp lệ được áp dụng');
+  });
+
+  it('Portal Quote POS thoát dữ liệu khách và sản phẩm', () => {
+    const html = buildPortalQuotePrintHtml({
+      apiUrl: 'https://api.example.com',
+      origin: 'https://app.example.com',
+      mode: 'pos',
+      data: {
+        order_code: `POS01${XSS_IMG}`,
+        customer_name: `Khách hàng Demo 01 ${XSS_SCRIPT}`,
+        company_info: { COMPANY_NAME: `Shop ${XSS_IMG}` },
+        items: [
+          {
+            sku: 'SP1',
+            product_name_real: `Áo ${XSS_IMG}`,
+            quantity: 1,
+            unit_price: 100000,
+            subtotal: 100000,
+          },
+        ],
+      },
+    });
+
+    assertNoInjectedXssDom(html, 'Portal Quote POS');
+    assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+    assert.ok(html.includes('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'));
+  });
+
+  it('Portal Purchase sanitize mẫu PO và escape dữ liệu đơn/sản phẩm', () => {
+    const html = buildPortalPurchasePrintHtml(
+      {
+        po_code: `PO-01${XSS_SCRIPT}`,
+        created_at: '2026-12-20',
+        total_amount: 200000,
+        supplier: {
+          name: `NCC Demo $& ${XSS_IMG}`,
+          po_template: `<div onclick="alert(1)"><h3>{{poCode}}</h3><p>{{supplierName}}</p>{{itemsTable}}</div>${XSS_SCRIPT}`,
+        },
+        items: [
+          {
+            description: `Vải cotton ${XSS_IMG}`,
+            quantity: 10,
+            unit_price: 20000,
+            subtotal: 200000,
+            product: {
+              name: `Sản phẩm ${XSS_SCRIPT}`,
+              processing_description: `May kỹ ${XSS_IMG}`,
+              unit: `Mét${XSS_IMG}`,
+            },
+          },
+        ],
+      },
+      'full',
+    );
+
+    assertNoInjectedXssDom(html, 'Portal Purchase');
+    assert.ok(!html.includes('onclick="alert(1)"'));
+    assert.ok(html.includes('NCC Demo $&amp; &lt;img src=x onerror=alert(1)&gt;'));
+    assert.ok(html.includes('Vải cotton &lt;img src=x onerror=alert(1)&gt;'));
+  });
+
+  it('buildPaymentRequestHtml escape dữ liệu và kiểm tra ảnh con dấu', () => {
+    const html = buildPaymentRequestHtml({
+      orderCode: `DH99${XSS_IMG}`,
+      customerName: `Khách hàng Demo 01 ${XSS_SCRIPT}`,
+      requesterName: `Nhân viên Demo ${XSS_IMG}`,
+      paymentAmount: 500000,
+      paymentNote: `Đặt cọc ${XSS_SCRIPT}`,
+      mode: 'pdf',
+      apiUrl: 'https://api.example.com',
+      origin: 'https://app.example.com',
+      companyConfig: {
+        COMPANY_NAME: `Công ty Demo ${XSS_SCRIPT}`,
+        COMPANY_ADDRESS: `ĐC ${XSS_IMG}`,
+        COMPANY_REPRESENTATIVE: `GĐ ${XSS_IMG}`,
+        COMPANY_BANK_NAME: `VCB ${XSS_IMG}`,
+        COMPANY_BANK_ACCOUNT: `001122${XSS_SCRIPT}`,
+        COMPANY_BANK_HOLDER: `CTY ${XSS_IMG}`,
+        COMPANY_STAMP_IMAGE: 'javascript:alert(1)',
+      },
+    });
+
+    assertNoInjectedXssDom(html, 'PaymentRequest');
+    assert.ok(!html.includes('javascript:alert(1)'));
+    assert.ok(html.includes('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'));
+    assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  });
+
+  it('buildPOPrintHtml escape dữ liệu cho cả mẫu bảng và SUPPLIER_TEMPLATE', () => {
+    const basePO = {
+      po_code: `PO-88${XSS_IMG}`,
+      total_amount: 100000,
+      note: `Ghi chú ${XSS_SCRIPT}`,
+      supplier: {
+        name: `NCC Test ${XSS_IMG}`,
+        po_template: `<p>{{supplierName}}</p>{{itemsTable}}${XSS_SCRIPT}`,
+      },
+      items: [
+        {
+          description: `Hàng A ${XSS_IMG}`,
+          quantity: 5,
+          unit_price: 20000,
+          subtotal: 100000,
+          note: `Note ${XSS_SCRIPT}`,
+          product: { sku: `SKU1${XSS_IMG}`, name: `Tên SP ${XSS_SCRIPT}` },
+        },
+      ],
+    };
+
+    for (const tpl of ['STANDARD', 'OUTSOURCING', 'CARA', 'TV', 'SUPPLIER_TEMPLATE']) {
+      const html = buildPOPrintHtml(
+        basePO,
+        [{ po_form_code: `F1${XSS_IMG}`, material_name: `Vải ${XSS_SCRIPT}`, note: XSS_IMG }],
+        tpl,
+        true,
+        { COMPANY_NAME: `CTY ${XSS_SCRIPT}`, COMPANY_ADDRESS: `ĐC ${XSS_IMG}` },
+      );
+      assertNoInjectedXssDom(html, `PO template ${tpl}`);
+    }
+  });
+});
