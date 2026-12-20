@@ -2667,6 +2667,9 @@ export class SalesService {
             contract_variables: body?.contract_variables,
             contract_status: createVersion ? 'OFFICIAL' : (body?.contract_status ?? 'DRAFT'),
         };
+        if (!['DRAFT', 'OFFICIAL'].includes(patch.contract_status)) {
+            throw new BadRequestException('Trạng thái hợp đồng không hợp lệ');
+        }
         if (typeof patch.contract_html !== 'string' || !patch.contract_html.trim()) {
             throw new BadRequestException('Nội dung hợp đồng không được để trống');
         }
