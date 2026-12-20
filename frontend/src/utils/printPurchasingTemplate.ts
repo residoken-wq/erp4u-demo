@@ -1,13 +1,25 @@
 import dayjs from 'dayjs';
+import { escapeHtml, sanitizeClientHtml } from './sanitizeHtml.ts';
 
-export const handlePrintPO = (currentPO: any, packingList: any[], template: string, showPrice = true, companyConfig: any) => {
-    const w = window.open('', '_blank');
-    if (!w) return;
-
+/** Dựng HTML in đơn đặt hàng / gia công (đã escape dữ liệu và sanitize mẫu NCC). */
+export const buildPOPrintHtml = (
+    currentPO: any,
+    packingList: any[],
+    template: string,
+    showPrice = true,
+    companyConfig: any,
+): string => {
     let content = '';
     const dateStr = dayjs().format('DD/MM/YYYY');
     const poCode = currentPO?.po_code || 'PO-XXXX';
     const supplierDisplayName = currentPO?.supplier?.legal_name || currentPO?.supplier?.name || '';
+    const companyName = companyConfig?.COMPANY_NAME || 'ERP4U';
+    const companyAddressHtml = companyConfig?.COMPANY_ADDRESS
+        ? `Đ/C: ${escapeHtml(companyConfig.COMPANY_ADDRESS)}`
+        : 'Đ/C: 123 ABC...';
+    const expectedDeliveryStr = currentPO?.expected_delivery_date
+        ? dayjs(currentPO.expected_delivery_date).format('DD/MM/YYYY')
+        : '-';
 
     const style = `
         <style>
@@ -40,29 +52,30 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
             return `
             <tr>
                 <td>${idx + 1}</td>
-                <td class="left-align">${i.description}</td>
-                <td>${size}</td>
+                <td class="left-align">${escapeHtml(i.description)}</td>
+                <td>${escapeHtml(size)}</td>
                 <td>${Number(i.quantity).toLocaleString()}</td>
                 <td>${Number(i.unit_price).toLocaleString()}</td>
                 <td>${Number(i.subtotal).toLocaleString()}</td>
             </tr>
-        `}).join('');
+        `;
+        }).join('') || '';
 
         content = `
             ${style}
             <div class="header">
                 <div>
-                        <div class="title" style="margin-bottom:5px; text-align:left;">${companyConfig?.COMPANY_NAME || 'ERP4U'}</div>
-                        <div>${companyConfig?.COMPANY_ADDRESS ? `Đ/C: ${companyConfig.COMPANY_ADDRESS}` : 'Đ/C: 123 ABC...'}</div>
+                        <div class="title" style="margin-bottom:5px; text-align:left;">${escapeHtml(companyName)}</div>
+                        <div>${companyAddressHtml}</div>
                 </div>
                 <div style="text-align:right;">
                     <div><b>Ngày:</b> ${dateStr}</div>
-                    <div><b>Mã PO:</b> ${poCode}</div>
-                    <div><b>Ngày giao hàng:</b> ${currentPO?.expected_delivery_date ? dayjs(currentPO.expected_delivery_date).format('DD/MM/YYYY') : '-'}</div>
+                    <div><b>Mã PO:</b> ${escapeHtml(poCode)}</div>
+                    <div><b>Ngày giao hàng:</b> ${expectedDeliveryStr}</div>
                 </div>
             </div>
             <div class="title">ĐƠN ĐẶT HÀNG (NPL)</div>
-            <div style="margin-bottom:10px;"><b>Kính gửi:</b> ${supplierDisplayName}</div>
+            <div style="margin-bottom:10px;"><b>Kính gửi:</b> ${escapeHtml(supplierDisplayName)}</div>
             <table>
                 <thead>
                     <tr>
@@ -111,12 +124,12 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
 
         const rows = currentPO?.items?.map((i: any, idx: number) => {
             const priceCells = showPrice ? `<td>${Number(i.unit_price || 0).toLocaleString()}</td><td>${Number(i.subtotal || 0).toLocaleString()}</td>` : '';
-            
+
             let productName = i.product?.name || i.material?.name || '';
-            let productSku = i.product?.sku || i.material?.sku || '';
-            let frontColor = i.product?.attributes?.front_color || '-';
-            let backColor = i.product?.attributes?.back_color || '-';
-            let processingDesc = i.product?.processing_description || i.material?.name || ''; 
+            const productSku = i.product?.sku || i.material?.sku || '';
+            const frontColor = i.product?.attributes?.front_color || '-';
+            const backColor = i.product?.attributes?.back_color || '-';
+            let processingDesc = i.product?.processing_description || i.material?.name || '';
 
             if (i.product && !processingDesc) {
                 processingDesc = i.product.name;
@@ -137,39 +150,40 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
             }
 
             const logoAttr = i.product?.attributes?.Logo || i.product?.attributes?.logo;
-            let theuText = logoAttr || '-';
+            const theuText = logoAttr || '-';
             const size = i.product?.attributes?.size || i.product?.variant_attributes?.size || '-';
 
             return `
             <tr>
                 <td>${idx + 1}</td>
-                <td class="left-align" style="word-break: break-all; overflow-wrap: anywhere; font-size: 11px; line-height: 1.2;">${productSku || productName}</td>
-                <td class="left-align" style="word-break: break-word; overflow-wrap: anywhere;">${processingDesc}</td>
-                <td>${size}</td>
-                <td>${frontColor}</td>
-                <td>${backColor}</td>
+                <td class="left-align" style="word-break: break-all; overflow-wrap: anywhere; font-size: 11px; line-height: 1.2;">${escapeHtml(productSku || productName)}</td>
+                <td class="left-align" style="word-break: break-word; overflow-wrap: anywhere;">${escapeHtml(processingDesc)}</td>
+                <td>${escapeHtml(size)}</td>
+                <td>${escapeHtml(frontColor)}</td>
+                <td>${escapeHtml(backColor)}</td>
                 <td>${Number(i.quantity).toLocaleString()}</td>
-                <td>${theuText}</td> 
+                <td>${escapeHtml(theuText)}</td> 
                 ${priceCells}
-                <td class="left-align" style="word-break: break-word; overflow-wrap: anywhere;">${i.note || ''}</td>
+                <td class="left-align" style="word-break: break-word; overflow-wrap: anywhere;">${escapeHtml(i.note || '')}</td>
             </tr>
-        `}).join('');
+        `;
+        }).join('') || '';
 
         content = `
             ${style}
                 <div class="header">
                 <div>
-                        <div class="title" style="margin-bottom:5px; text-align:left;">${companyConfig?.COMPANY_NAME || 'ERP4U'}</div>
-                        <div>${companyConfig?.COMPANY_ADDRESS ? `Đ/C: ${companyConfig.COMPANY_ADDRESS}` : 'Đ/C: 123 ABC...'}</div>
+                        <div class="title" style="margin-bottom:5px; text-align:left;">${escapeHtml(companyName)}</div>
+                        <div>${companyAddressHtml}</div>
                 </div>
                 <div style="text-align:right;">
                     <div><b>Ngày:</b> ${dateStr}</div>
-                    <div><b>Mã:</b> ${poCode}</div>
-                    <div><b>Ngày giao hàng:</b> ${currentPO?.expected_delivery_date ? dayjs(currentPO.expected_delivery_date).format('DD/MM/YYYY') : '-'}</div>
+                    <div><b>Mã:</b> ${escapeHtml(poCode)}</div>
+                    <div><b>Ngày giao hàng:</b> ${expectedDeliveryStr}</div>
                 </div>
             </div>
             <div class="title">ĐƠN ĐẶT HÀNG GIA CÔNG</div>
-            <div style="margin-bottom:10px;"><b>Kính gửi:</b> ${supplierDisplayName}</div>
+            <div style="margin-bottom:10px;"><b>Kính gửi:</b> ${escapeHtml(supplierDisplayName)}</div>
                 <table style="table-layout: fixed; width: 100%;">
                 <thead>
                     <tr>
@@ -195,7 +209,7 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
                 </tfoot>
             </table>
             <div style="margin-top:20px;">
-                <div><b>Ghi chú chung:</b> ${currentPO?.note || ''}</div>
+                <div><b>Ghi chú chung:</b> ${escapeHtml(currentPO?.note || '')}</div>
             </div>
                 <div style="display:flex; justify-content:space-between; margin-top:40px; text-align:center;">
                 <div><b>Người lập phiếu</b><br/><br/><br/>(Ký, họ tên)</div>
@@ -208,17 +222,17 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
         const rows = list.map((r: any, idx: number) => `
             <tr>
                 <td>${idx + 1}</td>
-                <td class="left-align bold">${r.po_form_code || ''}</td>
-                <td class="left-align">${r.material_name || ''}</td>
-                <td>${r.n1 || '-'}</td>
-                <td>${r.n2 || '-'}</td>
-                <td>${r.c1 || '-'}</td>
-                <td>${r.c2 || '-'}</td>
-                <td>${r.g1 || '-'}</td>
-                <td>${r.g2 || '-'}</td>
-                <td>${r.odd || '-'}</td>
-                <td>${r.border || '-'}</td>
-                <td class="left-align">${r.note || ''}</td>
+                <td class="left-align bold">${escapeHtml(r.po_form_code || '')}</td>
+                <td class="left-align">${escapeHtml(r.material_name || '')}</td>
+                <td>${escapeHtml(r.n1 || '-')}</td>
+                <td>${escapeHtml(r.n2 || '-')}</td>
+                <td>${escapeHtml(r.c1 || '-')}</td>
+                <td>${escapeHtml(r.c2 || '-')}</td>
+                <td>${escapeHtml(r.g1 || '-')}</td>
+                <td>${escapeHtml(r.g2 || '-')}</td>
+                <td>${escapeHtml(r.odd || '-')}</td>
+                <td>${escapeHtml(r.border || '-')}</td>
+                <td class="left-align">${escapeHtml(r.note || '')}</td>
             </tr>
         `).join('');
 
@@ -238,18 +252,18 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
         }, {});
 
         let totalAllN1 = 0, totalAllN2 = 0, totalAllC1 = 0, totalAllC2 = 0, totalAllG1 = 0, totalAllG2 = 0, totalAllOdd = 0, totalAllBorder = 0, grandTotal = 0;
-        
+
         const summaryRows = Object.keys(grouped).map(code => {
             const g = grouped[code];
             const total = g.n1 + g.n2 + g.c1 + g.c2 + g.g1 + g.g2 + g.odd + g.border;
-            
+
             totalAllN1 += g.n1; totalAllN2 += g.n2; totalAllC1 += g.c1; totalAllC2 += g.c2;
             totalAllG1 += g.g1; totalAllG2 += g.g2; totalAllOdd += g.odd; totalAllBorder += g.border;
             grandTotal += total;
 
             return `
                 <tr>
-                    <td class="left-align bold">${code}</td>
+                    <td class="left-align bold">${escapeHtml(code)}</td>
                     <td>${g.n1 || '-'}</td>
                     <td>${g.n2 || '-'}</td>
                     <td>${g.c1 || '-'}</td>
@@ -294,12 +308,12 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
 
             <div class="header">
                 <div class="header-left">
-                    <div style="font-size: 18px; font-weight: 700; color: #111827; margin-bottom: 8px;">${companyConfig?.COMPANY_NAME || 'ERP4U'}</div>
-                    <div>${companyConfig?.COMPANY_ADDRESS ? `Đ/C: ${companyConfig.COMPANY_ADDRESS}` : 'Đ/C: 123 ABC...'}</div>
+                    <div style="font-size: 18px; font-weight: 700; color: #111827; margin-bottom: 8px;">${escapeHtml(companyName)}</div>
+                    <div>${companyAddressHtml}</div>
                 </div>
                 <div class="header-right">
                     <div><span class="bold">Ngày lập:</span> ${dateStr}</div>
-                    <div><span class="bold">Mã PO:</span> ${poCode}</div>
+                    <div><span class="bold">Mã PO:</span> ${escapeHtml(poCode)}</div>
                 </div>
             </div>
 
@@ -385,11 +399,12 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
             return `
             <tr>
                 <td>${idx + 1}</td>
-                <td class="left-align">${desc}</td>
+                <td class="left-align">${escapeHtml(desc)}</td>
                 <td>${Number(i.quantity).toLocaleString()}</td>
-                <td class="left-align bold">${i.note || '-'}</td>
+                <td class="left-align bold">${escapeHtml(i.note || '-')}</td>
             </tr>
-        `}).join('');
+        `;
+        }).join('') || '';
 
         const totalQty = currentPO?.items?.reduce((s: number, i: any) => s + Number(i.quantity || 0), 0);
 
@@ -406,12 +421,12 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
             <div style="font-weight: bold; font-size: 18px; margin-bottom: 5px;">ĐƠN ĐẶT HÀNG</div>
             <table class="tv-header-table">
                 <tr>
-                    <td>Bên Gia công: ${supplierDisplayName}</td>
-                    <td class="right">Bên đặt hàng: ${companyConfig?.COMPANY_NAME || 'ERP4U'}</td>
+                    <td>Bên Gia công: ${escapeHtml(supplierDisplayName)}</td>
+                    <td class="right">Bên đặt hàng: ${escapeHtml(companyName)}</td>
                 </tr>
                 <tr>
                     <td>Ngày: ${dateStr}</td>
-                    <td class="right">${poCode}</td>
+                    <td class="right">${escapeHtml(poCode)}</td>
                 </tr>
             </table>
 
@@ -444,25 +459,25 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
                     <td style="border: none; text-align: right; width: 50%; padding-right: 30px;">Bên đặt hàng</td>
                 </tr>
                 <tr>
-                    <td style="border: none; text-align: left; padding-top: 80px; padding-left: 30px;">${supplierDisplayName}</td>
-                    <td style="border: none; text-align: right; padding-top: 80px; padding-right: 30px;">${companyConfig?.COMPANY_NAME || 'ERP4U'}</td>
+                    <td style="border: none; text-align: left; padding-top: 80px; padding-left: 30px;">${escapeHtml(supplierDisplayName)}</td>
+                    <td style="border: none; text-align: right; padding-top: 80px; padding-right: 30px;">${escapeHtml(companyName)}</td>
                 </tr>
             </table>
         `;
     } else if (template === 'SUPPLIER_TEMPLATE') {
-        let rawTemplate = currentPO?.supplier?.po_template || '';
-        
+        let rawTemplate = sanitizeClientHtml(currentPO?.supplier?.po_template || '', 'rich');
+
         // Generate items table HTML
         const rowsHtml = currentPO?.items?.map((i: any, idx: number) => `
             <tr>
                 <td>${idx + 1}</td>
-                <td class="left-align">${i.description || i.product?.name || i.material?.name || '-'}</td>
+                <td class="left-align">${escapeHtml(i.description || i.product?.name || i.material?.name || '-')}</td>
                 <td>${Number(i.quantity).toLocaleString()}</td>
                 <td>${Number(i.unit_price || 0).toLocaleString()}</td>
                 <td>${Number(i.subtotal || 0).toLocaleString()}</td>
             </tr>
-        `).join('');
-        
+        `).join('') || '';
+
         const itemsTable = `
             <table>
                 <thead>
@@ -478,18 +493,31 @@ export const handlePrintPO = (currentPO: any, packingList: any[], template: stri
             </table>
         `;
 
-        rawTemplate = rawTemplate.replace(/\{\{poCode\}\}/g, poCode);
-        rawTemplate = rawTemplate.replace(/\{\{supplierName\}\}/g, supplierDisplayName);
-        rawTemplate = rawTemplate.replace(/\{\{date\}\}/g, dateStr);
-        rawTemplate = rawTemplate.replace(/\{\{totalAmount\}\}/g, Number(currentPO?.total_amount || 0).toLocaleString());
-        rawTemplate = rawTemplate.replace(/\{\{itemsTable\}\}/g, itemsTable);
+        const poCodeEscaped = escapeHtml(poCode);
+        const supplierEscaped = escapeHtml(supplierDisplayName);
+        const totalAmountStr = Number(currentPO?.total_amount || 0).toLocaleString();
+
+        rawTemplate = rawTemplate.replace(/\{\{poCode\}\}/g, () => poCodeEscaped);
+        rawTemplate = rawTemplate.replace(/\{\{supplierName\}\}/g, () => supplierEscaped);
+        rawTemplate = rawTemplate.replace(/\{\{date\}\}/g, () => dateStr);
+        rawTemplate = rawTemplate.replace(/\{\{totalAmount\}\}/g, () => totalAmountStr);
+        rawTemplate = rawTemplate.replace(/\{\{itemsTable\}\}/g, () => itemsTable);
 
         content = `
             ${style}
             ${rawTemplate}
         `;
     }
-    w.document.write(`<html><head><title>Print PO ${poCode}</title></head><body>${content}</body></html>`);
+
+    return `<html><head><title>Print PO ${escapeHtml(poCode)}</title></head><body>${content}</body></html>`;
+};
+
+export const handlePrintPO = (currentPO: any, packingList: any[], template: string, showPrice = true, companyConfig: any) => {
+    const w = window.open('', '_blank');
+    if (!w) return;
+
+    const html = buildPOPrintHtml(currentPO, packingList, template, showPrice, companyConfig);
+    w.document.write(html);
     w.document.close();
     w.focus();
     setTimeout(() => w.print(), 500);

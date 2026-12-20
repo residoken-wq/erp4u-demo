@@ -16,6 +16,8 @@ import {
 } from '../utils/stringSimilarity';
 import { buildProductHierarchy, matchesHierarchySearch } from '../utils/productHierarchy';
 import { prepareProductSavePayload } from '../utils/comboCostHelper';
+import { escapeHtml } from '../utils/sanitizeHtml';
+import { sanitizePrintImageUrl } from '../utils/portalPrintHtml';
 
 // --- IMPORTS CÁC COMPONENT ĐÃ TÁCH ---
 import ProductBOMTab from '../components/products/ProductBOMTab';
@@ -920,15 +922,16 @@ const ProductsPage: React.FC = () => {
                         ${filteredData.map((item, index) => {
                             const available = Number(item.quantity_in_stock || 0) - Number(item.display_approved_booking_stock || 0);
                             const inventoryValue = item.cost_price != null ? Number(item.quantity_in_stock || 0) * Number(item.cost_price) : 0;
-                            const src = getGoogleDriveImageUrl(item.image_url);
-                            const imgHtml = src ? `<img src="${src}" class="product-img" />` : '';
+                            const rawSrc = getGoogleDriveImageUrl(item.image_url);
+                            const src = sanitizePrintImageUrl(rawSrc);
+                            const imgHtml = src ? `<img src="${escapeHtml(src)}" class="product-img" />` : '';
                             
                             return `
                             <tr>
                                 <td class="text-center">${index + 1}</td>
                                 <td class="text-center">${imgHtml}</td>
-                                <td><b>${item.sku || ''}</b></td>
-                                <td>${item.name || ''}</td>
+                                <td><b>${escapeHtml(item.sku || '')}</b></td>
+                                <td>${escapeHtml(item.name || '')}</td>
                                 ${option === 1 && canViewCost ? `<td class="text-right">${item.cost_price != null ? Number(item.cost_price).toLocaleString() : '—'}</td>` : ''}
                                 ${option === 1 ? `<td class="text-right">${Number(item.base_price || 0).toLocaleString()}</td>` : ''}
                                 <td class="text-right">${Number(item.quantity_in_stock || 0).toLocaleString()}</td>

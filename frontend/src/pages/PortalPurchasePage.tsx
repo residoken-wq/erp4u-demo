@@ -7,6 +7,7 @@ import { CheckCircleOutlined, CloseCircleOutlined, SendOutlined, TruckOutlined, 
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import { handlePrintPO } from '../utils/printPurchasingTemplate';
+import { buildPortalPurchasePrintHtml } from '../utils/portalPrintHtml';
 import PackageLockedPage from './PackageLockedPage';
 
 import { Dropdown } from 'antd';
@@ -141,57 +142,9 @@ const PortalPurchasePage: React.FC = () => {
             return;
         }
 
-        let printContent = data.supplier.po_template
-            .replace(/\{\{poCode\}\}/g, data.po_code || '')
-            .replace(/\{\{supplierName\}\}/g, data.supplier?.name || '')
-            .replace(/\{\{date\}\}/g, dayjs(data.created_at).format('DD/MM/YYYY'))
-            .replace(/\{\{totalAmount\}\}/g, mode === 'full' ? Number(data.total_amount || 0).toLocaleString() + ' đ' : '');
-
-        let itemsTableHTML = '';
-        if (mode === 'full') {
-            itemsTableHTML = `<table style="width: 100%; border-collapse: collapse; margin-top: 10px;" border="1">
-                <thead><tr><th style="padding: 5px">STT</th><th style="padding: 5px">Sản phẩm/NPL</th><th style="padding: 5px">Công đoạn</th><th style="padding: 5px">Mô tả SX</th><th style="padding: 5px">ĐVT</th><th style="padding: 5px">Số lượng</th><th style="padding: 5px">Đơn giá</th><th style="padding: 5px">Thành tiền</th></tr></thead>
-                <tbody>
-                    ${data.items?.map((i: any, idx: number) => `<tr><td style="padding: 5px; text-align: center;">${idx + 1}</td><td style="padding: 5px">${data.type === 'OUTSOURCING' ? i.product?.sku || i.material?.sku || '-' : i.product?.name || i.material?.name || i.description || '-'}</td><td style="padding: 5px">${i.description || '-'}</td><td style="padding: 5px">${i.product?.processing_description || '-'}</td><td style="padding: 5px; text-align: center;">${i.material?.unit || i.product?.unit || 'Cái'}</td><td style="padding: 5px; text-align: center;">${Number(i.quantity).toLocaleString()}</td><td style="padding: 5px; text-align: center;">${Number(i.unit_price || 0).toLocaleString()}</td><td style="padding: 5px; text-align: center;">${Number(i.subtotal || 0).toLocaleString()}</td></tr>`).join('') || ''}
-                </tbody>
-            </table>`;
-        } else {
-            itemsTableHTML = `<table style="width: 100%; border-collapse: collapse; margin-top: 10px;" border="1">
-                <thead><tr><th style="padding: 5px">STT</th><th style="padding: 5px">Sản phẩm/NPL</th><th style="padding: 5px">Công đoạn</th><th style="padding: 5px">Mô tả SX</th><th style="padding: 5px">ĐVT</th><th style="padding: 5px">Số lượng</th></tr></thead>
-                <tbody>
-                    ${data.items?.map((i: any, idx: number) => `<tr><td style="padding: 5px; text-align: center;">${idx + 1}</td><td style="padding: 5px">${data.type === 'OUTSOURCING' ? i.product?.sku || i.material?.sku || '-' : i.product?.name || i.material?.name || i.description || '-'}</td><td style="padding: 5px">${i.description || '-'}</td><td style="padding: 5px">${i.product?.processing_description || '-'}</td><td style="padding: 5px; text-align: center;">${i.material?.unit || i.product?.unit || 'Cái'}</td><td style="padding: 5px; text-align: center;">${Number(i.quantity).toLocaleString()}</td></tr>`).join('') || ''}
-                </tbody>
-            </table>`;
-        }
-
-        printContent = printContent.replace(/\{\{itemsTable\}\}/g, itemsTableHTML);
-
         const printWindow = window.open('', '_blank');
         if (printWindow) {
-            printWindow.document.write(`
-                <html>
-                    <head>
-                        <title>In Đơn - ${data.po_code}</title>
-                        <style>
-                            body { font-family: Arial, sans-serif; padding: 20px; color: #000; }
-                            table { width: 100%; border-collapse: collapse; }
-                            th, td { border: 1px solid #000; padding: 6px; font-size: 13px; }
-                            th { background-color: #f2f2f2; text-align: center; }
-                            @media print {
-                                @page { size: A4 portrait; margin: 10mm 12mm 10mm 12mm; }
-                                body { padding: 0 !important; margin: 0 !important; }
-                                button { display: none !important; }
-                            }
-                        </style>
-                    </head>
-                    <body>
-                        ${printContent}
-                        <div style="text-align: center; margin-top: 30px;">
-                            <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px; cursor: pointer;">IN NGAY</button>
-                        </div>
-                    </body>
-                </html>
-            `);
+            printWindow.document.write(buildPortalPurchasePrintHtml(data, mode));
             printWindow.document.close();
         }
     };
