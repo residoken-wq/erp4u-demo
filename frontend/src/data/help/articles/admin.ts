@@ -23,7 +23,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Rà soát và phân công',
-                description: 'Mở tab “Phạm vi người phụ trách” trong Cài đặt hệ thống. Ghi nhận số khách hàng, báo giá và đơn bán chưa giao. Gán người phụ trách trong từng hồ sơ theo phân công thực tế rồi chọn “Rà soát lại”. Khách hàng và đơn bán có người phụ trách riêng.',
+                description: 'Mở “Cài đặt hệ thống” → “Bán hàng & chứng từ” → “Phạm vi người phụ trách”. Ghi nhận số khách hàng, báo giá và đơn bán chưa giao. Gán người phụ trách trong từng hồ sơ theo phân công thực tế rồi chọn “Rà soát lại”. Khách hàng và đơn bán có người phụ trách riêng.',
             },
             {
                 title: 'Cấp quyền và bật phạm vi',
@@ -43,7 +43,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Cấu hình banner, con dấu và màu mẫu in","Quản trị"],
-        summary: "Mở “Mẫu In & Nhận Diện Portal”.",
+        summary: "Mở “Cài đặt hệ thống” → “Doanh nghiệp & thương hiệu” → “Mẫu in & nhận diện portal”.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -53,11 +53,11 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/App.tsx:434",
-            "frontend/src/pages/SystemSettingsPage.tsx:165",
-            "frontend/src/pages/SystemSettingsPage.tsx:589",
-            "frontend/src/pages/SystemSettingsPage.tsx:681",
-            "frontend/src/pages/SystemSettingsPage.tsx:734",
-            "frontend/src/pages/SystemSettingsPage.tsx:862",
+            "frontend/src/pages/SystemSettingsPage.tsx:146",
+            "frontend/src/pages/settings/PrintBrandingTab.tsx:131",
+            "frontend/src/pages/settings/PrintBrandingTab.tsx:223",
+            "frontend/src/pages/settings/PrintBrandingTab.tsx:276",
+            "frontend/src/pages/settings/PrintBrandingTab.tsx:404",
             "src/system/system.controller.ts:112",
             "src/system/system.controller.ts:121",
             "src/upload/upload.controller.ts:141",
@@ -68,7 +68,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-002-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Chọn ảnh nhận diện",
-                description: "Vào “Cấu hình Email (SMTP)” → “Mẫu In & Nhận Diện Portal”. Chọn “Tải Banner Mới Lên” hoặc “Tải Con Dấu Lên” và chọn ảnh demo. Sau khi tải thành công, kiểm tra ảnh hiển thị trong vùng tương ứng.",
+                description: "Vào “Cài đặt hệ thống” → “Doanh nghiệp & thương hiệu” → “Mẫu in & nhận diện portal”. Chọn “Tải Banner Mới Lên” hoặc “Tải Con Dấu Lên” và chọn ảnh demo. Sau khi tải thành công, kiểm tra ảnh hiển thị trong vùng tương ứng.",
             },
             // TODO(KH-014 screenshot): ADM-002-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -86,7 +86,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Tạo mẫu hợp đồng dùng lại trên đơn bán","Quản trị"],
-        summary: "Trong “Mẫu Hợp Đồng”, chọn “Tạo Mẫu Mới”.",
+        summary: "Trong “Cài đặt hệ thống” → “Bán hàng & chứng từ” → “Mẫu hợp đồng”, chọn “Tạo Mẫu Mới”.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -96,13 +96,13 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/App.tsx:434",
-            "frontend/src/pages/SystemSettingsPage.tsx:175",
-            "frontend/src/pages/SystemSettingsPage.tsx:949",
-            "frontend/src/pages/SystemSettingsPage.tsx:977",
-            "frontend/src/pages/SystemSettingsPage.tsx:1016",
-            "frontend/src/pages/SystemSettingsPage.tsx:1023",
-            "frontend/src/pages/SystemSettingsPage.tsx:1034",
-            "frontend/src/pages/SystemSettingsPage.tsx:1037",
+            "frontend/src/pages/SystemSettingsPage.tsx:153",
+            "frontend/src/pages/settings/ContractTemplatesTab.tsx:72",
+            "frontend/src/pages/settings/ContractTemplatesTab.tsx:101",
+            "frontend/src/pages/settings/ContractTemplatesTab.tsx:140",
+            "frontend/src/pages/settings/ContractTemplatesTab.tsx:147",
+            "frontend/src/pages/settings/ContractTemplatesTab.tsx:158",
+            "frontend/src/pages/settings/ContractTemplatesTab.tsx:161",
             "src/system/system.controller.ts:128",
             "src/system/system.controller.ts:132",
         ],
@@ -112,7 +112,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-003-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Mở trình soạn thảo mẫu",
-                description: "Trong “Mẫu Hợp Đồng”, chọn “Tạo Mẫu Mới”. Điền “Tên mẫu hợp đồng” và “Nội dung hợp đồng (Trình soạn thảo HTML trực quan)”. Cả hai trường đều bắt buộc.",
+                description: "Trong “Cài đặt hệ thống” → “Bán hàng & chứng từ” → “Mẫu hợp đồng”, chọn “Tạo Mẫu Mới”. Điền “Tên mẫu hợp đồng” và “Nội dung hợp đồng (Trình soạn thảo HTML trực quan)”. Cả hai trường đều bắt buộc.",
             },
             // TODO(KH-014 screenshot): ADM-003-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -130,7 +130,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Tạo mẫu email gửi khách hàng","Quản trị"],
-        summary: "Mở “Email (SMTP) & Mẫu Thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”.",
+        summary: "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -140,15 +140,15 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/App.tsx:434",
-            "frontend/src/pages/SystemSettingsPage.tsx:205",
-            "frontend/src/pages/SystemSettingsPage.tsx:1795",
-            "frontend/src/pages/SystemSettingsPage.tsx:2550",
-            "frontend/src/pages/SystemSettingsPage.tsx:2562",
-            "frontend/src/pages/SystemSettingsPage.tsx:2563",
-            "frontend/src/pages/SystemSettingsPage.tsx:2597",
-            "frontend/src/pages/SystemSettingsPage.tsx:2612",
-            "frontend/src/pages/SystemSettingsPage.tsx:2615",
-            "frontend/src/pages/SystemSettingsPage.tsx:2618",
+            "frontend/src/pages/SystemSettingsPage.tsx:170",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:109",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:211",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:224",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:225",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:259",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:274",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:277",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:280",
             "src/system/system.controller.ts:141",
             "src/system/system.controller.ts:145",
         ],
@@ -158,7 +158,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-004-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Soạn mẫu",
-                description: "Mở “Email (SMTP) & Mẫu Thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”. Điền “Tên mẫu (Quản lý nội bộ)”, “Tiêu đề Email” và “Nội dung Email (HTML trực quan)”.",
+                description: "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”. Điền “Tên mẫu (Quản lý nội bộ)”, “Tiêu đề Email” và “Nội dung Email (HTML trực quan)”.",
             },
             // TODO(KH-014 screenshot): ADM-004-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -176,7 +176,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Cấu hình máy chủ SMTP","Quản trị"],
-        summary: "Mở “Email (SMTP) & Mẫu Thư” → “Cấu Hình Máy Chủ SMTP”.",
+        summary: "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Cấu Hình Máy Chủ SMTP”.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -186,14 +186,14 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/App.tsx:434",
-            "frontend/src/pages/SystemSettingsPage.tsx:205",
-            "frontend/src/pages/SystemSettingsPage.tsx:1790",
-            "frontend/src/pages/SystemSettingsPage.tsx:1813",
-            "frontend/src/pages/SystemSettingsPage.tsx:1847",
-            "frontend/src/pages/SystemSettingsPage.tsx:1861",
-            "frontend/src/pages/SystemSettingsPage.tsx:1865",
-            "frontend/src/pages/SystemSettingsPage.tsx:1872",
-            "frontend/src/pages/SystemSettingsPage.tsx:1874",
+            "frontend/src/pages/SystemSettingsPage.tsx:170",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:104",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:128",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:163",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:177",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:181",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:188",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:190",
             "src/system/system.controller.ts:27",
             "src/system/system.controller.ts:33",
         ],
@@ -203,7 +203,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-005-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Điền cấu hình máy chủ",
-                description: "Mở “Email (SMTP) & Mẫu Thư” → “Cấu Hình Máy Chủ SMTP”. Điền “SMTP Host”, “Port”, “Username / Email Đăng Nhập”, “Tên Người Gửi Hiển Thị” và “Email Người Gửi (From Email)”. Nhập thông tin xác thực ở “Password / App Password” và đặt “Sử dụng SSL/TLS” theo cấu hình máy chủ.",
+                description: "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Cấu Hình Máy Chủ SMTP”. Điền “SMTP Host”, “Port”, “Username / Email Đăng Nhập”, “Tên Người Gửi Hiển Thị” và “Email Người Gửi (From Email)”. Nhập thông tin xác thực ở “Password / App Password” và đặt “Sử dụng SSL/TLS” theo cấu hình máy chủ.",
             },
             // TODO(KH-014 screenshot): ADM-005-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -299,7 +299,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Lấy URL webhook Lalamove","Quản trị"],
-        summary: "Mở “Vận Chuyển (GHTK & Lalamove)” → “Lalamove API v3 (Hỏa Tốc & Xe Tải)”.",
+        summary: "Mở “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Vận chuyển (GHTK & Lalamove)” → “Lalamove API v3 (Hỏa Tốc & Xe Tải)”.",
         estimatedReadTime: "2 phút",
         updatedAt: "07/12/2026",
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
@@ -309,9 +309,9 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/App.tsx:434",
-            "frontend/src/pages/SystemSettingsPage.tsx:2008",
-            "frontend/src/pages/SystemSettingsPage.tsx:2023",
-            "frontend/src/pages/SystemSettingsPage.tsx:2530",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:74",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:89",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:598",
             "src/shipping/shipping.controller.ts:426",
             "src/shipping/shipping.controller.ts:586",
         ],
@@ -321,7 +321,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-020-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Sao chép URL hiển thị",
-                description: "Mở “Vận Chuyển (GHTK & Lalamove)” → “Lalamove API v3 (Hỏa Tốc & Xe Tải)”. Trong “URL callback mẫu”, bấm “Sao chép URL mẫu”.",
+                description: "Mở “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Vận chuyển (GHTK & Lalamove)” → “Lalamove API v3 (Hỏa Tốc & Xe Tải)”. Trong “URL callback mẫu”, bấm “Sao chép URL mẫu”.",
             },
             // TODO(KH-014 screenshot): ADM-020-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -339,7 +339,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Lưu cấu hình hóa đơn điện tử EasyInvoice","Quản trị"],
-        summary: "Mở “Xuất Hóa Đơn (EasyInvoice)”.",
+        summary: "Mở “Cài đặt hệ thống” → “Bán hàng & chứng từ” → “Xuất hóa đơn (EasyInvoice)”.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -349,16 +349,16 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/App.tsx:434",
-            "frontend/src/pages/SystemSettingsPage.tsx:215",
-            "frontend/src/pages/SystemSettingsPage.tsx:1891",
-            "frontend/src/pages/SystemSettingsPage.tsx:1906",
-            "frontend/src/pages/SystemSettingsPage.tsx:1921",
-            "frontend/src/pages/SystemSettingsPage.tsx:1928",
-            "frontend/src/pages/SystemSettingsPage.tsx:1933",
-            "frontend/src/pages/SystemSettingsPage.tsx:1938",
-            "frontend/src/pages/SystemSettingsPage.tsx:1945",
-            "frontend/src/pages/SystemSettingsPage.tsx:1950",
-            "frontend/src/pages/SystemSettingsPage.tsx:1969",
+            "frontend/src/pages/SystemSettingsPage.tsx:156",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:52",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:68",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:83",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:90",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:95",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:100",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:107",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:112",
+            "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:131",
             "src/system/system.controller.ts:64",
             "src/system/system.controller.ts:70",
         ],
@@ -368,7 +368,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-021-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Khai báo cấu hình tích hợp",
-                description: "Mở “Xuất Hóa Đơn (EasyInvoice)”. Điền “EasyInvoice API URL”, “Username (Tên đăng nhập API)”, “Password (Mật khẩu API)” và “Tax Code (Mã số thuế doanh nghiệp)”. Đối chiếu “Mẫu Hóa Đơn (Pattern) mặc định”, “Ký Hiệu Hóa Đơn (Serial) mặc định” và các trường email nếu sử dụng.",
+                description: "Mở “Cài đặt hệ thống” → “Bán hàng & chứng từ” → “Xuất hóa đơn (EasyInvoice)”. Điền “EasyInvoice API URL”, “Username (Tên đăng nhập API)”, “Password (Mật khẩu API)” và “Tax Code (Mã số thuế doanh nghiệp)”. Đối chiếu “Mẫu Hóa Đơn (Pattern) mặc định”, “Ký Hiệu Hóa Đơn (Serial) mặc định” và các trường email nếu sử dụng.",
             },
             // TODO(KH-014 screenshot): ADM-021-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -386,7 +386,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Cấu hình GHTK và Lalamove","Quản trị"],
-        summary: "Trong “Vận Chuyển (GHTK & Lalamove)”, chọn “Giao Hàng Tiết Kiệm (GHTK)”.",
+        summary: "Trong “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Vận chuyển (GHTK & Lalamove)”, chọn “Giao Hàng Tiết Kiệm (GHTK)”.",
         estimatedReadTime: "2 phút",
         updatedAt: "07/12/2026",
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
@@ -396,22 +396,22 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/App.tsx:434",
-            "frontend/src/pages/SystemSettingsPage.tsx:225",
-            "frontend/src/pages/SystemSettingsPage.tsx:2093",
-            "frontend/src/pages/SystemSettingsPage.tsx:2214",
-            "frontend/src/pages/SystemSettingsPage.tsx:2191",
-            "frontend/src/pages/SystemSettingsPage.tsx:2530",
-            "frontend/src/pages/SystemSettingsPage.tsx:1989",
-            "frontend/src/pages/SystemSettingsPage.tsx:2498",
-            "frontend/src/pages/SystemSettingsPage.tsx:2003",
+            "frontend/src/pages/SystemSettingsPage.tsx:164",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:160",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:281",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:258",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:598",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:55",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:566",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:69",
             "src/shipping/shipping.controller.ts:257",
             "src/shipping/shipping.controller.ts:274",
             "src/shipping/shipping.controller.ts:403",
             "src/shipping/shipping.controller.ts:426",
             "src/shipping/webhook-token.ts:4",
-            "frontend/src/pages/SystemSettingsPage.tsx:2302",
-            "frontend/src/pages/SystemSettingsPage.tsx:2475",
-            "frontend/src/pages/SystemSettingsPage.tsx:2023",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:370",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:543",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:89",
             "frontend/src/utils/shippingWebhookToken.ts:8",
             "frontend/src/utils/shippingWebhookToken.ts:17",
         ],
@@ -421,7 +421,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-022-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Lưu cấu hình GHTK",
-                description: "Trong “Vận Chuyển (GHTK & Lalamove)”, chọn “Giao Hàng Tiết Kiệm (GHTK)”. Điền “API Token GHTK” nếu cần cập nhật và kiểm tra “Môi trường kết nối”. Bấm “Lưu Cấu Hình” và kiểm tra thông báo lưu thành công.",
+                description: "Trong “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Vận chuyển (GHTK & Lalamove)”, chọn “Giao Hàng Tiết Kiệm (GHTK)”. Điền “API Token GHTK” nếu cần cập nhật và kiểm tra “Môi trường kết nối”. Bấm “Lưu Cấu Hình” và kiểm tra thông báo lưu thành công.",
             },
             // TODO(KH-014 screenshot): ADM-022-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -443,7 +443,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Kiểm tra kết nối đối tác vận chuyển","Quản trị"],
-        summary: "Trong “Vận Chuyển (GHTK & Lalamove)”, dùng “Kiểm Tra Kết Nối” ở GHTK hoặc “Kiểm Tra Kết Nối (HMAC SHA-256)” ở Lalamove.",
+        summary: "Trong “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Vận chuyển (GHTK & Lalamove)”, dùng “Kiểm Tra Kết Nối” ở GHTK hoặc “Kiểm Tra Kết Nối (HMAC SHA-256)” ở Lalamove.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
@@ -453,14 +453,14 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/App.tsx:434",
-            "frontend/src/pages/SystemSettingsPage.tsx:2068",
-            "frontend/src/pages/SystemSettingsPage.tsx:2082",
-            "frontend/src/pages/SystemSettingsPage.tsx:2218",
-            "frontend/src/pages/SystemSettingsPage.tsx:2275",
-            "frontend/src/pages/SystemSettingsPage.tsx:2290",
-            "frontend/src/pages/SystemSettingsPage.tsx:2502",
-            "frontend/src/pages/SystemSettingsPage.tsx:2521",
-            "frontend/src/pages/SystemSettingsPage.tsx:2530",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:135",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:149",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:285",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:343",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:358",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:570",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:589",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:598",
             "src/shipping/shipping.controller.ts:279",
             "src/shipping/shipping.controller.ts:431",
         ],
@@ -470,7 +470,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-024-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Chọn phép thử theo nhà vận chuyển",
-                description: "Trong “Vận Chuyển (GHTK & Lalamove)”, dùng “Kiểm Tra Kết Nối” ở GHTK hoặc “Kiểm Tra Kết Nối (HMAC SHA-256)” ở Lalamove. Kiểm tra thông báo trả về trên tab của nhà vận chuyển.",
+                description: "Trong “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Vận chuyển (GHTK & Lalamove)”, dùng “Kiểm Tra Kết Nối” ở GHTK hoặc “Kiểm Tra Kết Nối (HMAC SHA-256)” ở Lalamove. Kiểm tra thông báo trả về trên tab của nhà vận chuyển.",
             },
             // TODO(KH-014 screenshot): ADM-024-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -488,7 +488,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Tra cứu bộ lọc của API tích hợp","Quản trị"],
-        summary: "Mở tab “Tích Hợp API Keys” với USERS:view để đối chiếu cấu hình khóa theo COR-009.",
+        summary: "Mở “Cài đặt hệ thống” → “Tích hợp & bảo mật” → “Tích hợp API keys” với USERS:view để đối chiếu cấu hình khóa theo COR-009.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -497,11 +497,11 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: 'f0614d9c6e85a47025979bece91a77954e9c0ba9', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:699",
-            "frontend/src/pages/SystemSettingsPage.tsx:48",
-            "frontend/src/pages/SystemSettingsPage.tsx:304",
+            "frontend/src/pages/SystemSettingsPage.tsx:62",
+            "frontend/src/pages/SystemSettingsPage.tsx:185",
             "frontend/src/App.tsx:719",
             "frontend/src/App.tsx:466",
-            "frontend/src/pages/SystemSettingsPage.tsx:277",
+            "frontend/src/pages/SystemSettingsPage.tsx:185",
             "src/system/agent-api.controller.ts:6",
             "src/system/agent-api.controller.ts:12",
             "src/system/agent-api.controller.ts:14",
@@ -518,7 +518,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-018-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Xác định phạm vi đọc",
-                description: "Mở tab “Tích Hợp API Keys” với USERS:view để đối chiếu cấu hình khóa theo COR-009. API tích hợp có các thao tác đọc đơn, tồn kho, nhu cầu MRP và khách hàng. Chuẩn bị khóa được cấp riêng cho tích hợp.",
+                description: "Mở “Cài đặt hệ thống” → “Tích hợp & bảo mật” → “Tích hợp API keys” với USERS:view để đối chiếu cấu hình khóa theo COR-009. API tích hợp có các thao tác đọc đơn, tồn kho, nhu cầu MRP và khách hàng. Chuẩn bị khóa được cấp riêng cho tích hợp.",
             },
             // TODO(KH-014 screenshot): ADM-018-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -586,11 +586,11 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:434',
             'frontend/src/App.tsx:687',
-            'frontend/src/pages/SystemSettingsPage.tsx:195',
-            'frontend/src/pages/SystemSettingsPage.tsx:1497',
-            'frontend/src/pages/SystemSettingsPage.tsx:1515',
-            'frontend/src/pages/SystemSettingsPage.tsx:1561',
-            'frontend/src/pages/SystemSettingsPage.tsx:1662',
+            'frontend/src/pages/SystemSettingsPage.tsx:155',
+            'frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:62',
+            'frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:80',
+            'frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:126',
+            'frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:227',
             'frontend/src/utils/deliveryNoticeHelper.ts:55',
             'frontend/src/utils/deliveryNoticeHelper.ts:157',
             'src/system/system.controller.ts:121',
@@ -600,7 +600,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Kiểm tra mẫu đang dùng',
-                description: 'Trong “Cấu hình Email (SMTP)”, mở “Mẫu Thông Báo Giao Hàng”. Từ v0.28.1, mẫu chuẩn dùng cách xưng hô “Quý khách” và “Anh/Chị” và bỏ emoji. Nếu doanh nghiệp đã lưu mẫu riêng, danh sách đó vẫn được dùng sau khi nâng cấp.',
+                description: 'Mở “Cài đặt hệ thống” → “Bán hàng & chứng từ” → “Mẫu thông báo giao hàng”. Từ v0.28.1, mẫu chuẩn dùng cách xưng hô “Quý khách” và “Anh/Chị” và bỏ emoji. Nếu doanh nghiệp đã lưu mẫu riêng, danh sách đó vẫn được dùng sau khi nâng cấp.',
             },
             {
                 title: 'Khôi phục các mẫu chuẩn',
@@ -631,7 +631,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: 'b0e9c3a', date: '2026-12-09' },
         evidence: [
             'frontend/src/App.tsx:684',
-            'frontend/src/pages/SystemSettingsPage.tsx:276',
+            'frontend/src/pages/SystemSettingsPage.tsx:163',
             'frontend/src/components/settings/cost-formula/CostFormulaSettingsTab.tsx:1',
             'src/inventory/cost-formula/cost-formulas.controller.ts:70',
         ],
@@ -640,7 +640,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Chọn ngữ cảnh và nhóm hàng',
-                description: 'Vào “Cài đặt hệ thống” → tab “Công thức giá vốn”. Chọn ngữ cảnh (Nhập kho NPL / Hàng hóa, Nhập kho gia công hoặc Nhập thành phẩm SX) và nhóm hàng áp dụng (hoặc để trống để áp dụng mặc định toàn hệ thống).',
+                description: 'Vào “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Công thức giá vốn”. Chọn ngữ cảnh (Nhập kho NPL / Hàng hóa, Nhập kho gia công hoặc Nhập thành phẩm SX) và nhóm hàng áp dụng (hoặc để trống để áp dụng mặc định toàn hệ thống).',
             },
             {
                 title: 'Lắp ghép công thức và xem trước',

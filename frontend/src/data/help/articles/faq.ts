@@ -1340,7 +1340,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Gửi thử SMTP thất bại","Xử lý lỗi"],
-        summary: "Vào “Email (SMTP) & Mẫu Thư” → “Cấu Hình Máy Chủ SMTP”.",
+        summary: "Vào “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Cấu Hình Máy Chủ SMTP”.",
         estimatedReadTime: "1 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -1349,10 +1349,10 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:701",
-            "frontend/src/pages/SystemSettingsPage.tsx:1822",
-            "frontend/src/pages/SystemSettingsPage.tsx:1827",
-            "frontend/src/pages/SystemSettingsPage.tsx:1834",
-            "frontend/src/pages/SystemSettingsPage.tsx:1875",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:137",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:142",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:149",
+            "frontend/src/pages/settings/EmailSettingsTab.tsx:191",
             "src/system/system.controller.ts:39",
             "src/system/system.service.ts:220",
         ],
@@ -1362,7 +1362,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-033-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Đọc lỗi khi gửi thử",
-                description: "Vào “Email (SMTP) & Mẫu Thư” → “Cấu Hình Máy Chủ SMTP”. Kiểm tra máy chủ, cổng và chế độ SSL/TLS của cấu hình đã lưu. Dùng “Gửi Thử Email Test” với hộp thư thử được QA cấp. Đối chiếu thông báo để biết lỗi là phản hồi từ phép thử hay “Lỗi khi gọi API Test SMTP. Vui lòng kiểm tra lại cấu hình.”",
+                description: "Vào “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Cấu Hình Máy Chủ SMTP”. Kiểm tra máy chủ, cổng và chế độ SSL/TLS của cấu hình đã lưu. Dùng “Gửi Thử Email Test” với hộp thư thử được QA cấp. Đối chiếu thông báo để biết lỗi là phản hồi từ phép thử hay “Lỗi khi gọi API Test SMTP. Vui lòng kiểm tra lại cấu hình.”",
             },
         ],
     },
@@ -1375,7 +1375,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Kiểm tra lỗi kết nối GHTK hoặc Lalamove","Xử lý lỗi"],
-        summary: "Trong “Vận Chuyển (GHTK & Lalamove)”, mở đúng tab của nhà vận chuyển.",
+        summary: "Trong “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Vận chuyển (GHTK & Lalamove)”, mở đúng tab của nhà vận chuyển.",
         estimatedReadTime: "1 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
@@ -1384,12 +1384,12 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:701",
-            "frontend/src/pages/SystemSettingsPage.tsx:2068",
-            "frontend/src/pages/SystemSettingsPage.tsx:2082",
-            "frontend/src/pages/SystemSettingsPage.tsx:2218",
-            "frontend/src/pages/SystemSettingsPage.tsx:2275",
-            "frontend/src/pages/SystemSettingsPage.tsx:2290",
-            "frontend/src/pages/SystemSettingsPage.tsx:2502",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:135",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:149",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:285",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:343",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:358",
+            "frontend/src/pages/settings/ShippingCarriersTab.tsx:570",
             "src/shipping/shipping.controller.ts:279",
             "src/shipping/shipping.controller.ts:431",
         ],
@@ -1399,7 +1399,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-034-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Xác định nhà vận chuyển báo lỗi",
-                description: "Trong “Vận Chuyển (GHTK & Lalamove)”, mở đúng tab của nhà vận chuyển. Đối chiếu cấu hình môi trường, chạy nút kiểm tra kết nối tương ứng và ghi lại phản hồi. Nếu phép thử vẫn lỗi, chuyển thông báo cho người có quyền cấu hình, kèm môi trường đã chọn và che giá trị khoá.",
+                description: "Trong “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Vận chuyển (GHTK & Lalamove)”, mở đúng tab của nhà vận chuyển. Đối chiếu cấu hình môi trường, chạy nút kiểm tra kết nối tương ứng và ghi lại phản hồi. Nếu phép thử vẫn lỗi, chuyển thông báo cho người có quyền cấu hình, kèm môi trường đã chọn và che giá trị khoá.",
             },
         ],
     },
@@ -1896,8 +1896,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:433',
             'frontend/src/App.tsx:687',
-            'frontend/src/pages/SystemSettingsPage.tsx:50',
-            'frontend/src/pages/SystemSettingsPage.tsx:237',
+            'frontend/src/pages/SystemSettingsPage.tsx:74',
+            'frontend/src/pages/SystemSettingsPage.tsx:171',
             'frontend/src/utils/premiumGuards.ts:77',
             'frontend/src/components/settings/ZnsConfigTab.tsx:94',
             'frontend/src/components/settings/ZnsConfigTab.tsx:341',
@@ -1909,7 +1909,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Mở tab “Zalo ZNS (OA)”',
-                description: 'Trong “Hệ thống & Phân quyền”, mở “Cấu hình Email (SMTP)”. Cần SYSTEM:view để mở màn hình và gói MARKETING đang bật để thấy tab. Nhờ người phụ trách tích hợp có quyền ZNS trên Cloud thực hiện gửi thử nếu tài khoản của bạn bị từ chối.',
+                description: 'Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Zalo ZNS (OA)”. Cần SYSTEM:view để mở màn hình và gói MARKETING đang bật để thấy mục này. Nhờ người phụ trách tích hợp có quyền ZNS trên Cloud thực hiện gửi thử nếu tài khoản của bạn bị từ chối.',
             },
             // TODO(KH-014 screenshot): FAQ-036-step-02-vi.png — /system/settings, che số điện thoại trong lịch sử
             {

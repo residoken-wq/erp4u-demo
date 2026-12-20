@@ -16,15 +16,15 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:459',
             'frontend/src/App.tsx:686',
             'frontend/src/config/packages.ts:57',
-            'frontend/src/pages/SystemSettingsPage.tsx:155',
-            'frontend/src/pages/SystemSettingsPage.tsx:333',
-            'frontend/src/pages/SystemSettingsPage.tsx:355',
-            'frontend/src/pages/SystemSettingsPage.tsx:363',
-            'frontend/src/pages/SystemSettingsPage.tsx:390',
-            'frontend/src/pages/SystemSettingsPage.tsx:395',
-            'frontend/src/pages/SystemSettingsPage.tsx:415',
-            'frontend/src/pages/SystemSettingsPage.tsx:430',
-            'frontend/src/pages/SystemSettingsPage.tsx:457',
+            'frontend/src/pages/SystemSettingsPage.tsx:145',
+            'frontend/src/pages/settings/CompanyConfigTab.tsx:60',
+            'frontend/src/pages/settings/CompanyConfigTab.tsx:83',
+            'frontend/src/pages/settings/CompanyConfigTab.tsx:91',
+            'frontend/src/pages/settings/CompanyConfigTab.tsx:118',
+            'frontend/src/pages/settings/CompanyConfigTab.tsx:123',
+            'frontend/src/pages/settings/CompanyConfigTab.tsx:143',
+            'frontend/src/pages/settings/CompanyConfigTab.tsx:158',
+            'frontend/src/pages/settings/CompanyConfigTab.tsx:185',
             'src/system/system.controller.ts:11',
             'src/system/system.controller.ts:45',
             'src/system/system.controller.ts:51',
@@ -41,7 +41,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Mở “Doanh Nghiệp & Ngân Hàng”",
-                description: "Trong “Hệ thống & Phân quyền”, chọn “Cấu hình Email (SMTP)” rồi chọn thẻ “Doanh Nghiệp & Ngân Hàng”.",
+                description: "Mở “Cài đặt hệ thống” → “Doanh nghiệp & thương hiệu” → “Doanh nghiệp & ngân hàng”.",
             },
             // TODO(KH-014 screenshot): GS-003-step-02-vi.png — /system/settings, người quản trị cấu hình doanh nghiệp (SYSTEM:update)
             {

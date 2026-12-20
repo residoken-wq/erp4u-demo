@@ -322,16 +322,16 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: 'f0614d9c6e85a47025979bece91a77954e9c0ba9', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:699',
-            'frontend/src/pages/SystemSettingsPage.tsx:48',
-            'frontend/src/pages/SystemSettingsPage.tsx:304',
+            'frontend/src/pages/SystemSettingsPage.tsx:62',
+            'frontend/src/pages/SystemSettingsPage.tsx:185',
             'frontend/src/App.tsx:434',
             'frontend/src/App.tsx:687',
-            'frontend/src/pages/SystemSettingsPage.tsx:305',
-            'frontend/src/pages/SystemSettingsPage.tsx:2886',
-            'frontend/src/pages/SystemSettingsPage.tsx:2915',
-            'frontend/src/pages/SystemSettingsPage.tsx:2925',
-            'frontend/src/pages/SystemSettingsPage.tsx:2948',
-            'frontend/src/pages/SystemSettingsPage.tsx:2951',
+            'frontend/src/pages/SystemSettingsPage.tsx:185',
+            'frontend/src/pages/settings/ApiKeysTab.tsx:75',
+            'frontend/src/pages/settings/ApiKeysTab.tsx:104',
+            'frontend/src/pages/settings/ApiKeysTab.tsx:114',
+            'frontend/src/pages/settings/ApiKeysTab.tsx:137',
+            'frontend/src/pages/settings/ApiKeysTab.tsx:140',
             'src/system/system.controller.ts:88',
             'src/system/system.controller.ts:96',
             'src/system/system.controller.ts:104',
@@ -354,7 +354,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): COR-009-step-01-vi.png — /system/settings, Người phụ trách tích hợp (chỉ chụp danh sách đã che thông tin khóa)
             {
                 title: '1. Mở tab tích hợp',
-                description: 'Mở “Cấu hình Email (SMTP)” với SYSTEM:view. Tab “Tích Hợp API Keys” cần USERS:view. Chọn tab rồi bấm “Tạo API Key” với USERS:create.',
+                description: 'Mở “Cài đặt hệ thống” với SYSTEM:view. Mục “Tích hợp API keys” (nhóm “Tích hợp & bảo mật”) cần USERS:view. Chọn mục rồi bấm “Tạo API Key” với USERS:create.',
             },
             {
                 title: '2. Khai báo và lưu khóa',
