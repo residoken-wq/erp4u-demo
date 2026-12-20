@@ -1,3 +1,4 @@
+import { filterPublicContractVariables } from '../sales/contract.helper';
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
 import { Controller, Get, Post, Delete, Body, Param, Query, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
@@ -297,7 +298,7 @@ export class PublicController {
             'payment_note', 'paid_amount', 'payment_status', 'deposit_date',
             'sample_image_url', 'sample_note', 'is_production_sample_approved', 'approved_sample_images',
             'terms_content', 'require_invoice', 'vat_invoice_data',
-            'contract_html', 'contract_status', 'contract_variables',
+            'contract_html', 'contract_status',
             'status', 'total_amount', 'order_date', 'updated_at', 'type',
         ] as const;
         const safeQuote: Record<string, any> = {};
@@ -305,6 +306,9 @@ export class PublicController {
             if (quote[key] !== undefined) {
                 safeQuote[key] = quote[key];
             }
+        }
+        if (quote.contract_variables !== undefined) {
+            safeQuote.contract_variables = filterPublicContractVariables(quote.contract_variables);
         }
         if (quote.assigned_to !== undefined) {
             safeQuote.assigned_to = quote.assigned_to

@@ -1849,6 +1849,16 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             <Row gutter={16} align="middle">
                                 <Col flex="auto">
                                     <i>Soạn thảo hợp đồng, tự động điền biến và thêm phụ lục hình ảnh.</i>
+                                    {initialData?.contract_html && initialData?.contract_stale && (
+                                        <Alert
+                                            type="warning"
+                                            showIcon
+                                            style={{ marginTop: 8 }}
+                                            message="Hợp đồng lệch với đơn"
+                                            description="Đơn đã được sửa sau khi lưu hợp đồng. Mở hợp đồng và bấm Tạo lại hợp đồng để cập nhật."
+                                            action={<Button size="small" onClick={() => setContractBuilderOpen(true)}>Mở để tạo lại</Button>}
+                                        />
+                                    )}
                                     {initialData?.contract_html && (
                                         <div style={{ color: '#52c41a', marginTop: 5, fontSize: 13 }}>
                                             <CheckCircleOutlined /> Đã có {initialData.contract_status !== 'DRAFT' ? 'hợp đồng chính thức' : 'bản nháp hợp đồng'} lưu trên hệ thống

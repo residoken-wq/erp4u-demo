@@ -41,3 +41,23 @@ export function buildContractPrintDocument(title: string, bodyHtml: string, css:
     const safeBody = sanitizeClientHtml(bodyHtml, 'rich');
     return `<html><head><meta charset="utf-8" /><title>${escapeHtml(title)}</title><style>${css}</style></head><body>${safeBody}</body></html>`;
 }
+
+/** Số hợp đồng cố định: ưu tiên số đã lưu trên đơn; chưa có thì dùng dạng TLG/<năm>-<id đơn> (server giữ lại khi lưu lần đầu). */
+export function resolveContractCode(order: { id?: number | string; contract_variables?: Record<string, unknown> | null } | null | undefined, year: string): string {
+    const saved = order?.contract_variables?.contract_code;
+    if (typeof saved === 'string' && saved.trim()) return saved;
+    return `TLG/${year}-${order?.id ?? ''}`;
+}
+
+const ITEMS_TABLE_PLACEHOLDER = /\{\{\s*items_table\s*\}\}/g;
+
+/**
+ * Đặt bảng sản phẩm: nếu mẫu có {{items_table}} thì chèn đúng vị trí (inlineHtml; rỗng nếu không bật danh sách sản phẩm),
+ * nếu không có placeholder thì nối phụ lục sản phẩm (appendixHtml) vào cuối như trước đây.
+ */
+export function placeItemsTable(content: string, inlineHtml: string, appendixHtml: string): string {
+    if (new RegExp(ITEMS_TABLE_PLACEHOLDER.source).test(content)) {
+        return content.replace(ITEMS_TABLE_PLACEHOLDER, () => inlineHtml);
+    }
+    return content + appendixHtml;
+}

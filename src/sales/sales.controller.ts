@@ -1,5 +1,5 @@
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
-import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Res, HttpCode } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Res, HttpCode, ForbiddenException } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -465,6 +465,18 @@ export class SalesController {
     @Post(':id/cancel')
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     cancel(@Param('id') id: number, @Body('reason') reason: string) { return this.s.cancelOrder(id, reason); }
+
+    // --- LƯU HỢP ĐỒNG (+ VERSION) TRONG MỘT GIAO DỊCH ---
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Put(':id/contract')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
+    async saveContract(@Param('id', ParseIntPipe) id: number, @Body() b: any, @Req() req: any) {
+        if (b?.create_version === true && !(await hasPermission(req?.user, this.permCache, 'SALES', 'create'))) {
+            throw new ForbiddenException('Bạn không có quyền tạo version mới');
+        }
+        return this.s.saveContract(id, b, req?.user ?? null);
+    }
 
     // --- REVISIONS ---
     @Perm('SALES', 'create')
