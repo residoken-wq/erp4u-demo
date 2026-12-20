@@ -260,3 +260,11 @@ test('apply gắn ảnh cho bước viết trên một dòng và chạy lại kh
     assert.equal(await applyScreenshots(repo), 0);
     assert.equal(await readFile(join(repo, topics), 'utf8'), updated);
 });
+
+test('kịch bản inventory hợp lệ và video dưới giới hạn', async () => {
+    const invScenarios = await loadScenarios(join(directory, 'scenarios', 'inventory.mjs'));
+    assert.equal(invScenarios.size, 22);
+    for (const scenario of invScenarios.values()) {
+        assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
+    }
+});
