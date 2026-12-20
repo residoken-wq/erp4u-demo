@@ -1,18 +1,38 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { generateManifest, root } from './manifest.mjs';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { generateManifest, readAllArticleMetadata, root } from './manifest.mjs';
 import { screenshotDir } from './apply.mjs';
+import { loginWithDemoButton, resolveChromiumExecutable, resolveDemoRole } from './roles.mjs';
+import { executeScenarioStep, loadScenarios, settlePage } from './scenarios.mjs';
+import { finalizeVideo, findFfmpegExecutable } from './video.mjs';
 
 const timeout = 20_000;
+const MAX_IMAGE_BYTES = 150 * 1024;
 const reportPath = new URL('capture-report.json', import.meta.url);
-const missing = ['KH_SHOT_USER', 'KH_SHOT_PASSWORD'].filter(name => !process.env[name]);
-if (missing.length) {
-    console.error(`Thiếu biến môi trường bắt buộc: ${missing.join(', ')}.`);
+const scenariosDir = fileURLToPath(new URL('scenarios/', import.meta.url));
+const mediaRoot = resolve(root, '.agent/tmp/kh-media');
+
+const loginMode = process.env.KH_SHOT_LOGIN ?? 'env';
+if (!['env', 'demo-button'].includes(loginMode)) {
+    console.error(`Chế độ KH_SHOT_LOGIN không hợp lệ: ${loginMode}. Chỉ hỗ trợ 'env' hoặc 'demo-button'.`);
     process.exit(1);
 }
-const credentials = { user: process.env.KH_SHOT_USER, password: process.env.KH_SHOT_PASSWORD };
-delete process.env.KH_SHOT_USER;
-delete process.env.KH_SHOT_PASSWORD;
+
+let credentials = null;
+if (loginMode === 'env') {
+    const missing = ['KH_SHOT_USER', 'KH_SHOT_PASSWORD'].filter(name => !process.env[name]);
+    if (missing.length) {
+        console.error(`Thiếu biến môi trường bắt buộc: ${missing.join(', ')}.`);
+        process.exit(1);
+    }
+    credentials = { user: process.env.KH_SHOT_USER, password: process.env.KH_SHOT_PASSWORD };
+    delete process.env.KH_SHOT_USER;
+    delete process.env.KH_SHOT_PASSWORD;
+}
 
 class CaptureError extends Error {
     constructor(status, reason, httpStatus) {
@@ -26,60 +46,299 @@ function failure(error) {
     if (error instanceof CaptureError) {
         return { status: error.status, reason: error.message, httpStatus: error.httpStatus };
     }
-    return { status: error?.name === 'TimeoutError' ? 'timeout' : 'error' };
+    return {
+        status: error?.name === 'TimeoutError' ? 'timeout' : 'error',
+        reason: error?.message ? String(error.message).slice(0, 240) : undefined,
+    };
 }
 
 function checkHttp(code) {
     if (code >= 400) throw new CaptureError(code === 403 ? '403' : 'http-error', 'http', code);
 }
 
-async function settle(page) {
-    await page.waitForLoadState('networkidle', { timeout });
-    await page.locator('.ant-spin-spinning:visible').first().waitFor({ state: 'hidden', timeout });
+function isSensitiveSettingsRoute(route) {
+    return /^\/system\/settings\/?(?:[?#]|$)/.test(route);
 }
 
-async function save(page, encoder, entry, directory) {
+function isBlockedMutationPath(pathname) {
+    return /\/(system\/settings|send-email|send-zns|zns|email|sms|webhooks?)\b/i.test(pathname);
+}
+
+async function optimizeAndWriteImage(page, encoder, filename, directory) {
     const png = await page.screenshot({
         timeout,
         animations: 'disabled',
+        maskColor: '#cbd5e1',
         mask: [
             page.locator('header .ant-dropdown-trigger:has(.ant-avatar)'),
             page.locator('header .ant-avatar'),
             page.locator('[data-sensitive], input[type="password"], input[autocomplete="current-password"]'),
         ],
     });
+    const outPath = resolve(directory, filename);
     let bytes = png;
-    if (entry.file.toLowerCase().endsWith('.webp')) {
-        const webp = await encoder.evaluate(async data => {
-            const image = new Image();
-            image.src = 'data:image/png;base64,' + data;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            canvas.width = image.naturalWidth;
-            canvas.height = image.naturalHeight;
-            canvas.getContext('2d').drawImage(image, 0, 0);
-            return canvas.toDataURL('image/webp', 0.95);
-        }, png.toString('base64'));
-        const prefix = 'data:image/webp;base64,';
-        if (!webp.startsWith(prefix)) throw new CaptureError('error', 'webp-encoding');
-        bytes = Buffer.from(webp.slice(prefix.length), 'base64');
+
+    if (filename.toLowerCase().endsWith('.webp')) {
+        for (const quality of [0.9, 0.8, 0.7, 0.6]) {
+            const webp = await encoder.evaluate(async ({ data, q }) => {
+                const image = new Image();
+                image.src = 'data:image/png;base64,' + data;
+                await image.decode();
+                const canvas = document.createElement('canvas');
+                canvas.width = image.naturalWidth;
+                canvas.height = image.naturalHeight;
+                canvas.getContext('2d').drawImage(image, 0, 0);
+                return canvas.toDataURL('image/webp', q);
+            }, { data: png.toString('base64'), q: quality });
+            const prefix = 'data:image/webp;base64,';
+            if (!webp.startsWith(prefix)) throw new CaptureError('error', 'webp-encoding');
+            bytes = Buffer.from(webp.slice(prefix.length), 'base64');
+            if (bytes.length <= MAX_IMAGE_BYTES) break;
+        }
+        await writeFile(outPath, bytes);
+        return bytes.length;
     }
-    await writeFile(resolve(directory, entry.file), bytes);
+
+    await writeFile(outPath, bytes);
+    if (bytes.length > MAX_IMAGE_BYTES) {
+        const ffmpegBin = findFfmpegExecutable();
+        if (ffmpegBin) {
+            const optPath = outPath + '.opt.png';
+            const res = spawnSync(
+                ffmpegBin,
+                [
+                    '-y',
+                    '-i', outPath,
+                    '-vf', 'split[s0][s1];[s0]palettegen=max_colors=256:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer',
+                    optPath,
+                ],
+                { encoding: 'utf8', timeout: 30_000 },
+            );
+            if (res.status === 0 && existsSync(optPath)) {
+                const optStat = await stat(optPath);
+                if (optStat.size < bytes.length) {
+                    const optBuf = await readFile(optPath);
+                    await writeFile(outPath, optBuf);
+                    bytes = optBuf;
+                }
+            }
+            await rm(optPath, { force: true });
+        }
+    }
+    return bytes.length;
+}
+
+async function discoverScenarios() {
+    const merged = new Map();
+    const explicit = process.env.KH_SHOT_SCENARIOS;
+    if (explicit) {
+        for (const p of explicit.split(',').map(s => s.trim()).filter(Boolean)) {
+            const loaded = await loadScenarios(resolve(fileURLToPath(new URL('.', import.meta.url)), p));
+            for (const [k, v] of loaded) merged.set(k, v);
+        }
+        return merged;
+    }
+    if (!existsSync(scenariosDir)) return merged;
+    const { readdir } = await import('node:fs/promises');
+    const files = await readdir(scenariosDir, { withFileTypes: true });
+    for (const file of files) {
+        if (!file.isFile() || !file.name.endsWith('.mjs')) continue;
+        const loaded = await loadScenarios(join(scenariosDir, file.name));
+        for (const [k, v] of loaded) merged.set(k, v);
+    }
+    return merged;
+}
+
+function defaultStepFilename(articleId, stepIndex, preferredExt = 'png') {
+    const num = String(stepIndex).padStart(2, '0');
+    return `${articleId}-step-${num}-vi.${preferredExt}`;
+}
+
+async function buildWorkItems(scenarios, metaMap) {
+    const only = process.env.KH_SHOT_ONLY ?? '';
+    const articleFilter = process.env.KH_SHOT_ARTICLES
+        ? new Set(process.env.KH_SHOT_ARTICLES.split(',').map(s => s.trim()).filter(Boolean))
+        : null;
+
+    const manifestEntries = await generateManifest();
+    const itemsByArticle = new Map();
+
+    for (const entry of manifestEntries) {
+        if (only && !entry.file.startsWith(only) && !entry.articleId.startsWith(only)) continue;
+        if (articleFilter && !articleFilter.has(entry.articleId)) continue;
+        if (!itemsByArticle.has(entry.articleId)) {
+            itemsByArticle.set(entry.articleId, {
+                articleId: entry.articleId,
+                todos: [],
+            });
+        }
+        itemsByArticle.get(entry.articleId).todos.push(entry);
+    }
+
+    // Also include scenario-defined articles without TODOs when filtered explicitly or matching KH_SHOT_ONLY
+    for (const [articleId, scenario] of scenarios) {
+        if (only && !articleId.startsWith(only)) continue;
+        if (articleFilter && !articleFilter.has(articleId)) continue;
+        if (!itemsByArticle.has(articleId)) {
+            itemsByArticle.set(articleId, { articleId, todos: [] });
+        }
+    }
+
+    const tasks = [];
+    for (const [articleId, item] of itemsByArticle) {
+        const meta = metaMap.get(articleId) ?? {};
+        const scenario = scenarios.get(articleId) ?? null;
+        const primaryTodo = item.todos[0] ?? null;
+        const route = scenario?.route ?? primaryTodo?.route ?? meta.deepLink?.path ?? '';
+        const role = resolveDemoRole({
+            id: articleId,
+            category: meta.category,
+            audience: meta.audience,
+            permissions: meta.permissions,
+            role: scenario?.role,
+        });
+
+        if (!scenario && primaryTodo?.skip) {
+            tasks.push({
+                articleId,
+                file: primaryTodo.file,
+                note: primaryTodo.note,
+                route,
+                role,
+                status: 'skip',
+                reason: primaryTodo.skip,
+            });
+            continue;
+        }
+        if (isSensitiveSettingsRoute(route)) {
+            tasks.push({
+                articleId,
+                file: primaryTodo?.file ?? `${articleId}-step-01-vi.png`,
+                note: primaryTodo?.note ?? '',
+                route,
+                role,
+                status: 'skip',
+                reason: 'sensitive-settings',
+            });
+            continue;
+        }
+
+        tasks.push({
+            articleId,
+            file: primaryTodo?.file ?? defaultStepFilename(articleId, 1, 'png'),
+            note: primaryTodo?.note ?? '',
+            route,
+            role,
+            meta,
+            scenario,
+            todos: item.todos,
+        });
+    }
+    return tasks;
+}
+
+async function attachRouteGuard(context, base, { allowSameOriginWrite, getMayLogin, clearMayLogin }) {
+    await context.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const method = request.method();
+
+        if (url.origin === base.origin && getMayLogin() && method === 'POST' && url.pathname === '/api/auth/login') {
+            clearMayLogin();
+            await route.continue();
+            return;
+        }
+        if (['GET', 'HEAD', 'OPTIONS'].includes(method) && (!request.isNavigationRequest() || url.origin === base.origin)) {
+            await route.continue();
+            return;
+        }
+        if (allowSameOriginWrite && url.origin === base.origin && !isBlockedMutationPath(url.pathname)) {
+            await route.continue();
+            return;
+        }
+        await route.abort();
+    });
+}
+
+async function createRoleSession(browser, base, roleName, timeoutMs) {
+    const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        locale: 'vi-VN',
+        colorScheme: 'light',
+        serviceWorkers: 'block',
+    });
+    let mayLogin = false;
+    await attachRouteGuard(context, base, {
+        allowSameOriginWrite: false,
+        getMayLogin: () => mayLogin,
+        clearMayLogin: () => { mayLogin = false; },
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(timeoutMs);
+    page.setDefaultNavigationTimeout(timeoutMs);
+    try {
+        if (loginMode === 'demo-button') {
+            await loginWithDemoButton(page, base, roleName, {
+                timeout: timeoutMs,
+                onBeforeLogin: () => { mayLogin = true; },
+            });
+        } else {
+            const loginUrl = new URL('/login', base).href;
+            const loginResponse = response => response.url() === new URL('/api/auth/login', base).href
+                && response.request().method() === 'POST';
+            checkHttp((await page.goto(loginUrl, { waitUntil: 'domcontentloaded' }))?.status());
+            const username = page.locator('#login_form_username');
+            await username.waitFor({ state: 'visible' });
+            await username.fill(credentials.user);
+            await page.locator('#login_form_password').fill(credentials.password);
+            mayLogin = true;
+            const [auth] = await Promise.all([
+                page.waitForResponse(loginResponse, { timeout: timeoutMs }),
+                page.locator('form#login_form button[type="submit"]').click(),
+            ]);
+            checkHttp(auth.status());
+            await page.waitForURL(new URL('/', base).href, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+        }
+        await settlePage(page, { timeout: timeoutMs, pauseMs: 200 });
+        return await context.storageState();
+    } finally {
+        await context.close();
+    }
+}
+
+async function mergeReportRows(newRows) {
+    const file = fileURLToPath(reportPath);
+    if (!process.env.KH_SHOT_ARTICLES || !existsSync(file)) return newRows;
+    try {
+        const existing = JSON.parse(await readFile(file, 'utf8'));
+        if (!Array.isArray(existing)) return newRows;
+        const byKey = new Map(existing.map(r => [r.articleId ?? r.file, r]));
+        for (const row of newRows) byKey.set(row.articleId ?? row.file, row);
+        return Array.from(byKey.values());
+    } catch {
+        return newRows;
+    }
 }
 
 async function run() {
-    const only = process.env.KH_SHOT_ONLY ?? '';
-    const entries = (await generateManifest()).filter(entry => entry.file.startsWith(only));
-    const report = entries.map(({ file, note, skip, route }) => {
-        if (skip) return { file, note, status: 'skip', reason: skip };
-        if (/^\/system\/settings\/?(?:[?#]|$)/.test(route)) {
-            return { file, note, status: 'skip', reason: 'sensitive-settings' };
-        }
-        return { file, note };
-    });
+    const scenarios = await discoverScenarios();
+    const metaMap = await readAllArticleMetadata();
+    const tasks = await buildWorkItems(scenarios, metaMap);
+    const report = tasks.map(t => ({
+        articleId: t.articleId,
+        file: t.file,
+        note: t.note,
+        route: t.route,
+        role: t.role,
+        ...(t.status ? { status: t.status, reason: t.reason } : {}),
+    }));
+
     let browser;
     let stage = 'configuration';
     let failed = false;
+    const tmpVideoRoot = await mkdtemp(join(tmpdir(), 'kh-media-vid-'));
+    const skipVideo = process.env.KH_SHOT_SKIP_VIDEO === '1';
+
     try {
         if (!report.some(row => !row.status)) return;
         const base = new URL(process.env.KH_SHOT_BASE_URL ?? 'https://erp4u-demo.conix.cloud');
@@ -92,113 +351,170 @@ async function run() {
         delete process.env.DEBUG;
         delete process.env.PWDEBUG;
         const { chromium } = await import('playwright');
-        browser = await chromium.launch({ timeout });
-        const context = await browser.newContext({
-            viewport: { width: 1440, height: 900 },
-            locale: 'vi-VN',
-            colorScheme: 'light',
-            serviceWorkers: 'block',
-        });
-        let mayLogin = false;
-        await context.route('**/*', async route => {
-            const request = route.request();
-            const url = new URL(request.url());
-            if (url.origin === base.origin && mayLogin && request.method() === 'POST'
-                && url.pathname === '/api/auth/login') {
-                mayLogin = false;
-                await route.continue();
-            } else if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())
-                && (!request.isNavigationRequest() || url.origin === base.origin)) {
-                await route.continue();
-            } else {
-                await route.abort();
-            }
-        });
-        const page = await context.newPage();
-        const encoder = entries.some(entry => entry.file.toLowerCase().endsWith('.webp'))
-            ? await context.newPage() : undefined;
-        page.setDefaultTimeout(timeout);
-        page.setDefaultNavigationTimeout(timeout);
-        const loginUrl = new URL('/login', base).href;
-        const loginResponse = response => response.url() === new URL('/api/auth/login', base).href
-            && response.request().method() === 'POST';
+        const executablePath = resolveChromiumExecutable(chromium.executablePath());
+        browser = await chromium.launch({ timeout, ...(executablePath ? { executablePath } : {}) });
 
-        stage = 'login';
-        checkHttp((await page.goto(loginUrl, { waitUntil: 'domcontentloaded' }))?.status());
-        const username = page.locator('#login_form_username');
-        await username.waitFor({ state: 'visible' });
-        for (const [index, entry] of entries.entries()) {
-            const row = report[index];
-            if (row.status || entry.route !== '/login') continue;
-            try {
-                await settle(page);
-                await save(page, encoder, entry, directory);
-                row.status = 'ok';
-            } catch (error) {
-                Object.assign(row, failure(error));
-                failed = true;
+        const roleSessions = new Map();
+        const getSessionForRole = async roleName => {
+            const key = loginMode === 'env' ? '__env__' : roleName;
+            if (!roleSessions.has(key)) {
+                roleSessions.set(key, await createRoleSession(browser, base, roleName, timeout));
             }
-        }
-        if (!report.some(row => !row.status)) return;
-
-        await username.fill(credentials.user);
-        await page.locator('#login_form_password').fill(credentials.password);
-        mayLogin = true;
-        const [auth] = await Promise.all([
-            page.waitForResponse(loginResponse, { timeout }),
-            page.locator('form#login_form button[type="submit"]').click(),
-        ]);
-        checkHttp(auth.status());
-        await page.waitForURL(new URL('/', base).href, { waitUntil: 'domcontentloaded', timeout });
+            return roleSessions.get(key);
+        };
 
         stage = 'capture';
-        for (const [index, entry] of entries.entries()) {
+        for (const [index, task] of tasks.entries()) {
             const row = report[index];
             if (row.status) continue;
-            const target = new URL(entry.route, base);
+            const startedAt = Date.now();
+            const isLoginPage = task.route === '/login' && !task.scenario;
+            const needsLogin = isLoginPage ? false : (task.scenario?.requiresLogin ?? true);
+            const allowWrites = Boolean(task.scenario);
+
+            let storageState;
+            if (needsLogin) {
+                storageState = await getSessionForRole(task.role);
+            }
+
+            const recordVideo = !skipVideo && !isLoginPage
+                ? { dir: join(tmpVideoRoot, task.articleId), size: { width: 1440, height: 900 } }
+                : undefined;
+
+            if (recordVideo) await mkdir(recordVideo.dir, { recursive: true });
+
+            const context = await browser.newContext({
+                viewport: { width: 1440, height: 900 },
+                locale: 'vi-VN',
+                colorScheme: 'light',
+                serviceWorkers: 'block',
+                ...(storageState ? { storageState } : {}),
+                ...(recordVideo ? { recordVideo } : {}),
+            });
+            await attachRouteGuard(context, base, {
+                allowSameOriginWrite: allowWrites,
+                getMayLogin: () => false,
+                clearMayLogin: () => {},
+            });
+
+            const page = await context.newPage();
+            const videoHandle = recordVideo ? page.video() : null;
+            page.setDefaultTimeout(timeout);
+            page.setDefaultNavigationTimeout(timeout);
+
+            const todoByStep = new Map((task.todos ?? []).map(t => [t.stepIndex, t]));
+            const preferredExt = task.file.toLowerCase().endsWith('.webp') ? 'webp' : 'png';
+            const needsWebpEncoder = preferredExt === 'webp'
+                || (task.scenario?.steps ?? []).some(s => s.file?.toLowerCase().endsWith('.webp'));
+            const encoder = needsWebpEncoder ? await context.newPage() : undefined;
+
             const apiErrors = [];
             const onResponse = response => {
-                const url = new URL(response.url());
-                if (url.origin === base.origin && url.pathname.startsWith('/api/') && response.status() >= 400) {
-                    apiErrors.push(response.status());
-                }
+                try {
+                    const url = new URL(response.url());
+                    if (url.origin === base.origin && url.pathname.startsWith('/api/') && response.status() >= 400) {
+                        apiErrors.push({ status: response.status(), path: url.pathname });
+                    }
+                } catch { /* ignore */ }
             };
             page.on('response', onResponse);
+
+            const capturedSteps = [];
             try {
-                checkHttp((await page.goto(target.href, { waitUntil: 'domcontentloaded' }))?.status());
-                await settle(page);
-                checkHttp(apiErrors.includes(403) ? 403 : apiErrors[0]);
-                if (await page.getByRole('heading', { name: 'Không tìm thấy trang hoặc bạn không có quyền truy cập.' }).isVisible()) {
-                    throw new CaptureError('403', 'route-unavailable-or-forbidden');
+                if (task.scenario) {
+                    const ctx = {
+                        base,
+                        timeout,
+                        articleId: task.articleId,
+                        role: task.role,
+                        getSessionForRole,
+                        browser,
+                        shared: {},
+                    };
+                    for (const action of task.scenario.setup) {
+                        const { executeAction } = await import('./scenarios.mjs');
+                        await executeAction(page, action, ctx);
+                    }
+                    for (const step of task.scenario.steps) {
+                        await executeScenarioStep(page, step, ctx);
+                        if (!step.capture) continue;
+                        if (await page.getByRole('heading', { name: 'Không tìm thấy trang hoặc bạn không có quyền truy cập.' }).isVisible().catch(() => false)) {
+                            throw new CaptureError('403', 'route-unavailable-or-forbidden');
+                        }
+                        const matchedTodo = todoByStep.get(step.stepIndex);
+                        const filename = step.file ?? matchedTodo?.file ?? defaultStepFilename(task.articleId, step.stepIndex, preferredExt);
+                        const bytes = await optimizeAndWriteImage(page, encoder, filename, directory);
+                        capturedSteps.push({ stepIndex: step.stepIndex, file: filename, bytes, status: 'ok' });
+                    }
+                    row.status = 'ok';
+                    row.reason = 'scenario';
+                    row.capturedSteps = capturedSteps;
+                } else {
+                    const target = new URL(task.route, base);
+                    checkHttp((await page.goto(target.href, { waitUntil: 'domcontentloaded' }))?.status());
+                    await settlePage(page, { timeout });
+                    const err403 = apiErrors.find(e => e.status === 403);
+                    if (err403) checkHttp(403);
+                    if (!isLoginPage && apiErrors.length) checkHttp(apiErrors[0].status);
+                    if (await page.getByRole('heading', { name: 'Không tìm thấy trang hoặc bạn không có quyền truy cập.' }).isVisible().catch(() => false)) {
+                        throw new CaptureError('403', 'route-unavailable-or-forbidden');
+                    }
+                    if (!isLoginPage && page.url() !== target.href) throw new CaptureError('error', 'unexpected-redirect');
+                    const bytes = await optimizeAndWriteImage(page, encoder, task.file, directory);
+                    capturedSteps.push({ stepIndex: task.todos?.[0]?.stepIndex ?? 0, file: task.file, bytes, status: 'ok' });
+                    row.status = 'ok';
+                    row.reason = isLoginPage ? undefined : 'page-only';
+                    row.capturedSteps = capturedSteps;
                 }
-                if (page.url() !== target.href) throw new CaptureError('error', 'unexpected-redirect');
-                await save(page, encoder, entry, directory);
-                row.status = 'ok';
-                row.reason = 'page-only';
             } catch (error) {
                 Object.assign(row, failure(error));
+                if (capturedSteps.length) row.capturedSteps = capturedSteps;
                 failed = true;
             } finally {
                 page.off('response', onResponse);
+                await context.close().catch(() => { failed = true; });
             }
+
+            if (videoHandle && row.status === 'ok') {
+                const rawPath = await videoHandle.path().catch(() => null);
+                if (rawPath && existsSync(rawPath)) {
+                    const outVideoPath = join(mediaRoot, task.articleId, 'video.webm');
+                    const videoResult = await finalizeVideo(rawPath, outVideoPath, {
+                        maxSeconds: task.scenario?.maxVideoSeconds ?? 30,
+                    });
+                    const vStat = await stat(outVideoPath).catch(() => null);
+                    row.video = {
+                        path: `.agent/tmp/kh-media/${task.articleId}/video.webm`,
+                        duration: videoResult.duration,
+                        originalDuration: videoResult.originalDuration,
+                        speed: videoResult.speed,
+                        bytes: vStat?.size ?? null,
+                        warning: videoResult.warning,
+                    };
+                }
+            }
+            row.elapsedMs = Date.now() - startedAt;
+            console.log(`[${index + 1}/${tasks.length}] ${task.articleId}: ${row.status} (${capturedSteps.length} ảnh${row.video ? `, video ${row.video.duration}s` : ''})`);
         }
     } catch (error) {
         failed = true;
         for (const row of report) {
             if (!row.status) Object.assign(row, failure(error), { stage });
         }
-        console.error(`Không hoàn thành bước ${stage}. Xem capture-report.json.`);
+        console.error(`Không hoàn thành bước ${stage}:`, error?.message ?? error);
     } finally {
         await browser?.close().catch(() => { failed = true; });
-        await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
-        console.log(`Ảnh: ${report.filter(row => row.status === 'ok').length} thành công, ${report.filter(row => row.status === 'skip').length} bỏ qua.`);
+        await rm(tmpVideoRoot, { recursive: true, force: true }).catch(() => {});
+        const mergedReport = await mergeReportRows(report);
+        await writeFile(reportPath, JSON.stringify(mergedReport, null, 2) + '\n');
+        console.log(`Ảnh: ${report.filter(row => row.status === 'ok').length} bài thành công, ${report.filter(row => row.status === 'skip').length} bỏ qua.`);
         if (failed) process.exitCode = 1;
     }
 }
 
 try {
     await run();
-} catch {
-    console.error('Không thể tạo manifest hoặc ghi báo cáo chụp ảnh.');
+} catch (error) {
+    console.error('Không thể tạo manifest hoặc ghi báo cáo chụp ảnh:', error?.message ?? error);
     process.exitCode = 1;
 }

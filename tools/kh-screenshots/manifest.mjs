@@ -30,7 +30,7 @@ export function scanSource(path, text) {
         }
         if (stepsIndent !== undefined && line.startsWith(stepsIndent + ']')) stepsIndent = undefined;
 
-        const opening = line.match(/^([ \t]*)\{\s*$/);
+        const opening = line.match(/^([ \t]*)\{(?:\s*$|\s*[a-zA-Z0-9_]+\s*:)/);
         if (stepsIndent !== undefined && opening && opening[1].length === stepsIndent.length + 4) {
             stepIndex++;
         }
@@ -88,6 +88,114 @@ export async function generateManifest() {
     await writeFile(manifestPath, JSON.stringify(entries, null, 2) + '\n');
     console.log(`Manifest: ${entries.length} mục, ${entries.filter(entry => entry.skip).length} skip (route-param).`);
     return entries;
+}
+
+/**
+ * Extract lightweight article metadata (id, category, audience, permissions, deepLink, steps)
+ * from TypeScript help sources without executing TS or bundling the app.
+ */
+export function scanArticleMetadata(path, text) {
+    const lines = text.split(/\r?\n/);
+    const articles = [];
+    let current = null;
+    let articleIndent = null;
+    let stepsIndent = null;
+
+    const parseJsonish = raw => {
+        try {
+            const normalized = raw
+                .replace(/PackageKey\.([A-Z0-9_]+)/g, '"$1"')
+                .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+                .replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, (_, s) => JSON.stringify(s))
+                .replace(/,(\s*[}\]])/g, '$1');
+            return JSON.parse(normalized);
+        } catch {
+            return null;
+        }
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const idMatch = line.match(/^([ \t]*)id:\s*(['"])([^'"]+)\2,/);
+        if (idMatch && (!current || idMatch[1].length === articleIndent?.length)) {
+            if (current) articles.push(current);
+            articleIndent = idMatch[1];
+            current = {
+                id: idMatch[3],
+                sourceFile: path,
+                category: undefined,
+                audience: [],
+                permissions: [],
+                deepLink: undefined,
+                stepCount: 0,
+                steps: [],
+            };
+            stepsIndent = null;
+            continue;
+        }
+        if (!current) continue;
+
+        if (stepsIndent === null) {
+            const cat = line.match(/^\s*category:\s*(['"])([^'"]+)\1,/);
+            if (cat) current.category = cat[2];
+
+            const dl = line.match(/^\s*deepLink:\s*(\{.*\}),?\s*$/);
+            if (dl) {
+                const parsed = parseJsonish(dl[1]);
+                if (parsed?.path) current.deepLink = parsed;
+            }
+
+            for (const field of ['audience', 'permissions']) {
+                const fieldMatch = line.match(new RegExp(`^\\s*${field}:\\s*(.*)$`));
+                if (fieldMatch) {
+                    let buf = fieldMatch[1].trim();
+                    let j = i;
+                    while (!buf.endsWith('],') && !buf.endsWith(']') && j + 1 < lines.length) {
+                        j++;
+                        buf += ' ' + lines[j].trim();
+                    }
+                    buf = buf.replace(/,\s*$/, '');
+                    const parsed = parseJsonish(buf);
+                    if (Array.isArray(parsed)) current[field] = parsed;
+                    i = j;
+                    break;
+                }
+            }
+
+            const stepsOpen = line.match(/^([ \t]*)steps:\s*\[\s*$/);
+            if (stepsOpen) {
+                stepsIndent = stepsOpen[1];
+            }
+        } else {
+            if (line.startsWith(stepsIndent + ']')) {
+                stepsIndent = null;
+                continue;
+            }
+            const opening = line.match(/^([ \t]*)\{(?:\s*$|\s*[a-zA-Z0-9_]+\s*:)/);
+            if (opening && opening[1].length === stepsIndent.length + 4) {
+                current.stepCount++;
+                current.steps.push({ stepIndex: current.stepCount - 1, openLine: i });
+            }
+        }
+    }
+    if (current) articles.push(current);
+    return articles;
+}
+
+export async function readAllArticleMetadata(repo = root) {
+    const articlesDir = resolve(repo, help, 'articles');
+    const entries = await readdir(articlesDir, { withFileTypes: true });
+    const paths = [`${help}/helpTopicsData.ts`, ...entries
+        .filter(file => file.isFile() && file.name.endsWith('.ts'))
+        .map(file => `${help}/articles/${file.name}`).sort()];
+    const map = new Map();
+    for (const path of paths) {
+        const text = await readFile(resolve(repo, path), 'utf8');
+        for (const meta of scanArticleMetadata(path, text)) {
+            map.set(meta.id, meta);
+        }
+    }
+    return map;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

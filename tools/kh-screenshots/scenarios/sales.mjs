@@ -1,0 +1,848 @@
+/**
+ * Kịch bản Playwright cho nhóm bài Knowledge Hub Bán hàng (`sales.ts`).
+ * Ưu tiên getByRole / getByText / getByPlaceholder / getByLabel, chỉ dùng dữ liệu giả.
+ */
+
+async function openQuoteTab(page) {
+    const tab = page.getByRole('tab', { name: /Báo Giá/i });
+    await tab.waitFor({ state: 'visible' });
+    await tab.click();
+    await page.waitForTimeout(300);
+}
+
+async function openOrderRow(page, preferText = /SO-2026-001|Khách hàng Test 01|DEMO-S02-SO/i) {
+    const preferredRow = page.getByRole('row', { name: preferText }).first();
+    const hasPreferred = await preferredRow.isVisible().catch(() => false);
+    const row = hasPreferred
+        ? preferredRow
+        : page.getByRole('row').filter({ has: page.getByRole('button') }).nth(1);
+    await row.waitFor({ state: 'visible' });
+    await row.getByRole('button').first().click();
+    await page.getByRole('dialog').last().waitFor({ state: 'visible' });
+}
+
+async function openQuoteEditRow(page, preferText = /Khách hàng Test 01/i) {
+    const preferredRow = page.getByRole('row', { name: preferText }).first();
+    const hasPreferred = await preferredRow.isVisible().catch(() => false);
+    const row = hasPreferred
+        ? preferredRow
+        : page.getByRole('row').filter({ has: page.getByRole('button') }).nth(1);
+    await row.waitFor({ state: 'visible' });
+    // Thao tác cột Báo giá: Copy(0), Link(1), Xem(2), Sửa(3)
+    await row.getByRole('button').nth(3).click();
+    await page.getByRole('dialog').last().waitFor({ state: 'visible' });
+}
+
+async function pickDropdownOption(page, pattern) {
+    const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
+    await dropdown.waitFor({ state: 'visible' });
+    const item = pattern
+        ? dropdown.locator('.ant-select-item-option').filter({ hasText: pattern }).first()
+        : dropdown.locator('.ant-select-item-option').first();
+    if (await item.isVisible().catch(() => false)) {
+        await item.click();
+    } else {
+        await dropdown.locator('.ant-select-item-option').first().click();
+    }
+}
+
+async function fillCustomerAndProductInOrderDrawer(page, settle) {
+    const dialog = page.getByRole('dialog').last();
+    // Chọn Khách hàng
+    const customerSelect = dialog.getByRole('combobox').first();
+    await customerSelect.click();
+    await page.keyboard.type('Khách hàng Test 01', { delay: 15 });
+    await page.waitForTimeout(300);
+    await pickDropdownOption(page, /Khách hàng Test 01/i);
+
+    // Thêm sản phẩm
+    const addProdBtn = dialog.getByRole('button', { name: /Thêm sản phẩm/i }).first();
+    await addProdBtn.scrollIntoViewIfNeeded();
+    await addProdBtn.click();
+    await page.waitForTimeout(250);
+
+    const prodCombo = dialog.getByRole('table').getByRole('combobox').first();
+    await prodCombo.click();
+    await page.keyboard.type('Sản phẩm Test 01', { delay: 15 });
+    await page.waitForTimeout(300);
+    await pickDropdownOption(page, /Sản phẩm Test 01/i);
+    await settle();
+}
+
+export default {
+    'SAL-001': {
+        route: '/sales',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-001-step-00-vi.png',
+                actions: [
+                    { type: 'goto', path: '/sales' },
+                    { type: 'click', role: 'tab', name: /Báo Giá/i },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-001-step-01-vi.png',
+                actions: [
+                    { type: 'click', role: 'button', name: /Tạo Báo Giá/i },
+                    { type: 'wait', role: 'dialog' },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-001-step-02-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page, settle }) => {
+                            await fillCustomerAndProductInOrderDrawer(page, settle);
+                        },
+                    },
+                ],
+            },
+            {
+                stepIndex: 3,
+                file: 'SAL-001-step-03-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'button', name: /Lưu Thông Tin|Lưu/i },
+                    { type: 'wait', text: /Tạo báo giá thành công|Đã lưu/i },
+                ],
+            },
+        ],
+    },
+
+    'SAL-002': {
+        route: '/sales',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-002-step-00-vi.png',
+                actions: [
+                    { type: 'goto', path: '/sales' },
+                    { type: 'click', role: 'tab', name: /Báo Giá/i },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-002-step-01-vi.png',
+                actions: [
+                    { type: 'custom', fn: async ({ page }) => { await openQuoteEditRow(page); } },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-002-step-02-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo Version Mới/i },
+                    { type: 'wait', text: /Đã tạo phiên bản mới/i },
+                ],
+            },
+            {
+                stepIndex: 3,
+                file: 'SAL-002-step-03-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            await openQuoteEditRow(page);
+                            const dialog = page.getByRole('dialog').last();
+                            await dialog.getByRole('button', { name: /Lịch sử/i }).first().click();
+                            await page.waitForTimeout(400);
+                        },
+                    },
+                ],
+            },
+        ],
+    },
+
+    'SAL-003': {
+        route: '/sales',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-003-step-01-vi.png',
+                actions: [
+                    { type: 'goto', path: '/sales' },
+                    { type: 'click', role: 'tab', name: /Báo Giá/i },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-003-step-02-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const row = page.getByRole('row', { name: /Khách hàng Test 01/i }).first();
+                            const targetRow = (await row.isVisible().catch(() => false))
+                                ? row
+                                : page.getByRole('row').filter({ has: page.getByRole('button') }).nth(1);
+                            const linkBtn = targetRow.getByRole('button').nth(1);
+                            await linkBtn.hover();
+                            await linkBtn.click();
+                            await page.waitForTimeout(400);
+                        },
+                    },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-003-step-03-vi.png',
+                actions: [
+                    { type: 'wait', ms: 250 },
+                ],
+            },
+        ],
+    },
+
+    'SAL-004': {
+        route: '/portal/quote/:uuid',
+        requiresLogin: false,
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    const session = await ctx.getSessionForRole('Kinh Doanh');
+                    const helperCtx = await ctx.browser.newContext({
+                        viewport: { width: 1440, height: 900 },
+                        storageState: session,
+                    });
+                    try {
+                        const hp = await helperCtx.newPage();
+                        await hp.goto(new URL('/sales', ctx.base).href, { waitUntil: 'domcontentloaded' });
+                        const orders = await hp.evaluate(async () => {
+                            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+                            const headers = token ? { Authorization: `Bearer ${token}` } : {};
+                            const res = await fetch('/api/sales', { headers });
+                            return res.ok ? res.json() : [];
+                        });
+                        const list = Array.isArray(orders) ? orders : (orders?.data ?? orders?.items ?? []);
+                        const quotes = list.filter(o => o?.uuid && o?.status === 'QUOTATION');
+                        const match = quotes.find(o => String(o?.customer?.name ?? o?.customer_name ?? '').includes('Test 01'))
+                            || quotes[0]
+                            || list.find(o => o?.uuid);
+                        ctx.shared.portalPath = match?.uuid ? `/portal/quote/${match.uuid}` : null;
+                    } finally {
+                        await helperCtx.close();
+                    }
+                },
+            },
+        ],
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-004-step-01-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx, settle }) => {
+                            if (!ctx.shared.portalPath) throw new Error('Không tìm thấy báo giá có uuid Portal để mở.');
+                            await page.goto(new URL(ctx.shared.portalPath, ctx.base).href, { waitUntil: 'domcontentloaded' });
+                            await settle();
+                            const verifyBtn = page.getByRole('button', { name: /Xác nhận truy cập/i });
+                            if (await verifyBtn.isVisible().catch(() => false)) {
+                                await page.getByPlaceholder(/Nhập mật khẩu/i).fill('erp4u');
+                                await verifyBtn.click();
+                                await settle();
+                            }
+                        },
+                    },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-004-step-02-vi.png',
+                actions: [
+                    { type: 'click', role: 'button', name: /Xác Nhận Đồng Ý|Đồng Ý/i, optional: true },
+                    { type: 'wait', ms: 400 },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-004-step-03-vi.png',
+                actions: [
+                    { type: 'click', role: 'button', name: /Hủy|Đóng|Cancel/i, optional: true },
+                    { type: 'click', role: 'button', name: /Thanh Toán & Lịch Sử/i, optional: true },
+                    { type: 'wait', ms: 300 },
+                ],
+            },
+        ],
+    },
+
+    'SAL-009': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-009-step-00-vi.png',
+                actions: [
+                    { type: 'goto', path: '/orders' },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-009-step-01-vi.png',
+                actions: [
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /BG-2612-0002|SO-2612-0001|Khách hàng Test 01/i); } },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Hủy Đơn/i },
+                    { type: 'wait', text: /Xác nhận hủy đơn hàng/i },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-009-step-02-vi.png',
+                actions: [
+                    { type: 'fill', placeholder: /Nhập lý do hủy đơn/i, value: 'Khách hàng Test 01 tạm hoãn đặt hàng' },
+                    { type: 'click', role: 'button', name: /Xác nhận Hủy/i },
+                    { type: 'wait', text: /Đã hủy đơn hàng/i },
+                ],
+            },
+        ],
+    },
+
+    'SAL-010': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-010-step-00-vi.png',
+                actions: [{ type: 'goto', path: '/orders' }],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-010-step-01-vi.png',
+                actions: [{ type: 'wait', ms: 200 }],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-010-step-02-vi.png',
+                actions: [
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001|SO-2026-002/i); } },
+                ],
+            },
+            {
+                stepIndex: 3,
+                file: 'SAL-010-step-03-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng/i },
+                ],
+            },
+        ],
+    },
+
+    'SAL-011': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-011-step-00-vi.png',
+                actions: [{ type: 'goto', path: '/orders' }],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-011-step-01-vi.png',
+                actions: [
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /6\. Checklist|6\. CL/i },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-011-step-02-vi.png',
+                actions: [
+                    { type: 'fill', within: 'dialog', placeholder: /Thêm task tùy chỉnh/i, value: 'Kiểm tra mẫu Demo 01', optional: true },
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const dialog = page.getByRole('dialog').last();
+                            const input = dialog.getByPlaceholder(/Thêm task tùy chỉnh/i).first();
+                            if (await input.isVisible().catch(() => false)) {
+                                await input.fill('Kiểm tra quy cách Demo 01');
+                                await dialog.getByRole('button', { name: /Thêm$/i }).first().click();
+                                await page.waitForTimeout(500);
+                            }
+                        },
+                    },
+                ],
+            },
+        ],
+    },
+
+    'SAL-012': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-012-step-01-vi.png',
+                actions: [
+                    { type: 'goto', path: '/orders' },
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /9\. Lịch sử hoạt động|9\. LS/i },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-012-step-02-vi.png',
+                actions: [{ type: 'wait', ms: 300 }],
+            },
+        ],
+    },
+
+    'SAL-013': {
+        route: '/sales/pricelist',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-013-step-01-vi.png',
+                actions: [
+                    { type: 'goto', path: '/sales/pricelist' },
+                    { type: 'click', role: 'button', name: /Tạo Bảng Giá Mới/i },
+                    { type: 'wait', role: 'dialog' },
+                    { type: 'fill', within: 'dialog', placeholder: /Giá bán lẻ/i, value: 'Bảng giá Demo Test 01' },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-013-step-02-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page, settle }) => {
+                            const dialog = page.getByRole('dialog').last();
+                            const combo = dialog.getByRole('combobox').first();
+                            await combo.click();
+                            await page.waitForTimeout(250);
+                            await pickDropdownOption(page);
+                            const startDate = dialog.getByPlaceholder(/Start date|Từ ngày/i).first();
+                            if (await startDate.isVisible().catch(() => false)) {
+                                await startDate.click();
+                                await startDate.fill('20/12/2026');
+                                await startDate.press('Enter');
+                                const endDate = dialog.getByPlaceholder(/End date|Đến ngày/i).first();
+                                await endDate.fill('31/12/2026');
+                                await endDate.press('Enter');
+                            }
+                            await dialog.getByRole('button', { name: /OK|Tạo|Lưu/i }).last().click();
+                            await settle();
+                            const configBtn = page.getByRole('button', { name: /Cấu hình giá/i }).first();
+                            await configBtn.waitFor({ state: 'visible' });
+                            await configBtn.click();
+                            await page.getByRole('dialog').last().waitFor({ state: 'visible' });
+                        },
+                    },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-013-step-03-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page, settle }) => {
+                            const dialog = page.getByRole('dialog').last();
+                            const prodCombo = dialog.getByRole('combobox').first();
+                            await prodCombo.click();
+                            await page.keyboard.type('Sản phẩm Test 01', { delay: 15 });
+                            await page.waitForTimeout(300);
+                            await pickDropdownOption(page, /Sản phẩm Test 01/i);
+                            const priceInput = dialog.getByPlaceholder('0').first();
+                            await priceInput.fill('100000');
+                            await dialog.getByRole('button', { name: /Lưu Cấu Hình/i }).click();
+                            await settle();
+                        },
+                    },
+                ],
+            },
+        ],
+    },
+
+    'SAL-015': {
+        route: '/sales/promotions',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-015-step-01-vi.png',
+                actions: [
+                    { type: 'goto', path: '/sales/promotions' },
+                    { type: 'click', role: 'button', name: /Tạo Khuyến Mãi/i },
+                    { type: 'wait', role: 'dialog' },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-015-step-02-vi.png',
+                actions: [
+                    { type: 'fill', within: 'dialog', label: /Tên chương trình/i, value: 'Khuyến mãi Demo Test 01' },
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const dialog = page.getByRole('dialog').last();
+                            const valInput = dialog.getByLabel(/Giá trị giảm/i).first();
+                            if (await valInput.isVisible().catch(() => false)) {
+                                await valInput.fill('10');
+                            }
+                        },
+                    },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-015-step-03-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'button', name: /^Tạo$|OK/i },
+                    { type: 'wait', ms: 500 },
+                ],
+            },
+        ],
+    },
+
+    'SAL-018': {
+        route: '/upload',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-018-step-00-vi.png',
+                actions: [{ type: 'goto', path: '/upload' }],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-018-step-01-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const btn = page.getByRole('button', { name: /Mở Công Cụ Import/i }).last();
+                            await btn.scrollIntoViewIfNeeded();
+                            await btn.click();
+                            await page.getByRole('dialog').last().waitFor({ state: 'visible' });
+                        },
+                    },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-018-step-02-vi.png',
+                actions: [{ type: 'wait', text: /Kéo thả file vào đây/i }],
+            },
+        ],
+    },
+
+    'SAL-019': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-019-step-00-vi.png',
+                actions: [{ type: 'goto', path: '/orders' }],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-019-step-01-vi.png',
+                actions: [
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /2\. Hợp đồng & Hóa đơn|2\. HĐ/i },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-019-step-02-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'button', name: /Soạn Thảo & In Hợp Đồng|Mở Hợp Đồng Đã Lưu/i },
+                    { type: 'wait', role: 'dialog' },
+                ],
+            },
+            {
+                stepIndex: 3,
+                file: 'SAL-019-step-03-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const modal = page.getByRole('dialog').last();
+                            const tplCombo = modal.getByRole('combobox').first();
+                            if (await tplCombo.isVisible().catch(() => false)) {
+                                await tplCombo.click();
+                                await page.waitForTimeout(300);
+                                const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
+                                const firstOpt = dropdown.locator('.ant-select-item-option').first();
+                                if (await firstOpt.isVisible().catch(() => false)) {
+                                    await firstOpt.click();
+                                } else {
+                                    await page.keyboard.press('Escape');
+                                }
+                            }
+                            const saveBtn = modal.getByRole('button', { name: /Lưu Bản Nháp/i });
+                            if (await saveBtn.isVisible().catch(() => false)) {
+                                await saveBtn.click();
+                                await page.waitForTimeout(500);
+                            }
+                        },
+                    },
+                ],
+            },
+        ],
+    },
+
+    'SAL-020': {
+        route: '/orders',
+        role: 'Kế Toán',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-020-step-00-vi.png',
+                actions: [{ type: 'goto', path: '/orders' }],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-020-step-01-vi.png',
+                actions: [
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-003|DEMO-S02-SO/i); } },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /3\. Thanh toán|3\. TT/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán|Thêm TT/i },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-020-step-02-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const modal = page.getByRole('dialog').last();
+                            const amountInput = modal.getByRole('spinbutton').first();
+                            if (await amountInput.isVisible().catch(() => false)) {
+                                await amountInput.fill('100000');
+                            }
+                        },
+                    },
+                ],
+            },
+            {
+                stepIndex: 3,
+                file: 'SAL-020-step-03-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'button', name: /Lưu Đã Thu Tiền/i },
+                    { type: 'wait', ms: 600 },
+                ],
+            },
+        ],
+    },
+
+    'SAL-021': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-021-step-00-vi.png',
+                actions: [{ type: 'goto', path: '/orders' }],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-021-step-01-vi.png',
+                actions: [
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Giữ Kho \(Book\)/i },
+                    { type: 'wait', ms: 500 },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-021-step-02-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng|4\. GH/i },
+                ],
+            },
+        ],
+    },
+
+    'SAL-022': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-022-step-00-vi.png',
+                actions: [{ type: 'goto', path: '/orders' }],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-022-step-01-vi.png',
+                actions: [
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng|4\. GH/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo Phiếu Xuất Kho/i },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-022-step-02-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', text: /Bản nháp/i, optional: true },
+                    { type: 'wait', ms: 300 },
+                ],
+            },
+            {
+                stepIndex: 3,
+                file: 'SAL-022-step-03-vi.png',
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'button', name: /OK|Tạo|Lưu/i, optional: true },
+                    { type: 'wait', ms: 400 },
+                ],
+            },
+        ],
+    },
+
+    'SAL-025': {
+        route: '/sales/strategy',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-025-step-01-vi.png',
+                actions: [{ type: 'goto', path: '/sales/strategy' }],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-025-step-02-vi.png',
+                actions: [{ type: 'scroll', direction: 'down' }],
+            },
+        ],
+    },
+
+    'SAL-026': {
+        route: '/sales/bod',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-026-step-01-vi.webp',
+                actions: [
+                    { type: 'goto', path: '/sales/bod' },
+                    { type: 'click', role: 'button', name: /Làm mới/i },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-026-step-02-vi.webp',
+                actions: [{ type: 'scroll', direction: 'down' }],
+            },
+        ],
+    },
+
+    'SAL-027': {
+        route: '/sales/bod-follow-up',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-027-step-01-vi.webp',
+                actions: [
+                    { type: 'goto', path: '/sales/bod-follow-up' },
+                    { type: 'click', role: 'tab', name: /Tab Lead/i, optional: true },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-027-step-02-vi.webp',
+                actions: [
+                    { type: 'click', role: 'tab', name: /Đơn Hàng \(Đang SX\)/i, optional: true },
+                    { type: 'fill', placeholder: /Tìm mã, tên khách/i, value: 'Khách hàng', optional: true },
+                ],
+            },
+        ],
+    },
+
+    'SAL-008': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-008-step-01-vi.png',
+                actions: [
+                    { type: 'goto', path: '/orders' },
+                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2612-0001/i); } },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-008-step-02-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const dialog = page.getByRole('dialog').last();
+                            const btn = dialog.getByRole('button', { name: /Xác nhận đơn/i }).first();
+                            if (await btn.isVisible().catch(() => false)) {
+                                await btn.click();
+                                await page.getByRole('button', { name: /^Xác nhận$/i }).last().click().catch(() => {});
+                                await page.waitForTimeout(400);
+                            }
+                        },
+                    },
+                ],
+            },
+        ],
+    },
+
+    'SAL-017': {
+        route: '/sales/strategy',
+        role: 'Kinh Doanh',
+        steps: [
+            {
+                stepIndex: 0,
+                file: 'SAL-017-step-01-vi.png',
+                actions: [
+                    { type: 'goto', path: '/sales/strategy' },
+                    { type: 'click', role: 'button', name: /Nhập chỉ tiêu bán hàng/i },
+                    { type: 'wait', role: 'dialog' },
+                ],
+            },
+            {
+                stepIndex: 1,
+                file: 'SAL-017-step-02-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const dialog = page.getByRole('dialog').last();
+                            const empCombo = dialog.getByRole('combobox').first();
+                            await empCombo.click();
+                            await page.waitForTimeout(250);
+                            await pickDropdownOption(page, /Nhân viên Demo 01/i);
+                        },
+                    },
+                ],
+            },
+            {
+                stepIndex: 2,
+                file: 'SAL-017-step-03-vi.png',
+                actions: [
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const dialog = page.getByRole('dialog').last();
+                            await dialog.getByLabel(/Doanh số/i).fill('50000000');
+                            await dialog.getByLabel(/Khách hàng tiềm năng mới/i).fill('20');
+                            await dialog.getByLabel(/Hoạt động/i).fill('40');
+                            await dialog.getByRole('button', { name: /Lưu chỉ tiêu/i }).click();
+                            await page.waitForTimeout(500);
+                        },
+                    },
+                ],
+            },
+        ],
+    },
+};

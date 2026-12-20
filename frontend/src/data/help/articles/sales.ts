@@ -40,19 +40,22 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Leads & Báo giá","path":"/sales"},
         steps: [
             {
+                image: '/help/screenshots/SAL-001-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): SAL-001-step-01-vi.png — /sales, Nhân viên bán hàng (SALES:view, SALES:create)
             {
+                image: '/help/screenshots/SAL-001-step-01-vi.png',
                 title: "1. Mở biểu mẫu",
                 description: "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn “Tạo Báo Giá” hoặc “Tạo” trên màn hình nhỏ.",
             },
             {
+                image: '/help/screenshots/SAL-001-step-02-vi.png',
                 title: "2. Nhập thông tin",
                 description: "Chọn “Khách hàng” và “Ngày đặt”. Dùng “+ Thêm sản phẩm” (màn hình nhỏ: “Thêm sản phẩm”) để chọn mặt hàng, kiểm tra số lượng và “Đơn giá”.",
             },
             {
+                image: '/help/screenshots/SAL-001-step-03-vi.png',
                 title: "3. Lưu và kiểm tra",
                 description: "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Tạo báo giá thành công”, tìm lại báo giá trong tab “Báo Giá”. Báo giá mới có trạng thái QUOTATION.",
                 warning: "Nếu lưu thất bại, kiểm tra quyền tạo và các trường bắt buộc.",
@@ -94,20 +97,23 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Leads & Báo giá","path":"/sales"},
         steps: [
             {
+                image: '/help/screenshots/SAL-002-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:create để tạo phiên bản và SALES:update để sửa báo giá. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): SAL-002-step-01-vi.png — /sales, Nhân viên bán hàng (SALES:view, SALES:create, SALES:update)
             {
+                image: '/help/screenshots/SAL-002-step-01-vi.png',
                 title: "1. Mở báo giá",
                 description: "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn “Sửa” trên báo giá đã lưu.",
             },
             {
+                image: '/help/screenshots/SAL-002-step-02-vi.png',
                 title: "2. Tạo phiên bản",
                 description: "Chọn “Tạo Version Mới”. Trên màn hình nhỏ, mở “Thêm” trước. Hệ thống lưu dữ liệu đã lưu trên máy chủ và tăng số phiên bản.",
                 warning: "Lưu nội dung cần đưa vào ảnh chụp trước khi tạo phiên bản. Khi gặp “Lỗi tạo revision”, mở lịch sử để kiểm tra trước khi thử lại.",
             },
             {
+                image: '/help/screenshots/SAL-002-step-03-vi.png',
                 title: "3. Kiểm tra phiên bản",
                 description: "Chọn “Lịch sử” để xem danh sách phiên bản.",
             },
@@ -145,16 +151,18 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Leads & Báo giá","path":"/sales"},
         steps: [
-            // TODO(KH-014 screenshot): SAL-003-step-01-vi.png — /sales, Nhân viên bán hàng (SALES:view)
             {
+                image: '/help/screenshots/SAL-003-step-01-vi.png',
                 title: "1. Tìm báo giá",
                 description: "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Tìm dòng báo giá của Khách hàng Test 01.",
             },
             {
+                image: '/help/screenshots/SAL-003-step-02-vi.png',
                 title: "2. Sao chép liên kết",
                 description: "Chọn biểu tượng liên kết “Copy Link Portal” (màn hình nhỏ: “Link”). Nếu thấy “Chưa có Link”, mở báo giá và kiểm tra dữ liệu trước khi chia sẻ. Khi thấy “Copied!”, liên kết đã nằm trong clipboard.",
             },
             {
+                image: '/help/screenshots/SAL-003-step-03-vi.png',
                 title: "3. Chia sẻ liên kết",
                 description: "Dán liên kết vào kênh liên hệ đã chọn. Người nhận mở liên kết để xem báo giá và phản hồi.",
                 warning: "Kiểm tra đúng người nhận trước khi chia sẻ liên kết Portal.",
@@ -210,17 +218,19 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: '04/12/2026',
         deepLink: {"label":"Mở CRM để lấy liên kết Portal","path":"/sales"},
         steps: [
-            // TODO(KH-014 screenshot): SAL-004-step-01-vi.png — /portal/quote/:uuid, Khách hàng có liên kết Portal ()
             {
+                image: '/help/screenshots/SAL-004-step-01-vi.png',
                 title: "1. Mở liên kết",
                 description: "Mở liên kết /portal/quote/:uuid do nhân viên bán hàng cung cấp. Kiểm tra nội dung của báo giá.",
                 warning: "Nếu thấy “Không tìm thấy dữ liệu hoặc đường dẫn không hợp lệ.”, xin lại liên kết đúng.",
             },
             {
+                image: '/help/screenshots/SAL-004-step-02-vi.png',
                 title: "2. Phản hồi",
                 description: "Chọn “Xác Nhận Đồng Ý” (màn hình nhỏ: “Đồng Ý”). Trong “Xác thực thông tin”, nhập số điện thoại hoặc email khớp thông tin báo giá rồi chọn “Xác nhận & Đặt cọc”. Có thể chọn “Từ Chối” để phản hồi từ chối.",
             },
             {
+                image: '/help/screenshots/SAL-004-step-03-vi.png',
                 title: "3. Kiểm tra kết quả",
                 description: "Khi đồng ý, Portal báo “Xác nhận báo giá thành công!” và báo giá chuyển thành đơn SO_PENDING. Khi từ chối, báo giá chuyển CANCELLED.",
                 warning: "Nếu thông tin xác thực không chính xác, kiểm tra lại SĐT hoặc email với người gửi. Đối chiếu khoản thu trong “3. Thanh toán” của SO sau khi nhận tiền.",
@@ -277,15 +287,17 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
+                image: '/help/screenshots/SAL-009-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:update. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): SAL-009-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
             {
+                image: '/help/screenshots/SAL-009-step-01-vi.png',
                 title: "1. Mở đơn cần hủy",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Hủy Đơn”. Trên màn hình nhỏ, tìm thao tác trong menu “Thêm”.",
             },
             {
+                image: '/help/screenshots/SAL-009-step-02-vi.png',
                 title: "2. Nhập lý do và xác nhận",
                 description: "Trong “Xác nhận hủy đơn hàng”, nhập lý do vào “Nhập lý do hủy đơn...” rồi chọn “Xác nhận Hủy”. Kiểm tra thông báo “Đã hủy đơn hàng” và trạng thái CANCELLED. Hệ thống giải phóng hàng đang giữ cho đơn và tự xóa hóa đơn VAT nháp của đơn. Khi đơn đã hủy còn phiếu giao nháp (DRAFT) hoặc chờ xuất (PENDING_EXPORT), vẫn có thể xóa các phiếu này để giải phóng giữ kho treo.",
                 warning: "Máy chủ từ chối hủy đơn đã hoàn thành, đã giao hàng hoặc đã có phiếu giao xuất kho một phần (cần lập phiếu trả hàng/hoàn kho trước khi huỷ). Với đơn đã hủy, phiếu giao đã xuất kho không thể xóa; mọi giao dịch tài chính và vận đơn mới trên đơn hủy cũng bị khóa (chỉ hủy hoặc đồng bộ trạng thái hủy vận đơn).",
@@ -345,19 +357,22 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
+                image: '/help/screenshots/SAL-010-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kế toán dùng SALES:view để mở và đọc SO. Kinh doanh lưu thay đổi trạng thái đơn với SALES:update, riêng trạng thái giao hàng do Kho xác nhận xuất kho cập nhật tự động.",
             },
-            // TODO(KH-014 screenshot): SAL-010-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view)
             {
+                image: '/help/screenshots/SAL-010-step-01-vi.png',
                 title: "1. Xem danh sách SO",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Kiểm tra cột “Trạng Thái”. Đơn mới lưu trực tiếp hoặc từ báo giá đã chốt bắt đầu ở SO_PENDING và xuất hiện với nhãn “Mới”.",
             },
             {
+                image: '/help/screenshots/SAL-010-step-02-vi.png',
                 title: "2. Đối chiếu chi tiết",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở trường “Trạng thái”, mã SO_PENDING có nhãn “Xác nhận đơn hàng”. Các trạng thái tiếp theo gồm “Đã đặt cọc”, “Đã duyệt mẫu SX”, “Đang sản xuất”, “Giao 1 phần” (PARTIAL_DELIVERY), “Đã giao hàng” (DELIVERED), “Hoàn tất” (COMPLETED). Lựa chọn “Đã Hủy” (CANCELLED) chỉ hiện với đơn đã hủy và bị khóa trong trường “Trạng thái”. Khi Kho xác nhận xuất kho trên phiếu giao, hệ thống tự động chuyển đơn sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất.",
             },
             {
+                image: '/help/screenshots/SAL-010-step-03-vi.png',
                 title: "3. Kiểm tra nghiệp vụ liên quan",
                 description: "Mở “3. Thanh toán” để đối chiếu khoản đã thu và “4. Giao hàng” để kiểm tra phiếu xuất. Hệ thống cập nhật “Giao 1 phần” và “Đã giao hàng” khi Kho xác nhận xuất. Để hủy đơn còn đủ điều kiện, dùng “Hủy Đơn” theo SAL-009. Khi đơn đã “Hoàn tất” hoặc “Đã Hủy”, các phiếu giao và giao dịch tài chính liên quan sẽ bị khóa chỉnh sửa số liệu/xóa theo quy tắc chứng từ. Dùng lịch sử hoạt động để xem các thao tác đã ghi nhận.",
             },
@@ -413,15 +428,17 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
+                image: '/help/screenshots/SAL-011-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kế toán tra cứu đơn và checklist với SALES:view. Kinh doanh phụ trách đánh dấu và thêm việc. Nếu thiếu nút khi được phân công, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): SAL-011-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view)
             {
+                image: '/help/screenshots/SAL-011-step-01-vi.png',
                 title: "1. Mở checklist",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “6. Checklist” (màn hình nhỏ: “6. CL”).",
             },
             {
+                image: '/help/screenshots/SAL-011-step-02-vi.png',
                 title: "2. Cập nhật việc cần làm",
                 description: "Đánh dấu ô của việc cần cập nhật. Để thêm việc riêng, nhập nội dung trong “Thêm task tùy chỉnh...” và chọn “Thêm”. Kiểm tra ô đã đổi trạng thái hoặc việc mới xuất hiện.",
                 warning: "Nếu gặp “Thêm task thất bại”, tải lại checklist để xác nhận kết quả trước khi thử lại.",
@@ -458,12 +475,13 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
-            // TODO(KH-014 screenshot): SAL-012-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view)
             {
+                image: '/help/screenshots/SAL-012-step-01-vi.png',
                 title: "1. Mở lịch sử",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “9. Lịch sử hoạt động” (màn hình nhỏ: “9. LS”).",
             },
             {
+                image: '/help/screenshots/SAL-012-step-02-vi.png',
                 title: "2. Đọc các hoạt động",
                 description: "Đối chiếu các mục lịch sử của đơn với mốc cần kiểm tra. Xem thêm “6. Checklist” để theo dõi các việc còn mở.",
                 warning: "Khi thấy “Không thể tải lịch sử hoạt động”, kiểm tra kết nối và quyền SALES:view rồi mở lại.",
@@ -519,16 +537,18 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Bảng giá (Price List)","path":"/sales/pricelist"},
         steps: [
-            // TODO(KH-014 screenshot): SAL-013-step-01-vi.png — /sales/pricelist, Nhân viên bán hàng (SALES:view, SALES:create, USERS:view)
             {
+                image: '/help/screenshots/SAL-013-step-01-vi.png',
                 title: "1. Tạo bảng giá",
                 description: "Vào “Bán hàng (CRM)” → “Bảng giá (Price List)”. Chọn “Tạo Bảng Giá Mới”. Nhập “Tên Bảng Giá”, chọn “Áp dụng cho Nhóm Quyền” và “Thời gian hiệu lực” (DD/MM/YYYY). “Mô tả” có thể để trống. Xác nhận để lưu bảng giá.",
             },
             {
+                image: '/help/screenshots/SAL-013-step-02-vi.png',
                 title: "2. Thiết lập giá theo SKU",
                 description: "Chọn “Cấu hình giá” trên bảng vừa tạo. Chọn “Sản phẩm áp dụng”, nhập “Giá (SL 100) - Giá Gốc”. Có thể thêm “Giá (SL 50)”, “Giá (SL 30)”, “Giá Min (₫)” hoặc “Margin Min (%)”.",
             },
             {
+                image: '/help/screenshots/SAL-013-step-03-vi.png',
                 title: "3. Lưu cấu hình",
                 description: "Chọn “Lưu Cấu Hình”. Kiểm tra quy tắc của SKU trong cùng bảng giá. Nếu thiếu nhóm hoặc SKU trong danh sách, kiểm tra quyền truy cập dữ liệu nguồn. Nút “AI Trợ Giá” trong “Bảng giá” chỉ dùng được khi gói AI đã bật. Rê chuột lên nút mờ để xem lý do.",
             },
@@ -574,16 +594,18 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Khuyến mãi","path":"/sales/promotions"},
         steps: [
-            // TODO(KH-014 screenshot): SAL-015-step-01-vi.png — /sales/promotions, Nhân viên bán hàng (SALES:view, SALES:create)
             {
+                image: '/help/screenshots/SAL-015-step-01-vi.png',
                 title: "1. Mở biểu mẫu",
                 description: "Vào “Bán hàng (CRM)” → “Khuyến mãi” và chọn “Tạo Khuyến Mãi”.",
             },
             {
+                image: '/help/screenshots/SAL-015-step-02-vi.png',
                 title: "2. Nhập điều kiện",
                 description: "Nhập “Tên chương trình”, “Loại giảm giá”, “Giá trị giảm” và “Thời gian áp dụng”. Chọn “Khách hàng áp dụng (để trống = tất cả)” hoặc “Sản phẩm áp dụng (để trống = tất cả)” để giới hạn phạm vi.",
             },
             {
+                image: '/help/screenshots/SAL-015-step-03-vi.png',
                 title: "3. Lưu chương trình",
                 description: "Chọn “Tạo”. Kiểm tra chương trình trong danh sách sau thông báo “Tạo khuyến mãi thành công”.",
                 warning: "Nếu thấy “Có lỗi xảy ra”, kiểm tra quyền tạo và các trường bắt buộc.",
@@ -631,15 +653,17 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Trang import","path":"/upload"},
         steps: [
             {
+                image: '/help/screenshots/SAL-018-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): SAL-018-step-01-vi.png — /upload, Nhân viên bán hàng (SALES:create)
             {
+                image: '/help/screenshots/SAL-018-step-01-vi.png',
                 title: "1. Lấy mẫu đơn bán",
                 description: "Mở trang import, tìm “7. Đơn Hàng (Sales)” và chọn “Mở Công Cụ Import”. Trong hộp thoại, chọn “Tải File Mẫu”.",
             },
             {
+                image: '/help/screenshots/SAL-018-step-02-vi.png',
                 title: "2. Nhập tệp đã điền",
                 description: "Kéo vào vùng “Kéo thả file vào đây hoặc click để chọn file” hoặc bấm để chọn tệp đã điền. Chỉ dùng tệp .xlsx (Excel 2007+) tối đa 10 MB và mặc định không quá 5.000 dòng dữ liệu, không tính dòng tiêu đề. Với tệp .xls, mở trong Excel và lưu thành .xlsx. Công cụ gửi tệp khi chọn.",
             },
@@ -698,19 +722,22 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
+                image: '/help/screenshots/SAL-019-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:update. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): SAL-019-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
             {
+                image: '/help/screenshots/SAL-019-step-01-vi.png',
                 title: "1. Mở công cụ soạn hợp đồng",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “2. Hợp đồng & Hóa đơn” (màn hình nhỏ: “2. HĐ”). Chọn “Soạn Thảo & In Hợp Đồng” hoặc “Mở Hợp Đồng Đã Lưu”.",
             },
             {
+                image: '/help/screenshots/SAL-019-step-02-vi.png',
                 title: "2. Điền từ mẫu",
                 description: "Chọn “Mẫu Hợp Đồng”, đối chiếu thông tin bên mua và bên bán, điền các biến còn thiếu và kiểm tra nội dung hiển thị.",
             },
             {
+                image: '/help/screenshots/SAL-019-step-03-vi.png',
                 title: "3. Lưu bản nháp",
                 description: "Chọn “Lưu Bản Nháp”. Sau thông báo “Đã lưu bản nháp hợp đồng thành công!”, có thể mở lại hợp đồng từ SO. Số hợp đồng (dạng TLG/năm-mã đơn) được cố định ở lần lưu đầu tiên và không đổi khi mở lại. Nếu mẫu có {{items_table}}, bảng sản phẩm nằm đúng vị trí đó; nếu không, bảng được nối vào cuối hợp đồng.",
                 warning: "Nếu gặp “Vui lòng chọn mẫu hợp đồng”, chọn mẫu trước khi lưu.",
@@ -765,20 +792,23 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
+                image: '/help/screenshots/SAL-020-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kế toán mở SO với SALES:view, xem tab “3. Thanh toán” với FINANCE:view và ghi khoản đặt cọc với FINANCE:create. Nhân viên bán hàng không có quyền FINANCE:view thì không xem được tab này. Nếu thiếu tab hoặc nút thêm khoản thu, liên hệ quản trị kiểm tra quyền.",
             },
-            // TODO(KH-014 screenshot): SAL-020-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, FINANCE:create)
             {
+                image: '/help/screenshots/SAL-020-step-01-vi.png',
                 title: "1. Mở lịch sử thanh toán",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “3. Thanh toán” (màn hình nhỏ: “3. TT”), rồi chọn “Thêm thanh toán” hoặc “Thêm TT”.",
             },
             {
+                image: '/help/screenshots/SAL-020-step-02-vi.png',
                 title: "2. Nhập số tiền và lưu",
                 description: "Nhập “Số tiền” đã nhận, kiểm tra thông tin đợt thu rồi chọn “Lưu Đã Thu Tiền”.",
                 warning: "Nếu thấy “Nhập số tiền hợp lệ”, nhập số lớn hơn 0. Không thể sửa số tiền, duyệt hoặc xóa giao dịch khi SO đã hủy (CANCELLED); nếu SO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm — sai số liệu cần lập bút toán điều chỉnh.",
             },
             {
+                image: '/help/screenshots/SAL-020-step-03-vi.png',
                 title: "3. Kiểm tra khoản thu",
                 description: "Sau “Đã lưu thanh toán!”, kiểm tra dòng “Đã Thu”, tổng “Đã TT” và trạng thái thanh toán do hệ thống cập nhật. Với khoản công nợ sau giao, xem FIN-006.",
             },
@@ -821,15 +851,17 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
+                image: '/help/screenshots/SAL-021-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): SAL-021-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:create)
             {
+                image: '/help/screenshots/SAL-021-step-01-vi.png',
                 title: "1. Mở thao tác giữ kho",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Giữ Kho (Book)”. Trên màn hình nhỏ, mở “Thêm” trước.",
             },
             {
+                image: '/help/screenshots/SAL-021-step-02-vi.png',
                 title: "2. Xem kết quả",
                 description: "Đọc thông báo trả về rồi mở “4. Giao hàng” để đối chiếu trạng thái giữ kho của các mặt hàng.",
                 warning: "Nếu gặp “Không thể giữ kho” hoặc lỗi tồn khả dụng, kiểm tra mặt hàng và tồn kho trước khi thử lại.",
@@ -904,20 +936,23 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
+                image: '/help/screenshots/SAL-022-step-00-vi.png',
                 title: "Quyền thao tác",
                 description: "Kinh doanh tạo phiếu giao (nháp hoặc chờ xuất), duyệt phiếu nháp thành chính thức và cập nhật thông tin giao nhận khi phiếu chưa xuất với SALES:create / SALES:update (gửi email thông báo giao hàng cho khách cũng cần quyền SALES:update). Chỉ bộ phận Kho (tại /inventory) bấm xác nhận xuất kho mới chuyển phiếu sang đã xuất (SHIPPED), trừ tồn, giải phóng giữ kho và tự động cập nhật trạng thái đơn bán.",
             },
-            // TODO(KH-014 screenshot): SAL-022-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:create)
             {
+                image: '/help/screenshots/SAL-022-step-01-vi.png',
                 title: "1. Mở phiếu xuất",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “4. Giao hàng” (màn hình nhỏ: “4. GH”), rồi chọn “Tạo Phiếu Xuất Kho”.",
             },
             {
+                image: '/help/screenshots/SAL-022-step-02-vi.png',
                 title: "2. Chọn loại phiếu và số lượng",
                 description: "Chọn “Chính thức (Xuất kho)” (PENDING_EXPORT) hoặc “Bản nháp (Chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho. Trong hộp thoại phiếu giao, “Trạng thái phiếu” hiển thị dưới dạng thẻ chỉ đọc.",
                 warning: "Ưu tiên mặt hàng đã giữ kho. Phiếu nháp không trừ tồn kho. Hãng vận chuyển (GHTK/Lalamove) không tự chuyển phiếu chưa xuất kho sang đã giao; Kho phải xác nhận xuất tại /inventory.",
             },
             {
+                image: '/help/screenshots/SAL-022-step-03-vi.png',
                 title: "3. Lưu, bàn giao kho và lưu ý khóa phiếu",
                 description: "Xác nhận trong hộp thoại “Tạo Phiếu Xuất Kho” rồi kiểm tra phiếu trong danh sách giao hàng của đơn. Bàn giao phiếu chính thức cho Kho xác nhận xuất theo INV-019. Sau khi Kho xác nhận xuất, trạng thái đơn bán tự chuyển sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất. Nếu gặp “Lỗi lưu phiếu xuất kho”, kiểm tra số lượng và tồn khả dụng. Nút “Gửi Zalo ZNS Thông báo giao hàng” trên phiếu cần gói MARKETING và quyền SALES:update. Khi nút bị mờ, rê chuột để xem lý do.",
                 warning: "Vì sao không xóa hoặc sửa được phiếu giao? Phiếu đã xuất kho (SHIPPED/COMPLETED) không thể xóa, không đổi trạng thái hay sửa danh sách/số lượng hàng (sai thì lập phiếu trả hàng theo quy trình kho). Khi đơn đã hủy (CANCELLED), chỉ xóa được phiếu nháp hoặc chờ xuất để dọn phiếu treo.",
@@ -961,12 +996,13 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Chiến lược Sales","path":"/sales/strategy"},
         steps: [
-            // TODO(KH-014 screenshot): SAL-025-step-01-vi.png — /sales/strategy, Quản lý bán hàng (SALES:view)
             {
+                image: '/help/screenshots/SAL-025-step-01-vi.png',
                 title: "1. Chọn kỳ báo cáo",
                 description: "Vào “Bán hàng (CRM)” → “Chiến lược Sales”. Chọn khoảng thời gian bằng bộ lọc ngày.",
             },
             {
+                image: '/help/screenshots/SAL-025-step-02-vi.png',
                 title: "2. Đọc kết quả",
                 description: "Đối chiếu “Tổng Lead”, “Tỷ lệ chuyển đổi” và “Doanh thu thực”. Mở các phần “Báo cáo 3: KPI Scorecard” và “Báo cáo 6: Top Sản Phẩm Bán Chạy” để xem chi tiết.",
             },
@@ -1000,12 +1036,13 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "BOD Dashboard", path: '/sales/bod' },
         steps: [
-            // TODO(KH-014 screenshot): SAL-026-step-01-vi.webp — /sales/bod, Người theo dõi kết quả bán hàng
             {
+                image: '/help/screenshots/SAL-026-step-01-vi.webp',
                 title: "1. Chọn kỳ và nhân viên",
                 description: "Mở “Bán hàng (CRM)” → “BOD Dashboard”. Chọn khoảng ngày theo DD/MM/YYYY, ví dụ 01/11/2026–30/11/2026, rồi chọn Nhân viên Demo 01 ở bộ lọc “Tất cả NV”.",
             },
             {
+                image: '/help/screenshots/SAL-026-step-02-vi.webp',
                 title: "2. Đọc kết quả",
                 description: "Đợi báo cáo tải xong rồi xem “Phễu Chuyển Đổi” và “Bảng điểm Sales”. Dùng “Làm mới” để tải lại theo bộ lọc hiện tại. Trên màn hình nhỏ, nút chỉ hiện biểu tượng tải lại.",
                 tip: "Nếu báo cáo trống, thử bỏ lọc nhân viên và kiểm tra lại khoảng ngày.",
@@ -1044,12 +1081,13 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: '08/12/2026',
         deepLink: { label: "BOD Follow Up", path: '/sales/bod-follow-up' },
         steps: [
-            // TODO(KH-014 screenshot): SAL-027-step-01-vi.webp — /sales/bod-follow-up, Nhân viên bán hàng theo dõi tiến độ
             {
+                image: '/help/screenshots/SAL-027-step-01-vi.webp',
                 title: "1. Chọn danh sách",
                 description: "Mở “Bán hàng (CRM)” → “BOD Follow Up”. Chọn “Đơn Hàng (Đang SX)” cho đơn sản xuất hoặc “Tab Lead (Báo giá & Chưa cọc)” cho lead.",
             },
             {
+                image: '/help/screenshots/SAL-027-step-02-vi.webp',
                 title: "2. Tìm và đối chiếu",
                 warning: "Khi mở cập nhật NPL hoặc Sản xuất, nếu “Chi tiết PFO:” hoặc tab đơn mua (PO) hay phiếu xuất kho (PXK) hiện cảnh báo yêu cầu gói hoặc “Bạn không có quyền xem dữ liệu này”, phần tương ứng chưa tải được. Gửi nội dung cảnh báo cho quản trị viên tenant để kiểm tra gói hoặc quyền xem của nhóm.",
                 description: "Chọn “Từ ngày” và “Đến ngày” nếu cần. Nhập Khách hàng Demo 01 vào “Tìm mã, tên khách...” rồi tìm dòng tương ứng và đọc các mục tiến độ như “Sản xuất” và “Giao hàng”. Trên máy tính, cuộn ngang để xem các cột phía sau.",
@@ -1098,10 +1136,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Mở Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
+                image: '/help/screenshots/SAL-008-step-01-vi.png',
                 title: "Mở SO đang chờ",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)” → “Xem/Sửa” trên đơn đã lưu của Khách hàng Demo 01. Nút “Xác nhận đơn” cần SALES:update và xuất hiện khi SO đang ở SO_PENDING và chưa được xác nhận.",
             },
             {
+                image: '/help/screenshots/SAL-008-step-02-vi.png',
                 title: "Ghi nhận và kiểm tra xác nhận",
                 description: "Chọn “Xác nhận đơn” rồi chọn “Xác nhận” trong hộp thoại. Kiểm tra nhãn “Đã xác nhận” cùng tên người xác nhận và thời điểm ở đầu chi tiết. Thao tác được ghi vào lịch sử hoạt động và giữ nguyên trạng thái SO. Đặt cọc và sản xuất tiếp tục theo điều kiện hiện hành, không yêu cầu dấu xác nhận này.",
             },
@@ -1144,14 +1184,17 @@ export const SALES_ARTICLES: HelpTopic[] = [
         related: ["SAL-010"],
         steps: [
             {
+                image: '/help/screenshots/SAL-017-step-01-vi.png',
                 title: "Mở biểu mẫu chỉ tiêu",
                 description: "Trong gói SALES, mở Chiến lược Sales và chọn Nhập chỉ tiêu bán hàng. Cần SALES:view để xem và SALES:update để thấy nút nhập và lưu.",
             },
             {
+                image: '/help/screenshots/SAL-017-step-02-vi.png',
                 title: "Chọn nhân viên và kỳ",
                 description: "Trong Chỉ tiêu bán hàng theo tháng, chọn Nhân viên (ví dụ Nhân viên Demo 01), Tháng (1–12) và Năm (4 chữ số, ví dụ 2026). Biểu mẫu nạp giá trị đã lưu theo nhân viên và kỳ, hoặc điền 0 nếu chưa có. Nếu hiện “Không thể tải chỉ tiêu của năm này”, chọn Thử lại trước khi lưu.",
             },
             {
+                image: '/help/screenshots/SAL-017-step-03-vi.png',
                 title: "Nhập và lưu",
                 description: "Ví dụ nhập Doanh số (đồng) 50.000.000, Khách hàng tiềm năng mới 20 và Hoạt động 40. Điền cả ba ô bằng số không âm. Hai ô đếm cần số nguyên, doanh số có tối đa hai chữ số thập phân. Chọn Lưu chỉ tiêu. Khi thấy “Đã lưu chỉ tiêu bán hàng”, dashboard chuyển sang tháng vừa lưu. Mở lại cùng nhân viên và kỳ để kiểm tra.",
             },

@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { scanSource, readSources } from '../manifest.mjs';
 import { applyScreenshots, screenshotDir } from '../apply.mjs';
+import { DEMO_ROLES, resolveDemoRole } from '../roles.mjs';
+import { loadScenarios, parseScenario } from '../scenarios.mjs';
+import { computeVideoSpeedup, MAX_VIDEO_SECONDS, parseFfmpegDuration } from '../video.mjs';
 
 const directory = fileURLToPath(new URL('../', import.meta.url));
 const help = 'frontend/src/data/help';
@@ -86,4 +89,126 @@ test('capture báo biến thiếu mà không in giá trị biến còn lại', (
         assert.match(result.stderr, /Thiếu biến môi trường bắt buộc/);
         assert.doesNotMatch(result.stdout + result.stderr, /test-not-a-secret/);
     }
+});
+
+test('capture chế độ demo-button không đòi mật khẩu và từ chối chế độ lạ', () => {
+    const invalid = spawnSync(process.execPath, ['capture.mjs'], {
+        cwd: directory, env: { KH_SHOT_LOGIN: 'unknown' }, encoding: 'utf8', timeout: 5_000,
+    });
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /KH_SHOT_LOGIN không hợp lệ/);
+
+    const demoDry = spawnSync(process.execPath, ['capture.mjs'], {
+        cwd: directory,
+        env: { KH_SHOT_LOGIN: 'demo-button', KH_SHOT_ARTICLES: 'NON-EXISTENT-ID' },
+        encoding: 'utf8',
+        timeout: 10_000,
+    });
+    assert.equal(demoDry.status, 0);
+    assert.doesNotMatch(demoDry.stderr, /Thiếu biến môi trường bắt buộc/);
+});
+
+test('roles map vai trò theo audience, permissions và mặc định Kinh Doanh cho sales', () => {
+    assert.equal(resolveDemoRole({
+        id: 'SAL-001',
+        category: 'SALES',
+        audience: ['Nhân viên bán hàng'],
+        permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
+    }), DEMO_ROLES.SALES);
+
+    assert.equal(resolveDemoRole({
+        id: 'SAL-020',
+        category: 'SALES',
+        audience: ['Kế toán'],
+        permissions: [{ module: 'SALES', action: 'view' }, { module: 'FINANCE', action: 'create' }],
+    }), DEMO_ROLES.ACCOUNTANT);
+
+    assert.equal(resolveDemoRole({
+        id: 'SAL-013',
+        category: 'SALES',
+        audience: ['Nhân viên bán hàng'],
+        permissions: [{ module: 'SALES', action: 'create' }, { module: 'USERS', action: 'view' }],
+    }), DEMO_ROLES.ADMIN);
+
+    assert.equal(resolveDemoRole({
+        id: 'INV-001',
+        permissions: [{ module: 'INVENTORY', action: 'view' }],
+    }), DEMO_ROLES.WAREHOUSE);
+
+    assert.equal(resolveDemoRole({
+        id: 'HR-001',
+        audience: ['Nhân sự'],
+    }), DEMO_ROLES.HR);
+
+    assert.equal(resolveDemoRole({ category: 'SALES' }), DEMO_ROLES.SALES);
+    assert.equal(resolveDemoRole({ role: 'kế toán', category: 'SALES' }), DEMO_ROLES.ACCOUNTANT);
+});
+
+test('scenarios parseScenario kiểm tra thao tác hợp lệ, từ chối CSS selector và giới hạn 30s', async () => {
+    const valid = parseScenario('SAL-999', {
+        route: '/sales',
+        steps: [
+            { stepIndex: 0, file: 'SAL-999-step-01-vi.png', actions: [{ type: 'goto', path: '/sales' }] },
+            { stepIndex: 1, actions: [{ type: 'click', role: 'button', name: /Tạo/i }] },
+        ],
+    });
+    assert.equal(valid.maxVideoSeconds, 30);
+    assert.equal(valid.steps.length, 2);
+
+    assert.throws(() => parseScenario('SAL-BAD-1', {
+        steps: [{ stepIndex: 0, actions: [{ type: 'click', selector: '.ant-btn' }] }],
+    }), /selector CSS/i);
+
+    assert.throws(() => parseScenario('SAL-BAD-2', {
+        steps: [{ stepIndex: 0, actions: [{ type: 'eval', code: 'x' }] }],
+    }), /không hỗ trợ/i);
+
+    assert.throws(() => parseScenario('SAL-BAD-3', {
+        maxVideoSeconds: 45,
+        steps: [{ stepIndex: 0, actions: [] }],
+    }), /<= 30s/);
+
+    const salesScenarios = await loadScenarios(join(directory, 'scenarios', 'sales.mjs'));
+    assert.ok(salesScenarios.size >= 20);
+    for (const scenario of salesScenarios.values()) {
+        assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
+    }
+});
+
+test('video giữ nguyên video <= 30s và tính tăng tốc hợp lý khi vượt 30s', () => {
+    const ok = computeVideoSpeedup(27.6);
+    assert.equal(ok.needsSpeedup, false);
+    assert.equal(ok.speed, 1);
+    assert.equal(ok.withinLimit, true);
+
+    const exact = computeVideoSpeedup(30);
+    assert.equal(exact.needsSpeedup, false);
+
+    const over = computeVideoSpeedup(45);
+    assert.equal(over.needsSpeedup, true);
+    assert.ok(over.speed > 1);
+    assert.ok(over.estimatedDuration <= MAX_VIDEO_SECONDS);
+    assert.equal(over.withinLimit, true);
+
+    assert.equal(parseFfmpegDuration('  Duration: 00:01:05.42, start: 0.000000'), 65.42);
+    assert.equal(parseFfmpegDuration('no duration'), null);
+});
+
+test('apply hỗ trợ gắn thêm ảnh nhiều bước từ extraSteps và giữ idempotent', async t => {
+    const repo = await fixture(t);
+    await writeFile(join(repo, topics), source);
+    await mkdir(join(repo, screenshotDir), { recursive: true });
+    await writeFile(join(repo, screenshotDir, 'COR-001-step-01-vi.png'), 'step0');
+    await writeFile(join(repo, screenshotDir, filename), 'step1');
+
+    const count = await applyScreenshots(repo, {
+        extraSteps: [{ articleId: 'COR-001', stepIndex: 0, file: 'COR-001-step-01-vi.png' }],
+    });
+    assert.equal(count, 2);
+    const updated = await readFile(join(repo, topics), 'utf8');
+    assert.match(updated, /image: '\/help\/screenshots\/COR-001-step-01-vi\.png'/);
+    assert.match(updated, /image: '\/help\/screenshots\/COR-001-step-02-vi\.png'/);
+    assert.equal(await applyScreenshots(repo, {
+        extraSteps: [{ articleId: 'COR-001', stepIndex: 0, file: 'COR-001-step-01-vi.png' }],
+    }), 0);
 });
