@@ -30,3 +30,11 @@ Các dấu `...` là giá trị giữ chỗ. Cấp thông tin đăng nhập qua 
 - `capture` quét lại TODO, dùng mặc định `https://erp4u-demo.conix.cloud` và ghi kết quả vào `capture-report.json`. Có thể đặt `KH_SHOT_BASE_URL` thành URL của tenant demo tương thích, hoặc dùng `KH_SHOT_ONLY` để chọn tiền tố tên tệp, ví dụ `COR-001`. Ảnh trang đăng nhập được chụp khi form còn trống. Nếu đợt chỉ cần ảnh đó thì không gửi yêu cầu đăng nhập.
 - Công cụ chụp trạng thái mặc định của route, giữ ghi chú gốc trong báo cáo và không tự mở tab hoặc modal. Các route `/system/settings` được bỏ qua để tránh chụp cài đặt có thể chứa khóa. Kiểm tra các mục `page-only`, `skip` và lỗi trước khi sử dụng ảnh.
 - Rà **từng ảnh trước khi chạy apply và trước khi commit**. Giữ lại ảnh đúng bước và đúng vai trò, chỉ có dữ liệu giả, không có mật khẩu, khóa, token hoặc thông tin cá nhân. Kiểm tra cả ảnh cũ còn trong `frontend/public/help/screenshots/` vì `apply` ghép theo tên tệp hiện có. `apply` thêm đường dẫn ảnh vào bước tương ứng và xóa TODO đã xử lý.
+## Quay video có kết quả
+
+Chỉ chạy kịch bản ghi dữ liệu trên tenant demo được đặt lại mỗi đêm. Kiểm tra `KH_SHOT_BASE_URL` trước khi chạy và chỉ dùng dữ liệu giả. Mặc định công cụ chặn ghi sau đăng nhập. Đặt `allowSameOriginWrite: true` trên từng kịch bản cần lưu thật như `SAL-001`. Quyền này áp dụng cả khi chỉ chụp ảnh. Công cụ chỉ cho phép POST, PUT và PATCH cùng origin, vẫn chặn gửi tin, đặt vận chuyển, thanh toán, webhook, quản trị và xóa.
+
+Ở bước cuối, bấm Lưu rồi dùng `{ type: 'expect', text: 'Tạo báo giá thành công', exact: true }` hoặc định vị kết quả bằng `role` và `name`. Ghi mô tả ngắn vào `result`. Video giữ hình cuối thêm `resultHoldMs` (mặc định 2500 ms). Kịch bản thiếu `expect` vẫn chạy và nhận cảnh báo `video-no-result` trong `capture-report.json` khi quay.
+
+Khi quay, dùng các action `click`, `fill`, `select`, `date`, `hover` để thấy chuột di chuyển trước thao tác. Ảnh tĩnh luôn ẩn con trỏ và vòng nhấn. Đặt `KH_SHOT_SKIP_VIDEO=1` để bỏ qua quay và các khoảng dừng dành cho video.
+

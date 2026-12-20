@@ -355,3 +355,81 @@ test('extraSteps chỉ gắn theo số bước và giữ nguyên ảnh có sẵn
         input.replace('{ stepNumber', "{ image: '/help/screenshots/" + filename + "', stepNumber"));
     assert.equal(await applyScreenshots(repo, { extraSteps }), 0);
 });
+
+test('Con trỏ không chặn click và được khôi phục khi chụp lỗi', async () => {
+    const { CURSOR_SCRIPT, boxCenter, takeStill } = await import('../cursor-overlay.mjs');
+    assert.match(CURSOR_SCRIPT, /pointer-events:none/);
+    assert.match(CURSOR_SCRIPT, /mousedown/);
+    assert.match(CURSOR_SCRIPT, /mousemove/);
+    assert.deepEqual(boxCenter({ x: 1, y: 2, width: 8, height: 10 }), { x: 5, y: 7 });
+    const calls = [];
+    await assert.rejects(takeStill({
+        video: () => ({}),
+        evaluate: fn => calls.push(fn.toString()),
+        screenshot: async () => { calls.push('shot'); throw new Error('capture failed'); },
+    }), /capture failed/);
+    assert.match(calls[0], /classList.add/);
+    assert.equal(calls[1], 'shot');
+    assert.match(calls[2], /classList.remove/);
+});
+
+test('expect chờ kết quả hiển thị, kịch bản cũ chỉ nhận cảnh báo', async () => {
+    const { executeAction } = await import('../scenarios.mjs');
+    const old = parseScenario('OLD', { steps: [{}] });
+    assert.deepEqual(old.warnings, ['video-no-result']);
+    assert.equal(old.resultHoldMs, 2500);
+    assert.equal(old.allowSameOriginWrite, false);
+    const action = { type: 'expect', role: 'alert', name: 'Đã lưu' };
+    const scenario = parseScenario('NEW', { result: 'Đã lưu', resultHoldMs: 800, steps: [{ actions: [action] }] });
+    assert.deepEqual(scenario.warnings, []);
+    assert.equal(scenario.resultHoldMs, 800);
+    assert.equal(scenario.result, 'Đã lưu');
+    assert.throws(() => parseScenario('BAD', { steps: [{ actions: [{ type: 'expect' }] }] }));
+    const loc = { first: () => loc, waitFor: opts => assert.deepEqual(opts, { state: 'visible', timeout: 123 }) };
+    await executeAction({ getByRole: () => loc }, action, { timeout: 123 });
+});
+
+test('fill chỉ di chuột và gõ chậm khi quay', async () => {
+    const { executeAction } = await import('../scenarios.mjs');
+    const calls = [];
+    const loc = {
+        first: () => loc, waitFor() {}, scrollIntoViewIfNeeded: async () => {},
+        boundingBox: () => ({ x: 1, y: 2, width: 8, height: 10 }),
+        click: () => calls.push('click'), fill: value => calls.push(value),
+        pressSequentially: (value, opts) => calls.push([value, opts.delay]),
+    };
+    const page = {
+        getByLabel: () => loc, mouse: { move: (...args) => calls.push(args) },
+        waitForTimeout: ms => calls.push(ms),
+    };
+    const action = { type: 'fill', label: 'Ghi chú', value: 'Demo' };
+    await executeAction(page, action, {});
+    assert.deepEqual(calls, ['Demo']);
+    calls.length = 0;
+    await executeAction(page, action, { recordVideo: true });
+    assert.deepEqual(calls, [[5, 7, { steps: 15 }], 300, 'click', '', ['Demo', 40]]);
+});
+
+test('Chặn ghi nhạy cảm ngay cả trên demo', async () => {
+    const { isBlockedMutationPath } = await import('../capture.mjs');
+    for (const path of [
+        'send-zns', 'zalo/send', 'send-email', 'smtp/send', 'sms', 'marketing/send',
+        'marketing/campaigns/1/broadcast', 'shipping/booking', 'lalamove/book', 'ghn',
+        'ghtk', 'ahamove', 'payments', 'payment', 'vnpay', 'momo', 'webhooks', 'webhook',
+        'users', 'roles', 'permissions', 'settings/system', 'system/settings', 'api-keys',
+        'sales/bulk-delete', 'sales/%64elete', 'ZNS', 'send-sms',
+    ]) assert.equal(isBlockedMutationPath('/api/' + path), true, path);
+    assert.equal(isBlockedMutationPath('/api/sales'), false);
+});
+
+test('SAL-001 lưu thật rồi kiểm tra thành công', async () => {
+    const sales = await loadScenarios(join(directory, 'scenarios', 'sales.mjs'));
+    const scenario = sales.get('SAL-001');
+    assert.equal(scenario.allowSameOriginWrite, true);
+    assert.ok(scenario.result);
+    const actions = scenario.steps.flatMap(step => step.actions);
+    assert.equal(actions.at(-2).type, 'click');
+    assert.match('Lưu Thông Tin', actions.at(-2).name);
+    assert.equal(actions.at(-1).type, 'expect');
+    assert.equal(actions.at(-1).text, 'Tạo báo giá thành công');
+});

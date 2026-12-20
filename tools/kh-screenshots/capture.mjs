@@ -7,8 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { generateManifest, readAllArticleMetadata, root } from './manifest.mjs';
 import { screenshotDir } from './apply.mjs';
 import { loginWithDemoButton, resolveChromiumExecutable, resolveDemoRole } from './roles.mjs';
+import { BRANDED_SPEED, MAX_BRANDED_VIDEO_SECONDS, finalizeBrandedVideo, findFullFfmpeg } from './video.mjs';
+import { writeBackgroundMusic } from './music.mjs';
 import { SIDEBAR_BLUR_CSS, executeScenarioStep, loadScenarios, settlePage } from './scenarios.mjs';
 import { finalizeVideo, findFfmpegExecutable } from './video.mjs';
+import { CURSOR_SCRIPT, takeStill } from './cursor-overlay.mjs';
+import { INTRO_MS, OUTRO_MS, WATERMARK_SCRIPT, introHtml, outroHtml, playBrandCard } from './branding.mjs';
 
 const timeout = 20_000;
 const MAX_IMAGE_BYTES = 150 * 1024;
@@ -16,8 +20,9 @@ const reportPath = new URL('capture-report.json', import.meta.url);
 const scenariosDir = fileURLToPath(new URL('scenarios/', import.meta.url));
 const mediaRoot = resolve(root, '.agent/tmp/kh-media');
 
-const loginMode = process.env.KH_SHOT_LOGIN ?? 'env';
-if (!['env', 'demo-button'].includes(loginMode)) {
+const isCli = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const loginMode = isCli ? process.env.KH_SHOT_LOGIN ?? 'env' : null;
+if (isCli && !['env', 'demo-button'].includes(loginMode)) {
     console.error(`Chế độ KH_SHOT_LOGIN không hợp lệ: ${loginMode}. Chỉ hỗ trợ 'env' hoặc 'demo-button'.`);
     process.exit(1);
 }
@@ -60,8 +65,20 @@ function isSensitiveSettingsRoute(route) {
     return /^\/system\/settings\/?(?:[?#]|$)/.test(route);
 }
 
-function isBlockedMutationPath(pathname) {
-    return /\/(system\/settings|send-email|send-zns|zns|email|sms|webhooks?)\b/i.test(pathname);
+export function isBlockedMutationPath(pathname) {
+    let path;
+    try {
+        path = decodeURIComponent(pathname).toLowerCase();
+    } catch {
+        return true;
+    }
+    if (path.includes('%')) return true;
+    const parts = path.split(/[^a-z0-9]+/);
+    const blocked = /^(zns|zalo|emails?|smtp|sms|webhooks?|lalamove|ghn|ghtk|ahamove|payments?|vnpay|momo|users?|roles?|permissions?|settings|system|apikeys?|delete)$/;
+    return parts.some(part => blocked.test(part))
+        || /\bapi[-_/]+keys?\b/.test(path)
+        || (parts.includes('marketing') && parts.some(p => /^(send|broadcast)$/.test(p)))
+        || (parts.includes('shipping') && parts.some(p => /^(book|booking|bookings)$/.test(p)));
 }
 
 async function writeWebp(encoder, png, directory, file) {
@@ -90,7 +107,7 @@ async function optimizeAndWriteImage(page, encoder, filename, directory) {
     if (!(await page.locator('style[data-kh-blur]').count())) {
         await page.addStyleTag({ content: SIDEBAR_BLUR_CSS }).then(h => h.evaluate(el => el.setAttribute('data-kh-blur', '1'))).catch(() => {});
     }
-    const png = await page.screenshot({
+    const png = await takeStill(page, {
         timeout,
         animations: 'disabled',
         maskColor: '#cbd5e1',
@@ -265,7 +282,8 @@ async function attachRouteGuard(context, base, { allowSameOriginWrite, getMayLog
             await route.continue();
             return;
         }
-        if (allowSameOriginWrite && url.origin === base.origin && !isBlockedMutationPath(url.pathname)) {
+        if (allowSameOriginWrite && ['POST', 'PUT', 'PATCH'].includes(method)
+            && url.origin === base.origin && !isBlockedMutationPath(url.pathname)) {
             await route.continue();
             return;
         }
@@ -350,6 +368,8 @@ async function run() {
     let stage = 'configuration';
     let failed = false;
     const tmpVideoRoot = await mkdtemp(join(tmpdir(), 'kh-media-vid-'));
+    let fullFfmpeg;
+    let musicPath = null;
     const skipVideo = process.env.KH_SHOT_SKIP_VIDEO === '1';
 
     try {
@@ -383,7 +403,7 @@ async function run() {
             const startedAt = Date.now();
             const isLoginPage = task.route === '/login' && !task.scenario;
             const needsLogin = isLoginPage ? false : (task.scenario?.requiresLogin ?? true);
-            const allowWrites = Boolean(task.scenario);
+            const allowWrites = task.scenario?.allowSameOriginWrite === true;
 
             let storageState;
             if (needsLogin) {
@@ -394,7 +414,11 @@ async function run() {
                 ? { dir: join(tmpVideoRoot, task.articleId), size: { width: 1440, height: 900 } }
                 : undefined;
 
-            if (recordVideo) await mkdir(recordVideo.dir, { recursive: true });
+            if (recordVideo) {
+                await mkdir(recordVideo.dir, { recursive: true });
+                if (task.scenario?.warnings.length) row.warnings = task.scenario.warnings;
+                if (task.scenario?.result) row.result = task.scenario.result;
+            }
 
             const context = await browser.newContext({
                 viewport: { width: 1440, height: 900 },
@@ -404,6 +428,23 @@ async function run() {
                 ...(storageState ? { storageState } : {}),
                 ...(recordVideo ? { recordVideo } : {}),
             });
+            if (recordVideo) {
+                await context.addInitScript(CURSOR_SCRIPT);
+                await context.addInitScript(WATERMARK_SCRIPT);
+                // Làm mờ sidebar ngay từ khung hình đầu (style tag sau settle đến muộn ~1s).
+                await context.addInitScript(css => {
+                    const put = () => {
+                        if (document.head && !document.querySelector('style[data-kh-blur-init]')) {
+                            const s = document.createElement('style');
+                            s.setAttribute('data-kh-blur-init', '');
+                            s.textContent = css;
+                            document.head.append(s);
+                        }
+                    };
+                    put();
+                    document.addEventListener('DOMContentLoaded', put);
+                }, SIDEBAR_BLUR_CSS);
+            }
             await attachRouteGuard(context, base, {
                 allowSameOriginWrite: allowWrites,
                 getMayLogin: () => false,
@@ -451,6 +492,7 @@ async function run() {
             try {
                 if (task.scenario) {
                     const ctx = {
+                        recordVideo: Boolean(recordVideo),
                         base,
                         timeout,
                         articleId: task.articleId,
@@ -459,6 +501,7 @@ async function run() {
                         browser,
                         shared: {},
                     };
+                    if (recordVideo) await playBrandCard(page, introHtml(), INTRO_MS);
                     for (const action of task.scenario.setup) {
                         const { executeAction } = await import('./scenarios.mjs');
                         await executeAction(page, action, ctx);
@@ -474,6 +517,10 @@ async function run() {
                         const image = await optimizeAndWriteImage(page, encoder, filename, directory);
                         if (filename === task.file || !capturedSteps.length) row.file = image.file;
                         capturedSteps.push({ stepIndex: step.stepIndex, ...image, status: 'ok' });
+                    }
+                    if (recordVideo) {
+                        await page.waitForTimeout(Math.round(task.scenario.resultHoldMs * BRANDED_SPEED));
+                        await playBrandCard(page, outroHtml(), OUTRO_MS);
                     }
                     row.status = 'ok';
                     row.reason = 'scenario';
@@ -510,8 +557,18 @@ async function run() {
                 const rawPath = await videoHandle.path().catch(() => null);
                 if (rawPath && existsSync(rawPath)) {
                     const outVideoPath = join(mediaRoot, task.articleId, 'video.webm');
-                    const videoResult = await finalizeVideo(rawPath, outVideoPath, {
-                        maxSeconds: task.scenario?.maxVideoSeconds ?? 30,
+                    let videoResult = null;
+                    if (task.scenario) {
+                        if (fullFfmpeg === undefined) fullFfmpeg = findFullFfmpeg();
+                        if (fullFfmpeg && !musicPath) {
+                            musicPath = await writeBackgroundMusic(join(tmpVideoRoot, 'bgm.wav'), 120);
+                        }
+                        videoResult = await finalizeBrandedVideo(rawPath, outVideoPath, { musicPath, ffmpegBin: fullFfmpeg });
+                        if (!videoResult) console.warn(`${task.articleId}: thiếu ffmpeg đầy đủ (libopus/vp9) — video không có nhạc, không tăng tốc.`);
+                    }
+                    if (!videoResult) videoResult = await finalizeVideo(rawPath, outVideoPath, {
+                        // Có thương hiệu: giữ tốc độ thật để người xem theo kịp con trỏ; chỉ tua khi quá 60s.
+                        maxSeconds: task.scenario ? MAX_BRANDED_VIDEO_SECONDS : (task.scenario?.maxVideoSeconds ?? 30),
                     });
                     const vStat = await stat(outVideoPath).catch(() => null);
                     row.video = {
@@ -543,9 +600,11 @@ async function run() {
     }
 }
 
-try {
-    await run();
-} catch (error) {
-    console.error('Không thể tạo manifest hoặc ghi báo cáo chụp ảnh:', error?.message ?? error);
-    process.exitCode = 1;
+if (isCli) {
+    try {
+        await run();
+    } catch (error) {
+        console.error('Không thể tạo manifest hoặc ghi báo cáo chụp ảnh:', error?.message ?? error);
+        process.exitCode = 1;
+    }
 }

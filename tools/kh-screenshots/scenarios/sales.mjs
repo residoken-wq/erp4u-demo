@@ -46,33 +46,12 @@ async function pickDropdownOption(page, pattern) {
     }
 }
 
-async function fillCustomerAndProductInOrderDrawer(page, settle) {
-    const dialog = page.getByRole('dialog').last();
-    // Chọn Khách hàng
-    const customerSelect = dialog.getByRole('combobox').first();
-    await customerSelect.click();
-    await page.keyboard.type('Khách hàng Test 01', { delay: 15 });
-    await page.waitForTimeout(300);
-    await pickDropdownOption(page, /Khách hàng Test 01/i);
-
-    // Thêm sản phẩm
-    const addProdBtn = dialog.getByRole('button', { name: /Thêm sản phẩm/i }).first();
-    await addProdBtn.scrollIntoViewIfNeeded();
-    await addProdBtn.click();
-    await page.waitForTimeout(250);
-
-    const prodCombo = dialog.getByRole('table').getByRole('combobox').first();
-    await prodCombo.click();
-    await page.keyboard.type('Sản phẩm Test 01', { delay: 15 });
-    await page.waitForTimeout(300);
-    await pickDropdownOption(page, /Sản phẩm Test 01/i);
-    await settle();
-}
-
 export default {
     'SAL-001': {
         route: '/sales',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        result: 'Thông báo “Tạo báo giá thành công” xuất hiện và danh sách báo giá được cập nhật.',
         steps: [
             {
                 stepIndex: 0,
@@ -94,20 +73,18 @@ export default {
                 stepIndex: 2,
                 file: 'SAL-001-step-02-vi.png',
                 actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page, settle }) => {
-                            await fillCustomerAndProductInOrderDrawer(page, settle);
-                        },
-                    },
+                    { type: 'select', within: 'dialog', role: 'combobox', search: 'Khách hàng Test 01', option: /Khách hàng Test 01/i },
+                    { type: 'fill', within: 'dialog', placeholder: 'Nhập ghi chú cho khách hàng...', value: 'Báo giá Demo 01' },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm sản phẩm/i },
+                    { type: 'select', within: 'table', role: 'combobox', search: 'Sản phẩm Test 01', option: /Sản phẩm Test 01/i },
                 ],
             },
             {
                 stepIndex: 3,
                 file: 'SAL-001-step-03-vi.png',
                 actions: [
-                    { type: 'click', within: 'dialog', role: 'button', name: /Lưu Thông Tin|Lưu/i },
-                    { type: 'wait', text: /Tạo báo giá thành công|Đã lưu/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Lưu Thông Tin/i },
+                    { type: 'expect', text: 'Tạo báo giá thành công', exact: true },
                 ],
             },
         ],

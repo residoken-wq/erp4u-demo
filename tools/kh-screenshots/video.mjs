@@ -5,6 +5,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 export const MAX_VIDEO_SECONDS = 30;
+/** Giới hạn khi có intro/ending thương hiệu (nội dung ≤ 30s + thẻ thương hiệu). */
+export const MAX_BRANDED_VIDEO_SECONDS = 60;
 export const TARGET_VIDEO_SECONDS = 26;
 
 /**
@@ -18,8 +20,8 @@ export function computeVideoSpeedup(
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
         throw new Error(`Thời lượng video không hợp lệ: ${durationSeconds}`);
     }
-    if (!Number.isFinite(maxSeconds) || maxSeconds <= 0 || maxSeconds > MAX_VIDEO_SECONDS) {
-        throw new Error(`Giới hạn video tối đa phải nằm trong (0, ${MAX_VIDEO_SECONDS}] giây.`);
+    if (!Number.isFinite(maxSeconds) || maxSeconds <= 0 || maxSeconds > MAX_BRANDED_VIDEO_SECONDS) {
+        throw new Error(`Giới hạn video tối đa phải nằm trong (0, ${MAX_BRANDED_VIDEO_SECONDS}] giây.`);
     }
     if (durationSeconds <= maxSeconds) {
         return {
@@ -177,4 +179,60 @@ export async function finalizeVideo(
         speed: appliedSpeed,
         warning,
     };
+}
+
+/** Tốc độ phát của video có thương hiệu (chủ duyệt 20/12/2026: nhanh hơn 1,25 lần). */
+export const BRANDED_SPEED = 1.25;
+
+/**
+ * Tìm ffmpeg bản đầy đủ (có libopus/libvpx-vp9) — bản đi kèm Playwright không có âm thanh.
+ * Thứ tự: KH_FFMPEG, gói winget Gyan.FFmpeg, ffmpeg trên PATH.
+ */
+export function findFullFfmpeg() {
+    const candidates = [];
+    if (process.env.KH_FFMPEG) candidates.push(process.env.KH_FFMPEG);
+    if (process.platform === 'win32') {
+        const pkgRoot = join(homedir(), 'AppData', 'Local', 'Microsoft', 'WinGet', 'Packages');
+        if (existsSync(pkgRoot)) {
+            for (const pkg of readdirSync(pkgRoot).filter(n => n.startsWith('Gyan.FFmpeg'))) {
+                for (const build of readdirSync(join(pkgRoot, pkg)).filter(n => n.startsWith('ffmpeg-'))) {
+                    candidates.push(join(pkgRoot, pkg, build, 'bin', 'ffmpeg.exe'));
+                }
+            }
+        }
+    }
+    candidates.push('ffmpeg');
+    for (const bin of candidates) {
+        const res = spawnSync(bin, ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 15_000 });
+        if (res.status === 0 && /libopus/.test(res.stdout) && /libvpx-vp9/.test(res.stdout)) return bin;
+    }
+    return null;
+}
+
+/** Tham số ffmpeg: tăng tốc, trộn nhạc nền nhỏ có fade, VP9 + Opus. */
+export function brandedFfmpegArgs({ rawPath, musicPath, outputPath, rawSeconds, speed = BRANDED_SPEED }) {
+    const out = Number((rawSeconds / speed).toFixed(2));
+    const fadeOutStart = Math.max(0, Number((out - 2.5).toFixed(2)));
+    return [
+        '-y', '-i', rawPath, '-i', musicPath,
+        '-filter_complex',
+        `[0:v]setpts=PTS/${speed},fps=25[v];` +
+        `[1:a]atrim=0:${out},asetpts=PTS-STARTPTS,volume=0.45,afade=t=in:d=1.2,afade=t=out:st=${fadeOutStart}:d=2.5[a]`,
+        '-map', '[v]', '-map', '[a]',
+        '-c:v', 'libvpx-vp9', '-crf', '33', '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '4',
+        '-c:a', 'libopus', '-b:a', '96k',
+        '-t', String(out),
+        outputPath,
+    ];
+}
+
+export async function finalizeBrandedVideo(rawPath, outputPath, { musicPath, ffmpegBin = findFullFfmpeg(), speed = BRANDED_SPEED } = {}) {
+    await mkdir(dirname(outputPath), { recursive: true });
+    const rawSeconds = getVideoDurationSeconds(rawPath, ffmpegBin ?? findFfmpegExecutable());
+    if (!ffmpegBin || !rawSeconds || !musicPath) return null;
+    const res = spawnSync(ffmpegBin, brandedFfmpegArgs({ rawPath, musicPath, outputPath, rawSeconds, speed }),
+        { encoding: 'utf8', timeout: 600_000 });
+    if (res.status !== 0 || !existsSync(outputPath)) return null;
+    const duration = getVideoDurationSeconds(outputPath, ffmpegBin);
+    return { duration, originalDuration: rawSeconds, speed, warning: null, audio: true };
 }
