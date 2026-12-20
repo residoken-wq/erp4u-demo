@@ -36,12 +36,13 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Mở Danh Mục',
                 description: 'Vào “Tài chính (Thu/Chi)” (/finance), chọn “Danh Mục” và tìm khung “Thêm Danh mục mới”.',
             },
-            // TODO(KH-014 screenshot): FIN-001-step-02-vi.png — /finance, nhân viên FINANCE:view, FINANCE:create
             {
+                image: '/help/screenshots/FIN-001-step-02-vi.webp',
                 title: '2. Nhập danh mục',
                 description: 'Nhập “Tên danh mục” bắt buộc, ví dụ Vận chuyển Test 01. “Loại” mặc định là “Chi”, có thể chọn “Thu”. “Màu nhãn” và “Mô tả” là tùy chọn.',
             },
             {
+                image: '/help/screenshots/FIN-001-step-03-vi.webp',
                 title: '3. Lưu và kiểm tra',
                 description: 'Bấm “Thêm Danh mục”. Khi thấy “Đã thêm danh mục mới”, kiểm tra tên trong bảng. Form lập phiếu chỉ liệt kê danh mục cùng loại.',
                 tip: 'Nếu có “Lỗi lưu danh mục”, kiểm tra quyền tạo và dữ liệu đã nhập.',
@@ -108,12 +109,13 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Mở lịch sử của đơn',
                 description: 'Vào “Đơn Hàng (SO)” (/orders), chọn mã đơn Test-SO-01 đã lưu và mở “3. Thanh toán” (trên điện thoại là “3. TT”).',
             },
-            // TODO(KH-014 screenshot): FIN-006-step-02-vi.png — /orders, nhân viên SALES:view, FINANCE:create, FINANCE:update
             {
+                image: '/help/screenshots/FIN-006-step-02-vi.webp',
                 title: '2. Nhập khoản thu',
                 description: 'Bấm “Thêm thanh toán” (trên điện thoại là “Thêm TT”). “Ngày thanh toán” mặc định hiện tại, hiển thị DD/MM/YYYY HH:mm. “Số tiền” mặc định là số còn lại nếu dương. Nhập số thực thu lớn hơn 0, ví dụ 300.000 ₫. “Ghi chú” và “Chứng từ kèm theo” là tùy chọn.',
             },
             {
+                image: '/help/screenshots/FIN-006-step-03-vi.webp',
                 title: '3. Chọn loại và lưu',
                 description: 'Trong “Loại”, chọn “Đặt Cọc”, “Thanh Toán” cho đợt tiếp theo hoặc “Tất Toán” cho đợt cuối. Chọn “Quỹ / Tài khoản nhận” và dùng ngày thuộc kỳ mở. Bấm “Lưu Đã Thu Tiền” khi đã nhận tiền. Nếu đang chờ thu, bấm “Tạo Nháp (Lấy QR)”. Sau khi nhận tiền, dùng “Xác nhận đã thu” trên dòng nháp.',
             },
@@ -169,8 +171,8 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Mở lịch sử của đơn',
                 description: 'Vào “Đơn Hàng (SO)” (/orders), chọn mã đơn Test-SO-01 đã lưu và mở “3. Thanh toán” (trên điện thoại là “3. TT”).',
             },
-            // TODO(KH-014 screenshot): FIN-009-step-02-vi.png — /orders, nhân viên SALES:view
             {
+                image: '/help/screenshots/FIN-009-step-02-vi.webp',
                 title: '2. Đối chiếu từng dòng',
                 description: 'Trong “Lịch sử thanh toán & cấn trừ công nợ”, đối chiếu ngày, số tiền và nội dung từng dòng. Nhãn “Cấn trừ Credit” và “Đảo bù Credit” giúp nhận biết các bút toán công nợ.',
             },
@@ -224,8 +226,8 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Mở bảng Dòng tiền',
                 description: 'Vào “Tài chính (Thu/Chi)” (/finance) và chọn tab “Dòng tiền”. Các tab “Sổ quỹ”, “Quỹ & Phân bổ” và “Dòng tiền” đều hiển thị khi nhóm có quyền FINANCE:view.',
             },
-            // TODO(KH-014 screenshot): FIN-008-step-02-vi.png — /finance, nhân viên FINANCE:view
             {
+                image: '/help/screenshots/FIN-008-step-02-vi.webp',
                 title: '2. Kiểm tra Công nợ phải thu',
                 description: 'Trong “Công nợ phải thu”, tìm “Khách hàng” và đọc “Còn nợ”. Danh sách gộp theo khách hàng từ SO chưa trả hoặc trả một phần và bỏ báo giá, đơn đã hủy. Khách có công nợ đầu kỳ chuyển đổi còn phải thu có thêm dòng mã DKKH-… (xem FIN-023). Với SO đã hoàn thành còn nợ, mở SO để lập hoặc duyệt phiếu thu theo FIN-006.',
             },
@@ -280,12 +282,13 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Mở lịch sử của đơn',
                 description: 'Vào “Đơn Hàng (SO)” (/orders), chọn mã đơn Test-SO-01 đã lưu và mở “3. Thanh toán” (trên điện thoại là “3. TT”).',
             },
-            // TODO(KH-014 screenshot): FIN-011-step-02-vi.png — /orders, nhân viên SALES:view, FINANCE:create
             {
+                image: '/help/screenshots/FIN-011-step-02-vi.webp',
                 title: '2. Chọn Hoàn tiền mặt',
                 description: 'Bấm “Thêm thanh toán” hoặc “Thêm TT”. Với “Còn lại” là 1.000.000 ₫, nhập “Số tiền” 1.100.000 ₫. Khi form hiện “Số tiền dư”, chọn “Hoàn tiền mặt”.',
             },
             {
+                image: '/help/screenshots/FIN-011-step-03-vi.webp',
                 title: '3. Lưu khoản thu mới',
                 description: 'Bấm “Lưu Đã Thu Tiền”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.',
                 warning: 'Nếu hiện “Lỗi lưu thanh toán”, kiểm tra khoản thu và phiếu chi với người có FINANCE:view trước khi thử lại. Phiếu thu được gửi trước phiếu chi. Nếu SO đã hủy không thể sửa/xóa giao dịch; nếu SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm.',
@@ -333,13 +336,14 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Tìm giao dịch',
                 description: 'Trong “Tài chính (Thu/Chi)” (/finance), chọn tháng và đúng tab “Thu” hoặc “Chi”. Phiếu thu đã duyệt không sửa được. Tại dòng còn cho phép sửa, bấm biểu tượng bút để mở “Cập nhật Giao Dịch”.',
             },
-            // TODO(KH-014 screenshot): FIN-015-step-02-vi.png — /finance, nhân viên FINANCE:view, FINANCE:update
             {
+                image: '/help/screenshots/FIN-015-step-02-vi.webp',
                 title: '2. Lưu điều chỉnh',
                 description: 'Kiểm tra thông tin cần sửa, gồm ngày, số tiền, loại, đối tác và danh mục. Bấm “Lưu Phiếu” và kiểm tra dòng sau thông báo “Cập nhật thành công”. Nếu hiện “Lỗi lưu”, đối chiếu lại các trường và quyền cập nhật.',
                 warning: 'Vì sao không sửa được số tiền, tham chiếu hoặc xóa giao dịch? Nếu chứng từ cha (SO/PO) đã hủy (CANCELLED), hệ thống chặn mọi thao tác sửa, duyệt và xóa. Nếu chứng từ cha đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, bạn chỉ sửa được diễn giải/ghi chú hoặc đính kèm; khi sai số liệu phải lập bút toán điều chỉnh mới.',
             },
             {
+                image: '/help/screenshots/FIN-015-step-03-vi.webp',
                 title: '3. Đánh dấu hạch toán',
                 description: 'Với dòng có nút “Hạch toán”, mở “Hạch Toán Giao Dịch”. Kiểm tra “Xác nhận Hạch toán vào BCTC”, điền “Số Hóa Đơn VAT / Chứng Từ” bắt buộc (ví dụ TEST-CT-01), có thể thêm “Ghi chú hạch toán”. Bấm “Lưu Hạch Toán”. Khi thấy “Đã hạch toán”, kiểm tra báo cáo ở kỳ có ngày giao dịch.',
             },
@@ -391,13 +395,14 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Mở lịch sử của đơn',
                 description: 'Vào “Đơn Hàng (SO)” (/orders), chọn mã đơn Test-SO-01 đã lưu và mở “3. Thanh toán” (trên điện thoại là “3. TT”).',
             },
-            // TODO(KH-014 screenshot): FIN-016-step-02-vi.png — /orders, nhân viên SALES:view, FINANCE:delete
             {
+                image: '/help/screenshots/FIN-016-step-02-vi.webp',
                 title: '2. Xóa khoản thu nháp thử nghiệm',
                 description: 'Tại dòng “Nháp (Chờ TT)”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.',
                 warning: 'Kiểm tra mã SO và giao dịch trước khi xóa. Chỉ xóa phiếu thu nháp của SO còn cho phép xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành hoặc đã hủy bị khóa xóa. Nếu sai số liệu trên chứng từ đã hoàn thành hoặc giao dịch đã hạch toán, lập bút toán điều chỉnh mới.',
             },
             {
+                image: '/help/screenshots/FIN-016-step-03-vi.webp',
                 title: '3. Kiểm tra kết quả',
                 description: 'Đối chiếu “Đã TT” và “Còn lại” của Test-SO-01. Một khoản nháp chưa được tính vào “Đã TT”. Nếu hiện “Lỗi khi xóa đợt thanh toán”, tải lại lịch sử và kiểm tra quyền xóa trước khi thử lại.',
             },
@@ -448,8 +453,8 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Mở bảng Dòng tiền',
                 description: 'Vào “Tài chính (Thu/Chi)” (/finance) và chọn tab “Dòng tiền”. Các tab “Sổ quỹ”, “Quỹ & Phân bổ” và “Dòng tiền” cùng hiển thị khi nhóm có quyền FINANCE:view.',
             },
-            // TODO(KH-014 screenshot): FIN-017-step-02-vi.png — /finance, nhân viên FINANCE:view
             {
+                image: '/help/screenshots/FIN-017-step-02-vi.webp',
                 title: '2. Chọn khoảng thời gian',
                 description: 'Trong “Biểu đồ dòng tiền”, chọn “7 ngày”, “14 ngày” hoặc “30 ngày”. Biểu đồ dùng giao dịch COMPLETED theo ngày.',
             },
@@ -504,8 +509,8 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Tìm vận đơn có cước',
                 description: 'Vào Kho hàng & NCC → “Giao nhận” (/inventory/deliveries) với INVENTORY:view hoặc SALES:view, tìm Test-GH-01 và kiểm tra “Cước Phí & COD”. Kế toán có thể mở trang bằng SALES:view. Nút “Lập phiếu chi” cần FINANCE:create và xuất hiện cho vận đơn được đánh dấu miễn phí giao hàng, có cước dương và chưa lập phiếu.',
             },
-            // TODO(KH-014 screenshot): FIN-018-step-02-vi.png — /inventory/deliveries, Kế toán có SALES:view, FINANCE:create, FINANCE:view
             {
+                image: '/help/screenshots/FIN-018-step-02-vi.webp',
                 title: '2. Lập phiếu chi',
                 description: 'Bấm “Lập phiếu chi”. Khi ghi thành công, dòng vận đơn hiện “Chi: Nháp”. Với đơn bán đã giao một phần, đã giao hoặc đã hoàn thành (COMPLETED), vẫn cho phép đồng bộ vận đơn và lập/cập nhật phiếu chi cước nháp (DRAFT) để đối soát sau giao miễn là phiếu chi chưa duyệt/hạch toán.',
                 warning: 'Nếu đơn bán đã hủy (CANCELLED) hoặc phiếu chi đã được duyệt/hạch toán, hệ thống chặn lập hoặc cập nhật phiếu chi cước. Nếu hệ thống báo cước bằng 0 hoặc không tìm thấy phiếu xuất kho, kiểm tra lại vận đơn trước khi thử lại.',
@@ -553,8 +558,8 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '1. Chọn kỳ báo cáo',
                 description: 'Vào “Tài chính (Thu/Chi)” (/finance), mở “Báo Cáo & Thống Kê”. Chọn “Tháng” hoặc “Năm”, chọn kỳ và bấm “Tải dữ liệu”.',
             },
-            // TODO(KH-014 screenshot): FIN-021-step-02-vi.png — /finance, nhân viên FINANCE:view
             {
+                image: '/help/screenshots/FIN-021-step-02-vi.webp',
                 title: '2. Đọc kết quả',
                 description: 'Kiểm tra “Tổng Thu (Hạch toán)”, “Tổng Chi (Hạch toán)” và “Lợi Nhuận Thuần” là chênh lệch giữa hai tổng. Báo cáo lọc theo ngày giao dịch và cờ hạch toán.',
             },
@@ -595,15 +600,18 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
+                image: '/help/screenshots/FIN-002-step-01-vi.webp',
                 title: "Kiểm tra danh mục quỹ",
                 tip: "Nếu thấy “—” cạnh “Trả hàng NCC” hoặc “Quỹ & Phân bổ”, số đếm tương ứng chưa tải được, không phải số 0. Rê chuột lên dấu “—” để xem lý do. Chú giải ở “Quỹ & Phân bổ” bắt đầu bằng “Giao dịch chưa phân loại:”. Nhờ quản trị viên tenant kiểm tra gói hoặc quyền xem của nhóm theo thông báo.",
                 description: "Vào “Tài chính (Thu/Chi)” → “Quỹ & Phân bổ” → “Danh mục Quỹ / Tài khoản”. Danh mục gồm quỹ tiền mặt, tài khoản ngân hàng và nhóm hệ thống “Chưa phân loại”. Với FINANCE:create, dùng “Thêm Quỹ / Tài khoản” để khai báo quỹ hoặc tài khoản mới và số dư ban đầu.",
             },
             {
+                image: '/help/screenshots/FIN-002-step-02-vi.webp',
                 title: "Chọn kỳ và tài khoản",
                 description: "Mở “Sổ quỹ”, chọn “Theo tháng” hoặc “Khoảng ngày”, rồi chọn quỹ hoặc tài khoản. Bỏ chọn tài khoản để xem tổng hợp và bật “Hiện nhóm Chưa phân loại” nếu cần rà giao dịch cũ.",
             },
             {
+                image: '/help/screenshots/FIN-002-step-03-vi.webp',
                 title: "Đọc số dư và phát sinh",
                 description: "Số dư cuối kỳ bằng số dư đầu kỳ cộng phát sinh thu, trừ phát sinh chi. Sổ chỉ cộng giao dịch có dòng tiền đã hoàn tất. Giá vốn, cấn trừ Credit và đảo bù không vào sổ quỹ.",
             },
@@ -646,10 +654,12 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
+                image: '/help/screenshots/FIN-010-step-01-vi.webp',
                 title: "Tạo Credit từ khoản thu dư",
                 description: "Mở SO của Khách hàng Test 01 và vào tab “3. Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Lưu Đã Thu Tiền”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư.",
             },
             {
+                image: '/help/screenshots/FIN-010-step-02-vi.webp',
                 title: "Cấn vào SO còn nợ của cùng khách",
                 description: "Trên SO đích, kiểm tra số dư Credit với FINANCE:view. Người có FINANCE:create chọn “Cấn trừ Credit vào đơn này”, nhập ngày thuộc kỳ mở, số tiền dương tối đa hai chữ số thập phân và ghi chú nếu cần. Số tiền cấn tối đa là công nợ còn lại sau khi trừ giá trị hàng khách đã trả, trong phạm vi số dư Credit. Ví dụ giả với Khách hàng Test 01: SO 100, đã thu 40, nhận lại hàng trị giá 30. Công nợ còn 30, nên cấn tối đa 30 nếu Credit đủ. Bấm “Xác nhận cấn trừ”.",
             },
@@ -696,6 +706,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
+                image: '/help/screenshots/FIN-022-step-01-vi.webp',
                 title: "Đối chiếu từng tài khoản",
                 description: "Vào “Tài chính (Thu/Chi)” → “Đối chiếu & Khóa kỳ”, chọn tháng ở “Kỳ đối chiếu”. So số dư cuối kỳ trên sổ với biên bản kiểm quỹ hoặc sao kê ngân hàng. Nhập “Số kiểm thực tế” cho từng quỹ tiền mặt hoặc tài khoản ngân hàng đang hoạt động có phát sinh trong kỳ hoặc có số dư đầu hay cuối kỳ. Nếu thực tế bằng 0, nhập 0. Ghi chú nếu cần, rồi bấm “Lưu đối chiếu” với FINANCE:update.",
             },
@@ -761,11 +772,13 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 description: 'Thống nhất ngày chuyển đổi (ngày chốt số dư trên hệ thống cũ) và đối chiếu số còn phải thu của từng khách bằng biên bản xác nhận công nợ. Ngày chuyển đổi dùng chung cho toàn hệ thống: vào “Cài đặt hệ thống” → thẻ “Ngày Chuyển Đổi Số Dư Đầu Kỳ” để chọn ngày (không ở tương lai, không thuộc kỳ kế toán đã khóa) rồi “Khoá ngày chuyển đổi”; đã khoá thì không đổi được. Chưa thiết lập ngày thì chưa nhập được công nợ đầu kỳ.',
             },
             {
+                image: '/help/screenshots/FIN-023-step-02-vi.webp',
                 title: '2. Nhập tay từng khách',
                 description: 'Vào “Tài chính (Thu/Chi)” → tab “Công nợ đầu kỳ KH” → “Nhập công nợ đầu kỳ”. Chọn khách hàng, nhập “Số dư phải thu đầu kỳ” (tối đa 2 chữ số thập phân; số âm nếu khách đã trả trước ở hệ thống cũ, hệ thống ghi thành Credit đầu kỳ của khách, cùng chứng từ không ghi hai lần), “Chứng từ đối chiếu” rồi “Lưu”. Ngày chuyển đổi lấy theo Cài đặt hệ thống. Nếu khách còn đơn bán chưa thu lập đến ngày chuyển đổi, hệ thống hiện danh sách các đơn đó và yêu cầu xác nhận số đầu kỳ không bao gồm chúng; người xác nhận và thời điểm được lưu lại. Hệ thống tạo mã khoản đầu kỳ dạng DKKH-<mã số khách>.',
                 tip: 'Mỗi khách chỉ có một khoản đầu kỳ. Nhập lại cùng khách là sửa số cũ, không cộng dồn; bấm “Lưu” hai lần cũng chỉ ghi một lần.',
             },
             {
+                image: '/help/screenshots/FIN-023-step-03-vi.webp',
                 title: '3. Nhập hàng loạt từ Excel',
                 description: 'Trong tab “Công nợ đầu kỳ KH” chọn “Nhập từ Excel” (hoặc thẻ “8. Công Nợ Đầu Kỳ KH” ở Trung tâm nhập liệu Excel). Tải file mẫu, điền các cột CustomerCode (mã khách đã có), Amount (số âm = khách trả trước), AsOfDate (tuỳ chọn, nếu điền phải trùng ngày chuyển đổi trong Cài đặt), Document, Note, ConfirmNoOverlap (điền YES để xác nhận số đầu kỳ không gồm các đơn bán chưa thu đã có trong hệ thống) rồi tải lên. Dòng lỗi (mã khách không tồn tại, mã khách lặp trong file, số tiền hoặc ngày không hợp lệ) được báo theo số dòng; các dòng hợp lệ vẫn được ghi.',
                 warning: 'Nếu một mã khách xuất hiện nhiều lần trong cùng file, chỉ dòng đầu được ghi, các dòng sau báo lỗi để tránh ghi đè âm thầm.',
