@@ -12,6 +12,9 @@ KH_SHOT_USER=... KH_SHOT_PASSWORD=... npm run capture
 npm run apply
 ```
 
+Nếu PNG vẫn vượt 150 KB sau khi tối ưu hoặc không có ffmpeg và PNG vượt 150 KB, `capture` tự chuyển ảnh sang WebP và ghi tên thực tế vào báo cáo.
+Khi thiếu ảnh dự kiến, `apply` tìm ảnh cùng tên với đuôi còn lại giữa PNG và WebP.
+
 Nếu chạy PowerShell, dùng hai biến môi trường trong phiên hiện tại:
 
 ```powershell

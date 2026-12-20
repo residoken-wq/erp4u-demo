@@ -7,6 +7,13 @@ import { readSources, root, scanArticleMetadata } from './manifest.mjs';
 export const screenshotDir = 'frontend/public/help/screenshots';
 const defaultReportPath = new URL('capture-report.json', import.meta.url);
 
+export function resolveImageFile(file, images) {
+    if (images.has(file)) return file;
+    const alternate = file.replace(/\.(png|webp)$/i, ext =>
+        ext.toLowerCase() === '.png' ? '.webp' : '.png');
+    return images.has(alternate) ? alternate : undefined;
+}
+
 async function loadExtraStepImages(repo, options) {
     if (Array.isArray(options?.extraSteps)) return options.extraSteps;
     if (repo !== root || options?.ignoreReport) return [];
@@ -44,16 +51,17 @@ export async function applyScreenshots(repo = root, options = {}) {
     const extras = await loadExtraStepImages(repo, options);
     const extraByArticle = new Map();
     for (const item of extras) {
-        if (!images.has(item.file)) continue;
+        const file = resolveImageFile(item.file, images);
+        if (!file) continue;
         if (!extraByArticle.has(item.articleId)) extraByArticle.set(item.articleId, new Map());
-        extraByArticle.get(item.articleId).set(item.stepIndex, item.file);
+        extraByArticle.get(item.articleId).set(item.stepIndex, file);
     }
 
     const changes = [];
     let count = 0;
 
     for (const { path, text, matches } of sources) {
-        const hasTodoMatch = matches.some(({ entry }) => images.has(entry.file));
+        const hasTodoMatch = matches.some(({ entry }) => resolveImageFile(entry.file, images));
         const articlesMeta = scanArticleMetadata(path, text);
         const hasExtraMatch = articlesMeta.some(meta => extraByArticle.has(meta.id));
         if (!hasTodoMatch && !hasExtraMatch) continue;
@@ -64,13 +72,14 @@ export async function applyScreenshots(repo = root, options = {}) {
 
         const matchedStepKeys = new Set();
         for (const { entry, indent, todoLine, openLine } of matches) {
-            if (!images.has(entry.file)) continue;
+            const file = resolveImageFile(entry.file, images);
+            if (!file) continue;
             matchedStepKeys.add(`${entry.articleId}#${entry.stepIndex}`);
             ops.push({
                 openLine,
                 indent,
                 todoLine,
-                file: entry.file,
+                file,
                 source: entry.source,
             });
         }
