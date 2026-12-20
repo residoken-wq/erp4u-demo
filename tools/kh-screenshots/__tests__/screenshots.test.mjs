@@ -266,6 +266,17 @@ test('kịch bản inventory hợp lệ và video dưới giới hạn', async (
     assert.equal(invScenarios.size, 22);
     for (const scenario of invScenarios.values()) {
         assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
+});
+
+test('kịch bản projects và marketing hợp lệ và không dùng selector CSS', async () => {
+    const directory = fileURLToPath(new URL('..', import.meta.url));
+    const projects = await loadScenarios(join(directory, 'scenarios', 'projects.mjs'));
+    const marketing = await loadScenarios(join(directory, 'scenarios', 'marketing.mjs'));
+    assert.equal(projects.size, 9);
+    assert.equal(marketing.size, 4);
+    for (const scenario of [...projects.values(), ...marketing.values()]) {
+        assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
+        assert.ok(scenario.steps.some(step => step.capture));
     }
 });
 

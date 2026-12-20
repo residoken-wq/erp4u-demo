@@ -33,16 +33,18 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Quản lý Dự án", path: '/projects' },
         steps: [
-            // TODO(KH-014 screenshot): PJT-001-step-01-vi.png — /projects, Thành viên dùng gói PROJECTS (PROJECTS:view, PROJECTS:create)
             {
+                image: '/help/screenshots/PJT-001-step-01-vi.png',
                 title: "1. Mở biểu mẫu",
                 description: "Vào “Quản lý Dự án” và bấm “New Project”. Chuẩn bị tài khoản Test 01 nếu cần chọn người quản lý.",
             },
             {
+                image: '/help/screenshots/PJT-001-step-02-vi.png',
                 title: "2. Nhập và lưu dự án",
                 description: "Nhập “Project Title” (bắt buộc), ví dụ Dự án Test 01. Giữ “Project Type” là “General Project” và “Status” là “Planning” nếu mới lập kế hoạch. “Description”, “Project Manager”, “Start Date” và “End Date (Expected)” có thể bỏ trống. Xác nhận để lưu.",
             },
             {
+                image: '/help/screenshots/PJT-001-step-03-vi.webp',
                 title: "3. Kiểm tra danh sách",
                 description: "Tìm Dự án Test 01 sau thông báo “Project created”.",
                 warning: "Nếu thấy “Failed to save project”, kiểm tra quyền PROJECTS:create và dữ liệu đã nhập trước khi thử lại.",
@@ -82,12 +84,13 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Quản lý Dự án", path: '/projects/:id', fallbackPath: '/projects' },
         steps: [
-            // TODO(KH-014 screenshot): PJT-002-step-01-vi.png — /projects/:id, Người quản lý dự án (PROJECTS:view, PROJECTS:update)
             {
+                image: '/help/screenshots/PJT-002-step-01-vi.png',
                 title: "1. Mở danh sách thành viên",
                 description: "Trong “Quản lý Dự án”, mở Dự án Test 01. Ở “Overview”, bấm “Manage Members”.",
             },
             {
+                image: '/help/screenshots/PJT-002-step-02-vi.png',
                 title: "2. Cập nhật và xác nhận",
                 description: "Thêm tài khoản Test 01 tại “Select Members”. Giữ các thành viên cần tiếp tục tham gia vì thao tác lưu thay thế danh sách đã chọn. Xác nhận rồi kiểm tra mục “Members” sau thông báo “Members updated”.",
                 warning: "Nếu thấy “Failed to update members”, kiểm tra quyền PROJECTS:update và tải lại chi tiết để xác nhận danh sách hiện tại.",
@@ -127,10 +130,12 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): PJT-003-step-01-vi.png — /projects, Thành viên dùng gói PROJECTS (PROJECTS:view)
             {
+                image: '/help/screenshots/PJT-003-step-01-vi.webp',
                 title: "1. Kiểm tra quyền xem theo phạm vi",
                 description: "Mở “Quản lý Dự án” bằng tài khoản có PROJECTS:view. Nếu chỉ có quyền xem, danh sách gồm các dự án mà bạn tạo, quản lý, tham gia, có công việc được giao hoặc được phụ trách đơn bán liên kết.",
             },
             {
+                image: '/help/screenshots/PJT-003-step-02-vi.png',
                 title: "2. Kiểm tra quyền xem toàn bộ",
                 description: "Khi nhóm có thêm PROJECTS:update, danh sách và màn hình chi tiết cho phép xem toàn bộ dự án. Thử với Dự án Test 01 nằm ngoài các quan hệ kể trên.",
                 warning: "Nếu danh sách thiếu dự án hoặc chi tiết báo “Failed to load project data”, kiểm tra quyền nhóm và quan hệ với dự án.",
@@ -169,12 +174,13 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Quản lý Dự án", path: '/projects' },
         steps: [
-            // TODO(KH-014 screenshot): PJT-004-step-01-vi.png — /projects/:id, Thành viên dùng gói PROJECTS (PROJECTS:view, PROJECTS:create)
             {
+                image: '/help/screenshots/PJT-004-step-01-vi.png',
                 title: "1. Mở biểu mẫu mốc",
                 description: "Mở Dự án Test 01 từ “Quản lý Dự án”, chọn “Milestones” rồi bấm “Add Milestone”.",
             },
             {
+                image: '/help/screenshots/PJT-004-step-02-vi.png',
                 title: "2. Lưu mốc",
                 description: "Nhập “Milestone Title” (bắt buộc), ví dụ Mốc Test 01. Có thể điền “Description”, “Start Date” và “Due Date”. “Status” mặc định là “Planning”. Xác nhận và tìm mốc mới sau thông báo “Milestone created”.",
                 warning: "Nếu thấy “Failed to save milestone”, kiểm tra PROJECTS:create và tải lại dự án trước khi thử lại.",
@@ -217,12 +223,13 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Quản lý Dự án", path: '/projects' },
         steps: [
-            // TODO(KH-014 screenshot): PJT-006-step-01-vi.png — /projects/:id, Thành viên dùng gói PROJECTS (PROJECTS:view)
             {
+                image: '/help/screenshots/PJT-006-step-01-vi.png',
                 title: "1. Mở công việc",
                 description: "Trong Dự án Test 01, mở “Tasks” và bấm biểu tượng bút chì tại Công việc Test 01. Hãy dùng tài khoản tạo công việc, tài khoản đang được giao việc hoặc nhóm có PROJECTS:update.",
             },
             {
+                image: '/help/screenshots/PJT-006-step-02-vi.png',
                 title: "2. Chọn người phụ trách",
                 description: "Chọn tài khoản Test 01 ở “Assignee” rồi xác nhận. Kiểm tra tên người phụ trách trong cột “Assignee”.",
                 warning: "Nếu thấy “Failed to save task”, kiểm tra quyền chỉnh sửa công việc. Quyền xem dự án riêng lẻ chưa đủ để cập nhật mọi công việc.",
@@ -260,12 +267,13 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Công Việc", path: '/tasks' },
         steps: [
-            // TODO(KH-014 screenshot): PJT-007-step-01-vi.png — /workspace, Người dùng tạo công việc
             {
+                image: '/help/screenshots/PJT-007-step-01-vi.png',
                 title: "1. Mở biểu mẫu công việc",
                 description: "Vào “Công việc chung”, chọn “Công việc & Nhắc nhở” rồi bấm “Thêm Công Việc”. Nhập “Tên công việc” Công việc Test 01, chọn “Dự án” nếu muốn gắn việc vào Dự án Test 01.",
             },
             {
+                image: '/help/screenshots/PJT-007-step-02-vi.png',
                 title: "2. Chọn mức độ và lưu",
                 description: "Chọn “Thấp”, “Trung bình” (mặc định), “Cao” hoặc “Khẩn cấp” trong “Mức độ ưu tiên”. Xác nhận rồi kiểm tra cột “Mức độ”. Ví dụ, chọn “Cao” để thấy mã HIGH.",
                 warning: "Nếu thấy “Lỗi lưu”, kiểm tra “Tên công việc” đã điền và xem danh sách trước khi thử lại.",
@@ -307,12 +315,13 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Quản lý Dự án", path: '/projects' },
         steps: [
-            // TODO(KH-014 screenshot): PJT-008-step-01-vi.png — /projects/:id, Thành viên dùng gói PROJECTS (PROJECTS:view)
             {
+                image: '/help/screenshots/PJT-008-step-01-vi.png',
                 title: "1. Mở công việc cần cập nhật",
                 description: "Mở “Tasks” trong Dự án Test 01, rồi bấm biểu tượng bút chì ở Công việc Test 01. Thao tác dành cho người tạo, người được giao hoặc nhóm có PROJECTS:update.",
             },
             {
+                image: '/help/screenshots/PJT-008-step-02-vi.png',
                 title: "2. Đổi trạng thái và kiểm tra",
                 description: "Trong “Status”, chọn “To Do”, “In Progress”, “Review” hoặc “Done”. Xác nhận rồi kiểm tra mã trong cột “Status”, ví dụ DONE khi chọn “Done”.",
                 warning: "Nếu thấy “Failed to save task”, kiểm tra người tạo, người được giao hoặc quyền PROJECTS:update trước khi thử lại.",
@@ -354,10 +363,12 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): PJT-011-step-01-vi.png — /projects, Thành viên dùng gói PROJECTS (PROJECTS:view)
             {
+                image: '/help/screenshots/PJT-011-step-01-vi.webp',
                 title: "1. Đọc tiến độ trong danh sách",
                 description: "Mở “Quản lý Dự án” và xem “Progress” ở hàng hoặc thẻ Dự án Test 01. Tỷ lệ là số việc DONE chia tổng số việc, làm tròn đến phần trăm. Dự án chưa có việc hiển thị 0% và dự án COMPLETED hiển thị 100%.",
             },
             {
+                image: '/help/screenshots/PJT-011-step-02-vi.png',
                 title: "2. Đối chiếu với công việc và lịch",
                 description: "Mở dự án, kiểm tra trạng thái ở “Tasks” rồi mở “Timeline (Gantt)” để đối chiếu lịch. Nếu thấy 100%, xem trạng thái dự án và từng công việc để biết còn việc nào chưa DONE.",
             },
@@ -397,12 +408,13 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: "Quản lý Dự án", path: '/projects' },
         steps: [
-            // TODO(KH-014 screenshot): PJT-012-step-01-vi.png — /projects, Người quản lý dự án (PROJECTS:view, PROJECTS:update)
             {
+                image: '/help/screenshots/PJT-012-step-01-vi.png',
                 title: "1. Rà soát trước khi hoàn thành",
                 description: "Kiểm tra việc còn mở trong “Tasks”. Quay lại “Quản lý Dự án”, chọn chế độ bảng rồi mở menu dấu ba chấm ở Dự án Test 01 và chọn “Edit Project”.",
             },
             {
+                image: '/help/screenshots/PJT-012-step-02-vi.webp',
                 title: "2. Lưu trạng thái và xác nhận",
                 description: "Trong “Status” chọn “Completed” rồi xác nhận. Sau “Project updated”, kiểm tra “Completed” và “Progress” 100%. Trạng thái này cập nhật dự án, các công việc giữ trạng thái riêng.",
                 warning: "Nếu chọn nhầm, mở lại “Edit Project” và chọn trạng thái trước đó. Nếu thấy “Failed to save project”, tải lại để kiểm tra trạng thái đã lưu.",
