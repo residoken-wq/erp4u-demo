@@ -40,6 +40,13 @@ export function computeVideoSpeedup(
     };
 }
 
+export function computeItsscale(speed) {
+    if (!Number.isFinite(speed) || speed <= 0) {
+        throw new Error(`Hệ số tốc độ không hợp lệ: ${speed}`);
+    }
+    return Number((1 / speed).toFixed(4));
+}
+
 /**
  * Parse ffmpeg stderr `Duration: HH:MM:SS.xx` into seconds.
  */
@@ -110,25 +117,38 @@ export async function finalizeVideo(
         return { duration, originalDuration: duration, speed: 1, warning: 'exceeded-30s-no-ffmpeg' };
     }
 
+    const argsBase = (extraInputArgs = [], vfArgs = []) => [
+        '-y',
+        ...extraInputArgs,
+        '-i', rawVideoPath,
+        ...vfArgs,
+        '-an',
+        '-c:v', 'libvpx',
+        '-deadline', 'realtime',
+        '-cpu-used', '8',
+        '-threads', '4',
+        '-crf', '34',
+        '-b:v', '0',
+        outputPath,
+    ];
+    const ffmpegTimeout = 240_000;
+
     let res = spawnSync(
         ffmpegBin,
-        [
-            '-y',
-            '-i', rawVideoPath,
-            '-filter:v', `setpts=PTS/${plan.speed}`,
-            '-an',
-            '-c:v', 'libvpx',
-            '-deadline', 'realtime',
-            '-cpu-used', '5',
-            '-crf', '32',
-            '-b:v', '0',
-            outputPath,
-        ],
-        { encoding: 'utf8', timeout: 60_000 },
+        argsBase([], ['-filter:v', `setpts=PTS/${plan.speed}`]),
+        { encoding: 'utf8', timeout: ffmpegTimeout },
     );
     let appliedSpeed = plan.speed;
     if (res.status !== 0 || !existsSync(outputPath)) {
-        // Playwright's minimal ffmpeg build omits setpts filter; trim leading idle seconds instead.
+        // Playwright's minimal ffmpeg build omits setpts filter; scale input timestamps instead.
+        const itsscale = computeItsscale(plan.speed);
+        res = spawnSync(
+            ffmpegBin,
+            argsBase(['-itsscale', String(itsscale)]),
+            { encoding: 'utf8', timeout: ffmpegTimeout },
+        );
+    }
+    if (res.status !== 0 || !existsSync(outputPath)) {
         const trimSeconds = Math.max(0.5, Number((duration - Math.min(targetSeconds, maxSeconds - 2)).toFixed(2)));
         appliedSpeed = 1;
         res = spawnSync(
@@ -139,19 +159,8 @@ export async function finalizeVideo(
         if (res.status !== 0 || !existsSync(outputPath)) {
             res = spawnSync(
                 ffmpegBin,
-                [
-                    '-y',
-                    '-ss', String(trimSeconds),
-                    '-i', rawVideoPath,
-                    '-an',
-                    '-c:v', 'libvpx',
-                    '-deadline', 'realtime',
-                    '-cpu-used', '5',
-                    '-crf', '32',
-                    '-b:v', '0',
-                    outputPath,
-                ],
-                { encoding: 'utf8', timeout: 60_000 },
+                argsBase(['-ss', String(trimSeconds)]),
+                { encoding: 'utf8', timeout: ffmpegTimeout },
             );
         }
     }

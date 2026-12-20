@@ -68,32 +68,32 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kinh doanh lập và chốt báo giá, cập nhật SO và lập phiếu giao theo quyền SALES của từng bước. Kế toán xem đơn với SALES:view, ghi thu với FINANCE:create và xử lý hóa đơn VAT với FINANCE:update theo FAQ-035.",
             },
-            // TODO(KH-014 screenshot): BP-001-step-01-vi.png — /sales, Nhân viên bán hàng
             {
+                image: '/help/screenshots/BP-001-step-01-vi.png',
                 title: '1. Chốt báo giá',
                 description: 'Trong CRM, mở báo giá và xác nhận ở hộp “Xác nhận chốt đơn?” bằng nút “Chốt”. Bán hàng tìm SO đã chuyển ở /orders và đối chiếu dòng hàng theo SAL-006.',
                 warning: 'Chỉ chuyển được báo giá ở trạng thái QUOTATION. Đơn đã giao hoặc hoàn thành bị chặn khi hủy.',
             },
-            // TODO(KH-014 screenshot): BP-001-step-02-vi.png — /planning, Nhân viên kế hoạch
             {
+                image: '/help/screenshots/BP-001-step-02-vi.png',
                 title: '2. Duyệt giữ hàng khi có booking',
                 description: 'Trong chi tiết PFO gắn với SO, đối chiếu SKU rồi chọn “Duyệt book” ở dòng chờ duyệt. Kế hoạch giới hạn lượng duyệt theo lượng còn phải giao của từng dòng đơn. Hệ thống tính lượng này theo phân bổ của các phiếu đã xác nhận xuất. Bàn giao lượng thực giữ cho bán hàng và kho.',
                 warning: 'Hệ thống có thể duyệt số lượng nhỏ hơn yêu cầu theo tồn khả dụng. Kiểm tra lượng thực giữ trước khi lập phiếu.',
             },
-            // TODO(KH-014 screenshot): BP-001-step-03-vi.png — /orders, Nhân viên bán hàng
             {
+                image: '/help/screenshots/BP-001-step-03-vi.png',
                 title: '3. Lập phiếu xuất',
                 description: 'Mở chi tiết SO và dùng “Tạo Phiếu Xuất Kho”. Kiểm tra SKU và số lượng, lưu phiếu chính thức chờ xuất (PENDING_EXPORT) rồi bàn giao cho kho theo BP-004. Kinh doanh chỉ duyệt phiếu nháp và sửa thông tin giao nhận khi chưa xuất, không tự đặt phiếu sang đã xuất.',
                 warning: 'Nếu gặp lỗi “Không thể xuất kho”, đối chiếu lượng khả dụng theo FAQ-013.',
             },
-            // TODO(KH-014 screenshot): BP-001-step-04-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/BP-001-step-04-vi.png',
                 title: '4. Xác nhận xuất hàng',
                 description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng lượng giữ tương ứng theo phân bổ xuất và tự động cập nhật đơn bán sang “Giao 1 phần” hoặc “Đã giao hàng”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
                 warning: 'Phiếu phải ở trạng thái chờ xuất và SO phải còn đủ điều kiện. SO đã hủy hoặc đã hoàn thành bị chặn xác nhận xuất. Phiếu đã xuất kho không xóa hay sửa danh sách/số lượng được (sai thì lập phiếu trả hàng).',
             },
-            // TODO(KH-014 screenshot): BP-001-step-05-vi.png — /orders, Kế toán
             {
+                image: '/help/screenshots/BP-001-step-05-vi.png',
                 title: '5. Ghi nhận tiền đã thu',
                 description: 'Trên SO, chọn “Thêm thanh toán” và “Lưu Đã Thu Tiền” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.',
                 warning: 'Khoản nháp chưa được tính là đã thu. Khi duyệt phiếu, hệ thống tự cập nhật trạng thái thanh toán. SO đã hoàn thành còn nợ vẫn lập và duyệt được phiếu thu mới.',
@@ -134,26 +134,26 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Mua hàng tạo PO với PURCHASE:create và sửa PO với PURCHASE:update. Kế toán xem PO với PURCHASE:view và ghi khoản chi với FINANCE:create. Nếu thiếu nút được phân công, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): BP-002-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
+                image: '/help/screenshots/BP-002-step-01-vi.png',
                 title: '1. Tạo PO gộp từ yêu cầu',
                 description: 'Chọn các yêu cầu cùng loại, bấm “+ Tạo PO Gộp” và chọn nhà cung cấp trong hộp “Chọn Nhà Cung Cấp cho PO”. Đối chiếu PO và nhà cung cấp trước khi nhận hàng.',
                 warning: 'Hệ thống chặn gộp NPL và gia công chung một đơn.',
             },
-            // TODO(KH-014 screenshot): BP-002-step-02-vi.png — /purchasing, Nhân viên mua hàng
             {
+                image: '/help/screenshots/BP-002-step-02-vi.png',
                 title: '2. Lập phiếu nhập cho đợt giao',
                 description: 'Mở PO đã xác nhận, đã đặt hàng hoặc đã giao một phần. Người có PURCHASE:update hoặc INVENTORY:create có thể lập phiếu nhập nháp bằng “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, nhập lượng thực nhận vào cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Kiểm tra phiếu nháp trong “Lịch sử Phiếu Nhập Kho” trước khi bàn giao kho.',
                 warning: 'Đợt giao một phần chỉ nhập lượng thực nhận. Nếu chưa có lượng nhận, xử lý theo FAQ-018.',
             },
-            // TODO(KH-014 screenshot): BP-002-step-03-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/BP-002-step-03-vi.png',
                 title: '3. Xác nhận nhập hàng',
                 description: 'Mở “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, kiểm tra lượng và chọn “Xác nhận Nhập Kho”. Kho đối chiếu tồn và nhật ký theo BP-004. Mua hàng kiểm tra PO được cập nhật theo lượng đã nhập. Khi hủy PO, hệ thống chuyển phiếu nhập nháp sang Đã hủy và xóa phiếu xuất NPL nháp đi kèm.',
                 warning: 'Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Nếu nhận chưa đủ, PO có thể ở PARTIAL_DELIVERED. Phiếu nhập nháp (DRAFT) vẫn xóa được khi PO đã đóng hoặc hủy.',
             },
-            // TODO(KH-014 screenshot): BP-002-step-04-vi.png — /purchasing, Kế toán
             {
+                image: '/help/screenshots/BP-002-step-04-vi.png',
                 title: '4. Ghi khoản thanh toán',
                 description: 'Mở “Lịch sử thanh toán” của PO và chọn “Thêm thanh toán”. Ghi số thực chi rồi kiểm tra giao dịch và số còn lại theo BP-006.',
                 warning: 'Với PO con, kiểm tra phần phân bổ từ PO gộp trước khi ghi nhận thêm một khoản chi.',
@@ -220,25 +220,25 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['PRD-001', 'PRD-011', 'PRD-002', 'PRD-020', 'PRD-025', 'PRD-022', 'BP-002', 'FAQ-021', 'FAQ-022', 'FAQ-024', 'GLO-009', 'GLO-010', 'GLO-012'],
         deepLink: { label: 'Mở màn hình', path: '/planning' },
         steps: [
-            // TODO(KH-014 screenshot): BP-003-step-01-vi.png — /products, Nhân viên quản lý định mức
             {
+                image: '/help/screenshots/BP-003-step-01-vi.png',
                 title: '1. Chuẩn bị BOM',
                 description: 'Mở sản phẩm của SO, đối chiếu BOM theo PRD-001 và bổ sung nguyên phụ liệu nếu còn thiếu. Kiểm tra định mức trước khi chuyển cho kế hoạch.',
             },
-            // TODO(KH-014 screenshot): BP-003-step-02-vi.png — /planning, Nhân viên kế hoạch
             {
+                image: '/help/screenshots/BP-003-step-02-vi.png',
                 title: '2. Phát hành PFO và tính nhu cầu',
                 description: 'Chọn một SO rồi hoàn thành hộp “Phát hành Lệnh SX (PFO)”. Mở PFO và chọn “Tính BOM & Vật tư”. Đối chiếu định mức và nhu cầu trước khi chọn “Phát Hành Các PO (Gate 4)” nếu cần mua vật tư hoặc gia công.',
                 warning: 'Nếu giao diện hỏi lượng BTP dùng từ kho, đối chiếu lượng sẽ dùng. Phần thiếu được tính vào nhu cầu nguyên phụ liệu.',
             },
-            // TODO(KH-014 screenshot): BP-003-step-03-vi.png — /qc, Nhân viên QC
             {
+                image: '/help/screenshots/BP-003-step-03-vi.png',
                 title: '3. Kiểm tra chất lượng lô gia công',
                 description: 'Chọn “Tạo Phiếu QC” và liên kết PO cần kiểm. Sau khi kiểm hàng và ghi lỗi thực tế, dùng “Hoàn thành” và ghi nhận kết quả. Xem PRD-025 và FAQ-024 để đối chiếu kết quả.',
                 warning: 'QC có thể cho kết quả đạt, có điều kiện hoặc không đạt. Nếu có điều kiện hoặc không đạt, bàn giao cách xử lý lô cho mua hàng và kho trước khi nhận.',
             },
-            // TODO(KH-014 screenshot): BP-003-step-04-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/BP-003-step-04-vi.png',
                 title: '4. Nhập lượng đã đối chiếu',
                 description: 'Sau khi mua hàng tạo phiếu nhập nháp cho PO theo BP-002, chọn “Nhập Kho” tại “Nhập Kho Chờ Duyệt”, kiểm tra thực nhận và xác nhận. Đối chiếu phiếu với PO và kho.',
                 warning: 'Kho chỉ xác nhận nhập được khi PO ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED; nếu chỉ nhận một phần, dùng số thực nhận của đợt này và kiểm tra phần còn lại với mua hàng.',
@@ -283,13 +283,13 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['INV-005', 'INV-022', 'INV-002', 'BP-002', 'FAQ-016'],
         deepLink: { label: 'Mở màn hình', path: '/inventory' },
         steps: [
-            // TODO(KH-014 screenshot): BP-004-step-01-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/BP-004-step-01-vi.png',
                 title: '1. So sánh số kiểm đếm với sổ kho',
                 description: 'Vào “Toàn bộ hệ thống” hoặc chọn kho cần kiểm. Đối chiếu “Tồn kho thực tế” và số kiểm đếm, rồi mở “Nhật Ký GD” để tìm các phát sinh liên quan.',
             },
-            // TODO(KH-014 screenshot): BP-004-step-02-vi.png — /inventory, Nhân viên được phép điều chỉnh kho
             {
+                image: '/help/screenshots/BP-004-step-02-vi.png',
                 title: '2. Ghi phần chênh lệch có căn cứ',
                 description: 'Chọn “Điều Chỉnh Kho”, điền kho, mã hàng và lượng điều chỉnh, rồi chọn “Xác nhận”. Làm mới và đối chiếu tồn sau điều chỉnh với dòng mới trong “Nhật Ký GD”.',
                 warning: 'Số lượng điều chỉnh phải lớn hơn 0 và mặc định không được xuất âm kho (trừ khi bật tùy chọn tồn âm trong Cài đặt). Nếu hệ thống báo lỗi, kiểm tra lại mã hàng, kho và tồn hiện có trước khi gửi lại theo FAQ-016.',
@@ -350,19 +350,19 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kế toán đọc đơn với SALES:view, xem tab “3. Thanh toán” và trang Tài chính với FINANCE:view, và ghi thu với FINANCE:create. Chuyển yêu cầu thay đổi SO cho Kinh doanh.",
             },
-            // TODO(KH-014 screenshot): BP-005-step-01-vi.png — /finance, Kế toán có quyền xem Tài chính
             {
+                image: '/help/screenshots/BP-005-step-01-vi.webp',
                 title: '1. Xác định khoản phải thu',
                 description: 'Vào “Tài chính (Thu/Chi)” (/finance), mở tab “Dòng tiền” (cùng nhóm quyền FINANCE:view với “Sổ quỹ” và “Quỹ & Phân bổ”) và kiểm tra bảng phải thu. Bảng cộng theo khách hàng số còn phải thu của các SO chưa thanh toán hoặc thanh toán một phần. Mỗi SO trong bảng được tính bằng tổng tiền đơn gốc trừ số đã thanh toán, chưa trừ riêng giá trị hàng trả. Nếu đơn không nằm trong nhóm hiển thị đầu, dùng “Xem tất cả” khi có nút.',
             },
-            // TODO(KH-014 screenshot): BP-005-step-02-vi.png — /orders, Kế toán ghi thu
             {
+                image: '/help/screenshots/BP-005-step-02-vi.png',
                 title: '2. Ghi đúng khoản đã nhận vào SO',
                 description: 'Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Lưu Đã Thu Tiền”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.',
                 warning: 'Nếu mới lập yêu cầu thu, dùng “Tạo Nháp (Lấy QR)”. Khoản nháp chưa được cộng vào số đã thu.',
             },
-            // TODO(KH-014 screenshot): BP-005-step-03-vi.png — /finance, Kế toán đối chiếu
             {
+                image: '/help/screenshots/BP-005-step-03-vi.webp',
                 title: '3. Kiểm tra số dư sau khi thu',
                 description: 'Mở lại “Dòng tiền” (hoặc kiểm tra phát sinh theo quỹ/tài khoản tại “Sổ quỹ” và “Quỹ & Phân bổ” theo FIN-002) và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.',
                 warning: 'Với SO có hàng trả, “Còn lại” ở tab “3. Thanh toán” đã trừ giá trị hàng trả nên có thể lệch với bảng phải thu trong “Dòng tiền”. Đối chiếu theo từng mã SO, kiểm tra giá trị hàng trả và “Lịch sử thanh toán” trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
@@ -420,19 +420,19 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kế toán xem PO với PURCHASE:view, xem trang Tài chính với FINANCE:view và ghi khoản thanh toán với FINANCE:create. Chuyển yêu cầu chỉnh thông tin PO cho Mua hàng có PURCHASE:update. Nếu thiếu nút thanh toán, liên hệ quản trị kiểm tra quyền.",
             },
-            // TODO(KH-014 screenshot): BP-006-step-01-vi.png — /finance, Kế toán có quyền xem Tài chính
             {
+                image: '/help/screenshots/BP-006-step-01-vi.webp',
                 title: '1. Xác định khoản phải trả',
                 description: 'Vào “Tài chính (Thu/Chi)” (/finance), mở tab “Dòng tiền” (cùng nhóm quyền FINANCE:view với “Sổ quỹ” và “Quỹ & Phân bổ”), xác định nhà cung cấp trong bảng phải trả và đối chiếu số còn lại trước khi mở PO.',
             },
-            // TODO(KH-014 screenshot): BP-006-step-02-vi.png — /purchasing, Kế toán thanh toán
             {
+                image: '/help/screenshots/BP-006-step-02-vi.png',
                 title: '2. Ghi số tiền thực chi',
                 description: 'Mở đúng PO rồi chọn “Lịch sử thanh toán” và “Thêm thanh toán”. Nhập số thực chi lớn hơn 0 rồi lưu.',
                 warning: 'Đối với PO con của PO gộp, thanh toán ở PO gộp. Kiểm tra số phân bổ tự động ở PO con.',
             },
-            // TODO(KH-014 screenshot): BP-006-step-03-vi.png — /purchasing, Kế toán đối chiếu
             {
+                image: '/help/screenshots/BP-006-step-03-vi.png',
                 title: '3. Kiểm tra lịch sử và số còn lại',
                 description: 'Xem giao dịch vừa ghi, “Đã thanh toán” và “Còn lại cần thanh toán”. Khoản chi một phần để lại số phải trả cho đợt sau. Đối chiếu lại với bảng phải trả trong “Dòng tiền” hoặc kiểm tra phát sinh tài khoản chi tại “Sổ quỹ” / “Quỹ & Phân bổ” (FIN-002) trên /finance.',
                 warning: 'Khi PO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi PO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
@@ -479,24 +479,24 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['DES-001', 'DES-003', 'DES-005', 'DES-007', 'DES-010', 'DES-011', 'DES-012', 'SAL-006'],
         deepLink: { label: 'Mở màn hình', path: '/designs' },
         steps: [
-            // TODO(KH-014 screenshot): BP-007-step-01-vi.png — /designs, Nhân viên thiết kế
             {
+                image: '/help/screenshots/BP-007-step-01-vi.png',
                 title: '1. Tạo đơn thiết kế liên kết đơn bán',
                 description: 'Trong “Thiết kế In ấn & Thêu” (/designs) → “Đơn Thiết Kế”, chọn “Tạo Đơn Thiết Kế”. Nhập tên Khách hàng Test 01, liên kết mã SO (ví dụ: SO-2026-0001), kích thước, màu in và hạn chốt theo DES-001.',
                 warning: 'Đơn bán hàng cần được tạo trước trên /orders. Kiểm tra chính xác mã SO để tránh nhầm lẫn liên kết sản phẩm.',
             },
-            // TODO(KH-014 screenshot): BP-007-step-02-vi.png — /designs, Nhân viên thiết kế
             {
+                image: '/help/screenshots/BP-007-step-02-vi.png',
                 title: '2. Tải tệp thiết kế và xếp sơ đồ đa mặt',
                 description: 'Mở chi tiết đơn thiết kế, tải tệp mẫu in/thêu (.AI hoặc .PNG) lên khung “Quản lý File Thiết kế (.AI, .PNG)” theo DES-003. Với sản phẩm in thêu phức tạp, mở tab “Xếp Sơ Đồ Đa Mặt” để bố trí logo Mẫu thêu Test 01 và tính tỷ lệ phủ theo DES-005.',
             },
-            // TODO(KH-014 screenshot): BP-007-step-03-vi.png — /designs, Nhân viên sản xuất có PRODUCT:update hoặc PRODUCTION:update
             {
+                image: '/help/screenshots/BP-007-step-03-vi.png',
                 title: '3. Gửi link demo cho khách hàng duyệt',
                 description: "Tại chi tiết đơn thiết kế, bấm “Gửi Demo cho Khách” để cập nhật trạng thái thành DEMO_SENT và mở hộp sao chép link Portal. Kiểm tra liên kết đơn bán và mở thử link trước khi chia sẻ.",
             },
-            // TODO(KH-014 screenshot): BP-007-step-04-vi.png — /designs, Quản lý xưởng in
             {
+                image: '/help/screenshots/BP-007-step-04-vi.png',
                 title: '4. Chốt mẫu và bàn giao xưởng in',
                 description: 'Khi khách hàng đồng ý mẫu, bấm “Khách Đã Chốt Mẫu” để cập nhật trạng thái sang CUSTOMER_APPROVED theo DES-010. Tiếp tục bấm “Gửi Xưởng In” và kiểm tra trạng thái SENT_TO_PRINT trong chi tiết đơn theo DES-011.',
             },
@@ -546,26 +546,26 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['PRD-011', 'PRD-020', 'PRD-022', 'PRD-025', 'INV-010', 'INV-013', 'INV-019', 'BP-002', 'BP-003', 'GLO-007', 'GLO-008'],
         deepLink: { label: 'Mở màn hình', path: '/planning' },
         steps: [
-            // TODO(KH-014 screenshot): BP-008-step-01-vi.png — /planning, Nhân viên kế hoạch
             {
+                image: '/help/screenshots/BP-008-step-01-vi.webp',
                 title: '1. Tính toán nhu cầu gia công từ PFO',
                 description: 'Trong “Lập Kế Hoạch SX” (/planning), mở PFO của SO và chọn “Tính BOM & Vật tư”. Xác định các công đoạn giao ngoài và khối lượng bán thành phẩm cần gia công theo PRD-011. Nếu duyệt giữ thành phẩm cho SO trong PFO, hệ thống tính lượng còn phải giao trên từng dòng theo phân bổ của các phiếu đã xác nhận xuất. Khi kho xác nhận xuất thành phẩm cho SO, hệ thống giải phóng lượng giữ tương ứng.',
                 warning: 'Nếu định mức BOM chưa cấu hình công đoạn gia công, kiểm tra lại BOM sản phẩm trước khi phát hành yêu cầu.',
             },
-            // TODO(KH-014 screenshot): BP-008-step-02-vi.png — /planning, Nhân viên kế hoạch
             {
+                image: '/help/screenshots/BP-008-step-02-vi.png',
                 title: '2. Phát hành đơn mua gia công (PO gia công)',
                 description: 'Tại chi tiết PFO, bấm “Phát Hành Các PO (Gate 4)” để hệ thống tự động sinh các đơn PO gia công ở /purchasing với loại đơn gia công theo PRD-020. Chọn đối tác gia công Nhà cung cấp Test 01 và ấn định ngày hoàn tất.',
                 warning: 'Đơn gia công và đơn mua nguyên phụ liệu thông thường không được gộp chung một PO theo quy tắc hệ thống.',
             },
-            // TODO(KH-014 screenshot): BP-008-step-03-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/BP-008-step-03-vi.png',
                 title: '3. Xuất cấp nguyên phụ liệu cho xưởng gia công',
                 description: 'Nếu hợp đồng gia công yêu cầu cấp vải/vật tư, nhân viên kho tạo phiếu xuất kho nguyên phụ liệu cho mã PO gia công tại /inventory theo INV-015 và PRD-018. Đối chiếu số lượng thực xuất với định mức cấp phát.',
                 warning: 'Chỉ xuất cấp khi PFO chưa qua giai đoạn sản xuất (trước READY_TO_SHIP) và PO không ở DRAFT/COMPLETED/CANCELLED. Phiếu xuất NPL đã xác nhận không xóa được — nếu cần thu hồi phải lập phiếu nhập hoàn trả NPL.',
             },
-            // TODO(KH-014 screenshot): BP-008-step-04-vi.png — /inventory, Nhân viên kho
             {
+                image: '/help/screenshots/BP-008-step-04-vi.png',
                 title: '4. Kiểm tra chất lượng và nhập kho thành phẩm gia công',
                 description: 'Khi đối tác bàn giao lô hàng gia công, tạo phiếu kiểm tra QC tại /qc để đánh giá ngoại quan và kích thước theo PRD-025. Sau khi QC duyệt đạt hoặc có điều kiện, kho lập và xác nhận phiếu nhập kho theo INV-013 và BP-002.',
                 warning: 'Nếu lô hàng không đạt tiêu chuẩn QC, ghi nhận biên bản lỗi và từ chối nhập kho theo quy trình xử lý hàng lỗi.',
@@ -613,25 +613,25 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['PRD-025', 'PRD-020', 'PRD-022', 'INV-013', 'BP-003', 'BP-008', 'FAQ-024', 'GLO-012'],
         deepLink: { label: 'Mở màn hình', path: '/qc' },
         steps: [
-            // TODO(KH-014 screenshot): BP-009-step-01-vi.png — /qc, Nhân viên QC
             {
+                image: '/help/screenshots/BP-009-step-01-vi.png',
                 title: '1. Lập phiếu kiểm tra chất lượng',
                 description: 'Trong “Kiểm Tra Chất Lượng” (/qc), bấm “Tạo Phiếu QC”. Chọn nguồn kiểm tra là đơn PO gia công hoặc lệnh PFO nội bộ, nhập số lượng lô hàng kiểm tra của Sản phẩm Test 01 theo PRD-025.',
                 warning: 'Phiếu QC phải gắn với mã đơn PO hoặc PFO hợp lệ đang ở trạng thái chờ kiểm.',
             },
-            // TODO(KH-014 screenshot): BP-009-step-02-vi.png — /qc, Nhân viên QC
             {
+                image: '/help/screenshots/BP-009-step-02-vi.png',
                 title: '2. Thực hiện kiểm tra mẫu và ghi nhận lỗi',
                 description: 'Lấy số lượng mẫu theo quy chuẩn xưởng. Kiểm tra ngoại quan, đường may, độ bền màu, kích thước và ghi nhận các lỗi phát hiện vào danh sách lỗi của phiếu QC theo PRD-025.',
             },
-            // TODO(KH-014 screenshot): BP-009-step-03-vi.png — /qc, Nhân viên QC
             {
+                image: '/help/screenshots/BP-009-step-03-vi.png',
                 title: '3. Kết luận nghiệm thu lô hàng',
                 description: 'Dựa trên số lỗi tổng hợp, chọn kết luận kiểm tra: “Đạt” (PASSED), “Đạt có điều kiện” (CONDITIONAL) kèm lưu ý xử lý, hoặc “Không đạt” (REJECTED). Bấm “Hoàn thành” để khóa kết quả phiếu QC theo PRD-025 và FAQ-024.',
                 warning: 'Phiếu QC sau khi đã hoàn thành không thể chỉnh sửa kết quả. Kiểm tra kỹ danh mục lỗi trước khi bấm hoàn thành.',
             },
-            // TODO(KH-014 screenshot): BP-009-step-04-vi.png — /qc, Nhân viên kho
             {
+                image: '/help/screenshots/BP-009-step-04-vi.png',
                 title: '4. Điều phối xử lý kết quả kiểm tra',
                 description: 'Với lô hàng đạt hoặc đạt có điều kiện, thông báo bộ phận kho tiến hành lập phiếu nhập kho tại /inventory theo INV-013. Với lô hàng không đạt, lập biên bản từ chối nhận hàng hoặc yêu cầu nhà xưởng gia công sửa chữa / tái chế theo quy định.',
             },
@@ -685,24 +685,24 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
                 title: "Quyền thao tác",
                 description: "Kinh doanh thực hiện bước này với SALES:create để tạo hồ sơ và SALES:update để cập nhật. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): BP-010-step-01-vi.png — /customers, Nhân viên kinh doanh
             {
+                image: '/help/screenshots/BP-010-step-01-vi.png',
                 title: '1. Tiếp nhận và tạo hồ sơ khách hàng tiềm năng',
                 description: 'Trong “Khách Hàng” (/customers), chọn “Thêm Khách Hàng”. Nhập tên Khách hàng Test 01, số điện thoại, email và phân loại nguồn đến từ chiến dịch tiếp thị theo COR-003.',
                 warning: 'Kiểm tra trùng số điện thoại hoặc mã số thuế trước khi lưu để tránh tạo bản ghi trùng lặp.',
             },
-            // TODO(KH-014 screenshot): BP-010-step-02-vi.png — /customers, Nhân viên kinh doanh
             {
+                image: '/help/screenshots/BP-010-step-02-vi.png',
                 title: '2. Chăm sóc và cập nhật nhu cầu',
                 description: 'Mở hồ sơ trong “Danh sách Khách hàng” (/customers) để cập nhật nhu cầu sản phẩm và địa chỉ giao hàng theo COR-004 và SAL-001. Để ghi chú lead trong “Leads & Báo giá” (/sales), mở “Chăm sóc” rồi chọn “Lưu Ghi Chú”. Để dùng “Gợi ý AI”, mở tab “Chăm sóc Lead” trong hồ sơ khách hàng hoặc mở lead từ “Leads cần chăm sóc” ở Tổng quan. Nút cần gói AI. Rê chuột lên nút mờ để xem lý do.',
             },
-            // TODO(KH-014 screenshot): BP-010-step-03-vi.png — /sales, Nhân viên kinh doanh
             {
+                image: '/help/screenshots/BP-010-step-03-vi.png',
                 title: '3. Lập và gửi báo giá',
                 description: 'Tại /sales, chọn “Tạo Báo Giá” cho Khách hàng Test 01. Chọn các sản phẩm, áp dụng bảng giá hoặc khuyến mãi và gửi báo giá cho khách xem qua Portal hoặc tệp xuất theo SAL-005.',
             },
-            // TODO(KH-014 screenshot): BP-010-step-04-vi.png — /sales, Quản lý bán hàng
             {
+                image: '/help/screenshots/BP-010-step-04-vi.png',
                 title: '4. Chốt đơn và chuyển thành khách hàng chính thức',
                 description: 'Khi khách hàng đồng ý báo giá, bấm “Chốt” tại /sales để chuyển đổi báo giá thành đơn hàng SO chính thức theo SAL-006. Hồ sơ khách hàng tự động cập nhật lịch sử mua hàng và chuyển sang quy trình xuất kho thu tiền theo BP-001.',
             },
@@ -747,23 +747,23 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
                 title: 'Tuyển dụng và xác nhận kết quả',
                 description: 'Bài nộp qua cổng được ghi nhận là “Đã nộp”. HR xem bài, có thể yêu cầu gợi ý AI, rồi xác nhận điểm chính thức (0–10) và quyết định trạng thái theo HR-026. Email kết quả dùng điểm HR xác nhận. AI chỉ gợi ý, người dùng xác nhận.',
             },
-            // TODO(KH-014 screenshot): BP-011-step-01-vi.png — /hr, Nhân viên nhân sự
             {
+                image: '/help/screenshots/BP-011-step-01-vi.png',
                 title: '1. Tiếp nhận và tạo hồ sơ nhân viên mới',
                 description: "Trong Nhân sự (/hr), mở tab “Nhân viên” và bấm “Thêm nhân viên”. Nhập họ và tên Nhân viên Test 01, phòng ban, chức vụ và thông tin liên hệ.",
             },
-            // TODO(KH-014 screenshot): BP-011-step-02-vi.png — /hr, Nhân viên nhân sự
             {
+                image: '/help/screenshots/BP-011-step-02-vi.png',
                 title: '2. Thiết lập thông tin công tác và lương cơ bản',
                 description: "Trong hồ sơ nhân viên, nhập “Ngày vào làm” và “Lương cơ bản”. Nếu cần, chọn “Ca làm việc” và “Liên kết User”, rồi lưu hồ sơ.",
             },
-            // TODO(KH-014 screenshot): BP-011-step-03-vi.png — /hr, Trưởng bộ phận
             {
+                image: '/help/screenshots/BP-011-step-03-vi.png',
                 title: '3. Cập nhật thông tin công tác',
                 description: "Từ tab “Nhân viên”, bấm biểu tượng bút chì ở dòng nhân viên. Cập nhật phòng ban, chức vụ, ca làm việc hoặc lương cơ bản khi có thay đổi, rồi lưu. Theo dõi các biến động công tác như bổ nhiệm, điều chuyển, nâng lương hoặc khen thưởng, kỷ luật theo HR-016 và HR-017. Khi dùng AI trong đánh giá 360 theo HR-023, người đánh giá kiểm tra gợi ý và xác nhận kết quả.",
             },
-            // TODO(KH-014 screenshot): BP-011-step-04-vi.png — /hr, Quản trị nhân sự
             {
+                image: '/help/screenshots/BP-011-step-04-vi.png',
                 title: '4. Ghi nhận việc kết thúc công tác',
                 description: "Đối chiếu lương cuối kỳ và tình trạng bàn giao tài sản trong tab “Tài sản”. Ghi nhận ngày kết thúc công tác trong “Ghi chú” của hồ sơ. Tích hợp nghiệp vụ có quyền HR:update có thể đặt is_active thành false qua PUT /hr/employees/:id.",
                 warning: "Thao tác “Xóa nhân viên” xóa hồ sơ. Khi cần khóa tài khoản đăng nhập, xử lý riêng trong phần quản lý người dùng.",
@@ -808,24 +808,24 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['HR-009', 'HR-010', 'HR-011', 'HR-012', 'HR-019', 'HR-020', 'HR-021', 'FIN-008'],
         deepLink: { label: 'Mở màn hình', path: '/hr' },
         steps: [
-            // TODO(KH-014 screenshot): BP-012-step-01-vi.png — /hr, Trưởng bộ phận
             {
+                image: '/help/screenshots/BP-012-step-01-vi.png',
                 title: '1. Theo dõi chấm công và xét duyệt đơn nghỉ',
                 description: "Mở tab “Chấm công” để kiểm tra hoặc ghi nhận giờ vào, giờ ra của Nhân viên Test 01. Mở tab “Nghỉ phép” để xem và duyệt hoặc từ chối các đơn đang chờ.",
             },
-            // TODO(KH-014 screenshot): BP-012-step-02-vi.png — /hr, Nhân viên nhân sự
             {
+                image: '/help/screenshots/BP-012-step-02-vi.png',
                 title: '2. Tổng hợp và chốt bảng công tháng',
                 description: "Cuối kỳ, đối chiếu số ngày công hoặc giờ công với ca làm việc và kiểm tra các đơn nghỉ đã xử lý trước khi lập phiếu lương.",
                 warning: 'Khi tháng đó đã có phiếu lương được đánh dấu Đã trả cho nhân viên, toàn bộ thao tác chỉnh sửa/xóa chấm công và duyệt/từ chối/xóa đơn nghỉ của nhân viên trong tháng sẽ bị khóa.',
             },
-            // TODO(KH-014 screenshot): BP-012-step-03-vi.png — /hr, Kế toán tiền lương
             {
+                image: '/help/screenshots/BP-012-step-03-vi.png',
                 title: '3. Tạo và đối chiếu phiếu lương',
                 description: "Mở tab “Lương” và bấm “Tạo phiếu lương”. Chọn nhân viên, tháng và năm. Kiểm tra lương cơ bản lấy từ hồ sơ, đối chiếu số công và nhập các khoản áp dụng trên phiếu, như phụ cấp, thưởng hoặc thuế TNCN. Kiểm tra số thực nhận trước khi lưu.",
             },
-            // TODO(KH-014 screenshot): BP-012-step-04-vi.png — /hr, Kế toán tiền lương
             {
+                image: '/help/screenshots/BP-012-step-04-vi.png',
                 title: '4. Thanh toán phiếu lương',
                 description: "Ở dòng phiếu lương chưa trả, chọn “Xem” để đối chiếu số thực nhận. Bấm “Thanh toán” để mở hộp thoại “Xác nhận thanh toán lương”, chọn “Quỹ / Tài khoản chi lương” rồi bấm “Xác nhận chi lương”. Hệ thống tạo giao dịch chi trong Tài chính gắn với quỹ/tài khoản đã chọn, sau đó cập nhật phiếu thành “Đã thanh toán”. Thao tác cần HR:update và FINANCE:create.",
                 warning: 'Phiếu lương sau khi đánh dấu Đã trả không thể sửa hoặc xóa.',
@@ -868,24 +868,24 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['PJT-001', 'PJT-002', 'PJT-003', 'PJT-004', 'PJT-006', 'PJT-007', 'PJT-008', 'PJT-011', 'PJT-012'],
         deepLink: { label: 'Mở màn hình', path: '/projects' },
         steps: [
-            // TODO(KH-014 screenshot): BP-013-step-01-vi.png — /projects, Quản lý dự án
             {
+                image: '/help/screenshots/BP-013-step-01-vi.png',
                 title: '1. Khởi tạo dự án và thiết lập thành viên',
                 description: 'Trong “Quản lý Dự án” (/projects), bấm “New Project” để tạo Dự án Test 01 (dự án chung hoặc gắn với SO) theo PJT-001 hoặc PJT-004. Vào chi tiết dự án, chọn “Manage Members” để thêm các thành viên tham gia theo PJT-002 và kiểm tra quyền xem theo PJT-003.',
             },
-            // TODO(KH-014 screenshot): BP-013-step-02-vi.png — /projects/:id, Quản lý dự án
             {
+                image: '/help/screenshots/BP-013-step-02-vi.png',
                 title: '2. Lập kế hoạch công việc và phân công',
                 description: 'Trong tab “Tasks” của dự án, bấm “New Task” để thêm các đầu việc cụ thể. Nhập tiêu đề công việc, mô tả, hạn hoàn thành, độ ưu tiên và gán cho Nhân viên Test 01 phụ trách theo PJT-006 và PJT-007.',
                 warning: 'Chỉ những thành viên đã được thêm vào dự án mới có thể được gán phụ trách công việc.',
             },
-            // TODO(KH-014 screenshot): BP-013-step-03-vi.png — /projects/:id, Thành viên dự án
             {
+                image: '/help/screenshots/BP-013-step-03-vi.png',
                 title: '3. Theo dõi tiến độ thực hiện',
                 description: 'Thành viên cập nhật trạng thái công việc (To Do → In Progress → Review → Done) trên bảng Kanban hoặc danh sách theo PJT-008. Quản lý dự án theo dõi tỷ lệ hoàn thành, thời gian thực tế và thảo luận vướng mắc theo PJT-011.',
             },
-            // TODO(KH-014 screenshot): BP-013-step-04-vi.png — /projects/:id, Ban điều hành
             {
+                image: '/help/screenshots/BP-013-step-04-vi.png',
                 title: '4. Nghiệm thu và đóng dự án',
                 description: 'Khi tất cả công việc đã hoàn tất, người quản lý rà soát kết quả bàn giao, nghiệm thu các hạng mục và chuyển trạng thái dự án sang “Completed” theo PJT-012. Lưu trữ hồ sơ dự án để đối chiếu chi phí và hiệu quả.',
             },
@@ -926,24 +926,24 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['MKT-001', 'MKT-003', 'COR-003', 'SAL-001', 'SAL-005', 'SAL-006', 'BP-010', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/marketing' },
         steps: [
-            // TODO(KH-014 screenshot): BP-014-step-01-vi.png — /marketing, Nhân viên marketing
             {
+                image: '/help/screenshots/BP-014-step-01-vi.png',
                 title: '1. Xác định phân khúc đối tượng mục tiêu',
                 description: 'Trong “Marketing” (/marketing), mở tab “Phân khúc” để xem danh sách khách hàng mục tiêu theo ngành nghề, khu vực hoặc hành vi mua hàng theo MKT-003.',
             },
-            // TODO(KH-014 screenshot): BP-014-step-02-vi.png — /marketing, Nhân viên marketing
             {
+                image: '/help/screenshots/BP-014-step-02-vi.png',
                 title: '2. Thiết lập và phát động chiến dịch',
                 description: 'Chọn tab “Chiến dịch”, bấm “Tạo Chiến dịch”. Điền tên Chiến dịch Test 01, chọn hình thức (Email, SMS hoặc Omnichannel), liên kết phân khúc mục tiêu và lưu bản nháp theo MKT-001.',
                 warning: 'Lưu ý kiểm tra kỹ nội dung mẫu thông điệp trước khi gửi hàng loạt để tuân thủ quy định tiếp thị.',
             },
-            // TODO(KH-014 screenshot): BP-014-step-03-vi.png — /sales, Nhân viên kinh doanh
             {
+                image: '/help/screenshots/BP-014-step-03-vi.png',
                 title: '3. Tiếp nhận tương tác và chuyển giao cơ hội',
                 description: 'Thu thập phản hồi từ khách hàng quan tâm. Tạo hoặc cập nhật thông tin khách hàng tiềm năng Khách hàng Test 01 trong CRM (/customers, /sales) và phân công nhân viên kinh doanh phụ trách theo COR-003 và SAL-001.',
             },
-            // TODO(KH-014 screenshot): BP-014-step-04-vi.png — /sales, Trưởng phòng kinh doanh
             {
+                image: '/help/screenshots/BP-014-step-04-vi.png',
                 title: '4. Chuyển đổi thành báo giá và đơn hàng',
                 description: 'Nhân viên kinh doanh tư vấn sản phẩm, lập báo giá chính thức trên /sales theo SAL-005. Khi khách hàng xác nhận, chuyển đổi báo giá thành đơn bán hàng SO theo SAL-006 và ghi nhận doanh thu chiến dịch theo BP-010.',
             },
@@ -980,23 +980,23 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['WEB-001', 'WEB-002', 'WEB-003', 'WEB-004', 'WEB-006', 'WEB-008', 'SAL-006', 'SAL-022', 'BP-001', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/orders' },
         steps: [
-            // TODO(KH-014 screenshot): BP-015-step-01-vi.png — /orders, Quản trị website
             {
+                image: '/help/screenshots/BP-015-step-01-vi.png',
                 title: '1. Cấu hình sản phẩm và giao diện website',
                 description: 'Cấu hình trang chủ, banner giới thiệu và danh mục sản phẩm bày bán trên website bán hàng qua cấu hình hệ thống và API công khai theo WEB-001, WEB-002 và WEB-003.',
             },
-            // TODO(KH-014 screenshot): BP-015-step-02-vi.png — /orders, Nhân viên bán hàng trực tuyến
             {
+                image: '/help/screenshots/BP-015-step-02-vi.png',
                 title: '2. Khách hàng đặt hàng trực tuyến',
                 description: "Khách hàng Test 01 chọn Sản phẩm Test 01, thêm vào giỏ và nhập thông tin nhận hàng, phương thức thanh toán.",
             },
-            // TODO(KH-014 screenshot): BP-015-step-03-vi.png — /orders, Nhân viên xử lý đơn
             {
+                image: '/help/screenshots/BP-015-step-03-vi.webp',
                 title: '3. Đồng bộ đơn hàng về ERP',
                 description: "Khi ERP tiếp nhận yêu cầu đặt hàng qua POST /public/orders, đơn được tạo với nguồn WEBSITE. Vào /orders, lọc nguồn Website và đối chiếu mã đơn theo WEB-014.",
             },
-            // TODO(KH-014 screenshot): BP-015-step-04-vi.png — /orders, Nhân viên xử lý đơn
             {
+                image: '/help/screenshots/BP-015-step-04-vi.png',
                 title: '4. Tiếp nhận, xác nhận và xử lý giao hàng',
                 description: 'Nhân viên bán hàng mở chi tiết đơn trên /orders, đối chiếu tồn kho khả dụng và gọi xác nhận với khách. Chuyển đơn sang quy trình xuất kho và giao hàng theo SAL-022 và BP-001.',
             },
@@ -1032,25 +1032,25 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['AI-001', 'AI-002', 'AI-004', 'AI-007', 'AI-008', 'AI-009', 'AI-010', 'AI-011', 'AI-012', 'AI-017', 'AI-018'],
         deepLink: { label: 'Mở màn hình', path: '/' },
         steps: [
-            // TODO(KH-014 screenshot): BP-016-step-01-vi.png — /, Người dùng ERP có bật gói AI
             {
+                image: '/help/screenshots/BP-016-step-01-vi.webp',
                 title: '1. Khởi động trợ lý Copilot và đặt câu hỏi vận hành',
                 description: "Bấm “ERP4U Copilot” để hỏi dữ liệu nghiệp vụ như đơn hàng, sản phẩm hoặc cảnh báo trong phạm vi quyền nhóm. Để hỏi cách thao tác, dùng trợ lý trong Trung tâm trợ giúp. Trợ lý này chỉ đọc tài liệu hướng dẫn và quy trình, không tra dữ liệu ERP. Xem AI-001, AI-004 và AI-010.",
                 warning: 'AI chỉ đóng vai trò hỗ trợ và gợi ý thông tin, không đảm bảo tính chính xác tuyệt đối. Luôn đối chiếu với các liên kết nguồn tham chiếu đính kèm.',
             },
-            // TODO(KH-014 screenshot): BP-016-step-02-vi.png — /, Nhân viên mua hàng
             {
+                image: '/help/screenshots/BP-016-step-02-vi.webp',
                 title: '2. Yêu cầu soạn nháp chứng từ hoặc đọc dữ liệu hóa đơn',
                 description: "Yêu cầu Copilot soạn nháp đơn mua hàng theo AI-007. Để đọc hóa đơn hoặc báo giá dạng PDF/ảnh, quản trị viên phải bật OCR. Đọc thông báo và đồng ý trước khi tải tệp theo AI-011 và AI-012.",
                 warning: 'Quá trình soạn nháp được lưu với trạng thái chờ duyệt và chưa ghi nhận vào sổ sách chính thức của ERP.',
             },
-            // TODO(KH-014 screenshot): BP-016-step-03-vi.png — /, Nhân viên mua hàng
             {
+                image: '/help/screenshots/BP-016-step-03-vi.webp',
                 title: '3. Kiểm tra, đối chiếu và rà soát dữ liệu',
                 description: 'Mở thẻ nháp do Copilot đề xuất, rà soát từng dòng vật tư, đơn giá, nhà cung cấp Nhà cung cấp Test 01 và số lượng. Nếu phát hiện thông tin chưa đúng hoặc thiếu sót, điều chỉnh trực tiếp hoặc yêu cầu bỏ nháp theo AI-009 và AI-017.',
             },
-            // TODO(KH-014 screenshot): BP-016-step-04-vi.png — /, Nhân viên mua hàng
             {
+                image: '/help/screenshots/BP-016-step-04-vi.png',
                 title: '4. Xác nhận duyệt và lưu chứng từ chính thức',
                 description: 'Sau khi người dùng kiểm tra kỹ lưỡng và xác nhận số liệu, bấm “Lưu & Xác Nhận PO” để chuyển đổi bản nháp thành chứng từ PO chính thức trong hệ thống theo AI-008. Tiếp tục chuyển giao đơn vào quy trình mua hàng chuẩn theo BP-002.',
                 warning: 'Mọi thao tác tạo và sửa đổi chứng từ trên hệ thống phải do người dùng chịu trách nhiệm và có quyền nghiệp vụ tương ứng (SEC3).',
