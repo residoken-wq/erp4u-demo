@@ -15,6 +15,9 @@ export const ALLOWED_ACTION_TYPES = new Set([
     'custom',
 ]);
 
+/** CSS làm mờ thanh menu bên trái trước khi chụp (không lộ cấu trúc menu). */
+export const SIDEBAR_BLUR_CSS = '.ant-layout-sider { filter: blur(5px) !important; }';
+
 const FILENAME_RE = /^[a-z0-9][a-z0-9-]*\.(png|webp)$/i;
 const LOCATOR_KEYS = ['role', 'text', 'label', 'placeholder', 'title'];
 const FORBIDDEN_KEYS = ['selector', 'css', 'xpath'];

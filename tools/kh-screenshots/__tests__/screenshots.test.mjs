@@ -289,3 +289,14 @@ test('kịch bản getting-started và roles hợp lệ, video ≤ 30s', async (
     for (const s of [...gs.values(), ...roles.values()]) assert.ok(s.maxVideoSeconds <= 30);
     assert.ok(!gs.has('GS-003'), 'GS-003 (/system/settings) phải bị bỏ qua');
 });
+
+test('kịch bản production hợp lệ và có đủ 21 bài', async () => {
+    const scenarios = await loadScenarios(fileURLToPath(new URL('../scenarios/production.mjs', import.meta.url)));
+    assert.equal(scenarios.size, 21);
+    for (const [id, sc] of scenarios) assert.match(id, /^PRD-\d{3}$/, id);
+});
+
+test('SIDEBAR_BLUR_CSS làm mờ thanh menu', async () => {
+    const { SIDEBAR_BLUR_CSS } = await import('../scenarios.mjs');
+    assert.match(SIDEBAR_BLUR_CSS, /blur\(/);
+});

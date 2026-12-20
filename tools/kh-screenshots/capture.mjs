@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { generateManifest, readAllArticleMetadata, root } from './manifest.mjs';
 import { screenshotDir } from './apply.mjs';
 import { loginWithDemoButton, resolveChromiumExecutable, resolveDemoRole } from './roles.mjs';
-import { executeScenarioStep, loadScenarios, settlePage } from './scenarios.mjs';
+import { SIDEBAR_BLUR_CSS, executeScenarioStep, loadScenarios, settlePage } from './scenarios.mjs';
 import { finalizeVideo, findFfmpegExecutable } from './video.mjs';
 
 const timeout = 20_000;
@@ -87,6 +87,9 @@ async function writeWebp(encoder, png, directory, file) {
 }
 
 async function optimizeAndWriteImage(page, encoder, filename, directory) {
+    if (!(await page.locator('style[data-kh-blur]').count())) {
+        await page.addStyleTag({ content: SIDEBAR_BLUR_CSS }).then(h => h.evaluate(el => el.setAttribute('data-kh-blur', '1'))).catch(() => {});
+    }
     const png = await page.screenshot({
         timeout,
         animations: 'disabled',
