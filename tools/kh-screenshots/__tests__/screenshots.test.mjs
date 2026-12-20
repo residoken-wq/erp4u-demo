@@ -268,3 +268,12 @@ test('kịch bản inventory hợp lệ và video dưới giới hạn', async (
         assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
     }
 });
+
+test('kịch bản getting-started và roles hợp lệ, video ≤ 30s', async () => {
+    const gs = await loadScenarios(fileURLToPath(new URL('../scenarios/getting-started.mjs', import.meta.url)));
+    const roles = await loadScenarios(fileURLToPath(new URL('../scenarios/roles.mjs', import.meta.url)));
+    assert.ok(gs.size >= 6);
+    assert.equal(roles.size, 10);
+    for (const s of [...gs.values(), ...roles.values()]) assert.ok(s.maxVideoSeconds <= 30);
+    assert.ok(!gs.has('GS-003'), 'GS-003 (/system/settings) phải bị bỏ qua');
+});
