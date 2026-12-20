@@ -238,13 +238,13 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         related: ["FIN-021","FAQ-028","GLO-003","COR-005","COR-007"],
         deepLink: { label: "Mở màn hình", path: "/finance" },
         steps: [
-            // TODO(KH-014 screenshot): ADM-012-step-01-vi.png — /finance, Quản trị viên, che giá trị khoá
             {
+                image: '/help/screenshots/ADM-012-step-01-vi.webp',
                 title: "1. Mở báo cáo",
                 description: "Mở “Tài chính (Thu/Chi)” → “Báo Cáo & Thống Kê”. Nếu màn hình báo “Lỗi tải báo cáo”, nhờ quản trị viên kiểm tra gói FINANCE và quyền FINANCE:view của nhóm.",
             },
-            // TODO(KH-014 screenshot): ADM-012-step-02-vi.png — /finance, Quản trị viên, che giá trị khoá
             {
+                image: '/help/screenshots/ADM-012-step-02-vi.webp',
                 title: "2. Kiểm tra khả năng xuất",
                 description: "Xem kết quả trên tab báo cáo. Nút “Xuất Excel” trên tab này đang bị vô hiệu hóa.",
             },
@@ -278,13 +278,13 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         related: ["COR-004","FAQ-002"],
         deepLink: { label: "Mở màn hình", path: "/users" },
         steps: [
-            // TODO(KH-014 screenshot): ADM-014-step-01-vi.png — /users, Quản trị viên, che giá trị khoá
             {
+                image: '/help/screenshots/ADM-014-step-01-vi.webp',
                 title: "1. Mở thao tác đổi mật khẩu",
                 description: "Vào “Danh sách User”, tìm tài khoản cần hỗ trợ và mở “Đổi mật khẩu”.",
             },
-            // TODO(KH-014 screenshot): ADM-014-step-02-vi.png — /users, Quản trị viên, che giá trị khoá
             {
+                image: '/help/screenshots/ADM-014-step-02-vi.webp',
                 title: "2. Xác nhận cập nhật",
                 description: "Nhập mật khẩu mới đủ ít nhất 8 ký tự và xác nhận. Kiểm tra thông báo thành công. Nếu màn hình từ chối độ dài, xem FAQ-002.",
             },
@@ -555,8 +555,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         related: ["SAL-006","FAQ-004","ADM-018","GLO-006","COR-009"],
         deepLink: { label: "Mở màn hình", path: "/orders" },
         steps: [
-            // TODO(KH-014 screenshot): ADM-019-step-01-vi.png — /orders, Quản trị viên, che giá trị khoá
             {
+                image: '/help/screenshots/ADM-019-step-01-vi.webp',
                 title: "1. Xem phân trang trên đơn bán",
                 description: "“Đơn Hàng (SO)” tải danh sách từ API bán hàng. Bảng hiển thị 10 dòng mỗi trang mặc định và có số tổng. Việc chuyển trang trên bảng không tương ứng với tham số phân trang của API danh sách đơn này.",
             },
