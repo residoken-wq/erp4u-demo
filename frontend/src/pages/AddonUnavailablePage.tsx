@@ -21,22 +21,11 @@ const AddonUnavailablePage: React.FC<AddonUnavailablePageProps> = ({
         status="info"
         title={`Tính năng ${addonName} có trên ERP4U Cloud`}
         subTitle="Tính năng này thuộc phiên bản đám mây (ERP4U Cloud) và chưa được cài đặt trên phiên bản Open-Core hiện tại."
-        extra={[
-          <Button
-            type="primary"
-            key="learn-more"
-            href="https://demo.erp4u.local"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Tìm hiểu thêm
-          </Button>,
-          showHomeButton ? (
-            <Button key="home" onClick={() => (window.location.href = '/')}>
-              Về trang chủ
-            </Button>
-          ) : null,
-        ].filter(Boolean)}
+        extra={showHomeButton ? (
+          <Button type="primary" onClick={() => (window.location.href = '/')}>
+            Về trang chủ
+          </Button>
+        ) : null}
       />
     </div>
   );

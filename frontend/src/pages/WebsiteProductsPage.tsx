@@ -9,6 +9,7 @@ import {
     InboxOutlined,
 } from '@ant-design/icons';
 import api from '../utils/api';
+import { buildWebsiteLink } from '../utils/companyWebsite';
 import usePermission from '../hooks/usePermission';
 
 const { Title, Text } = Typography;
@@ -27,6 +28,7 @@ interface Product {
 }
 
 export default function WebsiteProductsPage() {
+    const [websiteLink, setWebsiteLink] = useState<string | null>(null);
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchText, setSearchText] = useState('');
@@ -34,6 +36,9 @@ export default function WebsiteProductsPage() {
 
     useEffect(() => {
         loadProducts();
+        api.get('/system/company')
+            .then(({ data }) => setWebsiteLink(buildWebsiteLink(data?.COMPANY_WEBSITE, '/san-pham')))
+            .catch(() => setWebsiteLink(null));
     }, []);
 
     const loadProducts = async () => {
@@ -254,12 +259,11 @@ export default function WebsiteProductsPage() {
                         <Button icon={<SyncOutlined />} onClick={loadProducts} loading={loading}>
                             Làm mới
                         </Button>
-                        <Button
-                            icon={<EyeOutlined />}
-                            onClick={() => window.open('https://demo.erp4u.local/san-pham', '_blank')}
-                        >
-                            Xem website
-                        </Button>
+                        {websiteLink && (
+                            <Button icon={<EyeOutlined />} href={websiteLink} target="_blank" rel="noopener noreferrer">
+                                Xem website
+                            </Button>
+                        )}
                     </Space>
                 </div>
 
