@@ -871,12 +871,12 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-013-step-01-vi.png — /projects, Quản lý dự án
             {
                 title: '1. Khởi tạo dự án và thiết lập thành viên',
-                description: 'Trong “Quản lý Dự án” (/projects), bấm “New Project” để tạo Dự án Test 01 (dự án chung hoặc gắn với SO) theo PJT-001 hoặc PJT-004. Vào chi tiết dự án, chọn “Manage Members” để thêm các thành viên tham gia theo PJT-002 và kiểm tra quyền xem theo PJT-003.',
+                description: 'Trong “Quản lý Dự án” (/projects), bấm “Tạo dự án” để tạo Dự án Test 01 (dự án chung hoặc gắn với SO) theo PJT-001 hoặc PJT-004. Vào chi tiết dự án, chọn “Quản lý thành viên” để thêm các thành viên tham gia theo PJT-002 và kiểm tra quyền xem theo PJT-003.',
             },
             // TODO(KH-014 screenshot): BP-013-step-02-vi.png — /projects/:id, Quản lý dự án
             {
                 title: '2. Lập kế hoạch công việc và phân công',
-                description: 'Trong tab “Tasks” của dự án, bấm “New Task” để thêm các đầu việc cụ thể. Nhập tiêu đề công việc, mô tả, hạn hoàn thành, độ ưu tiên và gán cho Nhân viên Test 01 phụ trách theo PJT-006 và PJT-007.',
+                description: 'Trong tab “Công việc” của dự án, bấm “Thêm công việc” để thêm các đầu việc cụ thể. Nhập tiêu đề công việc, mô tả, hạn hoàn thành, độ ưu tiên và gán cho Nhân viên Test 01 phụ trách theo PJT-006 và PJT-007.',
                 warning: 'Chỉ những thành viên đã được thêm vào dự án mới có thể được gán phụ trách công việc.',
             },
             // TODO(KH-014 screenshot): BP-013-step-03-vi.png — /projects/:id, Thành viên dự án
@@ -887,7 +887,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-013-step-04-vi.png — /projects/:id, Ban điều hành
             {
                 title: '4. Nghiệm thu và đóng dự án',
-                description: 'Khi tất cả công việc đã hoàn tất, người quản lý rà soát kết quả bàn giao, nghiệm thu các hạng mục và chuyển trạng thái dự án sang “Completed” theo PJT-012. Lưu trữ hồ sơ dự án để đối chiếu chi phí và hiệu quả.',
+                description: 'Khi tất cả công việc đã hoàn tất, người quản lý rà soát kết quả bàn giao, nghiệm thu các hạng mục và chuyển trạng thái dự án sang “Hoàn thành” theo PJT-012. Lưu trữ hồ sơ dự án để đối chiếu chi phí và hiệu quả.',
             },
         ],
     },
