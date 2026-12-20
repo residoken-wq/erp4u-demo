@@ -149,7 +149,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-002-step-03-vi.png — /inventory, Nhân viên kho
             {
                 title: '3. Xác nhận nhập hàng',
-                description: 'Mở “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, kiểm tra lượng và chọn “Xác nhận Nhập Kho”. Kho đối chiếu tồn và nhật ký theo BP-004. Mua hàng kiểm tra PO được cập nhật theo lượng đã nhập. Khi hủy PO, hệ thống chuyển phiếu nhập nháp sang Đã hủy và xóa phiếu xuất NPL nháp đi kèm.',
+                description: 'Mở “Nhập chờ duyệt”, chọn “Nhập Kho”, kiểm tra lượng và chọn “Xác nhận Nhập Kho”. Kho đối chiếu tồn và nhật ký theo BP-004. Mua hàng kiểm tra PO được cập nhật theo lượng đã nhập. Khi hủy PO, hệ thống chuyển phiếu nhập nháp sang Đã hủy và xóa phiếu xuất NPL nháp đi kèm.',
                 warning: 'Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Nếu nhận chưa đủ, PO có thể ở PARTIAL_DELIVERED. Phiếu nhập nháp (DRAFT) vẫn xóa được khi PO đã đóng hoặc hủy.',
             },
             // TODO(KH-014 screenshot): BP-002-step-04-vi.png — /purchasing, Kế toán
@@ -240,7 +240,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-003-step-04-vi.png — /inventory, Nhân viên kho
             {
                 title: '4. Nhập lượng đã đối chiếu',
-                description: 'Sau khi mua hàng tạo phiếu nhập nháp cho PO theo BP-002, chọn “Nhập Kho” tại “Nhập Kho Chờ Duyệt”, kiểm tra thực nhận và xác nhận. Đối chiếu phiếu với PO và kho.',
+                description: 'Sau khi mua hàng tạo phiếu nhập nháp cho PO theo BP-002, chọn “Nhập Kho” tại “Nhập chờ duyệt”, kiểm tra thực nhận và xác nhận. Đối chiếu phiếu với PO và kho.',
                 warning: 'Kho chỉ xác nhận nhập được khi PO ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED; nếu chỉ nhận một phần, dùng số thực nhận của đợt này và kiểm tra phần còn lại với mua hàng.',
             },
         ],

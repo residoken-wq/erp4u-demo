@@ -973,7 +973,7 @@ const InventoryPage: React.FC = () => {
     };
 
     return (
-        <div>
+        <div style={{ minWidth: 0, maxWidth: '100%' }}>
             {/* --- DASHBOARD MINI - HORIZONTAL SCROLL ON MOBILE --- */}
             <div style={{ overflowX: isMobile ? 'auto' : 'visible', marginBottom: 16 }}>
                 <Row gutter={[isMobile ? 8 : 16, 8]} wrap={!isMobile} style={{ flexWrap: isMobile ? 'nowrap' : 'wrap', minWidth: isMobile ? 700 : 'auto' }}>
@@ -998,7 +998,11 @@ const InventoryPage: React.FC = () => {
             </div>
 
             <Card
-                bodyStyle={{ padding: isMobile ? '8px 12px' : undefined }}
+                style={{ minWidth: 0, maxWidth: '100%' }}
+                styles={{
+                    extra: { minWidth: 0, paddingBlock: 8 },
+                    body: { minWidth: 0, padding: isMobile ? '8px 12px' : undefined },
+                }}
                 title={<span style={{ fontSize: isMobile ? 14 : 16 }}>Kho Hàng</span>}
                 extra={
                     isMobile ? (
@@ -1013,7 +1017,7 @@ const InventoryPage: React.FC = () => {
                             <Button icon={<ReloadOutlined />} onClick={fetchData} />
                         </Space>
                     ) : (
-                        <Space>
+                        <Space wrap style={{ justifyContent: 'flex-end' }}>
                             <Tag color="gold" style={{ fontSize: 14, padding: '5px 10px' }}>
                                 Tổng giá trị: <b>{canViewCost ? `${filteredMasterData.reduce((sum, item) => sum + inventoryStockValue(item), 0).toLocaleString()} ₫` : '—'}</b>
                             </Tag>
@@ -1048,7 +1052,7 @@ const InventoryPage: React.FC = () => {
                     )
                 }
             >
-                <Tabs activeKey={activeTab} onChange={setActiveTab} type="card">
+                <Tabs activeKey={activeTab} onChange={setActiveTab} type="card" size="small" style={{ minWidth: 0, maxWidth: '100%' }}>
                     {/* TAB TỔNG HỢP: HIỆN TẤT CẢ */}
                     <Tabs.TabPane tab={<span><AppstoreOutlined /> Toàn bộ hệ thống</span>} key="ALL_STOCKS">
                         <Table dataSource={filteredMasterData} columns={getStockColumns()} size="small" rowKey="key" scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
@@ -1184,7 +1188,7 @@ const InventoryPage: React.FC = () => {
                     </Tabs.TabPane>
 
                     {/* TAB PHIẾU XUẤT NPL (GIA CÔNG) */}
-                    <Tabs.TabPane tab={<span><AppstoreOutlined /> Phiếu Xuất NPL (Gia Công) {goodsIssues.filter(g => g.status === 'DRAFT').length > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{goodsIssues.filter(g => g.status === 'DRAFT').length}</Tag>}</span>} key="GOODS_ISSUE">
+                    <Tabs.TabPane tab={<span><AppstoreOutlined /> Xuất NPL gia công {goodsIssues.filter(g => g.status === 'DRAFT').length > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{goodsIssues.filter(g => g.status === 'DRAFT').length}</Tag>}</span>} key="GOODS_ISSUE">
                         <Table
                             scroll={{ x: 'max-content' }}
                             dataSource={goodsIssues}
@@ -1331,7 +1335,7 @@ const InventoryPage: React.FC = () => {
                     </Tabs.TabPane>
 
                     {/* TAB PHIẾU NHẬP KHO CHỜ DUYỆT */}
-                    <Tabs.TabPane tab={<span><InboxOutlined /> Nhập Kho Chờ Duyệt <Badge count={pendingReceipts.length} offset={[5, 0]} /></span>} key="RECEIPTS">
+                    <Tabs.TabPane tab={<span><InboxOutlined /> Nhập chờ duyệt <Badge count={pendingReceipts.length} offset={[5, 0]} /></span>} key="RECEIPTS">
                         <Table
                             scroll={{ x: 'max-content' }}
                             dataSource={pendingReceipts}
