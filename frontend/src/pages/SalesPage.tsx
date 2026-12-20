@@ -593,6 +593,7 @@ const SalesPage: React.FC = () => {
                         loading={loading}
                         pagination={{ pageSize: 10, showSizeChanger: true, showTotal: (total) => `Tổng ${total} đơn hàng` }}
                         size="middle"
+                        scroll={{ x: 'max-content' }}
                     />
                 )}
 
