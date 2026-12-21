@@ -94,7 +94,7 @@ export default {
                 // Mở bằng bàn phím vì lớp hiển thị của Select che input readonly.
                 { type: 'press', within: 'dialog', label: /Phân\s*loại/i, key: 'Enter' },
                 { type: 'click', text: /^Khách\s+hàng$/i, last: true },
-                { type: 'wait', within: 'dialog', text: /^Khách\s+hàng$/i },
+                { type: 'wait', within: 'dialog', text: /^Khách\s+hàng$/i, last: true },
                 confirm,
                 { type: 'wait', text: 'Thêm mới thành công' },
                 { type: 'fill', placeholder: 'Tìm kiếm...', value: customerName },

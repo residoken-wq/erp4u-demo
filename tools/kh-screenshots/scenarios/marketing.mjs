@@ -66,7 +66,7 @@ export default {
                 { type: 'wait', role: 'columnheader', name: 'Mã đơn' },
             ], 'MKT-020-step-01-vi.webp'),
             { stepIndex: 1, capture: false, actions: [
-                { type: 'hover', role: 'columnheader', name: 'Nền tảng' },
+                { type: 'hover', role: 'combobox', nth: 0 },
                 { type: 'expect', role: 'columnheader', name: 'Đồng bộ' },
             ] },
         ],
