@@ -5,8 +5,9 @@ import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus } from '../sales/d
 import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
 import { Injectable, BadRequestException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
+import { PfoMaterialRequirement } from './pfo-material-requirement.entity';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import { SalesOrderItem, BookingStatus } from '../sales/sales-order-item.entity';
 import { Product } from '../products/product.entity';
@@ -44,14 +45,14 @@ export class PlanningService {
     ) { }
 
     async getSuggestion() {
-        const orders = await this.orderRepo.find({
+        const rawOrders = await this.orderRepo.find({
             where: {
                 status: In([SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED]),
-                pfo_id: IsNull()
             },
-            relations: ['customer', 'items', 'items.product', 'deliveries'],
+            relations: ['customer', 'items', 'items.product', 'deliveries', 'pfos'],
             order: { delivery_date: 'ASC' }
         });
+        const orders = rawOrders.filter(o => !o.pfos || o.pfos.length === 0);
 
         const stocks = await this.inventoryService.getAllStocks();
         const stockMap = new Map<string, number>();
@@ -255,32 +256,77 @@ export class PlanningService {
         }
     }
 
-    async requestAdditionalMaterial(planId: number, data: { material_id: number; requested_qty: number; note?: string }) {
-        const plan = await this.planRepo.findOne({ where: { id: planId } });
+    async requestAdditionalMaterial(planId: number, data: { material_id: number; requested_qty?: number; quantity?: number; note?: string }) {
+        const id = Number(planId);
+        if (!Number.isInteger(id) || id <= 0) {
+            throw new BadRequestException('ID Lệnh SX không hợp lệ');
+        }
+        const requestedQty = Number(data?.requested_qty ?? data?.quantity ?? 0);
+        if (!Number.isFinite(requestedQty) || requestedQty <= 0) {
+            throw new BadRequestException('Số lượng bổ sung phải lớn hơn 0');
+        }
+
+        const plan = await this.planRepo.findOne({
+            where: { id },
+            relations: ['material_requirements'],
+        });
         if (!plan) throw new NotFoundException('Lệnh SX không tồn tại');
+
+        const materialId = Number(data?.material_id);
+        const noteSuffix = data?.note ? `Bổ sung: ${requestedQty} - ${data.note}` : `Bổ sung: ${requestedQty}`;
+
+        let reqItem: PfoMaterialRequirement | null = Array.isArray(plan.material_requirements)
+            ? (plan.material_requirements.find(r => Number(r.material_id) === materialId) ?? null)
+            : null;
+        const reqRepo = this.planRepo?.manager?.getRepository?.(PfoMaterialRequirement);
+        if (!reqItem && reqRepo && typeof reqRepo.findOne === 'function') {
+            reqItem = await reqRepo.findOne({ where: { pfo_id: id, material_id: materialId } });
+        }
 
         let mrpData: any[] = [];
         if (typeof plan.mrp_data === 'string') {
-            try { mrpData = JSON.parse(plan.mrp_data); } catch (e) { }
+            try {
+                const parsed = JSON.parse(plan.mrp_data);
+                if (Array.isArray(parsed)) mrpData = parsed;
+            } catch (e) { }
         } else if (Array.isArray(plan.mrp_data)) {
             mrpData = plan.mrp_data;
         }
 
-        const existingItem = mrpData.find(m => Number(m.material_id) === Number(data.material_id));
-        if (existingItem) {
-            // Tăng net_requirement để đẩy sang PO
-            existingItem.net_requirement = Number(existingItem.net_requirement || 0) + Number(data.requested_qty);
-            existingItem.gross_requirement = Number(existingItem.gross_requirement || 0) + Number(data.requested_qty);
-            if (data.note) {
-                existingItem.note = (existingItem.note ? existingItem.note + ' | ' : '') + `Bổ sung: ${data.requested_qty} - ${data.note}`;
-            }
-        } else {
+        const mrpItem = mrpData.find(m => Number(m.material_id) === materialId);
+        if (!reqItem && !mrpItem) {
             throw new BadRequestException('NPL này không nằm trong định mức, không thể bổ sung theo cách này.');
         }
 
-        plan.mrp_data = mrpData;
-        await this.planRepo.save(plan);
-        return { message: 'Đã cập nhật yêu cầu bổ sung NPL vào Lệnh SX', mrp_data: mrpData };
+        if (reqItem) {
+            const basePlanned = Number(reqItem.planned_quantity || 0);
+            const baseActual = Number(reqItem.actual_order_quantity ?? basePlanned);
+            reqItem.planned_quantity = basePlanned + requestedQty;
+            reqItem.actual_order_quantity = baseActual + requestedQty;
+            reqItem.note = (reqItem.note ? reqItem.note + ' | ' : '') + noteSuffix;
+            if (reqRepo && typeof reqRepo.save === 'function') {
+                await reqRepo.save(reqItem);
+            } else {
+                await this.planRepo.save(plan);
+            }
+        }
+
+        if (mrpItem) {
+            // Tăng net_requirement để đẩy sang PO
+            mrpItem.net_requirement = Number(mrpItem.net_requirement || 0) + requestedQty;
+            mrpItem.gross_requirement = Number(mrpItem.gross_requirement || 0) + requestedQty;
+            if (data?.note) {
+                mrpItem.note = (mrpItem.note ? mrpItem.note + ' | ' : '') + noteSuffix;
+            }
+            plan.mrp_data = mrpData;
+            await this.planRepo.save(plan);
+        }
+
+        return {
+            message: 'Đã cập nhật yêu cầu bổ sung NPL vào Lệnh SX',
+            mrp_data: mrpData,
+            ...(reqItem ? { material_requirement: reqItem } : {}),
+        };
     }
 
     async invalidateAnalysisCache(planId: number) {
@@ -920,7 +966,7 @@ export class PlanningService {
             const booking = await items.findOne({
                 where: { id: itemId },
                 relations: ['product', 'product.components', 'product.components.child_product',
-                    'order', 'order.deliveries', 'order.deliveries.items', 'order.production_plan'],
+                    'order', 'order.deliveries', 'order.deliveries.items', 'order.pfos'],
             });
             if (!booking) throw new NotFoundException('Booking không tồn tại');
             if (booking.booking_status !== BookingStatus.CONFIRMED) {
@@ -957,8 +1003,10 @@ export class PlanningService {
             return booking;
         });
 
-        if (item.order?.production_plan) {
-            await this.invalidateAnalysisCache(item.order.production_plan.id);
+        for (const pfo of item.order?.pfos || []) {
+            if (pfo?.id) {
+                await this.invalidateAnalysisCache(pfo.id);
+            }
         }
         return { message: `Đã chuyển booking ${item.sku} về trạng thái chờ duyệt` };
     }
@@ -1106,7 +1154,7 @@ export class PlanningService {
             where: {
                 booking_status: In([BookingStatus.TEMPORARY, BookingStatus.CONFIRMED])
             },
-            relations: ['order', 'order.assigned_to', 'order.customer', 'order.production_plan', 'product']
+            relations: ['order', 'order.assigned_to', 'order.customer', 'order.pfos', 'product']
         });
 
         // Fetch real stock
@@ -1168,6 +1216,11 @@ export class PlanningService {
             const finalAvailableStock = product?.product_type === 'COMBO' ? (minAvailableStock === Infinity ? 0 : minAvailableStock) : availableStock;
             const finalBookingStock = product?.product_type === 'COMBO' ? (minBookingStock === Infinity ? 0 : minBookingStock) : bookingStockTotal;
 
+            const pfos = Array.isArray(item.order?.pfos) ? item.order.pfos : [];
+            const latestPfo = pfos.length > 0
+                ? [...pfos].sort((a, b) => Number(b?.id || 0) - Number(a?.id || 0))[0]
+                : null;
+
             results.push({
                 id: item.id,
                 sku: item.sku,
@@ -1181,7 +1234,7 @@ export class PlanningService {
                 customer_name: item.order?.customer_name || item.order?.customer?.name || '',
                 delivery_date: item.order?.delivery_date,
                 assigned_to_name: item.order?.assigned_to?.full_name || '',
-                plan_code: item.order?.production_plan?.code || '',
+                plan_code: latestPfo?.code || '',
                 order_id: item.order?.id,
                 real_stock: finalRealStock,
                 approved_booking_stock: finalApprovedBooking,

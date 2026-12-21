@@ -157,10 +157,17 @@ export class PfoDemandService {
     /**
      * Gate 1: Production Readiness (Tạo PFO từ SO)
      */
-    async generatePfo(data: { orderCode: string; code: string; name?: string; start_date?: string; end_date?: string }) {
-        const order = await this.orderRepo.findOne({ 
-            where: { order_code: data.orderCode },
-            relations: ['pfos']
+    async generatePfo(data: { orderCode?: string; order_code?: string; sales_order_id?: number; code: string; name?: string; start_date?: string; end_date?: string }) {
+        const orderCode = data?.orderCode || data?.order_code;
+        const salesOrderId = data?.sales_order_id;
+        if (!orderCode && !salesOrderId) {
+            throw new BadRequestException('Không tìm thấy đơn hàng (Sales Order)');
+        }
+
+        // Do not load 'pfos' relation: saving `order` below with an empty loaded OneToMany
+        // causes TypeORM to nullify `sales_order_id` on the newly created PFO.
+        const order = await this.orderRepo.findOne({
+            where: orderCode ? { order_code: orderCode } : { id: Number(salesOrderId) },
         });
 
         if (!order) {
