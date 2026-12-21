@@ -62,9 +62,8 @@ export default {
         route: '/sales',
         role: 'Kinh Doanh',
         tabName: /Báo Giá/i,
-        extraActions: [search('Tìm kiếm...')],
         result: 'Bảng báo giá hiển thị mã báo giá mẫu.',
-        expect: { role: 'row', name: /#DEMO-S\d+/i },
+        expect: { role: 'row', name: /#BG-\d+-\d+/i },
     }),
     'IND-002': industryStart('IND-002', {
         route: '/purchasing',
@@ -110,7 +109,8 @@ export default {
         route: '/sales/pos',
         role: 'Kinh Doanh',
         extraActions: [
-            search(/Tìm sản phẩm \(Tên, SKU/),
+            // Chọn sản phẩm có giá bán (SP Test 05) để giỏ hàng không hiện 0đ.
+            { type: 'fill', placeholder: /Tìm sản phẩm \(Tên, SKU/, value: 'Sản phẩm Test 05' },
             { type: 'click', role: 'button', name: /^(plus )?Thêm$/i },
         ],
         result: 'Giỏ hàng có sản phẩm mẫu để kiểm tra trước thanh toán.',

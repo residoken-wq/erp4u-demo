@@ -67,7 +67,13 @@ async function openFirstPfoCard(page) {
 }
 
 async function switchInventoryTab(page, pattern) {
-    await page.getByRole('tab', { name: pattern }).click();
+    const tab = page.getByRole('tab', { name: pattern }).first();
+    // Trang kho nạp lại dữ liệu sau khi mở: bấm lại đến khi tab thật sự được chọn.
+    for (let i = 0; i < 5; i++) {
+        await tab.click();
+        await page.waitForTimeout(1000);
+        if ((await tab.getAttribute('aria-selected')) === 'true') break;
+    }
 }
 
 export default {
@@ -246,12 +252,18 @@ export default {
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => { await switchInventoryTab(page, /Nhập chờ duyệt/i); } },
                     { type: 'custom', fn: async ({ page }) => {
-                        const row = page.getByRole('row').filter({
-                            has: page.locator('td > b, td .ant-tag').filter({ hasText: /^DEMO-S\d+/i }),
-                        });
-                        await row.locator('button:enabled').filter({ hasText: /Nhập Kho/ }).first().click();
+                        const rows = page.locator('.ant-tabs-tabpane-active tbody tr').filter({ hasText: /PNK-\d+/ });
+                        // Phiếu của PO nhập NPL mẫu (PO-NHAP): số lượng hợp lệ. Phiếu gia công biến thể có thể bị từ chối số lượng.
+                        const seed = rows.filter({ hasText: /PO-NHAP|DEMO-S\d+/ });
+                        const row = (await seed.count()) ? seed.first() : rows.first();
+                        await row.getByRole('button', { name: /Nhập Kho$/ }).click();
                     } },
                     { type: 'wait', ...inDialog('Ngày nhận hàng thực tế') },
+                    { type: 'custom', fn: async ({ page }) => {
+                        const qty = page.getByRole('dialog').last().locator('tbody input').last();
+                        // Ô số lượng hiển thị sẵn số đặt nhưng form chỉ ghi nhận khi giá trị thay đổi: nhận 1 đơn vị (nhận từng phần).
+                        await qty.fill('1');
+                    } },
                     dialogButton(/Xác nhận Nhập Kho/),
                     { type: 'expect', text: 'Đã nhập kho thành công' },
                 ],
@@ -280,10 +292,10 @@ export default {
                 stepIndex: 1,
                 file: 'BP-004-step-02-vi.png',
                 actions: [
-                    { type: 'click', role: 'tab', name: /Toàn bộ hệ thống/i },
                     { type: 'click', role: 'button', name: /Điều Chỉnh Kho/i },
                     { type: 'wait', role: 'dialog' },
                     { type: 'select', within: 'dialog', label: 'Mã hàng', search: 'DEMO-S', option: /^DEMO-S\d+/i },
+                    { type: 'fill', within: 'dialog', label: 'Số lượng', value: '1' },
                     { type: 'fill', within: 'dialog', label: 'Lý do điều chỉnh', value: 'Kiểm đếm Demo 01' },
                     dialogButton('Xác nhận'),
                     { type: 'expect', text: /Điều chỉnh thành công|Đã tạo phiếu .* chờ duyệt/ },
@@ -569,7 +581,17 @@ export default {
                     { type: 'select', within: 'dialog', label: 'Khách hàng', search: 'Khách hàng Test 01', option: /Khách hàng Test 01/i },
                     { type: 'fill', within: 'dialog', placeholder: 'Nhập ghi chú cho khách hàng...', value: 'Đơn đầu tiên Demo 01' },
                     dialogButton(/Thêm sản phẩm/i),
-                    { type: 'select', within: 'table', role: 'combobox', search: 'Sản phẩm Test 01', option: /Sản phẩm Test 01/i },
+                    { type: 'custom', fn: async ({ page }) => {
+                        // Có 3 kết quả "Sản phẩm Test 01": biến thể Đỏ/Size L (giá 0), SP không phải STANDARD (giá 0) và SP gốc DEMO-TEST-SP-01 (giá > 0).
+                        const dlg = page.getByRole('dialog').last();
+                        await dlg.locator('table').getByRole('combobox').first().click();
+                        await page.keyboard.type('Sản phẩm Test 01', { delay: 20 });
+                        const opt = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[type="STANDARD"]')
+                            .filter({ hasText: /^Sản phẩm Test 01$/ }).first();
+                        await opt.waitFor({ state: 'visible' });
+                        await opt.click();
+                        await dlg.locator('table tbody tr').first().getByText(/8,000|8\.000/).first().waitFor();
+                    } },
                     dialogButton(/Lưu Thông Tin/i),
                     { type: 'expect', text: 'Tạo đơn hàng thành công' },
                 ],
@@ -658,6 +680,7 @@ export default {
         role: 'Admin',
         setup,
         result: 'Kiểm tra quỹ chi cho phiếu lương mẫu đã duyệt, không chi tiền.',
+        allowSameOriginWrite: true,
         steps: [
             {
                 stepIndex: 0,
@@ -691,8 +714,14 @@ export default {
                     { type: 'press', key: 'Escape' },
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => {
-                        const rows = page.getByRole('row', { name: /DEMO-S\d+|Nhân viên (Test|Demo)|Demo \d+/i });
-                        await rows.getByRole('button', { name: /\bChi$/ }).first().click();
+                        const rows = page.getByRole('row', { name: /Nhân viên Test/i });
+                        const pay = rows.getByRole('button', { name: /\bChi$/ }).first();
+                        if (!await pay.isVisible().catch(() => false)) {
+                            await rows.getByRole('button', { name: /^Duyệt$/ }).first().click();
+                            const ok = page.locator('.ant-popconfirm:visible button.ant-btn-primary, .ant-modal-confirm-btns button.ant-btn-primary');
+                            if (await ok.first().isVisible().catch(() => false)) await ok.first().click();
+                        }
+                        await pay.click();
                     } },
                     { type: 'expect', within: 'dialog', text: 'Quỹ / Tài khoản chi lương' },
                 ],
@@ -764,7 +793,11 @@ export default {
                     } },
                     { ...button(/ellipsis/i), within: { rowText: projectTitle } },
                     { type: 'click', role: 'menuitem', name: /Chỉnh sửa dự án/ },
-                    { type: 'select', within: 'dialog', label: 'Trạng thái', option: /^Hoàn thành$/ },
+                    { type: 'custom', fn: async ({ page }) => {
+                        const dlg = page.getByRole('dialog').last();
+                        await dlg.locator('.ant-form-item').filter({ hasText: /^Trạng thái/ }).locator('.ant-select-selector').click();
+                        await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option').filter({ hasText: /^Hoàn thành$/ }).click();
+                    } },
                     dialogButton(/^Lưu$/),
                     { type: 'expect', within: { rowText: projectTitle }, text: 'Hoàn thành', exact: true },
                 ],
@@ -811,9 +844,8 @@ export default {
                 file: 'BP-014-step-04-vi.png',
                 actions: [
                     { type: 'click', role: 'tab', name: /Báo Giá/i },
-                    { type: 'fill', placeholder: 'Tìm kiếm...', value: 'DEMO-S' },
                     { type: 'custom', fn: async ({ page }) => {
-                        const quotes = page.getByRole('row', { name: /#DEMO-S\d+/i });
+                        const quotes = page.getByRole('row', { name: /#BG-\d+-\d+ .*100[.,]000/i });
                         await quotes.getByRole('button', { name: /^check$/i }).first().click();
                         await page.getByText('Xác nhận chốt đơn?', { exact: true }).waitFor();
                         await page.locator('.ant-popconfirm:visible button.ant-btn-primary').click();
