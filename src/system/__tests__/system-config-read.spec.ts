@@ -1,6 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import { PermissionCacheService } from '../../auth/permission-cache.service';
-import { SystemController } from '../system.controller';
+import { getConfigReadPerms, SystemController } from '../system.controller';
 
 type Grant = string; // 'MODULE:action'
 
@@ -17,6 +17,13 @@ function makeController(grants: Grant[]) {
 const req = { user: { id: 1, groupId: 7 } };
 
 describe('GET /system/config/:key read permissions', () => {
+    it('allows HR:view or SYSTEM:view to read the candidate email flag', () => {
+        expect(getConfigReadPerms('HR_CANDIDATE_EMAIL_ENABLED')).toEqual([
+            { module: 'HR', action: 'view' },
+            { module: 'SYSTEM', action: 'view' },
+        ]);
+    });
+
     it.each([
         'QUOTE_TERMS_LIST', 'QUOTE_DEFAULT_TERMS', 'QUOTE_DEFAULT_NOTE',
         'ORDER_TERMS_LIST', 'ORDER_DEFAULT_TERMS', 'ORDER_DEFAULT_NOTE',
@@ -33,6 +40,7 @@ describe('GET /system/config/:key read permissions', () => {
     });
 
     it('requires SYSTEM:view for other keys', async () => {
+        expect(getConfigReadPerms('RBAC_MODE')).toEqual([{ module: 'SYSTEM', action: 'view' }]);
         const sales = makeController(['SALES:view']);
         await expect(sales.controller.getConfig('RBAC_MODE', req)).rejects.toMatchObject({ status: HttpStatus.FORBIDDEN });
         expect(sales.getValue).not.toHaveBeenCalled();
