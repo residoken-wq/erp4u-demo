@@ -21,8 +21,10 @@ async function openOrderRow(page, preferText = /SO-2026-001|Khách hàng Test 01
     await page.getByRole('dialog').last().waitFor({ state: 'visible' });
 }
 
+let sal002QuoteCode = null;
+
 async function openQuoteEditRow(page, preferText = /Khách hàng Test 01/i) {
-    const preferredRow = page.getByRole('row', { name: preferText }).first();
+    const preferredRow = page.getByRole('row', { name: preferText }).filter({ has: page.getByRole('button') }).first();
     const hasPreferred = await preferredRow.isVisible().catch(() => false);
     const row = hasPreferred
         ? preferredRow
@@ -93,6 +95,8 @@ export default {
     'SAL-002': {
         route: '/sales',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        result: 'Thông báo “Đã tạo phiên bản mới” xuất hiện, sau đó lịch sử phiên bản của đúng báo giá đó hiển thị các phiên bản.',
         steps: [
             {
                 stepIndex: 0,
@@ -106,7 +110,14 @@ export default {
                 stepIndex: 1,
                 file: 'SAL-002-step-01-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openQuoteEditRow(page); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            await openQuoteEditRow(page);
+                            const title = await page.getByRole('dialog').last().innerText();
+                            sal002QuoteCode = title.match(/BG-\d+-\d+/)?.[0] ?? null;
+                        },
+                    },
                 ],
             },
             {
@@ -124,12 +135,14 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page }) => {
-                            await openQuoteEditRow(page);
+                            await openQuoteEditRow(page, sal002QuoteCode ? new RegExp(sal002QuoteCode) : undefined);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.getByRole('button', { name: /Lịch sử/i }).first().click();
                             await page.waitForTimeout(400);
                         },
                     },
+                    { type: 'expect', within: 'dialog', text: /Lịch sử phiên bản/i },
+                    { type: 'expect', within: 'dialog', role: 'row', name: /v\d|Version|\d{2}\/\d{2}\/\d{4}/i },
                 ],
             },
         ],
@@ -138,6 +151,8 @@ export default {
     'SAL-003': {
         route: '/sales',
         role: 'Kinh Doanh',
+        resultHoldMs: 300,
+        result: 'Thông báo sao chép (“Copied!”) hiển thị sau khi sao chép đường dẫn Portal gửi khách.',
         steps: [
             {
                 stepIndex: 0,
@@ -154,14 +169,10 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page }) => {
-                            const row = page.getByRole('row', { name: /Khách hàng Test 01/i }).first();
-                            const targetRow = (await row.isVisible().catch(() => false))
-                                ? row
-                                : page.getByRole('row').filter({ has: page.getByRole('button') }).nth(1);
+                            const targetRow = page.getByRole('row', { name: /BG-.*Khách hàng Test 01/i }).filter({ has: page.getByRole('button') }).first();
                             const linkBtn = targetRow.getByRole('button').nth(1);
                             await linkBtn.hover();
-                            await linkBtn.click();
-                            await page.waitForTimeout(400);
+                            await page.waitForTimeout(500);
                         },
                     },
                 ],
@@ -169,8 +180,16 @@ export default {
             {
                 stepIndex: 2,
                 file: 'SAL-003-step-03-vi.png',
+                settleMs: 0,
                 actions: [
-                    { type: 'wait', ms: 250 },
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            const targetRow = page.getByRole('row', { name: /BG-.*Khách hàng Test 01/i }).filter({ has: page.getByRole('button') }).first();
+                            await targetRow.getByRole('button').nth(1).click();
+                        },
+                    },
+                    { type: 'expect', text: /Copied!|Đã copy Link Portal/i },
                 ],
             },
         ],
@@ -209,6 +228,7 @@ export default {
                 },
             },
         ],
+        result: 'Trang Portal báo giá của khách hiển thị đầy đủ chi tiết báo giá (xem, không bấm đồng ý).',
         steps: [
             {
                 stepIndex: 0,
@@ -234,7 +254,7 @@ export default {
                 stepIndex: 1,
                 file: 'SAL-004-step-02-vi.png',
                 actions: [
-                    { type: 'click', role: 'button', name: /Xác Nhận Đồng Ý|Đồng Ý/i, optional: true },
+                    { type: 'scroll', direction: 'down' },
                     { type: 'wait', ms: 400 },
                 ],
             },
@@ -242,17 +262,20 @@ export default {
                 stepIndex: 2,
                 file: 'SAL-004-step-03-vi.png',
                 actions: [
-                    { type: 'click', role: 'button', name: /Hủy|Đóng|Cancel/i, optional: true },
                     { type: 'click', role: 'button', name: /Thanh Toán & Lịch Sử/i, optional: true },
                     { type: 'wait', ms: 300 },
+                    { type: 'expect', text: /Báo giá/i },
                 ],
             },
         ],
     },
 
     'SAL-009': {
+        resultHoldMs: 1200,
         route: '/orders',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        result: 'Thông báo “Đã hủy đơn hàng” xuất hiện cho đơn demo.',
         steps: [
             {
                 stepIndex: 0,
@@ -265,7 +288,16 @@ export default {
                 stepIndex: 1,
                 file: 'SAL-009-step-01-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /BG-2612-0002|SO-2612-0001|Khách hàng Test 01/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            // Chọn đơn chưa hủy (demo có thể đã có đơn bị hủy từ các lần quay trước).
+                            const row = page.getByRole('row', { name: /Khách hàng Test 01/i }).filter({ hasNot: page.getByText(/Đã hủy|CANCELLED|Đã Giao/i) }).filter({ has: page.getByRole('button') }).first();
+                            await row.waitFor({ state: 'visible' });
+                            await row.getByRole('button').first().click();
+                            await page.getByRole('dialog').last().waitFor({ state: 'visible' });
+                        },
+                    },
                     { type: 'click', within: 'dialog', role: 'button', name: /Hủy Đơn/i },
                     { type: 'wait', text: /Xác nhận hủy đơn hàng/i },
                 ],
@@ -277,6 +309,7 @@ export default {
                     { type: 'fill', placeholder: /Nhập lý do hủy đơn/i, value: 'Khách hàng Test 01 tạm hoãn đặt hàng' },
                     { type: 'click', role: 'button', name: /Xác nhận Hủy/i },
                     { type: 'wait', text: /Đã hủy đơn hàng/i },
+                    { type: 'expect', text: /Đã hủy đơn hàng/i },
                 ],
             },
         ],
@@ -285,6 +318,7 @@ export default {
     'SAL-010': {
         route: '/orders',
         role: 'Kinh Doanh',
+        result: 'Tab Giao hàng của đơn hiển thị tiến độ giao hàng của đơn.',
         steps: [
             {
                 stepIndex: 0,
@@ -308,14 +342,18 @@ export default {
                 file: 'SAL-010-step-03-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng/i },
+                    { type: 'expect', within: 'dialog', text: /Giao hàng/i },
                 ],
             },
         ],
     },
 
     'SAL-011': {
+        resultHoldMs: 1200,
         route: '/orders',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        result: 'Task tùy chỉnh “Kiểm tra quy cách Demo 01” xuất hiện trong checklist đơn hàng.',
         steps: [
             {
                 stepIndex: 0,
@@ -347,6 +385,7 @@ export default {
                             }
                         },
                     },
+                    { type: 'expect', within: 'dialog', text: /Kiểm tra quy cách Demo 01/i },
                 ],
             },
         ],
@@ -355,6 +394,7 @@ export default {
     'SAL-012': {
         route: '/orders',
         role: 'Kinh Doanh',
+        result: 'Tab Lịch sử hoạt động hiển thị các hoạt động của đơn hàng.',
         steps: [
             {
                 stepIndex: 0,
@@ -368,13 +408,18 @@ export default {
             {
                 stepIndex: 1,
                 file: 'SAL-012-step-02-vi.png',
-                actions: [{ type: 'wait', ms: 300 }],
+                actions: [
+                    { type: 'wait', ms: 300 },
+                    { type: 'expect', within: 'dialog', text: /Lịch sử hoạt động/i },
+                ],
             },
         ],
     },
 
     'SAL-013': {
         route: '/sales/pricelist',
+        allowSameOriginWrite: true,
+        result: 'Bảng giá Demo mới xuất hiện trong danh sách và cấu hình giá sản phẩm được lưu.',
         steps: [
             {
                 stepIndex: 0,
@@ -436,6 +481,7 @@ export default {
                             await settle();
                         },
                     },
+                    { type: 'expect', text: /Bảng giá Demo Test 01/i },
                 ],
             },
         ],
@@ -444,6 +490,8 @@ export default {
     'SAL-015': {
         route: '/sales/promotions',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        result: 'Thông báo “Tạo khuyến mãi thành công” hiển thị và chương trình Demo mới nằm trong danh sách.',
         steps: [
             {
                 stepIndex: 0,
@@ -467,6 +515,13 @@ export default {
                             if (await valInput.isVisible().catch(() => false)) {
                                 await valInput.fill('10');
                             }
+                            const start = dialog.getByPlaceholder(/Start date|Ngày bắt đầu|Từ ngày/i).first();
+                            await start.click();
+                            await start.fill('21/12/2026');
+                            await start.press('Enter');
+                            const end = dialog.getByPlaceholder(/End date|Ngày kết thúc|Đến ngày/i).first();
+                            await end.fill('31/12/2026');
+                            await end.press('Enter');
                         },
                     },
                 ],
@@ -477,6 +532,7 @@ export default {
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /^Tạo$|OK/i },
                     { type: 'wait', ms: 500 },
+                    { type: 'expect', text: /Tạo khuyến mãi thành công|Khuyến mãi Demo Test 01/i },
                 ],
             },
         ],
@@ -485,6 +541,7 @@ export default {
     'SAL-018': {
         route: '/upload',
         role: 'Kinh Doanh',
+        result: 'Công cụ Import hiển thị vùng kéo thả file (dừng ở bước chọn file, không tải lên).',
         steps: [
             {
                 stepIndex: 0,
@@ -509,14 +566,16 @@ export default {
             {
                 stepIndex: 2,
                 file: 'SAL-018-step-02-vi.png',
-                actions: [{ type: 'wait', text: /Kéo thả file vào đây/i }],
+                actions: [{ type: 'wait', text: /Kéo thả file vào đây/i }, { type: 'expect', text: /Kéo thả file vào đây/i }],
             },
         ],
     },
 
     'SAL-019': {
+        resultHoldMs: 1200,
         route: '/orders',
         role: 'Kinh Doanh',
+        result: 'Màn hình soạn hợp đồng hiển thị khung chọn Mẫu Hợp Đồng (demo chưa có mẫu nên dừng ở đây, không lưu).',
         steps: [
             {
                 stepIndex: 0,
@@ -543,37 +602,17 @@ export default {
                 stepIndex: 3,
                 file: 'SAL-019-step-03-vi.png',
                 actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            const modal = page.getByRole('dialog').last();
-                            const tplCombo = modal.getByRole('combobox').first();
-                            if (await tplCombo.isVisible().catch(() => false)) {
-                                await tplCombo.click();
-                                await page.waitForTimeout(300);
-                                const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
-                                const firstOpt = dropdown.locator('.ant-select-item-option').first();
-                                if (await firstOpt.isVisible().catch(() => false)) {
-                                    await firstOpt.click();
-                                } else {
-                                    await page.keyboard.press('Escape');
-                                }
-                            }
-                            const saveBtn = modal.getByRole('button', { name: /Lưu Bản Nháp/i });
-                            if (await saveBtn.isVisible().catch(() => false)) {
-                                await saveBtn.click();
-                                await page.waitForTimeout(500);
-                            }
-                        },
-                    },
+                    { type: 'expect', within: 'dialog', text: /Mẫu Hợp Đồng/i },
                 ],
             },
         ],
     },
 
     'SAL-020': {
+        resultHoldMs: 1200,
         route: '/orders',
         role: 'Kế Toán',
+        result: 'Form ghi nhận thanh toán đã nhập số tiền; dừng ở màn hình xác nhận, không bấm lưu.',
         steps: [
             {
                 stepIndex: 0,
@@ -609,8 +648,7 @@ export default {
                 stepIndex: 3,
                 file: 'SAL-020-step-03-vi.png',
                 actions: [
-                    { type: 'click', within: 'dialog', role: 'button', name: /Lưu Đã Thu Tiền/i },
-                    { type: 'wait', ms: 600 },
+                    { type: 'expect', within: 'dialog', role: 'spinbutton' },
                 ],
             },
         ],
@@ -619,6 +657,8 @@ export default {
     'SAL-021': {
         route: '/orders',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        result: 'Sau khi bấm Giữ Kho, tab Giao hàng hiển thị tiến độ giao và tồn kho khả dụng của đơn (đơn demo chưa có tồn để giữ nên trạng thái vẫn “Chưa duyệt”).',
         steps: [
             {
                 stepIndex: 0,
@@ -639,14 +679,18 @@ export default {
                 file: 'SAL-021-step-02-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng|4\. GH/i },
+                    { type: 'expect', within: 'dialog', text: /Giao hàng/i },
                 ],
             },
         ],
     },
 
     'SAL-022': {
+        resultHoldMs: 300,
         route: '/orders',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        result: 'Thông báo “Đã tạo yêu cầu xuất kho” xuất hiện sau khi tạo phiếu xuất kho bản nháp cho đơn.',
         steps: [
             {
                 stepIndex: 0,
@@ -667,15 +711,15 @@ export default {
                 file: 'SAL-022-step-02-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', text: /Bản nháp/i, optional: true },
-                    { type: 'wait', ms: 300 },
                 ],
             },
             {
                 stepIndex: 3,
                 file: 'SAL-022-step-03-vi.png',
+                settleMs: 0,
                 actions: [
-                    { type: 'click', within: 'dialog', role: 'button', name: /OK|Tạo|Lưu/i, optional: true },
-                    { type: 'wait', ms: 400 },
+                    { type: 'click', within: 'dialog', role: 'button', name: /^OK$/i },
+                    { type: 'expect', text: /Đã tạo yêu cầu xuất kho/i },
                 ],
             },
         ],
@@ -684,6 +728,7 @@ export default {
     'SAL-025': {
         route: '/sales/strategy',
         role: 'Kinh Doanh',
+        result: 'Màn hình Chiến lược bán hàng hiển thị các chỉ số và biểu đồ chính.',
         steps: [
             {
                 stepIndex: 0,
@@ -693,7 +738,7 @@ export default {
             {
                 stepIndex: 1,
                 file: 'SAL-025-step-02-vi.png',
-                actions: [{ type: 'scroll', direction: 'down' }],
+                actions: [{ type: 'scroll', direction: 'down' }, { type: 'expect', role: 'main' }],
             },
         ],
     },
@@ -701,6 +746,7 @@ export default {
     'SAL-026': {
         route: '/sales/bod',
         role: 'Kinh Doanh',
+        result: 'Dashboard BOD hiển thị số liệu tổng hợp sau khi làm mới.',
         steps: [
             {
                 stepIndex: 0,
@@ -713,7 +759,7 @@ export default {
             {
                 stepIndex: 1,
                 file: 'SAL-026-step-02-vi.webp',
-                actions: [{ type: 'scroll', direction: 'down' }],
+                actions: [{ type: 'scroll', direction: 'down' }, { type: 'expect', role: 'main' }],
             },
         ],
     },
@@ -721,6 +767,7 @@ export default {
     'SAL-027': {
         route: '/sales/bod-follow-up',
         role: 'Kinh Doanh',
+        result: 'Bảng theo dõi đơn hàng được lọc theo từ khóa “Khách hàng” và hiển thị kết quả.',
         steps: [
             {
                 stepIndex: 0,
@@ -736,6 +783,7 @@ export default {
                 actions: [
                     { type: 'click', role: 'tab', name: /Đơn Hàng \(Đang SX\)/i, optional: true },
                     { type: 'fill', placeholder: /Tìm mã, tên khách/i, value: 'Khách hàng', optional: true },
+                    { type: 'expect', role: 'table' },
                 ],
             },
         ],
@@ -744,6 +792,8 @@ export default {
     'SAL-008': {
         route: '/orders',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        result: 'Tiêu đề đơn hiển thị nhãn “Đã xác nhận” kèm người xác nhận và thời điểm (nếu đơn chưa xác nhận, bước Xác nhận đơn được thực hiện trước).',
         steps: [
             {
                 stepIndex: 0,
@@ -769,6 +819,7 @@ export default {
                             }
                         },
                     },
+                    { type: 'expect', text: /Đã xác nhận|thành công/i },
                 ],
             },
         ],
@@ -777,6 +828,9 @@ export default {
     'SAL-017': {
         route: '/sales/strategy',
         role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        resultHoldMs: 300,
+        result: 'Thông báo “Đã lưu chỉ tiêu bán hàng” xuất hiện sau khi lưu chỉ tiêu tháng cho Nhân viên Demo 01.',
         steps: [
             {
                 stepIndex: 0,
@@ -806,6 +860,7 @@ export default {
             {
                 stepIndex: 2,
                 file: 'SAL-017-step-03-vi.png',
+                settleMs: 0,
                 actions: [
                     {
                         type: 'custom',
@@ -815,9 +870,9 @@ export default {
                             await dialog.getByLabel(/Khách hàng tiềm năng mới/i).fill('20');
                             await dialog.getByLabel(/Hoạt động/i).fill('40');
                             await dialog.getByRole('button', { name: /Lưu chỉ tiêu/i }).click();
-                            await page.waitForTimeout(500);
                         },
                     },
+                    { type: 'expect', text: /Đã lưu chỉ tiêu bán hàng/i },
                 ],
             },
         ],

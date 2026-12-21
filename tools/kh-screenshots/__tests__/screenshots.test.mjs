@@ -304,9 +304,9 @@ test('kịch bản getting-started và roles hợp lệ, video ≤ 30s', async (
     assert.ok(!gs.has('GS-003'), 'GS-003 (/system/settings) phải bị bỏ qua');
 });
 
-test('kịch bản production hợp lệ và có đủ 21 bài', async () => {
+test('kịch bản production hợp lệ và có đủ 26 bài', async () => {
     const scenarios = await loadScenarios(fileURLToPath(new URL('../scenarios/production.mjs', import.meta.url)));
-    assert.equal(scenarios.size, 21);
+    assert.equal(scenarios.size, 26);
     for (const [id, sc] of scenarios) assert.match(id, /^PRD-\d{3}$/, id);
 });
 
