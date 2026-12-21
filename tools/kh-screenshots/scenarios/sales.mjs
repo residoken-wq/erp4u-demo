@@ -23,7 +23,7 @@ async function openOrderRow(page, preferText = /SO-2026-001|Khách hàng Test 01
 
 let sal002QuoteCode = null;
 
-async function openQuoteEditRow(page, preferText = /Khách hàng Test 01/i) {
+async function openQuoteEditRow(page, preferText = /Khách hàng Test 01\s+[1-9][\d,.]*\s/i) {
     const preferredRow = page.getByRole('row', { name: preferText }).filter({ has: page.getByRole('button') }).first();
     const hasPreferred = await preferredRow.isVisible().catch(() => false);
     const row = hasPreferred
@@ -45,6 +45,44 @@ async function pickDropdownOption(page, pattern) {
         await item.click();
     } else {
         await dropdown.locator('.ant-select-item-option').first().click();
+    }
+}
+
+/**
+ * Tạo sẵn một đơn demo mới (Khách hàng Test 01, 1 sản phẩm DEMO-TEST-SP-01) qua phiên của vai trò,
+ * để bài quay có đơn sạch (chưa có phiếu giao/chứng từ) mà thao tác thật như hủy đơn.
+ */
+async function createFreshDemoOrder(ctx, roleName, note) {
+    const session = await ctx.getSessionForRole(roleName);
+    const helperCtx = await ctx.browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: session });
+    try {
+        const hp = await helperCtx.newPage();
+        await hp.goto(new URL('/orders', ctx.base).href, { waitUntil: 'domcontentloaded' });
+        await hp.waitForTimeout(1500);
+        return await hp.evaluate(async orderNote => {
+            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+            const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+            const customers = await (await fetch('/api/customers?limit=50', { headers })).json();
+            const list = Array.isArray(customers) ? customers : (customers.data ?? customers.items ?? []);
+            const customer = list.find(c => c.name === 'Khách hàng Test 01');
+            if (!customer) throw new Error('Không có Khách hàng Test 01');
+            const res = await fetch('/api/sales', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    customer_id: customer.id,
+                    order_date: new Date().toISOString().slice(0, 10),
+                    note: orderNote,
+                    total_amount: 100000,
+                    is_quotation: false,
+                    items: [{ sku: 'DEMO-TEST-SP-01', quantity: 1, unit_price: 100000, total_price: 100000 }],
+                }),
+            });
+            if (!res.ok) throw new Error(`Tạo đơn demo lỗi HTTP ${res.status}`);
+            return (await res.json()).order_code;
+        }, note);
+    } finally {
+        await helperCtx.close();
     }
 }
 
@@ -137,12 +175,13 @@ export default {
                         fn: async ({ page }) => {
                             await openQuoteEditRow(page, sal002QuoteCode ? new RegExp(sal002QuoteCode) : undefined);
                             const dialog = page.getByRole('dialog').last();
-                            await dialog.getByRole('button', { name: /Lịch sử/i }).first().click();
-                            await page.waitForTimeout(400);
+                            await dialog.getByRole('button', { name: /Thêm$/ }).last().click();
+                            await page.getByText(/^Lịch sử$/).first().click();
+                            await page.waitForTimeout(600);
                         },
                     },
                     { type: 'expect', within: 'dialog', text: /Lịch sử phiên bản/i },
-                    { type: 'expect', within: 'dialog', role: 'row', name: /v\d|Version|\d{2}\/\d{2}\/\d{4}/i },
+                    { type: 'expect', within: 'dialog', role: 'row', name: /\d{2}\/\d{2}\/\d{4}/i },
                 ],
             },
         ],
@@ -169,7 +208,7 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page }) => {
-                            const targetRow = page.getByRole('row', { name: /BG-.*Khách hàng Test 01/i }).filter({ has: page.getByRole('button') }).first();
+                            const targetRow = page.getByRole('row', { name: /BG-\d+-\d+\s+Khách hàng Test 01\s+[1-9][\d,.]*\s/i }).filter({ has: page.getByRole('button') }).first();
                             const linkBtn = targetRow.getByRole('button').nth(1);
                             await linkBtn.hover();
                             await page.waitForTimeout(500);
@@ -185,7 +224,7 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page }) => {
-                            const targetRow = page.getByRole('row', { name: /BG-.*Khách hàng Test 01/i }).filter({ has: page.getByRole('button') }).first();
+                            const targetRow = page.getByRole('row', { name: /BG-\d+-\d+\s+Khách hàng Test 01\s+[1-9][\d,.]*\s/i }).filter({ has: page.getByRole('button') }).first();
                             await targetRow.getByRole('button').nth(1).click();
                         },
                     },
@@ -217,7 +256,7 @@ export default {
                             return res.ok ? res.json() : [];
                         });
                         const list = Array.isArray(orders) ? orders : (orders?.data ?? orders?.items ?? []);
-                        const quotes = list.filter(o => o?.uuid && o?.status === 'QUOTATION');
+                        const quotes = list.filter(o => o?.uuid && o?.status === 'QUOTATION' && Number(o?.total_amount) > 0);
                         const match = quotes.find(o => String(o?.customer?.name ?? o?.customer_name ?? '').includes('Test 01'))
                             || quotes[0]
                             || list.find(o => o?.uuid);
@@ -238,14 +277,22 @@ export default {
                         type: 'custom',
                         fn: async ({ page, ctx, settle }) => {
                             if (!ctx.shared.portalPath) throw new Error('Không tìm thấy báo giá có uuid Portal để mở.');
+                            // Cổng mật khẩu của Portal không đưa vào video: ẩn trang tới khi đã mở khóa.
+                            await page.addInitScript(() => {
+                                const style = document.createElement('style');
+                                style.id = 'kh-hide-gate';
+                                style.textContent = 'html{background:#fff !important} body{opacity:0 !important}';
+                                document.documentElement.appendChild(style);
+                            });
                             await page.goto(new URL(ctx.shared.portalPath, ctx.base).href, { waitUntil: 'domcontentloaded' });
-                            await settle();
                             const verifyBtn = page.getByRole('button', { name: /Xác nhận truy cập/i });
+                            await verifyBtn.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
                             if (await verifyBtn.isVisible().catch(() => false)) {
                                 await page.getByPlaceholder(/Nhập mật khẩu/i).fill('erp4u');
                                 await verifyBtn.click();
-                                await settle();
                             }
+                            await page.getByText('Chi Tiết Báo Giá').first().waitFor({ state: 'visible', timeout: 15_000 });
+                            await page.evaluate(() => document.getElementById('kh-hide-gate')?.remove());
                         },
                     },
                 ],
@@ -275,6 +322,14 @@ export default {
         route: '/orders',
         role: 'Kinh Doanh',
         allowSameOriginWrite: true,
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    ctx.shared.cancelOrderCode = await createFreshDemoOrder(ctx, 'Kinh Doanh', 'Đơn Demo 01 dùng để hủy');
+                },
+            },
+        ],
         result: 'Thông báo “Đã hủy đơn hàng” xuất hiện cho đơn demo.',
         steps: [
             {
@@ -290,15 +345,22 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page }) => {
-                            // Chọn đơn chưa hủy (demo có thể đã có đơn bị hủy từ các lần quay trước).
-                            const row = page.getByRole('row', { name: /Khách hàng Test 01/i }).filter({ hasNot: page.getByText(/Đã hủy|CANCELLED|Đã Giao/i) }).filter({ has: page.getByRole('button') }).first();
+                        fn: async ({ page, ctx }) => {
+                            // Đơn demo vừa tạo trong setup (sạch, chưa có phiếu giao nên hủy được).
+                            const code = ctx.shared.cancelOrderCode;
+                            if (!code) throw new Error('Chưa tạo được đơn demo để hủy.');
+                            const search = page.getByPlaceholder('Tìm kiếm...').first();
+                            await search.fill(code);
+                            await search.press('Enter');
+                            await page.waitForTimeout(1200);
+                            const row = page.getByRole('row', { name: new RegExp(code) }).filter({ has: page.getByRole('button') }).first();
                             await row.waitFor({ state: 'visible' });
                             await row.getByRole('button').first().click();
                             await page.getByRole('dialog').last().waitFor({ state: 'visible' });
                         },
                     },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Hủy Đơn/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm$/, last: true },
+                    { type: 'click', text: /^Hủy Đơn$/ },
                     { type: 'wait', text: /Xác nhận hủy đơn hàng/i },
                 ],
             },
@@ -418,6 +480,7 @@ export default {
 
     'SAL-013': {
         route: '/sales/pricelist',
+        role: 'Admin',
         allowSameOriginWrite: true,
         result: 'Bảng giá Demo mới xuất hiện trong danh sách và cấu hình giá sản phẩm được lưu.',
         steps: [
@@ -443,16 +506,16 @@ export default {
                             await combo.click();
                             await page.waitForTimeout(250);
                             await pickDropdownOption(page);
-                            const startDate = dialog.getByPlaceholder(/Start date|Từ ngày/i).first();
+                            const startDate = dialog.getByPlaceholder(/Ngày bắt đầu|Start date|Từ ngày/i).first();
                             if (await startDate.isVisible().catch(() => false)) {
                                 await startDate.click();
                                 await startDate.fill('20/12/2026');
                                 await startDate.press('Enter');
-                                const endDate = dialog.getByPlaceholder(/End date|Đến ngày/i).first();
+                                const endDate = dialog.getByPlaceholder(/Ngày kết thúc|End date|Đến ngày/i).first();
                                 await endDate.fill('31/12/2026');
                                 await endDate.press('Enter');
                             }
-                            await dialog.getByRole('button', { name: /OK|Tạo|Lưu/i }).last().click();
+                            await dialog.getByRole('button', { name: /Đồng ý|OK|Tạo|Lưu/i }).last().click();
                             await settle();
                             const configBtn = page.getByRole('button', { name: /Cấu hình giá/i }).first();
                             await configBtn.waitFor({ state: 'visible' });
@@ -474,7 +537,7 @@ export default {
                             await prodCombo.click();
                             await page.keyboard.type('Sản phẩm Test 01', { delay: 15 });
                             await page.waitForTimeout(300);
-                            await pickDropdownOption(page, /Sản phẩm Test 01/i);
+                            await pickDropdownOption(page, /^DEMO-TEST-SP-01 - Sản phẩm Test 01$/i);
                             const priceInput = dialog.getByPlaceholder('0').first();
                             await priceInput.fill('100000');
                             await dialog.getByRole('button', { name: /Lưu Cấu Hình/i }).click();
@@ -703,14 +766,14 @@ export default {
                 actions: [
                     { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
                     { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng|4\. GH/i },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo Phiếu Xuất Kho/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo Phiếu Xuất Kho/i, nth: 0 },
                 ],
             },
             {
                 stepIndex: 2,
                 file: 'SAL-022-step-02-vi.png',
                 actions: [
-                    { type: 'click', within: 'dialog', text: /Bản nháp/i, optional: true },
+                    { type: 'select', within: 'dialog', text: 'Chính thức (Xuất kho)', exact: true, option: /Bản nháp/i },
                 ],
             },
             {
@@ -718,7 +781,7 @@ export default {
                 file: 'SAL-022-step-03-vi.png',
                 settleMs: 0,
                 actions: [
-                    { type: 'click', within: 'dialog', role: 'button', name: /^OK$/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /^Đồng ý$/i },
                     { type: 'expect', text: /Đã tạo yêu cầu xuất kho/i },
                 ],
             },
@@ -800,7 +863,17 @@ export default {
                 file: 'SAL-008-step-01-vi.png',
                 actions: [
                     { type: 'goto', path: '/orders' },
-                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2612-0001/i); } },
+                    {
+                        type: 'custom',
+                        fn: async ({ page }) => {
+                            // Đơn seed nằm ở trang sau của danh sách: tìm theo mã trước khi mở.
+                            const search = page.getByPlaceholder('Tìm kiếm...').first();
+                            await search.fill('DEMO-S11-SO');
+                            await search.press('Enter');
+                            await page.waitForTimeout(1200);
+                            await openOrderRow(page, /DEMO-S11-SO/i);
+                        },
+                    },
                 ],
             },
             {

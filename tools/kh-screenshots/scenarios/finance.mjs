@@ -18,6 +18,43 @@ async function blurSidebar({ page }) {
     });
 }
 
+/**
+ * Bảo đảm đơn demo có sẵn một đợt thanh toán NHÁP (yêu cầu thu, chưa có tiền vào quỹ) để bài quay
+ * có dữ liệu "Nháp (Chờ TT)". Không duyệt thu, không xác nhận đã thu tiền.
+ */
+async function ensureDraftPayment({ ctx }, orderCode = 'SO-2026-002', customerName = 'Công ty Khách hàng Mẫu B') {
+    const session = await ctx.getSessionForRole('Kế Toán');
+    const helperCtx = await ctx.browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: session });
+    try {
+        const hp = await helperCtx.newPage();
+        await hp.goto(new URL('/orders', ctx.base).href, { waitUntil: 'domcontentloaded' });
+        await hp.waitForTimeout(1500);
+        await hp.evaluate(async ([code, customer]) => {
+            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+            const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+            const hist = await (await fetch(`/api/sales/${code}/payment-history`, { headers })).json();
+            const list = Array.isArray(hist) ? hist : (hist.data ?? hist.items ?? []);
+            if (list.some(p => p.status === 'DRAFT')) return;
+            const accounts = await (await fetch('/api/lookups/cash-accounts', { headers })).json();
+            const acc = (Array.isArray(accounts) ? accounts : accounts.data ?? []).find(a => a.name === 'Quỹ tiền mặt Test');
+            if (!acc) throw new Error('Không có quỹ Quỹ tiền mặt Test');
+            const res = await fetch('/api/finance/payment', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    type: 'INCOME', amount: 100000, refCode: code, note: '[THANH TOÁN] Demo 01',
+                    customerName: customer, date: new Date().toISOString().slice(0, 10),
+                    attachments: [], status: 'DRAFT', cash_account_id: acc.id,
+                    client_request_id: `kh-fin016-${Date.now()}`,
+                }),
+            });
+            if (!res.ok) throw new Error(`Tạo thanh toán nháp lỗi HTTP ${res.status}`);
+        }, [orderCode, customerName]);
+    } finally {
+        await helperCtx.close();
+    }
+}
+
 const setup = [{ type: 'custom', fn: blurSidebar }];
 const custom = fn => ({ type: 'custom', fn: ({ page }) => fn(page) });
 const step = (stepIndex, file, ...actions) => ({ stepIndex, file, actions });
@@ -92,33 +129,26 @@ export default {
     },
     'FIN-015': {
         route: '/finance', role: 'Kế Toán', setup, allowSameOriginWrite: true,
-        result: 'Giao dịch thu Demo 01 đã lưu diễn giải mới và được hạch toán.',
+        result: 'Phiếu thu tiền mặt DEMO-S06 đã hạch toán: cột Hạch Toán chuyển sang “Đã HT” kèm số chứng từ Demo.',
         steps: [
+            // Phiếu thu đã duyệt không còn sửa danh mục/diễn giải (hệ thống yêu cầu bút toán điều chỉnh),
+            // nên bước 1 chuẩn bị danh mục thu rồi mở lại phiếu thu seed; bước 2 hạch toán thật.
             step(1, 'FIN-015-step-02-vi.webp', tab('CATEGORIES'),
                 { type: 'fill', label: 'Tên danh mục', value: 'Thu Demo 01' },
                 custom(page => page.locator('label').filter({ has: page.locator('input[value="INCOME"]') }).click()),
                 click(/Thêm Danh mục/), expect('Đã thêm danh mục mới'), tab('INCOME'),
-                custom(async page => {
-                    const row = page.getByRole('row', { name: /DEMO-S|Khách hàng Test/i })
-                        .filter({ has: page.locator('button:enabled').filter({ hasText: 'Hạch toán' }) }).first();
-                    await row.getByRole('img', { name: 'edit' }).click();
-                }),
-                custom(async page => {
-                    await page.getByRole('dialog').last().locator('.ant-select').nth(4).click({ force: true });
-                    await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'Thu Demo 01' }).first().click();
-                }),
-                fill('Diễn giải / Lý do', 'Thu Demo 01 FIN-015'), click('Lưu Phiếu', 'dialog'),
-                { type: 'wait', text: 'Cập nhật thành công' }),
-            step(2, 'FIN-015-step-03-vi.webp', click(/Hạch toán/, { rowText: 'Thu Demo 01 FIN-015' }),
+                { type: 'expect', role: 'row', name: /Phiếu thu Test/ }),
+            step(2, 'FIN-015-step-03-vi.webp',
+                { type: 'click', role: 'button', name: /Hạch toán/, within: { rowText: /Phiếu thu Test/ } },
                 fill('Số Hóa Đơn VAT / Chứng Từ', 'DEMO-FIN-015'), click('Lưu Hạch Toán', 'dialog'),
-                { type: 'expect', within: { rowText: 'Thu Demo 01 FIN-015' }, text: 'Đã HT', exact: true }),
+                { type: 'expect', within: { rowText: /Phiếu thu Test/ }, text: 'Đã HT', exact: true }),
         ],
     },
     'FIN-016': {
-        route: '/orders', role: 'Kế Toán', setup,
+        route: '/orders', role: 'Kế Toán', setup: [...setup, { type: 'custom', fn: ensureDraftPayment }],
         result: 'Hộp xác nhận xóa phiếu thu nháp hiện mã phiếu và số tiền.',
         steps: [
-            step(1, 'FIN-016-step-02-vi.webp', ...payments(),
+            step(1, 'FIN-016-step-02-vi.webp', ...payments('SO-2026-002'),
                 { type: 'wait', within: 'dialog', text: 'Nháp (Chờ TT)' }),
             step(2, 'FIN-016-step-03-vi.webp',
                 { type: 'click', within: { rowText: /Nháp \(Chờ TT\)/ }, role: 'img', name: 'delete' },
@@ -141,12 +171,13 @@ export default {
     },
     'FIN-018': {
         route: '/inventory/deliveries', role: 'Kế Toán', setup,
-        result: 'Danh sách vận đơn và thẻ Cước Vận Chuyển / Chờ Duyệt Chi ở Tài chính; demo hiện chưa có vận đơn có cước nên không lập phiếu chi.',
+        result: 'Danh sách vận đơn có cột Cước Phí & COD, sau đó màn Tài chính hiển thị thẻ Cước Vận Chuyển / Chờ Duyệt Chi cùng bảng phiếu thu (không lập phiếu chi trong bài).',
         steps: [
             step(1, 'FIN-018-step-02-vi.webp', { type: 'goto', path: '/inventory/deliveries' },
                 { type: 'wait', role: 'row', name: /DEMO-S06/ }),
-            step(2, 'FIN-018-step-03-vi.webp', { type: 'goto', path: '/finance' },
-                { type: 'expect', text: /Cước Vận Chuyển/ }),
+            step(2, 'FIN-018-step-03-vi.webp', tab('INCOME'),
+                { type: 'expect', text: /Cước Vận Chuyển/ },
+                { type: 'expect', role: 'row', name: /PT-\d+/ }),
         ],
     },
     'FIN-021': {
