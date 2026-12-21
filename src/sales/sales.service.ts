@@ -2625,7 +2625,7 @@ export class SalesService {
 
     // --- REVISIONS ---
     async createRevision(orderId: number, userId?: number, username?: string) {
-        const order = await this.createRevisionCore(orderId, undefined);
+        const order = await this.createRevisionCore(orderId, undefined, username, userId);
         await this.systemService.logAction('SALES', 'CREATE_REVISION', `Created Version ${order.version - 1} for ${order.order_code}`, userId, username, order.order_code);
         return this.getRevisions(orderId);
     }
@@ -2645,7 +2645,7 @@ export class SalesService {
             order,
             version_number: order.version,
             data_snapshot: snapshot,
-            created_by: username || String(userId)
+            created_by: username || (userId != null ? String(userId) : null as any)
         });
         await versions.save(version);
 

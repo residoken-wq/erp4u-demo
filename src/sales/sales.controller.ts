@@ -482,8 +482,8 @@ export class SalesController {
     @Perm('SALES', 'create')
     @Post(':id/revision')
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
-    createRevision(@Param('id') id: number, @Body() body: any) {
-        return this.s.createRevision(id, body.userId, body.username);
+    createRevision(@Param('id') id: number, @Body() body: any, @Req() req: any) {
+        return this.s.createRevision(id, req?.user?.id ?? body?.userId, req?.user?.username ?? body?.username);
     }
 
     @Perm('SALES', 'view')

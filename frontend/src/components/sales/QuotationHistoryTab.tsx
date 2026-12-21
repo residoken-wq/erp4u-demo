@@ -1,6 +1,7 @@
 import React from 'react';
 import { Table, Tag } from 'antd';
 import dayjs from 'dayjs';
+import { formatRevisionCreator } from '../../utils/revisionCreator';
 
 interface Revision {
     id: number;
@@ -90,7 +91,7 @@ const QuotationHistoryTab: React.FC<Props> = ({ revisions, products, customers }
                 columns={[
                     { title: 'Version', dataIndex: 'version_number', width: 80, render: (v: number) => <Tag color="geekblue">v{v}</Tag> },
                     { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: string) => dayjs(t).format('DD/MM/YYYY HH:mm') },
-                    { title: 'Người tạo', dataIndex: 'created_by' },
+                    { title: 'Người tạo', dataIndex: 'created_by', render: (v: any) => formatRevisionCreator(v) },
                     {
                         title: 'Tổng tiền',
                         render: (_: any, r: any) => {
