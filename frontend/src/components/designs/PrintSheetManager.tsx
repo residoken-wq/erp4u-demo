@@ -5,6 +5,7 @@ import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 
 const { Option } = Select;
+const printStatuses = ['SENT_TO_PRINT', 'PRINTING', 'PRINT_DONE'];
 
 const PrintSheetManager: React.FC = () => {
     const [orders, setOrders] = useState<any[]>([]);
@@ -24,12 +25,14 @@ const PrintSheetManager: React.FC = () => {
         setLoading(true);
         setErrorMsg('');
         try {
-            // Lấy các đơn đã chốt thiết kế hoặc đang in
-            const res = await api.get('/designs/orders?status=SENT_TO_PRINT,PRINTING,PRINT_DONE');
-            const data = Array.isArray(res.data) ? res.data : [];
-            // Lọc tay hoặc sửa API để hỗ trợ multiple status query, ở đây lọc tay cho chắc
-            const printOrders = data.filter(o => ['CUSTOMER_APPROVED', 'SENT_TO_PRINT', 'PRINTING', 'PRINT_DONE'].includes(o.status));
-            setOrders(printOrders);
+            // API /designs/orders chỉ nhận một trạng thái mỗi lần (status là enum; chuỗi CSV gây lỗi 500).
+            const batches = await Promise.all(printStatuses.map(async status => {
+                const { data } = await api.get('/designs/orders', { params: { status } });
+                return Array.isArray(data) ? data.filter(order => order.status === status) : [];
+            }));
+            const merged = [...new Map(batches.flat().map(order => [order.id, order])).values()];
+            merged.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
+            setOrders(merged);
         } catch (error: any) {
             if (error.response?.status === 403) {
                 setErrorMsg('Bạn không có quyền truy cập dữ liệu in ấn (yêu cầu PRODUCT:view hoặc PRODUCTION:view).');
