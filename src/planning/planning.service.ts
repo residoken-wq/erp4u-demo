@@ -256,12 +256,47 @@ export class PlanningService {
         }
     }
 
+    // S04 tạo PO gia công trực tiếp, chưa lưu định mức PFO. Dùng cùng BOM với modal xuất kho.
+    private async outsourcingRequirement(pfoId: number, materialId: number) {
+        const orders = await this.poRepo.find({
+            where: { pfo_id: pfoId, type: POType.OUTSOURCING },
+            relations: ['items', 'items.product'],
+        });
+        let quantity = 0;
+        let material: { code: string; name: string } | undefined;
+        for (const order of orders) {
+            if (order.status === POStatus.CANCELLED) continue;
+            for (const item of order.items) {
+                if (!item.product?.sku || (item.pfo_id != null && item.pfo_id !== pfoId)) continue;
+                const bom = await this.productsService.getBomByProductSku(item.product.sku);
+                for (const row of bom) {
+                    if (row.material?.id !== materialId) continue;
+                    material = row.material;
+                    quantity += Number(row.quantity) * Number(item.quantity) * (1 + Number(row.waste_percent ?? 0) / 100);
+                }
+            }
+        }
+        if (!material || !Number.isFinite(quantity) || quantity <= 0) return null;
+        return this.planRepo.manager.getRepository(PfoMaterialRequirement).create({
+            pfo_id: pfoId, material_id: materialId, material_code: material.code, material_name: material.name,
+            planned_quantity: quantity, actual_order_quantity: quantity,
+        });
+    }
+
     async requestAdditionalMaterial(planId: number, data: { material_id: number; requested_qty?: number; quantity?: number; note?: string }) {
         const id = Number(planId);
-        if (!Number.isInteger(id) || id <= 0) {
+        if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
             throw new BadRequestException('ID Lệnh SX không hợp lệ');
         }
-        const requestedQty = Number(data?.requested_qty ?? data?.quantity ?? 0);
+        const numeric = (value: unknown) => typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+        const materialId = numeric(data?.material_id);
+        if (!Number.isInteger(materialId) || materialId <= 0 || materialId > 2147483647) {
+            throw new BadRequestException('ID nguyên phụ liệu không hợp lệ');
+        }
+        if (data.note != null && (typeof data.note !== 'string' || data.note.includes('\0'))) {
+            throw new BadRequestException('Ghi chú không hợp lệ');
+        }
+        const requestedQty = numeric(data.requested_qty ?? data.quantity);
         if (!Number.isFinite(requestedQty) || requestedQty <= 0) {
             throw new BadRequestException('Số lượng bổ sung phải lớn hơn 0');
         }
@@ -272,16 +307,12 @@ export class PlanningService {
         });
         if (!plan) throw new NotFoundException('Lệnh SX không tồn tại');
 
-        const materialId = Number(data?.material_id);
         const noteSuffix = data?.note ? `Bổ sung: ${requestedQty} - ${data.note}` : `Bổ sung: ${requestedQty}`;
 
         let reqItem: PfoMaterialRequirement | null = Array.isArray(plan.material_requirements)
-            ? (plan.material_requirements.find(r => Number(r.material_id) === materialId) ?? null)
+            ? (plan.material_requirements.find(r => numeric(r?.material_id) === materialId) ?? null)
             : null;
         const reqRepo = this.planRepo?.manager?.getRepository?.(PfoMaterialRequirement);
-        if (!reqItem && reqRepo && typeof reqRepo.findOne === 'function') {
-            reqItem = await reqRepo.findOne({ where: { pfo_id: id, material_id: materialId } });
-        }
 
         let mrpData: any[] = [];
         if (typeof plan.mrp_data === 'string') {
@@ -293,16 +324,32 @@ export class PlanningService {
             mrpData = plan.mrp_data;
         }
 
-        const mrpItem = mrpData.find(m => Number(m.material_id) === materialId);
+        const mrpItem = mrpData.find(m => numeric(m?.material_id) === materialId);
+        if (!reqItem && !mrpItem && !plan.material_requirements?.length && plan.mrp_data == null) {
+            reqItem = await this.outsourcingRequirement(id, materialId);
+        }
         if (!reqItem && !mrpItem) {
             throw new BadRequestException('NPL này không nằm trong định mức, không thể bổ sung theo cách này.');
         }
 
+        const increment = (value: unknown) => {
+            const total = numeric(value ?? 0) + requestedQty;
+            if (!Number.isFinite(total)) throw new BadRequestException('Số lượng định mức không hợp lệ');
+            return total;
+        };
+        if (mrpItem) {
+            mrpItem.net_requirement = increment(mrpItem.net_requirement);
+            mrpItem.gross_requirement = increment(mrpItem.gross_requirement);
+            if (data.note) {
+                if (mrpItem.note != null && typeof mrpItem.note !== 'string') {
+                    throw new BadRequestException('Ghi chú định mức không hợp lệ');
+                }
+                mrpItem.note = (mrpItem.note ? mrpItem.note + ' | ' : '') + noteSuffix;
+            }
+        }
         if (reqItem) {
-            const basePlanned = Number(reqItem.planned_quantity || 0);
-            const baseActual = Number(reqItem.actual_order_quantity ?? basePlanned);
-            reqItem.planned_quantity = basePlanned + requestedQty;
-            reqItem.actual_order_quantity = baseActual + requestedQty;
+            reqItem.actual_order_quantity = increment(reqItem.actual_order_quantity ?? reqItem.planned_quantity);
+            reqItem.planned_quantity = increment(reqItem.planned_quantity);
             reqItem.note = (reqItem.note ? reqItem.note + ' | ' : '') + noteSuffix;
             if (reqRepo && typeof reqRepo.save === 'function') {
                 await reqRepo.save(reqItem);
@@ -312,12 +359,6 @@ export class PlanningService {
         }
 
         if (mrpItem) {
-            // Tăng net_requirement để đẩy sang PO
-            mrpItem.net_requirement = Number(mrpItem.net_requirement || 0) + requestedQty;
-            mrpItem.gross_requirement = Number(mrpItem.gross_requirement || 0) + requestedQty;
-            if (data?.note) {
-                mrpItem.note = (mrpItem.note ? mrpItem.note + ' | ' : '') + noteSuffix;
-            }
             plan.mrp_data = mrpData;
             await this.planRepo.save(plan);
         }
