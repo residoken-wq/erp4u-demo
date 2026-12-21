@@ -145,7 +145,9 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                         MediaEmbed, HtmlEmbed, SourceEditing, GeneralHtmlSupport,
                         FontSize, FontFamily, FontColor, FontBackgroundColor
                     ],
-                    extraPlugins: [(editor: any) => {
+                    // Phải là `function` thường (không phải arrow): CKEditor gọi `new Plugin(editor)`,
+                    // arrow function không phải constructor → "x is not a constructor" trên bản build minify.
+                    extraPlugins: [function ERP4UUploadAdapterPlugin(editor: any) {
                         editor.plugins.get('FileRepository').createUploadAdapter = (loader: any) =>
                             new ERP4UUploadAdapter(loader, uploadModule);
                     }],
