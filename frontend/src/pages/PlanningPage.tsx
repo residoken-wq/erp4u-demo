@@ -300,6 +300,8 @@ const PlanningPage: React.FC = () => {
         });
     };
 
+    const customerName = pfoDetails?.sales_order?.customer_name || pfoDetails?.sales_order?.customer?.name;
+
     return (
         <div style={{ maxWidth: isMobile ? '100%' : '95%', margin: '0 auto', padding: isMobile ? '8px 4px' : '16px 0' }}>
             {/* STATS CARDS */}
@@ -439,27 +441,35 @@ const PlanningPage: React.FC = () => {
                 </Form>
             </Modal>
 
-            {/* PFO Detail Drawer - Expanded to 92% for spacious workflow */}
+            {/* PFO Detail Drawer */}
             <Drawer
+                styles={{ header: { flexDirection: 'column', alignItems: 'stretch', gap: 8 } }}
                 title={
-                    <Space size="large">
-                        <Text strong style={{ fontSize: 18, color: '#1d39c4' }}>
+                    <div style={{
+                        display: 'flex', alignItems: 'center', minWidth: 0, gap: 8,
+                        flexWrap: isMobile ? 'wrap' : 'nowrap', fontSize: 18, color: '#1d39c4',
+                    }}>
+                        <strong style={{ whiteSpace: isMobile ? 'normal' : 'nowrap', overflowWrap: 'anywhere' }}>
                             Chi Tiết Lệnh SX: {selectedPfo?.code}
-                            {pfoDetails?.sales_order?.customer_name || pfoDetails?.sales_order?.customer?.name 
-                                ? ` - Khách hàng: ${pfoDetails?.sales_order?.customer_name || pfoDetails?.sales_order?.customer?.name}` 
-                                : ''}
-                        </Text>
-                        <Tag color="blue" style={{ fontSize: 13, padding: '2px 10px' }}>
+                        </strong>
+                        {customerName && (
+                            <Tooltip title={`Khách hàng: ${customerName}`}>
+                                <Text strong ellipsis={!isMobile} style={{ minWidth: 0, fontSize: 'inherit', color: 'inherit', wordBreak: 'normal', overflowWrap: 'anywhere' }}>
+                                    - Khách hàng: {customerName}
+                                </Text>
+                            </Tooltip>
+                        )}
+                        <Tag color="blue" style={{ flexShrink: 0, fontSize: 13, padding: '2px 10px' }}>
                             {pfoDetails?.status || selectedPfo?.status}
                         </Tag>
-                    </Space>
+                    </div>
                 }
                 placement="right"
                 width={isMobile ? '100%' : '80%'}
                 onClose={() => setIsDrawerOpen(false)}
                 open={isDrawerOpen}
                 extra={
-                    <Space>
+                    <Space wrap>
                         {canCreate && selectedPfo && (
                             <Button
                                 type="default"
