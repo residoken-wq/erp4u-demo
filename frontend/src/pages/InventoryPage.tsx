@@ -1,4 +1,5 @@
 import { inventoryStockValue } from '../utils/inventoryStockValue';
+import { normalizeReceiptQuantity } from '../utils/receiptQuantity';
 import usePendingActions from '../hooks/usePendingActions';
 import { createPaymentRequestId, resolveStableRequestId } from '../utils/paymentRequestId';
 import React, { useEffect, useState, useMemo } from 'react';
@@ -440,7 +441,7 @@ const InventoryPage: React.FC = () => {
             delivery_note_url: ''
         };
         receipt.items.forEach((item: any) => {
-            initialValues[`quantity_${item.id}`] = item.quantity;
+            initialValues[`quantity_${item.id}`] = normalizeReceiptQuantity(item.quantity);
         });
         confirmReceiptForm.setFieldsValue(initialValues);
         setIsConfirmReceiptModalOpen(true);
@@ -457,7 +458,7 @@ const InventoryPage: React.FC = () => {
                 delivery_note_url: values.delivery_note_url,
                 items: selectedReceipt.items.map((item: any) => ({
                     id: item.id,
-                    quantity: values[`quantity_${item.id}`] !== undefined ? values[`quantity_${item.id}`] : item.quantity
+                    quantity: normalizeReceiptQuantity(item.quantity, values[`quantity_${item.id}`])
                 }))
             };
 
