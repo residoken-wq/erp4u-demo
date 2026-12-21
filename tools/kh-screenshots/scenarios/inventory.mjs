@@ -151,7 +151,7 @@ async function createBookedOrderWithPfo(apiJson, { book = false, confirmBook = f
     const cust = custs.find(c => /Khách hàng Test 01|DEMO-TEST-KH-01/i.test(String(c.code || '') + ' ' + String(c.name || ''))) || custs[0];
     const prodRes = await apiJson('/api/products');
     const prods = Array.isArray(prodRes.data) ? prodRes.data : (prodRes.data?.data ?? prodRes.data?.items ?? []);
-    const prod = prods.find(p => /DEMO-TEST-SP-01/i.test(String(p.sku || ''))) || prods[0];
+    const prod = prods.find(p => /^DEMO-TEST-SP-01$/i.test(String(p.sku || ''))) || prods[0];
     if (!cust || !prod) throw new Error('Không tìm thấy Khách hàng hoặc Sản phẩm Test 01.');
     const suffix = String(Date.now()).slice(-4);
     const soRes = await apiJson('/api/sales', {
@@ -258,7 +258,7 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page, ctx }) => {
-                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /OK|Xác nhận|Ngừng/i }).last();
+                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole("button", { name: /Đồng ý|OK|Xác nhận/i }).last();
                             if (await confirmBtn.isVisible().catch(() => false)) {
                                 await moveClick(page, confirmBtn, ctx);
                                 await page.waitForTimeout(450);
@@ -344,7 +344,7 @@ export default {
                             await moveClick(page, row.getByRole('combobox').nth(1), ctx, { force: true });
                             await page.keyboard.type('Sản phẩm Test 01', { delay: 15 });
                             await page.waitForTimeout(250);
-                            await pickDropdownOption(page, /Sản phẩm Test 01|DEMO-TEST-SP-01/i, ctx);
+                            await pickDropdownOption(page, /DEMO-TEST-SP-01(?![\w-])/i, ctx);
                             await moveFill(page, row.getByRole('spinbutton').first(), '10', ctx);
                         },
                     },
@@ -374,7 +374,7 @@ export default {
                             await dialog.waitFor({ state: 'visible' });
                             const postBtn = dialog.getByRole('button', { name: /Chốt tồn đầu kỳ/i }).first();
                             await moveClick(page, postBtn, ctx);
-                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /OK|Xác nhận|Chốt/i }).last();
+                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /Đồng ý|OK|Xác nhận|Chốt/i }).last();
                             await moveClick(page, confirmBtn, ctx);
                         },
                     },
@@ -388,7 +388,7 @@ export default {
         route: '/inventory',
         role: 'Quản Lý Kho',
         maxVideoSeconds: 26,
-        result: 'Hiển thị tồn kho Sản phẩm Test 01 theo từng kho và đối chiếu chi tiết biến động trong Nhật Ký GD.',
+        result: 'Hiển thị tồn kho theo từng kho, đối chiếu biến động trong Nhật Ký GD và kết thúc ở danh sách phiếu Xuất NPL gia công.',
         steps: [
             {
                 stepIndex: 0,
@@ -438,7 +438,7 @@ export default {
                 file: 'INV-005-step-04-vi.png',
                 capture: true,
                 actions: [
-                    { type: 'custom', fn: async ({ page, ctx }) => { await openTabAndWait(page, /Phiếu Xuất NPL/i, ctx); } },
+                    { type: 'custom', fn: async ({ page, ctx }) => { await openTabAndWait(page, /Xuất NPL gia công/i, ctx); } },
                     { type: 'expect', role: 'table' },
                 ],
             },
@@ -496,6 +496,8 @@ export default {
                         type: 'custom',
                         fn: async ({ page, ctx }) => {
                             await openTabAndWait(page, /Kho Thành Phẩm/i, ctx);
+                            await moveFill(page, page.getByPlaceholder(/Tìm|SKU|Mã/i).first(), 'DEMO-TEST-SP-05', ctx);
+                            await page.waitForTimeout(600);
                             const row = page.getByRole('row', { name: /DEMO-TEST-SP-05|Sản phẩm Test 05/i }).first();
                             await row.waitFor({ state: 'visible' });
                             const defectBtn = row.getByTitle(/Báo lỗi/i).first();
@@ -749,7 +751,7 @@ export default {
         role: 'Admin',
         allowSameOriginWrite: true,
         maxVideoSeconds: 26,
-        result: 'Đơn bán được giữ kho (Book) thành công và hiển thị thông báo giữ kho (Bước 2 duyệt trên /planning hiện bị chặn bởi lỗi backend PFO).',
+        result: 'Đơn bán được giữ kho (Book): hiện thông báo “Đã book thành công 1 sản phẩm” và dòng sản phẩm có nhãn “Giữ chỗ”.',
         setup: [
             {
                 type: 'custom',
@@ -783,7 +785,7 @@ export default {
                             await moveClick(page, bookBtn, ctx);
                         },
                     },
-                    { type: 'expect', text: /Đã giữ kho|Chờ duyệt/i },
+                    { type: 'expect', text: /Đã book thành công/i },
                 ],
             },
             {
@@ -978,7 +980,7 @@ export default {
                             await dialog.waitFor({ state: 'visible' });
                             await moveClick(page, dialog.getByRole('combobox').first(), ctx, { force: true });
                             await pickDropdownOption(page, new RegExp(ctx.shared.supName, 'i'), ctx);
-                            await moveClick(page, dialog.getByRole('button', { name: /OK/i }).last(), ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /Đồng ý|OK/i }).last(), ctx);
                             await page.getByText(/Gộp PO thành công!/i).waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
                             await openTabAndWait(page, /PO Gộp/i, ctx);
                         },
@@ -1143,7 +1145,7 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page, ctx }) => {
-                            await openTabAndWait(page, /Nhập Kho Chờ Duyệt/i, ctx);
+                            await openTabAndWait(page, /Nhập chờ duyệt/i, ctx);
                             const row = page.getByRole('row', { name: new RegExp(ctx.shared.poCode, 'i') }).first();
                             await row.waitFor({ state: 'visible' });
                             await moveClick(page, row.getByRole('button', { name: /Nhập Kho/i }).first(), ctx);
@@ -1184,7 +1186,7 @@ export default {
                         const sup = sups.find(s => /Test 04|PROCESSING/i.test(String(s.code || '') + ' ' + String(s.type || ''))) || sups[0];
                         const prodRes = await apiJson('/api/products');
                         const prods = Array.isArray(prodRes.data) ? prodRes.data : (prodRes.data?.data ?? prodRes.data?.items ?? []);
-                        const prod = prods.find(p => /DEMO-TEST-SP-01/i.test(String(p.sku || ''))) || prods[0];
+                        const prod = prods.find(p => /^DEMO-TEST-SP-01$/i.test(String(p.sku || ''))) || prods[0];
                         const plansRes = await apiJson('/api/planning');
                         const plans = Array.isArray(plansRes.data) ? plansRes.data : [];
                         const pfo = plans.find(p => p.status === 'DRAFT') || plans[0];
@@ -1246,7 +1248,7 @@ export default {
                     {
                         type: 'custom',
                         fn: async ({ page, ctx }) => {
-                            await openTabAndWait(page, /Nhập Kho Chờ Duyệt/i, ctx);
+                            await openTabAndWait(page, /Nhập chờ duyệt/i, ctx);
                             const row = page.getByRole('row', { name: new RegExp(ctx.shared.poCode, 'i') }).first();
                             await row.waitFor({ state: 'visible' });
                             await moveClick(page, row.getByRole('button', { name: /Nhập Kho/i }).first(), ctx);
@@ -1367,7 +1369,7 @@ export default {
                         const cust = custs.find(c => /Khách hàng Test 01|DEMO-TEST-KH-01/i.test(String(c.code || '') + ' ' + String(c.name || ''))) || custs[0];
                         const prodRes = await apiJson('/api/products');
                         const prods = Array.isArray(prodRes.data) ? prodRes.data : (prodRes.data?.data ?? prodRes.data?.items ?? []);
-                        const prod = prods.find(p => /DEMO-TEST-SP-01/i.test(String(p.sku || ''))) || prods[0];
+                        const prod = prods.find(p => /^DEMO-TEST-SP-01$/i.test(String(p.sku || ''))) || prods[0];
                         const soRes = await apiJson('/api/sales', {
                             method: 'POST',
                             body: JSON.stringify({
@@ -1428,9 +1430,9 @@ export default {
                         fn: async ({ page, ctx }) => {
                             const row = page.getByRole('row', { name: new RegExp(ctx.shared.pxkCode, 'i') }).first();
                             await moveClick(page, row.getByRole('button', { name: /Xuất Kho/i }).first(), ctx);
-                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /OK|Xác nhận|Yes/i }).last();
+                            const confirmBtn = page.locator('.ant-popover:not(.ant-popover-hidden)').getByRole('button', { name: /Đồng ý|OK|Xác nhận|Yes/i }).last();
                             await moveClick(page, confirmBtn, ctx);
-                            await page.getByText(/Đã xác nhận xuất kho/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+                            await page.getByText(/Đã xác nhận xuất kho/i).first().waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
                             await openTabAndWait(page, /^\s*Phiếu Xuất kho\s*$/i, ctx);
                         },
                     },
@@ -1641,7 +1643,8 @@ export default {
                             await moveClick(page, row.getByRole('button').first(), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await moveClick(page, dialog.getByRole('button', { name: /Khách trả hàng/i }).first(), ctx);
+                            await moveClick(page, dialog.getByRole('button', { name: /Thêm$/ }).last(), ctx);
+                            await moveClick(page, page.getByRole('menuitem', { name: /Khách trả hàng/i }).first(), ctx);
                             await page.getByRole('dialog').last().waitFor({ state: 'visible' });
                         },
                     },
@@ -1659,7 +1662,7 @@ export default {
                             await moveClick(page, dialog.getByRole('table').getByRole('checkbox').first(), ctx);
                             await moveFill(page, dialog.getByRole('table').getByRole('spinbutton').first(), '1', ctx);
                             await moveClick(page, dialog.getByRole('button', { name: /Gửi duyệt/i }).first(), ctx);
-                            await page.getByText(/Đã lập và gửi duyệt/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+                            await page.getByText(/Đã lập và gửi duyệt/i).first().waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
                         },
                     },
                 ],
@@ -1683,7 +1686,7 @@ export default {
                                 await moveFill(page, exInput, 'Duyệt mẫu Demo', ctx);
                             }
                             await moveClick(page, dlg.getByRole('button', { name: /Xác nhận duyệt/i }).last(), ctx);
-                            await page.getByText(/Đã duyệt phiếu trả/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+                            await page.getByText(/Đã duyệt phiếu trả/i).first().waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
                         },
                     },
                 ],
@@ -1702,7 +1705,7 @@ export default {
                             const dlg = page.getByRole('dialog').last();
                             await dlg.waitFor({ state: 'visible' });
                             await moveClick(page, dlg.getByRole('button', { name: /Xác nhận nhập kho/i }).last(), ctx);
-                            await page.getByText(/Đã xác nhận nhập lại kho/i).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+                            await page.getByText(/Đã xác nhận nhập lại kho/i).first().waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
                         },
                     },
                 ],

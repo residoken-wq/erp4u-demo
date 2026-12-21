@@ -145,12 +145,12 @@ export default {
             await row(page, /Khách hàng Test 01/).first().getByRole('checkbox').check();
             await button(page, /Lập Kế Hoạch \(1\)/).click();
             const form = dialog(page);
-            await form.getByPlaceholder('Start date').click();
+            await form.getByPlaceholder('Ngày bắt đầu').click();
             await page.keyboard.type('2027-01-05');
             await page.keyboard.press('Enter');
             await page.keyboard.type('2027-01-12');
             await page.keyboard.press('Enter');
-            await button(form, /^OK$/).click();
+            await button(form, /^(OK|Đồng ý)$/).click();
         },
     ], expect('Đã phát hành Lệnh SX (PFO)'), true),
 
@@ -329,7 +329,7 @@ export default {
     // Phiếu nhập GC trên demo có dữ liệu giao không hợp lệ nên chỉ mở màn hình xác nhận, không bấm xác nhận.
     'PRD-022': scenario('/inventory', 'Màn hình xác nhận nhận hàng & nhập kho của phiếu nhập từ PO gia công (dừng trước bước xác nhận).', [
         async page => {
-            await tab(page, /Nhập Kho Chờ Duyệt/);
+            await tab(page, /Nhập chờ duyệt/);
             const receipt = row(page, /PO-GC-PFO/).first();
             await button(receipt, /Nhập Kho/).click();
             await dialog(page).getByText(/Xác nhận nhận hàng & Nhập kho/).waitFor();
