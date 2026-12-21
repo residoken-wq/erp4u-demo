@@ -1,3 +1,4 @@
+import { todayVN } from '../common/business-date';
 import { FinanceService } from '../finance/finance.service';
 import { CashFlowService } from '../finance/cash-flow.service';
 import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
@@ -11,7 +12,7 @@ describe('Supplier purchase balances', () => {
         const order = (id: number, total: number, status = 'CONFIRMED', type = 'MATERIAL', paid = 0) => ({
             id, status, type, supplier_id: supplier.id, supplier, po_code: 'PO-DEMO-' + id,
             total_amount: total, paid_amount: paid, created_at: new Date(),
-            expected_delivery_date: new Date().toISOString().slice(0, 10),
+            expected_delivery_date: todayVN(),
         });
         const partial = { ...order(1, 1000), vat_rate: 10 };
         const child = { ...order(2, 600), parent_po_id: 5, items: [{ id: 2 }] };

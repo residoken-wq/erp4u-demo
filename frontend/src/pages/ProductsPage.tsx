@@ -16,6 +16,7 @@ import {
 } from '../utils/stringSimilarity';
 import { buildProductHierarchy, matchesHierarchySearch } from '../utils/productHierarchy';
 import { prepareProductSavePayload } from '../utils/comboCostHelper';
+import { buildVariantNaming } from '../utils/variantNaming';
 import { escapeHtml } from '../utils/sanitizeHtml';
 import { sanitizePrintImageUrl } from '../utils/portalPrintHtml';
 
@@ -343,10 +344,8 @@ const ProductsPage: React.FC = () => {
 
     const handleCreateVariant = async (values: any) => {
         if (!canCreate) return;
-        const { base_sku, variant_sku_suffix, variant_name_suffix, front_color, back_color, size, logo, design, ...otherValues } = values;
-
-        const newSku = `${base_sku}_${variant_sku_suffix}`;
-        const newName = `${baseProductForVariant.name} ${variant_name_suffix}`;
+        const { base_sku, front_color, back_color, size, logo, design } = values;
+        const { newSku, newName } = buildVariantNaming(baseProductForVariant.name, values);
 
         const payload = {
             baseSku: base_sku,

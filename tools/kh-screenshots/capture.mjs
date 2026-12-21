@@ -425,6 +425,7 @@ async function run() {
                 locale: 'vi-VN',
                 colorScheme: 'light',
                 serviceWorkers: 'block',
+                permissions: ['clipboard-write'],
                 ...(storageState ? { storageState } : {}),
                 ...(recordVideo ? { recordVideo } : {}),
             });
