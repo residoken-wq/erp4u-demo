@@ -10,8 +10,6 @@ const { TabPane } = Tabs;
 const { TextArea } = Input;
 const { Paragraph, Text } = Typography;
 
-const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
-
 interface CandidateEmailPreview {
     candidateId: number;
     to: string;
@@ -40,8 +38,11 @@ const RecruitmentTab: React.FC = () => {
         if (activeKey !== 'candidates' || !canUpdate) return;
         let active = true;
         setCandidateEmailEnabled(false);
-        api.get(`/system/config/${CANDIDATE_EMAIL_SETTING}`)
-            .then(({ data }) => { if (active) setCandidateEmailEnabled(data.value === 'true'); })
+        api.get('/system/config/HR_CANDIDATE_EMAIL_ENABLED', {
+            // Handle optional config errors locally, preserving the shared 401 handler.
+            validateStatus: status => status !== 401,
+        })
+            .then(({ status, data }) => { if (active) setCandidateEmailEnabled(status === 200 && data?.value === 'true'); })
             .catch(() => { if (active) setCandidateEmailEnabled(false); });
         return () => { active = false; };
     }, [activeKey, canUpdate]);
