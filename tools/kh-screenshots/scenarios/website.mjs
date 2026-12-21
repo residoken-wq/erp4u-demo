@@ -1,159 +1,123 @@
-/**
- * Kịch bản Playwright cho nhóm bài Knowledge Hub Website (`website.ts`).
- * Chỉ dùng dữ liệu giả. Bài chỉ có API (không có màn hình quản trị) quay video mở chính bài hướng dẫn,
- * không chụp ảnh. Không chạm /system/settings, không publish, không gửi email.
- */
-
-async function blurSidebar({ page }) {
-    await page.addStyleTag({
-        content: '.ant-layout-sider, aside { filter: blur(7px) !important; }',
-    });
-}
-
-async function searchProduct({ page, settle }) {
-    const box = page.getByPlaceholder('Tìm kiếm...').first();
-    await box.waitFor({ state: 'visible' });
-    await box.fill('Test 01');
-    await page.waitForTimeout(500);
-    await settle();
-}
-
-async function toggleFirstSwitch({ page, settle }) {
-    const sw = page.getByRole('switch').first();
-    await sw.waitFor({ state: 'visible' });
-    await sw.click();
-    await page.getByText(/Đã hiển thị trên website|Đã ẩn khỏi website/).first().waitFor({ state: 'visible' }).catch(() => {});
-    await page.waitForTimeout(400);
-    await settle();
-}
-
-async function editFirstNumber({ page, settle }, index, value) {
-    const input = page.getByRole('spinbutton').nth(index);
-    await input.waitFor({ state: 'visible' });
-    await input.scrollIntoViewIfNeeded().catch(() => {});
-    await input.click();
-    await input.fill(String(value));
-    await page.keyboard.press('Tab');
-    await page.waitForTimeout(700);
-    await settle();
-}
-
+// Các bài chỉ có API dừng ở bước đối chiếu cuối của hướng dẫn, không xuất bản.
 const goProducts = { type: 'goto', path: '/website-products' };
-const blur = { type: 'custom', fn: blurSidebar };
+const blur = { type: 'custom', fn: async ({ page }) => {
+    await page.addStyleTag({ content: '.ant-layout-sider, aside { filter: blur(7px) !important; }' });
+} };
+const product = 'Sản phẩm Test 01';
+const search = { type: 'fill', placeholder: 'Tìm kiếm...', value: product };
+const productRow = page => page.getByRole('row').filter({ has: page.getByText(product, { exact: true }) });
+const expectProduct = { type: 'expect', role: 'cell', name: product, exact: true };
 
-/** Bài chỉ có API: quay video đọc bài hướng dẫn, cuộn qua các bước. */
-function apiArticle(id) {
+function apiArticle(id, name) {
+    const heading = { role: 'heading', name, exact: true };
     return {
-        route: `/help/${id}`,
-        role: 'Admin',
-        steps: [
-            {
-                stepIndex: 0,
-                capture: false,
-                actions: [
-                    { type: 'goto', path: `/help/${id}` },
-                    { type: 'wait', ms: 1500 },
-                    { type: 'scroll', direction: 'down' },
-                    { type: 'wait', ms: 1500 },
-                    { type: 'scroll', direction: 'down' },
-                    { type: 'wait', ms: 1500 },
-                ],
-            },
-        ],
+        route: `/help/${id}`, role: 'Admin',
+        result: `Hiển thị bước “${name}” trong bài hướng dẫn.`,
+        steps: [{
+            stepIndex: 0, capture: false,
+            actions: [
+                { type: 'goto', path: `/help/${id}` },
+                { type: 'scroll', ...heading },
+                { type: 'expect', ...heading },
+            ],
+        }],
     };
 }
 
+async function enableProduct({ page }) {
+    const toggle = productRow(page).getByRole('switch');
+    await toggle.waitFor({ state: 'visible' });
+    if (await toggle.getAttribute('aria-checked') !== 'true') {
+        await toggle.click();
+        await page.getByText('Đã hiển thị trên website', { exact: true }).waitFor();
+    }
+}
+
+// Giá lưu khi rời ô, thứ tự lưu ngay khi đổi. Không gõ từng số để tránh nhiều PUT.
+function editNumber(index, value) {
+    return { type: 'custom', fn: async ({ page }) => {
+        const input = productRow(page).getByRole('spinbutton').nth(index);
+        await input.click();
+        if ((await input.inputValue()).replaceAll(',', '') !== value) {
+            const [saved] = await Promise.all([
+                page.waitForResponse(response =>
+                    response.request().method() === 'PUT' && /\/products\/\d+$/.test(new URL(response.url()).pathname),
+                    { timeout: 6000 }),
+                input.fill(value).then(() => input.press('Tab')),
+            ]);
+            if (!saved.ok()) throw new Error('Không lưu được sản phẩm demo');
+        }
+    } };
+}
+
+async function verifyNumbers({ page }) {
+    const inputs = productRow(page).getByRole('spinbutton');
+    await inputs.first().waitFor();
+    if ((await inputs.first().inputValue()).replaceAll(',', '') !== '120000'
+        || await inputs.nth(1).inputValue() !== '1') {
+        throw new Error('Giá hoặc thứ tự sau khi tải lại không khớp');
+    }
+}
+
 export default {
-    'WEB-001': apiArticle('WEB-001'),
-    'WEB-002': apiArticle('WEB-002'),
-    'WEB-003': apiArticle('WEB-003'),
-    'WEB-004': apiArticle('WEB-004'),
-    'WEB-005': apiArticle('WEB-005'),
-    'WEB-006': apiArticle('WEB-006'),
-    'WEB-007': apiArticle('WEB-007'),
-    'WEB-010': apiArticle('WEB-010'),
-    'WEB-012': apiArticle('WEB-012'),
-    'WEB-013': apiArticle('WEB-013'),
+    'WEB-001': apiArticle('WEB-001', '2. Lưu và kiểm tra cấu hình công khai'),
+    'WEB-002': apiArticle('WEB-002', '2. Đọc lại thiết lập công khai'),
+    'WEB-003': apiArticle('WEB-003', '2. Tra cứu trang chính sách'),
+    'WEB-004': apiArticle('WEB-004', '2. Đối chiếu giá trị trên môi trường beta'),
+    'WEB-005': apiArticle('WEB-005', '2. Tạo và cập nhật bài'),
+    'WEB-006': apiArticle('WEB-006', '2. Ghi danh sách danh mục'),
+    'WEB-007': apiArticle('WEB-007', '2. Đối chiếu theo tên tệp'),
+    'WEB-010': apiArticle('WEB-010', '2. Đối chiếu dữ liệu blog'),
+    'WEB-012': apiArticle('WEB-012', '2. Gửi yêu cầu xuất bản'),
+    'WEB-013': apiArticle('WEB-013', '2. Rút xuất bản'),
 
     'WEB-008': {
-        route: '/website-products',
-        role: 'Admin',
+        route: '/website-products', role: 'Admin', allowSameOriginWrite: true,
+        result: 'Sản phẩm Test 01 nằm trong danh sách đang hiển thị trên website.',
         steps: [
-            {
-                stepIndex: 0,
-                file: 'WEB-008-step-01-vi.png',
-                actions: [goProducts, blur, { type: 'custom', fn: searchProduct }],
-            },
-            {
-                stepIndex: 1,
-                file: 'WEB-008-step-02-vi.png',
-                actions: [{ type: 'custom', fn: toggleFirstSwitch }],
-            },
-            {
-                stepIndex: 2,
-                capture: false,
-                actions: [{ type: 'click', role: 'button', name: /Lọc: Đang hiển thị/ }, { type: 'wait', ms: 800 }],
-            },
+            { stepIndex: 0, file: 'WEB-008-step-01-vi.png', actions: [goProducts, blur, search] },
+            { stepIndex: 1, file: 'WEB-008-step-02-vi.png', actions: [{ type: 'custom', fn: enableProduct }] },
+            { stepIndex: 2, capture: false, actions: [
+                { type: 'click', role: 'button', name: 'Lọc: Đang hiển thị' },
+                { type: 'wait', role: 'button', name: 'Đang lọc: Hiển thị' },
+                expectProduct,
+            ] },
         ],
     },
-
     'WEB-009': {
-        route: '/website-products',
-        role: 'Admin',
+        route: '/website-products', role: 'Admin', allowSameOriginWrite: true,
+        result: 'Sản phẩm Test 01 có giá website 120.000 và thứ tự 1 sau khi tải lại.',
         steps: [
-            {
-                stepIndex: 0,
-                file: 'WEB-009-step-01-vi.png',
-                actions: [
-                    goProducts, blur,
-                    { type: 'custom', fn: searchProduct },
-                    { type: 'custom', fn: ctx => editFirstNumber(ctx, 0, 120000) },
-                ],
-            },
-            {
-                stepIndex: 1,
-                file: 'WEB-009-step-02-vi.png',
-                actions: [{ type: 'custom', fn: ctx => editFirstNumber(ctx, 1, 1) }],
-            },
+            { stepIndex: 0, file: 'WEB-009-step-01-vi.png', actions: [goProducts, blur, search, editNumber(0, '120000')] },
+            { stepIndex: 1, file: 'WEB-009-step-02-vi.png', actions: [
+                editNumber(1, '1'), goProducts, blur, search,
+                { type: 'custom', fn: verifyNumbers }, expectProduct,
+            ] },
         ],
     },
-
     'WEB-011': {
-        route: '/website-products',
-        role: 'Admin',
+        route: '/website-products', role: 'Admin',
+        result: 'Hiện liên kết Xem website để mở trang sản phẩm của doanh nghiệp.',
         steps: [
-            {
-                stepIndex: 0,
-                file: 'WEB-011-step-01-vi.png',
-                actions: [goProducts, blur, { type: 'custom', fn: searchProduct }],
-            },
-            {
-                // Chỉ di chuột vào nút, không mở tab ra domain ngoài.
-                stepIndex: 1,
-                capture: false,
-                actions: [{ type: 'hover', role: 'button', name: /Xem website/ }, { type: 'wait', ms: 1200 }],
-            },
+            { stepIndex: 0, file: 'WEB-011-step-01-vi.png', actions: [goProducts, blur, search] },
+            { stepIndex: 1, capture: false, actions: [
+                { type: 'hover', role: 'button', name: /Xem website/ },
+                { type: 'expect', role: 'button', name: /Xem website/ },
+            ] },
         ],
     },
-
     'WEB-014': {
-        route: '/orders',
-        role: 'Admin',
+        route: '/orders', role: 'Admin',
+        result: 'Tab Đơn hàng lẻ hiển thị danh sách đơn từ website (demo chưa có đơn website nên danh sách trống).',
         steps: [
-            {
-                stepIndex: 0,
-                file: 'WEB-014-step-01-vi.png',
-                actions: [
-                    { type: 'goto', path: '/orders' }, blur,
-                    { type: 'click', role: 'tab', name: /Đơn hàng lẻ/ },
-                    { type: 'wait', ms: 1000 },
-                ],
-            },
-            {
-                stepIndex: 1,
-                capture: false,
-                actions: [{ type: 'click', role: 'tab', name: /Đơn hàng lẻ/ }, { type: 'wait', ms: 1500 }],
-            },
+            { stepIndex: 0, file: 'WEB-014-step-01-vi.png', actions: [
+                { type: 'goto', path: '/orders' }, blur,
+                { type: 'click', role: 'tab', name: /Đơn hàng lẻ/ },
+            ] },
+            { stepIndex: 1, capture: false, actions: [
+                { type: 'fill', placeholder: 'Tìm kiếm...', value: 'Khách hàng Test 01' },
+                { type: 'expect', text: 'No data', exact: true },
+            ] },
         ],
     },
 };
