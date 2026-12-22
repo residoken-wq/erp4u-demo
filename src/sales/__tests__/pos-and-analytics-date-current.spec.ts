@@ -150,8 +150,21 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       mockFinanceService,
     );
 
-    return { service, savedTransactions, assertPeriodOpenForDate };
+    return { service, savedTransactions, assertPeriodOpenForDate, transaction: mockDataSource.transaction };
   }
+
+  it.each([{}, { client_request_id: '   ' }])('37-04A: rejects POS checkout before any writes (%j)', async fields => {
+    const { service, transaction, savedTransactions } = createPosHarness();
+    await expect(service.posCheckout({
+      ...fields, customer_id: 10,
+      items: [{ product_id: 1, quantity: 1, unit_price: 50000 }],
+      payments: [{ method: 'CASH', amount: 50000 }],
+    } as any, { id: 1 })).rejects.toMatchObject({
+      status: 400, message: 'Thiếu mã yêu cầu chống lặp khi thanh toán POS (client_request_id)',
+    });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(savedTransactions).toHaveLength(0);
+  });
 
   describe('posCheckout default accounting date at VN midnight/morning boundary', () => {
     it.each([
@@ -357,6 +370,32 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
         expect(orderFilter!.params.end.toISOString()).toBe(expectedEndIso);
       },
     );
+  });
+
+  describe('36-05: paid revenue after two completed refund vouchers', () => {
+    async function paidAfterRefunds(reference_type: 'SALES_REFUND' | 'SALES_RETURN_REFUND') {
+      const { service, orderRepo, transRepo } = createAnalyticsHarness();
+      const code = 'SO-DEMO-03';
+      orderRepo.find.mockResolvedValue([{ id: 3, order_code: code, status: SalesOrderStatus.COMPLETED, total_amount: 100 }]);
+      transRepo.find.mockResolvedValue([
+        { id: 1, type: 'INCOME', status: 'COMPLETED', reference_code: code, amount: 100 },
+        ...[20, 15].map((amount, i) => ({
+          id: i + 2, type: 'EXPENSE', reference_type, reference_code: code, status: 'COMPLETED',
+          amount, allocations: [{ refCode: code, amount, originalTransactionId: 1 }],
+        })),
+      ]);
+      const { start, end } = dateBoundsVN('2026-12-01', '2026-12-31');
+      return service['sumOrderPaidRevenueInRange'](start, end);
+    }
+
+    it('deducts both direct refunds exactly once', async () => {
+      await expect(paidAfterRefunds('SALES_REFUND')).resolves.toBe(65);
+    });
+
+    // Known defect: basePaidAmount excludes return refunds. Remove .failing when fixed.
+    it.failing('deducts both refunds issued for returned goods', async () => {
+      await expect(paidAfterRefunds('SALES_RETURN_REFUND')).resolves.toBe(65);
+    });
   });
 
   it('subtracts completed refunds and respects allocations in both paid-revenue scopes', async () => {

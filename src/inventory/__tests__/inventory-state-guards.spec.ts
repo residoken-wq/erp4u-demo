@@ -992,6 +992,28 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       );
     });
 
+    it('32-09: saves DELIVERED only when every line is fully received net of vendor returns', async () => {
+      const po = {
+        id: 61, status: POStatus.ORDERED,
+        items: [{ id: 611, quantity: 5 }, { id: 612, quantity: 3 }],
+      };
+      mockPoRepo.findOne.mockResolvedValue(po);
+      const first = { items: [{ po_item_id: 611, quantity: 6 }, { po_item_id: 612, quantity: 3 }] };
+      mockReceiptRepo.find.mockResolvedValueOnce([first]).mockResolvedValueOnce([
+        first, { items: [{ po_item_id: 612, quantity: 1 }] },
+      ]);
+      (service as any).purchaseReturnItemRepo = {
+        find: jest.fn().mockResolvedValue([{
+          po_item_id: 612, quantity: 1, purchase_return: { return_type: 'VENDOR_RETURN', status: 'COMPLETED' },
+        }]),
+      };
+      await service.updatePODeliveryStatus(61);
+      expect(mockPoRepo.save).toHaveBeenLastCalledWith(expect.objectContaining({ status: POStatus.PARTIAL_DELIVERED }));
+      mockPoRepo.save.mockClear();
+      await service.updatePODeliveryStatus(61);
+      expect(mockPoRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 61, status: POStatus.DELIVERED }));
+    });
+
     it('32-09: updatePODeliveryStatus drops 95% tolerance and reverts to ORDERED when netReceived becomes 0', async () => {
       const po = { id: 60, status: POStatus.ORDERED, items: [{ id: 601, quantity: 100 }] };
       let currentReceived = 96;

@@ -247,11 +247,18 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
   });
 
   describe('createPOPayment & createBulkPoPayment', () => {
-    it('requires a request ID for both PO payment paths before starting a transaction', async () => {
-      const { service, transRepo } = setupEnv();
-      await expect(service.createPOPayment({ poCode: 'PO-001', amount: 100 })).rejects.toMatchObject({ status: 400 });
-      await expect(service.createBulkPoPayment({ po_ids: [10], amount: 100 })).rejects.toMatchObject({ status: 400 });
+    it.each([{}, { client_request_id: '   ' }])('32-05A: rejects missing or blank PO payment IDs (%j)', async fields => {
+      const { service, transRepo, savedTxs } = setupEnv();
+      const error = { status: 400, message: 'Cần client_request_id để thanh toán đơn mua' };
+      const bulk = jest.spyOn(service, 'createBulkPoPayment');
+      await expect(service.createPOPayment({ ...fields, poCode: 'PO-001', amount: 100 })).rejects.toMatchObject(error);
+      expect(bulk).not.toHaveBeenCalled();
+      await expect(service.createBulkPoPayment({
+        ...fields, po_ids: [10, 11], amount: 100,
+        allocations: [{ po_id: 10, amount: 60 }, { po_id: 11, amount: 40 }],
+      })).rejects.toMatchObject(error);
       expect(transRepo.manager.transaction).not.toHaveBeenCalled();
+      expect(savedTxs).toHaveLength(0);
     });
 
     it.each(['COMPLETED', 'DRAFT'])('rejects mixed-supplier allocations for a %s voucher', async status => {

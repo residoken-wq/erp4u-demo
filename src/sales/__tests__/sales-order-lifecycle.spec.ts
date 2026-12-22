@@ -1,5 +1,6 @@
 import { TenantContext } from '../../common/tenancy/tenant-context';
 import { SalesService } from '../sales.service';
+import { SalesReturnService } from '../sales-return.service';
 import { SalesOrder, SalesOrderStatus, PaymentStatus } from '../sales-order.entity';
 import { BookingStatus, SalesOrderItem } from '../sales-order-item.entity';
 import { Product } from '../../products/product.entity';
@@ -143,6 +144,32 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
   });
 
   describe('cancelOrder', () => {
+    it('34-03: blocks cancellation while a completed receipt is only partially refunded', async () => {
+      const order = { id: 20, order_code: 'SO-DEMO', status: SalesOrderStatus.SO_PENDING, items: [] };
+      mockOrderRepo.findOne.mockResolvedValue(order);
+      const transactions = [
+        { type: 'INCOME', reference_type: 'SALES', amount: 100 },
+        { type: 'EXPENSE', reference_type: 'SALES_REFUND', amount: 40 },
+      ].map(row => ({ ...row, reference_code: order.order_code, status: 'COMPLETED' }));
+      const returns = Object.assign(Object.create(SalesReturnService.prototype), {
+        orderRepo: mockOrderRepo,
+        deliveryRepo: { find: jest.fn().mockResolvedValue([]) },
+        returnRepo: { find: jest.fn().mockResolvedValue([]) },
+        sourceService: { getReturnableSummary: jest.fn().mockResolvedValue({
+          items: [], total_issued_quantity: 0, total_returned_quantity: 0,
+        }) },
+        financeService: { getTransactionsByRefCodes: jest.fn().mockResolvedValue(transactions) },
+      });
+      (service as any).salesReturnService = returns;
+      const release = jest.spyOn(service as any, 'releaseOrderBookings');
+      await expect(service.cancelOrder(20, 'Demo')).rejects.toMatchObject({
+        status: 400, message: expect.stringContaining('Còn 60đ tiền đã thu chưa hoàn tiền hoặc ghi có'),
+      });
+      expect(order.status).toBe(SalesOrderStatus.SO_PENDING);
+      expect(release).not.toHaveBeenCalled();
+      expect(mockOrderRepo.save).not.toHaveBeenCalled();
+    });
+
     it('blocks cancelling an order with an exported delivery when SALES_CANCEL_REQUIRE_REVERSAL is off', async () => {
       mockSystemService.getValue = jest.fn().mockResolvedValue('false');
       const invoice = { ikey: 'issued', invoiceStatus: 1 };
