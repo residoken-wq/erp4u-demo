@@ -74,6 +74,13 @@ export const OperationsConfigTab: React.FC = () => {
                     configKey="INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL"
                     defaultValue={false}
                 />
+                <Divider style={{ margin: '16px 0' }} />
+                <SwitchConfigItem
+                    label="Tách người đếm và người chốt kiểm kê"
+                    description="Mặc định tắt (ai có quyền đều chốt được phiếu kiểm kê). Khi bật, người lập phiếu kiểm kê hoặc người cập nhật số đếm gần nhất không được tự chốt phiếu đó; phải có người khác kiểm tra và chốt."
+                    configKey="STOCKTAKE_REQUIRE_SEPARATE_POSTER"
+                    defaultValue={false}
+                />
             </Card>
 
             <Card title="Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>

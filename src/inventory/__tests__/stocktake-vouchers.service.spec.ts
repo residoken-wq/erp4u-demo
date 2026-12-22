@@ -1,6 +1,12 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   InventoryVouchersService,
+  STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY,
   buildLatestHistoryMapFromRows,
   buildMasterKey,
   buildStockKey,
@@ -202,7 +208,12 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
   });
 
   describe('Stocktake lifecycle: snapshot, count, Q5 reject, resnapshot & atomic post', () => {
-    function setupStocktakeHarness(financeService?: any, snapshotAt?: Date, adjustmentRequests?: any) {
+    function setupStocktakeHarness(
+      financeService?: any,
+      snapshotAt?: Date,
+      adjustmentRequests?: any,
+      systemService?: any,
+    ) {
       const t0 = new Date(Date.now() - 60_000);
       const state = {
         vouchers: [] as any[],
@@ -319,9 +330,18 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       const txHistoryRepo: {
         find: jest.Mock;
         findOne: jest.Mock;
+        count: jest.Mock;
         createQueryBuilder?: jest.Mock;
       } = {
         find: jest.fn(async () => state.histories.map((h) => ({ ...h }))),
+        count: jest.fn(async ({ where }: any) =>
+          state.histories.filter(
+            (h) =>
+              (!where?.warehouse || h.warehouse === where.warehouse) &&
+              (!where?.item_type || h.item_type === where.item_type) &&
+              (!where?.item_id || h.item_id === where.item_id),
+          ).length,
+        ),
         findOne: jest.fn(async ({ where }: any) => {
           const matching = state.histories
             .filter(
@@ -426,6 +446,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         warehousesService,
         financeService,
         adjustmentRequests,
+        systemService,
       );
 
       return { service, state, manager, inventoryService, txHistoryRepo, txStockRepo };
@@ -1176,6 +1197,112 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       expect(aggResnap.refreshed_count).toBe(legacyResnap.refreshed_count);
       expect(aggResnap.voucher.items[0].book_quantity).toBe(legacyResnap.voucher.items[0].book_quantity);
       expect(aggResnap.voucher.items[0].snapshot_history_id).toBe(105);
+    });
+
+    describe('cài đặt tách người đếm và người chốt kiểm kê (STOCKTAKE_REQUIRE_SEPARATE_POSTER)', () => {
+      const creator = { id: 5, name: 'Thủ kho Demo 01' };
+      const counter = { id: 6, name: 'Nhân viên đếm Demo 01' };
+      const poster = { id: 7, name: 'Trưởng kho Demo 01' };
+
+      async function createCountedStocktake(
+        systemService?: any,
+        countActor = counter,
+      ) {
+        const h = setupStocktakeHarness(undefined, undefined, undefined, systemService);
+        const created = await h.service.create(
+          {
+            voucher_type: InventoryVoucherType.COUNT,
+            warehouse_code: 'KHO_TP',
+            scope_type: 'CATEGORY',
+            scope_category: 'Ao',
+          },
+          creator,
+        );
+        await h.service.updateCounts(
+          created.id,
+          {
+            items: [
+              { item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 },
+              { item_type: 'PRODUCT', item_id: 3, counted_quantity: 5 },
+            ],
+          },
+          countActor,
+        );
+        return { ...h, created };
+      }
+
+      it.each([null, 'false', '0'])('TẮT (%p): người tạo hoặc người đếm vẫn tự chốt được như cũ', async (flag) => {
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? flag : null,
+          ),
+        };
+        const h1 = await createCountedStocktake(systemService);
+        const res1 = await h1.service.post(h1.created.id, counter);
+        expect(res1.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+        expect(h1.inventoryService.adjustStock).toHaveBeenCalledTimes(1);
+
+        const h2 = await createCountedStocktake(systemService);
+        const res2 = await h2.service.post(h2.created.id, creator);
+        expect(res2.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+      });
+
+      it.each(['true', '1'])('BẬT (%p): chặn người lập phiếu và người cập nhật số đếm gần nhất, cho phép người khác chốt', async (flag) => {
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? flag : null,
+          ),
+        };
+        const { service, created, state, inventoryService } = await createCountedStocktake(systemService);
+
+        await expect(service.post(created.id, creator)).rejects.toThrow(ForbiddenException);
+        await expect(service.post(created.id, counter)).rejects.toThrow(
+          'Người lập phiếu hoặc người nhập số đếm không được tự chốt phiếu kiểm kê',
+        );
+        expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+        expect(state.vouchers[0].status).toBe(InventoryVoucherStatus.DRAFT);
+
+        const posted = await service.post(created.id, poster);
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+        expect(posted.voucher.posted_by_id).toBe(poster.id);
+        expect(inventoryService.adjustStock).toHaveBeenCalledTimes(1);
+      });
+
+      it('OPENING voucher không bị ảnh hưởng khi bật cài đặt hoặc lỗi đọc cài đặt', async () => {
+        const systemService = {
+          getValue: jest.fn(async () => {
+            throw new Error('db down');
+          }),
+        };
+        const h = setupStocktakeHarness(undefined, undefined, undefined, systemService);
+        h.state.stocks.clear();
+        h.state.histories = [];
+        const opening = await h.service.create(
+          {
+            voucher_type: InventoryVoucherType.OPENING,
+            warehouse_code: 'KHO_TP',
+            items: [{ warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, quantity: 10, unit_cost: 50000 }],
+          },
+          creator,
+        );
+        const posted = await h.service.post(opening.id, creator);
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+        expect(systemService.getValue).not.toHaveBeenCalled();
+      });
+
+      it('lỗi đọc cài đặt: ném 503 ServiceUnavailableException, không âm thầm coi là tắt', async () => {
+        const systemService = {
+          getValue: jest.fn(async () => {
+            throw new Error('config read error');
+          }),
+        };
+        const { service, created, state, inventoryService } = await createCountedStocktake(systemService);
+        await expect(service.post(created.id, poster)).rejects.toBeInstanceOf(
+          ServiceUnavailableException,
+        );
+        expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+        expect(state.vouchers[0].status).toBe(InventoryVoucherStatus.DRAFT);
+      });
     });
   });
 });
