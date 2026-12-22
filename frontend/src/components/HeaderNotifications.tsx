@@ -10,6 +10,7 @@ import {
     NotificationItem,
     openNotificationStream,
     decideStreamTransition,
+    getStreamErrorLogLevel,
     INITIAL_STREAM_STATE,
     StreamState,
     StreamEvent,
@@ -48,6 +49,7 @@ const HeaderNotifications: React.FC = () => {
     const streamStateRef = useRef<StreamState>({ ...INITIAL_STREAM_STATE });
     const connectStreamRef = useRef<() => void>(() => {});
     const isMountedRef = useRef<boolean>(true);
+    const isUnloadingRef = useRef<boolean>(false);
 
     // Sound notification
     const playNotificationSound = useCallback(() => {
@@ -217,8 +219,17 @@ const HeaderNotifications: React.FC = () => {
                 handleStreamEvent({ type: 'closed' });
             })
             .catch((err) => {
-                if (!isMountedRef.current || controller.signal.aborted) return;
-                console.error('[HeaderNotifications] Stream error:', err);
+                const logLevel = getStreamErrorLogLevel(err, {
+                    isMounted: isMountedRef.current,
+                    aborted: controller.signal.aborted,
+                    isUnloading: isUnloadingRef.current,
+                });
+                if (logLevel === 'ignore') return;
+                if (logLevel === 'warn') {
+                    console.warn('[HeaderNotifications] Stream error:', err);
+                } else {
+                    console.error('[HeaderNotifications] Stream error:', err);
+                }
                 const status = (err && typeof err === 'object' && 'status' in err) ? (err as any).status : undefined;
                 handleStreamEvent({ type: 'failed', status });
             });
@@ -231,6 +242,7 @@ const HeaderNotifications: React.FC = () => {
     // Initial load and stream lifecycle
     useEffect(() => {
         isMountedRef.current = true;
+        isUnloadingRef.current = false;
         if (!userId) {
             setList([]);
             setUnreadCount(0);
@@ -240,6 +252,14 @@ const HeaderNotifications: React.FC = () => {
 
         fetchNotifications();
         connectStream();
+
+        const handlePageHide = () => {
+            isUnloadingRef.current = true;
+            clearAllTimers();
+            if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+            }
+        };
 
         // Handle tab visibility (hidden > 5 minutes -> close stream)
         const handleVisibilityChange = () => {
@@ -270,10 +290,12 @@ const HeaderNotifications: React.FC = () => {
         };
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('pagehide', handlePageHide);
 
         return () => {
             isMountedRef.current = false;
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('pagehide', handlePageHide);
             clearAllTimers();
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
