@@ -140,6 +140,8 @@ import { ReviewCampaign } from '../hr/entities/review-campaign.entity';
 import { EmployeeReview } from '../hr/entities/employee-review.entity';
 
 import { AiMessage } from '../ai/ai-message.entity';
+import { AiFeedback } from '../ai/ai-feedback.entity';
+import { AiLearnedExample } from '../ai/ai-learned-example.entity';
 import {
   AiAuditLog,
   AiDraft,
@@ -223,6 +225,8 @@ export const CORE_ENTITIES = [
  */
 export const PREMIUM_ENTITIES = [
   AiMessage,
+  AiFeedback,
+  AiLearnedExample,
   AiAuditLog,
   AiDraft,
   AiConversation,

@@ -2,7 +2,7 @@ import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeor
 
 @Entity('ai_learned_examples')
 export class AiLearnedExample {
-    @PrimaryGeneratedColumn()
+    @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_ai_learned_examples_id' })
     id: number;
 
     @Column('text')

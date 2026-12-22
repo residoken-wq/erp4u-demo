@@ -2,7 +2,7 @@ import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeor
 
 @Entity('ai_feedbacks')
 export class AiFeedback {
-    @PrimaryGeneratedColumn()
+    @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_ai_feedbacks_id' })
     id: number;
 
     @Column({ length: 255 })
