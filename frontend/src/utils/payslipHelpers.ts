@@ -1,3 +1,7 @@
+export function getDefaultedPayslips<T extends { standard_work_days_defaulted?: boolean }>(rows: T[]): T[] {
+    return rows.filter(row => row.standard_work_days_defaulted === true);
+}
+
 export function calcStandardWorkDays(
     year: number,
     month: number,

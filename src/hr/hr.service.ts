@@ -78,6 +78,7 @@ const PAYSLIP_SERVER_MANAGED_FIELDS: ReadonlyArray<keyof Payslip> = [
     'bhtn_employee',
     'net_salary',
     'work_days_source',
+    'standard_work_days_source',
     'overtime_hours',
     'created_at',
     'updated_at',
@@ -86,7 +87,7 @@ const PAYSLIP_SERVER_MANAGED_FIELDS: ReadonlyArray<keyof Payslip> = [
 function stripServerManagedPayslipFields(data: Partial<Payslip>): Partial<Payslip> {
     const cleaned: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(data)) {
-        if (!PAYSLIP_SERVER_MANAGED_FIELDS.includes(key as keyof Payslip) && key !== 'employee') {
+        if (!PAYSLIP_SERVER_MANAGED_FIELDS.includes(key as keyof Payslip) && key !== 'employee' && key !== 'standard_work_days_defaulted') {
             cleaned[key] = value;
         }
     }
@@ -637,12 +638,20 @@ export class HrService {
     }
 
     // ==================== PAYSLIP ====================
+    private withStandardDaysFlag(payslip: Payslip) {
+        return {
+            ...payslip,
+            standard_work_days_defaulted: payslip.standard_work_days_source === 'DEFAULT',
+        };
+    }
+
     async findPayslips(employeeId?: number, month?: number, year?: number) {
         const where: any = {};
         if (employeeId) where.employee_id = employeeId;
         if (month) where.month = month;
         if (year) where.year = year;
-        return this.payslipRepo.find({ where, relations: ['employee'], order: { year: 'DESC', month: 'DESC' } });
+        const rows = await this.payslipRepo.find({ where, relations: ['employee'], order: { year: 'DESC', month: 'DESC' } });
+        return rows.map(row => this.withStandardDaysFlag(row));
     }
 
     private hasPayslipCalculationInput(data: Partial<Payslip>): boolean {
@@ -650,7 +659,7 @@ export class HrService {
     }
 
     async findApprovedPayslips() {
-        return this.payslipRepo.find({
+        const rows = await this.payslipRepo.find({
             where: { is_approved: true, is_paid: false },
             relations: ['employee'],
             select: {
@@ -660,6 +669,7 @@ export class HrService {
             },
             order: { year: 'DESC', month: 'DESC' },
         });
+        return rows.map(row => this.withStandardDaysFlag(row));
     }
 
     calcStandardWorkDays(year: number, month: number, daysPerWeek = 6): number {
@@ -1018,6 +1028,7 @@ export class HrService {
             throw new BadRequestException('Nhân viên hoặc kỳ lương không hợp lệ.');
         }
         const draft = stripServerManagedPayslipFields(data);
+        draft.standard_work_days_source = draft.standard_work_days == null ? 'DEFAULT' : 'MANUAL';
 
         return this.payslipRepo.manager.transaction(async (manager) => {
             await this.lockPayrollPeriod(manager, period);
@@ -1038,7 +1049,10 @@ export class HrService {
                     employee,
                 );
                 if (draft.actual_work_days === undefined || draft.actual_work_days === null) {
-                    draft.standard_work_days = draft.standard_work_days ?? summary.standard_work_days;
+                    if (draft.standard_work_days == null) {
+                        draft.standard_work_days = summary.standard_work_days;
+                        draft.standard_work_days_source = 'SCHEDULE';
+                    }
                     draft.actual_work_days = summary.actual_work_days;
                     draft.work_days_source = summary.work_days_source;
                 } else {
@@ -1051,7 +1065,7 @@ export class HrService {
             }
 
             return this.saveCalculatedPayslip({ ...draft, ...period }, repo, employee);
-        }).catch(rethrowPayslipPeriodConflict);
+        }).then(saved => this.withStandardDaysFlag(saved)).catch(rethrowPayslipPeriodConflict);
     }
 
     private async lockPayrollPeriod(manager: EntityManager, { employee_id, month, year }: PayrollPeriod) {
@@ -1084,9 +1098,8 @@ export class HrService {
         const actual = data.actual_work_days === undefined || data.actual_work_days === null
             ? 0
             : Number(data.actual_work_days);
-        const standard = data.standard_work_days === undefined || data.standard_work_days === null
-            ? 26
-            : Number(data.standard_work_days);
+        const standard = Number(data.standard_work_days ?? 26);
+        data.standard_work_days = standard;
         const base = data.base_salary === undefined || data.base_salary === null
             ? 0
             : Number(data.base_salary);
@@ -1208,11 +1221,14 @@ export class HrService {
             }
             // Tính lại khi có bất kỳ trường đầu vào lương nào (kể cả 0 hoặc false).
             if (this.hasPayslipCalculationInput(changes)) {
+                if (changes.standard_work_days !== undefined) {
+                    changes.standard_work_days_source = changes.standard_work_days === null ? 'DEFAULT' : 'MANUAL';
+                }
                 return this.saveCalculatedPayslip({ ...existing, ...changes }, repo, preloadedEmployee);
             }
             if (Object.keys(changes).length) await repo.update(id, changes);
             return repo.findOne({ where: { id }, relations: ['employee'] });
-        }).catch(rethrowPayslipPeriodConflict);
+        }).then(saved => saved && this.withStandardDaysFlag(saved)).catch(rethrowPayslipPeriodConflict);
     }
 
     async approvePayslip(id: number) {
@@ -1226,7 +1242,8 @@ export class HrService {
     }
 
     async findOnePayslip(id: number) {
-        return this.payslipRepo.findOne({ where: { id }, relations: ['employee'] });
+        const row = await this.payslipRepo.findOne({ where: { id }, relations: ['employee'] });
+        return row && this.withStandardDaysFlag(row);
     }
 
     async deletePayslip(id: number) {

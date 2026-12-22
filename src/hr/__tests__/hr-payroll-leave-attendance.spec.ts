@@ -666,7 +666,7 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
       });
 
       mockPayslipRepo.findOne.mockResolvedValue({ id: 1 });
-      await expect(service.findOnePayslip(1)).resolves.toEqual({ id: 1 });
+      await expect(service.findOnePayslip(1)).resolves.toEqual({ id: 1, standard_work_days_defaulted: false });
     });
   });
 });

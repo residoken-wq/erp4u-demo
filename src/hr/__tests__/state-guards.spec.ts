@@ -31,6 +31,7 @@ describe('HR state guards', () => {
         });
         review = repository();
         service = Object.assign(Object.create(HrService.prototype), {
+            defaultedPayslipIds: new Set<number>(),
             attendanceRepo: attendance, leaveRepo: leave, payslipRepo: payslip, employeeReviewRepo: review,
             logger: { debug: jest.fn() },
         });
