@@ -411,6 +411,41 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       expect(store.returns).toHaveLength(1);
     });
 
+    it('42-01 replays a submitted return even after it reserves the entire receipt', async () => {
+      const request = {
+        client_request_id: 'demo-return-full',
+        return_type: 'VENDOR_RETURN' as const, po_id: 1, goods_receipt_id: 21, submit: true,
+        items: [{ goods_receipt_item_id: 31, quantity: 60 }],
+      };
+      const first = await service.createDraft(request);
+      const replay = await service.createDraft({ ...request, items: [{ ...request.items[0] }] });
+      expect(replay).toMatchObject({ id: first.id, status: 'PENDING_STOCK', items: [{ id: first.items[0].id }] });
+      expect(store.returns).toMatchObject([{ id: first.id, request_key: request.client_request_id }]);
+      expect(store.returnItems).toMatchObject([{ return_id: first.id, quantity: 60 }]);
+    });
+
+    it('42-04 persists the resolved receipt and valuation on the original stock export line', async () => {
+      store.receiptItems[0].return_snapshot = { unit_price: 52000, vat_rate: 10, product_id: null };
+      const pending = await service.createDraft({
+        client_request_id: 'demo-return-export',
+        return_type: 'VENDOR_RETURN', po_id: 1, goods_receipt_id: 21, submit: true,
+        items: [{ goods_receipt_item_id: 31, quantity: 2 }],
+      });
+      // Simulate a legacy line with only a PO item and stale pricing.
+      Object.assign(store.returnItems[0], {
+        goods_receipt_item_id: null, unit_price: 1, source_vat_rate: null, subtotal: 2,
+      });
+      await service.confirmStock(pending.id, {}, { username: 'demo' });
+      expect(store.histories).toMatchObject([{
+        type: 'EXPORT', item_id: 10, warehouse: 'KHO_NPL', quantity: 2, reference_code: pending.code,
+      }]);
+      expect(store.returnItems).toMatchObject([{
+        id: pending.items[0].id, return_id: pending.id, po_item_id: 11, goods_receipt_item_id: 31,
+        material_id: 10, warehouse_code: 'KHO_NPL', quantity: 2, unit_price: 52000,
+        source_vat_rate: 10, subtotal: 104000, stock_history_id: store.histories[0].id,
+      }]);
+    });
+
     it('allows partial returns on COMPLETED PO and enforces cap = received - committed', async () => {
       // Lần 1: tạo nháp và gửi Kho 40
       const first = await service.createDraft(

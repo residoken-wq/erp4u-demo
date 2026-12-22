@@ -276,6 +276,43 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
       expect(savedTxs).toHaveLength(0);
     });
 
+    it('32-05B rejects a second supplier even when the voucher omits supplier_id', async () => {
+      const { service, pos, purchasingService, suppliersService, transRepo } = setupEnv();
+      Object.assign(pos[1], { supplier_id: 8, supplier: { id: 8, name: 'NCC Demo 02' } });
+      await expect(service.createBulkPoPayment({
+        client_request_id: 'demo-mixed-po',
+        amount: 300,
+        allocations: [{ poCode: 'PO-001', amount: 100 }, { po_id: 11, amount: 200 }],
+      })).rejects.toMatchObject({
+        status: 400, message: 'Đơn mua được phân bổ phải thuộc nhà cung cấp của phiếu chi',
+      });
+      expect(transRepo.save).not.toHaveBeenCalled();
+      expect(purchasingService.updatePayments).not.toHaveBeenCalled();
+      expect(suppliersService.adjustDebt).not.toHaveBeenCalled();
+    });
+
+    it('32-08 infers one supplier from allocations and debits the total once', async () => {
+      const { service, pos, savedTxs, suppliersService } = setupEnv();
+      await service.createTransaction({
+        type: 'EXPENSE', reference_type: 'PURCHASE', amount: 300, status: 'COMPLETED',
+        allocations: [{ po_id: 10, amount: 100 }, { poCode: 'PO-002', amount: 200 }],
+      });
+      expect(savedTxs).toMatchObject([{ supplier_id: 7, amount: 300 }]);
+      expect(pos.map(po => po.paid_amount)).toEqual([100, 200]);
+      expect(suppliersService.adjustDebt).toHaveBeenCalledTimes(1);
+      expect(suppliersService.adjustDebt).toHaveBeenCalledWith(7, -300, expect.anything());
+    });
+
+    it('32-08 refuses an unknown PO without supplier_id before any write', async () => {
+      const { service, transRepo, suppliersService, purchasingService } = setupEnv();
+      await expect(service.createTransaction({
+        type: 'EXPENSE', reference_type: 'PURCHASE', reference_code: 'PO-999', amount: 100, status: 'COMPLETED',
+      })).rejects.toMatchObject({ status: 400, message: 'Phiếu chi mua hàng phải có đơn mua hoặc nhà cung cấp' });
+      expect(transRepo.save).not.toHaveBeenCalled();
+      expect(purchasingService.updatePayments).not.toHaveBeenCalled();
+      expect(suppliersService.adjustDebt).not.toHaveBeenCalled();
+    });
+
     it('uses the referenced PO supplier for a general purchase expense', async () => {
       const { service, suppliersService, purchasingService } = setupEnv();
       const payment = await service.createTransaction({
