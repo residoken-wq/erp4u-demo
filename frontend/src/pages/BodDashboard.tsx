@@ -175,7 +175,7 @@ const BodDashboard: React.FC = () => {
                         stack
                         scale={{ color: { range: [brandColors.mintDark, '#e5e7eb'] } }}
                         height={isMobile ? 250 : 300}
-                        label={{ text: 'count', position: 'middle', style: { fill: '#fff', fontWeight: 600 } }}
+                        label={{ text: 'count', position: 'inside', style: { fill: '#fff', fontWeight: 600 } }}
                         tooltip={{
                             items: [
                                 (d: any) => {

@@ -7,6 +7,8 @@ import {
     calculateBackoff,
     countUnreadNotifications,
     decideStreamTransition,
+    getStreamErrorLogLevel,
+    isAbortLikeError,
     mergeNotificationItem,
     mergeNotificationLists,
     openNotificationStream,
@@ -210,5 +212,32 @@ describe('notificationStreamHelper', () => {
         } finally {
             globalThis.fetch = originalFetch;
         }
+    });
+
+    it('isAbortLikeError and getStreamErrorLogLevel suppress abort/unmount/unload errors and downgrade transient errors to warn', () => {
+        const abortDomErr = new DOMException('The user aborted a request.', 'AbortError');
+        const abortNamedErr = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+        const netErr = new TypeError('Failed to fetch');
+        const serverErr = new StreamHttpError(502);
+        const clientErr = new StreamHttpError(404);
+
+        assert.equal(isAbortLikeError(abortDomErr), true);
+        assert.equal(isAbortLikeError(abortNamedErr), true);
+        assert.equal(isAbortLikeError(netErr), false);
+        assert.equal(isAbortLikeError(null), false);
+
+        // Ignored when unmounted, aborted, unloading, or AbortError
+        assert.equal(getStreamErrorLogLevel(netErr, { isMounted: false, aborted: false }), 'ignore');
+        assert.equal(getStreamErrorLogLevel(netErr, { isMounted: true, aborted: true }), 'ignore');
+        assert.equal(getStreamErrorLogLevel(netErr, { isMounted: true, aborted: false, isUnloading: true }), 'ignore');
+        assert.equal(getStreamErrorLogLevel(abortDomErr, { isMounted: true, aborted: false }), 'ignore');
+
+        // Transient network / 5xx errors when mounted and active -> warn
+        assert.equal(getStreamErrorLogLevel(netErr, { isMounted: true, aborted: false }), 'warn');
+        assert.equal(getStreamErrorLogLevel(serverErr, { isMounted: true, aborted: false }), 'warn');
+
+        // Non-transient client/unexpected errors -> error
+        assert.equal(getStreamErrorLogLevel(clientErr, { isMounted: true, aborted: false }), 'error');
+        assert.equal(getStreamErrorLogLevel(new Error('Unexpected'), { isMounted: true, aborted: false }), 'error');
     });
 });

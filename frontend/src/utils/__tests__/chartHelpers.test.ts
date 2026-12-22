@@ -170,5 +170,18 @@ describe('Chart Helpers & Plots v2 Migration Unit Tests (Task UI3)', () => {
                 }
             }
         });
+
+        it('verifies that no file uses G2 v4 "position: \'middle\'" label position', () => {
+            for (const relPath of filesToCheck) {
+                const fullPath = path.join(srcDir, relPath);
+                if (fs.existsSync(fullPath)) {
+                    const content = fs.readFileSync(fullPath, 'utf8');
+                    assert.ok(
+                        !/position:\s*['"]middle['"]/.test(content),
+                        `File ${relPath} still contains unsupported G2 v5 label position "middle"!`,
+                    );
+                }
+            }
+        });
     });
 });

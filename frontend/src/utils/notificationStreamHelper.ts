@@ -56,6 +56,28 @@ export class StreamHttpError extends Error {
   }
 }
 
+export function isAbortLikeError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: unknown }).name;
+  return name === 'AbortError';
+}
+
+export function getStreamErrorLogLevel(
+  err: unknown,
+  options: { isMounted: boolean; aborted: boolean; isUnloading?: boolean },
+): 'ignore' | 'warn' | 'error' {
+  if (!options.isMounted || options.aborted || options.isUnloading || isAbortLikeError(err)) {
+    return 'ignore';
+  }
+  if (err instanceof TypeError) {
+    return 'warn';
+  }
+  if (err instanceof StreamHttpError && err.status >= 500) {
+    return 'warn';
+  }
+  return 'error';
+}
+
 /**
  * Quyết định chuyển trạng thái kết nối stream và hành động tiếp theo.
  * Hàm thuần tuý, không có tác dụng phụ.
