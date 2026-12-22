@@ -128,6 +128,20 @@ describe('Purchasing Payment & Pooling Logic', () => {
     });
 
     describe('updatePayments', () => {
+      it('32-05A: caps a short-closed PO at receipts less returns and prior payments', async () => {
+        const po = {
+          id: 1, po_code: 'PO-DEMO-03', type: POType.MATERIAL, status: POStatus.DELIVERED,
+          total_amount: 100, received: 80, returned: 15, paid_amount: 10,
+          delivery_info: { short_close: true },
+        };
+        seedOrders([po]);
+        await expect(service.updatePayments([{ code: po.po_code, amount: 55.01 }]))
+          .rejects.toMatchObject({ status: 400, message: 'Số tiền vượt quá công nợ còn phải trả của PO.' });
+        expect(po.paid_amount).toBe(10);
+        await service.updatePayments([{ code: po.po_code, amount: 55 }]);
+        expect(po.paid_amount).toBe(65);
+      });
+
       it('rejects payment beyond the remaining PO value on a regular PO', async () => {
         const po = {
           id: 1, po_code: 'PO-DEMO-01', type: POType.MATERIAL, status: POStatus.ORDERED,

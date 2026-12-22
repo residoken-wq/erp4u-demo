@@ -91,6 +91,19 @@ describe('PurchasingService — Hành vi chuyển trạng thái hiện tại qua
     },
   );
 
+  it.each([POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED])(
+    '32-09: a material PO in %s requires warehouse confirmation for DELIVERED',
+    async status => {
+      const po = makePo({ status });
+      mockPoRepo.findOne.mockResolvedValue(po);
+      await expect(service.transitionPO(10, POStatus.DELIVERED)).rejects.toMatchObject({
+        status: 400, message: 'Đơn mua được cập nhật trạng thái giao hàng khi xác nhận phiếu nhập kho.',
+      });
+      expect(po.status).toBe(status);
+      expect(mockPoRepo.save).not.toHaveBeenCalled();
+    },
+  );
+
   it('rejects delivering a draft PO through the status action', async () => {
     mockPoRepo.findOne.mockResolvedValue(makePo({ type: POType.OUTSOURCING }));
     await expect(service.transitionPO(10, POStatus.DELIVERED)).rejects.toThrow(BadRequestException);
