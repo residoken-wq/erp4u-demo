@@ -209,17 +209,21 @@ describe('SalesReturnService (cov18 rejection & boundary cases)', () => {
     const permCache = { hasAny: jest.fn().mockResolvedValue(false) };
     const svc = makeSalesReturnService({ returnRepo, returnItemRepo, permCache });
 
-    // submitReturn guards
+    // submitReturn guards (header được khóa không kèm relation; dòng hàng nạp riêng)
+    jest.spyOn(svc as any, 'ensureOrderAndSummary').mockResolvedValue({ order: { id: 1 }, summary: { issue_groups: [] } });
+    jest.spyOn(svc as any, 'assertOrderEligibleForReturn').mockReturnValue(undefined);
     returnRepo.findOne.mockResolvedValueOnce(null);
     await expect(svc.submitReturn(1, 99)).rejects.toThrow(NotFoundException);
 
     returnRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'APPROVED' });
     await expect(svc.submitReturn(1, 1)).rejects.toThrow(ConflictException);
 
-    returnRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'DRAFT', reason: ' ', items: [{}] });
+    returnRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'DRAFT', reason: ' ' });
+    returnItemRepo.find.mockResolvedValueOnce([{}]);
     await expect(svc.submitReturn(1, 1)).rejects.toThrow(BadRequestException);
 
-    returnRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'DRAFT', reason: 'Hàng lỗi', items: [] });
+    returnRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'DRAFT', reason: 'Hàng lỗi' });
+    returnItemRepo.find.mockResolvedValueOnce([]);
     await expect(svc.submitReturn(1, 1)).rejects.toThrow(BadRequestException);
 
     // rejectReturn guards
@@ -349,5 +353,78 @@ describe('SalesReturnService (cov18 rejection & boundary cases)', () => {
     // getSalesReversalBalance missing order
     orderRepo.findOne.mockResolvedValueOnce(null);
     await expect(svc.getSalesReversalBalance(999)).rejects.toThrow(NotFoundException);
+  });
+  it('submitReturn khóa đơn -> allocation -> phiếu nháp theo thứ tự cố định và kiểm lại trạng thái sau khóa', async () => {
+    const calls: string[] = [];
+    const header: any = { id: 7, sales_order_id: 1, status: 'DRAFT', reason: 'Hàng lỗi', return_code: 'RT-1', order_code: 'SO-1' };
+    const returnRepo = {
+      findOne: jest.fn(async (opts: any) => {
+        calls.push(`return:${opts.lock?.mode ?? 'nolock'}`);
+        return header;
+      }),
+      save: jest.fn(async (d) => d),
+    };
+    const returnItemRepo = { find: jest.fn().mockResolvedValue([]) };
+    const allocationRepo = {
+      find: jest.fn(async (opts: any) => {
+        calls.push(`alloc:${opts.lock?.mode ?? 'nolock'}`);
+        return [];
+      }),
+    };
+    const svc = makeSalesReturnService({ returnRepo, returnItemRepo, allocationRepo });
+    jest.spyOn(svc as any, 'ensureOrderAndSummary').mockImplementation(async (_id: number, _m: any, lock: boolean) => {
+      calls.push(`order:${lock ? 'pessimistic_write' : 'nolock'}`);
+      return { order: { id: 1 }, summary: { issue_groups: [] } };
+    });
+    jest.spyOn(svc as any, 'assertOrderEligibleForReturn').mockReturnValue(undefined);
+
+    returnItemRepo.find.mockResolvedValueOnce([]);
+    await expect(svc.submitReturn(1, 7)).rejects.toThrow(BadRequestException);
+    expect(calls).toEqual(['order:pessimistic_write', 'alloc:pessimistic_write', 'return:pessimistic_write']);
+  });
+
+  it('submitReturn gửi trùng/đồng thời: lần sau thấy phiếu đã PENDING_APPROVAL sau khóa -> Conflict, chỉ lưu một lần', async () => {
+    const header: any = { id: 7, sales_order_id: 1, status: 'DRAFT', reason: 'Hàng lỗi', return_code: 'RT-1', order_code: 'SO-1' };
+    // Mô phỏng khóa hàng: lời gọi thứ hai chỉ chạy sau khi lời gọi thứ nhất xong transaction.
+    let chain: Promise<unknown> = Promise.resolve();
+    const returnRepo = {
+      findOne: jest.fn(async () => header),
+      save: jest.fn(async (d) => d),
+    };
+    const item = { sku: 'SKU-1', issue_group_key: 'G1', requested_quantity: 1 };
+    const returnItemRepo = { find: jest.fn().mockResolvedValue([item]) };
+    const allocationRepo = { find: jest.fn().mockResolvedValue([]) };
+    const svc = makeSalesReturnService({
+      returnRepo,
+      returnItemRepo,
+      allocationRepo,
+      dataSource: {
+        transaction: (work: any) => {
+          const manager = {
+            getRepository: (entity: any) =>
+              ({ SalesReturn: returnRepo, SalesReturnItem: returnItemRepo, SalesIssueAllocation: allocationRepo })[entity?.name],
+          };
+          const run = chain.then(() => work(manager));
+          chain = run.catch(() => undefined);
+          return run;
+        },
+      },
+    });
+    jest.spyOn(svc as any, 'ensureOrderAndSummary').mockResolvedValue({
+      order: { id: 1 },
+      summary: { issue_groups: [{ issue_group_key: 'G1', is_combo: false, returnable_sold_quantity: 5 }] },
+    });
+    jest.spyOn(svc as any, 'assertOrderEligibleForReturn').mockReturnValue(undefined);
+    jest.spyOn(svc as any, 'evaluatePolicyForGroups').mockResolvedValue({ is_overdue: false, window_days: 30 });
+    jest.spyOn(svc as any, 'logActivity').mockResolvedValue(undefined);
+    jest.spyOn(svc as any, 'notifyPermissionHolders').mockResolvedValue(undefined);
+
+    const results = await Promise.allSettled([svc.submitReturn(1, 7, { id: 1 }), svc.submitReturn(1, 7, { id: 1 })]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(rejected.reason).toBeInstanceOf(ConflictException);
+    expect(returnRepo.save).toHaveBeenCalledTimes(1);
+    expect((svc as any).logActivity).toHaveBeenCalledTimes(1);
+    expect((svc as any).notifyPermissionHolders).toHaveBeenCalledTimes(1);
   });
 });

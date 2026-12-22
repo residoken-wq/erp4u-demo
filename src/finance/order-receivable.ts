@@ -67,9 +67,14 @@ export function orderReceivable(
 }
 
 export function resolveReturnRefundAmount(directRefund: number, summary?: Partial<ReturnAmounts>): number {
-    const refunded = Array.isArray(summary?.refund_transaction_ids)
-        ? directRefund + Number(summary?.refunded_amount || 0)
-        : Math.max(directRefund, Number(summary?.refunded_amount || 0));
+    // Số đã hoàn chỉ tính từ chứng từ cụ thể, KHÔNG ước lượng bằng Math.max:
+    // - Có refund_transaction_ids: các phiếu chi đã liên kết settlement bị loại khỏi directRefund
+    //   (xem computeOrderReceivableFromPayments) nên cộng thêm refunded_amount của settlement là không trùng.
+    // - Thiếu refund_transaction_ids (summary kiểu cũ/không có liên kết): không thể biết settlement nào đã có phiếu chi,
+    //   nên chỉ tin các phiếu chi SALES_RETURN_REFUND thực tế (directRefund) và bỏ qua refunded_amount tổng hợp để
+    //   không trừ hai lần. SalesReturnService luôn trả refund_transaction_ids qua *WithLinks*.
+    const hasLinks = Array.isArray(summary?.refund_transaction_ids);
+    const refunded = hasLinks ? directRefund + Number(summary?.refunded_amount || 0) : directRefund;
     return Math.round(refunded * 100) / 100;
 }
 
