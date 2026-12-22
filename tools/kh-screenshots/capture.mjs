@@ -12,6 +12,7 @@ import { writeBackgroundMusic } from './music.mjs';
 import { SIDEBAR_BLUR_CSS, executeScenarioStep, loadScenarios, settlePage } from './scenarios.mjs';
 import { finalizeVideo, findFfmpegExecutable } from './video.mjs';
 import { CURSOR_SCRIPT, takeStill } from './cursor-overlay.mjs';
+import { SENSITIVE_FIELD_CSS, SENSITIVE_FIELD_SCRIPT, SENSITIVE_FIELD_SOURCE } from './sensitive-blur.mjs';
 import { INTRO_MS, OUTRO_MS, WATERMARK_SCRIPT, introHtml, outroHtml, playBrandCard } from './branding.mjs';
 
 const timeout = 20_000;
@@ -65,6 +66,36 @@ function isSensitiveSettingsRoute(route) {
     return /^\/system\/settings\/?(?:[?#]|$)/.test(route);
 }
 
+// Danh sách cho phép TƯỜNG MINH (chủ duyệt 22/12): bài → tab duy nhất được quay (chỉ xem).
+export const SETTINGS_TAB_ALLOWLIST = new Map([
+    ['ADM-002', 'print_branding'],
+    ['ADM-003', 'contracts'],
+    ['ADM-026', 'delivery_notice'],
+    ['ADM-027', 'cost_formula'],
+    ['GS-003', 'company'],
+]);
+
+/** true nếu route là `/system/settings?tab=<tab>` đúng tab đã duyệt cho bài đó (không tham số khác). */
+export function isAllowedSettingsRoute(articleId, route) {
+    const tab = SETTINGS_TAB_ALLOWLIST.get(articleId);
+    if (!tab || typeof route !== 'string') return false;
+    let url;
+    try {
+        url = new URL(route, 'http://x.invalid');
+    } catch {
+        return false;
+    }
+    if (url.hash || !/^\/system\/settings\/?$/.test(url.pathname)) return false;
+    const keys = [...url.searchParams.keys()];
+    return keys.length === 1 && keys[0] === 'tab' && url.searchParams.get('tab') === tab;
+}
+
+/** Mọi `goto` tới /system/settings trong kịch bản của bài được phép cũng phải đúng tab. */
+function scenarioSettingsGotosAllowed(articleId, scenario) {
+    const actions = [...(scenario?.setup ?? []), ...(scenario?.steps ?? []).flatMap(s => s.actions)];
+    return actions.every(a => a.type !== 'goto' || !isSensitiveSettingsRoute(a.path) || isAllowedSettingsRoute(articleId, a.path));
+}
+
 export function isBlockedMutationPath(pathname) {
     let path;
     try {
@@ -114,7 +145,7 @@ async function optimizeAndWriteImage(page, encoder, filename, directory) {
         mask: [
             page.locator('header .ant-dropdown-trigger:has(.ant-avatar)'),
             page.locator('header .ant-avatar'),
-            page.locator('[data-sensitive], input[type="password"], input[autocomplete="current-password"]'),
+            page.locator('[data-sensitive], [data-kh-sensitive-field], input[type="password"], input[autocomplete="current-password"]'),
         ],
     });
     const outPath = resolve(directory, filename);
@@ -184,7 +215,7 @@ function defaultStepFilename(articleId, stepIndex, preferredExt = 'png') {
     return `${articleId}-step-${num}-vi.${preferredExt}`;
 }
 
-async function buildWorkItems(scenarios, metaMap) {
+export async function buildWorkItems(scenarios, metaMap) {
     const only = process.env.KH_SHOT_ONLY ?? '';
     const articleFilter = process.env.KH_SHOT_ARTICLES
         ? new Set(process.env.KH_SHOT_ARTICLES.split(',').map(s => s.trim()).filter(Boolean))
@@ -240,7 +271,8 @@ async function buildWorkItems(scenarios, metaMap) {
             });
             continue;
         }
-        if (isSensitiveSettingsRoute(route)) {
+        if (isSensitiveSettingsRoute(route)
+            && !(isAllowedSettingsRoute(articleId, route) && scenarioSettingsGotosAllowed(articleId, scenario))) {
             tasks.push({
                 articleId,
                 file: primaryTodo?.file ?? `${articleId}-step-01-vi.png`,
@@ -429,6 +461,9 @@ async function run() {
                 ...(storageState ? { storageState } : {}),
                 ...(recordVideo ? { recordVideo } : {}),
             });
+            if (isAllowedSettingsRoute(task.articleId, task.route)) {
+                await context.addInitScript(SENSITIVE_FIELD_SCRIPT, { css: SENSITIVE_FIELD_CSS, source: SENSITIVE_FIELD_SOURCE });
+            }
             if (recordVideo) {
                 await context.addInitScript(CURSOR_SCRIPT);
                 await context.addInitScript(WATERMARK_SCRIPT);

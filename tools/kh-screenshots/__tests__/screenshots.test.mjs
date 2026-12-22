@@ -301,7 +301,7 @@ test('kịch bản getting-started và roles hợp lệ, video ≤ 30s', async (
     assert.ok(gs.size >= 6);
     assert.equal(roles.size, 10);
     for (const s of [...gs.values(), ...roles.values()]) assert.ok(s.maxVideoSeconds <= 30);
-    assert.ok(!gs.has('GS-003'), 'GS-003 (/system/settings) phải bị bỏ qua');
+    assert.equal(gs.get('GS-003')?.route, '/system/settings?tab=company', 'GS-003 chỉ quay tab đã duyệt (chủ duyệt 22/12)');
 });
 
 test('kịch bản production hợp lệ và có đủ 26 bài', async () => {
@@ -432,4 +432,83 @@ test('SAL-001 lưu thật rồi kiểm tra thành công', async () => {
     assert.match('Lưu Thông Tin', actions.at(-2).name);
     assert.equal(actions.at(-1).type, 'expect');
     assert.equal(actions.at(-1).text, 'Tạo báo giá thành công');
+});
+
+test('Tab Cài đặt ít nhạy cảm: chỉ 5 bài đúng tab được qua, còn lại vẫn skip sensitive-settings', async () => {
+    const { buildWorkItems, isAllowedSettingsRoute, isBlockedMutationPath } = await import('../capture.mjs');
+    const { readAllArticleMetadata } = await import('../manifest.mjs');
+    const admin = await loadScenarios(join(directory, 'scenarios', 'admin.mjs'));
+    const started = await loadScenarios(join(directory, 'scenarios', 'getting-started.mjs'));
+    const scenarios = new Map([...admin, ...started]);
+    const metaMap = await readAllArticleMetadata();
+    const allowed = {
+        'ADM-002': 'print_branding', 'ADM-003': 'contracts', 'ADM-026': 'delivery_notice',
+        'ADM-027': 'cost_formula', 'GS-003': 'company',
+    };
+    const run = async (map, ids) => {
+        const saved = process.env.KH_SHOT_ARTICLES;
+        process.env.KH_SHOT_ARTICLES = ids.join(',');
+        try {
+            return await buildWorkItems(map, metaMap);
+        } finally {
+            if (saved === undefined) delete process.env.KH_SHOT_ARTICLES;
+            else process.env.KH_SHOT_ARTICLES = saved;
+        }
+    };
+
+    for (const [id, tab] of Object.entries(allowed)) {
+        const scenario = scenarios.get(id);
+        assert.equal(scenario.route, `/system/settings?tab=${tab}`, id);
+        assert.equal(scenario.allowSameOriginWrite, false, id);
+        assert.equal(scenario.warnings.length, 0, id);
+        assert.ok(scenario.result, id);
+        const [task] = await run(new Map([[id, scenario]]), [id]);
+        assert.equal(task.status, undefined, `${id} không được skip`);
+    }
+
+    const variants = (id, tab) => {
+        const base = scenarios.get(id);
+        const withRoute = route => new Map([[id, { ...base, route }]]);
+        const gotoElsewhere = {
+            ...base,
+            steps: [{ ...base.steps[0], actions: [{ type: 'goto', path: '/system/settings?tab=email' }] }, ...base.steps.slice(1)],
+        };
+        return [
+            withRoute('/system/settings'),
+            withRoute('/system/settings?tab=email'),
+            withRoute(`/system/settings?tab=${tab}&x=1`),
+            withRoute(`/system/settings?tab=${tab}#smtp`),
+            new Map([[id, gotoElsewhere]]),
+        ];
+    };
+    for (const [id, tab] of Object.entries(allowed)) {
+        for (const map of variants(id, tab)) {
+            const [task] = await run(map, [id]);
+            assert.equal(task.status, 'skip', id);
+            assert.equal(task.reason, 'sensitive-settings', id);
+        }
+    }
+
+    // Bài khác (kể cả ADM-004/005/021/022) không được dùng tab của bài được phép.
+    for (const other of ['ADM-004', 'ADM-005', 'ADM-018', 'ADM-020', 'ADM-021', 'ADM-022', 'ADM-024', 'ADM-028', 'COR-009', 'GS-012']) {
+        for (const tab of Object.values(allowed)) {
+            assert.equal(isAllowedSettingsRoute(other, `/system/settings?tab=${tab}`), false, other);
+        }
+        const fake = new Map([[other, { ...scenarios.get('ADM-002'), route: '/system/settings?tab=print_branding' }]]);
+        const [task] = await run(fake, [other]);
+        assert.equal(task.status, 'skip', other);
+        assert.equal(task.reason, 'sensitive-settings', other);
+    }
+
+    assert.equal(isBlockedMutationPath('/api/system/settings'), true);
+    assert.equal(isBlockedMutationPath('/api/settings/system'), true);
+});
+
+test('Làm mờ ô nhạy cảm theo name/id/nhãn', async () => {
+    const { isSensitiveFieldText, SENSITIVE_FIELD_CSS } = await import('../sensitive-blur.mjs');
+    for (const text of ['api_key', 'SMTP_HOST', 'client-secret', 'accessToken', 'Mật khẩu', 'password', 'COMPANY_BANK_ACCOUNT']) {
+        assert.equal(isSensitiveFieldText(text), true, text);
+    }
+    for (const text of ['COMPANY_NAME', 'Tên Doanh Nghiệp', 'Địa Chỉ']) assert.equal(isSensitiveFieldText(text), false, text);
+    assert.match(SENSITIVE_FIELD_CSS, /input\[type="password"\]/);
 });

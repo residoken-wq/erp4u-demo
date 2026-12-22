@@ -129,4 +129,18 @@ export default {
             ]),
         ],
     },
+    // Tab Doanh nghiệp & ngân hàng: CHỈ XEM (không bấm Lưu Thông Tin); ô tài khoản/khoá được làm mờ khi quay.
+    'GS-003': {
+        route: '/system/settings?tab=company', role: 'Admin',
+        result: 'Tab Doanh nghiệp & ngân hàng hiển thị hồ sơ pháp nhân và nút Lưu Thông Tin (chỉ xem, không lưu).',
+        steps: [
+            start('/system/settings?tab=company'),
+            step('GS-003', 2, [
+                { type: 'wait', text: 'Thông Tin Pháp Nhân Bên Bán' },
+                { type: 'hover', text: 'Thông Tin Pháp Nhân Bên Bán' },
+                { type: 'hover', role: 'button', name: /Lưu Thông Tin/ },
+                { type: 'expect', role: 'button', name: /Lưu Thông Tin/ },
+            ]),
+        ],
+    },
 };
