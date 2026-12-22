@@ -357,6 +357,18 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
   });
 
   describe('Payslip calculation & updates', () => {
+    it('35-03A: rejects a second creation for the same employee, month and year', async () => {
+      const period = { employee_id: 1, month: 6, year: 2026 };
+      const draft = { ...period, base_salary: 2600000, actual_work_days: 20 };
+      const first = await service.createPayslip(draft);
+      expect(first).toMatchObject(period);
+      mockPayslipRepo.findOne.mockResolvedValueOnce(first);
+
+      await expect(service.createPayslip({ ...draft, bonus: 100000 })).rejects.toThrow(ConflictException);
+      expect(mockPayslipRepo.findOne).toHaveBeenLastCalledWith({ where: period });
+      expect(mockPayslipRepo.save).toHaveBeenCalledTimes(1);
+    });
+
     it('locks the employee and period before checking for a duplicate payslip', async () => {
       mockPayslipRepo.findOne.mockResolvedValue({ id: 20, is_approved: false, is_paid: false });
 
