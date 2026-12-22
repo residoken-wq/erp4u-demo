@@ -392,8 +392,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       await expect(paidAfterRefunds('SALES_REFUND')).resolves.toBe(65);
     });
 
-    // Known defect: basePaidAmount excludes return refunds. Remove .failing when fixed.
-    it.failing('deducts both refunds issued for returned goods', async () => {
+    it('deducts both refunds issued for returned goods', async () => {
       await expect(paidAfterRefunds('SALES_RETURN_REFUND')).resolves.toBe(65);
     });
   });

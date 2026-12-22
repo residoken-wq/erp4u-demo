@@ -27,6 +27,8 @@ export interface OrderReceivableDetails extends OrderReceivableResult {
     grossPaidAmount: number;
     returnedAmount: number;
     refundedAmount: number;
+    /** Phiếu chi hoàn trả hàng (SALES_RETURN_REFUND) chưa gắn settlement; KHÔNG nằm trong basePaidAmount. */
+    directRefundAmount: number;
     creditedAmount: number;
     depositDate: string | null;
 }
@@ -104,6 +106,7 @@ export function computeOrderReceivableFromPayments(
             grossPaidAmount: paidAmount,
             returnedAmount,
             refundedAmount: Number(summary?.refunded_amount || 0),
+            directRefundAmount: 0,
             creditedAmount,
             depositDate: null,
         };
@@ -144,6 +147,7 @@ export function computeOrderReceivableFromPayments(
         grossPaidAmount: grossSummary.paid_amount,
         returnedAmount,
         refundedAmount,
+        directRefundAmount: directRefund,
         creditedAmount,
         depositDate: baseSummary.deposit_date,
     };
