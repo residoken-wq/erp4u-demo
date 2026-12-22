@@ -261,6 +261,14 @@ const HeaderNotifications: React.FC = () => {
             }
         };
 
+        // Trang được khôi phục từ bfcache (nút Back): mở lại luồng đã đóng ở pagehide.
+        const handlePageShow = (event: PageTransitionEvent) => {
+            if (!event.persisted || !isUnloadingRef.current) return;
+            isUnloadingRef.current = false;
+            fetchNotifications();
+            connectStream();
+        };
+
         // Handle tab visibility (hidden > 5 minutes -> close stream)
         const handleVisibilityChange = () => {
             if (document.hidden) {
@@ -291,11 +299,13 @@ const HeaderNotifications: React.FC = () => {
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('pagehide', handlePageHide);
+        window.addEventListener('pageshow', handlePageShow);
 
         return () => {
             isMountedRef.current = false;
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('pagehide', handlePageHide);
+            window.removeEventListener('pageshow', handlePageShow);
             clearAllTimers();
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
