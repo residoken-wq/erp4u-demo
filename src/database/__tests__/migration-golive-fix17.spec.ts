@@ -1,9 +1,10 @@
 import { DataSource, QueryRunner } from 'typeorm';
 import { ENTITIES } from '../entities';
 import { PayslipWorkSummary1795678820000 } from '../migrations/1795678820000-PayslipWorkSummary';
+import { PayslipStandardWorkDaysSource1795928820000 } from '../migrations/1795928820000-PayslipStandardWorkDaysSource';
 
-describe('PayslipWorkSummary migration (1795678820000)', () => {
-  it('registers work_days_source and overtime_hours at the end of payslips entity', async () => {
+describe('Payslip work days migrations', () => {
+  it('registers the work day columns in migration order at the end of payslips', async () => {
     const ds = new DataSource({
       type: 'postgres',
       entities: ENTITIES,
@@ -12,7 +13,10 @@ describe('PayslipWorkSummary migration (1795678820000)', () => {
 
     const meta = ds.getMetadata('payslips');
     const colNames = meta.columns.map((c) => c.databaseName);
-    expect(colNames.slice(-2)).toEqual(['work_days_source', 'overtime_hours']);
+    expect(colNames.slice(-3)).toEqual(['work_days_source', 'overtime_hours', 'standard_work_days_source']);
+    expect(meta.columns.find(c => c.databaseName === 'standard_work_days_source')).toMatchObject({
+      type: 'varchar', length: '16', isNullable: true,
+    });
 
     const sourceCol = meta.columns.find((c) => c.databaseName === 'work_days_source');
     expect(sourceCol?.isNullable).toBe(true);
@@ -21,6 +25,18 @@ describe('PayslipWorkSummary migration (1795678820000)', () => {
     const otCol = meta.columns.find((c) => c.databaseName === 'overtime_hours');
     expect(otCol?.isNullable).toBe(false);
     expect(otCol?.default).toBe(0);
+  });
+
+  it('adds a nullable standard work days source without backfilling old payslips and drops it on rollback', async () => {
+    const migration = new PayslipStandardWorkDaysSource1795928820000();
+    const query = jest.fn();
+    const runner = { query } as unknown as QueryRunner;
+    await migration.up(runner);
+    await migration.down(runner);
+    expect(query.mock.calls).toEqual([
+      ['ALTER TABLE "payslips" ADD COLUMN IF NOT EXISTS "standard_work_days_source" varchar(16) NULL'],
+      ['ALTER TABLE "payslips" DROP COLUMN IF EXISTS "standard_work_days_source"'],
+    ]);
   });
 
   it('adds and drops work_days_source and overtime_hours cleanly', async () => {

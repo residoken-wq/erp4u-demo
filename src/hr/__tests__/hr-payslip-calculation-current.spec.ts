@@ -59,10 +59,10 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
       employee_id: 1, month: 12, year: 2026, base_salary: 2600000,
       standard_work_days: 26, actual_work_days: 1,
     };
-    await expect(service.createPayslip({ ...draft, ...changes })).rejects.toThrow(message);
+    await expect(service.createPayslip({ ...draft, ...changes })).rejects.toMatchObject({ status: 400, message });
 
     mockPayslipRepo.findOne.mockResolvedValueOnce({ id: 1, ...draft });
-    await expect(service.updatePayslip(1, changes)).rejects.toThrow(message);
+    await expect(service.updatePayslip(1, changes)).rejects.toMatchObject({ status: 400, message });
     expect(mockPayslipRepo.save).not.toHaveBeenCalled();
   });
 
@@ -71,6 +71,30 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
       employee_id: 1, month: 12, year: 2026, base_salary: 2600000, actual_work_days: 1,
     });
     expect(payslip.actual_salary).toBe(100000);
+    expect(payslip).toMatchObject({
+      standard_work_days: 26, standard_work_days_source: 'DEFAULT', standard_work_days_defaulted: true,
+    });
+    expect(mockPayslipRepo.save).toHaveBeenCalledWith(expect.objectContaining({ standard_work_days_source: 'DEFAULT' }));
+  });
+
+  it.each(['DEFAULT', 'MANUAL', 'SCHEDULE', null] as const)('reads and preserves source %s on recalculation', async source => {
+    const row = { id: 1, employee_id: 1, month: 12, year: 2026, standard_work_days: '26.0', standard_work_days_source: source };
+    const expected = { standard_work_days_source: source, standard_work_days_defaulted: source === 'DEFAULT' };
+    mockPayslipRepo.find.mockResolvedValue([row]);
+    mockPayslipRepo.findOne.mockResolvedValue(row);
+    expect((await service.findPayslips())[0]).toMatchObject(expected);
+    expect(await service.findOnePayslip(1)).toMatchObject(expected);
+    expect(await service.updatePayslip(1, { bonus: 1000, standard_work_days_source: 'MANUAL' })).toMatchObject(expected);
+    expect(await service.updatePayslip(1, { standard_work_days: 26 })).toMatchObject({
+      standard_work_days_source: 'MANUAL', standard_work_days_defaulted: false,
+    });
+  });
+
+  it('does not warn for 26 days calculated from the shift calendar', async () => {
+    const result = await service.createPayslip({ employee_id: 1, month: 6, year: 2026 });
+    expect(result).toMatchObject({
+      standard_work_days: 26, standard_work_days_source: 'SCHEDULE', standard_work_days_defaulted: false,
+    });
   });
 
   it('ca ngày làm tròn lương thực tế về 1.000 nhưng tính bảo hiểm trên base_salary gốc', async () => {
@@ -92,6 +116,7 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
 
     // actual_salary = Math.round((2600000 / 26 * 10.004) / 1000) * 1000 = 1000000
     expect(payslip.actual_salary).toBe(1000000);
+    expect(payslip).toMatchObject({ standard_work_days_source: 'MANUAL', standard_work_days_defaulted: false });
     expect(payslip.gross_income).toBe(1500000);
     // Bảo hiểm tính trên base_salary = 2.600.000
     expect(payslip.bhxh_employee).toBe(Math.round(2600000 * 0.08));

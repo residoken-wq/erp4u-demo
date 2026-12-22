@@ -2,12 +2,22 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calcStandardWorkDays,
+  getDefaultedPayslips,
   formatWorkDaysSourceLabel,
   calcPayslipDeductionsSummary,
   getWorkDaysAlternatives,
 } from '../payslipHelpers.ts';
 
 describe('Frontend Payslip Helpers', () => {
+  it('counts only flagged payslips in the current selection', () => {
+    const flagged = { standard_work_days: 26, standard_work_days_defaulted: true };
+    const rows: { standard_work_days: number; standard_work_days_defaulted?: boolean }[] = [
+      flagged, { standard_work_days: 26, standard_work_days_defaulted: false }, { standard_work_days: 26 },
+    ];
+    assert.deepEqual(getDefaultedPayslips(rows), [flagged]);
+    assert.deepEqual(getDefaultedPayslips(rows.slice(1)), []);
+  });
+
   it('calculates standard work days for 6-day and 5-day weeks', () => {
     // June 2026: 30 days, 4 Sundays -> 26 days (6-day week), 22 days (5-day week)
     assert.equal(calcStandardWorkDays(2026, 6, 6), 26);

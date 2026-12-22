@@ -6,7 +6,7 @@ import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
-import { calcStandardWorkDays, formatWorkDaysSourceLabel, getWorkDaysAlternatives } from '../../utils/payslipHelpers';
+import { calcStandardWorkDays, formatWorkDaysSourceLabel, getDefaultedPayslips, getWorkDaysAlternatives } from '../../utils/payslipHelpers';
 
 const { Option } = Select;
 
@@ -77,6 +77,8 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
         return filteredPayslips.reduce((sum, p) => sum + (Number(p.net_salary) || 0), 0);
     }, [filteredPayslips]);
 
+    const defaulted = useMemo(() => getDefaultedPayslips(filteredPayslips), [filteredPayslips]);
+
     // Auto calculate when month/year/employee changes
     const autoCalcDays = async () => {
         const empId = form.getFieldValue('employee_id');
@@ -131,6 +133,21 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
             employee_id: payslip.employee_id || payslip.employee?.id,
         });
         setModal(true);
+    };
+
+    const standardWarning = (rows: any[]) => {
+        if (!rows.length) return null;
+        const target = canUpdateHr && rows.find(p => !p.is_paid && !p.is_approved);
+        const path = 'Sửa phiếu lương → ô “Chuẩn”';
+        return (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={<>
+                Đang dùng công chuẩn mặc định 26 ngày cho {rows.length} phiếu — khai báo công chuẩn tại{' '}
+                {target ? <Button type="link" style={{ padding: 0 }} onClick={() => {
+                    setViewPayslip(null);
+                    handleEdit(target);
+                }}>{path}</Button> : path}.
+            </>} />
+        );
     };
 
     const handleDelete = async (id: number) => {
@@ -245,6 +262,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                     allowClear
                 />
             </Space>
+            {standardWarning(defaulted)}
             <Table
                 dataSource={filteredPayslips}
                 columns={columns}
@@ -256,6 +274,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
 
             {/* Create Modal */}
             <Modal title={editing ? "Sửa phiếu lương" : "Tạo phiếu lương"} open={modal} onCancel={() => { setModal(false); setEditing(null); setWorkSummary(null); form.resetFields(); }} onOk={() => form.submit()} width={650}>
+                {editing?.standard_work_days_defaulted && <Alert type="warning" showIcon message="Phiếu đang dùng công chuẩn mặc định 26 ngày. Kiểm tra và xác nhận ô “Chuẩn” trước khi lưu." />}
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
                         <Select onChange={async (id) => {
@@ -340,6 +359,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
 
             {/* View Payslip Modal */}
             <Modal title="Phiếu Lương" open={!!viewPayslip} onCancel={() => setViewPayslip(null)} footer={null} width={screens.md ? '50vw' : '80vw'}>
+                {viewPayslip?.standard_work_days_defaulted && standardWarning([viewPayslip])}
                 {viewPayslip && (
                     <div style={{ fontFamily: 'Arial, sans-serif', fontSize: 13 }}>
                         {/* Header với Logo */}
