@@ -6,6 +6,7 @@ import type { MarketingService } from '../../../marketing/marketing.service';
 import { ProductionOrder } from '../../../production/entities/production-order.entity';
 import { SalesDelivery } from '../../../sales/sales-delivery.entity';
 import { SalesOrder } from '../../../sales/sales-order.entity';
+import { SystemConfig } from '../../../system/system-config.entity';
 import { ensureFixtures, productSku, UNIT_PRICE } from './fixtures';
 import type { HrScenarioContext } from './hr';
 import type { Scenario } from './index';
@@ -64,6 +65,17 @@ async function ensureCampaigns({ manager, marketing, now }: ShowcaseScenarioCont
   return changed;
 }
 
+// Website mẫu cho nút “Xem website” (WEB-011). Chỉ điền khi demo chưa khai báo, không ghi đè.
+export const DEMO_COMPANY_WEBSITE = 'https://www.example.com';
+
+export async function ensureCompanyWebsite({ manager }: ShowcaseScenarioContext) {
+  const configs = manager.getRepository(SystemConfig);
+  const current = await configs.findOneBy({ key: 'COMPANY_WEBSITE' });
+  if (current?.value?.trim()) return false;
+  await configs.save({ key: 'COMPANY_WEBSITE', value: DEMO_COMPANY_WEBSITE, description: current?.description ?? 'Website' });
+  return true;
+}
+
 async function ensureDelivery(ctx: ShowcaseScenarioContext) {
   const { manager, sales, customers, now } = ctx;
   const code = `${marker}-GH`;
@@ -118,12 +130,13 @@ async function ensureProduction(ctx: ShowcaseScenarioContext) {
 
 export const showcaseScenario: Scenario<ShowcaseScenarioContext> = {
   code: 'S11',
-  title: 'Tuyển dụng, chiến dịch nháp, vận đơn có phí và sản xuất đang chạy',
+  title: 'Tuyển dụng, chiến dịch nháp, vận đơn có phí, sản xuất đang chạy và website mẫu',
   async run(ctx) {
     const recruitment = await ensureRecruitment(ctx);
     const campaigns = await ensureCampaigns(ctx);
     const delivery = await ensureDelivery(ctx);
     const production = await ensureProduction(ctx);
-    return recruitment || campaigns || delivery || production ? 'created' : 'skipped';
+    const website = await ensureCompanyWebsite(ctx);
+    return recruitment || campaigns || delivery || production || website ? 'created' : 'skipped';
   },
 };

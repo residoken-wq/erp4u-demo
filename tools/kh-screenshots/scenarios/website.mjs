@@ -102,17 +102,8 @@ export default {
         route: '/website-products', role: 'Admin',
         result: 'Nút “Xem website” hiện ở góc phải trang để mở trang sản phẩm trên website của doanh nghiệp (khi công ty đã khai báo Website).',
         steps: [
-            // Demo chưa khai báo Website công ty nên nút bị ẩn; chỉ đọc (GET) thông tin công ty được bổ sung website mẫu
-            // example.com để hiển thị nút. Không ghi gì vào hệ thống.
+            // Demo đã khai báo Website công ty (https://www.example.com, kịch bản S11) nên nút “Xem website” hiện thật.
             { stepIndex: 0, file: 'WEB-011-step-01-vi.png', actions: [
-                { type: 'custom', fn: async ({ page }) => {
-                    await page.route('**/api/system/company', async route => {
-                        if (route.request().method() !== 'GET') return route.fallback();
-                        const response = await route.fetch();
-                        const json = await response.json();
-                        await route.fulfill({ response, json: { ...json, COMPANY_WEBSITE: 'https://www.example.com' } });
-                    });
-                } },
                 goProducts, blur, search,
             ] },
             { stepIndex: 1, capture: false, actions: [
