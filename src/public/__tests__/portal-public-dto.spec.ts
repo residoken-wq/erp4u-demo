@@ -98,7 +98,7 @@ describe('Chống gửi lặp: nộp hồ sơ và bình luận báo giá công k
         await expect(controller.applyJob({ ...application, name: 'Ứng viên Demo 02' }, strongKey))
             .rejects.toMatchObject({ status: 409 });
         // khoá qua body client_request_id cũng theo cùng quy tắc
-        const bodyKey = 'demoBodyKey_0123456789ABCDEF';
+        const bodyKey = require('crypto').randomUUID();
         await controller.applyJob({ ...application, client_request_id: bodyKey } as any);
         const bodyRetry: any = await controller.applyJob({ ...application, client_request_id: bodyKey } as any);
         expect(bodyRetry.token).toBeNull();
@@ -119,6 +119,44 @@ describe('Chống gửi lặp: nộp hồ sơ và bình luận báo giá công k
         expect(a.token).toBe('token-1');
         expect(b.token).toBe('token-2');
         expect(b.duplicate).toBeUndefined();
+    });
+
+    it('apply: khoá dài nhưng không phải UUID (vd. 20 chữ a) bị bỏ qua idempotency', async () => {
+        const { host } = makeTransactionHost();
+        let seq = 0;
+        const createCandidate = jest.fn(async () => ({ portal_token: `token-${++seq}` }));
+        const controller = new PublicController({ manager: host } as any, null, null, { createCandidate } as any, undefined, null);
+        const weak = 'a'.repeat(24);
+        await controller.applyJob(application, weak);
+        const again: any = await controller.applyJob(application, weak);
+        expect(createCandidate).toHaveBeenCalledTimes(2);
+        expect(again.duplicate).toBeUndefined();
+    });
+
+    it('phát lại bản lưu dạng cũ: bỏ token của apply và bỏ order/customer của bình luận', async () => {
+        const { host, records } = makeTransactionHost();
+        const createCandidate = jest.fn(async () => ({ portal_token: 'token-new' }));
+        const portalAddComment = jest.fn(async () => ({ id: 2 }));
+        const controller = new PublicController({ manager: host } as any, { portalAddComment } as any, null, { createCandidate } as any, undefined, null);
+        // Ghi bản lưu dạng cũ bằng cách chạy lần đầu rồi thay response trong bản ghi.
+        const key = require('crypto').randomUUID();
+        await controller.applyJob(application, key);
+        const body: any = { content: 'Demo', name: 'Khách hàng Demo 01' };
+        await controller.portalAddComment('uuid-legacy', body, key);
+        expect(records.size).toBe(2);
+        for (const row of records.values()) {
+            row.response = (row.response as any).message
+                ? { success: true, message: 'Application submitted', token: 'legacy-token' }
+                : { id: 1, content: 'Demo', sender_type: 'CUSTOMER', order: { customer: { email: 'khach@example.com' } } };
+        }
+        const apply: any = await controller.applyJob(application, key);
+        expect(apply.token).toBeNull();
+        expect(apply.duplicate).toBe(true);
+        const comment: any = await controller.portalAddComment('uuid-legacy', body, key);
+        expect(comment).not.toHaveProperty('order');
+        expect(comment.id).toBe(1);
+        expect(createCandidate).toHaveBeenCalledTimes(1);
+        expect(portalAddComment).toHaveBeenCalledTimes(1);
     });
 
     it('bình luận: cùng khoá chỉ ghi một bình luận; không khoá thì mỗi lần một bình luận', async () => {

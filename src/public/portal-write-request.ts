@@ -13,7 +13,10 @@ export async function runPortalWrite<T, Body extends { client_request_id?: strin
     body: Body,
     headerKey: string | undefined,
     write: (manager?: EntityManager) => Promise<T>,
-    /** Chuyển kết quả lần đầu thành bản lưu/phát lại (vd. bỏ token). Lần đầu vẫn trả kết quả gốc. */
+    /**
+     * Lọc kết quả thành bản lưu/phát lại (vd. bỏ token, chỉ giữ trường công khai). Lần đầu vẫn trả kết quả gốc.
+     * Áp cả khi đọc lại bản đã lưu, để bản lưu dạng cũ (trước khi có bộ lọc) không lộ dữ liệu. Phải idempotent.
+     */
     toStoredResponse?: (response: T) => T,
 ): Promise<T> {
     const { client_request_id, ...payload } = body;
@@ -30,7 +33,8 @@ export async function runPortalWrite<T, Body extends { client_request_id?: strin
             if (previous.request_hash !== requestHash) {
                 throw new ConflictException('Mã yêu cầu đã được dùng cho nội dung khác.');
             }
-            return previous.response as T;
+            const replay = previous.response as T;
+            return toStoredResponse ? toStoredResponse(replay) : replay;
         }
 
         const response = await write(manager);

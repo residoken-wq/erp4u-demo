@@ -27,7 +27,19 @@ import {
 } from './portal-write.dto';
 import { runPortalWrite } from './portal-write-request';
 
-const STRONG_IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{20,64}$/; // 64 = giới hạn của normalizeClientRequestId
+// Khoá idempotency của route công khai phải là UUID do client sinh ngẫu nhiên (crypto.randomUUID()).
+const STRONG_IDEMPOTENCY_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Chỉ các trường công khai của bình luận báo giá (dùng cả khi phát lại bản lưu cũ có order/customer).
+const toPublicQuoteComment = (c: any) => ({
+    id: c?.id,
+    content: c?.content,
+    sender_type: c?.sender_type,
+    sender_name: c?.sender_name,
+    comment_type: c?.comment_type,
+    is_visible: c?.is_visible,
+    created_at: c?.created_at,
+});
 
 function publicJob(job: JobPost) {
     const { id, slug, title, department, location, description, salary_range, job_type, expires_at } = job;
@@ -418,7 +430,7 @@ export class PublicController {
     ) {
         // portalAddComment tự khoá dòng đơn + trả DTO công khai (không có order/customer) trước khi lưu phát lại.
         return runPortalWrite(this.configRepo?.manager, ['quote-comment', uuid.toLowerCase()], body, requestKey,
-            manager => this.salesService.portalAddComment(uuid, body, manager));
+            manager => this.salesService.portalAddComment(uuid, body, manager), toPublicQuoteComment);
     }
 
     @Public()
