@@ -78,9 +78,9 @@ describe('Public portal contracts', () => {
     it('accepts bounded assessment answers with the expected fields', async () => {
         const submitAssessment = jest.fn();
         const controller = new PublicController(null, null, null, { submitAssessment } as any, undefined, null);
-        await expect(controller.submitPortalAssessment('demo', { answers: [{ question: 'Why?', answer_text: 123 }] }))
+        await expect(controller.submitPortalAssessment('demo', { answers: [{ question: 'Why?', answer_text: 123 }] } as any))
             .rejects.toMatchObject({ status: HttpStatus.BAD_REQUEST });
-        await expect(controller.submitPortalAssessment('demo', { answers: [{ question: 'Why?', answer_text: 'Demo', extra: true }] }))
+        await expect(controller.submitPortalAssessment('demo', { answers: [{ question: 'Why?', answer_text: 'Demo', extra: true }] } as any))
             .resolves.toEqual({ success: true });
         expect(submitAssessment).toHaveBeenCalledTimes(1);
         expect(submitAssessment).toHaveBeenCalledWith('demo', [{ question: 'Why?', answer_text: 'Demo' }]);

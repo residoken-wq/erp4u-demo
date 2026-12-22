@@ -21,7 +21,10 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
-import { PortalQuoteActionDto, portalWritePipe } from './portal-write.dto';
+import {
+    PortalAssessmentSubmitDto, PortalQuoteActionDto, PortalQuoteCommentDto, RecruitmentApplyDto,
+    portalLenientPipe, portalWritePipe,
+} from './portal-write.dto';
 import { runPortalWrite } from './portal-write-request';
 
 function publicJob(job: JobPost) {
@@ -87,8 +90,11 @@ export class PublicController {
         windowMsGetter: (s) => s.getRecruitmentIpWindowMs(),
     })
     @Post('recruitment/apply')
-    async applyJob(@Body() data: any) {
-        const { name, email, job_post_id, phone, cv_url, extra_info } = data ?? {};
+    async applyJob(
+        @Body(portalLenientPipe) data: RecruitmentApplyDto,
+        @Headers('idempotency-key') requestKey?: string,
+    ) {
+        const { name, email, job_post_id, phone, cv_url, extra_info } = data ?? {} as Partial<RecruitmentApplyDto>;
         const jobId = typeof job_post_id === 'string' && /^\d+$/.test(job_post_id)
             ? Number(job_post_id)
             : job_post_id;
@@ -100,15 +106,18 @@ export class PublicController {
             (extra_info != null && JSON.stringify(extra_info).length > 16384)) {
             throw new HttpException('Invalid job application', HttpStatus.BAD_REQUEST);
         }
-        const candidate = await this.hrService.createCandidate({
-            name, email, job_post_id: jobId, phone, cv_url, extra_info,
-        });
+        // Có Idempotency-Key: gửi lại cùng khoá + cùng nội dung trả đúng kết quả lần đầu, không tạo ứng viên thứ hai.
+        return runPortalWrite(this.configRepo?.manager, ['recruitment-apply'], data, requestKey, async manager => {
+            const candidate = await this.hrService.createCandidate({
+                name, email, job_post_id: jobId, phone, cv_url, extra_info,
+            }, manager);
 
-        return {
-            success: true,
-            message: 'Application submitted',
-            token: candidate.portal_token
-        };
+            return {
+                success: true,
+                message: 'Application submitted',
+                token: candidate.portal_token
+            };
+        });
     }
 
     @Public()
@@ -160,8 +169,8 @@ export class PublicController {
         windowMsGetter: (s) => s.getRecruitmentIpWindowMs(),
     })
     @Post('recruitment/portal/:token/submit-assessment')
-    async submitPortalAssessment(@Param('token') token: string, @Body() body: unknown) {
-        const answers = (body as { answers?: unknown } | null)?.answers;
+    async submitPortalAssessment(@Param('token') token: string, @Body(portalLenientPipe) body: PortalAssessmentSubmitDto) {
+        const answers = body?.answers as unknown;
         if (!Array.isArray(answers) || answers.length < 1 || answers.length > 100 ||
             answers.some(answer => !answer ||
                 typeof answer.question !== 'string' || !answer.question.trim() || answer.question.length > 4000 ||
@@ -393,8 +402,12 @@ export class PublicController {
     @UseGuards(RateLimitGuard)
     @RateLimit({ prefix: 'quote:comment:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('portal/quote/:uuid/comment')
-    portalAddComment(@Param('uuid') uuid: string, @Body() body: any) {
-        return this.salesService.portalAddComment(uuid, body);
+    portalAddComment(
+        @Param('uuid') uuid: string, @Body(portalLenientPipe) body: PortalQuoteCommentDto,
+        @Headers('idempotency-key') requestKey?: string,
+    ) {
+        return runPortalWrite(this.configRepo?.manager, ['quote-comment', uuid.toLowerCase()], body, requestKey,
+            manager => this.salesService.portalAddComment(uuid, body, manager));
     }
 
     @Public()

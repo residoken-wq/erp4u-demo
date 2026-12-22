@@ -45,10 +45,10 @@ describe('public route security', () => {
         const controller = new PublicController(null, null, null, { createCandidate } as any, undefined, null);
         await controller.applyJob({
             name: 'Demo', email: 'demo@example.com', job_post_id: '1', id: 42, status: 'HIRED',
-        });
+        } as any);
         expect(createCandidate).toHaveBeenCalledWith(expect.objectContaining({
             name: 'Demo', email: 'demo@example.com', job_post_id: 1,
-        }));
+        }), undefined);
         expect(createCandidate.mock.calls[0][0]).not.toHaveProperty('id');
         expect(createCandidate.mock.calls[0][0]).not.toHaveProperty('status');
     });
