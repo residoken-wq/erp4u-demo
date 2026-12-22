@@ -24,7 +24,55 @@ const pointToReset = [
     { type: 'expect', role: 'tooltip', name: 'Đổi mật khẩu' },
 ];
 
+// Các tab Cài đặt hệ thống ít nhạy cảm (chủ duyệt 22/12): CHỈ XEM, không bấm Lưu/Tải lên/Khôi phục.
+// Tab phải khớp SETTINGS_TAB_ALLOWLIST trong capture.mjs; ô khoá/mật khẩu được làm mờ khi quay.
+const viewTab = (id, tab, actions) => [
+    { stepIndex: 0, capture: false, actions: gotoBlur(`/system/settings?tab=${tab}`) },
+    step(id, 1, actions),
+];
+export const settingsViewOnly = {
+    'ADM-002': {
+        route: '/system/settings?tab=print_branding', role: 'Admin',
+        result: 'Tab Mẫu in & nhận diện portal hiển thị khu tải banner, con dấu và nút Lưu Màu Sắc & Chân Trang (chỉ xem, không lưu).',
+        steps: viewTab('ADM-002', 'print_branding', [
+            { type: 'wait', text: /1\. Header Banner Mẫu In/ },
+            { type: 'hover', role: 'button', name: /Tải Banner Mới Lên/ },
+            { type: 'hover', role: 'button', name: /Tải Con Dấu Lên/ },
+            { type: 'hover', role: 'button', name: /Lưu Màu Sắc & Chân Trang/ },
+            { type: 'expect', role: 'button', name: /Lưu Màu Sắc & Chân Trang/ },
+        ]),
+    },
+    'ADM-003': {
+        route: '/system/settings?tab=contracts', role: 'Admin',
+        result: 'Tab Mẫu hợp đồng hiển thị danh sách mẫu hợp đồng và nút Tạo Mẫu Mới (chỉ xem, không tạo).',
+        steps: viewTab('ADM-003', 'contracts', [
+            { type: 'wait', role: 'heading', name: 'Danh Sách Mẫu Hợp Đồng Kinh Tế' },
+            { type: 'hover', role: 'button', name: /Tạo Mẫu Mới/ },
+            { type: 'expect', role: 'columnheader', name: 'Tên Mẫu Hợp Đồng' },
+        ]),
+    },
+    'ADM-026': {
+        route: '/system/settings?tab=delivery_notice', role: 'Admin',
+        result: 'Tab Mẫu thông báo giao hàng hiển thị danh sách mẫu và nút Khôi phục 4 mẫu chuẩn (chỉ xem, không khôi phục).',
+        steps: viewTab('ADM-026', 'delivery_notice', [
+            { type: 'wait', role: 'heading', name: /Mẫu Thông Báo Giao Hàng/ },
+            { type: 'hover', role: 'button', name: /Khôi phục 4 mẫu chuẩn/ },
+            { type: 'expect', role: 'button', name: /Khôi phục 4 mẫu chuẩn/ },
+        ]),
+    },
+    'ADM-027': {
+        route: '/system/settings?tab=cost_formula', role: 'Admin',
+        result: 'Tab Công thức giá vốn hiển thị danh sách công thức theo ngữ cảnh và nhóm hàng (chỉ xem, không kích hoạt).',
+        steps: viewTab('ADM-027', 'cost_formula', [
+            { type: 'wait', text: /Công thức tính giá vốn/ },
+            { type: 'hover', text: 'Danh sách công thức theo ngữ cảnh & nhóm hàng' },
+            { type: 'expect', text: 'Danh sách công thức theo ngữ cảnh & nhóm hàng' },
+        ]),
+    },
+};
+
 export default {
+    ...settingsViewOnly,
     'ADM-012': {
         route: '/finance', role: 'Admin',
         result: 'Báo cáo thu chi hiển thị tổng thu và tổng chi hạch toán.',
