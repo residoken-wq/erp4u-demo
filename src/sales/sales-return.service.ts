@@ -1491,32 +1491,50 @@ export class SalesReturnService {
   ): Promise<SalesReturn> {
     const submitted = await this.runInTransaction(async (manager) => {
       const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
+      const retItemRepo = this.getRepo(SalesReturnItem, this.returnItemRepo, manager);
+      const allocRepo = this.getRepo(SalesIssueAllocation, this.allocationRepo, manager);
+
+      // Thứ tự khóa cố định như approveReturn: SalesOrder -> SalesIssueAllocation -> SalesReturn.
+      // Gửi trùng/đồng thời sẽ chờ ở khóa đơn, rồi thấy trạng thái đã đổi và nhận Conflict.
+      const { order, summary } = await this.ensureOrderAndSummary(
+        salesOrderId,
+        manager,
+        true,
+      );
+      this.assertOrderEligibleForReturn(order);
+
+      await allocRepo.find({
+        where: { sales_order_id: salesOrderId },
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      // FOR UPDATE không đi kèm relation: khóa header trước, nạp dòng hàng riêng.
       const ret = await retRepo.findOne({
         where: { id: returnId, sales_order_id: salesOrderId },
-        relations: ['items'],
+        lock: { mode: 'pessimistic_write' },
       });
       if (!ret) {
         throw new NotFoundException(
           `Không tìm thấy phiếu trả #${returnId} của đơn #${salesOrderId}`,
         );
       }
+      // Kiểm lại trạng thái SAU khi đã khóa.
       if (ret.status !== 'DRAFT') {
         throw new ConflictException(
           `Chỉ được gửi duyệt phiếu trả ở trạng thái Nháp (hiện tại: ${ret.status})`,
         );
       }
+      ret.items = await retItemRepo.find({
+        where: { sales_return_id: ret.id },
+        order: { id: 'ASC' },
+      });
       if (!ret.reason || !ret.reason.trim()) {
         throw new BadRequestException('Phải nhập lý do trả hàng trước khi gửi duyệt');
       }
       if (!ret.items || ret.items.length === 0) {
         throw new BadRequestException('Phiếu trả hàng chưa có dòng sản phẩm nào');
       }
-
-      const { order, summary } = await this.ensureOrderAndSummary(
-        salesOrderId,
-        manager,
-      );
-      this.assertOrderEligibleForReturn(order);
 
       const groupByKey = new Map<string, ReturnableIssueGroupSummary>();
       for (const g of summary.issue_groups) {

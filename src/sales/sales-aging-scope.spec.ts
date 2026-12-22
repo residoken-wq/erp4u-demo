@@ -28,6 +28,7 @@ describe('SalesService accounts receivable aging', () => {
         const getOrderReturnFinancialSummaryMap = jest.fn(async (ids: number[]) => new Map(
             ids.filter(id => id === 1).map(id => [id, {
                 returned_amount: 300, refunded_amount: 100, credited_amount: 50,
+                refund_transaction_ids: [], // settlement hoàn tiền chưa gắn phiếu chi (đúng shape SalesReturnService)
             }]),
         ));
         const service: SalesService = Object.assign(Object.create(SalesService.prototype), {
