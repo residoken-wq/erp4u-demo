@@ -6,7 +6,7 @@ import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
-import { calcStandardWorkDays, formatWorkDaysSourceLabel, getDefaultedPayslips, getWorkDaysAlternatives } from '../../utils/payslipHelpers';
+import { buildPayslipPayload, calcStandardWorkDays, formatWorkDaysSourceLabel, getDefaultedPayslips, getWorkDaysAlternatives } from '../../utils/payslipHelpers';
 
 const { Option } = Select;
 
@@ -24,6 +24,8 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
     const canDeleteHr = !paymentOnly && canDelete;
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
+    const initialDays = React.useRef<number | string | null>(null);
+    const standardDays = Form.useWatch('standard_work_days', form);
     const [viewPayslip, setViewPayslip] = useState<any>(null);
     const [editing, setEditing] = useState<any>(null);
     const [payingPayslip, setPayingPayslip] = useState<any>(null);
@@ -94,12 +96,14 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                 });
                 const summary = res.data;
                 setWorkSummary(summary || null);
+                initialDays.current = summary?.standard_work_days ?? stdDays;
                 form.setFieldsValue({
-                    standard_work_days: summary?.standard_work_days ?? stdDays,
+                    standard_work_days: initialDays.current,
                     actual_work_days: summary?.actual_work_days ?? stdDays,
                 });
             } catch (e) {
                 setWorkSummary(null);
+                initialDays.current = stdDays;
                 form.setFieldsValue({
                     standard_work_days: stdDays,
                     actual_work_days: emp?.work_shift?.calc_type === 'HOURLY' ? 0 : stdDays,
@@ -108,13 +112,16 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
         }
     };
 
-    const handleSave = async (values: any) => {
+    const handleSave = async (values: any, confirm26 = false) => {
+        // Chỉ bỏ ô Chuẩn không đổi khi SỬA phiếu. Khi tạo mới, ô Chuẩn tự điền theo lịch/ca
+        // phải được gửi để máy chủ tính lương đúng (không rơi về mặc định 26).
+        const payload = editing || confirm26 ? buildPayslipPayload(values, initialDays.current, confirm26) : values;
         try {
             if (editing) {
-                await api.put(`/hr/payslips/${editing.id}`, values);
+                await api.put(`/hr/payslips/${editing.id}`, payload);
                 message.success('Đã cập nhật phiếu lương');
             } else {
-                await api.post('/hr/payslips', values);
+                await api.post('/hr/payslips', payload);
                 message.success('Đã tạo phiếu lương');
             }
             setModal(false);
@@ -126,6 +133,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
     };
 
     const handleEdit = (payslip: any) => {
+        initialDays.current = payslip.standard_work_days;
         setEditing(payslip);
         setWorkSummary(null);
         form.setFieldsValue({
@@ -244,7 +252,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
     return (
         <>
             <Space style={{ marginBottom: 16 }}>
-                {!paymentOnly && canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); setWorkSummary(null); form.resetFields(); setModal(true); }}>
+                {!paymentOnly && canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { initialDays.current = null; setEditing(null); setWorkSummary(null); form.resetFields(); setModal(true); }}>
                     Tạo phiếu lương
                 </Button>}
                 <Input.Search
@@ -274,7 +282,13 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
 
             {/* Create Modal */}
             <Modal title={editing ? "Sửa phiếu lương" : "Tạo phiếu lương"} open={modal} onCancel={() => { setModal(false); setEditing(null); setWorkSummary(null); form.resetFields(); }} onOk={() => form.submit()} width={650}>
-                {editing?.standard_work_days_defaulted && <Alert type="warning" showIcon message="Phiếu đang dùng công chuẩn mặc định 26 ngày. Kiểm tra và xác nhận ô “Chuẩn” trước khi lưu." />}
+                {editing?.standard_work_days_defaulted && <Alert type="warning" showIcon
+                    message="Phiếu đang dùng công chuẩn mặc định 26 ngày. Bấm xác nhận để lưu phiếu với 26 ngày hoặc sửa ô “Chuẩn”."
+                    action={<Button size="small" disabled={Number(standardDays) !== 26}
+                        onClick={() => form.validateFields().then(values => handleSave(values, true), () => {})}>
+                        Xác nhận dùng 26
+                    </Button>}
+                />}
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
                         <Select onChange={async (id) => {
