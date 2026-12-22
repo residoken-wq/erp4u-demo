@@ -2856,6 +2856,8 @@ export class SalesService {
             content: saved.content,
             sender_type: saved.sender_type,
             sender_name: saved.sender_name,
+            comment_type: saved.comment_type,
+            is_visible: saved.is_visible,
             created_at: saved.created_at,
         };
     }

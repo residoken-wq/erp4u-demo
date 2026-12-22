@@ -125,7 +125,7 @@ describe('Sales Comments & Customer Portal Security (Task P11a)', () => {
 
       const result: any = await service.portalAddComment('uuid-1234', { content: 'Xin chào', name: 'Khách hàng Demo 01' });
 
-      expect(Object.keys(result).sort()).toEqual(['content', 'created_at', 'id', 'sender_name', 'sender_type']);
+      expect(Object.keys(result).sort()).toEqual(['comment_type', 'content', 'created_at', 'id', 'is_visible', 'sender_name', 'sender_type']);
       expect(result).not.toHaveProperty('order');
       expect(JSON.stringify(result)).not.toMatch(/customer|nội bộ|uuid-1234/);
 
