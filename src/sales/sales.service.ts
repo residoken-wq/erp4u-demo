@@ -4593,7 +4593,9 @@ export class SalesService {
         });
         let totalCents = 0;
         for (const order of validOrders) {
-            totalCents += Math.round((balances.get(order)?.basePaidAmount ?? 0) * 100);
+            // 36-05: thực thu = đã thu (đã trừ SALES_REFUND) trừ cả phiếu chi hoàn tiền trả hàng (SALES_RETURN_REFUND).
+            const balance = balances.get(order);
+            totalCents += Math.round(((balance?.basePaidAmount ?? 0) - (balance?.directRefundAmount ?? 0)) * 100);
         }
         return totalCents / 100;
     }
@@ -5118,6 +5120,19 @@ export class SalesService {
                 .andWhere('t.status = :status', { status: 'COMPLETED' })
                 .andWhere('t.date BETWEEN :start AND :end', { start: toBusinessDate(startDate), end: toBusinessDate(endDate) })
                 .getRawMany();
+            // 36-05: thực thu theo tháng trừ phiếu chi hoàn tiền (bán hàng + trả hàng), khớp sumOrderPaidRevenueInRange.
+            const refunds = assignedToId ? [] : await this.transRepo.createQueryBuilder('t')
+                .select('t.date', 'date')
+                .addSelect('t.amount', 'amount')
+                .where('t.type = :txType', { txType: 'EXPENSE' })
+                .andWhere('t.reference_type IN (:...types)', { types: ['SALES_REFUND', 'SALES_RETURN_REFUND'] })
+                .andWhere('t.status = :status', { status: 'COMPLETED' })
+                .andWhere('t.date BETWEEN :start AND :end', { start: toBusinessDate(startDate), end: toBusinessDate(endDate) })
+                .getRawMany();
+            const sumInPeriod = (rows: { date: string; amount: unknown }[], period: { startDate: string; endDate: string }) =>
+                Math.round(rows
+                    .filter(t => t.date >= period.startDate && t.date <= period.endDate)
+                    .reduce((sum, t) => sum + Number(t.amount || 0) * 100, 0)) / 100;
 
             const months = [];
             for (let i = 11; i >= 0; i--) {
@@ -5140,9 +5155,7 @@ export class SalesService {
 
                 const paidRevenue = assignedToId
                     ? await this.sumOrderPaidRevenueInRange(period.start, period.end, assignedToId)
-                    : trans.filter(t => {
-                    return t.date >= period.startDate && t.date <= period.endDate;
-                }).reduce((sum, t) => sum + Number(t.amount || 0), 0);
+                    : sumInPeriod(trans, period) - sumInPeriod(refunds, period);
 
                 months.push({
                     month: monthKey,
