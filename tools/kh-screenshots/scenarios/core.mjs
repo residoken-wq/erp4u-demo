@@ -239,6 +239,23 @@ export default {
         button(/Tạo thảo luận/, 'dialog'),
         expect('Đã tạo thảo luận thành công'),
     ], write),
+    'COR-031': lesson('COR-031', '/workspace?tab=discussions', 'Thông báo “Đã gửi bình luận” xuất hiện và bình luận mới hiển thị trong thảo luận.', [
+        tab(/Thảo luận/),
+        custom(async ({ page }) => {
+            // Mở thảo luận mẫu có sẵn (seed DEMO-S10) trên bản demo.
+            const card = page.locator('li').filter({ hasText: 'DEMO-S10 Thảo luận dự án Test' }).first();
+            await card.getByRole('button', { name: /Xem chi tiết/ }).click();
+        }),
+        custom(async ({ page, ctx }) => {
+            // Trình soạn thảo khởi tạo bất đồng bộ; lấy ô soạn thảo cuối trang (dưới tiêu đề “Gửi bình luận”).
+            const editor = page.locator('[contenteditable="true"]:visible').last();
+            await editor.waitFor({ state: 'visible', timeout: ctx.timeout ?? 20000 });
+            await editor.click();
+            await page.keyboard.insertText('Đã kiểm tra bản demo');
+        }),
+        button('Gửi bình luận'),
+        expect('Đã gửi bình luận'),
+    ], write),
     'COR-029': lesson('COR-029', '/announcements', 'Thông báo mẫu đã được tạo ở trạng thái chưa kích hoạt.', [
         button(/Tạo thông báo/), input('Tiêu đề thông báo', 'Bảng tin Test 29'),
         content('Demo 29: Lịch kiểm kho thử nghiệm.'),

@@ -117,4 +117,16 @@ export default {
             ]),
         ],
     },
+    'GS-011': {
+        route: '/help', role: 'Admin', maxVideoSeconds: 30,
+        result: 'Checklist triển khai hiển thị các bước và trạng thái hoàn thành, không đổi trạng thái.',
+        steps: [
+            start('/help'),
+            step('GS-011', 1, [
+                { type: 'click', role: 'tab', name: 'Bắt đầu' },
+                { type: 'hover', text: 'Thông tin công ty' },
+                { type: 'expect', text: 'Checklist triển khai' },
+            ]),
+        ],
+    },
 };
