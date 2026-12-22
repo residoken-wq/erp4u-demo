@@ -58,6 +58,13 @@ export default {
 
     'AI-005': draft('AI-005', 'Tôi tìm đơn hàng của Khách hàng Test 01 ở đâu?'),
 
+    'AI-007': draft('AI-007', 'Soạn nháp đơn mua hàng với nhà cung cấp Công ty Test 01, mặt hàng Sản phẩm Test 01, số lượng 10'),
+
+    'AI-017': scenario('AI-017', '/', 'Copilot mở cuộc trò chuyện mới và hiển thị lại các gợi ý câu hỏi.',
+        ...openCopilot,
+        { type: 'click', role: 'button', name: /plus/i, within: 'dialog' },
+        { type: 'expect', text: 'Gợi ý câu hỏi:', exact: true }),
+
     'AI-010': scenario('AI-010', '/alerts', 'Ô nhập Copilot có câu hỏi phân tích kèm mã cảnh báo, chưa gửi.',
         { type: 'click', role: 'button', name: /Hỏi Copilot/ },
         { type: 'wait', placeholder },
