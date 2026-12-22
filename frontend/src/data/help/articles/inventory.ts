@@ -219,7 +219,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Mở NPL cần cấp cho PO gia công. Gửi số lượng và lý do.',
         estimatedReadTime: '2 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '22/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             {
@@ -230,7 +230,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-009-step-02-vi.png',
                 title: '2. Gửi số lượng và lý do',
-                description: 'Nhập “Số lượng cần bổ sung” từ 1 trở lên và điền “Ghi chú/Lý do” nếu cần. Chọn “Gửi yêu cầu” và kiểm tra thông báo “Đã gửi yêu cầu bổ sung NPL thành công”. Nếu báo lỗi, kiểm tra liên kết lệnh SX và dòng NPL.',
+                description: 'Nhập “Số lượng cần bổ sung” từ 1 trở lên và điền “Ghi chú/Lý do” nếu cần. Chọn “Gửi yêu cầu” và kiểm tra thông báo “Đã gửi yêu cầu bổ sung NPL thành công”. Với dòng bán thành phẩm, hộp thoại có tiêu đề “Yêu cầu bổ sung bán thành phẩm” và thông báo là “Đã gửi yêu cầu bổ sung bán thành phẩm thành công”. Nếu báo lỗi, kiểm tra liên kết lệnh SX và dòng cần bổ sung có trong định mức.',
                 warning: 'Nếu lệnh SX (PFO) đã qua giai đoạn sản xuất hoặc PO đã hoàn thành/hủy, các thao tác xác nhận xuất hoặc giao NPL trên cùng màn hình sẽ bị khóa.',
             },
         ],

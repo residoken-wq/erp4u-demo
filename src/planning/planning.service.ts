@@ -257,7 +257,7 @@ export class PlanningService {
     }
 
     // S04 tạo PO gia công trực tiếp, chưa lưu định mức PFO. Dùng cùng BOM với modal xuất kho.
-    private async outsourcingRequirement(pfoId: number, materialId: number) {
+    private async outsourcingRequirement(pfoId: number, field: 'material_id' | 'product_id', targetId: number) {
         const orders = await this.poRepo.find({
             where: { pfo_id: pfoId, type: POType.OUTSOURCING },
             relations: ['items', 'items.product'],
@@ -268,9 +268,27 @@ export class PlanningService {
             if (order.status === POStatus.CANCELLED) continue;
             for (const item of order.items) {
                 if (!item.product?.sku || (item.pfo_id != null && item.pfo_id !== pfoId)) continue;
+                if (field === 'product_id') {
+                    if (!item.product_id) continue;
+                    const components = await this.poRepo.manager.find<{
+                        quantity: number;
+                        parent_product: { id: number };
+                        child_product: { id: number; sku: string; name: string; product_type: string };
+                    }>('ProductComponent', {
+                        where: { parent_product: { id: item.product_id }, child_product: { id: targetId } },
+                        relations: ['child_product'],
+                    });
+                    for (const component of components) {
+                        const child = component.child_product;
+                        if (child?.id !== targetId || child.product_type !== 'SEMI_FINISHED') continue;
+                        material = { code: child.sku, name: child.name };
+                        quantity += Number(component.quantity) * Number(item.quantity);
+                    }
+                    continue;
+                }
                 const bom = await this.productsService.getBomByProductSku(item.product.sku);
                 for (const row of bom) {
-                    if (row.material?.id !== materialId) continue;
+                    if (row.material?.id !== targetId) continue;
                     material = row.material;
                     quantity += Number(row.quantity) * Number(item.quantity) * (1 + Number(row.waste_percent ?? 0) / 100);
                 }
@@ -278,20 +296,25 @@ export class PlanningService {
         }
         if (!material || !Number.isFinite(quantity) || quantity <= 0) return null;
         return this.planRepo.manager.getRepository(PfoMaterialRequirement).create({
-            pfo_id: pfoId, material_id: materialId, material_code: material.code, material_name: material.name,
+            pfo_id: pfoId, [field]: targetId, material_code: material.code, material_name: material.name,
             planned_quantity: quantity, actual_order_quantity: quantity,
         });
     }
 
-    async requestAdditionalMaterial(planId: number, data: { material_id: number; requested_qty?: number; quantity?: number; note?: string }) {
+    async requestAdditionalMaterial(planId: number, data: { material_id?: number; product_id?: number; requested_qty?: number; quantity?: number; note?: string }) {
         const id = Number(planId);
         if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
             throw new BadRequestException('ID Lệnh SX không hợp lệ');
         }
         const numeric = (value: unknown) => typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
-        const materialId = numeric(data?.material_id);
-        if (!Number.isInteger(materialId) || materialId <= 0 || materialId > 2147483647) {
-            throw new BadRequestException('ID nguyên phụ liệu không hợp lệ');
+        const isProduct = data?.product_id != null;
+        if (isProduct === (data?.material_id != null)) {
+            throw new BadRequestException('Cần cung cấp đúng một ID nguyên phụ liệu hoặc bán thành phẩm');
+        }
+        const field = isProduct ? 'product_id' : 'material_id';
+        const targetId = numeric(data[field]);
+        if (!Number.isInteger(targetId) || targetId <= 0 || targetId > 2147483647) {
+            throw new BadRequestException(isProduct ? 'ID bán thành phẩm không hợp lệ' : 'ID nguyên phụ liệu không hợp lệ');
         }
         if (data.note != null && (typeof data.note !== 'string' || data.note.includes('\0'))) {
             throw new BadRequestException('Ghi chú không hợp lệ');
@@ -309,9 +332,10 @@ export class PlanningService {
 
         const noteSuffix = data?.note ? `Bổ sung: ${requestedQty} - ${data.note}` : `Bổ sung: ${requestedQty}`;
 
-        let reqItem: PfoMaterialRequirement | null = Array.isArray(plan.material_requirements)
-            ? (plan.material_requirements.find(r => numeric(r?.material_id) === materialId) ?? null)
-            : null;
+        const requirements = Array.isArray(plan.material_requirements) ? plan.material_requirements : [];
+        const matches = (row: { material_id?: number; product_id?: number }) =>
+            numeric(row?.[field]) === targetId && (!isProduct || row.material_id == null);
+        let reqItem = requirements.find(matches) ?? null;
         const reqRepo = this.planRepo?.manager?.getRepository?.(PfoMaterialRequirement);
 
         let mrpData: any[] = [];
@@ -324,12 +348,15 @@ export class PlanningService {
             mrpData = plan.mrp_data;
         }
 
-        const mrpItem = mrpData.find(m => numeric(m?.material_id) === materialId);
-        if (!reqItem && !mrpItem && !plan.material_requirements?.length && plan.mrp_data == null) {
-            reqItem = await this.outsourcingRequirement(id, materialId);
+        const mrpItem = mrpData.find(matches);
+        // S04 có thể đã lưu yêu cầu bổ sung của loại còn lại.
+        if (!reqItem && !mrpItem && !requirements.some(r => r?.[field] != null) && plan.mrp_data == null) {
+            reqItem = await this.outsourcingRequirement(id, field, targetId);
         }
         if (!reqItem && !mrpItem) {
-            throw new BadRequestException('NPL này không nằm trong định mức, không thể bổ sung theo cách này.');
+            throw new BadRequestException(isProduct
+                ? 'Bán thành phẩm này không nằm trong định mức, không thể bổ sung theo cách này.'
+                : 'NPL này không nằm trong định mức, không thể bổ sung theo cách này.');
         }
 
         const increment = (value: unknown) => {
@@ -364,7 +391,7 @@ export class PlanningService {
         }
 
         return {
-            message: 'Đã cập nhật yêu cầu bổ sung NPL vào Lệnh SX',
+            message: isProduct ? 'Đã cập nhật yêu cầu bổ sung bán thành phẩm vào Lệnh SX' : 'Đã cập nhật yêu cầu bổ sung NPL vào Lệnh SX',
             mrp_data: mrpData,
             ...(reqItem ? { material_requirement: reqItem } : {}),
         };

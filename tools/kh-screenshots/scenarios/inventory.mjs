@@ -868,8 +868,9 @@ export default {
     'INV-009': {
         route: '/purchasing',
         role: 'Admin',
-        maxVideoSeconds: 24,
-        result: 'Hiển thị biểu mẫu “Yêu cầu bổ sung NPL” đã điền số lượng và lý do (dừng trước khi gửi do lỗi backend mrp_data trên môi trường demo).',
+        maxVideoSeconds: 30,
+        allowSameOriginWrite: true,
+        result: 'Gửi yêu cầu bổ sung thành công; hệ thống báo “Đã gửi yêu cầu bổ sung … thành công”.',
         steps: [
             {
                 stepIndex: 0,
@@ -911,6 +912,14 @@ export default {
                     },
                     { type: 'hover', within: 'dialog', role: 'button', name: /Gửi yêu cầu/i },
                     { type: 'expect', within: 'dialog', role: 'button', name: /Gửi yêu cầu/i },
+                ],
+            },
+            {
+                // Chỉ cho video: gửi yêu cầu và xem kết quả (không chụp ảnh bước).
+                capture: false,
+                actions: [
+                    { type: 'click', within: 'dialog', role: 'button', name: /Gửi yêu cầu/i },
+                    { type: 'expect', text: /Đã gửi yêu cầu bổ sung (NPL|bán thành phẩm) thành công/ },
                 ],
             },
         ],

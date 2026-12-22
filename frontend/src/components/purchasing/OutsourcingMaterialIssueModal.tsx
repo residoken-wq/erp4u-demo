@@ -339,11 +339,15 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
 
         try {
             await api.post(`/planning/pfo/${pfoId}/request-material`, {
-                material_id: requestMaterial.material_id,
+                ...(requestMaterial.type === 'SEMI_FINISHED'
+                    ? { product_id: requestMaterial.product_id }
+                    : { material_id: requestMaterial.material_id }),
                 requested_qty: requestQty,
                 note: requestNote
             });
-            message.success('Đã gửi yêu cầu bổ sung NPL thành công');
+            message.success(requestMaterial.type === 'SEMI_FINISHED'
+                ? 'Đã gửi yêu cầu bổ sung bán thành phẩm thành công'
+                : 'Đã gửi yêu cầu bổ sung NPL thành công');
             setRequestModalVisible(false);
             onRefresh?.();
         } catch (e: any) {
@@ -769,7 +773,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                 />
             )}
             <Modal
-                title="Yêu cầu bổ sung NPL"
+                title={requestMaterial?.type === 'SEMI_FINISHED' ? 'Yêu cầu bổ sung bán thành phẩm' : 'Yêu cầu bổ sung NPL'}
                 open={requestModalVisible && canRequestMaterial}
                 onOk={handleRequestMaterial}
                 onCancel={() => setRequestModalVisible(false)}
@@ -778,7 +782,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                 destroyOnClose
             >
                 <div style={{ marginBottom: 16 }}>
-                    <b>Nguyên phụ liệu: </b> {requestMaterial?.name} ({requestMaterial?.code})
+                    <b>{requestMaterial?.type === 'SEMI_FINISHED' ? 'Bán thành phẩm' : 'Nguyên phụ liệu'}: </b> {requestMaterial?.name} ({requestMaterial?.code})
                 </div>
                 <div style={{ marginBottom: 16 }}>
                     <b>Số lượng cần bổ sung:</b>
