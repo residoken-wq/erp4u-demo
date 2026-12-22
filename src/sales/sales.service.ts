@@ -2,7 +2,7 @@ import { computeContractOrderHash, isContractStale, resolveContractCode } from '
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
-import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, getOrderAllocatedCents, receiptCodes, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import {
     computeOrderReceivableFromPayments,
     loadOrderReceivableDetails,
@@ -4579,25 +4579,37 @@ export class SalesService {
     }
 
     private async sumOrderPaidRevenueInRange(start: Date, end: Date, assignedToId?: number): Promise<number> {
-        const startStr = toBusinessDate(start);
-        const endStr = toBusinessDate(end);
+        const monthlyCents = await this.loadPaidRevenueCentsByMonth(start, end, assignedToId);
+        return [...monthlyCents.values()].reduce((sum, cents) => sum + cents, 0) / 100;
+    }
+
+    // Period cash flow can be negative even when the order's lifetime paid balance is positive.
+    private async loadPaidRevenueCentsByMonth(start: Date, end: Date, assignedToId?: number) {
+        const dateRange = { start: toBusinessDate(start), end: toBusinessDate(end) };
         const orders = await this.orderRepo.find({
             where: assignedToId ? { assigned_to_id: assignedToId } : {},
-            select: ['id', 'order_code', 'status', 'total_amount'],
+            select: ['order_code', 'status'],
         });
-        const validOrders = orders
-            .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED);
-        const balances = await loadOrderReceivableDetails(validOrders, this.transRepo, undefined, {
-            fallbackToRecordedPaid: false,
-            dateRange: { start: startStr, end: endStr },
-        });
-        let totalCents = 0;
-        for (const order of validOrders) {
-            // 36-05: thực thu = đã thu (đã trừ SALES_REFUND) trừ cả phiếu chi hoàn tiền trả hàng (SALES_RETURN_REFUND).
-            const balance = balances.get(order);
-            totalCents += Math.round(((balance?.basePaidAmount ?? 0) - (balance?.directRefundAmount ?? 0)) * 100);
+        const codes = [...new Set(orders
+            .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED)
+            .map(o => o.order_code))];
+        const monthlyCents = new Map<string, number>();
+        for (let offset = 0; offset < codes.length; offset += 1000) {
+            const batch = codes.slice(offset, offset + 1000);
+            const batchCodes = new Set(batch);
+            const payments = await findOrderPayments(this.transRepo, batch, true, dateRange);
+            for (const payment of payments) {
+                // A split voucher can match multiple batches. Count only this batch's allocations.
+                let cents = 0;
+                for (const code of receiptCodes(payment)) {
+                    if (batchCodes.has(code)) cents += getOrderAllocatedCents(payment, code);
+                }
+                const month = payment.date.slice(0, 7);
+                const signedCents = payment.type === 'EXPENSE' ? -cents : cents;
+                monthlyCents.set(month, (monthlyCents.get(month) ?? 0) + signedCents);
+            }
         }
-        return totalCents / 100;
+        return monthlyCents;
     }
 
     private async calculateFunnelData(start: Date, end: Date, assignedToId?: number) {
@@ -5112,27 +5124,7 @@ export class SalesService {
             if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
             const orders = await ordersQuery.getRawMany();
 
-            const trans = assignedToId ? [] : await this.transRepo.createQueryBuilder('t')
-                .select('t.date', 'date')
-                .addSelect('t.amount', 'amount')
-                .where('t.type = :txType', { txType: 'INCOME' })
-                .andWhere('t.reference_type IN (:...types)', { types: ['SALES', 'CUSTOMER_CREDIT_OFFSET', 'CUSTOMER_CREDIT_OFFSET_REVERSAL'] })
-                .andWhere('t.status = :status', { status: 'COMPLETED' })
-                .andWhere('t.date BETWEEN :start AND :end', { start: toBusinessDate(startDate), end: toBusinessDate(endDate) })
-                .getRawMany();
-            // 36-05: thực thu theo tháng trừ phiếu chi hoàn tiền (bán hàng + trả hàng), khớp sumOrderPaidRevenueInRange.
-            const refunds = assignedToId ? [] : await this.transRepo.createQueryBuilder('t')
-                .select('t.date', 'date')
-                .addSelect('t.amount', 'amount')
-                .where('t.type = :txType', { txType: 'EXPENSE' })
-                .andWhere('t.reference_type IN (:...types)', { types: ['SALES_REFUND', 'SALES_RETURN_REFUND'] })
-                .andWhere('t.status = :status', { status: 'COMPLETED' })
-                .andWhere('t.date BETWEEN :start AND :end', { start: toBusinessDate(startDate), end: toBusinessDate(endDate) })
-                .getRawMany();
-            const sumInPeriod = (rows: { date: string; amount: unknown }[], period: { startDate: string; endDate: string }) =>
-                Math.round(rows
-                    .filter(t => t.date >= period.startDate && t.date <= period.endDate)
-                    .reduce((sum, t) => sum + Number(t.amount || 0) * 100, 0)) / 100;
+            const monthlyCents = await this.loadPaidRevenueCentsByMonth(startDate, endDate, assignedToId);
 
             const months = [];
             for (let i = 11; i >= 0; i--) {
@@ -5153,9 +5145,7 @@ export class SalesService {
                 const orderCount = monthOrders
                     .filter(o => !['QUOTATION', 'CANCELLED'].includes(o.status)).length;
 
-                const paidRevenue = assignedToId
-                    ? await this.sumOrderPaidRevenueInRange(period.start, period.end, assignedToId)
-                    : sumInPeriod(trans, period) - sumInPeriod(refunds, period);
+                const paidRevenue = (monthlyCents.get(monthKey) ?? 0) / 100;
 
                 months.push({
                     month: monthKey,
