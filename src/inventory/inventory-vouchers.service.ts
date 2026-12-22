@@ -2,10 +2,12 @@ import { randomCodeSuffix } from '../common/utils/document-code.util';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -644,6 +646,8 @@ export function summarizeStocktakeVarianceValue(lines: StocktakeVarianceValueLin
   };
 }
 
+export const STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY = 'STOCKTAKE_REQUIRE_SEPARATE_POSTER';
+
 @Injectable()
 export class InventoryVouchersService {
   constructor(
@@ -668,6 +672,55 @@ export class InventoryVouchersService {
     @Optional() private readonly adjustmentRequests?: InventoryAdjustmentRequestsService,
     @Optional() private readonly systemService?: SystemService,
   ) {}
+
+  /**
+   * Đọc cài đặt tách người đếm và người chốt kiểm kê.
+   * Mặc định tắt; lỗi đọc cài đặt → 503 để tránh âm thầm bỏ qua kiểm soát.
+   */
+  async isSeparatePosterRequired(): Promise<boolean> {
+    if (!this.systemService || typeof this.systemService.getValue !== 'function') return false;
+    let raw: string | null | undefined;
+    try {
+      raw = await this.systemService.getValue(STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY);
+    } catch {
+      throw new ServiceUnavailableException(
+        'Không đọc được cài đặt tách người đếm và người chốt kiểm kê, vui lòng thử lại sau',
+      );
+    }
+    const normalized = String(raw ?? '').trim().toLowerCase();
+    return normalized === 'true' || normalized === '1';
+  }
+
+  private isSameVoucherActor(
+    targetId: number | null | undefined,
+    targetName: string | null | undefined,
+    actor: VoucherActor,
+  ): boolean {
+    if (
+      targetId !== null &&
+      targetId !== undefined &&
+      actor?.id !== null &&
+      actor?.id !== undefined
+    ) {
+      return Number(targetId) === Number(actor.id);
+    }
+    const left = String(targetName ?? '').trim().toLowerCase();
+    const right = String(actor?.name ?? '').trim().toLowerCase();
+    if (!left || !right || left === 'system' || right === 'system') {
+      return false;
+    }
+    return left === right;
+  }
+
+  private assertSeparateStocktakePoster(voucher: InventoryVoucher, actor: VoucherActor): void {
+    const sameCreator = this.isSameVoucherActor(voucher.created_by_id, voucher.created_by, actor);
+    const sameCounter = this.isSameVoucherActor(voucher.counted_by_id, voucher.counted_by, actor);
+    if (sameCreator || sameCounter) {
+      throw new ForbiddenException(
+        'Người lập phiếu hoặc người nhập số đếm không được tự chốt phiếu kiểm kê',
+      );
+    }
+  }
 
   private normalizeDate(input?: string): string {
     const raw = (input || todayVN()).trim();
@@ -2184,6 +2237,13 @@ export class InventoryVouchersService {
         throw new BadRequestException(
           `Không thể chốt phiếu ở trạng thái ${voucher.status}`,
         );
+      }
+
+      if (voucher.voucher_type === InventoryVoucherType.COUNT) {
+        const requireSeparatePoster = await this.isSeparatePosterRequired();
+        if (requireSeparatePoster) {
+          this.assertSeparateStocktakePoster(voucher, actor);
+        }
       }
 
       const requireApproval = voucher.voucher_type === InventoryVoucherType.COUNT && this.adjustmentRequests
