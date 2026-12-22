@@ -2782,10 +2782,12 @@ export class SalesService {
         }
     }
     // --- CUSTOMER PORTAL COMMENTS (SECURED BY UUID & RATE LIMITED) ---
-    async portalAddComment(uuid: string, body: any) {
+    async portalAddComment(uuid: string, body: any, manager?: EntityManager) {
+        const orderRepo = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+        const commentRepo = manager?.getRepository(SalesComment) ?? this.commentRepo;
         let order: SalesOrder | null = null;
         try {
-            order = await this.orderRepo.findOne({
+            order = await orderRepo.findOne({
                 where: { uuid },
                 relations: ['customer']
             });
@@ -2799,7 +2801,7 @@ export class SalesService {
 
         // Rate limit: 20 comments / hour / order counted in DB
         const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-        const hourlyCount = await this.commentRepo.count({
+        const hourlyCount = await commentRepo.count({
             where: {
                 order: { id: order.id },
                 sender_type: 'CUSTOMER',
@@ -2823,7 +2825,7 @@ export class SalesService {
             throw new BadRequestException('Nội dung bình luận tối đa 5000 ký tự');
         }
 
-        const comment = this.commentRepo.create({
+        const comment = commentRepo.create({
             order,
             content: cleanContent,
             sender_type: 'CUSTOMER',
@@ -2833,7 +2835,7 @@ export class SalesService {
             mentioned_user_ids: undefined,
         });
 
-        const saved = await this.commentRepo.save(comment);
+        const saved = await commentRepo.save(comment);
         const { mentioned_user_ids, ...rest } = saved;
         return rest;
     }

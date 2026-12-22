@@ -21,7 +21,10 @@ import {
     resolveCustomOrderPricing,
     validateCustomOrderQuantity,
 } from './custom-order-price.util';
-import { MAX_PORTAL_ITEMS, PortalCustomOrderDto, PortalPromotionOrderDto, PortalReorderDto, portalWritePipe } from './portal-write.dto';
+import {
+    MAX_PORTAL_ITEMS, PortalCustomOrderDto, PortalPromotionOrderDto, PortalReorderDto, PortalRequestOtpDto, PortalVerifyOtpDto,
+    portalLenientPipe, portalWritePipe,
+} from './portal-write.dto';
 import { runPortalWrite } from './portal-write-request';
 import { getPortalSessionTtlMs } from '../common/security/session-ttl.util';
 
@@ -91,10 +94,10 @@ export class PortalController {
     @RequiresPackage(PackageKey.SALES)
     @Post('request-otp')
     async requestOtp(
-        @Body() body: { email?: string; phone?: string; identifier?: string },
+        @Body(portalLenientPipe) body: PortalRequestOtpDto,
         @Req() req: any
     ) {
-        const rawIdentifier = body?.email || body?.phone || (body as any)?.identifier;
+        const rawIdentifier = body?.email || body?.phone || body?.identifier;
         const identifier = this.rateLimitService.normalizeIdentifier(rawIdentifier);
         const ip = this.rateLimitService.getClientIp(req);
 
@@ -205,7 +208,7 @@ export class PortalController {
     @RequiresPackage(PackageKey.SALES)
     @RateLimit({ prefix: 'portal:verify-otp:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('verify-otp')
-    async verifyOtp(@Body() body: { email: string; otp_code: string }) {
+    async verifyOtp(@Body(portalLenientPipe) body: PortalVerifyOtpDto) {
         const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
         const otpCode = typeof body?.otp_code === 'string' ? body.otp_code.trim() : '';
 

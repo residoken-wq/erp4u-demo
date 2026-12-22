@@ -1,7 +1,7 @@
-import { ValidationPipe } from '@nestjs/common';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
 import {
-    ArrayMaxSize, ArrayNotEmpty, IsArray, IsIn, IsInt, IsNumber, IsObject,
+    ArrayMaxSize, ArrayNotEmpty, IsArray, IsEmail, IsIn, IsInt, IsNumber, IsObject, Matches,
     IsOptional, IsPositive, IsString, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { MAX_CUSTOM_ORDER_QUANTITY } from './custom-order-price.util';
@@ -106,4 +106,84 @@ export class PortalCustomOrderDto extends PortalOrderDto {
 export class PortalQuoteActionDto extends PortalRequestDto {
     @IsIn(['ACCEPT', 'REJECT'])
     action: 'ACCEPT' | 'REJECT';
+}
+
+/**
+ * Pipe cho các route công khai mà client bên ngoài (website khách hàng, trang tuyển dụng) đã gọi từ trước:
+ * trường lạ bị loại bỏ (whitelist) chứ không báo lỗi; sai kiểu/thiếu trường bắt buộc trả 400 tiếng Việt.
+ */
+export const portalLenientPipe = new ValidationPipe({
+    transform: true,
+    whitelist: true,
+    forbidNonWhitelisted: false,
+    forbidUnknownValues: false,
+    exceptionFactory: errors => {
+        const fields = [...new Set(errors.map(error => error.property))].join(', ');
+        return new BadRequestException(`Dữ liệu gửi lên không hợp lệ${fields ? ` (trường: ${fields})` : ''}.`);
+    },
+});
+
+const NOT_BLANK = /\S/;
+
+export class PortalRequestOtpDto {
+    @IsOptional() @IsString() @MaxLength(255)
+    email?: string;
+
+    @IsOptional() @IsString() @MaxLength(255)
+    phone?: string;
+
+    @IsOptional() @IsString() @MaxLength(255)
+    identifier?: string;
+}
+
+export class PortalVerifyOtpDto {
+    @IsString() @MaxLength(255)
+    email: string;
+
+    @IsString() @MaxLength(64)
+    otp_code: string;
+}
+
+export class RecruitmentApplyDto extends PortalRequestDto {
+    @IsString() @MaxLength(250) @Matches(NOT_BLANK)
+    name: string;
+
+    @IsString() @MaxLength(254) @IsEmail()
+    email: string;
+
+    /** Client gửi số hoặc chuỗi số. */
+    @PortalNumber() @IsInt() @Min(1) @Max(MAX_DATABASE_ID)
+    job_post_id: number;
+
+    @IsOptional() @IsString() @MaxLength(64)
+    phone?: string;
+
+    @IsOptional() @IsString() @MaxLength(4096)
+    cv_url?: string;
+
+    /** JSON tự do; controller giới hạn 16KB. */
+    @IsOptional()
+    extra_info?: unknown;
+}
+
+class AssessmentAnswerDto {
+    @IsString() @MaxLength(4000) @Matches(NOT_BLANK)
+    question: string;
+
+    @IsString() @MaxLength(10000) @Matches(NOT_BLANK)
+    answer_text: string;
+}
+
+export class PortalAssessmentSubmitDto {
+    @IsArray() @ArrayNotEmpty() @ArrayMaxSize(100)
+    @IsObject({ each: true }) @ValidateNested({ each: true }) @Type(() => AssessmentAnswerDto)
+    answers: AssessmentAnswerDto[];
+}
+
+export class PortalQuoteCommentDto extends PortalRequestDto {
+    @IsString() @MaxLength(20000)
+    content: string;
+
+    @IsOptional() @IsString() @MaxLength(1000)
+    name?: string;
 }

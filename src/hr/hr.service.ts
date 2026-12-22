@@ -1410,10 +1410,11 @@ export class HrService {
         });
     }
 
-    async createCandidate(data: Partial<Candidate>) {
+    async createCandidate(data: Partial<Candidate>, manager?: EntityManager) {
         data.portal_token = randomUUID();
-        const candidate = this.candidateRepo.create(data);
-        return this.candidateRepo.save(candidate);
+        const candidates = manager?.getRepository(Candidate) ?? this.candidateRepo;
+        const candidate = candidates.create(data);
+        return candidates.save(candidate);
     }
 
     private async requireCandidateEmailEnabled(manager?: EntityManager) {
