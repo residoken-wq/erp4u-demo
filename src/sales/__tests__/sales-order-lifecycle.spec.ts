@@ -275,6 +275,36 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       mockOrderRepo.manager.transaction = jest.fn(callback => callback(manager));
     });
 
+    it.each(['sequential', 'concurrent'])('38-06 accepts only one of two %s conversions', async mode => {
+      const quote = { id: 23, status: SalesOrderStatus.QUOTATION, customer_id: 99 };
+      // Reads return independent snapshots. The conditional update acts on the shared row.
+      mockOrderRepo.findOne.mockImplementation(async () => ({ ...quote }));
+      mockOrderRepo.update.mockImplementation(async (where, changes) => {
+        if (where.id !== quote.id || where.status !== quote.status) return { affected: 0 };
+        Object.assign(quote, changes);
+        return { affected: 1 };
+      });
+
+      const convert = () => service.convertQuoteToSo(quote.id, true);
+      if (mode === 'sequential') {
+        await expect(convert()).resolves.toMatchObject({ id: 23, status: SalesOrderStatus.SO_PENDING });
+        await expect(convert()).rejects.toThrow(ConflictException);
+      } else {
+        const results = await Promise.allSettled([convert(), convert()]);
+        expect(results).toEqual(expect.arrayContaining([
+          { status: 'fulfilled', value: expect.objectContaining({ id: 23, status: SalesOrderStatus.SO_PENDING }) },
+          { status: 'rejected', reason: expect.any(ConflictException) },
+        ]));
+      }
+      expect(quote.status).toBe(SalesOrderStatus.SO_PENDING);
+      expect(mockOrderRepo.manager.transaction).toHaveBeenCalledTimes(2);
+      expect(mockOrderRepo.findOne.mock.calls.map(([options]) => options.lock?.mode))
+        .toEqual(['pessimistic_write', 'pessimistic_write']);
+      expect(mockOrderRepo.save).not.toHaveBeenCalled();
+      expect(mockCustomersService.convertToCustomer).toHaveBeenCalledTimes(1);
+      expect((service as any).projectsService.createSOProject).toHaveBeenCalledTimes(1);
+    });
+
     it('only allows converting from QUOTATION status', async () => {
       mockOrderRepo.findOne.mockResolvedValueOnce({
         id: 20,
