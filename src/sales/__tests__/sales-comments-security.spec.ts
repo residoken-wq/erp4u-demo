@@ -119,6 +119,57 @@ describe('Sales Comments & Customer Portal Security (Task P11a)', () => {
       expect(result).not.toHaveProperty('mentioned_user_ids');
     });
 
+    it('trả DTO công khai: không có order/customer/thông tin nội bộ (lần đầu và phát lại từ portal_write_requests)', async () => {
+      mockOrderRepo.findOne.mockResolvedValueOnce({ ...mockOrder, customer_id: 7, internal_note: 'nội bộ' });
+      mockCommentRepo.save.mockImplementationOnce(async (c: any) => ({ id: 55, created_at: new Date(0), ...c }));
+
+      const result: any = await service.portalAddComment('uuid-1234', { content: 'Xin chào', name: 'Khách hàng Demo 01' });
+
+      expect(Object.keys(result).sort()).toEqual(['comment_type', 'content', 'created_at', 'id', 'is_visible', 'sender_name', 'sender_type']);
+      expect(result).not.toHaveProperty('order');
+      expect(JSON.stringify(result)).not.toMatch(/customer|nội bộ|uuid-1234/);
+
+      // phát lại qua runPortalWrite: bản lưu chính là DTO trên
+      const records = new Map<string, any>();
+      const txManager: any = {
+        connection: { options: { type: 'sqlite' } },
+        getRepository: () => ({
+          findOneBy: async ({ key_hash }: any) => records.get(key_hash) ?? null,
+          insert: async (row: any) => { records.set(row.key_hash, row); },
+        }),
+      };
+      const host: any = { transaction: (cb: any) => cb(txManager) };
+      const write = jest.fn(async () => result);
+      const key = require('crypto').randomUUID();
+      const { runPortalWrite } = await import('../../public/portal-write-request');
+      await runPortalWrite(host, ['quote-comment', 'uuid-1234'], { content: 'Xin chào' } as any, key, write);
+      const replay: any = await runPortalWrite(host, ['quote-comment', 'uuid-1234'], { content: 'Xin chào' } as any, key, write);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(replay).not.toHaveProperty('order');
+      expect(JSON.stringify([...records.values()])).not.toMatch(/"order"|customer/);
+    });
+
+    it('khoá dòng đơn (pessimistic_write) trước khi đếm hạn mức — cả khi có manager lẫn khi tự mở transaction', async () => {
+      const calls: string[] = [];
+      const orderRepo = { findOne: jest.fn(async (opts: any) => { calls.push(`lock:${opts.lock?.mode}`); return mockOrder; }) };
+      const commentRepo = {
+        count: jest.fn(async () => { calls.push('count'); return 0; }),
+        create: jest.fn((c: any) => ({ ...c })),
+        save: jest.fn(async (c: any) => { calls.push('save'); return { id: 1, ...c }; }),
+      };
+      const manager: any = { getRepository: (e: any) => (e?.name === 'SalesOrder' ? orderRepo : commentRepo) };
+
+      await service.portalAddComment('uuid-1234', { content: 'Demo' }, manager);
+      expect(calls).toEqual(['lock:pessimistic_write', 'count', 'save']);
+
+      calls.length = 0;
+      const transaction = jest.fn(async (cb: any) => cb(manager));
+      (service as any).dataSource = { transaction };
+      await service.portalAddComment('uuid-1234', { content: 'Demo' });
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual(['lock:pessimistic_write', 'count', 'save']);
+    });
+
     it('rejects 21st comment in one hour with 429 Too Many Requests', async () => {
       mockOrderRepo.findOne.mockResolvedValueOnce(mockOrder);
       mockCommentRepo.count.mockResolvedValueOnce(20); // Already 20 comments this hour

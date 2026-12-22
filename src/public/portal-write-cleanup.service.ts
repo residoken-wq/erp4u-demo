@@ -62,7 +62,7 @@ export class PortalWriteCleanupService {
     try {
       tenants = this.tenantRegistry ? await this.tenantRegistry.list() : [DEFAULT_TENANT_CONTEXT];
     } catch (e) {
-      console.error('[PortalWriteCleanupService] Cannot list tenants:', e);
+      console.error('[PortalWriteCleanupService] Cannot list tenants:', e instanceof Error ? e.message : 'unknown error');
       return;
     }
     for (const tenant of tenants) {
