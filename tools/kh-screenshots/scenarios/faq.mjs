@@ -35,6 +35,59 @@ async function findDemoOrder({ page, ctx }) {
 
 const fill = (label, value) => ({ type: 'fill', within: 'dialog', label, value });
 
+
+// Tạo sẵn đơn thiết kế demo (Khách hàng Test 01) ở đúng trạng thái cần quay, qua phiên Admin trong context riêng (không vào video).
+const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const STATUS_FLOW = ['DESIGN_ASSIGNED', 'DESIGNING', 'DEMO_SENT', 'CUSTOMER_REVIEWING', 'CUSTOMER_APPROVED'];
+
+async function createDesignOrder(ctx, upToStatus) {
+    const session = await ctx.getSessionForRole('Admin');
+    const helperCtx = await ctx.browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: session });
+    try {
+        const hp = await helperCtx.newPage();
+        await hp.goto(new URL('/designs', ctx.base).href, { waitUntil: 'domcontentloaded' });
+        await hp.waitForTimeout(1500);
+        const flow = upToStatus ? STATUS_FLOW.slice(0, STATUS_FLOW.indexOf(upToStatus) + 1) : [];
+        ctx.shared.designCode = await hp.evaluate(async statuses => {
+            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+            const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+            const res = await fetch('/api/designs/orders', {
+                method: 'POST', headers,
+                body: JSON.stringify({ school_name: 'Khách hàng Test 01', product_type: 'Túi', dimensions: '50x41 cm', quantity: 100 }),
+            });
+            if (!res.ok) throw new Error(`Tạo đơn thiết kế demo lỗi HTTP ${res.status}`);
+            const order = await res.json();
+            for (const status of statuses) {
+                const r = await fetch(`/api/designs/orders/${order.id}/status`, { method: 'PUT', headers, body: JSON.stringify({ status }) });
+                if (!r.ok) throw new Error(`Đặt trạng thái ${status} lỗi HTTP ${r.status}`);
+            }
+            return order.code;
+        }, flow);
+    } finally {
+        await helperCtx.close();
+    }
+}
+
+const prepareOrder = upToStatus => ({ type: 'custom', fn: ({ ctx }) => createDesignOrder(ctx, upToStatus) });
+const searchOrder = { type: 'custom', fn: ({ page, ctx }) => executeAction(page,
+    { type: 'fill', placeholder: 'Tìm theo mã, tên đơn vị...', value: ctx.shared.designCode }, ctx) };
+// Mở chi tiết đơn vừa tạo: vào tab, tìm theo mã rồi bấm Chi tiết ở đúng dòng.
+const openDetail = [
+    ...gotoBlur('/designs'),
+    tab('Đơn Thiết Kế'),
+    searchOrder,
+    { type: 'custom', fn: ({ page, ctx }) => executeAction(page,
+        { type: 'click', within: { rowText: new RegExp(ctx.shared.designCode) }, role: 'button', name: /Chi tiết/ }, ctx) },
+    { type: 'wait', role: 'dialog' },
+];
+const desScenario = (result, setupStatus, resultHoldMs, ...actions) => ({
+    route: '/designs', role: 'Admin', allowSameOriginWrite: true, resultHoldMs, result,
+    setup: [prepareOrder(setupStatus)],
+    steps: [{ stepIndex: 0, file: 'DES-step-01-vi.png', actions }],
+});
+const withFile = (scn, id) => { scn.steps[0].file = `${id}-step-01-vi.png`; return scn; };
+const progressBtn = name => ({ type: 'click', within: 'dialog', role: 'button', name });
+
 export default {
     'FAQ-002': view('FAQ-002', '/help/FAQ-002', 'Hướng dẫn nêu độ dài tối thiểu của mật khẩu mới.',
         { text: /^Chọn mật khẩu mới có ít nhất 8 ký tự/ }),
@@ -75,6 +128,45 @@ export default {
             ],
         }],
     },
+    'DES-003': withFile(desScenario(
+        'Tệp Mau_in_Test_01.png xuất hiện trong khung “Quản lý File Thiết kế” kèm thời gian tải và liên kết “Tải xuống”.', undefined, 2500,
+        ...openDetail,
+        { type: 'custom', fn: async ({ page, ctx }) => {
+            const [chooser] = await Promise.all([
+                page.waitForEvent('filechooser'),
+                executeAction(page, progressBtn('Tải lên File Thiết kế'), ctx),
+            ]);
+            await chooser.setFiles({ name: 'Mau_in_Test_01.png', mimeType: 'image/png', buffer: TINY_PNG });
+        } },
+        { type: 'expect', within: 'dialog', text: 'Mau_in_Test_01.png', exact: true },
+        { type: 'expect', within: 'dialog', role: 'link', name: 'Tải xuống' }), 'DES-003'),
+
+    'DES-007': withFile(desScenario(
+        'Hộp “Tạo Link Gửi Khách Duyệt Mẫu” hiện sau khi bấm Gửi Demo cho Khách; đơn chuyển sang bước Gửi Demo.', 'DESIGNING', 2500,
+        ...openDetail,
+        progressBtn('Gửi Demo cho Khách'),
+        { type: 'expect', role: 'dialog', name: 'Tạo Link Gửi Khách Duyệt Mẫu' }), 'DES-007'),
+
+    'DES-010': withFile(desScenario(
+        'Thông báo “Đã cập nhật trạng thái” xuất hiện; đơn chuyển sang trạng thái Khách đã chốt mẫu.', 'CUSTOMER_REVIEWING', 1500,
+        ...openDetail,
+        progressBtn('Khách Đã Chốt Mẫu'),
+        { type: 'expect', text: 'Đã cập nhật trạng thái', exact: true }), 'DES-010'),
+
+    'DES-011': withFile(desScenario(
+        'Thông báo “Đã cập nhật trạng thái” xuất hiện; đơn đã chốt chuyển sang bước Gửi Xưởng.', 'CUSTOMER_APPROVED', 1500,
+        ...openDetail,
+        progressBtn('Gửi Xưởng In'),
+        { type: 'expect', text: 'Đã cập nhật trạng thái', exact: true }), 'DES-011'),
+
+    'DES-012': withFile(desScenario(
+        'Danh sách lọc theo trạng thái “Khách đã chốt” hiển thị đơn demo của Khách hàng Test 01 với cột Deadline TK và Người phụ trách.', 'CUSTOMER_APPROVED', 2500,
+        ...gotoBlur('/designs'),
+        tab('Đơn Thiết Kế'),
+        { type: 'fill', placeholder: 'Tìm theo mã, tên đơn vị...', value: 'Khách hàng Test 01' },
+        { type: 'click', text: 'Tất cả trạng thái', exact: true },
+        { type: 'click', text: 'Khách đã chốt', exact: true },
+        { type: 'expect', role: 'row', name: /Khách hàng Test 01.*CUSTOMER_APPROVED/ }), 'DES-012'),
     'GLO-003': view('GLO-003', '/users/groups', 'Danh sách nhóm hiển thị cột quyền hạn.', column('Quyền hạn')),
     'GLO-004': view('GLO-004', '/products', 'Danh mục sản phẩm hiển thị mã SKU.', column('Mã (SKU)')),
 };
