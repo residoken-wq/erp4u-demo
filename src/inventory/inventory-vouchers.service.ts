@@ -712,10 +712,21 @@ export class InventoryVouchersService {
     return left === right;
   }
 
-  private assertSeparateStocktakePoster(voucher: InventoryVoucher, actor: VoucherActor): void {
+  private assertSeparateStocktakePoster(
+    voucher: InventoryVoucher,
+    items: InventoryVoucherItem[],
+    actor: VoucherActor,
+  ): void {
     const sameCreator = this.isSameVoucherActor(voucher.created_by_id, voucher.created_by, actor);
-    const sameCounter = this.isSameVoucherActor(voucher.counted_by_id, voucher.counted_by, actor);
-    if (sameCreator || sameCounter) {
+    const sameHeaderCounter = this.isSameVoucherActor(
+      voucher.counted_by_id,
+      voucher.counted_by,
+      actor,
+    );
+    const sameLineCounter = items.some((item) =>
+      this.isSameVoucherActor(item.counted_by_id, item.counted_by, actor),
+    );
+    if (sameCreator || sameHeaderCounter || sameLineCounter) {
       throw new ForbiddenException(
         'Người lập phiếu hoặc người nhập số đếm không được tự chốt phiếu kiểm kê',
       );
@@ -925,6 +936,8 @@ export class InventoryVouchersService {
         unit,
         quantity: roundedQty,
         counted_quantity: isCount ? countedQty : null,
+        counted_by_id: null,
+        counted_by: null,
         unit_cost: roundedCost,
         total_value: round2(roundedQty * roundedCost),
         note: raw.note ? String(raw.note).trim() : null,
@@ -1451,6 +1464,8 @@ export class InventoryVouchersService {
           const varianceQty = countedQty !== null ? round2(countedQty - bookQty) : 0;
           item.book_quantity = bookQty;
           item.counted_quantity = countedQty;
+          item.counted_by_id = countedQty !== null ? (actor.id ?? null) : null;
+          item.counted_by = countedQty !== null ? actorName : null;
           item.quantity = varianceQty;
           item.total_value = round2(varianceQty * Number(item.unit_cost || 0));
           item.snapshot_at = snapshotAt;
@@ -1627,6 +1642,20 @@ export class InventoryVouchersService {
                 ? round2(Number(item.counted_quantity))
                 : null;
             if (countedQty !== null) anyCounted = true;
+            const prevCountedQty =
+              prev && prev.counted_quantity !== null && prev.counted_quantity !== undefined
+                ? round2(Number(prev.counted_quantity))
+                : null;
+            if (countedQty === null) {
+              item.counted_by_id = null;
+              item.counted_by = null;
+            } else if (!prev || prevCountedQty !== countedQty) {
+              item.counted_by_id = actor.id ?? null;
+              item.counted_by = actorName;
+            } else {
+              item.counted_by_id = prev.counted_by_id ?? null;
+              item.counted_by = prev.counted_by ?? null;
+            }
             const varianceQty = countedQty !== null ? round2(countedQty - bookQty) : 0;
 
             item.book_quantity = bookQty;
@@ -1732,8 +1761,15 @@ export class InventoryVouchersService {
           );
         }
 
+        const prevCountedQty =
+          target.counted_quantity !== null && target.counted_quantity !== undefined
+            ? round2(Number(target.counted_quantity))
+            : null;
+
         if (patch.counted_quantity === null || patch.counted_quantity === undefined || patch.counted_quantity === ('' as any)) {
           target.counted_quantity = null;
+          target.counted_by_id = null;
+          target.counted_by = null;
           target.quantity = 0;
           target.total_value = 0;
         } else {
@@ -1749,6 +1785,10 @@ export class InventoryVouchersService {
           target.counted_quantity = counted;
           target.quantity = variance;
           target.total_value = round2(variance * Number(target.unit_cost || 0));
+          if (prevCountedQty !== counted) {
+            target.counted_by_id = actor.id ?? null;
+            target.counted_by = actorName;
+          }
           anyCounted = true;
         }
 
@@ -1890,6 +1930,8 @@ export class InventoryVouchersService {
           item.snapshot_at = now;
           item.snapshot_history_id = latestHistId;
           item.counted_quantity = null;
+          item.counted_by_id = null;
+          item.counted_by = null;
           item.quantity = 0;
           item.total_value = 0;
           refreshedCount++;
@@ -2239,11 +2281,23 @@ export class InventoryVouchersService {
         );
       }
 
-      if (voucher.voucher_type === InventoryVoucherType.COUNT) {
-        const requireSeparatePoster = await this.isSeparatePosterRequired();
-        if (requireSeparatePoster) {
-          this.assertSeparateStocktakePoster(voucher, actor);
-        }
+      const requireSeparatePoster =
+        voucher.voucher_type === InventoryVoucherType.COUNT
+          ? await this.isSeparatePosterRequired()
+          : false;
+
+      // 2. Load items & sort deterministically (lineWh ASC, item_type ASC, item_id ASC)
+      const rawItems = await itemRepo.find({
+        where: { voucher_id: voucher.id },
+        order: {
+          warehouse_code: 'ASC',
+          item_type: 'ASC',
+          item_id: 'ASC',
+        },
+      });
+
+      if (requireSeparatePoster) {
+        this.assertSeparateStocktakePoster(voucher, rawItems, actor);
       }
 
       const requireApproval = voucher.voucher_type === InventoryVoucherType.COUNT && this.adjustmentRequests
@@ -2257,15 +2311,6 @@ export class InventoryVouchersService {
         });
       }
 
-      // 2. Load items & sort deterministically (lineWh ASC, item_type ASC, item_id ASC)
-      const rawItems = await itemRepo.find({
-        where: { voucher_id: voucher.id },
-        order: {
-          warehouse_code: 'ASC',
-          item_type: 'ASC',
-          item_id: 'ASC',
-        },
-      });
       if (!rawItems || rawItems.length === 0) {
         throw new BadRequestException('Phiếu chưa có dòng hàng hóa nào');
       }
