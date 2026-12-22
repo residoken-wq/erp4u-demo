@@ -1,3 +1,18 @@
+type StandardDays = number | string | null | undefined;
+
+export function buildPayslipPayload(
+    values: Record<string, unknown> & { standard_work_days?: StandardDays },
+    initialDays: StandardDays,
+    confirm26 = false,
+) {
+    const { standard_work_days: days, ...rest } = values;
+    if (confirm26 && Number(days) === 26) return { ...rest, standard_work_days: 26 };
+    const unchanged = days == null || initialDays == null
+        ? days == initialDays
+        : Number(days) === Number(initialDays);
+    return unchanged ? rest : values;
+}
+
 export function getDefaultedPayslips<T extends { standard_work_days_defaulted?: boolean }>(rows: T[]): T[] {
     return rows.filter(row => row.standard_work_days_defaulted === true);
 }
