@@ -1303,6 +1303,146 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         expect(inventoryService.adjustStock).not.toHaveBeenCalled();
         expect(state.vouchers[0].status).toBe(InventoryVoucherStatus.DRAFT);
       });
+
+      it('nhiều người nhập số đếm từng phần (A tạo, B đếm dòng 1, C đếm dòng 2): ghi theo dòng, B và C đều bị chặn, D chốt được; tắt cài đặt thì B chốt được', async () => {
+        const counterC = { id: 8, name: 'Nhân viên đếm Demo 02' };
+        const unrelatedD = { id: 9, name: 'Trưởng kho Demo 02' };
+        let flag: string | null = 'true';
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? flag : null,
+          ),
+        };
+        const h = setupStocktakeHarness(undefined, undefined, undefined, systemService);
+
+        // A lập phiếu kiểm kê
+        const created = await h.service.create(
+          {
+            voucher_type: InventoryVoucherType.COUNT,
+            warehouse_code: 'KHO_TP',
+            scope_type: 'CATEGORY',
+            scope_category: 'Ao',
+          },
+          creator,
+        );
+
+        // B nhập số đếm dòng 1
+        const afterB = await h.service.updateCounts(
+          created.id,
+          { items: [{ item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 }] },
+          counter,
+        );
+        expect(afterB.items.find((i) => i.item_id === 1)).toMatchObject({
+          counted_by_id: counter.id,
+          counted_by: counter.name,
+        });
+        expect(afterB.items.find((i) => i.item_id === 3)).toMatchObject({
+          counted_by_id: null,
+          counted_by: null,
+        });
+
+        // C nhập số đếm dòng 2 (kèm dòng 1 giữ nguyên số đếm không đổi -> vẫn giữ người đếm B ở dòng 1)
+        const afterC = await h.service.updateCounts(
+          created.id,
+          {
+            items: [
+              { item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 },
+              { item_type: 'PRODUCT', item_id: 3, counted_quantity: 5 },
+            ],
+          },
+          counterC,
+        );
+        expect(afterC.counted_by_id).toBe(counterC.id);
+        expect(afterC.counted_by).toBe(counterC.name);
+        expect(afterC.items.find((i) => i.item_id === 1)).toMatchObject({
+          counted_by_id: counter.id,
+          counted_by: counter.name,
+        });
+        expect(afterC.items.find((i) => i.item_id === 3)).toMatchObject({
+          counted_by_id: counterC.id,
+          counted_by: counterC.name,
+        });
+
+        // Bật cài đặt: A, B, C đều bị chặn; D chốt được
+        await expect(h.service.post(created.id, creator)).rejects.toThrow(ForbiddenException);
+        await expect(h.service.post(created.id, counter)).rejects.toThrow(ForbiddenException);
+        await expect(h.service.post(created.id, counterC)).rejects.toThrow(ForbiddenException);
+        expect(h.inventoryService.adjustStock).not.toHaveBeenCalled();
+
+        // Tắt cài đặt: B chốt được như cũ
+        flag = 'false';
+        const postedByB = await h.service.post(created.id, counter);
+        expect(postedByB.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+
+        // Bật lại cài đặt với phiếu mới A/B/C -> D (không liên quan) chốt được
+        flag = 'true';
+        const h2 = setupStocktakeHarness(undefined, undefined, undefined, systemService);
+        const created2 = await h2.service.create(
+          {
+            voucher_type: InventoryVoucherType.COUNT,
+            warehouse_code: 'KHO_TP',
+            scope_type: 'CATEGORY',
+            scope_category: 'Ao',
+          },
+          creator,
+        );
+        await h2.service.updateCounts(
+          created2.id,
+          { items: [{ item_type: 'PRODUCT', item_id: 1, counted_quantity: 11 }] },
+          counter,
+        );
+        await h2.service.updateCounts(
+          created2.id,
+          { items: [{ item_type: 'PRODUCT', item_id: 3, counted_quantity: 4 }] },
+          counterC,
+        );
+        const postedByD = await h2.service.post(created2.id, unrelatedD);
+        expect(postedByD.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+        expect(postedByD.voucher.posted_by_id).toBe(unrelatedD.id);
+      });
+
+      it('dòng cũ chưa có counted_by/counted_by_id (NULL) chỉ dựa vào đầu phiếu như cũ', async () => {
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? 'true' : null,
+          ),
+        };
+        const { service, created, state, inventoryService } = await createCountedStocktake(systemService);
+        // Giả lập dòng dữ liệu cũ trước migration: counted_by & counted_by_id là null
+        for (const item of state.items) {
+          item.counted_by = null;
+          item.counted_by_id = null;
+        }
+        await expect(service.post(created.id, counter)).rejects.toThrow(ForbiddenException);
+        expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+
+        const posted = await service.post(created.id, poster);
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+      });
+
+      it('OPENING voucher có cài đặt bật vẫn không bị chặn kể cả người lập tự chốt', async () => {
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? 'true' : null,
+          ),
+        };
+        const h = setupStocktakeHarness(undefined, undefined, undefined, systemService);
+        h.state.stocks.clear();
+        h.state.histories = [];
+        const opening = await h.service.create(
+          {
+            voucher_type: InventoryVoucherType.OPENING,
+            warehouse_code: 'KHO_TP',
+            items: [{ warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, quantity: 10, unit_cost: 50000 }],
+          },
+          creator,
+        );
+        expect(opening.items[0].counted_by).toBeNull();
+        expect(opening.items[0].counted_by_id).toBeNull();
+        const posted = await h.service.post(opening.id, creator);
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+        expect(systemService.getValue).not.toHaveBeenCalled();
+      });
     });
   });
 });

@@ -75,4 +75,10 @@ export class InventoryVoucherItem {
 
   @Column({ type: 'integer', nullable: true })
   snapshot_history_id: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  counted_by_id: number | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  counted_by: string | null;
 }
