@@ -80,10 +80,26 @@ export default {
         } },
         { type: 'expect', text: /Đính kèm chứng từ|OCR ảnh\/PDF đang tắt|Tính năng đọc chứng từ đang tắt/ }),
 
+    'AI-014': scenario('AI-014', '/chatbot/inbox', 'Hộp thư hội thoại mở phiên DS11C01 và sẵn sàng bấm Nhận xử lý hội thoại.',
+        { type: 'wait', placeholder: 'Tìm mã phiên, mã YC...' },
+        { type: 'fill', placeholder: 'Tìm mã phiên, mã YC...', value: 'DS11C01' },
+        { type: 'click', text: 'DS11C01', exact: true },
+        { type: 'wait', text: 'Phiên DS11C01', exact: true },
+        { type: 'wait', text: 'Cho mình hỏi giá Sản phẩm Test 01 với ạ?' },
+        { type: 'hover', role: 'button', name: /Nhận xử lý hội thoại/ },
+        { type: 'expect', role: 'button', name: /Nhận xử lý hội thoại/ }),
+
     'AI-016': scenario('AI-016', '/', 'Hiện hướng dẫn đối chiếu quyền của thao tác đích sau khi kiểm tra nút Copilot.',
         hoverCopilot, { type: 'wait', role: 'tooltip', name: 'ERP4U Copilot' },
         { type: 'goto', path: '/help/AI-016' },
         { type: 'scroll', ...permissionStep }, { type: 'expect', ...permissionStep }),
+
+    'AI-019': scenario('AI-019', '/chatbot/inbox', 'Khung chi tiết hiển thị lịch sử tin nhắn và tóm tắt nhu cầu của phiên DS11C01.',
+        { type: 'wait', placeholder: 'Tìm mã phiên, mã YC...' },
+        { type: 'fill', placeholder: 'Tìm mã phiên, mã YC...', value: 'DS11C01' },
+        { type: 'click', text: 'DS11C01', exact: true },
+        { type: 'wait', text: 'Phiên DS11C01', exact: true },
+        { type: 'expect', text: 'Cho mình hỏi giá Sản phẩm Test 01 với ạ?' }),
 
     'AI-020': scenario('AI-020', '/chatbot/requests', 'Hiện bảng mã yêu cầu với bộ lọc Mới tiếp nhận.',
         { type: 'wait', text: /Quản lý yêu cầu tư vấn/ },
@@ -91,6 +107,15 @@ export default {
         { type: 'click', role: 'button', name: 'Áp dụng lọc' },
         { type: 'wait', text: 'Mới tiếp nhận', exact: true },
         { type: 'expect', role: 'columnheader', name: 'Mã yêu cầu' }),
+
+    'AI-021': scenario('AI-021', '/chatbot/requests', 'Ngăn kéo chi tiết hiển thị mã DEMO-S11-YC01 và trạng thái xử lý.',
+        { type: 'wait', text: /Quản lý yêu cầu tư vấn/ },
+        { type: 'fill', placeholder: 'Tìm mã YC, SĐT khách...', value: 'DEMO-S11-YC01' },
+        { type: 'click', role: 'button', name: 'Áp dụng lọc' },
+        { type: 'click', within: { rowText: /DEMO-S11-YC01/ }, role: 'button', name: /Xem/ },
+        { type: 'wait', role: 'dialog' },
+        { type: 'wait', within: 'dialog', text: 'DEMO-S11-YC01', exact: true },
+        { type: 'expect', within: 'dialog', text: 'Trạng thái xử lý', exact: true }),
 
     'AI-022': scenario('AI-022', '/ai-dashboard', 'Bảng thống kê hiển thị tổng số tin nhắn sau khi làm mới.',
         { type: 'click', role: 'button', name: /Làm mới/ },
