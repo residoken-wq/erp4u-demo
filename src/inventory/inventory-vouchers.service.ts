@@ -712,6 +712,31 @@ export class InventoryVouchersService {
     return left === right;
   }
 
+  /**
+   * Điền lại người đếm cũ từ đầu phiếu cho dòng dữ liệu trước migration còn thiếu người đếm trên dòng.
+   */
+  private applyLegacyLineCounterFallback(
+    item: Partial<Pick<InventoryVoucherItem, 'counted_quantity' | 'counted_by_id' | 'counted_by'>>,
+    headerCountedById: number | null | undefined,
+    headerCountedBy: string | null | undefined,
+  ): void {
+    if (item.counted_quantity === null || item.counted_quantity === undefined) {
+      return;
+    }
+    const hasLineCounter =
+      (item.counted_by_id !== null && item.counted_by_id !== undefined) ||
+      Boolean(String(item.counted_by ?? '').trim());
+    if (hasLineCounter) {
+      return;
+    }
+    const fallbackId = headerCountedById ?? null;
+    const fallbackName = String(headerCountedBy ?? '').trim() ? (headerCountedBy ?? null) : null;
+    if (fallbackId !== null || fallbackName !== null) {
+      item.counted_by_id = fallbackId;
+      item.counted_by = fallbackName;
+    }
+  }
+
   private assertSeparateStocktakePoster(
     voucher: InventoryVoucher,
     items: InventoryVoucherItem[],
@@ -1625,8 +1650,10 @@ export class InventoryVouchersService {
             snapshotCtx = await this.getSnapshotContextMap(whCodes, manager, targets);
           }
 
+          const prevHeaderCountedById = voucher.counted_by_id ?? null;
+          const prevHeaderCountedBy = voucher.counted_by ?? null;
           const now = await this.resolveDbNow(manager);
-          let anyCounted = false;
+          let hasCountChange = false;
           for (const item of normalizedItems) {
             const stockKey = buildStockKey(
               item.warehouse_code || voucher.warehouse_code,
@@ -1641,11 +1668,13 @@ export class InventoryVouchersService {
               !refreshSnapshot && item.counted_quantity !== null && item.counted_quantity !== undefined
                 ? round2(Number(item.counted_quantity))
                 : null;
-            if (countedQty !== null) anyCounted = true;
             const prevCountedQty =
               prev && prev.counted_quantity !== null && prev.counted_quantity !== undefined
                 ? round2(Number(prev.counted_quantity))
                 : null;
+            if (!refreshSnapshot && prevCountedQty !== countedQty) {
+              hasCountChange = true;
+            }
             if (countedQty === null) {
               item.counted_by_id = null;
               item.counted_by = null;
@@ -1660,6 +1689,13 @@ export class InventoryVouchersService {
 
             item.book_quantity = bookQty;
             item.counted_quantity = countedQty;
+            if (!refreshSnapshot) {
+              this.applyLegacyLineCounterFallback(
+                item,
+                prevHeaderCountedById,
+                prevHeaderCountedBy,
+              );
+            }
             item.quantity = varianceQty;
             item.total_value = round2(varianceQty * Number(item.unit_cost || 0));
             item.snapshot_at = prev ? prev.snapshot_at ?? voucher.snapshot_at ?? now : now;
@@ -1668,12 +1704,36 @@ export class InventoryVouchersService {
               : snapshotCtx?.latestHistoryMap.get(stockKey)?.max_id ?? 0;
           }
 
+          if (!refreshSnapshot && !hasCountChange && dto.items !== undefined) {
+            const nextKeys = new Set(
+              normalizedItems.map((item) =>
+                buildStockKey(
+                  item.warehouse_code || voucher.warehouse_code,
+                  item.item_type as 'PRODUCT' | 'MATERIAL',
+                  Number(item.item_id),
+                ),
+              ),
+            );
+            hasCountChange = existingItems.some(
+              (ei) =>
+                ei.counted_quantity !== null &&
+                ei.counted_quantity !== undefined &&
+                !nextKeys.has(
+                  buildStockKey(
+                    ei.warehouse_code || voucher.warehouse_code,
+                    ei.item_type,
+                    ei.item_id,
+                  ),
+                ),
+            );
+          }
+
           if (refreshSnapshot) {
             voucher.snapshot_at = now;
             voucher.counted_by = null;
             voucher.counted_by_id = null;
             voucher.counted_at = null;
-          } else if (anyCounted) {
+          } else if (hasCountChange) {
             voucher.counted_by = actorName;
             voucher.counted_by_id = actor.id ?? null;
             voucher.counted_at = now;
@@ -1744,7 +1804,9 @@ export class InventoryVouchersService {
         ]),
       );
 
-      let anyCounted = false;
+      const prevHeaderCountedById = voucher.counted_by_id ?? null;
+      const prevHeaderCountedBy = voucher.counted_by ?? null;
+      let hasCountChange = false;
       for (const patch of dto.items) {
         const target =
           (patch.id ? byId.get(Number(patch.id)) : undefined) ||
@@ -1767,6 +1829,9 @@ export class InventoryVouchersService {
             : null;
 
         if (patch.counted_quantity === null || patch.counted_quantity === undefined || patch.counted_quantity === ('' as any)) {
+          if (prevCountedQty !== null) {
+            hasCountChange = true;
+          }
           target.counted_quantity = null;
           target.counted_by_id = null;
           target.counted_by = null;
@@ -1788,8 +1853,8 @@ export class InventoryVouchersService {
           if (prevCountedQty !== counted) {
             target.counted_by_id = actor.id ?? null;
             target.counted_by = actorName;
+            hasCountChange = true;
           }
-          anyCounted = true;
         }
 
         if (patch.note !== undefined) {
@@ -1797,13 +1862,16 @@ export class InventoryVouchersService {
         }
       }
 
+      for (const item of items) {
+        this.applyLegacyLineCounterFallback(item, prevHeaderCountedById, prevHeaderCountedBy);
+      }
       await itemRepo.save(items);
 
       if (dto.note !== undefined) {
         voucher.note = dto.note ? dto.note.trim() : null;
       }
       voucher.updated_by = actorName;
-      if (anyCounted) {
+      if (hasCountChange) {
         voucher.counted_by = actorName;
         voucher.counted_by_id = actor.id ?? null;
         voucher.counted_at = new Date();

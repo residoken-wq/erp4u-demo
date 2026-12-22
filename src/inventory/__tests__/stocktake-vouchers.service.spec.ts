@@ -1420,6 +1420,227 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
       });
 
+      it('Lỗi 1 (updateCounts): dòng cũ có counted_by/counted_by_id NULL được điền người đếm cũ của đầu phiếu trước khi đổi đầu phiếu', async () => {
+        const counterB = { id: 8, name: 'Nhân viên đếm Demo 02' };
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? 'true' : null,
+          ),
+        };
+        const h = setupStocktakeHarness(undefined, undefined, undefined, systemService);
+        const created = await h.service.create(
+          {
+            voucher_type: InventoryVoucherType.COUNT,
+            warehouse_code: 'KHO_TP',
+            scope_type: 'CATEGORY',
+            scope_category: 'Ao',
+          },
+          creator,
+        );
+        // A đếm dòng 1, giả lập trạng thái sau migration: dòng 1 có counted_by/counted_by_id = NULL, đầu phiếu = A
+        await h.service.updateCounts(
+          created.id,
+          { items: [{ item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 }] },
+          counter,
+        );
+        const line1 = h.state.items.find((i) => i.item_id === 1);
+        line1.counted_by = null;
+        line1.counted_by_id = null;
+
+        // B cập nhật dòng 2 qua updateCounts (không gửi lại dòng 1)
+        const afterB = await h.service.updateCounts(
+          created.id,
+          { items: [{ item_type: 'PRODUCT', item_id: 3, counted_quantity: 5 }] },
+          counterB,
+        );
+        expect(afterB.counted_by_id).toBe(counterB.id);
+        expect(afterB.counted_by).toBe(counterB.name);
+        expect(afterB.items.find((i) => i.item_id === 1)).toMatchObject({
+          counted_by_id: counter.id,
+          counted_by: counter.name,
+        });
+        expect(afterB.items.find((i) => i.item_id === 3)).toMatchObject({
+          counted_by_id: counterB.id,
+          counted_by: counterB.name,
+        });
+
+        await expect(h.service.post(created.id, counter)).rejects.toThrow(ForbiddenException);
+        await expect(h.service.post(created.id, counterB)).rejects.toThrow(ForbiddenException);
+        await expect(h.service.post(created.id, creator)).rejects.toThrow(ForbiddenException);
+
+        const posted = await h.service.post(created.id, poster);
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+      });
+
+      it('Lỗi 1 (update): dòng cũ có counted_by/counted_by_id NULL được điền người đếm cũ của đầu phiếu trước khi đổi đầu phiếu', async () => {
+        const counterB = { id: 8, name: 'Nhân viên đếm Demo 02' };
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? 'true' : null,
+          ),
+        };
+        const h = setupStocktakeHarness(undefined, undefined, undefined, systemService);
+        const created = await h.service.create(
+          {
+            voucher_type: InventoryVoucherType.COUNT,
+            warehouse_code: 'KHO_TP',
+            scope_type: 'CATEGORY',
+            scope_category: 'Ao',
+          },
+          creator,
+        );
+        await h.service.updateCounts(
+          created.id,
+          { items: [{ item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 }] },
+          counter,
+        );
+        const line1 = h.state.items.find((i) => i.item_id === 1);
+        line1.counted_by = null;
+        line1.counted_by_id = null;
+
+        // B cập nhật phiếu qua update: giữ nguyên số đếm dòng 1, nhập dòng 2
+        const afterB = await h.service.update(
+          created.id,
+          {
+            items: [
+              { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 },
+              { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 3, counted_quantity: 5 },
+            ],
+          },
+          counterB,
+        );
+        expect(afterB.counted_by_id).toBe(counterB.id);
+        expect(afterB.counted_by).toBe(counterB.name);
+        expect(afterB.items.find((i) => i.item_id === 1)).toMatchObject({
+          counted_by_id: counter.id,
+          counted_by: counter.name,
+        });
+        expect(afterB.items.find((i) => i.item_id === 3)).toMatchObject({
+          counted_by_id: counterB.id,
+          counted_by: counterB.name,
+        });
+
+        await expect(h.service.post(created.id, counter)).rejects.toThrow(ForbiddenException);
+        await expect(h.service.post(created.id, counterB)).rejects.toThrow(ForbiddenException);
+        await expect(h.service.post(created.id, creator)).rejects.toThrow(ForbiddenException);
+
+        const posted = await h.service.post(created.id, poster);
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+      });
+
+      it('Lỗi 2 (updateCounts): gửi lại đúng số đếm hiện có (sau round2) không ghi đè đầu phiếu, vẫn cho phép người đó chốt; xoá số đếm thì có cập nhật đầu phiếu', async () => {
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? 'true' : null,
+          ),
+        };
+        const { service, created, state } = await createCountedStocktake(systemService);
+        const originalCountedAt = new Date('2026-01-01T08:00:00.000Z');
+        state.vouchers[0].counted_at = originalCountedAt;
+
+        // Người chốt (poster) gửi lại đúng số hiện có (bao gồm số lẻ làm tròn sau round2) và sửa ghi chú
+        const afterUnchanged = await service.updateCounts(
+          created.id,
+          {
+            note: 'Kiểm tra ghi chú',
+            items: [
+              { item_type: 'PRODUCT', item_id: 1, counted_quantity: 12.004 },
+              { item_type: 'PRODUCT', item_id: 3, counted_quantity: 5 },
+            ],
+          },
+          poster,
+        );
+        expect(afterUnchanged.counted_by_id).toBe(counter.id);
+        expect(afterUnchanged.counted_by).toBe(counter.name);
+        expect(afterUnchanged.counted_at).toEqual(originalCountedAt);
+        expect(afterUnchanged.note).toBe('Kiểm tra ghi chú');
+
+        // Người chốt vẫn tự chốt được vì không thay đổi số đếm nào
+        const posted = await service.post(created.id, poster);
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+
+        // Xoá số đếm của một dòng qua updateCounts được tính là thay đổi -> cập nhật đầu phiếu
+        const h2 = await createCountedStocktake(systemService);
+        h2.state.vouchers[0].counted_at = originalCountedAt;
+        const afterClear = await h2.service.updateCounts(
+          h2.created.id,
+          {
+            items: [
+              { item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 },
+              { item_type: 'PRODUCT', item_id: 3, counted_quantity: null },
+            ],
+          },
+          poster,
+        );
+        expect(afterClear.counted_by_id).toBe(poster.id);
+        expect(afterClear.counted_by).toBe(poster.name);
+        expect(afterClear.counted_at).not.toEqual(originalCountedAt);
+        expect(afterClear.items.find((i) => i.item_id === 1)).toMatchObject({
+          counted_by_id: counter.id,
+          counted_by: counter.name,
+        });
+        expect(afterClear.items.find((i) => i.item_id === 3)).toMatchObject({
+          counted_quantity: null,
+          counted_by_id: null,
+          counted_by: null,
+        });
+      });
+
+      it('Lỗi 2 (update): gửi lại đúng số đếm hiện có không ghi đè đầu phiếu, vẫn cho phép người đó chốt; xoá số đếm thì có cập nhật đầu phiếu', async () => {
+        const systemService = {
+          getValue: jest.fn(async (key: string) =>
+            key === STOCKTAKE_REQUIRE_SEPARATE_POSTER_KEY ? 'true' : null,
+          ),
+        };
+        const { service, created, state } = await createCountedStocktake(systemService);
+        const originalCountedAt = new Date('2026-01-01T08:00:00.000Z');
+        state.vouchers[0].counted_at = originalCountedAt;
+
+        const afterUnchanged = await service.update(
+          created.id,
+          {
+            note: 'Sửa ghi chú qua update',
+            items: [
+              { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, counted_quantity: 12.004 },
+              { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 3, counted_quantity: 5 },
+            ],
+          },
+          poster,
+        );
+        expect(afterUnchanged.counted_by_id).toBe(counter.id);
+        expect(afterUnchanged.counted_by).toBe(counter.name);
+        expect(afterUnchanged.counted_at).toEqual(originalCountedAt);
+
+        const posted = await service.post(created.id, poster);
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+
+        // Xoá số đếm của một dòng qua update được tính là thay đổi -> cập nhật đầu phiếu
+        const h2 = await createCountedStocktake(systemService);
+        h2.state.vouchers[0].counted_at = originalCountedAt;
+        const afterClear = await h2.service.update(
+          h2.created.id,
+          {
+            items: [
+              { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 },
+              { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 3, counted_quantity: null },
+            ],
+          },
+          poster,
+        );
+        expect(afterClear.counted_by_id).toBe(poster.id);
+        expect(afterClear.counted_by).toBe(poster.name);
+        expect(afterClear.counted_at).not.toEqual(originalCountedAt);
+        expect(afterClear.items.find((i) => i.item_id === 1)).toMatchObject({
+          counted_by_id: counter.id,
+          counted_by: counter.name,
+        });
+        expect(afterClear.items.find((i) => i.item_id === 3)).toMatchObject({
+          counted_quantity: null,
+          counted_by_id: null,
+          counted_by: null,
+        });
+      });
+
       it('OPENING voucher có cài đặt bật vẫn không bị chặn kể cả người lập tự chốt', async () => {
         const systemService = {
           getValue: jest.fn(async (key: string) =>
