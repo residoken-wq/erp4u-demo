@@ -13,19 +13,21 @@ import { SalesOrder } from '../sales/sales-order.entity';
 import { HrModule } from '../hr/hr.module';
 import { EmailService } from '../common/services/email.service';
 import { DemoModeService } from '../common/services/demo-mode.service';
+import { PortalWriteRequest } from './entities/portal-write-request.entity';
+import { PortalWriteCleanupService } from './portal-write-cleanup.service';
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([
             Customer, CustomerContact, SystemConfig,
             // Portal entities
-            PortalOtp, PortalSession, SalesOrder
+            PortalOtp, PortalSession, SalesOrder, PortalWriteRequest
         ]),
         SalesModule,
         SystemModule,
         HrModule,
     ],
     controllers: [PublicController, PortalController],
-    providers: [EmailService, DemoModeService]
+    providers: [EmailService, DemoModeService, PortalWriteCleanupService]
 })
 export class PublicModule { }
