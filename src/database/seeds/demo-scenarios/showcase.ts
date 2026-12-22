@@ -10,6 +10,7 @@ import { SystemConfig } from '../../../system/system-config.entity';
 import { ensureFixtures, productSku, UNIT_PRICE } from './fixtures';
 import type { HrScenarioContext } from './hr';
 import type { Scenario } from './index';
+import { ensureChatbotDemo, ensureOutsourcingPrintOrders } from './showcase-chatbot';
 import { dateOffset, SalesScenarioContext } from './sales';
 import type { SupplyScenarioContext } from './supply';
 import { ensureSupplyFixtures } from './supply-fixtures';
@@ -17,6 +18,7 @@ import { ensureSupplyFixtures } from './supply-fixtures';
 export interface ShowcaseScenarioContext extends HrScenarioContext, SalesScenarioContext {
   marketing: MarketingService;
   production: SupplyScenarioContext['production'];
+  purchasing: SupplyScenarioContext['purchasing'];
 }
 
 const marker = 'DEMO-S11';
@@ -130,13 +132,16 @@ async function ensureProduction(ctx: ShowcaseScenarioContext) {
 
 export const showcaseScenario: Scenario<ShowcaseScenarioContext> = {
   code: 'S11',
-  title: 'Tuyển dụng, chiến dịch nháp, vận đơn có phí, sản xuất đang chạy và website mẫu',
+  title: 'Tuyển dụng, chiến dịch nháp, vận đơn có phí, sản xuất đang chạy, website mẫu, hội thoại chatbot và PO gia công in',
   async run(ctx) {
     const recruitment = await ensureRecruitment(ctx);
     const campaigns = await ensureCampaigns(ctx);
     const delivery = await ensureDelivery(ctx);
     const production = await ensureProduction(ctx);
     const website = await ensureCompanyWebsite(ctx);
-    return recruitment || campaigns || delivery || production || website ? 'created' : 'skipped';
+    const chatbot = await ensureChatbotDemo(ctx);
+    const printOrders = await ensureOutsourcingPrintOrders(ctx);
+    return recruitment || campaigns || delivery || production || website || chatbot || printOrders
+      ? 'created' : 'skipped';
   },
 };
