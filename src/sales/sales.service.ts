@@ -2783,13 +2783,23 @@ export class SalesService {
     }
     // --- CUSTOMER PORTAL COMMENTS (SECURED BY UUID & RATE LIMITED) ---
     async portalAddComment(uuid: string, body: any, manager?: EntityManager) {
+        // Luôn chạy trong transaction để khoá dòng đơn trước khi đếm hạn mức, giữ khoá tới khi lưu xong.
+        if (manager) return this.portalAddCommentLocked(uuid, body, manager);
+        if (this.dataSource) {
+            return this.dataSource.transaction(tx => this.portalAddCommentLocked(uuid, body, tx));
+        }
+        return this.portalAddCommentLocked(uuid, body, undefined);
+    }
+
+    private async portalAddCommentLocked(uuid: string, body: any, manager?: EntityManager) {
         const orderRepo = manager?.getRepository(SalesOrder) ?? this.orderRepo;
         const commentRepo = manager?.getRepository(SalesComment) ?? this.commentRepo;
         let order: SalesOrder | null = null;
         try {
+            // Khoá dòng đơn (không join: FOR UPDATE không áp được lên phía nullable của outer join).
             order = await orderRepo.findOne({
                 where: { uuid },
-                relations: ['customer']
+                ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
             });
         } catch (err: any) {
             if (err?.code === '22P02' || String(err?.message).includes('invalid input syntax for type uuid')) {
@@ -2799,7 +2809,7 @@ export class SalesService {
         }
         if (!order) throw new NotFoundException('Quote not found');
 
-        // Rate limit: 20 comments / hour / order counted in DB
+        // Rate limit: 20 comments / hour / order counted in DB (đã giữ khoá dòng đơn nên các yêu cầu đồng thời được tuần tự hoá)
         const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
         const hourlyCount = await commentRepo.count({
             where: {
@@ -2814,7 +2824,11 @@ export class SalesService {
 
         let name = (body?.name || '').trim();
         if (name.length > 100) name = name.substring(0, 100);
-        if (!name) name = order.customer?.name || order.customer_name || 'Khách hàng';
+        if (!name) {
+            const customerName = order.customer_name
+                || (order.customer_id ? (await (manager ?? this.orderRepo.manager)?.getRepository(Customer).findOne({ where: { id: order.customer_id }, select: ['id', 'name'] }))?.name : undefined);
+            name = customerName || 'Khách hàng';
+        }
 
         const rawContent = (body?.content || '').trim();
         const cleanContent = sanitizeHtmlContent(rawContent).trim();
@@ -2836,8 +2850,14 @@ export class SalesService {
         });
 
         const saved = await commentRepo.save(comment);
-        const { mentioned_user_ids, ...rest } = saved;
-        return rest;
+        // DTO công khai: tuyệt đối không trả order/customer/thông tin nội bộ (kết quả còn được lưu để phát lại theo Idempotency-Key).
+        return {
+            id: saved.id,
+            content: saved.content,
+            sender_type: saved.sender_type,
+            sender_name: saved.sender_name,
+            created_at: saved.created_at,
+        };
     }
 
     async portalDeleteComment(uuid: string, commentId: number) {

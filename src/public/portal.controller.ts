@@ -33,6 +33,14 @@ import { getPortalSessionTtlMs } from '../common/security/session-ttl.util';
 export class PortalController {
     private readonly logger = new Logger(PortalController.name);
 
+    /** Chỉ log tên thao tác + mã lỗi DB + mã tương quan; không log đối tượng lỗi (QueryFailedError chứa tham số INSERT/mã phiên). */
+    private logFailure(operation: string, error: unknown): void {
+        const code = (error as { code?: unknown })?.code;
+        const safeCode = typeof code === 'string' || typeof code === 'number' ? String(code).slice(0, 32) : 'n/a';
+        const correlationId = crypto.randomBytes(4).toString('hex');
+        this.logger.error(`Portal operation failed: ${operation} (code=${safeCode}, ref=${correlationId})`);
+    }
+
     constructor(
         @InjectRepository(Customer)
         private readonly customerRepo: Repository<Customer>,
@@ -314,7 +322,7 @@ export class PortalController {
             };
         } catch (error) {
             if (error instanceof HttpException) throw error;
-            console.error('Error verifying OTP:', error);
+            this.logFailure('verifying OTP', error);
             throw new HttpException('Lỗi server khi xác thực OTP', HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
@@ -425,7 +433,7 @@ export class PortalController {
             };
         } catch (error) {
             if (error instanceof HttpException) throw error;
-            console.error('Error fetching dashboard:', error);
+            this.logFailure('fetching dashboard', error);
             throw new HttpException('Lỗi server khi tải dữ liệu dashboard', HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
@@ -563,7 +571,7 @@ export class PortalController {
             };
         } catch (error) {
             if (error instanceof HttpException) throw error;
-            console.error('Error creating reorder:', error);
+            this.logFailure('creating reorder', error);
             throw new HttpException('Lỗi khi tạo báo giá mới', HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
@@ -790,7 +798,7 @@ export class PortalController {
             };
         } catch (error) {
             if (error instanceof HttpException) throw error;
-            console.error('Error creating promotion order:', error);
+            this.logFailure('creating promotion order', error);
             throw new HttpException('Lỗi khi tạo đơn hàng từ khuyến mãi', HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
@@ -855,7 +863,7 @@ export class PortalController {
             };
         } catch (error) {
             if (error instanceof HttpException) throw error;
-            console.error('Error fetching product stats:', error);
+            this.logFailure('fetching product stats', error);
             throw new HttpException('Lỗi server khi tải thống kê sản phẩm', HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
@@ -979,7 +987,7 @@ export class PortalController {
             };
         } catch (error) {
             if (error instanceof HttpException) throw error;
-            console.error('Error creating custom order:', error);
+            this.logFailure('creating custom order', error);
             throw new HttpException('Lỗi khi tạo báo giá tự thiết kế', HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }

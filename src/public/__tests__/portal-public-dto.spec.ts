@@ -22,7 +22,7 @@ function makeTransactionHost() {
         getRepository: () => requests,
     } as unknown as EntityManager;
     const host = { transaction: (callback: (tx: EntityManager) => Promise<unknown>) => callback(manager) };
-    return { host: host as EntityManager, manager, requests };
+    return { host: host as EntityManager, manager, requests, records };
 }
 
 describe('DTO route công khai/portal', () => {
@@ -80,35 +80,56 @@ describe('DTO route công khai/portal', () => {
 describe('Chống gửi lặp: nộp hồ sơ và bình luận báo giá công khai', () => {
     const application: any = { name: 'Ứng viên Demo 01', email: 'demo@example.com', job_post_id: 1 };
 
-    it('apply: cùng Idempotency-Key không tạo ứng viên thứ hai; không có khoá giữ hành vi cũ', async () => {
-        const { host, manager } = makeTransactionHost();
+    it('apply: khoá mạnh — lần đầu trả token, phát lại KHÔNG trả token và không tạo ứng viên thứ hai', async () => {
+        const { host, manager, records } = makeTransactionHost();
+        let seq = 0;
+        const createCandidate = jest.fn(async () => ({ portal_token: `token-${++seq}` }));
+        const controller = new PublicController({ manager: host } as any, null, null, { createCandidate } as any, undefined, null);
+        const strongKey = require('crypto').randomUUID();
+
+        const first: any = await controller.applyJob(application, strongKey);
+        expect(first).toEqual({ success: true, message: 'Application submitted', token: 'token-1' });
+        const retry: any = await controller.applyJob({ ...application }, strongKey);
+        expect(retry).toEqual({ success: true, message: 'Application submitted', token: null, duplicate: true });
+        expect(createCandidate).toHaveBeenCalledTimes(1);
+        expect(createCandidate).toHaveBeenCalledWith(expect.any(Object), manager);
+        expect(JSON.stringify([...records.values()])).not.toContain('token-1');
+
+        await expect(controller.applyJob({ ...application, name: 'Ứng viên Demo 02' }, strongKey))
+            .rejects.toMatchObject({ status: 409 });
+        // khoá qua body client_request_id cũng theo cùng quy tắc
+        const bodyKey = 'demoBodyKey_0123456789ABCDEF';
+        await controller.applyJob({ ...application, client_request_id: bodyKey } as any);
+        const bodyRetry: any = await controller.applyJob({ ...application, client_request_id: bodyKey } as any);
+        expect(bodyRetry.token).toBeNull();
+        expect(createCandidate).toHaveBeenCalledTimes(2);
+    });
+
+    it('apply: khoá yếu/đoán được (vd. "1", "demo-key-1") bị bỏ qua idempotency; không khoá giữ hành vi cũ', async () => {
+        const { host } = makeTransactionHost();
         let seq = 0;
         const createCandidate = jest.fn(async () => ({ portal_token: `token-${++seq}` }));
         const controller = new PublicController({ manager: host } as any, null, null, { createCandidate } as any, undefined, null);
 
-        const first = await controller.applyJob(application, 'demo-key-1');
-        const retry = await controller.applyJob({ ...application }, 'demo-key-1');
-        expect(retry).toEqual(first);
-        expect(createCandidate).toHaveBeenCalledTimes(1);
-        expect(createCandidate).toHaveBeenCalledWith(expect.any(Object), manager);
-
-        await expect(controller.applyJob({ ...application, name: 'Ứng viên Demo 02' }, 'demo-key-1'))
-            .rejects.toMatchObject({ status: 409 });
-
+        const a: any = await controller.applyJob(application, '1');
+        const b: any = await controller.applyJob(application, '1');
+        await controller.applyJob({ ...application, client_request_id: 'demo-key-1' } as any);
         await controller.applyJob(application);
-        await controller.applyJob(application);
-        expect(createCandidate).toHaveBeenCalledTimes(3);
+        expect(createCandidate).toHaveBeenCalledTimes(4);
+        expect(a.token).toBe('token-1');
+        expect(b.token).toBe('token-2');
+        expect(b.duplicate).toBeUndefined();
     });
 
     it('bình luận: cùng khoá chỉ ghi một bình luận; không khoá thì mỗi lần một bình luận', async () => {
         const { host, manager } = makeTransactionHost();
         let seq = 0;
-        const portalAddComment = jest.fn(async () => ({ id: ++seq }));
+        const portalAddComment = jest.fn(async () => ({ id: ++seq, content: 'Demo', sender_type: 'CUSTOMER', sender_name: 'Khách hàng Demo 01', created_at: new Date(0) }));
         const controller = new PublicController({ manager: host } as any, { portalAddComment } as any, null, null, undefined, null);
         const body: any = { content: 'Demo', name: 'Khách hàng Demo 01' };
 
-        const first = await controller.portalAddComment('UUID-DEMO', body, 'demo-key-2');
-        await expect(controller.portalAddComment('uuid-demo', { ...body }, 'demo-key-2')).resolves.toEqual(first);
+        const first = await controller.portalAddComment('UUID-DEMO', body, 'demo-key-2-0123456789abcdef');
+        await expect(controller.portalAddComment('uuid-demo', { ...body }, 'demo-key-2-0123456789abcdef')).resolves.toEqual(first);
         expect(portalAddComment).toHaveBeenCalledTimes(1);
         expect(portalAddComment).toHaveBeenCalledWith('UUID-DEMO', body, manager);
 

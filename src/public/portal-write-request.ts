@@ -13,6 +13,8 @@ export async function runPortalWrite<T, Body extends { client_request_id?: strin
     body: Body,
     headerKey: string | undefined,
     write: (manager?: EntityManager) => Promise<T>,
+    /** Chuyển kết quả lần đầu thành bản lưu/phát lại (vd. bỏ token). Lần đầu vẫn trả kết quả gốc. */
+    toStoredResponse?: (response: T) => T,
 ): Promise<T> {
     const { client_request_id, ...payload } = body;
     const requestKey = normalizeClientRequestId(headerKey?.trim() || client_request_id);
@@ -32,7 +34,8 @@ export async function runPortalWrite<T, Body extends { client_request_id?: strin
         }
 
         const response = await write(manager);
-        await requests.insert({ key_hash: keyHash, request_hash: requestHash, response: response as object });
+        const stored = toStoredResponse ? toStoredResponse(response) : response;
+        await requests.insert({ key_hash: keyHash, request_hash: requestHash, response: stored as object });
         return response;
     });
 }

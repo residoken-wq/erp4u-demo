@@ -27,6 +27,8 @@ import {
 } from './portal-write.dto';
 import { runPortalWrite } from './portal-write-request';
 
+const STRONG_IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{20,64}$/; // 64 = giới hạn của normalizeClientRequestId
+
 function publicJob(job: JobPost) {
     const { id, slug, title, department, location, description, salary_range, job_type, expires_at } = job;
     return { id, slug, title, department, location, description, salary_range, job_type, expires_at };
@@ -106,8 +108,16 @@ export class PublicController {
             (extra_info != null && JSON.stringify(extra_info).length > 16384)) {
             throw new HttpException('Invalid job application', HttpStatus.BAD_REQUEST);
         }
-        // Có Idempotency-Key: gửi lại cùng khoá + cùng nội dung trả đúng kết quả lần đầu, không tạo ứng viên thứ hai.
-        return runPortalWrite(this.configRepo?.manager, ['recruitment-apply'], data, requestKey, async manager => {
+        // Chỉ áp idempotency khi khoá đủ entropy (UUID / chuỗi ngẫu nhiên dài); khoá đoán được → coi như không có khoá.
+        const headerKey = requestKey?.trim();
+        const bodyKey = (data as { client_request_id?: unknown })?.client_request_id;
+        const candidateKey = headerKey || (bodyKey != null ? String(bodyKey).trim() : '');
+        const strongKey = !!candidateKey && STRONG_IDEMPOTENCY_KEY.test(candidateKey);
+        const { client_request_id: _ignored, ...dataNoKey } = (data ?? {}) as RecruitmentApplyDto & { client_request_id?: string };
+        const writeBody: Omit<RecruitmentApplyDto, 'client_request_id'> & { client_request_id?: string } = strongKey ? { ...dataNoKey, client_request_id: candidateKey } : dataNoKey;
+        // Gửi lại cùng khoá + cùng nội dung KHÔNG tạo ứng viên thứ hai và KHÔNG trả lại token portal.
+        type ApplyResult = { success: boolean; message: string; token: string | null; duplicate?: boolean };
+        return runPortalWrite<ApplyResult, { client_request_id?: string }>(this.configRepo?.manager, ['recruitment-apply'], writeBody, undefined, async manager => {
             const candidate = await this.hrService.createCandidate({
                 name, email, job_post_id: jobId, phone, cv_url, extra_info,
             }, manager);
@@ -115,9 +125,9 @@ export class PublicController {
             return {
                 success: true,
                 message: 'Application submitted',
-                token: candidate.portal_token
+                token: candidate.portal_token as string | null,
             };
-        });
+        }, response => ({ success: response.success, message: response.message, token: null, duplicate: true }));
     }
 
     @Public()
@@ -406,6 +416,7 @@ export class PublicController {
         @Param('uuid') uuid: string, @Body(portalLenientPipe) body: PortalQuoteCommentDto,
         @Headers('idempotency-key') requestKey?: string,
     ) {
+        // portalAddComment tự khoá dòng đơn + trả DTO công khai (không có order/customer) trước khi lưu phát lại.
         return runPortalWrite(this.configRepo?.manager, ['quote-comment', uuid.toLowerCase()], body, requestKey,
             manager => this.salesService.portalAddComment(uuid, body, manager));
     }
