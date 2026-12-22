@@ -38,3 +38,27 @@ Chỉ chạy kịch bản ghi dữ liệu trên tenant demo được đặt lạ
 
 Khi quay, dùng các action `click`, `fill`, `select`, `date`, `hover` để thấy chuột di chuyển trước thao tác. Ảnh tĩnh luôn ẩn con trỏ và vòng nhấn. Đặt `KH_SHOT_SKIP_VIDEO=1` để bỏ qua quay và các khoảng dừng dành cho video.
 
+## Kiểm tra nhanh màn hình
+
+Quét toàn bộ route tĩnh trong `frontend/src/App.tsx` (chỉ đọc, chặn mọi API khác `GET` trừ đăng nhập/refresh) để phát hiện API 4xx/5xx, lỗi console/`pageerror`, trang trắng hoặc màn hình "Đã xảy ra lỗi":
+
+```sh
+cd tools/kh-screenshots
+SMOKE_ROLES="Admin,Kinh doanh,Kho,Kế toán" node smoke-routes.mjs
+```
+
+Trong PowerShell:
+
+```powershell
+$env:SMOKE_ROLES = 'Admin,Kinh doanh,Kho,Kế toán'
+node tools/kh-screenshots/smoke-routes.mjs
+```
+
+Biến môi trường tuỳ chọn:
+- `SMOKE_BASE_URL`: mặc định `https://erp4u-demo.conix.cloud`.
+- `SMOKE_ROLES`: danh sách vai trò demo phân cách dấu phẩy (mặc định `Admin`).
+- `SMOKE_ROUTES`: thêm route bổ sung phân cách dấu phẩy.
+
+Kết quả được xuất ra `.agent/tmp/DEMO-SMOKE1/report.json` và `.agent/tmp/DEMO-SMOKE1/report.md` (ghi riêng 403 của vai trò không phải Admin vào mục tham khảo).
+
+
