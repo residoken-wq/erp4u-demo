@@ -1,8 +1,9 @@
 import { INestApplication } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
-import { RATE_LIMIT_KEY, RateLimitModule } from '../../common/security/rate-limit';
+import { RATE_LIMIT_KEY, RateLimitGuard, RateLimitModule } from '../../common/security/rate-limit';
 import { AnalyticsController } from '../analytics.controller';
 import { AnalyticsService } from '../analytics.service';
 
@@ -25,10 +26,21 @@ describe('Public analytics ping', () => {
     });
 
     it('uses the public IP rate limit of 60 requests per minute', () => {
+        expect(Reflect.getMetadata(GUARDS_METADATA, AnalyticsController.prototype.ping)).toContain(RateLimitGuard);
         const rule = new Reflector().get(RATE_LIMIT_KEY, AnalyticsController.prototype.ping);
         expect(rule.prefix).toBe('analytics:ping:ip');
         expect(rule.maxGetter()).toBe(60);
         expect(rule.windowMsGetter()).toBe(60000);
+    });
+
+    it.each([
+        { path: '/demo' },
+        { session_id: 42 },
+        { session_id: 'demo', path: ['/demo'] },
+        { session_id: 'demo', user_agent: true },
+    ])('rejects a missing session or invalid field type before storage: %j', async body => {
+        await request(app.getHttpServer()).post('/public/analytics/ping').send(body).expect(400);
+        expect(ping).not.toHaveBeenCalled();
     });
 
     it('validates the DTO and caps the user agent passed to storage', async () => {

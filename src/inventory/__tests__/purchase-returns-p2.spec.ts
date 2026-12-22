@@ -34,6 +34,7 @@ import { StockHistory } from '../stock-history.entity';
 describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () => {
   let service: PurchaseReturnsService;
   let financeService: FinanceService;
+  let saveReturn: jest.Mock;
   let suppliersService: SuppliersService;
   let purchasingService: PurchasingService;
   let store: {
@@ -232,6 +233,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
     };
 
     const returnRepo = makeRepo('PurchaseReturn', () => store.returns);
+    saveReturn = returnRepo.save;
     const returnItemRepo = makeRepo('PurchaseReturnItem', () => store.returnItems);
     const poRepo = makeRepo('PurchaseOrder', () => store.pos);
     const poItemRepo = makeRepo('PurchaseOrderItem', () => store.poItems);
@@ -1414,7 +1416,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(savedItem.warehouse_code).toBe('KHO_LOI');
     });
 
-    it('42-05: settleReturn replay is idempotent on PurchaseReturn without PO and 0-value return', async () => {
+    it.each([0, 200000])('42-05: replay without PO records a return worth %i only once', async amount => {
       store.suppliers.push({ id: 2, name: 'Xuong Demo 02', debt: 0, credit_balance: 0 });
       store.materials.push({ id: 20, code: 'NPL-20', name: 'Chi Demo 02', quantity_in_stock: 50 });
       store.issues.push({
@@ -1427,6 +1429,14 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         supplier_id: 2,
       });
       store.issueItems.push({ id: 401, issue_id: 400, material_id: 20, quantity: 10 });
+      if (amount) {
+        store.transactions.push({
+          id: 800, date: '2026-12-01', type: 'EXPENSE', status: 'COMPLETED',
+          reference_code: 'PXK-4205', reference_type: 'GOODS_ISSUE_NPL',
+          amount: 1000000, allocations: [{ refCode: 'SO-A', amount: 1000000 }],
+          is_accounting: true,
+        });
+      }
       store.returns.push({
         id: 500,
         code: 'PHN-4205',
@@ -1437,8 +1447,8 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         supplier_id: 2,
         warehouse_code: 'KHO_NPL',
         settlement_method: 'NPL_RETURN_ONLY',
-        total_goods_amount: 0,
-        total_amount: 0,
+        total_goods_amount: amount,
+        total_amount: amount,
         finance_transaction_id: null,
       });
       store.returnItems.push({
@@ -1448,8 +1458,8 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         material_id: 20,
         warehouse_code: 'KHO_NPL',
         quantity: 2,
-        unit_price: 0,
-        subtotal: 0,
+        unit_price: amount / 2,
+        subtotal: amount,
       });
 
       const first = await service.settleReturn(
@@ -1459,9 +1469,19 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       );
       expect(first.status).toBe('COMPLETED');
       expect(first.settle_request_key).toBe('settle-no-po-1');
-      expect(store.transactions).toHaveLength(0);
+      expect(first.po_id).toBeNull();
+      expect(saveReturn).toHaveBeenCalledTimes(1);
+      const transactionId = first.finance_transaction_id;
+      if (amount) {
+        expect(store.transactions).toContainEqual(expect.objectContaining({
+          id: transactionId, reference_type: 'GOODS_RETURN_NPL', amount,
+        }));
+      } else {
+        expect(transactionId).toBeNull();
+      }
+      const createTransaction = jest.spyOn(financeService, 'createTransaction');
 
-      // Replay with same key succeeds idempotently even with po_id = null and finance_transaction_id = null
+      // Replay must reuse the first result even when there is no financial transaction.
       const replay = await service.settleReturn(
         500,
         { settlement_method: 'NPL_RETURN_ONLY', request_key: 'settle-no-po-1' },
@@ -1469,6 +1489,10 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       );
       expect(replay.id).toBe(500);
       expect(replay.status).toBe('COMPLETED');
+      expect(replay.finance_transaction_id).toBe(transactionId);
+      expect(createTransaction).not.toHaveBeenCalled();
+      expect(store.transactions).toHaveLength(amount ? 2 : 0);
+      expect(saveReturn).toHaveBeenCalledTimes(1);
 
       // Replay with a different key is rejected
       await expect(
