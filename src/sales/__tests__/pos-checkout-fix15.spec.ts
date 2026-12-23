@@ -321,7 +321,7 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
       );
 
       expect(order.discount_amount).toBe(20000);
-      expect(order.discount_rate).toBe(20);
+      expect(order.discount_rate).toBe(0); // KM => không lưu rate
       expect(order.total_amount).toBe(80000);
       expect(promoStore.get(1)?.used_count).toBe(2);
       expect(order.contract_variables?.promotion_id).toBe(1);
@@ -436,10 +436,30 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
       expect(String(rejected[0].reason?.message || '')).toMatch(/hết lượt sử dụng/i);
       expect(promoStore.get(4)?.used_count).toBe(1);
     });
+
+    it('increments used_count exactly once when the same client_request_id is retried', async () => {
+      promoStore.set(5, {
+        id: 5, name: 'Retry KM', description: '', discount_type: DiscountType.FIXED_AMOUNT, discount_value: 10000,
+        start_date: new Date(todayStr), end_date: new Date('2099-12-31'), is_active: true,
+        applicable_customer_ids: [], applicable_product_ids: [], min_quantity: null as any, min_order_value: null as any,
+        max_uses: 5, used_count: 0, created_at: new Date(), updated_at: new Date(),
+      });
+      const dto = {
+        client_request_id: 'REQ-RETRY-1',
+        items: [{ product_id: 101, quantity: 1 }],
+        promotion_id: 5,
+        payments: [{ method: 'CASH', amount: 40000 }],
+      };
+      const first = await service.posCheckout(dto, { id: 1, username: 'cashier1' });
+      mockOrderRepo.findOne.mockResolvedValueOnce(first);
+      const second = await service.posCheckout(dto, { id: 1, username: 'cashier1' });
+      expect(second.order_code).toBe(first.order_code);
+      expect(promoStore.get(5)?.used_count).toBe(1);
+    });
   });
 
   describe('37-08: Discount normalization & audit trail', () => {
-    it('normalizes discount_rate to match discount_amount when amount takes precedence', async () => {
+    it('stores discount_rate = 0 when discount is by amount (amount takes precedence)', async () => {
       const order = await service.posCheckout(
         {
           client_request_id: 'REQ-NORM-1',
@@ -452,7 +472,7 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
       );
 
       expect(order.discount_amount).toBe(25000);
-      expect(order.discount_rate).toBe(25);
+      expect(order.discount_rate).toBe(0);
       expect(order.total_amount).toBe(75000);
     });
 
@@ -470,7 +490,7 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
       );
 
       expect(order.discount_amount).toBe(9000);
-      expect(order.discount_rate).toBe(10);
+      expect(order.discount_rate).toBe(0);
       expect(order.contract_variables?.price_overridden).toBe(true);
 
       expect(mockSystemService.logAction).toHaveBeenCalledTimes(1);
@@ -485,8 +505,10 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
         order_code: order.order_code,
         operator_id: 7,
         operator_username: 'manager_demo',
-        discount_rate: 10,
+        cashier_id: 7,
+        discount_rate: 0,
         discount_amount: 9000,
+        discount_approved_by: null,
         price_overridden: true,
         price_overrides: [
           {
@@ -498,6 +520,39 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
         ],
       });
       expect(callArgs[8]).toBe('Nhân viên Demo');
+    });
+
+    it('stores discount_rate only for percent discount and records discount_approved_by when over limit by SALES:update user', async () => {
+      mockPermCache.hasAny.mockResolvedValue(true);
+      const order = await service.posCheckout(
+        {
+          client_request_id: 'REQ-APPROVE-1',
+          items: [{ product_id: 101, quantity: 2 }], // 100,000
+          discount_rate: 30, // > POS_MAX_DISCOUNT_RATE (10)
+          payments: [{ method: 'CASH', amount: 70000 }],
+        },
+        { id: 9, groupId: 1, username: 'manager1' },
+      );
+      expect(order.discount_rate).toBe(30);
+      expect(order.discount_amount).toBe(30000);
+      expect(order.contract_variables?.discount_approved_by).toBe(9);
+      const meta = mockSystemService.logAction.mock.calls.at(-1)[6];
+      expect(meta).toMatchObject({ cashier_id: 9, discount_rate: 30, discount_approved_by: 9 });
+    });
+
+    it('does not set discount_approved_by when discount is within the limit', async () => {
+      mockPermCache.hasAny.mockResolvedValue(true);
+      const order = await service.posCheckout(
+        {
+          client_request_id: 'REQ-APPROVE-2',
+          items: [{ product_id: 101, quantity: 2 }],
+          discount_rate: 5,
+          payments: [{ method: 'CASH', amount: 95000 }],
+        },
+        { id: 9, groupId: 1, username: 'manager1' },
+      );
+      expect(order.discount_rate).toBe(5);
+      expect(order.contract_variables?.discount_approved_by).toBeUndefined();
     });
   });
   describe('GOLIVE-REVIEW-FIX1: expected_total_amount guard & VN promotion date', () => {

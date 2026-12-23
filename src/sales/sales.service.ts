@@ -1156,11 +1156,20 @@ export class SalesService {
         const manualDiscountAmount = manualCalc.discountAmount;
 
         // Enforce POS max discount limit on manual discount unless user has permission to override price/discount
+        const maxDiscountConfig = await this.systemService.getValue('POS_MAX_DISCOUNT_RATE');
+        const maxDiscountRate = maxDiscountConfig !== null && !isNaN(Number(maxDiscountConfig))
+            ? Number(maxDiscountConfig)
+            : 10;
+        // 37-08: ghi nhận người duyệt khi giảm vượt hạn mức (chỉ người có SALES:update mới vượt được)
+        const manualEffectiveRate = manualCalc.itemsSubtotal > 0
+            ? (manualDiscountAmount / manualCalc.itemsSubtotal) * 100
+            : 0;
+        const discountExceedsLimit = manualDiscountAmount > 0 && (manualEffectiveRate > maxDiscountRate + 0.0001 || discountRateInput > maxDiscountRate);
+        const approverId = Number(actor?.id ?? actor?.userId);
+        const discountApprovedBy = canOverridePrice && discountExceedsLimit && Number.isSafeInteger(approverId) && approverId > 0
+            ? approverId
+            : null;
         if (!canOverridePrice) {
-            const maxDiscountConfig = await this.systemService.getValue('POS_MAX_DISCOUNT_RATE');
-            const maxDiscountRate = maxDiscountConfig !== null && !isNaN(Number(maxDiscountConfig))
-                ? Number(maxDiscountConfig)
-                : 10;
 
             if (discountRateInput > maxDiscountRate) {
                 throw new BadRequestException(`Tỷ lệ chiết khấu (${discountRateInput}%) vượt quá hạn mức cho phép (${maxDiscountRate}%)`);
@@ -1337,7 +1346,9 @@ export class SalesService {
                 shipping_fee: Number(dto.shipping_fee) || 0,
             });
             const normalizedDiscountAmount = finalCalc.discountAmount;
-            const normalizedDiscountRate = finalCalc.itemsSubtotal > 0 && normalizedDiscountAmount > 0
+            // 37-08: chỉ lưu discount_rate khi giảm thuần theo %; giảm theo số tiền/khuyến mãi => rate = 0
+            const percentOnlyDiscount = discountRateInput > 0 && discountAmountInput === 0 && !lockedPromotion;
+            const normalizedDiscountRate = percentOnlyDiscount && finalCalc.itemsSubtotal > 0 && normalizedDiscountAmount > 0
                 ? Math.round(((normalizedDiscountAmount / finalCalc.itemsSubtotal) * 100) * 100) / 100
                 : 0;
             const finalTotal = finalCalc.totalAmount;
@@ -1453,6 +1464,7 @@ export class SalesService {
                 client_request_id: clientRequestId,
                 ...(appliedPromotionInfo ? { promotion_id: appliedPromotionInfo.id, promotion_name: appliedPromotionInfo.name, promotion_discount_amount: appliedPromotionInfo.discount_amount } : {}),
                 ...(priceOverrides.length > 0 ? { price_overridden: true } : {}),
+                ...(discountApprovedBy ? { discount_approved_by: discountApprovedBy } : {}),
             };
 
             const order = manager.getRepository(SalesOrder).create({
@@ -1636,7 +1648,7 @@ export class SalesService {
                 const auditDescParts = [`POS Checkout ${resultOrder.order_code}`];
                 if (audit?.discountAmount > 0) {
                     auditDescParts.push(
-                        `Giảm: ${Number(audit.discountAmount).toLocaleString('vi-VN')}đ (${audit.discountRate}%)`,
+                        `Giảm: ${Number(audit.discountAmount).toLocaleString('vi-VN')}đ${audit.discountRate > 0 ? ` (${audit.discountRate}%)` : ''}`,
                     );
                 }
                 if (audit?.promotion) {
@@ -1663,6 +1675,8 @@ export class SalesService {
                         promotion_id: audit?.promotion?.id ?? null,
                         promotion_name: audit?.promotion?.name ?? null,
                         promotion_discount_amount: audit?.promotion?.discount_amount ?? 0,
+                        cashier_id: Number.isFinite(operatorId) && operatorId > 0 ? operatorId : null,
+                        discount_approved_by: discountApprovedBy,
                         price_overridden: (audit?.priceOverrides?.length ?? 0) > 0,
                         price_overrides: audit?.priceOverrides ?? [],
                         total_amount: audit?.totalAmount ?? Number(resultOrder.total_amount),

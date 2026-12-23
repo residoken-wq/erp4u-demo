@@ -79,6 +79,8 @@ const PosPage: React.FC = () => {
     const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [promotions, setPromotions] = useState<PosPromotionOption[]>([]);
+    const [manualDiscountMode, setManualDiscountMode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT');
+    const [manualDiscountInput, setManualDiscountInput] = useState<number | null>(null);
     const [selectedPromotionId, setSelectedPromotionId] = useState<number | undefined>(undefined);
     const [paymentLines, setPaymentLines] = useState<PosPaymentDraftLine[]>([
         { id: 'pay-1', method: 'CASH', amount: 0 },
@@ -309,15 +311,27 @@ const PosPage: React.FC = () => {
             ),
         [selectedPromotion, cart, selectedCustomer, rawSubtotal],
     );
+    // 37-07: chiết khấu tay (% hoặc số tiền); server tính lại và kiểm hạn mức POS_MAX_DISCOUNT_RATE
+    const manualDiscountValue = Math.max(0, Number(manualDiscountInput) || 0);
+    const manualDiscountAmount = useMemo(() => {
+        if (manualDiscountValue <= 0) return 0;
+        return calculateOrderTotals({
+            items: cart.map(item => ({ quantity: item.qty, unit_price: item.base_price })),
+            discount_rate: manualDiscountMode === 'PERCENT' ? manualDiscountValue : 0,
+            discount_amount: manualDiscountMode === 'AMOUNT' ? manualDiscountValue : 0,
+            vat_rate: 0,
+            shipping_fee: 0,
+        }).discountAmount;
+    }, [cart, manualDiscountMode, manualDiscountValue]);
     const cartTotals = useMemo(() => {
         return calculateOrderTotals({
             items: cart.map(item => ({ quantity: item.qty, unit_price: item.base_price })),
             discount_rate: 0,
-            discount_amount: promotionEval.eligible ? promotionEval.discountAmount : 0,
+            discount_amount: manualDiscountAmount + (promotionEval.eligible ? promotionEval.discountAmount : 0),
             vat_rate: vatRate,
             shipping_fee: shippingFee,
         });
-    }, [cart, promotionEval, vatRate, shippingFee]);
+    }, [cart, promotionEval, manualDiscountAmount, vatRate, shippingFee]);
     const subtotalAmount = cartTotals.itemsSubtotal;
     const discountAmount = cartTotals.discountAmount;
     const vatAmount = cartTotals.vatAmount;
@@ -444,6 +458,9 @@ const PosPage: React.FC = () => {
         vat_rate: vatRate,
         shipping_fee: shippingFee,
         ...(selectedPromotionId && promotionEval.eligible ? { promotion_id: selectedPromotionId } : {}),
+        ...(manualDiscountValue > 0
+            ? (manualDiscountMode === 'PERCENT' ? { discount_rate: manualDiscountValue } : { discount_amount: manualDiscountValue })
+            : {}),
         payments: paymentBreakdown.normalizedPayments,
         // Final total shown to the cashier; server rejects with 409 POS_TOTAL_CHANGED if it computes another total.
         expected_total_amount: totalAmount,
@@ -491,6 +508,7 @@ const PosPage: React.FC = () => {
             setCart([]);
             setSelectedCustomer(null);
             setSelectedPromotionId(undefined);
+            setManualDiscountInput(null);
             setVatRate(0);
             setShippingFee(0);
             setPaymentLines([
@@ -866,6 +884,24 @@ const PosPage: React.FC = () => {
                             };
                         })}
                     />
+                    <Space.Compact size="small" style={{ width: '100%', marginTop: 6 }}>
+                        <Select
+                            value={manualDiscountMode}
+                            disabled={checkingOut}
+                            onChange={(v) => { setManualDiscountMode(v); setManualDiscountInput(null); }}
+                            options={[{ value: 'PERCENT', label: 'CK %' }, { value: 'AMOUNT', label: 'CK đ' }]}
+                            style={{ width: 80 }}
+                        />
+                        <InputNumber
+                            min={0}
+                            max={manualDiscountMode === 'PERCENT' ? 100 : undefined}
+                            disabled={checkingOut}
+                            value={manualDiscountInput}
+                            onChange={(v) => setManualDiscountInput(v === null ? null : Number(v))}
+                            placeholder="Chiết khấu thêm (tuỳ chọn)"
+                            style={{ width: '100%' }}
+                        />
+                    </Space.Compact>
                     {selectedPromotion && !promotionEval.eligible && promotionEval.reason && (
                         <Text type="warning" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
                             {promotionEval.reason}
