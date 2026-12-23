@@ -259,11 +259,27 @@ export default {
     // Chỉ đọc, dữ liệu sẵn có trên demo: quay ngay bằng KH_SHOT_LOGIN=demo-button KH_SHOT_ARTICLES=FIN-020.
     'FIN-020': {
         route: '/finance', role: 'Kế Toán', setup,
-        result: 'Tab Lợi Nhuận SO hiện cột Tổng Chi Dự Kiến, LN Dự kiến và Biên LN của các đơn bán.',
+        result: 'Tab Lợi Nhuận SO hiện cột Tổng Chi Dự Kiến, LN Dự kiến và Biên LN của các đơn bán; bảng cuộn sang phải để thấy đủ các cột lợi nhuận.',
         steps: [
-            step(1, 'FIN-020-step-02-vi.webp', tab('SO_PROFIT'),
+            step(1, 'FIN-020-step-02-vi.webp',
+                { type: 'goto', path: '/finance' },
+                { type: 'click', role: 'tab', name: /Lợi Nhuận SO/ },
                 { type: 'wait', role: 'columnheader', name: /Tổng Chi Dự Kiến/ },
-                { type: 'expect', role: 'columnheader', name: /Tổng Chi Dự Kiến/ }),
+                custom(async page => {
+                    const row = page.locator('.ant-table-row').filter({ hasText: 'Khách hàng Test 01' }).first();
+                    await row.waitFor({ state: 'visible' });
+                    await row.hover();
+                    await page.waitForTimeout(800);
+                    // Cuộn ngang bảng sang phải để thấy các cột LN Dự kiến và Biên LN.
+                    await page.evaluate(async () => {
+                        const els = [...document.querySelectorAll('.ant-table-body, .ant-table-content')]
+                            .filter(e => e.scrollWidth > e.clientWidth + 1);
+                        for (const el of els) el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+                        await new Promise(r => setTimeout(r, 1200));
+                    });
+                }),
+                { type: 'expect', role: 'columnheader', name: /Biên LN/ },
+                { type: 'expect', role: 'columnheader', name: /LN Dự kiến/ }),
         ],
     },
     // CẦN S12 (DEMO-S12-PO: PO đã nhận hàng, chưa chi). Dừng ở hộp "Thêm Đợt Thanh Toán", không bấm xác nhận chi
