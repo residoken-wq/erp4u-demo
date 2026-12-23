@@ -141,6 +141,69 @@ export default {
         { type: 'expect', within: 'dialog', text: 'Mau_in_Test_01.png', exact: true },
         { type: 'expect', within: 'dialog', role: 'link', name: 'Tải xuống' }), 'DES-003'),
 
+    'DES-005': {
+        route: '/designs', role: 'Admin',
+        result: 'Tab Xếp Sơ Đồ Đa Mặt hiển thị Bảng Thống Kê (Dự kiến thực tế) sau khi xếp tự động từ đơn DEMO-S11-POGC-01.',
+        steps: [
+            {
+                stepIndex: 0, file: 'DES-005-step-01-vi.png',
+                actions: [
+                    ...gotoBlur('/designs'),
+                    tab('Xếp Sơ Đồ Đa Mặt'),
+                    { type: 'wait', placeholder: 'Tìm theo SKU hoặc Tên sản phẩm...' },
+                    { type: 'fill', placeholder: 'Tìm theo SKU hoặc Tên sản phẩm...', value: 'Gia công in logo mẫu Test 01' },
+                    { type: 'wait', role: 'row', name: /DEMO-S11-POGC-01/ },
+                    { type: 'custom', fn: async ({ page, ctx }) => {
+                        const pick = page.getByRole('button', { name: 'Chọn Thiết kế' }).first();
+                        if (!await pick.isVisible().catch(() => false)) {
+                            const poRow = page.getByRole('row', { name: /DEMO-S11-POGC-01/ }).first();
+                            await poRow.getByRole('button', { name: /Mở rộng|Expand/i }).click();
+                            await pick.waitFor({ state: 'visible', timeout: ctx.timeout });
+                        }
+                        await pick.click();
+                    } },
+                    { type: 'expect', role: 'button', name: 'Đang chọn' },
+                ],
+            },
+            {
+                stepIndex: 1, file: 'DES-005-step-02-vi.png',
+                actions: [
+                    { type: 'click', role: 'button', name: 'Tiếp Tục' },
+                    { type: 'wait', role: 'button', name: /Thêm Mặt Vải \/ Chi tiết/ },
+                    { type: 'click', role: 'button', name: /Thêm Mặt Vải \/ Chi tiết/ },
+                    { type: 'custom', fn: async ({ page, ctx }) => {
+                        const nameInput = page.getByRole('tabpanel', { name: 'Mặt vải 2' }).getByRole('textbox').first();
+                        await nameInput.waitFor({ state: 'visible', timeout: ctx.timeout });
+                        await nameInput.fill('Mặt sau');
+                    } },
+                    { type: 'expect', role: 'tab', name: 'Mặt sau' },
+                ],
+            },
+            {
+                stepIndex: 2, file: 'DES-005-step-03-vi.png',
+                actions: [
+                    { type: 'click', role: 'button', name: 'Tiếp Tục' },
+                    { type: 'custom', fn: async ({ page, ctx }) => {
+                        const packBtn = page.getByRole('button', { name: 'Chạy Tự Động Xếp Tất Cả' });
+                        const skipBtn = page.getByRole('dialog').last().getByRole('button', { name: /Bỏ qua \(Tạo mới\)/ });
+                        await Promise.race([
+                            packBtn.waitFor({ state: 'visible', timeout: ctx.timeout }),
+                            skipBtn.waitFor({ state: 'visible', timeout: ctx.timeout }),
+                        ]);
+                        if (await skipBtn.isVisible().catch(() => false)) {
+                            await skipBtn.click();
+                            await packBtn.waitFor({ state: 'visible', timeout: ctx.timeout });
+                        }
+                    } },
+                    { type: 'click', role: 'button', name: 'Chạy Tự Động Xếp Tất Cả' },
+                    { type: 'wait', role: 'dialog', name: 'Cấu hình Tự Động Xếp Sơ Đồ' },
+                    { type: 'click', within: 'dialog', role: 'button', name: 'Tính toán & Chạy' },
+                    { type: 'expect', text: 'Bảng Thống Kê (Dự kiến thực tế)', exact: true },
+                ],
+            },
+        ],
+    },
+
     'DES-007': withFile(desScenario(
         'Hộp “Tạo Link Gửi Khách Duyệt Mẫu” hiện sau khi bấm Gửi Demo cho Khách; đơn chuyển sang bước Gửi Demo.', 'DESIGNING', 2500,
         ...openDetail,
