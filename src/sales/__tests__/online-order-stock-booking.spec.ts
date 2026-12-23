@@ -14,6 +14,7 @@ describe('SalesService online order stock check & atomic booking (38-07)', () =>
     stocks?: Array<{ item_type: string; item_id: number; warehouse_code: string; quantity: number }>;
     comboComponents?: Record<string, any[]>;
     serializeProductLocks?: boolean;
+    requireStock?: boolean;
   }) {
     const productsBySku: Record<string, any> = opts?.products ?? {
       'SP-WEB-01': {
@@ -159,7 +160,10 @@ describe('SalesService online order stock check & atomic booking (38-07)', () =>
       {} as any,
       { findOne: jest.fn().mockResolvedValue({ id: 1, items: [] }) } as any,
       { find: jest.fn().mockResolvedValue([]), create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) } as any,
-      { logAction: jest.fn().mockResolvedValue({}) } as any,
+      {
+        logAction: jest.fn().mockResolvedValue({}),
+        getValue: jest.fn(async (key: string) => (key === 'ONLINE_ORDER_REQUIRE_STOCK' ? (opts?.requireStock === false ? 'false' : 'true') : null)),
+      } as any,
       {} as any,
       {} as any,
       {} as any,
@@ -251,6 +255,36 @@ describe('SalesService online order stock check & atomic booking (38-07)', () =>
     });
 
     expect(h.savedOrders).toHaveLength(0);
+    expect(h.productsById.get(202).booking_stock).toBe(4);
+  });
+
+  it('cài đặt ONLINE_ORDER_REQUIRE_STOCK tắt (mặc định): đơn online thiếu tồn vẫn tạo được, không giữ chỗ', async () => {
+    const h = createHarness({
+      requireStock: false,
+      products: {
+        'SP-LOW-01': {
+          id: 202,
+          sku: 'SP-LOW-01',
+          name: 'Quần Tây Demo',
+          product_type: 'STANDARD',
+          base_price: 250000,
+          booking_stock: 4,
+          approved_booking_stock: 0,
+          is_active: true,
+        },
+      },
+      stocks: [
+        { item_type: 'PRODUCT', item_id: 202, warehouse_code: 'KHO_TP', quantity: 0 },
+      ],
+    });
+
+    await h.service.createOrder({
+      customer_id: 1,
+      order_source: 'WEBSITE',
+      items: [{ sku: 'SP-LOW-01', quantity: 2 }],
+    });
+
+    expect(h.savedOrders.length).toBeGreaterThan(0);
     expect(h.productsById.get(202).booking_stock).toBe(4);
   });
 

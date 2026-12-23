@@ -253,6 +253,8 @@ export function agingBucketForDays(daysPast: number): '0-30' | '31-60' | '61-90'
 
 const SERVER_PROMOTION_VAR_KEYS = ['promotion_id', 'promotion_name', 'promotion_discount_amount', 'promotion_usage_released', 'promotion_usage_released_at'] as const;
 
+export const ONLINE_ORDER_REQUIRE_STOCK_KEY = 'ONLINE_ORDER_REQUIRE_STOCK';
+
 @Injectable()
 export class SalesService {
     private readonly logger = new Logger(SalesService.name);
@@ -533,7 +535,7 @@ export class SalesService {
             orderSource === 'WEBSITE' ||
             orderSource === 'B2B_PORTAL' ||
             orderSource === 'B2B_PORTAL_PROMO';
-        if (isOnlineCatalogOrder) {
+        if (isOnlineCatalogOrder && await this.isOnlineOrderStockCheckEnabled()) {
             await this.reserveOnlineOrderStock(orderItems, manager);
         }
 
@@ -1742,6 +1744,23 @@ export class SalesService {
             }
         }
         return map;
+    }
+
+    /**
+     * Cài đặt ONLINE_ORDER_REQUIRE_STOCK (mặc định tắt): bật thì đơn website/cổng B2B kiểm tồn khả dụng và giữ chỗ.
+     * Tắt mặc định vì nhiều sản phẩm sản xuất theo đơn (loại STANDARD, tồn 0) vẫn phải đặt được qua cổng.
+     * Không đọc được cài đặt → không kiểm (không chặn bán hàng), ghi cảnh báo.
+     */
+    private async isOnlineOrderStockCheckEnabled(): Promise<boolean> {
+        if (!this.systemService || typeof this.systemService.getValue !== 'function') return false;
+        try {
+            const raw = await this.systemService.getValue(ONLINE_ORDER_REQUIRE_STOCK_KEY);
+            const normalized = String(raw ?? '').trim().toLowerCase();
+            return normalized === 'true' || normalized === '1';
+        } catch (err) {
+            this.logger.warn(`Không đọc được cài đặt ${ONLINE_ORDER_REQUIRE_STOCK_KEY}, bỏ qua kiểm tồn đơn online: ${(err as Error)?.name ?? 'Error'}`);
+            return false;
+        }
     }
 
     private isNonInventoryProduct(product?: Product | null): boolean {

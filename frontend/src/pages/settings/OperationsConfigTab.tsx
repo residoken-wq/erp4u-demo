@@ -81,6 +81,13 @@ export const OperationsConfigTab: React.FC = () => {
                     configKey="STOCKTAKE_REQUIRE_SEPARATE_POSTER"
                     defaultValue={false}
                 />
+                <Divider style={{ margin: '16px 0' }} />
+                <SwitchConfigItem
+                    label="Kiểm tồn khi khách đặt đơn online"
+                    description="Mặc định tắt (đơn website và cổng B2B đặt được kể cả khi chưa có tồn, phù hợp hàng sản xuất theo đơn). Khi bật, đơn online chỉ tạo được khi đủ tồn khả dụng (tồn trừ đã giữ chỗ) và hệ thống giữ chỗ tạm 5 ngày; sản phẩm dịch vụ và đơn thiết kế riêng không bị kiểm."
+                    configKey="ONLINE_ORDER_REQUIRE_STOCK"
+                    defaultValue={false}
+                />
             </Card>
 
             <Card title="Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
