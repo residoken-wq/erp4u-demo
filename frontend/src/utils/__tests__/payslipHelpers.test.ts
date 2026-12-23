@@ -6,6 +6,8 @@ import {
   formatWorkDaysSourceLabel,
   calcPayslipDeductionsSummary,
   getWorkDaysAlternatives,
+  isHourlyPayslip,
+  getPayslipWorkHoursBreakdown,
 } from '../payslipHelpers.ts';
 
 describe('Frontend Payslip Helpers', () => {
@@ -70,5 +72,50 @@ describe('Frontend Payslip Helpers', () => {
     assert.equal(getWorkDaysAlternatives({ attendance_based_days: 18, standard_based_days: null }), null);
     assert.equal(getWorkDaysAlternatives({}), null);
     assert.equal(getWorkDaysAlternatives(null), null);
+  });
+
+  it('resolves hourly payslip and separates actual hours and deducted break hours', () => {
+    const hourlyFromEmployee = {
+      employee_id: 7,
+      actual_work_days: 16,
+      break_hours: 1.5,
+      employee: { id: 7, full_name: 'Demo' },
+    };
+    const employees = [{ id: 7, work_shift: { calc_type: 'HOURLY' } }];
+    assert.equal(isHourlyPayslip(hourlyFromEmployee, employees), true);
+    assert.deepEqual(getPayslipWorkHoursBreakdown(hourlyFromEmployee, employees), {
+      isHourly: true,
+      actualHours: 16,
+      breakHours: 1.5,
+      showBreakRow: true,
+    });
+
+    const hourlyFromSource = {
+      employee_id: 8,
+      actual_work_days: 8,
+      break_hours: 0,
+      work_days_source: 'HOURLY_ATTENDANCE',
+    };
+    assert.equal(isHourlyPayslip(hourlyFromSource), true);
+    assert.deepEqual(getPayslipWorkHoursBreakdown(hourlyFromSource), {
+      isHourly: true,
+      actualHours: 8,
+      breakHours: 0,
+      showBreakRow: true,
+    });
+
+    const daily = {
+      employee_id: 9,
+      actual_work_days: 24,
+      break_hours: 0,
+      employee: { id: 9, work_shift: { calc_type: 'DAILY' } },
+    };
+    assert.equal(isHourlyPayslip(daily), false);
+    assert.deepEqual(getPayslipWorkHoursBreakdown(daily), {
+      isHourly: false,
+      actualHours: 0,
+      breakHours: 0,
+      showBreakRow: false,
+    });
   });
 });

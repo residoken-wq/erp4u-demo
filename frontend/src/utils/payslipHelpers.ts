@@ -112,3 +112,45 @@ export function calcPayslipDeductionsSummary(input: PayslipDeductionInput) {
         netSalary: grossIncome - totalDeductions,
     };
 }
+
+type ShiftInfo = { calc_type?: string | null } | null | undefined;
+
+export function isHourlyPayslip(
+    payslip?: {
+        work_days_source?: string | null;
+        employee_id?: number;
+        employee?: { id?: number; work_shift?: ShiftInfo } | null;
+    } | null,
+    employees?: Array<{ id?: number; work_shift?: ShiftInfo }>,
+): boolean {
+    const empId = payslip?.employee_id || payslip?.employee?.id;
+    const calcType =
+        payslip?.employee?.work_shift?.calc_type ||
+        employees?.find((e) => e.id === empId)?.work_shift?.calc_type;
+    if (calcType) return calcType === 'HOURLY';
+    return (
+        payslip?.work_days_source === 'HOURLY_ATTENDANCE' ||
+        payslip?.work_days_source === 'HOURLY_NO_ATTENDANCE'
+    );
+}
+
+export function getPayslipWorkHoursBreakdown(
+    payslip?: {
+        actual_work_days?: number | string | null;
+        break_hours?: number | string | null;
+        work_days_source?: string | null;
+        employee_id?: number;
+        employee?: { id?: number; work_shift?: ShiftInfo } | null;
+    } | null,
+    employees?: Array<{ id?: number; work_shift?: ShiftInfo }>,
+) {
+    const isHourly = isHourlyPayslip(payslip, employees);
+    const actualHours = isHourly ? nonNegativeNumber(payslip?.actual_work_days) : 0;
+    const breakHours = nonNegativeNumber(payslip?.break_hours);
+    return {
+        isHourly,
+        actualHours,
+        breakHours,
+        showBreakRow: isHourly || breakHours > 0,
+    };
+}

@@ -124,6 +124,65 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
       expect(inverted).toBe(0);
     });
 
+    it('does not subtract break when shift has no break configured', () => {
+      const noBreak = service.calculateAttendanceWorkHours(
+        vn(8, 0),
+        vn(17, 0),
+        { calc_type: AttendanceCalcType.HOURLY, break_start: null as any, break_end: null as any },
+      );
+      expect(noBreak).toBe(9);
+
+      const partialConfig = service.calculateAttendanceWorkHours(
+        vn(8, 0),
+        vn(17, 0),
+        { calc_type: AttendanceCalcType.HOURLY, break_start: '12:00', break_end: '' as any },
+      );
+      expect(partialConfig).toBe(9);
+    });
+
+    it('separates actual worked hours and deducted break hours on HOURLY summary and payslip', async () => {
+      mockEmployeeRepo.findOne.mockResolvedValue({ id: 1, work_shift: hourlyShift });
+      mockAttendanceRepo.find.mockResolvedValue([
+        // 08:00-17:00 VN -> 8h làm, 1h nghỉ đã trừ
+        { id: 1, employee_id: 1, date: '2026-06-01', check_in: vn(8, 0), check_out: vn(17, 0), work_hours: 8 },
+        // 13:30-17:30 VN -> 4h làm, 0h nghỉ (không chạm khoảng nghỉ)
+        { id: 2, employee_id: 1, date: '2026-06-02', check_in: vn(13, 30), check_out: vn(17, 30), work_hours: 4 },
+        // 08:00-12:30 VN -> 4h làm, 0.5h nghỉ đã trừ
+        { id: 3, employee_id: 1, date: '2026-06-03', check_in: vn(8, 0), check_out: vn(12, 30), work_hours: 4 },
+      ]);
+      mockLeaveRepo.find.mockResolvedValue([]);
+
+      const summary = await service.getPayslipWorkSummary(1, 6, 2026);
+      expect(summary.actual_work_days).toBe(16);
+      expect(summary.break_hours).toBe(1.5);
+
+      const payslip = await service.createPayslip({
+        employee_id: 1,
+        month: 6,
+        year: 2026,
+        base_salary: 50000,
+        include_insurance: false,
+      });
+      expect(payslip.actual_work_days).toBe(16);
+      expect(payslip.break_hours).toBe(1.5);
+      expect(payslip.actual_salary).toBe(800000);
+    });
+
+    it('returns break_hours = 0 when HOURLY shift has no break or attendance never touches break', async () => {
+      mockEmployeeRepo.findOne.mockResolvedValue({
+        id: 2,
+        work_shift: { calc_type: AttendanceCalcType.HOURLY, break_start: null, break_end: null, work_hours: 8 },
+      });
+      mockAttendanceRepo.find.mockResolvedValue([
+        { id: 1, employee_id: 2, date: '2026-06-01', check_in: vn(8, 0), check_out: vn(17, 0), work_hours: 9 },
+      ]);
+      mockLeaveRepo.find.mockResolvedValue([]);
+
+      const summary = await service.getPayslipWorkSummary(2, 6, 2026);
+      expect(summary.actual_work_days).toBe(9);
+      expect(summary.break_hours).toBe(0);
+    });
+
     it('does not subtract break for DAILY shift', () => {
       const dailyHours = service.calculateAttendanceWorkHours(
         vn(8, 0),
@@ -308,11 +367,12 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
       { union_fee: -1000 },
       { tax_income: -500 },
       { other_deductions: -1 },
+      { union_fee: 'abc' as any },
       { bonus: -100 },
       { allowance_meal: -50 },
       { allowance_transport: -10 },
       { allowance_phone: -5 },
-    ])('rejects negative financial field %o on create and update', async (badInput) => {
+    ])('rejects invalid or negative financial field %o on create and update', async (badInput) => {
       const base = {
         employee_id: 1,
         month: 6,
@@ -321,10 +381,16 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
         standard_work_days: 26,
         actual_work_days: 26,
       };
-      await expect(service.createPayslip({ ...base, ...badInput })).rejects.toThrow(BadRequestException);
+      await expect(service.createPayslip({ ...base, ...badInput })).rejects.toMatchObject({
+        status: 400,
+        message: 'Các khoản phụ cấp, thưởng và khấu trừ phải là số không âm.',
+      });
 
       mockPayslipRepo.findOne.mockResolvedValueOnce({ id: 50, ...base });
-      await expect(service.updatePayslip(50, badInput)).rejects.toThrow(BadRequestException);
+      await expect(service.updatePayslip(50, badInput)).rejects.toMatchObject({
+        status: 400,
+        message: 'Các khoản phụ cấp, thưởng và khấu trừ phải là số không âm.',
+      });
     });
 
     it('ignores client-supplied net_salary/actual_salary/gross_income on create and update', async () => {

@@ -80,6 +80,7 @@ const PAYSLIP_SERVER_MANAGED_FIELDS: ReadonlyArray<keyof Payslip> = [
     'work_days_source',
     'standard_work_days_source',
     'overtime_hours',
+    'break_hours',
     'created_at',
     'updated_at',
 ];
@@ -326,15 +327,43 @@ export class HrService {
             workShift.break_start &&
             workShift.break_end
         ) {
-            overlapMs = this.computeBreakOverlapMs(
-                checkIn.getTime(),
-                checkOut.getTime(),
-                workShift.break_start,
-                workShift.break_end,
+            overlapMs = Math.min(
+                rawMs,
+                this.computeBreakOverlapMs(
+                    checkIn.getTime(),
+                    checkOut.getTime(),
+                    workShift.break_start,
+                    workShift.break_end,
+                ),
             );
         }
         const netMs = Math.max(0, rawMs - overlapMs);
         return Math.round((netMs / (1000 * 60 * 60)) * 100) / 100;
+    }
+
+    private computeAttendanceBreakOverlapMs(
+        att: Pick<Attendance, 'check_in' | 'check_out'>,
+        workShift?: Pick<WorkShift, 'break_start' | 'break_end'> | null,
+    ): number {
+        if (!workShift?.break_start || !workShift?.break_end || !att.check_in || !att.check_out) {
+            return 0;
+        }
+        const checkIn = att.check_in instanceof Date ? att.check_in : new Date(att.check_in);
+        const checkOut = att.check_out instanceof Date ? att.check_out : new Date(att.check_out);
+        if (!Number.isFinite(checkIn.getTime()) || !Number.isFinite(checkOut.getTime())) {
+            return 0;
+        }
+        const rawMs = Math.max(0, checkOut.getTime() - checkIn.getTime());
+        if (rawMs === 0) return 0;
+        return Math.min(
+            rawMs,
+            this.computeBreakOverlapMs(
+                checkIn.getTime(),
+                checkOut.getTime(),
+                workShift.break_start,
+                workShift.break_end,
+            ),
+        );
     }
 
     async checkOut(employeeId: number) {
@@ -839,7 +868,12 @@ export class HrService {
                 (sum, att) => sum + Math.max(0, Number(att.work_hours) || 0),
                 0,
             );
+            const totalBreakMs = periodAttendances.reduce(
+                (sum, att) => sum + this.computeAttendanceBreakOverlapMs(att, workShift),
+                0,
+            );
             const actualWorkDays = Math.round(totalHours * 100) / 100;
+            const breakHours = Math.round((totalBreakMs / (1000 * 60 * 60)) * 100) / 100;
             return {
                 calc_type: calcType,
                 standard_work_days: standardWorkDays,
@@ -852,6 +886,7 @@ export class HrService {
                 attendance_based_days: actualWorkDays,
                 standard_based_days: null as number | null,
                 overtime_hours: overtimeHours,
+                break_hours: breakHours,
                 work_days_source: periodAttendances.length > 0 ? 'HOURLY_ATTENDANCE' : 'HOURLY_NO_ATTENDANCE',
             };
         }
@@ -913,6 +948,7 @@ export class HrService {
                 attendance_based_days: attendanceBasedDays,
                 standard_based_days: standardBasedDays as number | null,
                 overtime_hours: overtimeHours,
+                break_hours: 0,
                 work_days_source: 'ATTENDANCE',
             };
         }
@@ -929,6 +965,7 @@ export class HrService {
             attendance_based_days: attendanceBasedDays,
             standard_based_days: standardBasedDays as number | null,
             overtime_hours: overtimeHours,
+            break_hours: 0,
             work_days_source: 'STANDARD_FALLBACK',
         };
     }
@@ -1062,6 +1099,7 @@ export class HrService {
                             : 'MANUAL';
                 }
                 draft.overtime_hours = summary.overtime_hours;
+                draft.break_hours = summary.break_hours;
             }
 
             return this.saveCalculatedPayslip({ ...draft, ...period }, repo, employee);
@@ -1126,10 +1164,12 @@ export class HrService {
         data.tax_income = taxIncome;
         data.other_deductions = otherDeductions;
 
+        let rawHourlySalary = 0;
         if (calcType === AttendanceCalcType.HOURLY) {
             // For hourly employees, actual_work_days represents total hours worked
             // Formula: base_salary (hourly rate) * actual hours
-            data.actual_salary = Math.round((base * actual) / 1000) * 1000;
+            rawHourlySalary = base * actual;
+            data.actual_salary = Math.round(rawHourlySalary / 1000) * 1000;
         } else {
             // For daily employees, actual_work_days represents days worked
             // Formula: ROUND(base_salary / standard_work_days * actual_work_days, -3) = rounds to nearest 1000
@@ -1141,7 +1181,12 @@ export class HrService {
 
         // Insurance calculations
         if (data.include_insurance !== false) {
-            const insuranceBase = calcType === AttendanceCalcType.HOURLY ? data.actual_salary : base;
+            // Quy tắc cơ sở & làm tròn bảo hiểm (35-09):
+            // - Cơ sở BHXH/BHYT/BHTN luôn dùng lương TRƯỚC khi làm tròn 1.000đ cho cả 2 loại ca:
+            //   + Ca DAILY: base_salary thô.
+            //   + Ca HOURLY: base_salary * actual_work_days thô (trước khi làm tròn actual_salary về 1.000đ).
+            // - Mỗi khoản đóng góp BHXH/BHYT/BHTN làm tròn đến 1đ bằng Math.round cho cả 2 loại ca.
+            const insuranceBase = calcType === AttendanceCalcType.HOURLY ? rawHourlySalary : base;
 
             // Company contributions (based on insuranceBase)
             data.bhxh_company = Math.round(insuranceBase * 0.175);
@@ -1218,6 +1263,7 @@ export class HrService {
                         ? summary.work_days_source
                         : 'MANUAL';
                 changes.overtime_hours = summary.overtime_hours;
+                changes.break_hours = summary.break_hours;
             }
             // Tính lại khi có bất kỳ trường đầu vào lương nào (kể cả 0 hoặc false).
             if (this.hasPayslipCalculationInput(changes)) {

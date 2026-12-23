@@ -119,4 +119,7 @@ export class Payslip {
 
     @Column({ type: 'varchar', length: 16, nullable: true })
     standard_work_days_source: 'DEFAULT' | 'MANUAL' | 'SCHEDULE' | null;
+
+    @Column({ type: 'decimal', precision: 6, scale: 2, default: 0 })
+    break_hours: number;
 }

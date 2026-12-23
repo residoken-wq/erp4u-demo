@@ -125,8 +125,8 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
     expect(payslip.bhxh_company).toBe(Math.round(2600000 * 0.175));
   });
 
-  it('ca giờ làm tròn lương thực tế về 1.000 trước khi cộng phụ cấp và tính bảo hiểm trên lương đã làm tròn', async () => {
-    // Ví dụ GAP-CHECK11: ca giờ lương thô 100.500 -> làm tròn 101.000, BHXH NLĐ 8% = 8.080 (so với 8.040 trên cơ sở thô)
+  it('ca giờ làm tròn lương thực tế về 1.000 nhưng tính bảo hiểm trên lương thô trước làm tròn (35-09)', async () => {
+    // Ca giờ lương thô 100.500 -> actual_salary làm tròn 101.000, nhưng BHXH NLĐ 8% tính trên 100.500 = 8.040
     mockEmployeeRepo.findOne.mockResolvedValueOnce({
       id: 3,
       work_shift: { calc_type: AttendanceCalcType.HOURLY },
@@ -144,24 +144,44 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
 
     expect(payslip.actual_salary).toBe(101000);
     expect(payslip.gross_income).toBe(151000);
-    expect(payslip.bhxh_employee).toBe(8080);
-    expect(payslip.bhxh_company).toBe(Math.round(101000 * 0.175));
+    expect(payslip.bhxh_employee).toBe(8040);
+    expect(payslip.bhyt_employee).toBe(Math.round(100500 * 0.015));
+    expect(payslip.bhtn_employee).toBe(Math.round(100500 * 0.01));
+    expect(payslip.bhxh_company).toBe(Math.round(100500 * 0.175));
   });
 
-  it.skip('BUG: thống nhất cơ sở bảo hiểm ca giờ trên lương thô (8.040 với 100.500đ) hoặc đồng bộ quy tắc làm tròn với ca ngày', async () => {
-    mockEmployeeRepo.findOne.mockResolvedValueOnce({
-      id: 3,
-      work_shift: { calc_type: AttendanceCalcType.HOURLY },
-    });
+  it('35-09: cùng mức lương trước làm tròn, ca ngày và ca giờ ra cùng cơ sở BHXH và cùng số tiền BHXH', async () => {
+    mockEmployeeRepo.findOne
+      .mockResolvedValueOnce({ id: 10, work_shift: { calc_type: AttendanceCalcType.DAILY } })
+      .mockResolvedValueOnce({ id: 11, work_shift: { calc_type: AttendanceCalcType.HOURLY } });
 
-    const payslip = await service.createPayslip({
-      employee_id: 3,
+    const dailyPayslip = await service.createPayslip({
+      employee_id: 10,
       month: 12,
       year: 2026,
-      base_salary: 100500,
-      actual_work_days: 1,
+      base_salary: 5000500,
+      standard_work_days: 26,
+      actual_work_days: 26,
       include_insurance: true,
     });
-    expect(payslip.bhxh_employee).toBe(8040);
+
+    const hourlyPayslip = await service.createPayslip({
+      employee_id: 11,
+      month: 12,
+      year: 2026,
+      base_salary: 50000,
+      actual_work_days: 100.01, // lương thô = 5.000.500, actual_salary làm tròn = 5.001.000
+      include_insurance: true,
+    });
+
+    expect(dailyPayslip.actual_salary).toBe(5001000);
+    expect(hourlyPayslip.actual_salary).toBe(5001000);
+    expect(hourlyPayslip.bhxh_employee).toBe(dailyPayslip.bhxh_employee);
+    expect(hourlyPayslip.bhyt_employee).toBe(dailyPayslip.bhyt_employee);
+    expect(hourlyPayslip.bhtn_employee).toBe(dailyPayslip.bhtn_employee);
+    expect(hourlyPayslip.bhxh_company).toBe(dailyPayslip.bhxh_company);
+    expect(hourlyPayslip.bhyt_company).toBe(dailyPayslip.bhyt_company);
+    expect(hourlyPayslip.bhtn_company).toBe(dailyPayslip.bhtn_company);
+    expect(hourlyPayslip.bhxh_employee).toBe(Math.round(5000500 * 0.08));
   });
 });

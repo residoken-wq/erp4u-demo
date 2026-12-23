@@ -428,7 +428,7 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
       expect(payslip.net_salary).toBe(9831000);
     });
 
-    it('calculates HOURLY payslip using actual_salary as insurance base', async () => {
+    it('calculates HOURLY payslip using raw pre-rounding salary as insurance base', async () => {
       mockEmployeeRepo.findOne.mockResolvedValue({
         id: 2,
         work_shift: { calc_type: AttendanceCalcType.HOURLY },
@@ -439,14 +439,14 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
         month: 6,
         year: 2026,
         base_salary: 50000,
-        actual_work_days: 100.01, // 5,000,500 -> rounds to 5,001,000
+        actual_work_days: 100.01, // raw 5,000,500 -> actual_salary rounds to 5,001,000
       });
 
       expect(payslip.actual_salary).toBe(5001000);
-      expect(payslip.bhxh_company).toBe(Math.round(5001000 * 0.175));
-      expect(payslip.bhxh_employee).toBe(Math.round(5001000 * 0.08));
-      expect(payslip.bhyt_employee).toBe(Math.round(5001000 * 0.015));
-      expect(payslip.bhtn_employee).toBe(Math.round(5001000 * 0.01));
+      expect(payslip.bhxh_company).toBe(Math.round(5000500 * 0.175));
+      expect(payslip.bhxh_employee).toBe(Math.round(5000500 * 0.08));
+      expect(payslip.bhyt_employee).toBe(Math.round(5000500 * 0.015));
+      expect(payslip.bhtn_employee).toBe(Math.round(5000500 * 0.01));
     });
 
     it('sets all insurance fields to 0 when include_insurance is false and handles 0 work days', async () => {
