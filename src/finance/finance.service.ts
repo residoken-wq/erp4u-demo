@@ -7,7 +7,7 @@ import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys
 import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
-import { NON_SALES_INCOME_REFERENCE_TYPES, findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
+import { NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
@@ -773,11 +773,11 @@ export class FinanceService {
         }
         if (!this.isSalesReceiptPayload({ type, reference_type }) && !isSalesRefund) return;
 
-        let total = 0;
+        let totalCents = 0;
         for (const allocation of allocations) {
             const refCode = typeof allocation?.refCode === 'string' ? allocation.refCode.trim() : '';
-            const allocAmount = Number(allocation?.amount);
-            if (!refCode || refCode.includes(',') || !Number.isFinite(allocAmount) || allocAmount <= 0) {
+            const cents = allocationCents(allocation?.amount);
+            if (!refCode || refCode.includes(',') || !Number.isSafeInteger(cents) || cents <= 0) {
                 throw new BadRequestException(
                     isSalesRefund
                         ? 'Mỗi dòng phân bổ phiếu hoàn tiền phải có một mã đơn hàng hợp lệ và số tiền dương.'
@@ -786,10 +786,11 @@ export class FinanceService {
             }
             // Store the same code used for the locked receivable check and payment lookup.
             allocation.refCode = refCode;
-            total += allocAmount;
+            allocation.amount = cents / 100;
+            totalCents += cents;
         }
         const receiptAmount = Number(amount);
-        if (!Number.isFinite(total) || !Number.isFinite(receiptAmount) || receiptAmount <= 0 || Math.round(total) !== Math.round(receiptAmount)) {
+        if (!Number.isSafeInteger(totalCents) || !Number.isFinite(receiptAmount) || receiptAmount <= 0 || Math.round(totalCents / 100) !== Math.round(receiptAmount)) {
             throw new BadRequestException(
                 isSalesRefund
                     ? 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu hoàn tiền (làm tròn đến đồng).'
@@ -918,7 +919,7 @@ export class FinanceService {
                 if (!code) continue;
                 allocatedCentsByCode.set(
                     code,
-                    (allocatedCentsByCode.get(code) ?? 0) + Math.round(Number(alloc?.amount || 0) * 100),
+                    (allocatedCentsByCode.get(code) ?? 0) + allocationCents(alloc?.amount || 0),
                 );
             }
             // Phiếu thu đơn bán (SALES/cấn trừ, hoặc phiếu thu tự do có ít nhất một dòng trỏ tới đơn thật):
@@ -1798,6 +1799,10 @@ export class FinanceService {
         }
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
+        if (!metadataOnly && nextMerged.allocations?.length &&
+            (this.isSalesReceiptPayload(nextMerged) || isOrderRefundTransaction(nextMerged))) {
+            updatePayload.allocations = nextMerged.allocations;
+        }
         delete updatePayload.status;
         delete updatePayload.allow_overpayment;
         if (!account) delete updatePayload.is_accounting;
@@ -1936,7 +1941,7 @@ export class FinanceService {
                     jsonb_path_query_array(v.allocations, '$[*].refCode') ?| CAST(:codes AS text[]))`),
                 'parts', 'parts.voucher_id = t.id')
             .leftJoin('transaction_categories', 'cat', 'cat.id = t.category_id')
-            .select(['t.id', 't.date', 't.type', 't.amount', 't.reference_type', 't.reference_code',
+            .select(['t.id', 't.date', 't.type', 't.status', 't.amount', 't.reference_type', 't.reference_code',
                 't.allocations', 't.customer_opening_balance_id', 't.description', 't.partner_name',
                 't.vat_invoice_code', 't.vat_invoice_url', 't.is_accounting', 't.accounting_note', 't.created_at']
                 .map(field => field + ' AS ' + field.slice(2)))

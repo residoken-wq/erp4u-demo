@@ -1,4 +1,5 @@
 import { aggregateBuilder } from './finance-aggregate.mock';
+import { getOrderAllocatedCents } from '../order-payment';
 jest.mock('sanitize-html', () => jest.fn((html: string) => html));
 
 import { BadRequestException } from '@nestjs/common';
@@ -314,6 +315,22 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       );
       return { financeService, transRepo, savedTxs };
     }
+
+    it.each([[1.005, 101], [2.675, 268]])('normalizes %s on create, edit and approval of legacy drafts', async (raw, cents) => {
+      const { financeService, savedTxs } = setupReceiptHarness([
+        { id: 1, order_code: 'SO-01', status: SalesOrderStatus.DELIVERED, total_amount: 100 },
+      ]);
+      const amount = cents / 100;
+      const splits = () => [{ refCode: 'SO-01', amount: raw }];
+      const draft = await financeService.createPayment({ amount, allocations: splits(), status: 'DRAFT', cash_account_id: 1 });
+      expect(savedTxs[0].allocations[0].amount).toBe(amount);
+      await financeService.updateTransaction(draft.id, { allocations: splits() });
+      expect(savedTxs[0].allocations[0].amount).toBe(amount);
+      savedTxs[0].allocations = splits();
+      await expect(financeService.approveTransaction(draft.id, {})).resolves.toMatchObject({
+        success: true, transaction: { allocations: [{ refCode: 'SO-01', amount }] },
+      });
+    });
 
     it('rejects comma-separated multiple reference codes on sales receipts', async () => {
       const { financeService, transRepo } = setupReceiptHarness([
@@ -703,6 +720,35 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       expect(qb.getQuery()).toContain('GROUP BY t.type');
       expect(qb.getQuery()).toContain(buildCashFlowSqlCondition('t.reference_type'));
       expect(dbSummary).toEqual(expectedSummary);
+    });
+
+    it.each([[1.005, 101], [2.675, 268], [60, 6000]])('rounds legacy %s per line and exposes only owner A’s share and status', async (raw, cents) => {
+      const order = { id: 1, order_code: 'SO-A', assigned_to_id: 1, total_amount: 100, items: [] };
+      const voucher = {
+        id: 5, type: 'INCOME' as const, status: 'COMPLETED' as const, reference_type: 'SALES',
+        date: '2026-12-01', created_at: new Date('2026-12-01'), amount: cents / 100 + 40,
+        allocations: [{ refCode: 'SO-A', amount: raw }, { refCode: 'SO-B', amount: 40 }],
+      };
+      expect(getOrderAllocatedCents(voucher, 'SO-A')).toBe(cents);
+      const createQueryBuilder = aggregateBuilder([voucher]);
+      const orders = { find: jest.fn().mockResolvedValueOnce([order]).mockResolvedValue([
+        order, { order_code: 'SO-B', assigned_to_id: 2 },
+      ]) };
+      const finance = new FinanceService(
+        { createQueryBuilder } as any, {} as any, orders as any, {} as any, {} as any, {} as any,
+        { getCostBreakdowns: async () => ({}) } as any, undefined, undefined, undefined, undefined, undefined, undefined,
+        { predicate: async () => ({ parameters: { salesOwnerScopeActorId: 1 } }) } as any,
+      );
+      const [report] = await finance.getSOProfitList();
+      const sql = createQueryBuilder.mock.results[0].value.getQuery();
+      expect(sql).toContain(`SUM(FLOOR(COALESCE(NULLIF(parts.line ->> 'amount', ''), '0')::numeric * 100 + 0.5)) AS "allocated_cents"`);
+      expect(sql).toContain('t.status AS status');
+      expect(report).toMatchObject({ gross_income: cents / 100, real_income: cents / 100 });
+      expect(report.income_transactions).toEqual([{
+        id: 5, date: voucher.date, created_at: voucher.created_at, type: 'INCOME', payment_kind: 'PAYMENT',
+        status: 'COMPLETED', reference_code: 'SO-A', amount: cents / 100, allocated_amount: cents / 100,
+        is_refund: false, expense_group: 'OTHER',
+      }]);
     });
 
     it('getSOProfitList avoids double-counting linked return refunds, ignores unrelated orders, and skips query when empty', async () => {

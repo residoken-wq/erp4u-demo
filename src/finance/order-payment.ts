@@ -65,15 +65,22 @@ export function receiptCodes(payment: Partial<Transaction>): string[] {
     ].filter(Boolean))];
 }
 
+// Shift the decimal point before rounding so 1.005 becomes 100.5 exactly.
+// Math.round breaks ties toward +infinity, like SQL FLOOR(numeric * 100 + 0.5).
+export function allocationCents(amount: unknown): number {
+    const [digits, exponent = '0'] = Number(amount).toString().split('e');
+    return Math.round(Number(digits + 'e' + (Number(exponent) + 2)));
+}
+
 export function getOrderAllocatedCents(payment: Partial<Transaction>, code: string): number {
     if (!code) return 0;
     const allocations = Array.isArray(payment.allocations) ? payment.allocations : [];
     if (allocations.length > 0) {
         const splits = allocations.filter(split => split?.refCode === code);
         if (!splits.length) return 0;
-        return splits.reduce((sum, split) => sum + Math.round(Number(split?.amount || 0) * 100), 0);
+        return splits.reduce((sum, split) => sum + allocationCents(split?.amount || 0), 0);
     }
-    return payment.reference_code === code ? Math.round(Number(payment.amount || 0) * 100) : 0;
+    return payment.reference_code === code ? allocationCents(payment.amount || 0) : 0;
 }
 
 export function getOrderAllocatedAmount(payment: Partial<Transaction>, code: string): number {
