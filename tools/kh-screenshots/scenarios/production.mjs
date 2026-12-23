@@ -131,8 +131,8 @@ export default {
             await tab(form, /Sơ đồ & Định mức/);
             await form.locator('#fabric_width').fill('150');
             await button(form, /Thêm chi tiết/).click();
-            await form.getByPlaceholder('Vd: Thân trước').fill('Chi tiết Demo 01');
-            const piece = form.getByRole('row').filter({ has: page.getByPlaceholder('Vd: Thân trước') }).getByRole('spinbutton');
+            await form.getByPlaceholder('Vd: Thân trước').last().fill('Chi tiết Demo 01');
+            const piece = form.getByRole('row').filter({ has: page.getByPlaceholder('Vd: Thân trước') }).last().getByRole('spinbutton');
             for (const [i, value] of ['50', '40', '2'].entries()) await piece.nth(i).fill(value);
             await button(form, /Tự động tính từ chi tiết/).click();
             await button(form, /Lưu Thông Tin Rập/).click();

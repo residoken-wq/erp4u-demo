@@ -852,6 +852,93 @@ export default {
         ],
     },
 
+    'SAL-005': {
+        route: '/sales',
+        role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        resultHoldMs: 1500,
+        result: 'Thông báo “Đã chốt báo giá!” xuất hiện sau khi chốt một báo giá của Khách hàng Test 01.',
+        steps: [
+            { stepIndex: 0, file: 'SAL-005-step-01-vi.png', actions: [
+                { type: 'goto', path: '/sales' },
+                { type: 'click', role: 'tab', name: /Báo Giá/i },
+                { type: 'custom', fn: async ({ page }) => {
+                    const rows = page.getByRole('row').filter({ has: page.locator('button .anticon-check') });
+                    const row = rows.filter({ hasText: 'Khách hàng Test 01' }).first();
+                    const target = (await row.isVisible().catch(() => false)) ? row : rows.first();
+                    await target.locator('button:has(.anticon-check)').first().hover();
+                    await target.locator('button:has(.anticon-check)').first().click();
+                } },
+                { type: 'wait', text: 'Xác nhận chốt đơn?' },
+            ] },
+            { stepIndex: 1, file: 'SAL-005-step-02-vi.png', actions: [
+                { type: 'custom', fn: async ({ page }) => { await page.locator('.ant-popconfirm .ant-btn-primary, .ant-popover .ant-btn-primary').last().click(); } },
+                { type: 'expect', text: 'Đã chốt báo giá!', exact: true },
+            ] },
+        ],
+    },
+
+    'SAL-006': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        resultHoldMs: 1500,
+        result: 'Thông báo “Tạo đơn hàng thành công” xuất hiện và đơn mới ở trạng thái Mới trong danh sách.',
+        steps: [
+            { stepIndex: 0, file: 'SAL-006-step-01-vi.png', actions: [
+                { type: 'goto', path: '/orders' },
+                { type: 'click', role: 'button', name: /Tạo Đơn Mới/i },
+                { type: 'wait', role: 'dialog' },
+            ] },
+            { stepIndex: 1, file: 'SAL-006-step-02-vi.png', actions: [
+                { type: 'select', within: 'dialog', role: 'combobox', search: 'Khách hàng Test 01', option: /Khách hàng Test 01/i },
+                { type: 'click', within: 'dialog', role: 'button', name: /Thêm sản phẩm/i },
+                { type: 'select', within: 'table', role: 'combobox', search: 'Sản phẩm Test 01', option: /Sản phẩm Test 01/i },
+            ] },
+            { stepIndex: 2, file: 'SAL-006-step-03-vi.png', actions: [
+                { type: 'click', within: 'dialog', role: 'button', name: /Lưu Thông Tin/i },
+                { type: 'expect', text: 'Tạo đơn hàng thành công', exact: true },
+            ] },
+        ],
+    },
+
+    'SAL-007': {
+        route: '/orders',
+        role: 'Kinh Doanh',
+        allowSameOriginWrite: true,
+        resultHoldMs: 1500,
+        setup: [{ type: 'custom', fn: async ({ ctx }) => { ctx.shared.editOrderCode = await createFreshDemoOrder(ctx, 'Kinh Doanh', 'Đơn Demo 01 dùng để sửa'); } }],
+        result: 'Thông báo “Cập nhật thành công” xuất hiện sau khi sửa số lượng dòng sản phẩm của đơn Demo.',
+        steps: [
+            { stepIndex: 0, file: 'SAL-007-step-01-vi.png', actions: [
+                { type: 'goto', path: '/orders' },
+                { type: 'custom', fn: async ({ page, ctx }) => {
+                    const code = ctx.shared.editOrderCode;
+                    if (!code) throw new Error('Chưa tạo được đơn demo để sửa.');
+                    const search = page.getByPlaceholder('Tìm kiếm...').first();
+                    await search.fill(code);
+                    await search.press('Enter');
+                    await page.waitForTimeout(1200);
+                    await openOrderRow(page, new RegExp(code));
+                } },
+            ] },
+            { stepIndex: 1, file: 'SAL-007-step-02-vi.png', actions: [
+                { type: 'click', within: 'dialog', role: 'row', name: /DEMO-TEST-SP-01|Sản phẩm Test 01/, optional: true },
+                { type: 'custom', fn: async ({ page }) => {
+                    const qty = page.getByRole('dialog').last().locator('.ant-table-tbody tr').filter({ hasText: /SP-01|Sản phẩm Test 01/ }).first().getByRole('spinbutton').nth(1);
+                    await qty.waitFor({ state: 'visible' });
+                    await qty.click();
+                    await qty.fill('2');
+                    await qty.press('Tab');
+                } },
+            ] },
+            { stepIndex: 2, file: 'SAL-007-step-03-vi.png', actions: [
+                { type: 'click', within: 'dialog', role: 'button', name: /Lưu Thông Tin/i },
+                { type: 'expect', text: 'Cập nhật thành công', exact: true },
+            ] },
+        ],
+    },
+
     'SAL-008': {
         route: '/orders',
         role: 'Kinh Doanh',

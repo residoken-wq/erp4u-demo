@@ -127,6 +127,26 @@ export default {
                 { type: 'expect', within: 'dialog', text: /Số tiền dư:/ }),
         ],
     },
+    'FIN-003': {
+        route: '/finance', role: 'Kế Toán', setup, allowSameOriginWrite: true, resultHoldMs: 1500,
+        result: 'Thông báo “Đã lưu giao dịch” xuất hiện và phiếu thu của Khách lẻ Demo 01 có trong danh sách Thu.',
+        steps: [
+            step(0, 'FIN-003-step-01-vi.webp', tab('INCOME'), click(/Tạo Phiếu Thu/),
+                { type: 'wait', text: /Lập Phiếu Thu/, within: 'dialog' }),
+            step(1, 'FIN-003-step-02-vi.webp',
+                { type: 'click', within: 'dialog', label: 'Khách lẻ / Vãng lai' },
+                { type: 'fill', within: 'dialog', placeholder: 'Nhập tên khách...', value: 'Khách lẻ Demo 01' }),
+            step(2, 'FIN-003-step-03-vi.webp',
+                { type: 'fill', within: 'dialog', role: 'spinbutton', name: /Số tiền/, value: '100000' },
+                custom(async page => {
+                    const form = page.getByRole('dialog').last();
+                    await form.locator('.ant-select').filter({ hasText: 'Chọn danh mục' }).first().click({ force: true });
+                    await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option').first().click();
+                }),
+                { type: 'fill', within: 'dialog', label: 'Diễn giải / Lý do', value: 'Thu Demo 01' },
+                click('Lưu Phiếu', 'dialog'), expect('Đã lưu giao dịch')),
+        ],
+    },
     'FIN-015': {
         route: '/finance', role: 'Kế Toán', setup, allowSameOriginWrite: true,
         result: 'Phiếu thu tiền mặt DEMO-S06 đã hạch toán: cột Hạch Toán chuyển sang “Đã HT” kèm số chứng từ Demo.',

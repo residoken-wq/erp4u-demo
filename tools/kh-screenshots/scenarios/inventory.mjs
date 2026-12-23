@@ -1730,4 +1730,28 @@ export default {
             },
         ],
     },
+
+    'INV-002': {
+        route: '/materials',
+        role: 'Kho',
+        allowSameOriginWrite: true,
+        resultHoldMs: 1500,
+        result: 'Thông báo “Thêm mới thành công” xuất hiện và nguyên liệu Vải Test 01 có trong danh mục.',
+        steps: [
+            { stepIndex: 0, file: 'INV-002-step-01-vi.png', actions: [
+                { type: 'goto', path: '/materials' },
+                { type: 'click', role: 'button', name: /Thêm Mới/ },
+                { type: 'wait', role: 'dialog' },
+            ] },
+            { stepIndex: 1, file: 'INV-002-step-02-vi.png', actions: [
+                { type: 'fill', within: 'dialog', label: 'Mã VL', value: `NPL-TEST-${Date.now() % 100000}` },
+                { type: 'fill', within: 'dialog', label: 'Tên Nguyên Liệu', value: 'Vải Test 01' },
+                { type: 'fill', within: 'dialog', label: 'ĐVT Kho (Gốc)', value: 'm' },
+            ] },
+            { stepIndex: 2, file: 'INV-002-step-03-vi.png', actions: [
+                { type: 'custom', fn: async ({ page }) => { await page.locator('.ant-modal-footer .ant-btn-primary').last().click(); } },
+                { type: 'expect', text: 'Thêm mới thành công', exact: true },
+            ] },
+        ],
+    },
 };
