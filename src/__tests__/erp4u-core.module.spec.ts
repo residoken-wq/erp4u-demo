@@ -27,6 +27,10 @@ import {
   SUBSCRIPTION_INFO_PROVIDER,
   SubscriptionInfoProvider,
 } from '../common/subscription/subscription-info.interface';
+import {
+  HELP_CONTENT_PROVIDER,
+  HelpContentProvider,
+} from '../help/help-content-provider.interface';
 import { UploadService } from '../upload/upload.service';
 import { MeEntitlementsController } from '../common/packages/me-entitlements.controller';
 import { INSTALLED_ADDONS } from '../common/packages/installed-addons.token';
@@ -145,6 +149,14 @@ describe('Erp4uCoreModule.forRoot()', () => {
       })),
     };
 
+    const fakeHelpContentProvider: HelpContentProvider = {
+      getPublished: jest.fn(async () => ({
+        version: 'v1',
+        articles: [],
+        videos: [],
+      })),
+    };
+
     const fakeFileStorage: FileStorage = {
       put: jest.fn(async (key) => ({
         key: `s3/${key}`,
@@ -163,6 +175,7 @@ describe('Erp4uCoreModule.forRoot()', () => {
           tenantRegistry: fakeRegistry,
           entitlementProvider: fakeEntitlementProvider,
           subscriptionInfoProvider: fakeSubscriptionInfoProvider,
+          helpContentProvider: fakeHelpContentProvider,
           fileStorage: fakeFileStorage,
           dataSourceFactory: createMockDataSourceFactory(),
         }),
@@ -174,6 +187,7 @@ describe('Erp4uCoreModule.forRoot()', () => {
     expect(moduleRef.get(TENANT_REGISTRY)).toBe(fakeRegistry);
     expect(moduleRef.get(ENTITLEMENT_PROVIDER)).toBe(fakeEntitlementProvider);
     expect(moduleRef.get(SUBSCRIPTION_INFO_PROVIDER)).toBe(fakeSubscriptionInfoProvider);
+    expect(moduleRef.get(HELP_CONTENT_PROVIDER)).toBe(fakeHelpContentProvider);
     expect(moduleRef.get(FILE_STORAGE)).toBe(fakeFileStorage);
 
     // 2. Verify plugin module was loaded and receives all overridden core tokens

@@ -42,6 +42,11 @@ import { AnnouncementsModule } from './announcements/announcements.module';
 import { QCModule } from './qc/qc.module';
 import { ShippingModule } from './shipping/shipping.module';
 import { HelpModule } from './help/help.module';
+import {
+  HELP_CONTENT_PROVIDER,
+  HelpContentProvider,
+  PublishedHelpContent,
+} from './help/help-content-provider.interface';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { CommonModule } from './common/common.module';
 import { CostVisibilityInterceptor } from './auth/cost-visibility';
@@ -82,6 +87,12 @@ export {
   SUBSCRIPTION_INFO_PROVIDER,
 } from './common/subscription/subscription-info.interface';
 export { SubscriptionModule } from './common/subscription/subscription.module';
+export {
+  HELP_CONTENT_PROVIDER,
+  HelpContentProvider,
+  PublishedHelpContent,
+} from './help/help-content-provider.interface';
+export { HelpModule } from './help/help.module';
 
 let hasWarnedDeprecatedIncludePremium = false;
 
@@ -117,6 +128,10 @@ export interface Erp4uCoreModuleOptions {
    * Custom SUBSCRIPTION_INFO_PROVIDER override (default: NullSubscriptionInfoProvider returning null).
    */
   subscriptionInfoProvider?: ProviderOverride<SubscriptionInfoProvider>;
+  /**
+   * Custom HELP_CONTENT_PROVIDER override (default: null -> bundle mode).
+   */
+  helpContentProvider?: ProviderOverride<HelpContentProvider>;
   /**
    * Custom FILE_STORAGE provider override (default: LocalFileStorage).
    */
@@ -244,7 +259,9 @@ export class Erp4uCoreModule implements OnModuleInit {
         AnalyticsModule, // Website Analytics tracking
         QCModule, // Quality Control module
         ShippingModule, // Shipping & GHTK carrier integration
-        HelpModule, // Help feedback and knowledge hub
+        HelpModule.forRoot({
+          helpContentProvider: options.helpContentProvider,
+        }), // Help feedback and knowledge hub
         TypeOrmModule.forFeature([User]), // Needed for ActivityInterceptor
         ...plugins,
       ],
@@ -281,7 +298,7 @@ export class Erp4uCoreModule implements OnModuleInit {
             },
         TenantSeedRunner,
       ],
-      exports: [TenancyModule, EntitlementsModule, SubscriptionModule, TENANT_SEEDERS, TenantSeedRunner],
+      exports: [TenancyModule, EntitlementsModule, SubscriptionModule, HelpModule, TENANT_SEEDERS, TenantSeedRunner],
       controllers: [AppController],
     };
   }

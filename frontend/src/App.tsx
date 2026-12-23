@@ -20,6 +20,7 @@ import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/p
 import { clearStoredSession, isPublicAppRoute, readAppSession } from './utils/authSession';
 import { EntitlementsProvider, useEntitlements, resetEntitlementsCache } from './hooks/useEntitlements';
 import { SubscriptionProvider, useSubscription, resetSubscriptionCache } from './hooks/useSubscription';
+import { HelpContentProvider } from './hooks/useHelpContent';
 import PackageLockedPage from './pages/PackageLockedPage';
 import AddonUnavailablePage from './pages/AddonUnavailablePage';
 
@@ -810,14 +811,16 @@ const App: React.FC = () => {
         <ConfigProvider theme={antdTheme} locale={viVN}>
             <EntitlementsProvider enabled={isAuthenticated && !isPublicRoute}>
                 <SubscriptionProvider isAuthenticated={isAuthenticated && !isPublicRoute}>
-                    <AppShell
-                        isAuthenticated={isAuthenticated}
-                        setIsAuthenticated={setIsAuthenticated}
-                        currentUser={currentUser}
-                        setCurrentUser={setCurrentUser}
-                        permissions={permissions}
-                        setPermissions={setPermissions}
-                    />
+                    <HelpContentProvider enabled={isAuthenticated && !isPublicRoute}>
+                        <AppShell
+                            isAuthenticated={isAuthenticated}
+                            setIsAuthenticated={setIsAuthenticated}
+                            currentUser={currentUser}
+                            setCurrentUser={setCurrentUser}
+                            permissions={permissions}
+                            setPermissions={setPermissions}
+                        />
+                    </HelpContentProvider>
                 </SubscriptionProvider>
             </EntitlementsProvider>
         </ConfigProvider>

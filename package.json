@@ -24,6 +24,7 @@
     "kh:evidence": "node scripts/kh-evidence-check.mjs",
     "kh:evidence:remap": "node scripts/kh-evidence-remap.mjs",
     "fe:route-check": "node scripts/fe-route-check.mjs",
+    "help:export": "node --experimental-transform-types frontend/scripts/export-help-content.ts",
     "seed": "ts-node src/database/seeds/seed-runner.ts",
     "seed:reset": "ts-node src/database/seeds/seed-runner.ts --reset",
     "demo:seed-scenarios": "ts-node src/database/seeds/demo-scenarios-runner.ts",
