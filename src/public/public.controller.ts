@@ -409,7 +409,7 @@ export class PublicController {
 
         return runPortalWrite(this.configRepo?.manager, ['quote-action', uuid.toLowerCase()], body, requestKey, async manager => {
             if (this.designsService) {
-                const designOrder = await this.designsService.getDesignOrderByUuid(uuid);
+                const designOrder = await this.designsService.getDesignOrderByUuid(uuid, manager);
                 if (designOrder) {
                     const status = body.action === 'ACCEPT' ? 'DEMO_APPROVED' : 'DEMO_REJECTED';
                     return this.designsService.updateDesignOrderStatus(designOrder.id, status, manager);

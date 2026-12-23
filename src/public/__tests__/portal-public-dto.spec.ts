@@ -174,6 +174,6 @@ describe('Chống gửi lặp: nộp hồ sơ và bình luận báo giá công k
         await controller.portalAddComment('uuid-demo', body);
         await controller.portalAddComment('uuid-demo', body);
         expect(portalAddComment).toHaveBeenCalledTimes(3);
-        expect(portalAddComment).toHaveBeenLastCalledWith('uuid-demo', body, undefined);
+        expect(portalAddComment).toHaveBeenLastCalledWith('uuid-demo', body, manager);
     });
 });
