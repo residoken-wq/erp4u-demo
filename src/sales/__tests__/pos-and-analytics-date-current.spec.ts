@@ -378,9 +378,9 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       const code = 'SO-DEMO-03';
       orderRepo.find.mockResolvedValue([{ id: 3, order_code: code, status: SalesOrderStatus.COMPLETED, total_amount: 100 }]);
       transRepo.find.mockResolvedValue([
-        { id: 1, type: 'INCOME', status: 'COMPLETED', reference_code: code, amount: 100 },
+        { id: 1, type: 'INCOME', date: '2026-12-01', status: 'COMPLETED', reference_code: code, amount: 100 },
         ...[20, 15].map((amount, i) => ({
-          id: i + 2, type: 'EXPENSE', reference_type, reference_code: code, status: 'COMPLETED',
+          id: i + 2, type: 'EXPENSE', reference_type, reference_code: code, date: '2026-12-01', status: 'COMPLETED',
           amount, allocations: [{ refCode: code, amount, originalTransactionId: 1 }],
         })),
       ]);
@@ -405,10 +405,10 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
     ]);
     transRepo.find.mockResolvedValue([
       {
-        type: 'INCOME', status: 'COMPLETED', amount: 170,
+        type: 'INCOME', date: '2026-12-01', status: 'COMPLETED', amount: 170,
         allocations: [{ refCode: 'SO-DEMO-01', amount: 100 }, { refCode: 'SO-DEMO-02', amount: 70 }],
       },
-      { type: 'EXPENSE', reference_type: 'SALES_REFUND', status: 'COMPLETED', reference_code: 'SO-DEMO-01', amount: 30 },
+      { type: 'EXPENSE', reference_type: 'SALES_REFUND', date: '2026-12-01', status: 'COMPLETED', reference_code: 'SO-DEMO-01', amount: 30 },
     ]);
     const { start, end } = dateBoundsVN('2026-12-01', '2026-12-31');
 
