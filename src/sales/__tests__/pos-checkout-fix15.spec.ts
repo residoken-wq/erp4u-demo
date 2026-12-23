@@ -554,6 +554,25 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
       expect(order.discount_rate).toBe(5);
       expect(order.contract_variables?.discount_approved_by).toBeUndefined();
     });
+
+    it('does not record discount_approved_by when amount is under the limit and the ignored rate is over it', async () => {
+      mockPermCache.hasAny.mockResolvedValue(true);
+      const order = await service.posCheckout(
+        {
+          client_request_id: 'REQ-APPROVE-3',
+          items: [{ product_id: 101, quantity: 2 }], // 100,000
+          discount_amount: 5000, // 5% (applied)
+          discount_rate: 30, // ignored because amount takes precedence
+          payments: [{ method: 'CASH', amount: 95000 }],
+        },
+        { id: 9, groupId: 1, username: 'manager1' },
+      );
+      expect(order.discount_amount).toBe(5000);
+      expect(order.discount_rate).toBe(0);
+      expect(order.contract_variables?.discount_approved_by).toBeUndefined();
+      const meta = mockSystemService.logAction.mock.calls.at(-1)[6];
+      expect(meta.discount_approved_by).toBeFalsy();
+    });
   });
   describe('GOLIVE-REVIEW-FIX1: expected_total_amount guard & VN promotion date', () => {
     it('accepts checkout when expected_total_amount matches the server total', async () => {

@@ -1154,6 +1154,8 @@ export class SalesService {
             shipping_fee: Number(dto.shipping_fee) || 0,
         });
         const manualDiscountAmount = manualCalc.discountAmount;
+        // Cùng quy tắc ưu tiên với calculateOrderTotals: có discount_amount thì bỏ qua discount_rate
+        const appliedDiscountRateInput = discountAmountInput > 0 ? 0 : discountRateInput;
 
         // Enforce POS max discount limit on manual discount unless user has permission to override price/discount
         const maxDiscountConfig = await this.systemService.getValue('POS_MAX_DISCOUNT_RATE');
@@ -1164,7 +1166,7 @@ export class SalesService {
         const manualEffectiveRate = manualCalc.itemsSubtotal > 0
             ? (manualDiscountAmount / manualCalc.itemsSubtotal) * 100
             : 0;
-        const discountExceedsLimit = manualDiscountAmount > 0 && (manualEffectiveRate > maxDiscountRate + 0.0001 || discountRateInput > maxDiscountRate);
+        const discountExceedsLimit = manualDiscountAmount > 0 && (manualEffectiveRate > maxDiscountRate + 0.0001 || appliedDiscountRateInput > maxDiscountRate);
         const approverId = Number(actor?.id ?? actor?.userId);
         const discountApprovedBy = canOverridePrice && discountExceedsLimit && Number.isSafeInteger(approverId) && approverId > 0
             ? approverId

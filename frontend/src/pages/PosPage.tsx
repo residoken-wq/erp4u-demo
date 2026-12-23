@@ -8,6 +8,7 @@ import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import usePermission from '../hooks/usePermission';
 import { calculateOrderTotals } from '../utils/salesCalculation';
+import { manualDiscountForCart } from '../utils/posManualDiscount';
 import { getCompanyBankInfo, generateVietQRUrl, VIETQR_UNSUPPORTED_NOTE } from '../utils/companyBankHelper';
 import PosReturnModal from '../components/sales/PosReturnModal';
 import { posReceiptQr, posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft, writePosReturnDraft } from '../utils/posReturn';
@@ -312,6 +313,14 @@ const PosPage: React.FC = () => {
         [selectedPromotion, cart, selectedCustomer, rawSubtotal],
     );
     // 37-07: chiết khấu tay (% hoặc số tiền); server tính lại và kiểm hạn mức POS_MAX_DISCOUNT_RATE
+    // Giỏ chuyển sang rỗng (Xóa, Xóa hết, xóa dòng cuối, thanh toán xong): đặt lại chiết khấu tay.
+    useEffect(() => {
+        if (cart.length > 0) return;
+        const next = manualDiscountForCart(0, { mode: manualDiscountMode, input: manualDiscountInput });
+        if (next.mode !== manualDiscountMode) setManualDiscountMode(next.mode);
+        if (next.input !== manualDiscountInput) setManualDiscountInput(next.input);
+    }, [cart.length, manualDiscountMode, manualDiscountInput]);
+
     const manualDiscountValue = Math.max(0, Number(manualDiscountInput) || 0);
     const manualDiscountAmount = useMemo(() => {
         if (manualDiscountValue <= 0) return 0;
