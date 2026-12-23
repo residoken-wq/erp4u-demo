@@ -330,12 +330,18 @@ describe('GOLIVE-FIX16', () => {
     it('reverses POSTED COUNT voucher accurately (quantities, unit_cost, reversal_of_id, keeps POSTED, logs action)', async () => {
       const { service, state, inventoryService, financeService, systemService } = setupReverseHarness();
 
+      const original = { ...state.vouchers[0] };
       const res = await service.reverse(
         1,
         { reason: 'Kiểm đếm nhầm lô', effective_date: '2026-12-15' },
         { id: 9, name: 'Kế toán Demo 01' },
       );
 
+      expect(state.vouchers[0]).toEqual(original);
+      expect(state.vouchers[1]).toMatchObject({
+        posted_by: 'Kế toán Demo 01', posted_by_id: 9, posted_at: expect.any(Date),
+        reversal_reason: 'Kiểm đếm nhầm lô', reversal_of_id: 1,
+      });
       expect(res.idempotent).toBe(false);
       expect(res.voucher.status).toBe(InventoryVoucherStatus.POSTED);
       expect(res.voucher.is_reversed).toBe(true);
@@ -408,15 +414,19 @@ describe('GOLIVE-FIX16', () => {
       );
     });
 
-    it('is idempotent on 2nd reverse call: returns existing reversal voucher without touching stock', async () => {
+    it.each([undefined, '   ', 123])('rejects missing or invalid reversal reason %p', async (reason) => {
+      const { service, inventoryService, state } = setupReverseHarness();
+      await expect(service.reverse(1, { reason: reason as any })).rejects.toThrow(/lý do/);
+      expect(state.vouchers).toHaveLength(1);
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 on a second attempt without repeating movements or postings', async () => {
       const { service, state, inventoryService, financeService, systemService } = setupReverseHarness();
-
-      const first = await service.reverse(1, { reason: 'Đảo lần 1' }, { id: 9, name: 'Kế toán Demo 01' });
-      const second = await service.reverse(1, { reason: 'Đảo lần 2' }, { id: 9, name: 'Kế toán Demo 01' });
-
-      expect(second.idempotent).toBe(true);
-      expect(second.reversal_voucher.id).toBe(first.reversal_voucher.id);
-      expect(second.reversal_voucher.code).toBe(first.reversal_voucher.code);
+      await service.reverse(1, { reason: ' Đảo lần 1 ', note: 'Ghi chú' }, { id: 9, name: 'Kế toán Demo 01' });
+      await expect(service.reverse(1, { reason: 'Đảo lần 2' })).rejects.toBeInstanceOf(ConflictException);
+      expect(state.vouchers).toHaveLength(2);
+      expect(state.vouchers[1].reversal_reason).toBe('Đảo lần 1');
       expect(inventoryService.adjustStock).toHaveBeenCalledTimes(2);
       expect(financeService.createStocktakeTransaction).toHaveBeenCalledTimes(2);
       expect(systemService.logAction).toHaveBeenCalledTimes(1);
@@ -867,7 +877,13 @@ describe('GOLIVE-FIX16', () => {
       });
       store.stocks[0].quantity = 6;
 
-      const cancelled = await service.cancelReturn(51, { cancel_reason: 'Huỷ phiếu hoàn nháp' });
+      const cancelled = await service.cancelReturn(
+        51, { cancel_reason: 'Huỷ phiếu hoàn nháp' }, { full_name: 'Kho Demo' },
+      );
+      expect(store.transactions[0].description).toContain('PTN-DEMO-1: Huỷ phiếu hoàn nháp');
+      expect(store.returns[0]).toMatchObject({
+        cancelled_by: 'Kho Demo', cancelled_at: expect.any(Date), cancel_reason: 'Huỷ phiếu hoàn nháp',
+      });
       expect(cancelled.status).toBe('CANCELLED');
       expect(store.stocks[0].quantity).toBe(10);
       expect(store.transactions[0].status).toBe('CANCELLED');
@@ -907,7 +923,9 @@ describe('GOLIVE-FIX16', () => {
 
       await expect(
         service.cancelReturn(52, { cancel_reason: 'Thử huỷ khi phiếu thu đã hoàn tất' }),
-      ).rejects.toThrow(/hoàn tất \(COMPLETED\)/);
+      ).rejects.toThrow(/đảo phiếu hoàn NCC trước/);
+      expect(store.transactions[0].status).toBe('COMPLETED');
+      expect(store.returns[0].status).toBe('STOCK_CONFIRMED');
       expect(store.stocks[0].quantity).toBe(6);
       expect(inventoryService.adjustStock).not.toHaveBeenCalled();
     });

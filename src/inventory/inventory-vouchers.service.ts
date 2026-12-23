@@ -1274,7 +1274,7 @@ export class InventoryVouchersService {
       ids.length
         ? this.voucherRepo.find({
             where: { reversal_of_id: In(ids) },
-            select: ['id', 'code', 'effective_date', 'posted_at', 'posted_by', 'reversal_of_id'],
+            select: ['id', 'code', 'effective_date', 'posted_at', 'posted_by', 'posted_by_id', 'reversal_of_id', 'reversal_reason'],
           })
         : Promise.resolve([]),
       parentIds.length
@@ -1296,6 +1296,14 @@ export class InventoryVouchersService {
 
     for (const v of vouchers) {
       const reversedBy = childByOriginId.get(v.id);
+      // Giữ thông tin đảo trên API mà không cập nhật bản ghi gốc.
+      if (reversedBy) {
+        v.is_reversed = true;
+        v.reversed_by = reversedBy.posted_by;
+        v.reversed_by_id = reversedBy.posted_by_id;
+        v.reversed_at = reversedBy.posted_at;
+        v.reversal_reason = reversedBy.reversal_reason ?? v.reversal_reason;
+      }
       const reversalOf = v.reversal_of_id ? parentById.get(v.reversal_of_id) : undefined;
       (v as any).reversed_by_voucher = reversedBy
         ? {
@@ -2846,10 +2854,10 @@ export class InventoryVouchersService {
 
   /**
    * 40-06: Đảo phiếu kiểm kê (COUNT) đã POSTED:
-   * - Khoá advisory + pessimistic_write trên phiếu gốc (idempotent: lần 2 trả lại phiếu đảo đã có)
+   * - Khoá advisory + pessimistic_write trên phiếu gốc, từ chối đảo lần hai
    * - Chặn nếu kỳ kho gốc hoặc kỳ đảo đã khoá, hoặc nếu có phiếu điều chỉnh chờ duyệt
    * - Chặn nếu đảo làm âm tồn kho bất kỳ mặt hàng nào (báo rõ mặt hàng)
-   * - Tạo phiếu COUNT_REVERSAL liên kết `reversal_of_id`, đánh dấu phiếu gốc `is_reversed = true` (giữ `status = POSTED`)
+   * - Lưu dấu vết trên COUNT_REVERSAL liên kết qua reversal_of_id, giữ nguyên phiếu gốc
    */
   async reverse(
     id: number,
@@ -2862,7 +2870,8 @@ export class InventoryVouchersService {
     idempotent: boolean;
   }> {
     const actorName = actor.name || 'System';
-    const reason = dto?.reason ? String(dto.reason).trim() || null : null;
+    const reason = typeof dto?.reason === 'string' ? dto.reason.trim() : '';
+    if (!reason) throw new BadRequestException('Vui lòng nhập lý do đảo phiếu kiểm kê');
     const reversalEffectiveDate = this.normalizeDate(dto?.effective_date);
 
     const txResult = await this.voucherRepo.manager.transaction(async (manager) => {
@@ -2890,20 +2899,10 @@ export class InventoryVouchersService {
 
       const existingReversal = await vRepo.findOne({
         where: { reversal_of_id: voucher.id },
-        relations: ['items'],
-        order: { items: { line_no: 'ASC' } },
+        select: ['id', 'code'],
       });
       if (existingReversal) {
-        const origWithItems = await vRepo.findOne({
-          where: { id: voucher.id },
-          relations: ['items'],
-          order: { items: { line_no: 'ASC' } },
-        });
-        return {
-          voucher: origWithItems || voucher,
-          reversal_voucher: existingReversal,
-          idempotent: true,
-        };
+        throw new ConflictException(`Phiếu ${voucher.code} đã được đảo bằng phiếu ${existingReversal.code}`);
       }
 
       if (voucher.status !== InventoryVoucherStatus.POSTED) {
@@ -2915,15 +2914,17 @@ export class InventoryVouchersService {
         throw new ConflictException(`Phiếu ${voucher.code} đã được đánh dấu đã đảo`);
       }
 
-      if (this.financeService && typeof this.financeService.assertPeriodOpenForDate === 'function') {
-        await this.financeService.assertPeriodOpenForDate(voucher.effective_date, manager, {
-          contextLabel: 'đảo phiếu kiểm kê (kỳ phiếu gốc)',
+      const finance = this.financeService;
+      if (!finance) {
+        throw new ServiceUnavailableException('Không thể kiểm tra kỳ kế toán và đảo bút toán kiểm kê');
+      }
+      await finance.assertPeriodOpenForDate(voucher.effective_date, manager, {
+        contextLabel: 'đảo phiếu kiểm kê (kỳ phiếu gốc)',
+      });
+      if (reversalEffectiveDate !== voucher.effective_date) {
+        await finance.assertPeriodOpenForDate(reversalEffectiveDate, manager, {
+          contextLabel: 'đảo phiếu kiểm kê',
         });
-        if (reversalEffectiveDate !== voucher.effective_date) {
-          await this.financeService.assertPeriodOpenForDate(reversalEffectiveDate, manager, {
-            contextLabel: 'đảo phiếu kiểm kê',
-          });
-        }
       }
 
       const rawItems = await itemRepo.find({
@@ -3110,6 +3111,7 @@ export class InventoryVouchersService {
         posted_by_id: actor.id ?? null,
         posted_at: now,
         reversal_of_id: voucher.id,
+        reversal_reason: reason,
         is_reversed: false,
       });
       const savedReversal = await vRepo.save(reversalEntity);
@@ -3175,11 +3177,7 @@ export class InventoryVouchersService {
         await itemRepo.save(reversalItemsToSave);
       }
 
-      if (
-        this.financeService &&
-        typeof this.financeService.createStocktakeTransaction === 'function' &&
-        reversalValueLines.length > 0
-      ) {
+      if (reversalValueLines.length > 0) {
         const summary = summarizeStocktakeVarianceValue(reversalValueLines);
         const common = {
           date: reversalEffectiveDate,
@@ -3187,7 +3185,7 @@ export class InventoryVouchersService {
           stocktake_voucher_id: savedReversal.id,
         };
         if (summary.shortage_value > 0) {
-          await this.financeService.createStocktakeTransaction(
+          await finance.createStocktakeTransaction(
             {
               ...common,
               amount: summary.shortage_value,
@@ -3199,7 +3197,7 @@ export class InventoryVouchersService {
           );
         }
         if (summary.surplus_value > 0) {
-          await this.financeService.createStocktakeTransaction(
+          await finance.createStocktakeTransaction(
             {
               ...common,
               amount: summary.surplus_value,
@@ -3211,14 +3209,6 @@ export class InventoryVouchersService {
           );
         }
       }
-
-      voucher.is_reversed = true;
-      voucher.reversed_by = actorName;
-      voucher.reversed_by_id = actor.id ?? null;
-      voucher.reversed_at = now;
-      voucher.reversal_reason = reason;
-      voucher.updated_by = actorName;
-      await vRepo.save(voucher);
 
       if (this.systemService && typeof this.systemService.logAction === 'function') {
         await this.systemService.logAction(
@@ -3263,9 +3253,7 @@ export class InventoryVouchersService {
 
     await this.attachReversalLinks([txResult.voucher, txResult.reversal_voucher]);
     return {
-      message: txResult.idempotent
-        ? `Phiếu ${txResult.voucher.code} đã được đảo trước đó (${txResult.reversal_voucher.code})`
-        : `Đã đảo phiếu kiểm kê ${txResult.voucher.code} -> ${txResult.reversal_voucher.code}`,
+      message: `Đã đảo phiếu kiểm kê ${txResult.voucher.code} -> ${txResult.reversal_voucher.code}`,
       voucher: txResult.voucher,
       reversal_voucher: txResult.reversal_voucher,
       idempotent: txResult.idempotent,
