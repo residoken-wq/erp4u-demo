@@ -253,6 +253,8 @@ export function agingBucketForDays(daysPast: number): '0-30' | '31-60' | '61-90'
 
 const SERVER_PROMOTION_VAR_KEYS = ['promotion_id', 'promotion_name', 'promotion_discount_amount', 'promotion_usage_released', 'promotion_usage_released_at'] as const;
 
+export const ONLINE_ORDER_REQUIRE_STOCK_KEY = 'ONLINE_ORDER_REQUIRE_STOCK';
+
 @Injectable()
 export class SalesService {
     private readonly logger = new Logger(SalesService.name);
@@ -528,6 +530,14 @@ export class SalesService {
         }));
 
         order.items = orderItems;
+
+        const isOnlineCatalogOrder =
+            orderSource === 'WEBSITE' ||
+            orderSource === 'B2B_PORTAL' ||
+            orderSource === 'B2B_PORTAL_PROMO';
+        if (isOnlineCatalogOrder && await this.isOnlineOrderStockCheckEnabled()) {
+            await this.reserveOnlineOrderStock(orderItems, manager);
+        }
 
         const calc = calculateOrderTotals({
             items: orderItems,
@@ -1734,6 +1744,154 @@ export class SalesService {
             }
         }
         return map;
+    }
+
+    /**
+     * Cài đặt ONLINE_ORDER_REQUIRE_STOCK (mặc định tắt): bật thì đơn website/cổng B2B kiểm tồn khả dụng và giữ chỗ.
+     * Tắt mặc định vì nhiều sản phẩm sản xuất theo đơn (loại STANDARD, tồn 0) vẫn phải đặt được qua cổng.
+     * Không đọc được cài đặt → không kiểm (không chặn bán hàng), ghi cảnh báo.
+     */
+    private async isOnlineOrderStockCheckEnabled(): Promise<boolean> {
+        if (!this.systemService || typeof this.systemService.getValue !== 'function') return false;
+        try {
+            const raw = await this.systemService.getValue(ONLINE_ORDER_REQUIRE_STOCK_KEY);
+            const normalized = String(raw ?? '').trim().toLowerCase();
+            return normalized === 'true' || normalized === '1';
+        } catch (err) {
+            this.logger.warn(`Không đọc được cài đặt ${ONLINE_ORDER_REQUIRE_STOCK_KEY}, bỏ qua kiểm tồn đơn online: ${(err as Error)?.name ?? 'Error'}`);
+            return false;
+        }
+    }
+
+    private isNonInventoryProduct(product?: Product | null): boolean {
+        if (!product) return true;
+        const normalizedType = String(product.product_type || '').trim().toUpperCase();
+        if (['CUSTOM', 'MADE_TO_ORDER', 'SERVICE', 'NON_INVENTORY', 'DIGITAL'].includes(normalizedType)) {
+            return true;
+        }
+        if ((product as any).track_inventory === false) return true;
+        if (product.attributes && (product.attributes.track_inventory === false || product.attributes.made_to_order === true)) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Khoá dòng Product và tồn kho (FOR UPDATE) trong transaction đặt đơn online,
+     * kiểm tra tồn khả dụng (tồn các kho trừ KHO_MAU - đã giữ chỗ) và giữ chỗ tạm 5 ngày.
+     */
+    private async reserveOnlineOrderStock(orderItems: SalesOrderItem[], manager?: EntityManager): Promise<void> {
+        const stockProductIds = new Set<number>();
+        const comboComponentsBySku = new Map<string, any[]>();
+
+        for (const item of orderItems) {
+            const product = item.product;
+            if (this.isNonInventoryProduct(product)) continue;
+            if (product.product_type === 'COMBO') {
+                let components = product.components?.length ? product.components : comboComponentsBySku.get(product.sku);
+                if (!components) {
+                    components = typeof this.productsService?.getComboComponents === 'function'
+                        ? await this.productsService.getComboComponents(product.sku)
+                        : [];
+                    comboComponentsBySku.set(product.sku, components || []);
+                }
+                for (const comp of components || []) {
+                    if (!this.isNonInventoryProduct(comp?.child_product) && comp.child_product?.id) {
+                        stockProductIds.add(Number(comp.child_product.id));
+                    }
+                }
+            } else if (product.id) {
+                stockProductIds.add(Number(product.id));
+            }
+        }
+
+        if (stockProductIds.size === 0) return;
+
+        const lockedProducts = manager
+            ? await this.lockProductsAscending(manager, stockProductIds)
+            : new Map<number, Product>();
+
+        const allStocks = manager && typeof this.inventoryService?.getProductStocks === 'function'
+            ? await this.inventoryService.getProductStocks([...stockProductIds], manager, { lock: true })
+            : await this.inventoryService.getAllStocks();
+
+        const stockMap = new Map<number, number>();
+        for (const s of allStocks || []) {
+            if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
+                const key = Number(s.item_id);
+                stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity || 0));
+            }
+        }
+
+        const effectiveBooking = (prod: Product): number =>
+            Math.max(Number(prod.booking_stock || 0), Number(prod.approved_booking_stock || 0));
+
+        const plannedIncrements = new Map<number, { product: Product; qty: number }>();
+        const bookedItems: SalesOrderItem[] = [];
+
+        for (const item of orderItems) {
+            const product = item.product;
+            if (this.isNonInventoryProduct(product)) continue;
+            const qty = Number(item.quantity || 0);
+            if (qty <= 0) continue;
+
+            if (product.product_type === 'COMBO') {
+                const components = product.components?.length
+                    ? product.components
+                    : (comboComponentsBySku.get(product.sku) ?? []);
+                let hasStockedComponent = false;
+                for (const comp of components) {
+                    const childRaw = comp?.child_product;
+                    if (this.isNonInventoryProduct(childRaw) || !childRaw?.id) continue;
+                    hasStockedComponent = true;
+                    const childId = Number(childRaw.id);
+                    const child = lockedProducts.get(childId) ?? childRaw;
+                    const neededQty = qty * Number(comp.quantity || 0);
+                    if (neededQty <= 0) continue;
+                    const alreadyPlanned = plannedIncrements.get(childId)?.qty || 0;
+                    const realStock = stockMap.get(childId) || 0;
+                    const available = realStock - effectiveBooking(child) - alreadyPlanned;
+                    if (available < neededQty) {
+                        throw new BadRequestException(
+                            `Sản phẩm ${product.name || product.sku} (${product.sku}) không đủ tồn kho thành phần ${child.name || child.sku} (${child.sku}) (Khả dụng: ${Math.max(0, available)}, Cần: ${neededQty})`,
+                        );
+                    }
+                    plannedIncrements.set(childId, { product: child, qty: alreadyPlanned + neededQty });
+                }
+                if (hasStockedComponent) bookedItems.push(item);
+            } else {
+                const prodId = Number(product.id);
+                const lockedProd = lockedProducts.get(prodId) ?? product;
+                const alreadyPlanned = plannedIncrements.get(prodId)?.qty || 0;
+                const realStock = stockMap.get(prodId) || 0;
+                const available = realStock - effectiveBooking(lockedProd) - alreadyPlanned;
+                if (available < qty) {
+                    throw new BadRequestException(
+                        `Sản phẩm ${product.name || product.sku} (${product.sku}) không đủ tồn kho khả dụng (Khả dụng: ${Math.max(0, available)}, Cần: ${qty})`,
+                    );
+                }
+                plannedIncrements.set(prodId, { product: lockedProd, qty: alreadyPlanned + qty });
+                bookedItems.push(item);
+            }
+        }
+
+        const sortedIncrements = [...plannedIncrements.entries()].sort(([a], [b]) => a - b);
+        for (const [prodId, inc] of sortedIncrements) {
+            inc.product.booking_stock = Number(inc.product.booking_stock || 0) + inc.qty;
+            if (manager) {
+                await this.incrementBooking(manager, prodId, inc.qty);
+            } else {
+                await this.productsService.update(prodId, { booking_stock: inc.product.booking_stock });
+            }
+        }
+
+        const expires = new Date();
+        expires.setDate(expires.getDate() + 5);
+        for (const item of bookedItems) {
+            item.booked_quantity = Number(item.quantity);
+            item.booking_status = BookingStatus.TEMPORARY;
+            item.booking_expires_at = expires;
+        }
     }
 
     private async lockProductsAscending(manager: EntityManager, productIds: Iterable<number>): Promise<Map<number, Product>> {

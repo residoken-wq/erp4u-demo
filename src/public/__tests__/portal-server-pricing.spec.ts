@@ -331,6 +331,12 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
           return {};
         }),
         create: jest.fn((_e, data) => data),
+        createQueryBuilder: jest.fn(() => ({
+          update: jest.fn().mockReturnThis(),
+          set: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          execute: jest.fn().mockResolvedValue({ affected: 1 }),
+        })),
       };
       const dataSource = {
         transaction: jest.fn(async (cb: (m: any) => Promise<any>) => cb(manager)),
@@ -342,6 +348,11 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
         find: jest.fn().mockResolvedValue([]),
         create: jest.fn((x) => x),
         save: jest.fn(async (x) => x),
+      };
+      const inventoryService = {
+        getProductStocks: jest.fn(async (ids: number[]) =>
+          ids.map((id) => ({ item_type: 'PRODUCT', item_id: id, warehouse_code: 'KHO_TP', quantity: 100 })),
+        ),
       };
       const service = new SalesService(
         orderRepo as any,
@@ -360,7 +371,7 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
         {} as any,
         customerRepo as any,
         { findOneBySku: jest.fn().mockResolvedValue(product) } as any,
-        {} as any,
+        inventoryService as any,
         {} as any,
         { create: jest.fn() } as any,
         {} as any,

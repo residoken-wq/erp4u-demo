@@ -436,10 +436,15 @@ export class InventoryService {
     return stocks;
   }
 
-  async getProductStocks(productIds: number[], manager: EntityManager) {
+  async getProductStocks(productIds: number[], manager: EntityManager, options?: { lock?: boolean }) {
     if (productIds.length === 0) return [];
+    const sortedIds = [...new Set(productIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))].sort((a, b) => a - b);
+    if (sortedIds.length === 0) return [];
     return manager.getRepository(InventoryStock).find({
-      where: { item_type: 'PRODUCT', item_id: In(productIds) },
+      where: { item_type: 'PRODUCT', item_id: In(sortedIds) },
+      ...(options?.lock
+        ? { order: { warehouse_code: 'ASC', item_id: 'ASC' }, lock: { mode: 'pessimistic_write' } }
+        : {}),
     });
   }
 
