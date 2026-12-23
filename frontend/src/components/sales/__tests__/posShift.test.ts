@@ -205,7 +205,7 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
     Drawer,
     Modal,
     FloatButton: Box,
-    Space: Box,
+    Space: Object.assign(Box, { Compact: Box }),
     Alert,
     Tooltip: ({ title, children }: any) => createElement('div', { title }, children),
     QRCode: ({ value }: any) => createElement('div', { 'data-receipt-qr': value }),
@@ -464,6 +464,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
   const salesCalcModule = await import('../../../utils/salesCalculation.ts');
   const posReturnModule = await import('../../../utils/posReturn.ts');
   const posPaymentsModule = await import('../../../utils/posPayments.ts');
+  const posManualDiscountModule = await import('../../../utils/posManualDiscount.ts');
 
   const PosPage = await compileTsxModule(new URL('../../../pages/PosPage.tsx', import.meta.url), {
     react: React,
@@ -495,6 +496,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     '../components/sales/PosShiftHistoryDrawer': DummyComp,
     '../utils/alertsHelper': alertsHelperModule,
     '../utils/posPayments': posPaymentsModule,
+    '../utils/posManualDiscount': posManualDiscountModule,
     '../utils/posShiftHelpers': helpersModule,
   });
 
