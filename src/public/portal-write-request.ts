@@ -8,7 +8,7 @@ import { PortalWriteRequest } from './entities/portal-write-request.entity';
 const PORTAL_WRITE_LOCK_NAMESPACE = 17;
 
 export async function runPortalWrite<T, Body extends { client_request_id?: string }>(
-    transactionHost: EntityManager,
+    transactionHost: EntityManager | undefined,
     scope: readonly (string | number)[],
     body: Body,
     headerKey: string | undefined,
@@ -21,11 +21,15 @@ export async function runPortalWrite<T, Body extends { client_request_id?: strin
 ): Promise<T> {
     const { client_request_id, ...payload } = body;
     const requestKey = normalizeClientRequestId(headerKey?.trim() || client_request_id);
-    if (!requestKey) return write();
+    if (!requestKey) {
+        return transactionHost
+            ? transactionHost.transaction(manager => write(manager))
+            : write();
+    }
 
     const keyHash = canonicalClientRequestFingerprint([...scope, requestKey]);
     const requestHash = canonicalClientRequestFingerprint(payload);
-    return transactionHost.transaction(async manager => {
+    return transactionHost!.transaction(async manager => {
         await acquireClientRequestLock(manager, PORTAL_WRITE_LOCK_NAMESPACE, keyHash, manager.connection.options.type);
         const requests = manager.getRepository(PortalWriteRequest);
         const previous = await requests.findOneBy({ key_hash: keyHash });
