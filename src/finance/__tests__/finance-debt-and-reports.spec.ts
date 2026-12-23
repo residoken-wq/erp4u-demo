@@ -1,3 +1,4 @@
+import { aggregateBuilder } from './finance-aggregate.mock';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { FinanceService } from '../finance.service';
 import { Transaction } from '../transaction.entity';
@@ -38,6 +39,7 @@ describe('FinanceService — Supplier Debt, Credit Summary, SO Sync & Reports (T
     };
 
     const transRepo: any = {
+      createQueryBuilder: aggregateBuilder(transactions),
       findOne: jest.fn(async ({ where }: any) => {
         if (where?.reference_code && where?.reference_type) {
           return (

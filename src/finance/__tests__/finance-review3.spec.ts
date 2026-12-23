@@ -1,3 +1,4 @@
+import { aggregateBuilder } from './finance-aggregate.mock';
 import { BadRequestException, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PermissionsGuard } from '../../auth/permissions.guard';
@@ -510,7 +511,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
 
       expect(summarizeOrderPayments(txs, 'SO-EF-1').paid_amount).toBe(80);
 
-      const transRepo: any = { find: jest.fn().mockResolvedValue(txs) };
+      const transRepo: any = { createQueryBuilder: aggregateBuilder(txs), find: jest.fn().mockResolvedValue(txs) };
       const orderRepo: any = {
         find: jest.fn().mockResolvedValue([
           { id: 1, order_code: 'SO-EF-1', order_date: '2026-12-01', status: 'DELIVERED', total_amount: 150, items: [] },

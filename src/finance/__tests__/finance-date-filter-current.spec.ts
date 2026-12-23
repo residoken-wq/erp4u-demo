@@ -1,3 +1,4 @@
+import { aggregateBuilder } from './finance-aggregate.mock';
 jest.mock('sanitize-html', () => jest.fn((s: string) => s));
 
 import { FinanceService } from '../finance.service';
@@ -19,6 +20,7 @@ describe('FinanceService — Date Filter & SO Profit VN Boundaries (FIX-RPT1)', 
 
     const transRepo: any = {
       find: transFind,
+      createQueryBuilder: aggregateBuilder([]),
     };
     const orderRepo: any = {
       find: orderFind,
@@ -40,7 +42,7 @@ describe('FinanceService — Date Filter & SO Profit VN Boundaries (FIX-RPT1)', 
       },
     );
 
-    return { service, transFind, orderFind };
+    return { service, transFind, orderFind, builders: transRepo.createQueryBuilder.mock.results };
   }
 
   describe('getAllTransactions & getFinancialReport month/year boundaries', () => {
@@ -48,7 +50,7 @@ describe('FinanceService — Date Filter & SO Profit VN Boundaries (FIX-RPT1)', 
       'lọc thu chi và báo cáo tháng/năm dùng chuỗi YYYY-MM-DD thuần không dịch theo TZ (%s)',
       async (tz) => {
         process.env.TZ = tz;
-        const { service, transFind } = createHarness();
+        const { service, transFind, builders } = createHarness();
 
         await service.getAllTransactions('2026-01');
         await service.getAllTransactions('2028-02');
@@ -57,9 +59,9 @@ describe('FinanceService — Date Filter & SO Profit VN Boundaries (FIX-RPT1)', 
 
         expect(transFind.mock.calls[0][0].where.date.value).toEqual(['2026-01-01', '2026-01-31']);
         expect(transFind.mock.calls[1][0].where.date.value).toEqual(['2028-02-01', '2028-02-29']);
-        expect(transFind.mock.calls[2][0].where.is_accounting).toBe(true);
-        expect(transFind.mock.calls[2][0].where.date.value).toEqual(['2026-12-01', '2026-12-31']);
-        expect(transFind.mock.calls[3][0].where.date.value).toEqual(
+        expect(builders[0].value.getParameters().is_accounting).toBe(true);
+        expect(builders[0].value.getParameters().date.value).toEqual(['2026-12-01', '2026-12-31']);
+        expect(builders[1].value.getParameters().date.value).toEqual(
           [yearBoundsVN(2026).startDate, yearBoundsVN(2026).endDate],
         );
       },

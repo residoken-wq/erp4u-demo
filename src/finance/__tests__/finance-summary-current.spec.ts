@@ -1,3 +1,4 @@
+import { aggregateBuilder } from './finance-aggregate.mock';
 import { Between } from 'typeorm';
 import { PurchasingService } from '../../purchasing/purchasing.service';
 import { POStatus, POType } from '../../purchasing/entities/purchase-order.entity';
@@ -44,6 +45,7 @@ describe('Financial report profit', () => {
       { type: 'INCOME', status: 'COMPLETED', is_accounting: false, amount: '500' },
     ];
     const transRepo = {
+      createQueryBuilder: aggregateBuilder(rows),
       find: jest.fn(async ({ where }) => rows.filter(row =>
         row.is_accounting === where.is_accounting && row.status === where.status)),
     };
@@ -52,11 +54,11 @@ describe('Financial report profit', () => {
 
     const report = await service.getFinancialReport('2026-06');
 
-    expect(transRepo.find).toHaveBeenCalledWith({
-      where: { is_accounting: true, status: 'COMPLETED', date: Between(startDate, endDate) },
-      relations: ['category'],
-      order: { date: 'ASC' },
-    });
+    expect(transRepo.find).not.toHaveBeenCalled();
+    const qb = transRepo.createQueryBuilder.mock.results[0].value;
+    expect(qb.where).toHaveBeenCalledWith({ is_accounting: true, status: 'COMPLETED', date: Between(startDate, endDate) });
+    expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('t.category', 'category');
+    expect(qb.getQuery()).toContain('SUM(t.amount) OVER');
     expect(report.transactions.map(row => row.category?.name)).toEqual(['Thu Test', 'Chi Test']);
     expect(report.summary).toEqual({ income: 1000, expense: 300, profit: 700 });
   });

@@ -84,23 +84,25 @@ export function isOrderRefundTransaction(payment: Partial<Transaction>): boolean
     return payment.type === 'EXPENSE' && String(payment.reference_type || '').toUpperCase() === 'SALES_REFUND';
 }
 
+/** Signed cash movement for one order. Period reports must keep negative totals. */
+export function orderPaymentCents(payment: Partial<Transaction>, code: string): number {
+    if (payment.status && payment.status !== 'COMPLETED') return 0;
+    if (isNonSalesIncome(payment)) return 0;
+    if (!payment.type || payment.type === 'INCOME') return getOrderAllocatedCents(payment, code);
+    if (isOrderRefundTransaction(payment) || (payment.type === 'EXPENSE' &&
+        String(payment.reference_type || '').trim().toUpperCase() === 'SALES_RETURN_REFUND')) {
+        return -getOrderAllocatedCents(payment, code);
+    }
+    return 0;
+}
+
 export function summarizeOrderPayments(payments: Partial<Transaction>[], code: string) {
     let paidCents = 0;
     let deposit_date: string | null = null;
     for (const payment of payments) {
-        if (payment.status && payment.status !== 'COMPLETED') continue;
-        if (isNonSalesIncome(payment)) continue;
-        const cents = getOrderAllocatedCents(payment, code);
-        if (cents === 0) continue;
-
-        if (!payment.type || payment.type === 'INCOME') {
-            paidCents += cents;
-            if (cents > 0) {
-                deposit_date ??= payment.date ?? null;
-            }
-        } else if (isOrderRefundTransaction(payment)) {
-            paidCents -= cents;
-        }
+        const cents = orderPaymentCents(payment, code);
+        paidCents += cents;
+        if (cents > 0) deposit_date ??= payment.date ?? null;
     }
     return { paid_amount: Math.max(0, paidCents) / 100, deposit_date };
 }
@@ -160,7 +162,7 @@ export async function loadOrderPaymentSummaryMap(
     const map = new Map<string, { paid_amount: number; deposit_date: string | null }>();
     if (cleanCodes.length === 0) return map;
 
-    const receipts = await findOrderPayments(repo, cleanCodes);
+    const receipts = await findOrderPayments(repo, cleanCodes, true);
     const byCode = new Map<string, Transaction[]>();
     for (const receipt of receipts) {
         for (const code of receiptCodes(receipt)) {

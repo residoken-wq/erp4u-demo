@@ -1,3 +1,4 @@
+import { aggregateBuilder } from './finance-aggregate.mock';
 import { PermissionCacheService } from '../../auth/permission-cache.service';
 import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 import { SystemService } from '../../system/system.service';
@@ -30,7 +31,7 @@ describe('Sales owner receipt reconciliation', () => {
     { hasAny: async (group: number) => group === manager.groupId } as unknown as PermissionCacheService,
   );
   const finance = new FinanceService(
-    { find: async () => rows } as any, undefined,
+    { find: async () => rows, createQueryBuilder: aggregateBuilder(rows) } as any, undefined,
     { find: async () => orders } as any, undefined, undefined, undefined, undefined,
     undefined, undefined, undefined, undefined, undefined, undefined, scope,
   );

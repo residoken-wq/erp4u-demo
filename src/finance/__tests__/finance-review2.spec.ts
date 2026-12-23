@@ -1,3 +1,4 @@
+import { aggregateBuilder } from './finance-aggregate.mock';
 import { todayVN } from '../../common/business-date';
 import { BadRequestException } from '@nestjs/common';
 import { FinanceService } from '../finance.service';
@@ -248,6 +249,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
         ]),
       };
       const transRepo: any = {
+        createQueryBuilder: aggregateBuilder(bulkAndOffsetTxs),
         find: jest.fn(async ({ where }: any) =>
           bulkAndOffsetTxs.filter((t) => !where?.status || t.status === where.status),
         ),
@@ -265,10 +267,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
       const list = await finance.getSOProfitList();
       expect(list).toHaveLength(1);
       expect(list[0].real_income).toBe(60000);
-      expect(transRepo.find).toHaveBeenCalledWith({
-        where: { status: 'COMPLETED' },
-        relations: ['category'],
-      });
+      expect(transRepo.find).not.toHaveBeenCalled();
     });
   });
 
@@ -325,6 +324,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
         { type: 'EXPENSE', status: 'COMPLETED', amount: 100000, reference_type: 'PURCHASE' },
       ];
       const transRepo: any = {
+        createQueryBuilder: aggregateBuilder(txs),
         find: jest.fn(async ({ where }: any) =>
           txs.filter((t) => !where?.status || t.status === where.status),
         ),

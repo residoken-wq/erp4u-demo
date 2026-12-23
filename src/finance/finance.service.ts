@@ -37,6 +37,13 @@ import {
     toSafeCashAccountDto,
 } from './cash-account.utils';
 
+type ProfitTransaction = {
+    tx: Transaction;
+    amount: number;
+    subtotal: number;
+    partial: boolean;
+};
+
 type TransactionApproval = {
     paymentMethod?: string;
     date?: string;
@@ -517,7 +524,7 @@ export class FinanceService {
             account_id: _accAlias,
             _autoAccount: _autoFlag,
             _autoAdjustClosedPeriod: autoAdjustFlag,
-            allow_overpayment: allowOverpaymentFlag,
+            allow_overpayment: _allowOverpayment,
             order_codes: _orderCodes,
             ...restData
         } = data;
@@ -556,7 +563,7 @@ export class FinanceService {
         if (isSalesReceipt) {
             this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager, {
-                allowOverpayment: Boolean(allowOverpaymentFlag),
+                allowOverpayment: _allowOverpayment === true,
             });
         } else if (isOrderRefundTransaction(data)) {
             this.assertReceiptAllocationTotal(data);
@@ -712,7 +719,7 @@ export class FinanceService {
                 date: txDate,
                 type,
                 amount: amountNum,
-                reference_code: data.refCode,
+                reference_code: refCode,
                 reference_type: 'SALES',
                 description: data.note,
                 partner_name: data.customerName || data.partnerName, // Support both keys
@@ -722,10 +729,8 @@ export class FinanceService {
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                 ...(clientRequestId ? { client_request_id: clientRequestId, client_request_fingerprint: fingerprint } : {}),
             });
-            this.assertReceiptAllocationTotal(trans);
-            await this.assertSalesReceiptParent(trans, manager, {
-                allowOverpayment: Boolean(data?.allow_overpayment),
-            });
+            this.assertReceiptAllocationTotal({ ...trans, order_codes: data.order_codes });
+            await this.assertSalesReceiptParent(trans, manager, { allowOverpayment: data.allow_overpayment === true });
             await this.assertTransactionVisible(trans, actor, manager);
             const savedTrans = await repo.save(trans);
 
@@ -779,6 +784,8 @@ export class FinanceService {
                         : 'Mỗi dòng phân bổ phiếu thu phải có một mã đơn hàng hợp lệ và số tiền dương.',
                 );
             }
+            // Store the same code used for the locked receivable check and payment lookup.
+            allocation.refCode = refCode;
             total += allocAmount;
         }
         const receiptAmount = Number(amount);
@@ -879,7 +886,7 @@ export class FinanceService {
     private async assertSalesReceiptParent(
         trans: Partial<Transaction>,
         manager: EntityManager,
-        options?: { allowOverpayment?: boolean; lockedParents?: SalesOrder[]; excludeTransactionId?: number },
+        options?: { lockedParents?: SalesOrder[]; excludeTransactionId?: number; allowOverpayment?: boolean },
     ) {
         if (this.isSalesReceiptPayload(trans)) {
             this.assertSingleSalesReferenceCode(trans);
@@ -899,7 +906,7 @@ export class FinanceService {
         trans: Partial<Transaction>,
         parents: SalesOrder[],
         manager: EntityManager,
-        options?: { allowOverpayment?: boolean; excludeTransactionId?: number },
+        options?: { excludeTransactionId?: number; allowOverpayment?: boolean },
     ) {
         if (!this.isSalesReceiptPayload(trans) || trans.type !== 'INCOME' || trans.status === 'CANCELLED') return;
         const parentByCode = new Map(parents.map(order => [order.order_code, order]));
@@ -924,7 +931,7 @@ export class FinanceService {
                 if (!order && orderLinked) {
                     throw new BadRequestException(`Không tìm thấy đơn hàng ${code} trong phân bổ phiếu thu.`);
                 }
-                if (!order || order.total_amount == null) continue;
+                if (!order || order.total_amount == null || options?.allowOverpayment) continue;
                 const remaining = await this.getOrderRemainingReceivable(order, manager, options?.excludeTransactionId);
                 if (allocatedCents > Math.round(remaining * 100)) {
                     throw new BadRequestException(
@@ -935,7 +942,7 @@ export class FinanceService {
             return;
         }
 
-        if (options?.allowOverpayment || !trans.reference_code) return;
+        if (!trans.reference_code || options?.allowOverpayment) return;
         const code = String(trans.reference_code).trim();
         const order = parentByCode.get(code);
         if (!order || order.total_amount == null) return;
@@ -1775,7 +1782,7 @@ export class FinanceService {
             this.assertReceiptAllocationTotal(nextMerged);
             if (this.isSalesReceiptPayload(nextMerged)) {
                 await this.assertSalesReceiptParent(nextMerged, manager, {
-                    allowOverpayment: Boolean(data.allow_overpayment),
+                    allowOverpayment: data.allow_overpayment === true,
                     lockedParents: locked?.salesOrders,
                     excludeTransactionId: trans.status === 'COMPLETED' ? trans.id : undefined,
                 });
@@ -1821,6 +1828,15 @@ export class FinanceService {
         return this.sanitizeTransaction(updated);
     }
 
+    // Keep detail rows while emitting each SQL subtotal once. Scoped rows may share a
+    // subtotal only when all inputs to classifyTransactions are identical.
+    private reportSubtotalSql(amount: string, partition: string, actorId?: number) {
+        const scope = actorId ? ', t.reference_code, t.allocations, t.customer_opening_balance_id' : '';
+        const group = 'PARTITION BY t.type, t.reference_type' + scope + partition;
+        return `CASE WHEN ROW_NUMBER() OVER (${group} ORDER BY t.id) = 1
+            THEN SUM(${amount}) OVER (${group}) ELSE 0 END`;
+    }
+
     async getFinancialReport(month?: string, year?: string, actor?: ScopeActor | null) {
         const where: FindOptionsWhere<Transaction> = { is_accounting: true, status: 'COMPLETED' };
 
@@ -1835,16 +1851,23 @@ export class FinanceService {
 
         const scope = await this.ownerScope?.predicate(actor, 'owner');
         const actorId = scope?.parameters.salesOwnerScopeActorId;
-        const rows = scope && !actorId ? [] : await this.transRepo.find({ where, relations: ['category'], order: { date: 'ASC' } });
-        const transactions = actorId ? await this.visibleTransactions(rows, actorId) : rows;
-
-        const income = transactions.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
-        const expense = transactions.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
-
-        return {
-            transactions,
-            summary: { income, expense, profit: income - expense }
-        };
+        if (scope && !actorId) return { transactions: [], summary: { income: 0, expense: 0, profit: 0 } };
+        const { entities, raw } = await this.transRepo.createQueryBuilder('t')
+            .leftJoinAndSelect('t.category', 'category')
+            .addSelect(this.reportSubtotalSql('t.amount', '', actorId), 'subtotal')
+            .where(where)
+            .orderBy('t.date', 'ASC')
+            .getRawAndEntities();
+        const visibility = actorId ? await this.classifyTransactions(entities, actorId) : [];
+        let income = 0, expense = 0;
+        // The only join is many-to-one, so every entity corresponds to one raw row.
+        const transactions = entities.filter((t, i) => {
+            if (actorId && visibility[i] !== 'full') return false;
+            if (t.type === 'INCOME') income += Number(raw[i].subtotal);
+            if (t.type === 'EXPENSE') expense += Number(raw[i].subtotal);
+            return true;
+        });
+        return { transactions, summary: { income, expense, profit: income - expense } };
     }
 
     async getSummary(actor?: ScopeActor | null) {
@@ -1853,47 +1876,89 @@ export class FinanceService {
         if (scope && !actorId) {
             return { income: 0, expense: 0, balance: null };
         }
-        const initialBalancePromise = scope ? Promise.resolve(0) : getActiveCashAccountsInitialBalance(this.cashAccountsService);
-
-        if (!actorId && typeof this.transRepo?.createQueryBuilder === 'function') {
+        const cashFlow = this.transRepo.createQueryBuilder('t')
+            .select('t.type', 'type')
+            .addSelect('COALESCE(SUM(t.amount), 0)', 'total')
+            .where('t.status = :status', { status: 'COMPLETED' })
+            .andWhere(buildCashFlowSqlCondition('t.reference_type'))
+            .groupBy('t.type');
+        if (!actorId) {
             const [rows, initialBalance] = await Promise.all([
-                this.transRepo.createQueryBuilder('t')
-                    .select('t.type', 'type')
-                    .addSelect('COALESCE(SUM(t.amount), 0)', 'total')
-                    .where('t.status = :status', { status: 'COMPLETED' })
-                    .andWhere(buildCashFlowSqlCondition('t.reference_type'))
-                    .groupBy('t.type')
-                    .getRawMany(),
-                initialBalancePromise,
+                cashFlow.getRawMany(), getActiveCashAccountsInitialBalance(this.cashAccountsService),
             ]);
             const income = Number(rows.find(r => r.type === 'INCOME')?.total || 0);
             const expense = Number(rows.find(r => r.type === 'EXPENSE')?.total || 0);
-            return { income, expense, balance: scope ? null : initialBalance + income - expense };
+            return { income, expense, balance: initialBalance + income - expense };
         }
 
-        const [all, initialBalance] = await Promise.all([
-            actorId && typeof this.transRepo?.createQueryBuilder === 'function'
-                ? this.transRepo.createQueryBuilder('t')
-                    .select([
-                        't.id',
-                        't.type',
-                        't.amount',
-                        't.reference_type',
-                        't.reference_code',
-                        't.allocations',
-                        't.customer_opening_balance_id',
-                    ])
-                    .where('t.status = :status', { status: 'COMPLETED' })
-                    .andWhere(buildCashFlowSqlCondition('t.reference_type'))
-                    .getMany()
-                : this.transRepo.find({ where: { status: 'COMPLETED' } }),
-            initialBalancePromise,
-        ]);
-        const visible = actorId ? await this.visibleTransactions(all, actorId) : all;
-        const cashFlowTxs = visible.filter(t => isCashFlowTransaction(t));
-        const income = cashFlowTxs.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
-        const expense = cashFlowTxs.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
-        return { income, expense, balance: scope ? null : initialBalance + income - expense };
+        // Group only identical visibility inputs. Bound each page even when every allocation differs.
+        const pageSize = 1000;
+        const page = cashFlow.subQuery().select('p.id', 'id').from('transactions', 'p')
+            .where('p.status = :status AND p.id > :cursor')
+            .andWhere(buildCashFlowSqlCondition('p.reference_type'))
+            .orderBy('p.id', 'ASC').limit(pageSize);
+        cashFlow.andWhere('t.id IN ' + page.getQuery())
+            .addSelect('MAX(t.id)', 'last_id').addSelect('COUNT(*)', 'count');
+        for (const field of ['reference_type', 'reference_code', 'allocations', 'customer_opening_balance_id']) {
+            cashFlow.addSelect('t.' + field, field).addGroupBy('t.' + field);
+        }
+        let income = 0, expense = 0, cursor = 0;
+        while (true) {
+            const rows = await cashFlow.setParameter('cursor', cursor).getRawMany();
+            const visibility = await this.classifyTransactions(rows, actorId);
+            let count = 0;
+            for (const [i, row] of rows.entries()) {
+                cursor = Math.max(cursor, Number(row.last_id));
+                count += Number(row.count);
+                if (visibility[i] !== 'full') continue;
+                if (row.type === 'INCOME') income += Math.round(Number(row.total) * 100);
+                if (row.type === 'EXPENSE') expense += Math.round(Number(row.total) * 100);
+            }
+            if (count < pageSize) break;
+        }
+        return { income: income / 100, expense: expense / 100, balance: null };
+    }
+
+    private async loadProfitTransactions(codes: string[], actorId?: number) {
+        const byOrder = new Map<string, ProfitTransaction[]>();
+        // Preserve each voucher for the drill-down and settlement IDs. A split replaces the
+        // primary reference, and repeated lines for one order form a single voucher amount.
+        const lines = `CASE WHEN jsonb_typeof(v.allocations) = 'array' AND v.allocations <> '[]'::jsonb
+            THEN v.allocations ELSE jsonb_build_array(jsonb_build_object('refCode', v.reference_code, 'amount', v.amount)) END`;
+        const code = "parts.line ->> 'refCode'";
+        const cents = "SUM(FLOOR(COALESCE(NULLIF(parts.line ->> 'amount', ''), '0')::numeric * 100 + 0.5))";
+        const rows = await this.transRepo.createQueryBuilder('t')
+            .innerJoin(q => q.select('v.id', 'voucher_id')
+                .addSelect('jsonb_array_elements(' + lines + ')', 'line')
+                .from('transactions', 'v')
+                .where('v.status = :status')
+                .andWhere(`(v.reference_code = ANY(:codes) OR
+                    jsonb_path_query_array(v.allocations, '$[*].refCode') ?| CAST(:codes AS text[]))`),
+                'parts', 'parts.voucher_id = t.id')
+            .leftJoin('transaction_categories', 'cat', 'cat.id = t.category_id')
+            .select(['t.id', 't.date', 't.type', 't.amount', 't.reference_type', 't.reference_code',
+                't.allocations', 't.customer_opening_balance_id', 't.description', 't.partner_name',
+                't.vat_invoice_code', 't.vat_invoice_url', 't.is_accounting', 't.accounting_note', 't.created_at']
+                .map(field => field + ' AS ' + field.slice(2)))
+            .addSelect('cat.name', 'category_name').addSelect('cat.color', 'category_color')
+            .addSelect(code, 'order_code').addSelect(cents, 'allocated_cents')
+            .addSelect(this.reportSubtotalSql(cents, ', ' + code, actorId), 'subtotal_cents')
+            .where(code + ' = ANY(:codes)', { codes, status: 'COMPLETED' })
+            .groupBy('t.id').addGroupBy('cat.id').addGroupBy(code)
+            .having(cents + ' <> 0')
+            .getRawMany();
+        const visibility = actorId ? await this.classifyTransactions(rows, actorId) : [];
+        for (const [i, row] of rows.entries()) {
+            if (visibility[i] === 'hidden' || !Number(row.allocated_cents)) continue;
+            const list = byOrder.get(row.order_code) ?? [];
+            row.category = { name: row.category_name, color: row.category_color };
+            list.push({
+                tx: row, amount: Number(row.allocated_cents) / 100,
+                subtotal: Number(row.subtotal_cents) / 100, partial: visibility[i] === 'partial',
+            });
+            byOrder.set(row.order_code, list);
+        }
+        return byOrder;
     }
 
     // --- PHÂN TÍCH LỢI NHUẬN SO (NÂNG CẤP: trả thêm chi tiết transactions) ---
@@ -1916,10 +1981,6 @@ export class FinanceService {
         });
         if (sos.length === 0) return [];
 
-        // Giữ tải toàn bộ giao dịch COMPLETED: giao dịch gắn SO qua nhiều cách (mã gộp, phân bổ, chi NPL)
-        // nên lọc sớm theo mã đơn có thể bỏ sót chi phí (GOLIVE-FIX13: chỉ getSummary chuyển sang SQL).
-        const transactions = await this.transRepo.find({ where: { status: 'COMPLETED' }, relations: ['category'] });
-
         // Lấy Cost Breakdowns cho tất cả productIds
         const productIds = new Set<number>();
         sos.forEach(so => {
@@ -1933,93 +1994,91 @@ export class FinanceService {
             ? await loadReturns(sos.map(s => s.id))
             : new Map();
 
-        const visibility = actorId ? await this.classifyTransactions(transactions, actorId) : [];
-        const accessByTransaction = new Map(transactions.map((row, i) => [row, visibility[i] ?? 'full']));
-        const results = sos.map(so => {
+        const results: ReturnType<typeof profitForOrder>[] = [];
+        for (let offset = 0; offset < sos.length; offset += 250) {
+            const batch = sos.slice(offset, offset + 250);
+            const transactions = await this.loadProfitTransactions(batch.map(so => so.order_code), actorId);
+            results.push(...batch.map(so => profitForOrder(so, transactions.get(so.order_code) ?? [])));
+        }
+        return results;
+
+        function profitForOrder(so: SalesOrder, transactions: ProfitTransaction[]) {
             let grossExpense = 0;
             let reversedCogsFromTx = 0;
             let reversedNplFromTx = 0;
-            let salesReturnRefundFromTx = 0;
             let salesRefundFromTx = 0;
             let grossIncome = 0;
             const matchedReceipts: Transaction[] = [];
             const returnRefundTxs: Transaction[] = [];
             const relatedTransactions: any[] = [];
 
-            for (const t of transactions) {
-                if (accessByTransaction.get(t) === 'hidden') continue;
-                // Tính thu/chi cho SO này qua hàm dùng chung
-                const allocatedAmount = getOrderAllocatedAmount(t, so.order_code);
+            for (const { tx: t, amount: allocatedAmount, subtotal, partial } of transactions) {
+                const isCogsReversal = t.reference_type === 'SALES_RETURN_COGS_REVERSAL';
+                const isGoodsReturnNpl = t.reference_type === 'GOODS_RETURN_NPL';
+                const isSalesRefund = isOrderRefundTransaction(t);
+                const isSalesReturnRefund = t.reference_type === 'SALES_RETURN_REFUND';
+                const isReturnRefund = isSalesRefund || isSalesReturnRefund;
+                const reportType = isCogsReversal || isGoodsReturnNpl ? 'EXPENSE' : t.type;
 
-                if (allocatedAmount !== 0) {
-                    const isCogsReversal = t.reference_type === 'SALES_RETURN_COGS_REVERSAL';
-                    const isGoodsReturnNpl = t.reference_type === 'GOODS_RETURN_NPL';
-                    const isSalesRefund = isOrderRefundTransaction(t);
-                    const isSalesReturnRefund = t.reference_type === 'SALES_RETURN_REFUND';
-                    const isReturnRefund = isSalesRefund || isSalesReturnRefund;
-                    const reportType = isCogsReversal || isGoodsReturnNpl ? 'EXPENSE' : t.type;
-
-                    if (isCogsReversal) {
-                        reversedCogsFromTx += allocatedAmount;
-                    } else if (isGoodsReturnNpl) {
-                        reversedNplFromTx += allocatedAmount;
-                    } else if (isSalesReturnRefund) {
-                        salesReturnRefundFromTx += allocatedAmount;
-                        returnRefundTxs.push(t);
-                    } else if (isSalesRefund) {
-                        salesRefundFromTx += allocatedAmount;
-                        matchedReceipts.push(t);
-                    } else if (t.type === 'INCOME') {
-                        grossIncome += allocatedAmount;
-                        matchedReceipts.push(t);
-                    } else if (t.type === 'EXPENSE') {
-                        grossExpense += allocatedAmount;
-                    }
-
-                    // Phân loại expense group
-                    const catName = (t.category?.name || '').toLowerCase();
-                    let expenseGroup = 'OTHER';
-                    if (isCogsReversal) expenseGroup = 'COGS_REVERSAL';
-                    else if (isGoodsReturnNpl) expenseGroup = 'NPL';
-                    else if (catName.includes('npl') || catName.includes('nguyên') || catName.includes('vật liệu')) expenseGroup = 'NPL';
-                    else if (catName.includes('gia công')) expenseGroup = 'ROUTING';
-                    else if (catName.includes('vận chuyển') || catName.includes('logistic')) expenseGroup = 'LOGISTIC';
-
-                    // Collect chi tiết transaction
-                    if (accessByTransaction.get(t) === 'partial') {
-                        relatedTransactions.push({
-                            ...toSafePortalPaymentDto({ ...t, description: undefined, amount: allocatedAmount }),
-                            type: reportType,
-                            reference_code: so.order_code,
-                            allocated_amount: isReturnRefund ? -allocatedAmount : allocatedAmount,
-                            is_refund: isReturnRefund,
-                            expense_group: 'OTHER',
-                        });
-                        continue;
-                    }
-
-                    relatedTransactions.push({
-                        id: t.id,
-                        date: t.date,
-                        type: reportType,
-                        reference_type: t.reference_type || '',
-                        is_refund: isReturnRefund,
-                        amount: Number(t.amount),
-                        allocated_amount: (isCogsReversal || isGoodsReturnNpl || isReturnRefund) ? -allocatedAmount : allocatedAmount,
-                        description: t.description || '',
-                        partner_name: t.partner_name || '',
-                        reference_code: t.reference_code || '',
-                        category_name: t.category?.name || '',
-                        category_color: t.category?.color || '',
-                        vat_invoice_code: t.vat_invoice_code || '',
-                        vat_invoice_url: t.vat_invoice_url || '',
-                        is_accounting: t.is_accounting || false,
-                        accounting_note: t.accounting_note || '',
-                        created_at: t.created_at,
-                        expense_group: expenseGroup, // NPL, ROUTING, LOGISTIC, COGS_REVERSAL, OTHER
-                        is_reversal: isCogsReversal || isGoodsReturnNpl,
-                    });
+                if (isCogsReversal) {
+                    reversedCogsFromTx += subtotal;
+                } else if (isGoodsReturnNpl) {
+                    reversedNplFromTx += subtotal;
+                } else if (isSalesReturnRefund) {
+                    returnRefundTxs.push(t);
+                } else if (isSalesRefund) {
+                    salesRefundFromTx += subtotal;
+                    matchedReceipts.push(t);
+                } else if (t.type === 'INCOME') {
+                    grossIncome += subtotal;
+                    matchedReceipts.push(t);
+                } else if (t.type === 'EXPENSE') {
+                    grossExpense += subtotal;
                 }
+
+                // Phân loại expense group
+                const catName = (t.category?.name || '').toLowerCase();
+                let expenseGroup = 'OTHER';
+                if (isCogsReversal) expenseGroup = 'COGS_REVERSAL';
+                else if (isGoodsReturnNpl) expenseGroup = 'NPL';
+                else if (catName.includes('npl') || catName.includes('nguyên') || catName.includes('vật liệu')) expenseGroup = 'NPL';
+                else if (catName.includes('gia công')) expenseGroup = 'ROUTING';
+                else if (catName.includes('vận chuyển') || catName.includes('logistic')) expenseGroup = 'LOGISTIC';
+
+                // Collect chi tiết transaction
+                if (partial) {
+                    relatedTransactions.push({
+                        ...toSafePortalPaymentDto({ ...t, description: undefined, amount: allocatedAmount }),
+                        type: reportType,
+                        reference_code: so.order_code,
+                        allocated_amount: isReturnRefund ? -allocatedAmount : allocatedAmount,
+                        is_refund: isReturnRefund,
+                        expense_group: 'OTHER',
+                    });
+                    continue;
+                }
+
+                relatedTransactions.push({
+                    id: t.id,
+                    date: t.date,
+                    type: reportType,
+                    reference_type: t.reference_type || '',
+                    is_refund: isReturnRefund,
+                    amount: Number(t.amount),
+                    allocated_amount: (isCogsReversal || isGoodsReturnNpl || isReturnRefund) ? -allocatedAmount : allocatedAmount,
+                    description: t.description || '',
+                    partner_name: t.partner_name || '',
+                    reference_code: t.reference_code || '',
+                    category_name: t.category?.name || '',
+                    category_color: t.category?.color || '',
+                    vat_invoice_code: t.vat_invoice_code || '',
+                    vat_invoice_url: t.vat_invoice_url || '',
+                    is_accounting: t.is_accounting || false,
+                    accounting_note: t.accounting_note || '',
+                    created_at: t.created_at,
+                    expense_group: expenseGroup, // NPL, ROUTING, LOGISTIC, COGS_REVERSAL, OTHER
+                    is_reversal: isCogsReversal || isGoodsReturnNpl,
+                });
             }
 
             // Tính chi phí dự kiến từ BOM, Routing, Logistics và hàng có sẵn
@@ -2100,9 +2159,7 @@ export class FinanceService {
                 income_transactions: relatedTransactions.filter(t => t.type === 'INCOME' || t.is_refund),
                 expense_transactions: relatedTransactions.filter(t => t.type === 'EXPENSE' && !t.is_refund),
             };
-        });
-
-        return results;
+        }
     }
     // ------------------------------------
 
@@ -2353,11 +2410,11 @@ export class FinanceService {
                 }
                 const { amount, date, description, attachments, cash_account_id } = data.draftChanges;
                 await this.updateTransactionFields(id, {
+                    ...(data.allow_overpayment === true ? { allow_overpayment: true } : {}),
                     ...Object.fromEntries(
                         Object.entries({ amount, date, description, attachments, cash_account_id })
                             .filter(([, value]) => value !== undefined),
                     ),
-                    ...(data.allow_overpayment ? { allow_overpayment: true } : {}),
                 }, manager, actor, 'approve');
             }
             if (
@@ -2390,7 +2447,7 @@ export class FinanceService {
                 this.assertSingleSalesReferenceCode(trans);
                 this.assertReceiptAllocationTotal(trans);
                 await this.assertSalesReceiptWithinReceivable(trans, locked?.salesOrders ?? [], manager, {
-                    allowOverpayment: Boolean(data.allow_overpayment),
+                    allowOverpayment: data.allow_overpayment === true,
                 });
             }
 
