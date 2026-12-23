@@ -92,6 +92,7 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
 
       const res = await service.checkOut(1);
       expect((res as any).work_hours).toBe(8);
+      expect((res as any).break_hours).toBe(1);
     });
 
     it('subtracts partial break overlap and never goes negative', () => {
@@ -144,11 +145,11 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
       mockEmployeeRepo.findOne.mockResolvedValue({ id: 1, work_shift: hourlyShift });
       mockAttendanceRepo.find.mockResolvedValue([
         // 08:00-17:00 VN -> 8h làm, 1h nghỉ đã trừ
-        { id: 1, employee_id: 1, date: '2026-06-01', check_in: vn(8, 0), check_out: vn(17, 0), work_hours: 8 },
+        { id: 1, employee_id: 1, date: '2026-06-01', check_in: vn(8, 0), check_out: vn(17, 0), work_hours: 8, break_hours: 1 },
         // 13:30-17:30 VN -> 4h làm, 0h nghỉ (không chạm khoảng nghỉ)
-        { id: 2, employee_id: 1, date: '2026-06-02', check_in: vn(13, 30), check_out: vn(17, 30), work_hours: 4 },
+        { id: 2, employee_id: 1, date: '2026-06-02', check_in: vn(13, 30), check_out: vn(17, 30), work_hours: 4, break_hours: 0 },
         // 08:00-12:30 VN -> 4h làm, 0.5h nghỉ đã trừ
-        { id: 3, employee_id: 1, date: '2026-06-03', check_in: vn(8, 0), check_out: vn(12, 30), work_hours: 4 },
+        { id: 3, employee_id: 1, date: '2026-06-03', check_in: vn(8, 0), check_out: vn(12, 30), work_hours: 4, break_hours: 0.5 },
       ]);
       mockLeaveRepo.find.mockResolvedValue([]);
 
@@ -168,13 +169,46 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
       expect(payslip.actual_salary).toBe(800000);
     });
 
+    it('keeps attendance break_hours from check-out time even if shift break config changes later, and preserves null for legacy records', async () => {
+      // Ca đã đổi giờ nghỉ sang 12:00-14:00, nhưng bản ghi chấm công cũ đã lưu work_hours=8, break_hours=1 lúc 12:00-13:00
+      mockEmployeeRepo.findOne.mockResolvedValue({
+        id: 1,
+        work_shift: { ...hourlyShift, break_start: '12:00', break_end: '14:00' },
+      });
+      mockAttendanceRepo.find.mockResolvedValue([
+        { id: 1, employee_id: 1, date: '2026-06-01', check_in: vn(8, 0), check_out: vn(17, 0), work_hours: 8, break_hours: 1 },
+      ]);
+      mockLeaveRepo.find.mockResolvedValue([]);
+
+      const summary = await service.getPayslipWorkSummary(1, 6, 2026);
+      expect(summary.actual_work_days).toBe(8);
+      expect(summary.break_hours).toBe(1);
+
+      // Bản ghi cũ có break_hours = null -> phiếu lương giữ break_hours = null (chưa có dữ liệu), không đoán 0
+      mockAttendanceRepo.find.mockResolvedValue([
+        { id: 2, employee_id: 1, date: '2026-06-02', check_in: vn(8, 0), check_out: vn(17, 0), work_hours: 8, break_hours: null },
+      ]);
+      const legacySummary = await service.getPayslipWorkSummary(1, 6, 2026);
+      expect(legacySummary.actual_work_days).toBe(8);
+      expect(legacySummary.break_hours).toBeNull();
+
+      const legacyPayslip = await service.createPayslip({
+        employee_id: 1,
+        month: 6,
+        year: 2026,
+        base_salary: 50000,
+        include_insurance: false,
+      });
+      expect(legacyPayslip.break_hours).toBeNull();
+    });
+
     it('returns break_hours = 0 when HOURLY shift has no break or attendance never touches break', async () => {
       mockEmployeeRepo.findOne.mockResolvedValue({
         id: 2,
         work_shift: { calc_type: AttendanceCalcType.HOURLY, break_start: null, break_end: null, work_hours: 8 },
       });
       mockAttendanceRepo.find.mockResolvedValue([
-        { id: 1, employee_id: 2, date: '2026-06-01', check_in: vn(8, 0), check_out: vn(17, 0), work_hours: 9 },
+        { id: 1, employee_id: 2, date: '2026-06-01', check_in: vn(8, 0), check_out: vn(17, 0), work_hours: 9, break_hours: 0 },
       ]);
       mockLeaveRepo.find.mockResolvedValue([]);
 
@@ -192,7 +226,7 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
       expect(dailyHours).toBe(9);
     });
 
-    it('recomputes work_hours with break deduction in createAttendance and updateAttendance', async () => {
+    it('recomputes work_hours and break_hours with break deduction in createAttendance and updateAttendance', async () => {
       mockEmployeeRepo.findOne.mockResolvedValue({ id: 1, work_shift: hourlyShift });
       const created = await service.createAttendance({
         employee_id: 1,
@@ -200,8 +234,10 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
         check_in: vn(8, 0),
         check_out: vn(17, 0),
         work_hours: 9,
+        break_hours: 99,
       });
       expect(created.work_hours).toBe(8);
+      expect(created.break_hours).toBe(1);
 
       mockAttendanceRepo.findOne.mockResolvedValueOnce({
         id: 22,
@@ -215,7 +251,24 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
       });
       expect(mockAttendanceRepo.update).toHaveBeenCalledWith(
         22,
-        expect.objectContaining({ work_hours: 4 }),
+        expect.objectContaining({ work_hours: 4, break_hours: 0.5 }),
+      );
+
+      mockAttendanceRepo.findOne.mockResolvedValueOnce({
+        id: 23,
+        employee_id: 1,
+        date: '2026-06-10',
+        check_in: vn(8, 0),
+        check_out: vn(17, 0),
+        work_hours: 8,
+        break_hours: 1,
+      });
+      await service.updateAttendance(23, {
+        check_out: null as any,
+      });
+      expect(mockAttendanceRepo.update).toHaveBeenCalledWith(
+        23,
+        expect.objectContaining({ work_hours: 0, break_hours: null }),
       );
     });
   });

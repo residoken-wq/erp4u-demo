@@ -19,9 +19,24 @@ describe('Payslip work days migrations', () => {
       type: 'varchar', length: '16', isNullable: true,
     });
 
+    const actualWorkDaysCol = meta.columns.find((c) => c.databaseName === 'actual_work_days');
+    expect(actualWorkDaysCol?.precision).toBe(6);
+    expect(actualWorkDaysCol?.scale).toBe(2);
+    expect(actualWorkDaysCol?.isNullable).toBe(false);
+    expect(actualWorkDaysCol?.default).toBe(0);
+
     const breakCol = meta.columns.find((c) => c.databaseName === 'break_hours');
-    expect(breakCol?.isNullable).toBe(false);
-    expect(breakCol?.default).toBe(0);
+    expect(breakCol?.precision).toBe(6);
+    expect(breakCol?.scale).toBe(2);
+    expect(breakCol?.isNullable).toBe(true);
+
+    const attendanceMeta = ds.getMetadata('attendances');
+    const attColNames = attendanceMeta.columns.map((c) => c.databaseName);
+    expect(attColNames[attColNames.length - 1]).toBe('break_hours');
+    const attBreakCol = attendanceMeta.columns.find((c) => c.databaseName === 'break_hours');
+    expect(attBreakCol?.precision).toBe(6);
+    expect(attBreakCol?.scale).toBe(2);
+    expect(attBreakCol?.isNullable).toBe(true);
 
     const sourceCol = meta.columns.find((c) => c.databaseName === 'work_days_source');
     expect(sourceCol?.isNullable).toBe(true);
@@ -63,15 +78,19 @@ describe('Payslip work days migrations', () => {
     expect(queries[1]).toContain('DROP COLUMN "work_days_source"');
   });
 
-  it('adds and drops break_hours cleanly', async () => {
+  it('updates actual_work_days precision and adds nullable break_hours on payslips and attendances', async () => {
     const migration = new PayslipBreakHours1795958820000();
     const query = jest.fn().mockResolvedValue([]);
     const runner = { query } as unknown as QueryRunner;
     await migration.up(runner);
     await migration.down(runner);
     expect(query.mock.calls).toEqual([
-      ['ALTER TABLE "payslips" ADD "break_hours" numeric(6,2) NOT NULL DEFAULT \'0\''],
+      ['ALTER TABLE "payslips" ALTER COLUMN "actual_work_days" TYPE numeric(6,2)'],
+      ['ALTER TABLE "payslips" ADD "break_hours" numeric(6,2)'],
+      ['ALTER TABLE "attendances" ADD "break_hours" numeric(6,2)'],
+      ['ALTER TABLE "attendances" DROP COLUMN "break_hours"'],
       ['ALTER TABLE "payslips" DROP COLUMN "break_hours"'],
+      ['ALTER TABLE "payslips" ALTER COLUMN "actual_work_days" TYPE numeric(4,1)'],
     ]);
   });
 });

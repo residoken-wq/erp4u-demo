@@ -12,7 +12,7 @@ import {
     WalletOutlined, RiseOutlined, FallOutlined, FormOutlined, BellOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
-import { formatWorkDaysSourceLabel, getPayslipWorkHoursBreakdown } from '../utils/payslipHelpers';
+import { formatBreakHoursLabel, formatWorkDaysSourceLabel, getPayslipWorkHoursBreakdown } from '../utils/payslipHelpers';
 import dayjs from 'dayjs';
 import { isPayrollLocked } from '../components/hr/payrollLock';
 import EmployeeReviewTab from '../components/hr/EmployeeReviewTab';
@@ -534,7 +534,7 @@ const ProfilePage: React.FC = () => {
                                             return (
                                                 <>
                                                     <Descriptions.Item label="Giờ làm thực tế">{viewPayslip.actual_work_days} giờ</Descriptions.Item>
-                                                    <Descriptions.Item label="Giờ nghỉ đã trừ">{workHoursInfo.breakHours} giờ</Descriptions.Item>
+                                                    <Descriptions.Item label="Giờ nghỉ đã trừ">{formatBreakHoursLabel(workHoursInfo.breakHours)}</Descriptions.Item>
                                                 </>
                                             );
                                         }
@@ -543,7 +543,7 @@ const ProfilePage: React.FC = () => {
                                                 <Descriptions.Item label="Ngày công chuẩn">{viewPayslip.standard_work_days}</Descriptions.Item>
                                                 <Descriptions.Item label="Ngày công thực tế">{viewPayslip.actual_work_days}</Descriptions.Item>
                                                 {workHoursInfo.showBreakRow && (
-                                                    <Descriptions.Item label="Giờ nghỉ đã trừ">{workHoursInfo.breakHours} giờ</Descriptions.Item>
+                                                    <Descriptions.Item label="Giờ nghỉ đã trừ">{formatBreakHoursLabel(workHoursInfo.breakHours)}</Descriptions.Item>
                                                 )}
                                             </>
                                         );

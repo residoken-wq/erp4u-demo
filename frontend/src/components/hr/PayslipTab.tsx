@@ -6,7 +6,7 @@ import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
-import { buildPayslipPayload, calcStandardWorkDays, formatWorkDaysSourceLabel, getDefaultedPayslips, getPayslipWorkHoursBreakdown, getWorkDaysAlternatives, isHourlyPayslip } from '../../utils/payslipHelpers';
+import { buildPayslipPayload, calcStandardWorkDays, formatBreakHoursLabel, formatWorkDaysSourceLabel, getDefaultedPayslips, getPayslipWorkHoursBreakdown, getWorkDaysAlternatives, isHourlyPayslip } from '../../utils/payslipHelpers';
 
 const { Option } = Select;
 
@@ -322,7 +322,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                         <div style={{ marginBottom: 12, fontSize: 12, color: '#666' }}>
                             Nguồn số công: <b>{formatWorkDaysSourceLabel(workSummary.work_days_source)}</b>
                             {workSummary.calc_type === 'HOURLY' ? ` | Giờ làm thực tế: ${workSummary.actual_work_days} giờ` : ''}
-                            {workSummary.calc_type === 'HOURLY' ? ` | Giờ nghỉ đã trừ: ${Number(workSummary.break_hours) || 0} giờ` : ''}
+                            {workSummary.calc_type === 'HOURLY' ? ` | Giờ nghỉ đã trừ: ${formatBreakHoursLabel(workSummary.break_hours)}` : ''}
                             {workSummary.unpaid_leave_days > 0 ? ` | Nghỉ không lương: ${workSummary.unpaid_leave_days} ngày` : ''}
                             {workSummary.paid_leave_days > 0 ? ` | Nghỉ có lương đã cộng: ${workSummary.paid_leave_days} ngày` : ''}
                             {workSummary.overtime_hours > 0 ? ` | OT tham khảo: ${workSummary.overtime_hours} giờ` : ''}
@@ -407,7 +407,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                                     {workHoursInfo.showBreakRow && (
                                         <Row style={{ color: '#666', fontSize: 12 }}>
                                             <Col span={14}>Giờ nghỉ đã trừ</Col>
-                                            <Col span={10} style={{ textAlign: 'right' }}>{workHoursInfo.breakHours} giờ</Col>
+                                            <Col span={10} style={{ textAlign: 'right' }}>{formatBreakHoursLabel(workHoursInfo.breakHours)}</Col>
                                         </Row>
                                     )}
                                 </>

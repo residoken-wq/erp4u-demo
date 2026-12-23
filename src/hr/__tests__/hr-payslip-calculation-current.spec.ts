@@ -184,4 +184,66 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
     expect(hourlyPayslip.bhtn_company).toBe(dailyPayslip.bhtn_company);
     expect(hourlyPayslip.bhxh_employee).toBe(Math.round(5000500 * 0.08));
   });
+
+  it('preserves 2-decimal actual_work_days and insurance base across create, reload, and allowance update', async () => {
+    const hourlyEmployee = { id: 12, work_shift: { calc_type: AttendanceCalcType.HOURLY } };
+    mockEmployeeRepo.findOne.mockResolvedValue(hourlyEmployee);
+
+    const created = await service.createPayslip({
+      employee_id: 12,
+      month: 12,
+      year: 2026,
+      base_salary: 10000,
+      actual_work_days: 8.24,
+      allowance_meal: 0,
+      include_insurance: true,
+    });
+    expect(created.actual_salary).toBe(82000);
+    expect(created.bhxh_employee).toBe(6592);
+
+    // Giả lập đọc lại từ PostgreSQL numeric(6,2) với đầy đủ 2 chữ số thập phân
+    mockPayslipRepo.findOne.mockResolvedValueOnce({
+      ...created,
+      id: 99,
+      actual_work_days: Number(created.actual_work_days).toFixed(2) as any,
+      is_paid: false,
+      is_approved: false,
+    });
+    const updated = await service.updatePayslip(99, { allowance_meal: 500000 });
+    expect(updated.actual_salary).toBe(82000);
+    expect(updated.gross_income).toBe(582000);
+    expect(updated.bhxh_employee).toBe(6592);
+  });
+
+  it('rounds BHYT accurately at half-dong boundary without float representation drift', async () => {
+    mockEmployeeRepo.findOne
+      .mockResolvedValueOnce({ id: 13, work_shift: { calc_type: AttendanceCalcType.HOURLY } })
+      .mockResolvedValueOnce({ id: 14, work_shift: { calc_type: AttendanceCalcType.HOURLY } });
+
+    // 20.500 * 8,2 = 168.100; 168.100 * 1,5% = 2.521,5đ -> 2.522đ (tránh 2521.4999999999995 -> 2.521đ)
+    const boundary = await service.createPayslip({
+      employee_id: 13,
+      month: 12,
+      year: 2026,
+      base_salary: 20500,
+      actual_work_days: 8.2,
+      include_insurance: true,
+    });
+    expect(boundary.actual_salary).toBe(168000);
+    expect(boundary.bhyt_employee).toBe(2522);
+    expect(boundary.bhxh_employee).toBe(13448);
+    expect(boundary.bhtn_employee).toBe(1681);
+
+    // 30.000 * 1,15 = 34.500 (tránh 34499.99999999999 -> làm tròn lương 34.000đ và BHYT 517đ)
+    const boundary2 = await service.createPayslip({
+      employee_id: 14,
+      month: 12,
+      year: 2026,
+      base_salary: 30000,
+      actual_work_days: 1.15,
+      include_insurance: true,
+    });
+    expect(boundary2.actual_salary).toBe(35000);
+    expect(boundary2.bhyt_employee).toBe(518);
+  });
 });

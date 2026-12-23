@@ -310,15 +310,15 @@ export class HrService {
         return total;
     }
 
-    calculateAttendanceWorkHours(
+    calculateAttendanceHours(
         checkInInput: Date | string,
         checkOutInput: Date | string,
         workShift?: Pick<WorkShift, 'calc_type' | 'break_start' | 'break_end'> | null,
-    ): number {
+    ): { workHours: number; breakHours: number } {
         const checkIn = checkInInput instanceof Date ? checkInInput : new Date(checkInInput);
         const checkOut = checkOutInput instanceof Date ? checkOutInput : new Date(checkOutInput);
         if (!Number.isFinite(checkIn.getTime()) || !Number.isFinite(checkOut.getTime())) {
-            return 0;
+            return { workHours: 0, breakHours: 0 };
         }
         const rawMs = Math.max(0, checkOut.getTime() - checkIn.getTime());
         let overlapMs = 0;
@@ -338,32 +338,18 @@ export class HrService {
             );
         }
         const netMs = Math.max(0, rawMs - overlapMs);
-        return Math.round((netMs / (1000 * 60 * 60)) * 100) / 100;
+        return {
+            workHours: Math.round((netMs / (1000 * 60 * 60)) * 100) / 100,
+            breakHours: Math.round((overlapMs / (1000 * 60 * 60)) * 100) / 100,
+        };
     }
 
-    private computeAttendanceBreakOverlapMs(
-        att: Pick<Attendance, 'check_in' | 'check_out'>,
-        workShift?: Pick<WorkShift, 'break_start' | 'break_end'> | null,
+    calculateAttendanceWorkHours(
+        checkInInput: Date | string,
+        checkOutInput: Date | string,
+        workShift?: Pick<WorkShift, 'calc_type' | 'break_start' | 'break_end'> | null,
     ): number {
-        if (!workShift?.break_start || !workShift?.break_end || !att.check_in || !att.check_out) {
-            return 0;
-        }
-        const checkIn = att.check_in instanceof Date ? att.check_in : new Date(att.check_in);
-        const checkOut = att.check_out instanceof Date ? att.check_out : new Date(att.check_out);
-        if (!Number.isFinite(checkIn.getTime()) || !Number.isFinite(checkOut.getTime())) {
-            return 0;
-        }
-        const rawMs = Math.max(0, checkOut.getTime() - checkIn.getTime());
-        if (rawMs === 0) return 0;
-        return Math.min(
-            rawMs,
-            this.computeBreakOverlapMs(
-                checkIn.getTime(),
-                checkOut.getTime(),
-                workShift.break_start,
-                workShift.break_end,
-            ),
-        );
+        return this.calculateAttendanceHours(checkInInput, checkOutInput, workShift).workHours;
     }
 
     async checkOut(employeeId: number) {
@@ -394,11 +380,13 @@ export class HrService {
                     relations: ['work_shift'],
                 })
                 : null;
-            attendance.work_hours = this.calculateAttendanceWorkHours(
+            const { workHours, breakHours } = this.calculateAttendanceHours(
                 attendance.check_in,
                 attendance.check_out,
                 employee?.work_shift,
             );
+            attendance.work_hours = workHours;
+            attendance.break_hours = breakHours;
         }
 
         return this.attendanceRepo.save(attendance);
@@ -420,7 +408,7 @@ export class HrService {
     }
 
     async createAttendance(data: Partial<Attendance>) {
-        const { id, employee, ...fields } = data;
+        const { id, employee, break_hours: _ignoredBreakHours, ...fields } = data;
         const employeeId = Number(fields.employee_id ?? employee?.id);
         if (!Number.isInteger(employeeId) || employeeId <= 0) {
             throw new BadRequestException('Nhân viên chấm công không hợp lệ.');
@@ -452,11 +440,13 @@ export class HrService {
                     where: { id: employeeId },
                     relations: ['work_shift'],
                 });
-                nextFields.work_hours = this.calculateAttendanceWorkHours(
+                const { workHours, breakHours } = this.calculateAttendanceHours(
                     nextFields.check_in,
                     nextFields.check_out,
                     employee?.work_shift,
                 );
+                nextFields.work_hours = workHours;
+                nextFields.break_hours = breakHours;
             }
             return repo.save(repo.create(nextFields));
         });
@@ -487,12 +477,14 @@ export class HrService {
         if (employeeId !== attendance.employee_id || date !== attendance.date) {
             await this.assertPayrollOpen(employeeId, date);
         }
-        const { id: bodyId, employee: bodyEmp, ...fields } = data;
+        const { id: bodyId, employee: bodyEmp, break_hours: _ignoredBreakHours, ...rest } = data;
+        const fields: Partial<Attendance> = { ...rest };
         const nextCheckIn = fields.check_in !== undefined ? fields.check_in : attendance.check_in;
         const nextCheckOut = fields.check_out !== undefined ? fields.check_out : attendance.check_out;
         if ((fields.check_in !== undefined || fields.check_out !== undefined) && (!nextCheckIn || !nextCheckOut)) {
             // Bỏ giờ ra (hoặc giờ vào) thì số giờ cũ không còn đúng; cột work_hours NOT NULL nên về 0.
             fields.work_hours = 0;
+            fields.break_hours = null;
         } else if ((fields.check_in !== undefined || fields.check_out !== undefined) && nextCheckIn && nextCheckOut) {
             const employee = this.employeeRepo
                 ? await this.employeeRepo.findOne({
@@ -500,11 +492,13 @@ export class HrService {
                     relations: ['work_shift'],
                 })
                 : null;
-            fields.work_hours = this.calculateAttendanceWorkHours(
+            const { workHours, breakHours } = this.calculateAttendanceHours(
                 nextCheckIn,
                 nextCheckOut,
                 employee?.work_shift,
             );
+            fields.work_hours = workHours;
+            fields.break_hours = breakHours;
         }
         await this.attendanceRepo.update(id, fields);
         return this.attendanceRepo.findOne({ where: { id }, relations: ['employee'] });
@@ -868,12 +862,24 @@ export class HrService {
                 (sum, att) => sum + Math.max(0, Number(att.work_hours) || 0),
                 0,
             );
-            const totalBreakMs = periodAttendances.reduce(
-                (sum, att) => sum + this.computeAttendanceBreakOverlapMs(att, workShift),
-                0,
-            );
-            const actualWorkDays = Math.round(totalHours * 100) / 100;
-            const breakHours = Math.round((totalBreakMs / (1000 * 60 * 60)) * 100) / 100;
+            const actualWorkDays = Math.round(Number((totalHours * 100).toFixed(6))) / 100;
+            // Cộng giờ nghỉ đã trừ lưu tại thời điểm chấm công; nếu có bản ghi hoàn tất cũ (NULL) thì giữ null để hiển thị "chưa có dữ liệu".
+            let breakHours: number | null = 0;
+            if (periodAttendances.length > 0) {
+                let totalBreak = 0;
+                let hasMissingBreakData = false;
+                for (const att of periodAttendances) {
+                    if (att.break_hours !== null && att.break_hours !== undefined) {
+                        totalBreak += Math.max(0, Number(att.break_hours) || 0);
+                    } else if (att.check_out || Number(att.work_hours || 0) > 0) {
+                        hasMissingBreakData = true;
+                        break;
+                    }
+                }
+                breakHours = hasMissingBreakData
+                    ? null
+                    : Math.round(Number((totalBreak * 100).toFixed(6))) / 100;
+            }
             return {
                 calc_type: calcType,
                 standard_work_days: standardWorkDays,
@@ -1164,17 +1170,21 @@ export class HrService {
         data.tax_income = taxIncome;
         data.other_deductions = otherDeductions;
 
+        const roundNormalized = (value: number) => Math.round(Number(value.toFixed(6)));
+        const calcInsurance = (baseAmount: number, ratePerMille: number) =>
+            roundNormalized((baseAmount * ratePerMille) / 1000);
+
         let rawHourlySalary = 0;
         if (calcType === AttendanceCalcType.HOURLY) {
             // For hourly employees, actual_work_days represents total hours worked
             // Formula: base_salary (hourly rate) * actual hours
-            rawHourlySalary = base * actual;
-            data.actual_salary = Math.round(rawHourlySalary / 1000) * 1000;
+            rawHourlySalary = Number((base * actual).toFixed(6));
+            data.actual_salary = roundNormalized(rawHourlySalary / 1000) * 1000;
         } else {
             // For daily employees, actual_work_days represents days worked
             // Formula: ROUND(base_salary / standard_work_days * actual_work_days, -3) = rounds to nearest 1000
             // Using standard_work_days instead of fixed 25 for better accuracy
-            data.actual_salary = Math.round((base / standard * actual) / 1000) * 1000;
+            data.actual_salary = roundNormalized(((base * actual) / standard) / 1000) * 1000;
         }
 
         data.gross_income = data.actual_salary + meal + transport + phone + bonus;
@@ -1185,18 +1195,18 @@ export class HrService {
             // - Cơ sở BHXH/BHYT/BHTN luôn dùng lương TRƯỚC khi làm tròn 1.000đ cho cả 2 loại ca:
             //   + Ca DAILY: base_salary thô.
             //   + Ca HOURLY: base_salary * actual_work_days thô (trước khi làm tròn actual_salary về 1.000đ).
-            // - Mỗi khoản đóng góp BHXH/BHYT/BHTN làm tròn đến 1đ bằng Math.round cho cả 2 loại ca.
+            // - Tỷ lệ tính theo phần nghìn trên giá trị chuẩn hoá 6 chữ số thập phân để tránh sai số số thực ở ngưỡng 0,5đ.
             const insuranceBase = calcType === AttendanceCalcType.HOURLY ? rawHourlySalary : base;
 
             // Company contributions (based on insuranceBase)
-            data.bhxh_company = Math.round(insuranceBase * 0.175);
-            data.bhyt_company = Math.round(insuranceBase * 0.03);
-            data.bhtn_company = Math.round(insuranceBase * 0.01);
+            data.bhxh_company = calcInsurance(insuranceBase, 175);
+            data.bhyt_company = calcInsurance(insuranceBase, 30);
+            data.bhtn_company = calcInsurance(insuranceBase, 10);
 
             // Employee contributions
-            data.bhxh_employee = Math.round(insuranceBase * 0.08);
-            data.bhyt_employee = Math.round(insuranceBase * 0.015);
-            data.bhtn_employee = Math.round(insuranceBase * 0.01);
+            data.bhxh_employee = calcInsurance(insuranceBase, 80);
+            data.bhyt_employee = calcInsurance(insuranceBase, 15);
+            data.bhtn_employee = calcInsurance(insuranceBase, 10);
         } else {
             data.bhxh_company = 0;
             data.bhyt_company = 0;

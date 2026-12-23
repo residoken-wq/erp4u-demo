@@ -115,6 +115,22 @@ export function calcPayslipDeductionsSummary(input: PayslipDeductionInput) {
 
 type ShiftInfo = { calc_type?: string | null } | null | undefined;
 
+const HOURLY_WORK_DAYS_SOURCES = new Set(['HOURLY_ATTENDANCE', 'HOURLY_NO_ATTENDANCE']);
+const DAILY_WORK_DAYS_SOURCES = new Set(['ATTENDANCE', 'STANDARD_FALLBACK']);
+
+function nullableNonNegativeNumber(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const num = Number(value);
+    if (!Number.isFinite(num) || num < 0) return null;
+    return num;
+}
+
+export function formatBreakHoursLabel(breakHours: number | string | null | undefined): string {
+    const num = nullableNonNegativeNumber(breakHours);
+    if (num === null) return 'Chưa có dữ liệu';
+    return `${num} giờ`;
+}
+
 export function isHourlyPayslip(
     payslip?: {
         work_days_source?: string | null;
@@ -123,15 +139,15 @@ export function isHourlyPayslip(
     } | null,
     employees?: Array<{ id?: number; work_shift?: ShiftInfo }>,
 ): boolean {
+    const source = payslip?.work_days_source;
+    if (source && HOURLY_WORK_DAYS_SOURCES.has(source)) return true;
+    if (source && DAILY_WORK_DAYS_SOURCES.has(source)) return false;
+
     const empId = payslip?.employee_id || payslip?.employee?.id;
     const calcType =
         payslip?.employee?.work_shift?.calc_type ||
         employees?.find((e) => e.id === empId)?.work_shift?.calc_type;
-    if (calcType) return calcType === 'HOURLY';
-    return (
-        payslip?.work_days_source === 'HOURLY_ATTENDANCE' ||
-        payslip?.work_days_source === 'HOURLY_NO_ATTENDANCE'
-    );
+    return calcType === 'HOURLY';
 }
 
 export function getPayslipWorkHoursBreakdown(
@@ -146,11 +162,11 @@ export function getPayslipWorkHoursBreakdown(
 ) {
     const isHourly = isHourlyPayslip(payslip, employees);
     const actualHours = isHourly ? nonNegativeNumber(payslip?.actual_work_days) : 0;
-    const breakHours = nonNegativeNumber(payslip?.break_hours);
+    const breakHours = nullableNonNegativeNumber(payslip?.break_hours);
     return {
         isHourly,
         actualHours,
         breakHours,
-        showBreakRow: isHourly || breakHours > 0,
+        showBreakRow: isHourly || (breakHours !== null && breakHours > 0),
     };
 }
