@@ -99,6 +99,13 @@ export default {
         { type: 'fill', placeholder: 'Tìm mã phiên, mã YC...', value: 'DS11C01' },
         { type: 'click', text: 'DS11C01', exact: true },
         { type: 'wait', text: 'Phiên DS11C01', exact: true },
+        // Khung tin nhắn tải lại sau khi chọn phiên: chờ hết spinner rồi mới xác nhận nội dung.
+        { type: 'custom', fn: async ({ page }) => {
+            await page.waitForTimeout(800);
+            await page.locator('.ant-spin-spinning').first().waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+            await page.getByText('Cho mình hỏi giá Sản phẩm Test 01 với ạ?').waitFor({ state: 'visible', timeout: 15000 });
+            await page.waitForTimeout(1500);
+        } },
         { type: 'expect', text: 'Cho mình hỏi giá Sản phẩm Test 01 với ạ?' }),
 
     'AI-020': scenario('AI-020', '/chatbot/requests', 'Hiện bảng mã yêu cầu với bộ lọc Mới tiếp nhận.',
