@@ -30,9 +30,20 @@ describe('38-02C WEBSITE / portal order trust', () => {
         const manager = {
             getRepository: jest.fn((entity: any) => (entity === SalesOrder ? orderRepo : entity === Customer ? customerRepo : {})),
             create: jest.fn((_e, data) => data),
+            createQueryBuilder: jest.fn(() => ({
+                update: jest.fn().mockReturnThis(),
+                set: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                execute: jest.fn().mockResolvedValue({ affected: 1 }),
+            })),
         };
         const dataSource = { transaction: jest.fn(async (cb: (m: any) => Promise<any>) => cb(manager)) };
         const products = { findOneBySku: jest.fn(async (sku: string) => catalog[sku] ?? null) };
+        const inventoryService = {
+            getProductStocks: jest.fn(async (ids: number[]) =>
+                ids.map((id) => ({ item_type: 'PRODUCT', item_id: id, warehouse_code: 'KHO_TP', quantity: 100 })),
+            ),
+        };
         const service = new SalesService(
             orderRepo as any, {} as any, {} as any, {} as any, {} as any,
             { findOne: jest.fn().mockResolvedValue({ id: 1, items: [] }) } as any,
@@ -41,7 +52,7 @@ describe('38-02C WEBSITE / portal order trust', () => {
             {} as any, {} as any, {} as any, {} as any, {} as any, {} as any,
             customerRepo as any,
             products as any,
-            {} as any, {} as any,
+            inventoryService as any, {} as any,
             { create: jest.fn() } as any,
             {} as any, {} as any, {} as any, {} as any,
             undefined, undefined, undefined, undefined,

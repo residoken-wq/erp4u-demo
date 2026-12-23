@@ -126,6 +126,12 @@ describe('PROMO-RELEASE1: release promotion used_count on sales order cancel', (
         return { findOne: jest.fn(), save: jest.fn(async (x: any) => x), create: jest.fn((x: any) => x) };
       }),
       create: jest.fn((_e: any, data: any) => data),
+      createQueryBuilder: jest.fn(() => ({
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue({ affected: 1 }),
+      })),
       query: jest.fn(),
     };
 
@@ -154,7 +160,11 @@ describe('PROMO-RELEASE1: release promotion used_count on sales order cancel', (
         findOneBySku: jest.fn().mockResolvedValue({ id: 101, sku: 'SKU-DEMO-01', name: 'Sản phẩm Demo 01', base_price: 100000, is_active: true }),
         getComboComponents: jest.fn().mockResolvedValue([]),
       } as any,
-      {} as any,
+      {
+        getProductStocks: jest.fn(async (ids: number[]) =>
+          ids.map((id) => ({ item_type: 'PRODUCT', item_id: id, warehouse_code: 'KHO_TP', quantity: 100 })),
+        ),
+      } as any,
       { convertToCustomer: jest.fn() } as any,
       { create: jest.fn() } as any,
       { createSOProject: jest.fn(), cancelSOProject: jest.fn() } as any,
