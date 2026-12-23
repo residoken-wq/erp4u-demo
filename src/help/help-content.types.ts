@@ -36,6 +36,7 @@ export type HelpPermAction = 'view' | 'create' | 'update' | 'delete';
 export interface HelpStepRecord {
   title: string;
   description: string;
+  table?: { caption?: string; columns: string[]; rows: string[][] };
   icon?: string;
   tip?: string;
   warning?: string;

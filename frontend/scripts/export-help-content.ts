@@ -150,14 +150,7 @@ export function buildHelpContentDocument(
 function resolveGeneratedFrom(): string {
   const pkgPath = resolve(repoRoot, 'package.json');
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: string };
-  const version = pkg.version || '0.0.0';
-  const sha = (
-    process.env.HELP_BUNDLE_SHA ||
-    process.env.GIT_SHA ||
-    process.env.GITHUB_SHA ||
-    ''
-  ).trim();
-  return sha ? `${version}+${sha.slice(0, 12)}` : version;
+  return pkg.version || '0.0.0';
 }
 
 function main() {
@@ -185,11 +178,22 @@ function main() {
     return;
   }
 
+  const json = JSON.stringify(document, null, 2) + '\n';
+  if (process.argv.includes('--check')) {
+    if (!existsSync(outPath) || readFileSync(outPath, 'utf8').replace(/\r\n/g, '\n') !== json) {
+      console.error('[export-help-content] Bundle thiếu hoặc khác mã nguồn, chạy npm run help:export rồi commit.');
+      process.exitCode = 1;
+    } else {
+      console.log('[export-help-content] Bundle khớp mã nguồn.');
+    }
+    return;
+  }
+
   const outDir = dirname(outPath);
   if (!existsSync(outDir)) {
     mkdirSync(outDir, { recursive: true });
   }
-  writeFileSync(outPath, JSON.stringify(document, null, 2) + '\n', 'utf8');
+  writeFileSync(outPath, json, 'utf8');
   console.log(
     `[export-help-content] Xuất thành công ${document.articles.length} bài viết, ${document.videos.length} video -> ${outPath} (generatedFrom=${document.generatedFrom})`,
   );

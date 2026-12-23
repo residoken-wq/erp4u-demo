@@ -46,6 +46,3 @@ backups/
 /tools/kh-screenshots/node_modules/
 /tools/kh-screenshots/manifest.json
 /tools/kh-screenshots/capture-report.json
-
-# Generated Help CMS bundle
-src/help/assets/help-content.json

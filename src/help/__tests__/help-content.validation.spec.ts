@@ -49,6 +49,33 @@ describe('help-content.validation', () => {
     expect(validateKnowledgeVideo(makeValidVideo(), ctx)).toEqual([]);
   });
 
+  describe('step tables', () => {
+    const table = { caption: 'Quyền', columns: ['Thao tác', 'Điều kiện'], rows: [['Xem', 'Đọc']] };
+    function validate(value: unknown) {
+      const article = makeValidArticle({
+        steps: [{ title: 'Quyền', description: 'Chi tiết', table: value as typeof table }],
+      });
+      return validateHelpArticle(article, ctx);
+    }
+
+    it('accepts rectangular text tables', () => {
+      expect(validate(table)).toEqual([]);
+    });
+
+    it('reports the row with the wrong number of cells', () => {
+      expect(validate({ ...table, rows: [['Xem']] })).toEqual([
+        expect.stringContaining('steps[0].table.rows[0]'),
+      ]);
+    });
+
+    it.each([
+      { columns: [] }, { columns: Array(9).fill('X') }, { rows: Array(101).fill(['A', 'B']) },
+      { rows: [[null, 'B']] }, { rows: [['A', '<script']] }, { caption: '<SCRIPT>' },
+    ])('rejects invalid table data %#', (fields) => {
+      expect(validate({ ...table, ...fields }).length).toBeGreaterThan(0);
+    });
+  });
+
   it('rejects invalid article and video IDs', () => {
     for (const badId of ['', 'bad id', 'A-1', 'UNKNOWN', '../etc']) {
       const articleErrors = validateHelpArticle(makeValidArticle({ id: badId }), ctx);

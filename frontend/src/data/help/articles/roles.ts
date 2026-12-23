@@ -1,29 +1,9 @@
-import { createElement } from 'react';
 import { PackageKey } from '../../../config/packages.ts';
 import type { HelpTopic } from '../types';
 
 function permissionTable(view: string, write: string, approve: string) {
     const rows = [['Xem', view], ['Ghi', write], ['Duyệt hoặc xác nhận', approve]];
-    const table = createElement('table', { style: { minWidth: 320 } },
-        createElement('thead', null,
-            createElement('tr', null,
-                createElement('th', { scope: 'col' }, 'Thao tác'),
-                createElement('th', { scope: 'col' }, 'Quyền và điều kiện'),
-            ),
-        ),
-        createElement('tbody', null, rows.map(([action, permissions]) =>
-            createElement('tr', { key: action },
-                createElement('th', { scope: 'row' }, action),
-                createElement('td', null, permissions),
-            ),
-        )),
-    );
-    return createElement('div', {
-        role: 'region',
-        'aria-label': 'Bảng quyền thao tác',
-        tabIndex: 0,
-        style: { maxWidth: '100%', overflowX: 'auto' },
-    }, table);
+    return { columns: ['Thao tác', 'Quyền và điều kiện'], rows };
 }
 
 export const ROLE_ARTICLES: HelpTopic[] = [
@@ -68,7 +48,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("DASHBOARD:view, SALES:view, FINANCE:view", "—", "—"),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("DASHBOARD:view, SALES:view, FINANCE:view", "—", "—"),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Quản trị”. Quyền cần bổ sung (—) Quyền mẫu ngoài phạm vi bài (Các quyền ghi và cờ xem giá vốn trên toàn danh mục, cùng quyền xem các module ngoài bảng.)" },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Quản trị mở Danh sách User, Nhóm & Phân quyền, Nhật ký hoạt động và Nhật ký RBAC. Màn Nhóm & Phân quyền dùng danh sách nhóm đầy đủ. Khi liên kết tài khoản trong hồ sơ nhân viên, bộ chọn vẫn chỉ hiện tên đăng nhập và họ tên.' },
@@ -122,7 +103,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("SALES:view, FINANCE:view", "SALES:create, SALES:update, SALES:delete", "Khách duyệt báo giá trên Portal theo SAL-004."),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("SALES:view, FINANCE:view", "SALES:create, SALES:update, SALES:delete", "Khách duyệt báo giá trên Portal theo SAL-004."),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Kinh doanh”. Quyền cần bổ sung (FINANCE:view nếu tự xem bảng công nợ.) Quyền mẫu ngoài phạm vi bài (DASHBOARD:view và toàn bộ quyền PROJECTS.)" },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Kinh doanh mở Leads & Báo giá, Đơn Hàng (SO), Danh sách Khách hàng, Bảng giá và Quản lý Dự án theo gói đang bật. Với SALES:view, Kinh doanh mở được Kho hàng & NCC → Giao nhận. Nguyên liệu và Nhà cung cấp cần INVENTORY:view hoặc PURCHASE:view. Các mục Kho còn lại cần INVENTORY:view. Bảng giá hiện tên nhóm từ dữ liệu tham chiếu. Nút tạo bảng giá bị khóa nếu thiếu quyền xem nhóm. Trong thẻ Nguyên Phụ Liệu hoặc Sản xuất của BOD Follow Up, mục tra cứu lệnh sản xuất (PFO) hiện mã và trạng thái.' },
@@ -182,7 +164,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("PURCHASE:view, INVENTORY:view, PRODUCTION:view", "PURCHASE:create, PURCHASE:update, INVENTORY:create, PRODUCTION:create", "NCC xác nhận hoặc từ chối PO trên Portal theo INV-011."),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("PURCHASE:view, INVENTORY:view, PRODUCTION:view", "PURCHASE:create, PURCHASE:update, INVENTORY:create, PRODUCTION:create", "NCC xác nhận hoặc từ chối PO trên Portal theo INV-011."),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Mua hàng”. Quyền cần bổ sung (INVENTORY:view cho các mục Kho ngoài Nguyên liệu, Nhà cung cấp và Giao nhận. Bàn giao Kho xác nhận nhập nếu chưa có quyền kho. PRODUCTION:view và PRODUCTION:create nếu tự tạo PO từ lệnh.) Quyền mẫu ngoài phạm vi bài (PURCHASE:delete, PRODUCT:view và DASHBOARD:view nằm ngoài các bước được giao trong bài.)" },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Mua hàng mở Đơn Mua Hàng & GC và xem danh sách Sản phẩm. Với PURCHASE:view, vào Kho hàng & NCC để mở Nguyên liệu và Nhà cung cấp. Thêm, sửa hoặc xóa NCC cần quyền tương ứng của PURCHASE hoặc INVENTORY. Mua hàng chỉ xem Nguyên liệu với quyền mẫu. Thao tác ghi Nguyên liệu cần quyền tương ứng của INVENTORY. Giao nhận cần INVENTORY:view hoặc SALES:view. Trên PO, mục Dự án & Task dùng danh sách tham chiếu để chọn dự án và công việc. Menu Quản lý Dự án cần quyền xem dự án riêng.' },
@@ -246,7 +229,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("INVENTORY:view, PURCHASE:view", "INVENTORY:create, INVENTORY:update", "Xác nhận nhập/xuất, tạo kho, lập phiếu tồn đầu kỳ và lập phiếu kiểm kê bằng INVENTORY:create. Cập nhật kho và chốt phiếu tồn đầu kỳ bằng INVENTORY:update. Lưu số đếm, chụp lại và chốt phiếu kiểm kê bằng INVENTORY:update. Duyệt booking do kế hoạch thực hiện với PRODUCTION:update."),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("INVENTORY:view, PURCHASE:view", "INVENTORY:create, INVENTORY:update", "Xác nhận nhập/xuất, tạo kho, lập phiếu tồn đầu kỳ và lập phiếu kiểm kê bằng INVENTORY:create. Cập nhật kho và chốt phiếu tồn đầu kỳ bằng INVENTORY:update. Lưu số đếm, chụp lại và chốt phiếu kiểm kê bằng INVENTORY:update. Duyệt booking do kế hoạch thực hiện với PRODUCTION:update."),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Kho”. Bổ sung PURCHASE:view nếu kho mở PO để nhận hàng. Quyền mẫu ngoài phạm vi bài gồm INVENTORY:delete và DASHBOARD:view." },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Kho mở Nhập xuất kho, Danh mục kho, Tồn đầu kỳ, Kiểm kê kho, Kho hàng mẫu và Giao nhận. Khi lập hoặc sửa giao dịch kho mẫu, bộ chọn khách hàng và SO dùng thông tin tham chiếu. Trong lịch sử nhà cung cấp, Tra cứu PO hiện mã và trạng thái theo nhà cung cấp.' },
@@ -318,7 +302,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("PRODUCTION:view, PRODUCT:view, PURCHASE:view, INVENTORY:view", "PRODUCTION:create, PRODUCTION:update, PRODUCT:update, INVENTORY:create", "Duyệt booking bằng PRODUCTION:update. Sản xuất xem định tuyến tại Định nghĩa Quy trình. Chuyển yêu cầu sửa định tuyến cho người có PRODUCT:update. Kho xác nhận nhập bằng INVENTORY:create."),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("PRODUCTION:view, PRODUCT:view, PURCHASE:view, INVENTORY:view", "PRODUCTION:create, PRODUCTION:update, PRODUCT:update, INVENTORY:create", "Duyệt booking bằng PRODUCTION:update. Sản xuất xem định tuyến tại Định nghĩa Quy trình. Chuyển yêu cầu sửa định tuyến cho người có PRODUCT:update. Kho xác nhận nhập bằng INVENTORY:create."),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Sản xuất”. Quyền cần bổ sung (PRODUCT:update để sửa BOM, PURCHASE:view để theo dõi PO gia công, INVENTORY:create nếu tự ghi nhận nhập/xuất.) Quyền xem dashboard thuộc DASHBOARD:view." },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Sản xuất mở Lập Kế Hoạch SX, DM Công Đoạn, Kiểm Tra Chất Lượng và Dashboard Sản xuất. Định nghĩa Quy trình ở chế độ chỉ xem. Trong lịch sử nhà cung cấp, Tra cứu PO hiện mã và trạng thái theo nhà cung cấp. Tại Kiểm Tra Chất Lượng, chọn PO cần quyền xem Mua hàng.' },
@@ -392,7 +377,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("FINANCE:view, SALES:view, PURCHASE:view", "FINANCE:create, FINANCE:update", "Duyệt hoặc hạch toán giao dịch bằng FINANCE:update theo FIN-015. Quyền này cũng cho phép phát hành qua EasyInvoice, gửi email và xóa nháp hóa đơn VAT trên SO."),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("FINANCE:view, SALES:view, PURCHASE:view", "FINANCE:create, FINANCE:update", "Duyệt hoặc hạch toán giao dịch bằng FINANCE:update theo FIN-015. Quyền này cũng cho phép phát hành qua EasyInvoice, gửi email và xóa nháp hóa đơn VAT trên SO."),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Kế toán”. Kiểm tra quyền SALES:create khi cần ghi Credit từ thu dư và FINANCE:delete khi cần mở lại kỳ." },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Kế toán mở Tài chính (Thu/Chi), tra cứu đơn bán và đơn mua. Trong Kho hàng & NCC, SALES:view mở Giao nhận và PURCHASE:view mở Nguyên liệu, Nhà cung cấp. Kế toán chỉ xem Nguyên liệu và hồ sơ NCC với quyền mẫu. Các mục Kho còn lại cần INVENTORY:view. Trong biểu mẫu thu chi, các bộ chọn khách hàng, nhà cung cấp, dự án và công việc dùng danh sách tham chiếu. Menu Quản lý Dự án cần quyền xem dự án riêng.' },
@@ -442,7 +428,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("HR:view", "HR:create, HR:update", "Duyệt hoặc từ chối đơn nghỉ bằng HR:update theo HR-011."),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("HR:view", "HR:create, HR:update", "Duyệt hoặc từ chối đơn nghỉ bằng HR:update theo HR-011."),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Nhân sự”. Quyền cần bổ sung (—) Quyền mẫu ngoài phạm vi bài (HR:delete và DASHBOARD:view.)" },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Nhân sự mở Nhân sự (HR) để quản lý hồ sơ nhân viên, chấm công và phiếu lương. Trong hồ sơ nhân viên, mục Liên kết User chỉ hiện tên đăng nhập và họ tên. Màn Danh sách User cần quyền xem người dùng riêng. Nút Thanh toán phiếu lương cần quyền tạo giao dịch tài chính.' },
@@ -492,7 +479,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("PROJECTS:view", "PROJECTS:create, PROJECTS:update", "—"),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("PROJECTS:view", "PROJECTS:create, PROJECTS:update", "—"),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Kinh doanh”. Quyền cần bổ sung (—) Quyền mẫu ngoài phạm vi bài (PROJECTS:delete, DASHBOARD:view và toàn bộ quyền SALES.)" },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Kinh doanh mở Leads & Báo giá, Đơn Hàng (SO), Danh sách Khách hàng, Bảng giá và Quản lý Dự án theo gói đang bật. Bảng giá hiện tên nhóm từ dữ liệu tham chiếu. Nút tạo bảng giá bị khóa nếu thiếu quyền xem nhóm. Trong thẻ Nguyên Phụ Liệu hoặc Sản xuất của BOD Follow Up, mục tra cứu lệnh sản xuất (PFO) hiện mã và trạng thái.' },
@@ -542,7 +530,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("MARKETING:view, SALES:view", "MARKETING:create, MARKETING:update", "—"),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("MARKETING:view, SALES:view", "MARKETING:create, MARKETING:update", "—"),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Kinh doanh”. Quyền cần bổ sung (MARKETING:view, MARKETING:create và MARKETING:update. Chưa có mẫu Marketing riêng.) Quyền mẫu ngoài phạm vi bài (SALES:create, SALES:update, SALES:delete, DASHBOARD:view và toàn bộ quyền PROJECTS.)" },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Kinh doanh mở Leads & Báo giá, Đơn Hàng (SO), Danh sách Khách hàng, Bảng giá và Quản lý Dự án theo gói đang bật. Bảng giá hiện tên nhóm từ dữ liệu tham chiếu. Nút tạo bảng giá bị khóa nếu thiếu quyền xem nhóm. Trong thẻ Nguyên Phụ Liệu hoặc Sản xuất của BOD Follow Up, mục tra cứu lệnh sản xuất (PFO) hiện mã và trạng thái.' },
@@ -594,7 +583,8 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Quyền thao tác',
-                description: permissionTable("USERS:view, SYSTEM:view", "USERS:create, USERS:update, USERS:delete, SYSTEM:create", "—"),
+                description: 'Quyền tối thiểu cho vai trò này:',
+                table: permissionTable("USERS:view, SYSTEM:view", "USERS:create, USERS:update, USERS:delete, SYSTEM:create", "—"),
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Quản trị”. Quyền cần bổ sung (—) Quyền mẫu ngoài phạm vi bài (SYSTEM:update, SYSTEM:delete và toàn bộ quyền trên module ngoài USERS, SYSTEM.)" },
             { title: 'Khi thực thi quyền (ENFORCE)', description: 'Quản trị mở Danh sách User, Nhóm & Phân quyền, Nhật ký hoạt động và Nhật ký RBAC. Màn Nhóm & Phân quyền dùng danh sách nhóm đầy đủ. Khi liên kết tài khoản trong hồ sơ nhân viên, bộ chọn vẫn chỉ hiện tên đăng nhập và họ tên.' },

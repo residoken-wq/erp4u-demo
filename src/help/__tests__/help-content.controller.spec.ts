@@ -111,7 +111,7 @@ describe('GET /api/help/content', () => {
         .get('/api/help/content')
         .expect(200);
 
-      expect(first.headers['etag']).toBe('help-v42');
+      expect(first.headers['etag']).toBe('"help-v42"');
       expect(first.headers['cache-control']).toBe('private, max-age=60');
       expect(first.body).toEqual({
         source: 'remote',
@@ -125,7 +125,7 @@ describe('GET /api/help/content', () => {
         .set('If-None-Match', 'help-v42')
         .expect(304);
 
-      expect(notModified.headers['etag']).toBe('help-v42');
+      expect(notModified.headers['etag']).toBe('"help-v42"');
       expect(notModified.headers['cache-control']).toBe('private, max-age=60');
       expect(notModified.text).toBe('');
 
@@ -133,7 +133,7 @@ describe('GET /api/help/content', () => {
         .get('/api/help/content')
         .set('If-None-Match', '"help-v42"')
         .expect(304);
-      expect(quotedNotModified.headers['etag']).toBe('help-v42');
+      expect(quotedNotModified.headers['etag']).toBe('"help-v42"');
 
       const staleEtag = await request(app.getHttpServer())
         .get('/api/help/content')

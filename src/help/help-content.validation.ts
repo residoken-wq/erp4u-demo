@@ -88,6 +88,40 @@ function checkTextArray(
   });
 }
 
+function validateStepTable(errors: string[], table: unknown, path: string): void {
+  if (!table || typeof table !== 'object' || Array.isArray(table)) {
+    errors.push(`Bảng ${path} không hợp lệ.`);
+    return;
+  }
+  const { caption, columns, rows } = table as Record<string, unknown>;
+  function checkCell(value: unknown, field: string): void {
+    if (typeof value !== 'string') {
+      errors.push(`Trường "${field}" phải là chuỗi văn bản.`);
+    } else if (hasUnsafeHtmlOrScript(value) || /<script/i.test(value)) {
+      errors.push(`Trường "${field}" không được chứa mã HTML hoặc script.`);
+    }
+  }
+
+  if (caption !== undefined) checkCell(caption, path + '.caption');
+  if (!Array.isArray(columns) || columns.length < 1 || columns.length > 8) {
+    errors.push(`${path}.columns phải có từ 1 đến 8 cột.`);
+    return;
+  }
+  columns.forEach((column, i) => checkCell(column, `${path}.columns[${i}]`));
+  if (!Array.isArray(rows) || rows.length > 100) {
+    errors.push(`${path}.rows phải là mảng tối đa 100 dòng.`);
+    return;
+  }
+  rows.forEach((row, i) => {
+    const rowPath = `${path}.rows[${i}]`;
+    if (!Array.isArray(row) || row.length !== columns.length) {
+      errors.push(`${rowPath} phải có đúng ${columns.length} ô.`);
+      return;
+    }
+    row.forEach((cell, j) => checkCell(cell, `${rowPath}[${j}]`));
+  });
+}
+
 function isValidRecordId(id: string): boolean {
   if (!id || id.length > 64) return false;
   return STANDARD_ARTICLE_ID_RE.test(id) || SLUG_ID_RE.test(id);
@@ -230,6 +264,9 @@ export function validateHelpArticle(
         }
         checkTextField(errors, step.title, `steps[${index}].title`, true);
         checkTextField(errors, step.description, `steps[${index}].description`, true);
+        if (step.table !== undefined) {
+          validateStepTable(errors, step.table, `steps[${index}].table`);
+        }
         if (step.tip !== undefined) {
           checkTextField(errors, step.tip, `steps[${index}].tip`, false);
         }

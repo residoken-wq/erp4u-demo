@@ -32,9 +32,11 @@ export function searchHelpTopics(topics: readonly HelpTopic[], query: string, ct
             [topic.title],
             [topic.id, ...topic.tags],
             [topic.summary],
-            (topic.steps ?? []).flatMap(step =>
-                typeof step.description === 'string' ? [step.title, step.description] : [step.title]
-            )
+            (topic.steps ?? []).flatMap(step => [
+                step.title,
+                ...(typeof step.description === 'string' ? [step.description] : []),
+                ...(step.table ? [step.table.caption ?? '', ...step.table.columns, ...step.table.rows.flat()] : [])
+            ])
         ].map(group => group.map(normalizeHelpSearch));
         const ranks = words.map(word => fields.findIndex(group => group.some(value => value.includes(word))));
         if (ranks.includes(-1)) return { topic, score: -1 };

@@ -78,7 +78,7 @@ export class HelpController {
     const version = String(published.version);
 
     if (res) {
-      res.setHeader('ETag', version);
+      res.setHeader('ETag', `"${version}"`);
       res.setHeader('Cache-Control', 'private, max-age=60');
     }
 
