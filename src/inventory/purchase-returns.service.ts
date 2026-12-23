@@ -2817,7 +2817,7 @@ export class PurchaseReturnsService {
         linkedTx.status === 'COMPLETED'
       ) {
         throw new BadRequestException(
-          'Không thể huỷ phiếu trả hàng vì phiếu thu hoàn tiền NCC đã hoàn tất (COMPLETED)',
+          'Không thể huỷ phiếu trả hàng vì phiếu thu hoàn tiền NCC đã hoàn tất (COMPLETED). Vui lòng đảo phiếu hoàn NCC trước.',
         );
       }
 
