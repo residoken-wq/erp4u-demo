@@ -8,6 +8,7 @@ export type RoleCategory = 'ALL' | 'SALES' | 'PRODUCTION' | 'INVENTORY' | 'FINAN
 export interface HelpStep {
     title: string;
     description: React.ReactNode | string;
+    table?: { caption?: string; columns: string[]; rows: string[][] };
     icon?: string;
     tip?: string;
     warning?: string;

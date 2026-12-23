@@ -270,6 +270,27 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                                             ) : (
                                                 step.description
                                             )}
+                                            {step.table && (
+                                                <div role="region" aria-label={step.table.caption || 'Bảng quyền thao tác'}
+                                                    tabIndex={0} style={{ maxWidth: '100%', overflowX: 'auto' }}>
+                                                    <table style={{ minWidth: 320 }}>
+                                                        {step.table.caption && <caption>{step.table.caption}</caption>}
+                                                        <thead>
+                                                            <tr>{step.table.columns.map((column, i) => (
+                                                                <th key={i} scope="col">{column}</th>
+                                                            ))}</tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {step.table.rows.map(([label, ...cells], i) => (
+                                                                <tr key={i}>
+                                                                    <th scope="row">{label}</th>
+                                                                    {cells.map((cell, j) => <td key={j}>{cell}</td>)}
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            )}
                                         </div>
 
                                         {step.image && (

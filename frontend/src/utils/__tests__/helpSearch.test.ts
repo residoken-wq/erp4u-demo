@@ -26,6 +26,14 @@ test('matches Vietnamese accents, whitespace and step text with AND semantics', 
     assert.deepEqual(searchHelpTopics([order], 'ban kho', publicContext), []);
 });
 
+test('searches table headings and cells as step text', () => {
+    const article = topic('roles', { steps: [{
+        title: 'Vai trò', description: 'Điều kiện',
+        table: { columns: ['Thao tác', 'Quyền'], rows: [['Ghi', 'Tạo đơn']] }
+    }] });
+    assert.deepEqual(searchHelpTopics([article], 'quyen tao don', publicContext), [article]);
+});
+
 test('ranks title, tags and ID, summary, then steps', () => {
     const step = topic('step', { steps: [{ title: 'Đơn', description: '' }] });
     const summary = topic('summary', { summary: 'đơn' });

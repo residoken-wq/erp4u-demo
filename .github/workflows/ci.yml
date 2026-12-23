@@ -81,6 +81,9 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Kiểm bundle trợ giúp khớp mã
+        run: npm run help:export -- --check
+
       - name: Audit Frontend Dependencies (Production)
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=critical

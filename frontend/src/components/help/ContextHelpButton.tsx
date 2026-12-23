@@ -2,8 +2,8 @@ import { QuestionCircleOutlined } from '@ant-design/icons';
 import { Button, Popover, Space, Tag } from 'antd';
 import { useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { HELP_TOPICS } from '../../data/help/helpTopicsData';
 import { useEntitlements } from '../../hooks/useEntitlements';
+import { useHelpContent } from '../../hooks/useHelpContent';
 import { getContextHelp } from '../../utils/helpContext';
 import { helpArticlePath } from '../../utils/helpSearch';
 import type { UserWithPermissions } from '../../utils/permissions';
@@ -19,7 +19,8 @@ function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserW
     const triggerRef = useRef<HTMLButtonElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const { isEnabled, loading } = useEntitlements();
-    const allTopics = getContextHelp(pathname, HELP_TOPICS, {
+    const { topics: helpTopics } = useHelpContent();
+    const allTopics = getContextHelp(pathname, helpTopics, {
         isPackageEnabled: pkg => !loading && isEnabled(pkg),
         user,
     }, Infinity);

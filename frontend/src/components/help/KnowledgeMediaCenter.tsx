@@ -9,9 +9,9 @@ import {
     BookOutlined,
     FilterOutlined
 } from '@ant-design/icons';
-import { KNOWLEDGE_MEDIA_LIST } from '../../data/help/knowledgeMediaData';
 import { KnowledgeVideoItem, RoleCategory } from '../../data/help/types';
 import { ROLE_FILTERS } from '../../data/help/helpTopicsData';
+import { useHelpContent } from '../../hooks/useHelpContent';
 import { MediaViewerModal } from './MediaViewerModal';
 import { useNavigate } from 'react-router-dom';
 import { searchKnowledgeMedia } from '../../utils/helpSearch';
@@ -20,16 +20,20 @@ const { Title, Paragraph, Text } = Typography;
 
 interface KnowledgeMediaCenterProps {
     searchTerm?: string;
+    videos?: readonly KnowledgeVideoItem[];
     onSelectTopic?: (topicId: string) => void;
     canSelectTopic?: (topicId: string) => boolean;
 }
 
 export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
     searchTerm = '',
+    videos: videosProp,
     onSelectTopic,
     canSelectTopic
 }) => {
     const navigate = useNavigate();
+    const { videos: hookVideos } = useHelpContent();
+    const mediaList = videosProp ?? hookVideos;
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
     const [selectedVideo, setActiveVideo] = useState<KnowledgeVideoItem | null>(null);
     const [isVideoOpen, setIsVideoOpen] = useState(false);
@@ -42,7 +46,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
         setIsVideoOpen(true);
     };
 
-    const filteredList = searchKnowledgeMedia(KNOWLEDGE_MEDIA_LIST, searchTerm, selectedCategory, canSelectTopic);
+    const filteredList = searchKnowledgeMedia(mediaList, searchTerm, selectedCategory, canSelectTopic);
 
     return (
         <div>

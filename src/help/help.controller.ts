@@ -2,14 +2,18 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
+  HttpStatus,
   Inject,
   Optional,
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
   forwardRef,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthOnly, Perm } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
@@ -18,6 +22,21 @@ import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { HelpService } from './help.service';
+import {
+  HELP_CONTENT_PROVIDER,
+  HelpContentProvider,
+} from './help-content-provider.interface';
+
+function matchesIfNoneMatch(headerValue: string | undefined, version: string): boolean {
+  if (!headerValue || !version) return false;
+  const trimmed = headerValue.trim();
+  if (trimmed === '*') return true;
+  const normalizedTarget = version.replace(/^W\//i, '').replace(/^"(.*)"$/, '$1');
+  return trimmed
+    .split(',')
+    .map((part) => part.trim().replace(/^W\//i, '').replace(/^"(.*)"$/, '$1'))
+    .some((tag) => tag === normalizedTarget);
+}
 
 @Controller('help')
 @CorePackage()
@@ -28,7 +47,62 @@ export class HelpController {
     @Optional()
     @Inject(forwardRef(() => PermissionCacheService))
     private readonly permCacheService?: PermissionCacheService,
+    @Optional()
+    @Inject(HELP_CONTENT_PROVIDER)
+    private readonly helpContentProvider?: HelpContentProvider | null,
   ) {}
+
+  /**
+   * GET /help/content
+   * Mọi user đã đăng nhập tenant đều truy cập được (@AuthOnly).
+   * - Không có HELP_CONTENT_PROVIDER (demo) -> { source: 'bundle' }
+   * - Có provider (cloud) -> { source: 'remote', version, articles, videos } kèm ETag / 304 / Cache-Control.
+   */
+  @Get('content')
+  @AuthOnly()
+  async getContent(
+    @Headers('if-none-match') ifNoneMatch?: string,
+    @Res() res?: Response,
+  ) {
+    if (!this.helpContentProvider) {
+      const body = { source: 'bundle' as const };
+      if (res) {
+        res.setHeader('Cache-Control', 'private, max-age=60');
+        res.status(HttpStatus.OK).json(body);
+        return;
+      }
+      return body;
+    }
+
+    const published = await this.helpContentProvider.getPublished();
+    const version = String(published.version);
+
+    if (res) {
+      res.setHeader('ETag', `"${version}"`);
+      res.setHeader('Cache-Control', 'private, max-age=60');
+    }
+
+    if (matchesIfNoneMatch(ifNoneMatch, version)) {
+      if (res) {
+        res.status(HttpStatus.NOT_MODIFIED).end();
+        return;
+      }
+      return undefined;
+    }
+
+    const body = {
+      source: 'remote' as const,
+      version,
+      articles: published.articles,
+      videos: published.videos,
+    };
+
+    if (res) {
+      res.status(HttpStatus.OK).json(body);
+      return;
+    }
+    return body;
+  }
 
   /**
    * POST /help/feedback

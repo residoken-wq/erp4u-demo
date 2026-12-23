@@ -23,10 +23,10 @@ import { KnowledgeMediaCenter } from '../components/help/KnowledgeMediaCenter';
 import { HelpDocReader } from '../components/help/HelpDocReader';
 import { WhatsNewChangelog } from '../components/help/WhatsNewChangelog';
 import { HelpAiAssistant } from '../components/help/HelpAiAssistant';
-import { HELP_TOPICS, ROLE_FILTERS } from '../data/help/helpTopicsData';
-import { KNOWLEDGE_MEDIA_LIST } from '../data/help/knowledgeMediaData';
+import { ROLE_FILTERS } from '../data/help/helpTopicsData';
 import type { RoleCategory } from '../data/help/types';
 import { useEntitlements } from '../hooks/useEntitlements';
+import { useHelpContent } from '../hooks/useHelpContent';
 import SetupChecklist from '../components/help/SetupChecklist';
 import usePermission from '../hooks/usePermission';
 import type { UserWithPermissions } from '../utils/permissions';
@@ -39,6 +39,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     const location = useLocation();
     const { articleId } = useParams();
     const { isEnabled, loading } = useEntitlements();
+    const { topics: helpTopics, videos: helpVideos, loading: helpLoading } = useHelpContent();
     const ctx = useMemo<HelpSearchContext>(() => ({
         isPackageEnabled: pkg => !loading && isEnabled(pkg),
         user
@@ -50,13 +51,13 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     const [searchTerm, setSearchTerm] = useState<string>('');
     const [aiInitialQuestion, setAiInitialQuestion] = useState<string | undefined>(undefined);
 
-    const visibleTopics = useMemo(() => searchHelpTopics(HELP_TOPICS, '', ctx), [ctx]);
+    const visibleTopics = useMemo(() => searchHelpTopics(helpTopics, '', ctx), [helpTopics, ctx]);
     const filteredTopics = useMemo(() => searchHelpTopics(visibleTopics, searchTerm, ctx)
         .filter(topic => selectedCategory === 'ALL' || topic.category === selectedCategory),
     [visibleTopics, searchTerm, selectedCategory, ctx]);
 
     const { requestedId, topic: linkedTopic, redirect } = getHelpArticleRequest(
-        HELP_TOPICS, articleId, location.search, location.hash, ctx
+        helpTopics, articleId, location.search, location.hash, ctx
     );
     const currentTopic = linkedTopic ?? visibleTopics[0];
 
@@ -65,7 +66,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     }, [requestedId, location.key]);
 
     const handleSelectTopic = (id: string) => {
-        const topic = resolveHelpTopic(HELP_TOPICS, id, ctx);
+        const topic = resolveHelpTopic(helpTopics, id, ctx);
         setActiveTab('docs');
         navigate(topic ? helpArticlePath(topic.id) : '/help', { state: { articleUnavailable: !topic } });
     };
@@ -91,7 +92,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     };
 
     if (requestedId !== null && !linkedTopic) {
-        if (loading) return <Spin />;
+        if (loading || helpLoading) return <Spin />;
         return <Navigate replace to="/help" state={{ articleUnavailable: true }} />;
     }
     if (redirect) {
@@ -129,7 +130,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                 onSearchChange={setSearchTerm}
                 onSelectKeyword={handleSelectKeyword}
                 totalDocs={visibleTopics.length}
-                totalVideos={KNOWLEDGE_MEDIA_LIST.length}
+                totalVideos={helpVideos.length}
                 onOpenAiAssistant={() => setActiveTab('ai')}
             />
 
@@ -326,7 +327,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                                     <HelpDocReader
                                         key={currentTopic.id}
                                         topic={currentTopic}
-                                        relatedTopics={getRelatedHelpTopics(currentTopic, HELP_TOPICS, ctx)}
+                                        relatedTopics={getRelatedHelpTopics(currentTopic, helpTopics, ctx)}
                                         onAskAiAboutTopic={handleAskAi}
                                     />
                                 ) : <Empty description="Chưa có bài hướng dẫn." />}
@@ -348,8 +349,9 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                 >
                     <KnowledgeMediaCenter
                         searchTerm={searchTerm}
+                        videos={helpVideos}
                         onSelectTopic={handleSelectTopic}
-                        canSelectTopic={id => !!resolveHelpTopic(HELP_TOPICS, id, ctx)}
+                        canSelectTopic={id => !!resolveHelpTopic(helpTopics, id, ctx)}
                     />
                 </Card>
             )}
