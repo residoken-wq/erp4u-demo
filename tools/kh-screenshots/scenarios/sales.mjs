@@ -1037,4 +1037,53 @@ export default {
             },
         ],
     },
+
+    // CẦN S12 (DEMO-S12-SP-01/02 có tồn 30 tại KHO_TP). Dừng trước "Thanh toán" (công cụ chặn thanh toán):
+    // kết quả nhìn thấy là giỏ hàng có sản phẩm kèm tổng tiền.
+    'SAL-016': {
+        route: '/sales/pos', role: 'Kinh Doanh', needsSeed: 'S12',
+        result: 'Giỏ hàng POS có Sản phẩm bán lẻ Test 01 và 02, tổng tiền hiển thị; chưa bấm Thanh toán.',
+        steps: [
+            { stepIndex: 1, file: 'SAL-016-step-02-vi.webp', actions: [
+                { type: 'fill', placeholder: /Tìm sản phẩm/, value: 'DEMO-S12-SP-01' },
+                { type: 'click', role: 'button', name: /Thêm/, within: { rowText: /Sản phẩm bán lẻ Test 01/ } },
+            ] },
+            { stepIndex: 2, file: 'SAL-016-step-03-vi.webp', actions: [
+                { type: 'fill', placeholder: /Tìm sản phẩm/, value: 'DEMO-S12-SP-02' },
+                { type: 'click', role: 'button', name: /Thêm/, within: { rowText: /Sản phẩm bán lẻ Test 02/ } },
+                { type: 'expect', text: /Sản phẩm bán lẻ Test 02/ },
+            ] },
+        ],
+    },
+    // CẦN S12 (khách "Khách hàng Test Nội bộ" + SP có tồn). Không có kết quả nhìn thấy sau thanh toán vì công cụ
+    // chặn thanh toán: video kết thúc ở bước chọn khách nội bộ và có sản phẩm trong giỏ.
+    'internal-sales': {
+        route: '/sales/pos', role: 'Kinh Doanh', needsSeed: 'S12',
+        result: 'Giỏ POS gắn khách Khách hàng Test Nội bộ và có sản phẩm; dừng trước Thanh toán.',
+        steps: [
+            { stepIndex: 1, actions: [
+                { type: 'fill', placeholder: /Tìm sản phẩm/, value: 'DEMO-S12-SP-01' },
+                { type: 'click', role: 'button', name: /Thêm/, within: { rowText: /Sản phẩm bán lẻ Test 01/ } },
+            ] },
+            { stepIndex: 2, actions: [
+                { type: 'click', role: 'combobox', name: /Khách/ },
+                { type: 'click', text: /Khách hàng Test Nội bộ/ },
+                { type: 'expect', text: /Khách hàng Test Nội bộ/ },
+            ] },
+        ],
+    },
+    // CẦN S12 (DEMO-S12-SO-TT có một phiếu thu nháp). Mở tab Thanh toán; kết quả là dòng "Nháp (Chờ TT)" kèm nút in DNTT.
+    // PDF in không nằm trong video (công cụ chỉ ghi màn hình), nên kết thúc ở dòng nháp.
+    'sales-payment-request-guide': {
+        route: '/orders', role: 'Kế Toán', needsSeed: 'S12',
+        result: 'Tab Thanh toán của DEMO-S12-SO-TT có đợt thu Nháp (Chờ TT) sẵn sàng để in DNTT.',
+        steps: [
+            { stepIndex: 1, actions: [
+                { type: 'fill', placeholder: 'Tìm kiếm...', value: 'DEMO-S12-SO-TT' },
+                { type: 'click', within: { rowText: /DEMO-S12-SO-TT/ }, role: 'button' },
+                { type: 'click', role: 'tab', name: /3\. (Thanh toán|TT)/, within: 'dialog' },
+                { type: 'expect', text: /Nháp \(Chờ TT\)/, within: 'dialog' },
+            ] },
+        ],
+    },
 };

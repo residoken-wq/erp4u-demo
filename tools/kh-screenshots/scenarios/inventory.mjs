@@ -1754,4 +1754,18 @@ export default {
             ] },
         ],
     },
+
+    // CẦN S12 (PO gia công gắn PFO DEMO-S12-PFO-GC, NPL chưa có phiếu xuất). Mở "Xuất Kho NPL" ở tab Gia Công;
+    // kết quả: bảng NPL cần giao hiện DEMO-S04-NPL với "Chưa có phiếu xuất kho nào". Không tạo phiếu.
+    'INV-015': {
+        route: '/purchasing', role: 'Quản Lý Kho', needsSeed: 'S12',
+        result: 'Hộp Xuất Kho NPL của PO gia công hiện NPL cần giao, chưa có phiếu xuất.',
+        steps: [
+            { stepIndex: 1, file: 'INV-015-step-02-vi.webp', actions: [
+                { type: 'click', role: 'tab', name: /Gia Công|GC/ },
+                { type: 'click', role: 'button', name: /Xuất Kho NPL/, within: { rowText: /DEMO-S12-PFO-GC/ } },
+                { type: 'expect', text: /DEMO-S04-NPL/, within: 'dialog' },
+            ] },
+        ],
+    },
 };

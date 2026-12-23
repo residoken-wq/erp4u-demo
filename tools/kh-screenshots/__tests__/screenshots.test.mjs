@@ -277,7 +277,7 @@ test('apply gắn ảnh cho bước viết trên một dòng và chạy lại kh
 
 test('kịch bản inventory hợp lệ và video dưới giới hạn', async () => {
     const invScenarios = await loadScenarios(join(directory, 'scenarios', 'inventory.mjs'));
-    assert.equal(invScenarios.size, 23);
+    assert.equal(invScenarios.size, 24);
     for (const scenario of invScenarios.values()) {
         assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
     }
