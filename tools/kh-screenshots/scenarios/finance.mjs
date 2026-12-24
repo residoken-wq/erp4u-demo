@@ -255,4 +255,47 @@ export default {
                 { type: 'expect', text: /^(Đã lưu công nợ đầu kỳ|Xác nhận không trùng|Chưa cấu hình)$/ }),
         ],
     },
+
+    // Chỉ đọc, dữ liệu sẵn có trên demo: quay ngay bằng KH_SHOT_LOGIN=demo-button KH_SHOT_ARTICLES=FIN-020.
+    'FIN-020': {
+        route: '/finance', role: 'Kế Toán', setup,
+        result: 'Tab Lợi Nhuận SO hiện cột Tổng Chi Dự Kiến, LN Dự kiến và Biên LN của các đơn bán; bảng cuộn sang phải để thấy đủ các cột lợi nhuận.',
+        steps: [
+            step(1, 'FIN-020-step-02-vi.webp',
+                { type: 'goto', path: '/finance' },
+                { type: 'click', role: 'tab', name: /Lợi Nhuận SO/ },
+                { type: 'wait', role: 'columnheader', name: /Tổng Chi Dự Kiến/ },
+                custom(async page => {
+                    const row = page.locator('.ant-table-row').filter({ hasText: 'Khách hàng Test 01' }).first();
+                    await row.waitFor({ state: 'visible' });
+                    await row.hover();
+                    await page.waitForTimeout(800);
+                    // Cuộn ngang bảng sang phải để thấy các cột LN Dự kiến và Biên LN.
+                    await page.evaluate(async () => {
+                        const els = [...document.querySelectorAll('.ant-table-body, .ant-table-content')]
+                            .filter(e => e.scrollWidth > e.clientWidth + 1);
+                        for (const el of els) el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+                        await new Promise(r => setTimeout(r, 1200));
+                    });
+                }),
+                { type: 'expect', role: 'columnheader', name: /Biên LN/ },
+                { type: 'expect', role: 'columnheader', name: /LN Dự kiến/ }),
+        ],
+    },
+    // CẦN S12 (DEMO-S12-PO: PO đã nhận hàng, chưa chi). Dừng ở hộp "Thêm Đợt Thanh Toán", không bấm xác nhận chi
+    // (công cụ chặn thanh toán), kết quả nhìn thấy: tổng tiền, đã thanh toán, còn lại cần thanh toán.
+    'FIN-013': {
+        route: '/purchasing', role: 'Kế Toán', setup, needsSeed: 'S12',
+        result: 'Lịch sử thanh toán của DEMO-S12-PO hiện Còn lại cần thanh toán bằng tổng tiền đơn; hộp chi tiền mở sẵn, chưa lưu.',
+        steps: [
+            step(1, 'FIN-013-step-02-vi.webp',
+                { type: 'fill', placeholder: /Tìm/, value: 'DEMO-S12-PO' },
+                { type: 'click', within: { rowText: /DEMO-S12-PO/ }, role: 'button', name: /Lịch sử thanh toán|thanh toán/i },
+                { type: 'wait', text: 'Còn lại cần thanh toán', within: 'dialog' },
+                { type: 'expect', text: 'Còn lại cần thanh toán', within: 'dialog' }),
+            step(2, 'FIN-013-step-03-vi.webp',
+                { type: 'click', role: 'button', name: /Thêm thanh toán/, within: 'dialog' },
+                { type: 'expect', role: 'button', name: /Xác nhận chi tiền/, within: 'dialog' }),
+        ],
+    },
 };
