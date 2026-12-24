@@ -7,7 +7,7 @@ export class PrintTemplate {
   @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_print_templates' })
   id: number;
 
-  @Column('uuid', { default: () => 'uuid_generate_v4()' })
+  @Column({ type: 'uuid', generated: 'uuid' })
   uuid: string;
 
   @Column()
