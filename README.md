@@ -26,6 +26,8 @@
 | 🛡️ **Role-Based Access Control** | Granular CRUD permission matrix across all 10 core business modules |
 
 > 📦 **Modular Packages & Entitlements**: Xem danh sách gói tính năng, phụ thuộc module và cách cấu hình `ENTITLEMENTS_MODE` tại [docs/PACKAGES.md](docs/PACKAGES.md).
+>
+> **API công khai gửi lại an toàn**: cách gửi `Idempotency-Key` khi tích hợp trang tuyển dụng, cổng khách hàng tại [docs/PUBLIC-API-IDEMPOTENCY.md](docs/PUBLIC-API-IDEMPOTENCY.md).
 
 ### ☁️ Open-Core & ERP4U Cloud Add-ons
 - **ERP4U Open-Core**: Bao gồm đầy đủ các phân hệ quản trị lõi cho sản xuất và doanh nghiệp vừa & nhỏ: Bán hàng & CRM, Kế hoạch & Điều độ Sản xuất (MRP/PFO), Quản lý Kho & Mua hàng, Nhân sự & Tiền lương, Tài chính & Dòng tiền, Quản lý Dự án, Hệ thống Thông báo thời gian thực và Mã hóa dữ liệu cá nhân AES-256-GCM.
