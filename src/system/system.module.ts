@@ -28,6 +28,9 @@ import { AgentApiService } from './agent-api.service';
 import { SystemSubscriptionController } from './system-subscription.controller';
 import { UsersModule } from '../users/users.module';
 import { SalesOwnerScopeGuard } from './sales-owner-scope.guard';
+import { DashboardLayout } from './dashboard-layout/dashboard-layout.entity';
+import { DashboardLayoutController } from './dashboard-layout/dashboard-layout.controller';
+import { DashboardLayoutService } from './dashboard-layout/dashboard-layout.service';
 import { SalesOwnerScopeService } from './sales-owner-scope.service';
 
 @Module({
@@ -45,14 +48,15 @@ import { SalesOwnerScopeService } from './sales-owner-scope.service';
             ProductionFulfillmentOrder,
             Customer,
             Product,
-            Material
+            Material,
+            DashboardLayout
         ]),
         AuthModule,
         UsersModule,
         MaterialsModule,
     ],
-    controllers: [SystemController, SystemSubscriptionController, DashboardController, AgentApiController],
-    providers: [SystemService, ActivitySubscriber, UserContextService, EmailService, AgentApiService, SalesOwnerScopeService, SalesOwnerScopeGuard],
+    controllers: [SystemController, SystemSubscriptionController, DashboardController, DashboardLayoutController, AgentApiController],
+    providers: [DashboardLayoutService, SystemService, ActivitySubscriber, UserContextService, EmailService, AgentApiService, SalesOwnerScopeService, SalesOwnerScopeGuard],
     exports: [SystemService, UserContextService, AgentApiService, EmailService, SalesOwnerScopeService, SalesOwnerScopeGuard]
 })
 export class SystemModule { }
