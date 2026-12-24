@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { SYSTEM_TEMPLATES } from '../common/print-template/system-templates';
+import { publicPrintOption } from '../common/print-template/public-option';
 import { validatePrintTemplateSchema as validate } from '../common/print-template/validate';
 import { PrintTemplatesService } from './print-templates.service';
 import { PrintTemplatesController } from './print-templates.controller';
@@ -17,6 +18,30 @@ it('keeps frontend copies in sync', () => {
     const dest = file === 'schema' ? 'types/printTemplate' : 'utils/print/' + file;
     expect(source('frontend/src/' + dest + '.ts').replace('../../types/printTemplate', './schema'))
       .toBe(source('src/common/print-template/' + file + '.ts'));
+  }
+});
+
+it('rejects repeated IDs across rows for each layout level', () => {
+  const schema = structuredClone(base);
+  const [first, second] = schema.rows;
+  second.id = first.id;
+  second.columns[0].id = first.columns[0].id;
+  second.columns[0].blocks[0].id = first.columns[0].blocks[0].id;
+  expect(validate(schema).errors).toEqual(['row.duplicate_id', 'column.duplicate_id', 'block.duplicate_id']);
+});
+
+it('projects only public fields and props for each block type', () => {
+  for (const option of SYSTEM_TEMPLATES) {
+    const dirty = structuredClone(option);
+    const { schema } = dirty;
+    const row = schema.rows[0], col = row.columns[0], logo = col.blocks[0];
+    for (const node of [dirty, schema, schema.font, schema.margin_mm, row, col, logo, logo.props]) {
+      Object.assign(node, { extra: 'Demo' });
+    }
+    logo.props.content = 'Demo';
+    expect(validate(schema).ok).toBe(true);
+    expect(publicPrintOption(dirty)).toEqual(option);
+    expect(logo.props.extra).toBe('Demo');
   }
 });
 

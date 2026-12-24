@@ -1,5 +1,9 @@
 {
   "entries": [
+    { "method": "GET", "path": "/print-templates/custom", "reason": "Addon STUDIO (P13-CLOUD)" },
+    { "method": "POST", "path": "/print-templates/custom", "reason": "Addon STUDIO (P13-CLOUD)" },
+    { "method": "PUT", "path": "/print-templates/custom/:uuid", "reason": "Addon STUDIO (P13-CLOUD)" },
+    { "method": "DELETE", "path": "/print-templates/custom/:uuid", "reason": "Addon STUDIO (P13-CLOUD)" },
     {
       "method": "POST",
       "path": "/planning/gantt/:id/config",

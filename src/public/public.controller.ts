@@ -1,4 +1,5 @@
 import { PrintTemplatesService } from '../print-templates/print-templates.service';
+import { publicPrintOption } from '../common/print-template/public-option';
 import { filterPublicContractVariables } from '../sales/contract.helper';
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
@@ -318,8 +319,8 @@ export class PublicController {
             print_footer_note: footerConfig?.value || '',
             print_options: printOptions,
             print_defaults: this.printTemplates ? {
-                document: await this.printTemplates.getDefault(quote.status === 'QUOTATION' ? 'QUOTATION' : 'SALES_INVOICE'),
-                pos: await this.printTemplates.getDefault('POS_RECEIPT'),
+                document: publicPrintOption(await this.printTemplates.getDefault(quote.status === 'QUOTATION' ? 'QUOTATION' : 'SALES_INVOICE')),
+                pos: publicPrintOption(await this.printTemplates.getDefault('POS_RECEIPT')),
             } : undefined,
         };
     }

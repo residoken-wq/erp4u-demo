@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { renderPrintHtml, papers } from '../print/renderPrintHtml.ts';
+import { renderPrintHtml, papers, retailHidden } from '../print/renderPrintHtml.ts';
 import { SYSTEM_TEMPLATES } from '../print/system-templates.ts';
 import { numberToWords } from '../numberToWords.ts';
 
@@ -38,10 +38,17 @@ test('all paper sizes, including stacked thermal columns', () => {
 });
 
 test('prints a deposit QR, hides it after payment and preserves the branded footer', () => {
-  const order = { ...data, uuid: 'demo', deposit_amount: 25000, company_info: {
+  const order = { ...data, status: 'CONFIRMED', uuid: 'demo', deposit_amount: 25000, company_info: {
     COMPANY_BANK_NAME: 'Vietcombank', COMPANY_BANK_ACCOUNT: '123456789',
     PRINT_CUSTOM_NOTE_FOOTER: 'Demo <footer>', PRINT_HEADER_BANNER: '/uploads/demo.png',
   } };
+  for (const { schema } of SYSTEM_TEMPLATES) {
+    for (const quote of [{ status: 'QUOTATION' }, { doc_type: 'QUOTATION' }, { status: 'QUOTATION', doc_type: 'POS_RECEIPT' }]) {
+      const html = renderPrintHtml(schema, { ...order, ...quote });
+      assert.doesNotMatch(html, /class="payment"|data:image\/svg|Quét VietQR|123456789/);
+    }
+    assert.match(renderPrintHtml(schema, order), /class="payment"/);
+  }
   const html = renderPrintHtml(base, order, { origin: 'https://example.com' });
   assert.ok(html.includes('data:image/svg+xml'));
   assert.ok(html.includes('Quét VietQR: 25.000'));
@@ -49,6 +56,18 @@ test('prints a deposit QR, hides it after payment and preserves the branded foot
   assert.ok(html.includes('https://example.com/portal/demo'));
   assert.ok(html.includes('/uploads/demo.png'));
   assert.ok(!renderPrintHtml(base, { ...order, paid_amount: 123000 }).includes('data:image/svg+xml'));
+});
+
+test('retail printing omits both parties and signatures while keeping items and totals', () => {
+  for (const { schema } of SYSTEM_TEMPLATES.slice(0, 2)) {
+    const normal = renderPrintHtml(schema, data);
+    const retail = renderPrintHtml(schema, data, {}, { hide: retailHidden });
+    assert.equal(normal.match(/<article>/g)?.length, 2);
+    assert.match(normal, /Ký, ghi rõ họ tên/);
+    assert.doesNotMatch(retail, /<article>|Ký, ghi rõ họ tên/);
+    assert.match(retail, /<table>/);
+    assert.match(retail, /class="sum total"/);
+  }
 });
 
 test('hides empty bank block and does not print -0 discount', () => {
