@@ -1,5 +1,5 @@
 import { randomCodeSuffix } from '../common/utils/document-code.util';
-import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
 import { ProductionOrder } from './entities/production-order.entity';
@@ -98,6 +98,8 @@ export const VALID_WORK_ORDER_STEP_STATUSES = [
 
 @Injectable()
 export class ProductionService {
+  private readonly logger = new Logger(ProductionService.name);
+
   constructor(
     @InjectRepository(ProductionOrder) private prodRepo: Repository<ProductionOrder>,
     @InjectRepository(WorkOrder) private woRepo: Repository<WorkOrder>,
@@ -2169,6 +2171,53 @@ export class ProductionService {
       await prodRepo.save(order);
       await recalculateProductionOrderStatus(order.id, manager);
 
+      const warnings: string[] = [];
+
+      // 33-09: Hoàn tất lệnh nội bộ chưa có ProductionConsumption hoặc lệnh không có BOM → cảnh báo, không chặn.
+      let orderSku: string | undefined = (order as any).product?.sku;
+      if (!orderSku) {
+        try {
+          const prodEntity = await manager.getRepository(Product)?.findOne?.({
+            where: { id: order.product_id },
+          });
+          orderSku = prodEntity?.sku;
+        } catch {
+          // Ignore in isolated tests
+        }
+      }
+      const orderBoms = await this.getOrderBom(order, orderSku);
+      if (!Array.isArray(orderBoms) || orderBoms.length === 0) {
+        const msg = `Lệnh sản xuất ${order.code || `#${order.id}`} chưa có định mức BOM vật tư`;
+        this.logger?.warn(msg);
+        warnings.push(msg);
+      }
+
+      if (order.assigned_supplier_id == null) {
+        let hasConsumption = false;
+        let canCheckConsumption = false;
+        try {
+          const consRepo = manager.getRepository(ProductionConsumption);
+          if (consRepo && typeof consRepo.find === 'function') {
+            canCheckConsumption = true;
+            const vouchers = await consRepo.find({
+              where: { production_order_id: order.id },
+              relations: ['items'],
+            });
+            hasConsumption = (vouchers || []).some((v) => {
+              const items = v.items || [];
+              return items.length === 0 || items.some((it) => Number(it?.quantity || 0) > 0);
+            });
+          }
+        } catch {
+          // Ignore in isolated tests without ProductionConsumption metadata
+        }
+        if (canCheckConsumption && !hasConsumption) {
+          const msg = `Lệnh sản xuất nội bộ ${order.code || `#${order.id}`} chưa có phiếu ghi nhận tiêu hao NPL (ProductionConsumption)`;
+          this.logger?.warn(msg);
+          warnings.push(msg);
+        }
+      }
+
       for (const wo of check.workOrders || []) {
         if (
           wo.status !== WorkOrderStatus.CANCELLED &&
@@ -2213,9 +2262,16 @@ export class ProductionService {
               for (const w of [...(pfoWorkOrders || []), ...(orderWorkOrders || [])]) {
                 if (w?.id != null) woById.set(Number(w.id), w);
               }
-              const hasOpenWo = Array.from(woById.values()).some(
+              const openWorkOrders = Array.from(woById.values()).filter(
                 (w) => w.status !== WorkOrderStatus.COMPLETED && w.status !== WorkOrderStatus.CANCELLED,
               );
+              const hasOpenWo = openWorkOrders.length > 0;
+              if (hasOpenWo) {
+                const woLabels = openWorkOrders.map((w) => w.code || `WO#${w.id}`).join(', ');
+                const warnMsg = `Chưa tự đóng PFO ${pfo.code || `#${pfo.id}`} vì còn công việc (WorkOrder) chưa hoàn thành: ${woLabels}`;
+                this.logger?.warn(warnMsg);
+                warnings.push(warnMsg);
+              }
               // Mốc tiến độ PFO chỉ để theo dõi, không chặn tự đóng PFO.
               targetPfoStatus = hasOpenWo
                 ? PfoStatus.RECONCILIATION
@@ -2239,7 +2295,8 @@ export class ProductionService {
         where: { id: order.id },
         relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
       });
-      return full || order;
+      const result: any = full || order;
+      return warnings.length > 0 ? { ...result, warnings } : result;
     });
   }
 

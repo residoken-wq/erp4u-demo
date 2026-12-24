@@ -454,6 +454,9 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       } else {
         message.success(`Đã hoàn tất lệnh ${completeTargetOrder.code} và nhập thành phẩm vào ${values.warehouse_code || 'KHO_TP'}`);
       }
+      if (Array.isArray(updatedOrder?.warnings) && updatedOrder.warnings.length > 0) {
+        updatedOrder.warnings.forEach((w: string) => message.warning(w));
+      }
       setCompleteModalOpen(false);
       if (detailOrder?.id === completeTargetOrder.id) {
         setDetailOrder(updatedOrder);

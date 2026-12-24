@@ -154,6 +154,17 @@ describe('PfoDemandService (TEST-COV17)', () => {
             expect(pfoRepo.remove).not.toHaveBeenCalled();
         });
 
+        it('rejects deletion when an IN_PROGRESS ProductionOrder exists for the PFO', async () => {
+            pfoRepo.findOne.mockResolvedValue({ id: 14, sales_order: null });
+            pfoRepo.manager.count
+                .mockResolvedValueOnce(0) // PurchaseOrder
+                .mockResolvedValueOnce(0) // GoodsIssue
+                .mockResolvedValueOnce(1); // ProductionOrder IN_PROGRESS
+
+            await expect(service.deletePfo(14)).rejects.toThrow(/IN_PROGRESS/);
+            expect(pfoRepo.remove).not.toHaveBeenCalled();
+        });
+
         it('reverts linked SalesOrder to SO_PENDING, cleans child tables, and removes PFO', async () => {
             const so = { id: 30, status: SalesOrderStatus.PLANNED };
             const pfo = { id: 12, sales_order: so };

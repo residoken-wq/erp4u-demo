@@ -61,6 +61,30 @@ describe('Planning PFO State Guards (STATE-FIX-D2)', () => {
       expect(res.status).toBe(PfoStatus.CLOSED);
       expect(mockPlanRepo.save).toHaveBeenCalled();
     });
+
+    it('blocks CLOSED and CANCELLED with 400 Vietnamese message when an IN_PROGRESS ProductionOrder exists', async () => {
+      mockPlanRepo.findOne.mockResolvedValue({ id: 2, code: 'PFO-02', status: PfoStatus.IN_PRODUCTION });
+      (mockPlanRepo as any).manager = {
+        getRepository: jest.fn((entity: any) => {
+          const name = typeof entity === 'string' ? entity : entity?.name;
+          if (name === 'ProductionOrder') {
+            return { find: jest.fn().mockResolvedValue([{ id: 9, code: 'LSX-09', status: 'IN_PROGRESS' }]) };
+          }
+          if (name === 'WorkOrder') {
+            return { find: jest.fn().mockResolvedValue([]) };
+          }
+          return null;
+        }),
+      };
+
+      await expect(service.updatePfoStatus(2, PfoStatus.CLOSED)).rejects.toThrow(
+        /Không thể đóng Lệnh SX \(PFO\)/,
+      );
+      await expect(service.updatePfoStatus(2, 'CANCELLED')).rejects.toThrow(
+        /không hợp lệ/,
+      );
+      expect(mockPlanRepo.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('R4: Block post-production PFO transitions when draft GoodsIssues exist', () => {
