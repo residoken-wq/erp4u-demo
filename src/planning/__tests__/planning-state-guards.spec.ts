@@ -85,6 +85,46 @@ describe('Planning PFO State Guards (STATE-FIX-D2)', () => {
       );
       expect(mockPlanRepo.save).not.toHaveBeenCalled();
     });
+
+    it('allows CLOSED when the only open WorkOrders belong to a CANCELLED ProductionOrder', async () => {
+      mockPlanRepo.findOne.mockResolvedValue({ id: 3, code: 'PFO-03', status: PfoStatus.RECONCILIATION });
+      (mockPlanRepo as any).manager = {
+        getRepository: jest.fn((entity: any) => {
+          const name = typeof entity === 'string' ? entity : entity?.name;
+          if (name === 'ProductionOrder') {
+            return { find: jest.fn().mockResolvedValue([{ id: 11, code: 'LSX-11', status: 'CANCELLED' }]) };
+          }
+          if (name === 'WorkOrder') {
+            return { find: jest.fn().mockResolvedValue([{ id: 21, code: 'WO-21', status: 'PENDING', production_order_id: 11 }]) };
+          }
+          if (entity === GoodsIssue || name === 'GoodsIssue') return mockGiRepo;
+          return null;
+        }),
+      };
+
+      const res = await service.updatePfoStatus(3, PfoStatus.CLOSED);
+      expect(res.status).toBe(PfoStatus.CLOSED);
+    });
+
+    it('still blocks CLOSED for an open WorkOrder attached directly to the PFO', async () => {
+      mockPlanRepo.findOne.mockResolvedValue({ id: 4, code: 'PFO-04', status: PfoStatus.RECONCILIATION });
+      (mockPlanRepo as any).manager = {
+        getRepository: jest.fn((entity: any) => {
+          const name = typeof entity === 'string' ? entity : entity?.name;
+          if (name === 'ProductionOrder') {
+            return { find: jest.fn().mockResolvedValue([{ id: 12, code: 'LSX-12', status: 'CANCELLED' }]) };
+          }
+          if (name === 'WorkOrder') {
+            return { find: jest.fn().mockResolvedValue([{ id: 22, code: 'WO-22', status: 'PENDING', pfo_id: 4, production_order_id: null }]) };
+          }
+          if (entity === GoodsIssue || name === 'GoodsIssue') return mockGiRepo;
+          return null;
+        }),
+      };
+
+      await expect(service.updatePfoStatus(4, PfoStatus.CLOSED)).rejects.toThrow(/WO-22/);
+      expect(mockPlanRepo.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('R4: Block post-production PFO transitions when draft GoodsIssues exist', () => {

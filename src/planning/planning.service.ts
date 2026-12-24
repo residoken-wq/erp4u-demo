@@ -645,8 +645,13 @@ export class PlanningService {
                 }
             }
         }
+        // WO thuộc lệnh SX đã huỷ không chặn đóng PFO (huỷ lệnh không huỷ WO con).
+        const cancelledOrderIds = new Set(
+            prodOrders.filter(o => o.status === 'CANCELLED' && o.id != null).map(o => Number(o.id)),
+        );
         const openWorkOrders = Array.from(woMap.values())
             .filter(wo => wo.status !== WorkOrderStatus.COMPLETED && wo.status !== WorkOrderStatus.CANCELLED)
+            .filter(wo => wo.production_order_id == null || !cancelledOrderIds.has(Number(wo.production_order_id)))
             .map(wo => `${wo.code || `WO#${wo.id}`} (${wo.status})`);
 
         // Mốc tiến độ (PfoMilestone) chỉ để theo dõi: app không có luồng hoàn thành/huỷ mốc,
