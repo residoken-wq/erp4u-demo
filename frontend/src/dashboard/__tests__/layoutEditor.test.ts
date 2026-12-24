@@ -29,8 +29,14 @@ test('lọc widget theo quyền của vai trò', () => {
     const { visible, hidden } = splitByRolePermissions(FALLBACK_DASHBOARD_LAYOUT, WIDGET_META_BY_KEY, can);
     assert.ok(visible.some((x) => x.widget === 'kpi_orders_today'));
     assert.ok(visible.some((x) => x.widget === 'my_tasks'));
-    assert.deepEqual(hidden.map((h) => h.item.widget).sort(), ['kpi_low_stock', 'kpi_pending_receipts']);
-    assert.deepEqual(hidden[0].missing, ['INVENTORY']);
+    assert.deepEqual(hidden.map((h) => h.item.widget).sort(), ['kpi_low_stock', 'kpi_pending_receipts', 'recent_activity']);
+    assert.deepEqual(hidden.find((h) => h.item.widget === 'kpi_low_stock')?.missing, ['INVENTORY']);
+});
+
+test('canView luôn false: layout mặc định không còn leads_care, recent_activity', () => {
+    const { visible } = splitByRolePermissions(FALLBACK_DASHBOARD_LAYOUT, WIDGET_META_BY_KEY, () => false);
+    const w = visible.map((x) => x.widget);
+    assert.ok(!w.includes('leads_care') && !w.includes('recent_activity'));
 });
 
 test('thêm/xoá widget: id duy nhất, đặt dưới cùng, giới hạn 24', () => {
