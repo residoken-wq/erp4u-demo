@@ -53,7 +53,13 @@ function itemsTable(data: any, p: PrintBlock['props'], origin: string, thermal: 
     ${thermal && cols.length > 4 ? '<th>Chi tiết sản phẩm</th>' : cols.map(k => '<th>' + headers[k] + '</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
-export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding: Record<string, any> = {}): string {
+export const retailHidden = ['company_info', 'customer_info', 'signatures'] as const;
+type PrintOptions = { hide?: readonly (typeof retailHidden)[number][] };
+
+export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding: Record<string, any> = {}, options: PrintOptions = {}): string {
+  const hidden = new Set<PrintBlock['type']>(options.hide);
+  const isOrder = (data.status || data.doc_type) && data.status !== 'QUOTATION' && data.doc_type !== 'QUOTATION';
+  if (!isOrder) hidden.add('vietqr');
   const type: PrintDocType = data.doc_type ?? (data.status === 'QUOTATION' ? 'QUOTATION' : 'SALES_INVOICE');
   const c = branding.company_info || data.company_info || data.companyConfig || branding;
   const bank = getCompanyBankInfo(c);
@@ -72,7 +78,7 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
   const remaining = Math.max(0, t.totalAmount - paid);
   const deposit = Math.round(Number(data.deposit_amount) || 0);
   const due = roundVietQRAmount(!paid && deposit > 0 ? deposit : remaining);
-  const qr = due > 0 ? buildVietQRImageSrc(getVietQRBankCode(bank.bankName), bank.bankAccount, {
+  const qr = isOrder && due > 0 ? buildVietQRImageSrc(getVietQRBankCode(bank.bankName), bank.bankAccount, {
     amount: due, addInfo: data.order_code,
   }) : '';
   const customer = data.customer || {};
@@ -155,9 +161,11 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
   const margins = [top,right,bottom,left].map(v => mm(v,30) + 'mm').join(' ');
   const family = schema.font.family === 'mono' ? 'monospace' : schema.font.family === 'serif' ? 'serif' : 'Arial,sans-serif';
   const body = schema.rows.map(row => {
+    if (!row.columns.some(col => col.blocks.some(b => !hidden.has(b.type)))) return '';
     const single = thermal || row.columns.length === 1;
     const cols = row.columns.map(col => {
       const blocks = col.blocks.map(b => {
+        if (hidden.has(b.type)) return '';
         const a = b.props.align;
         const align = a === 'right' || a === 'center' || a === 'left' ? a : 'inherit';
         return `<div class="block" style="text-align:${align}">${content(b)}</div>`;

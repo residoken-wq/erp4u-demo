@@ -15,6 +15,18 @@ export type Action =
   | { type: 'props'; id: string; patch: PrintBlock['props'] };
 
 export const uid = () => crypto.randomUUID();
+export function cloneSchema(source: PrintTemplateSchema) {
+  const schema = structuredClone(source);
+  for (const row of schema.rows) {
+    row.id = uid();
+    for (const col of row.columns) {
+      col.id = uid();
+      for (const block of col.blocks) block.id = uid();
+    }
+  }
+  return schema;
+}
+
 export function createBlock(type: BlockType): PrintBlock {
   const defaults: Partial<Record<BlockType, PrintBlock['props']>> = {
     items_table: { columns: ['stt','name','qty','unit_price','amount'], show_header_every_page: true },
@@ -35,6 +47,10 @@ export function reducer(state: ReturnType<typeof start>, a: Action) {
   const next = structuredClone(present);
   const rows = next.schema.rows;
   const columns = rows.flatMap(r => r.columns);
+  const blocks = columns.flatMap(c => c.blocks);
+  const ambiguous = (items: { id: string }[]) => new Set(items.map(i => i.id)).size !== items.length;
+  if (ambiguous(rows) || ambiguous(columns) || ambiguous(blocks)) return state;
+  if ('row' in a && !rows[a.row]) return state;
   const empty = () => ({ id: uid(), span: 12, blocks: [] as PrintBlock[] });
   switch (a.type) {
     case 'name': next.name = a.value; break;
@@ -56,7 +72,7 @@ export function reducer(state: ReturnType<typeof start>, a: Action) {
       break;
     }
     case 'props': {
-      const block = columns.flatMap(c => c.blocks).find(b => b.id === a.id);
+      const block = blocks.find(b => b.id === a.id);
       if (!block) return state;
       Object.assign(block.props, a.patch);
       break;
@@ -64,13 +80,16 @@ export function reducer(state: ReturnType<typeof start>, a: Action) {
     case 'remove':
     case 'drop': {
       const id = a.type === 'remove' ? a.id : a.block.id;
+      const source = blocks.find(b => b.id === id);
+      if (a.type === 'remove' && !source) return state;
       if (a.type === 'drop' && a.before === id) return state;
       columns.forEach(c => c.blocks = c.blocks.filter(b => b.id !== id));
       if (a.type === 'drop') {
         const target = columns.find(c => c.id === a.column);
         if (!target) return state;
         const index = target.blocks.findIndex(b => b.id === a.before);
-        target.blocks.splice(index < 0 ? target.blocks.length : index, 0, a.block);
+        if (a.before !== undefined && index < 0) return state;
+        target.blocks.splice(index < 0 ? target.blocks.length : index, 0, source ?? a.block);
       }
       break;
     }
@@ -84,6 +103,8 @@ export function insertVariable(value: string, caret: number, key: string) {
 }
 
 const messages: Record<string,string> = {
+  'row.duplicate_id': 'ID hàng bị trùng', 'column.duplicate_id': 'ID cột bị trùng',
+  'block.duplicate_id': 'ID khối bị trùng',
   margin_mm: 'Lề phải từ 0 đến 30 mm', font: 'Chọn phông và cỡ chữ từ 7 đến 16 pt',
   rows: 'Tối đa 40 hàng', blocks: 'Tối đa 200 khối', url: 'Chọn ảnh tải lên của doanh nghiệp',
   width_mm: 'Chiều rộng ảnh từ 1 đến 297 mm', height_mm: 'Khoảng trống từ 0 đến 297 mm',

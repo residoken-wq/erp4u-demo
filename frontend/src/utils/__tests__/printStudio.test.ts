@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createBlock, insertVariable, reducer, start, validateDraft } from '../print/studio.ts';
+import { cloneSchema, createBlock, insertVariable, reducer, start, validateDraft } from '../print/studio.ts';
 import { SYSTEM_TEMPLATES } from '../print/system-templates.ts';
 
 const initial = () => reducer(start({name:'Demo',schema:{...SYSTEM_TEMPLATES[0].schema,rows:[]}}),{type:'row'});
@@ -27,6 +27,27 @@ test('split, move across rows and columns, merge without loss and delete', () =>
   state = reducer(state,{type:'remove',id:block.id});
   assert.deepEqual(rows()[0].columns[0].blocks,[other]);
 });
+test('clones get fresh IDs and invalid layouts reject edits without losing blocks', () => {
+  const original = SYSTEM_TEMPLATES[0].schema;
+  const schema = cloneSchema(original);
+  const ids = (s: typeof schema) => s.rows.flatMap(r => [r.id, ...r.columns.flatMap(c => [c.id, ...c.blocks.map(b => b.id)])]);
+  const all = [...ids(original), ...ids(schema), createBlock('text').id, createBlock('text').id];
+  assert.equal(new Set(all).size, all.length);
+  for (const kind of ['row', 'column', 'block']) {
+    const state = start({ name: 'Demo', schema: structuredClone(schema) });
+    const [first, second] = state.present.schema.rows;
+    const [source] = first.columns, [target] = second.columns;
+    const block = source.blocks[0];
+    if (kind === 'row') second.id = first.id;
+    if (kind === 'column') target.id = source.id;
+    if (kind === 'block') target.blocks[0].id = block.id;
+    assert.equal(validateDraft(state.present, 'QUOTATION').errors.length, 1);
+    assert.equal(reducer(state, { type: 'drop', block, column: target.id }), state);
+    assert.equal(reducer(state, { type: 'remove', id: block.id }), state);
+    assert.equal(reducer(state, { type: 'props', id: block.id, patch: {align:'right'} }), state);
+  }
+});
+
 test('undo and redo 25 steps, clear redo on edit', () => {
   let state = initial();
   for (let i=0;i<25;i++) state = reducer(state,{type:'name',value:String(i)});

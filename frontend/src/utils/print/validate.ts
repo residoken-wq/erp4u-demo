@@ -34,17 +34,23 @@ export function validatePrintTemplateSchema(schema: unknown, docType: PrintDocTy
       if (!keys.has(match[1])) warnings.add('Biến không xác định: ' + match[0]);
     }
   };
-  const id = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+  const seen = { row: new Set<string>(), column: new Set<string>(), block: new Set<string>() };
+  function id(kind: keyof typeof seen, v: unknown) {
+    if (typeof v !== 'string' || !v.trim()) return false;
+    check(!seen[kind].has(v), kind + '.duplicate_id');
+    seen[kind].add(v);
+    return true;
+  }
   let count = 0;
   for (const row of schema.rows) {
-    if (!id(row?.id) || !Array.isArray(row.columns) || !range(row.columns.length, 1, 4)) {
+    if (!id('row', row?.id) || !Array.isArray(row.columns) || !range(row.columns.length, 1, 4)) {
       errors.push('row');
       continue;
     }
     check(row.keep_together === undefined || typeof row.keep_together === 'boolean', 'keep_together');
     let span = 0;
     for (const col of row.columns) {
-      if (!id(col?.id) || !Number.isInteger(col.span) || !range(col.span, 1, 12) || !Array.isArray(col.blocks)) {
+      if (!id('column', col?.id) || !Number.isInteger(col.span) || !range(col.span, 1, 12) || !Array.isArray(col.blocks)) {
         errors.push('column');
         continue;
       }
@@ -55,7 +61,7 @@ export function validatePrintTemplateSchema(schema: unknown, docType: PrintDocTy
         return result();
       }
       for (const b of col.blocks) {
-        if (!id(b?.id) || !types.includes(b.type) || !object(b.props)) {
+        if (!id('block', b?.id) || !types.includes(b.type) || !object(b.props)) {
           errors.push('block');
           continue;
         }

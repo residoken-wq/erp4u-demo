@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, Card, Col, Modal, Select, Space, message } from 'antd';
+import { Button, Card, Checkbox, Col, Modal, Select, Space, message } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { API_URL } from '../config';
 import type { PaperSize, PrintDocType } from '../types/printTemplate';
 import { fallbackId, SYSTEM_TEMPLATES, type PrintOption } from '../utils/print/system-templates';
-import { papers, renderPrintHtml } from '../utils/print/renderPrintHtml';
+import { papers, renderPrintHtml, retailHidden } from '../utils/print/renderPrintHtml';
 
 const labels = { QUOTATION: 'Báo giá', SALES_INVOICE: 'Phiếu bán hàng', POS_RECEIPT: 'Bill POS' };
 const context = { apiUrl: API_URL, origin: window.location.origin };
@@ -52,6 +52,7 @@ export default function QuotationTemplate({ data, type, portal, close }: Props &
   const selected = data.print_defaults?.[type === 'POS_RECEIPT' ? 'pos' : 'document'];
   const { template, options, setId, loading } = useTemplates(type, portal ? { selected } : undefined);
   const [paper, setPaper] = useState<PaperSize>();
+  const [retail, setRetail] = useState(false);
   const [company, setCompany] = useState<any>();
   const [loaded, setLoaded] = useState('');
   const frame = useRef<HTMLIFrameElement>(null);
@@ -74,7 +75,7 @@ export default function QuotationTemplate({ data, type, portal, close }: Props &
   }
   const html = loading || (!portal && !company) ? '' : renderPrintHtml(schema, { ...data, doc_type: type }, {
     ...context, company_info: { ...data.companyConfig, ...data.company_info, ...company },
-  });
+  }, { hide: retail ? retailHidden : undefined });
   return <Modal open title={'In · ' + labels[type]} width={960} onCancel={close} cancelText="Đóng"
     okText="In ngay" okButtonProps={{ disabled: !html || loaded !== html, icon: <PrinterOutlined /> }}
     onOk={() => frame.current?.contentWindow?.print()}>
@@ -83,6 +84,9 @@ export default function QuotationTemplate({ data, type, portal, close }: Props &
         value={template.id} onChange={v => { setId(v); setPaper(undefined); }} />
       <Select aria-label="Khổ giấy" style={{ width: 170 }} value={schema.paper} onChange={setPaper}
         options={Object.keys(papers).map(value => ({ value, label: value.replace('_LANDSCAPE', ' ngang') }))} />
+      {portal && type !== 'POS_RECEIPT' && <Checkbox checked={retail} onChange={e => setRetail(e.target.checked)}>
+        Khách lẻ rút gọn
+      </Checkbox>}
     </Space>
     {html && <iframe title="Xem trước bản in" ref={frame} srcDoc={html} onLoad={() => setLoaded(html)}
       style={{ width: '100%', height: '63vh', border: '1px solid #ddd', background: '#eee' }} />}

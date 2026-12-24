@@ -5,7 +5,7 @@ import { API_URL } from '../../../config';
 import type { PrintDocType, PrintTemplateSchema } from '../../../types/printTemplate';
 import { SYSTEM_TEMPLATES } from '../../../utils/print/system-templates';
 import { renderPrintHtml } from '../../../utils/print/renderPrintHtml';
-import { reducer, start, validateDraft, type Draft } from '../../../utils/print/studio';
+import { cloneSchema, reducer, start, validateDraft, type Draft } from '../../../utils/print/studio';
 import { Canvas, pageSize } from './Canvas';
 import { Properties } from './Properties';
 import './studio.css';
@@ -151,7 +151,7 @@ export function PrintStudio() {
         {title:'Nguồn',render:(_,t) => t.system ? 'Hệ thống' : 'Tuỳ biến'},
         {title:'Khổ',render:(_,t) => t.schema.paper},
         {title:'Thao tác',render:(_,t) => <Space wrap>
-          <Button onClick={() => setEditing(t.system ? {...t,name:t.name+' (bản sao)'} : t)}>
+          <Button onClick={() => setEditing(t.system ? {...t,schema:cloneSchema(t.schema),name:t.name+' (bản sao)'} : t)}>
             {t.system ? 'Nhân bản để sửa' : 'Sửa'}</Button>
           {current !== t.id && <Button onClick={() => update(t.id)}>Đặt mặc định</Button>}
           {!t.system && <Popconfirm title="Xoá mẫu in này?" onConfirm={() => update(t.id,true)}>
