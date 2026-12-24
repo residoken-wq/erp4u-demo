@@ -30,7 +30,7 @@ export interface ProductionOrderCostSnapshot {
   /** v2: định mức vật tư / đơn vị = BOM của lệnh × giá NPL lúc hoàn tất; null khi không tính được */
   standard_material_unit_cost?: number | null;
   /** v2: nguồn BOM dùng tính định mức vật tư */
-  standard_material_source?: 'ORDER_BOM_SNAPSHOT' | 'PRODUCT_BOM' | null;
+  standard_material_source?: 'STANDARD_COST_SNAPSHOT' | 'ORDER_BOM_SNAPSHOT' | 'PRODUCT_BOM' | null;
   issued_material_cost: number;
   returned_material_cost: number;
   materials: ProductionOrderCostSnapshotLine[];

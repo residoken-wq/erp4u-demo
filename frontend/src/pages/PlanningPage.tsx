@@ -524,6 +524,9 @@ const PlanningPage: React.FC = () => {
                             <div key={o.product_id}>
                                 Giá thành / đơn vị · {o.product?.sku ?? o.product_id}{' '}
                                 <b>{o.pfo_sku_cost.unit_cost?.toLocaleString('vi-VN') ?? '—'}</b>
+                                {o.pfo_sku_cost.unit_cost == null && (
+                                    <> · đã có giá {o.pfo_sku_cost.costed_qty}/{o.pfo_sku_cost.total_qty} TP</>
+                                )}
                                 {' · '}{o.pfo_sku_cost.label}
                             </div>
                         ))}

@@ -1,3 +1,5 @@
+import { snapshot } from '../../common/cost-snapshot/snapshot';
+import { confirmedEstimate } from '../../common/cost-snapshot/settlement';
 import { SalesService } from '../sales.service';
 import { PaymentStatus, SalesOrder, SalesOrderStatus } from '../sales-order.entity';
 import { SalesOrderItem } from '../sales-order-item.entity';
@@ -61,6 +63,10 @@ describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + s
 
     const manager: any = {
       getRepository: jest.fn((entity: any) => {
+        if (entity === 'BOM') return { find: async () => [
+          { product_id: 3, material_id: 4, quantity: 1, material: { cost_price: 200 } },
+        ] };
+        if (entity.name === 'Product' || typeof entity === 'string') return { find: async () => [] };
         if (entity === SalesOrderVersion) return versionRepo;
         if (entity === SalesOrder) return orderRepo;
         if (entity === SalesOrderItem) return itemRepo;
@@ -134,6 +140,20 @@ describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + s
 
     return { service, orderRepo, dataSource, manager, financeService, versionRepo, getState: () => orderState };
   };
+
+  it('SO đã xác nhận bỏ dòng 200 và thêm dòng mới theo BOM tại thời điểm sửa', async () => {
+    const old = [100, 200].map((amount, i) => ({ id: 10 + i, sku: 'Demo-' + i, quantity: 1, unit_price: 500,
+      expected_cost_snapshot: snapshot('SO_CONFIRMATION', new Date(0), i + 1, 1, 1, amount, []) }));
+    const { service, manager } = buildService({ confirmed_at: new Date(0), items: old as any });
+    (service as any).productsService.findOneBySku.mockImplementation(async sku => ({ id: sku === 'Demo-2' ? 3 : 1, sku }));
+    await service.update(1, { items: [old[0], { sku: 'Demo-2', quantity: 2, unit_price: 500 }] });
+    const repo = manager.getRepository(SalesOrderItem);
+    expect(repo.delete).toHaveBeenCalled();
+    const [kept, added] = repo.save.mock.calls[0][0];
+    expect(kept.expected_cost_snapshot).toBeUndefined();
+    expect(confirmedEstimate([old[0]])).toMatchObject({ total: 100 });
+    expect(confirmedEstimate([old[0], added])).toMatchObject({ total: 500 });
+  });
 
   it('lưu hợp đồng: ghi contract_html/variables nhưng giữ khoá khuyến mãi do server sở hữu, không đổi tổng tiền', async () => {
     const { service, getState } = buildService({

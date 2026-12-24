@@ -36,12 +36,23 @@ describe('COST-3306-A2', () => {
     expect(result).toMatchObject({ status: 'PENDING_RECONCILE', total: null, estimates: ['MATERIAL:9'] });
   });
 
+  it('PFO không bình quân khác phiên bản hoặc thiếu giá', () => {
+    const o = { id: 1, pfo_id: 1, product_id: 20, actual_quantity: 10, actual_material_cost: 100,
+      status: 'COMPLETED', cost_snapshot: { version: 2 } };
+    const v3 = { ...o, id: 2, cost_snapshot: { version: 3, settlement: {
+      status: 'FINAL', total: 300, documented_material: 100, charges: [], estimates: [],
+    } as const } } as any;
+    expect(reportOrders([o, v3])[0].pfo_sku_cost).toMatchObject({ unit_cost: null, costed_qty: 20, total_qty: 20 });
+    expect(reportOrders([{ ...o, cost_snapshot: null }, v3])[0].pfo_sku_cost)
+      .toMatchObject({ unit_cost: null, costed_qty: 10, total_qty: 20 });
+  });
+
   it('PFO loại lệnh trùng, tách SKU, bình quân gia quyền và phân biệt bản cũ', () => {
     const o = { id: 1, pfo_id: 1, product_id: 20, actual_quantity: 2, actual_material_cost: 10,
       status: 'COMPLETED', cost_snapshot: { version: 2 } };
     const report = reportOrders([o, o, { ...o, id: 2, actual_quantity: 3, actual_material_cost: 30 },
       { ...o, id: 3, product_id: 21 }]);
-    expect(report[0].pfo_sku_cost).toEqual({ quantity: 5, total: 40, unit_cost: 8, label: 'chỉ vật liệu' });
+    expect(report[0].pfo_sku_cost).toEqual({ quantity: 5, costed_qty: 5, total_qty: 5, total: 40, unit_cost: 8, label: 'chỉ vật liệu' });
     expect(closedCost({ ...o, cost_snapshot: null }).label).toBe('chưa chốt');
   });
 });

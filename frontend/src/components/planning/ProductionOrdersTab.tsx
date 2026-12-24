@@ -1019,8 +1019,12 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                                 </Descriptions.Item>
                                 <Descriptions.Item label="Định mức vật tư / đơn vị">
                                   {fmt(cost.standardMaterialUnitCost)}
+                                  {detailOrder.cost_snapshot?.standard_material_source === 'STANDARD_COST_SNAPSHOT'
+                                    ? ' · lúc phát lệnh' : ' · tính lại'}
                                 </Descriptions.Item>
-                                {cost.variance != null && (
+                                {cost.variance == null ? (
+                                  <Descriptions.Item label="Chênh lệch" span={2}>—</Descriptions.Item>
+                                ) : (
                                   <Descriptions.Item label="Chênh lệch" span={2}>
                                     <Text type={cost.variance > 0 ? 'danger' : cost.variance < 0 ? 'success' : undefined}>
                                       {cost.variance > 0 ? '+' : ''}

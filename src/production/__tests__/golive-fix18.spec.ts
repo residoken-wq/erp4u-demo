@@ -2,6 +2,8 @@ jest.mock('../../inventory/inventory-lock.helper', () =>
   require('../../inventory/__tests__/mock-warehouse-locks').mockWarehouseLockQueries(),
 );
 
+import { snapshot, costPart } from '../../common/cost-snapshot/snapshot';
+import { closedCost } from '../../common/cost-snapshot/settlement';
 import { ConflictException } from '@nestjs/common';
 import { GoodsIssueType } from '../../inventory/entities/goods-issue.entity';
 import { COST_VISIBLE_METADATA, CostVisibleOptions, stripCostFields } from '../../auth/cost-visibility';
@@ -23,6 +25,52 @@ async function issueAndStart(h: ReturnType<typeof buildFix12Harness>, quantity =
 }
 
 describe('GOLIVE-FIX18: giá thành thực tế theo lệnh sản xuất', () => {
+  it.each([100, null])('định mức theo lượng phát lệnh, giá %s, công đoạn thiếu chứng từ', async price => {
+    const h = buildFix12Harness();
+    h.state.orders[0].standard_cost_snapshot = snapshot('ORDER_BOM_SNAPSHOT', new Date(), 20, 12, 0, null,
+      [costPart('MATERIAL', 50, 1, price), costPart('ROUTING', 7, 1, 50)]);
+    h.state.materials[0].cost_price = 100;
+    await issueAndStart(h, 10);
+    h.state.materials[0].cost_price = 160;
+    await h.prodService.finishProduction(1, { received_quantity: 10, warehouse_code: 'KHO_TP',
+      idempotency_key: 'fix1-a' }, { id: 1, name: 'Demo' });
+    const order = h.state.orders[0];
+    expect(order.cost_snapshot.standard_material_unit_cost).toBe(price);
+    expect(order.cost_snapshot.settlement).toMatchObject({ total: 1000, status: 'PROVISIONAL', estimates: ['ROUTING:7'] });
+    expect(closedCost(order).label).not.toContain('theo chứng từ');
+  });
+
+  it.each([null, 0])('phân biệt thiếu giá xuất và giá 0 thực (%s)', async price => {
+    const h = buildFix12Harness();
+    h.state.materials[0].cost_price = price;
+    const gi = await issueAndStart(h);
+    const row = h.state.histories.find(x => x.reference_code === gi.code);
+    expect(!!row.cost_inputs_snapshot.missing_material_price).toBe(price == null);
+    await h.prodService.finishProduction(1, { received_quantity: 10, warehouse_code: 'KHO_TP',
+      idempotency_key: 'fix1-b' }, { id: 1, name: 'Demo' });
+    expect(h.state.orders[0].cost_snapshot.settlement).toMatchObject(price == null
+      ? { status: 'PROVISIONAL', total: null, estimates: ['MATERIAL:50'] }
+      : { status: 'FINAL', total: 0, estimates: [] });
+  });
+
+  it('không dùng lại lịch sử A cho dòng B cùng NPL, kể cả khi bỏ ID', async () => {
+    const h = buildFix12Harness();
+    const gi = await issueAndStart(h, 1);
+    const row = h.state.histories.find(x => x.reference_code === gi.code);
+    const a = row.cost_inputs_snapshot.goods_issue_item_id;
+    const items = [a, a + 1].map(id => ({ id, material_id: 50, quantity: 1 }));
+    jest.spyOn(h.invService, 'getProductionOrderAllocatedIssues').mockResolvedValue([{ ...gi, items }] as any);
+    const read = () => h.invService.getProductionOrderActualMaterialCost({ id: 1, code: 'Demo' }, h.manager);
+    row.unit_cost = 100;
+    h.state.histories.push({ ...row, id: 999, unit_cost: null, cost_inputs_snapshot: { goods_issue_item_id: a + 1 } });
+    expect((await read()).materials.map(m => m.cost_source)).toEqual(['STOCK_HISTORY', 'MATERIAL_CURRENT']);
+    h.state.histories.pop();
+    row.cost_inputs_snapshot = null;
+    expect((await read()).materials.every(m => m.cost_source === 'MATERIAL_CURRENT')).toBe(true);
+    items.pop();
+    expect((await read()).materials[0].cost_source).toBe('STOCK_HISTORY');
+  });
+
   it('đối soát hai phiếu có sẵn không tạo thêm nhập trực tiếp', async () => {
     const h = buildFix12Harness();
     await issueAndStart(h);

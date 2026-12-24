@@ -78,6 +78,7 @@ export async function settleProductionCost(order: Order, evidence: Evidence, man
   for (const c of charges) if (c.amount == null) estimates.add(c.kind + ':' + c.item_id);
   if (order.assigned_supplier_id && !charges.some(c => c.kind === 'OUTSOURCING')) estimates.add('OUTSOURCING');
   for (const part of order.standard_cost_snapshot?.components ?? []) {
+    if (part.type === 'ROUTING') estimates.add('ROUTING:' + part.ref_id);
     if (part.type === 'COMPONENT' && !charges.some(c => c.kind === 'COMPONENT' && c.product_id === part.ref_id))
       estimates.add('COMPONENT:' + part.ref_id);
     if (part.type === 'LOGISTICS' && !charges.some(c => c.kind === 'LOGISTICS')) estimates.add('LOGISTICS');

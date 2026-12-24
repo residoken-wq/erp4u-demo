@@ -2645,6 +2645,11 @@ export class SalesService {
                     await itemsRepo.delete({ id: In(removedIds) });
                 }
                 if (newItems.length > 0) {
+                    if (order.confirmed_at) {
+                        const added = newItems.filter(item => !item.id && !item.expected_cost_snapshot);
+                        for (const item of added) item.product_id = item.product?.id ?? null;
+                        if (added.length) await this.captureExpectedCosts(manager, added, new Date());
+                    }
                     await itemsRepo.save(newItems);
                 }
 
@@ -2767,6 +2772,21 @@ export class SalesService {
         return this.findOne(saved.id, actor);
     }
 
+    private async captureExpectedCosts(manager: EntityManager, pending: SalesOrderItem[], at: Date) {
+        const ids = [...new Set(pending.map(item => item.product_id).filter(Boolean))];
+        const products = ids.length ? await manager.getRepository(Product).find({ where: { id: In(ids) } }) : [];
+        const byId = new Map(products.map(product => [product.id, product]));
+        const productionIds = pending
+            .filter(item => item.product_id && Number(item.quantity) > Number(item.booked_quantity ?? 0))
+            .map(item => item.product_id);
+        const parts = await loadParts(manager, [...new Set(productionIds)]);
+        for (const item of pending) {
+            item.expected_cost_snapshot = snapshot('SO_CONFIRMATION', at, item.product_id,
+                Number(item.quantity), Number(item.booked_quantity ?? 0), byId.get(item.product_id)?.cost_price,
+                parts.get(item.product_id) ?? []);
+        }
+    }
+
     async confirmOrder(id: number, actor: { id: number; username: string; full_name?: string }) {
         if (!Number.isSafeInteger(actor?.id) || actor.id <= 0) {
             throw new ForbiddenException('Không xác định được người xác nhận');
@@ -2789,18 +2809,10 @@ export class SalesService {
                     where: { order_id: id, expected_cost_snapshot: IsNull() },
                     order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
                 });
-                const ids = [...new Set(pending.map(item => item.product_id).filter(Boolean))];
-                const products = ids.length ? await manager.getRepository(Product).find({ where: { id: In(ids) } }) : [];
-                const byId = new Map(products.map(product => [product.id, product]));
-                const productionIds = pending
-                    .filter(item => item.product_id && Number(item.quantity) > Number(item.booked_quantity ?? 0))
-                    .map(item => item.product_id);
-                const parts = await loadParts(manager, [...new Set(productionIds)]);
+                await this.captureExpectedCosts(manager, pending, order.confirmed_at);
                 for (const item of pending) {
-                    const expected = snapshot('SO_CONFIRMATION', order.confirmed_at, item.product_id,
-                        Number(item.quantity), Number(item.booked_quantity ?? 0), byId.get(item.product_id)?.cost_price,
-                        parts.get(item.product_id) ?? []);
-                    await items.update({ id: item.id, expected_cost_snapshot: IsNull() }, { expected_cost_snapshot: expected });
+                    await items.update({ id: item.id, expected_cost_snapshot: IsNull() },
+                        { expected_cost_snapshot: item.expected_cost_snapshot });
                 }
                 order.confirmed_by_id = actor.id;
                 order.confirmed_by_name = actor.full_name || actor.username || String(actor.id);

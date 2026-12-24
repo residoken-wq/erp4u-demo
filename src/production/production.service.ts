@@ -1589,7 +1589,10 @@ export class ProductionService {
     if (standardUnitCost == null) {
       standardUnitCost = (await this.readProductCostPrice(order.product_id, manager)) ?? 0;
     }
-    const materialStandard = await this.computeStandardMaterialUnitCost(order, manager);
+    const standard = order.standard_cost_snapshot;
+    const materialStandard = standard?.version === 3
+      ? this.releasedMaterialStandard(standard)
+      : await this.computeStandardMaterialUnitCost(order, manager);
     const materialCost = round4(Number(cost?.actual_material_cost ?? 0));
     const quantity = round2(Number(order.actual_received_quantity ?? 0));
     order.actual_material_cost = materialCost;
@@ -1619,6 +1622,16 @@ export class ProductionService {
     if (!product) return null;
     const value = Number(product.cost_price ?? 0);
     return Number.isFinite(value) ? value : null;
+  }
+
+  private releasedMaterialStandard(standard: ProductionOrder['standard_cost_snapshot']) {
+    const lines = standard.components.filter(part => part.type === 'MATERIAL');
+    const valid = standard.production_quantity > 0 && lines.length > 0 &&
+      lines.every(part => !part.estimated && part.unit_price != null && Number.isFinite(part.amount));
+    return {
+      source: 'STANDARD_COST_SNAPSHOT' as const,
+      unitCost: valid ? lines.reduce((sum, part) => sum + part.amount, 0) / standard.production_quantity : null,
+    };
   }
 
   /**
