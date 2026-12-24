@@ -40,6 +40,7 @@ import { ChatbotConfigTab } from '../components/system/ChatbotConfigTab';
 import AlertAdminSettingsTab from '../components/settings/AlertAdminSettingsTab';
 import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettingsTab';
 import CostFormulaSettingsTab from '../components/settings/cost-formula/CostFormulaSettingsTab';
+import DashboardLayoutTab from '../components/settings/dashboard-layout/DashboardLayoutTab';
 import OpeningConversionDateCard from '../components/settings/OpeningConversionDateCard';
 import { generateShippingWebhookToken, shippingWebhookTokenError, shippingWebhookTokenPayload, shippingWebhookTokenStatus } from '../utils/shippingWebhookToken';
 import { usePermission } from '../hooks/usePermission';
@@ -185,6 +186,8 @@ const SystemSettingsPage: React.FC = () => {
         {
             title: 'Tích hợp & bảo mật',
             sections: [
+                // TODO(P13-T1): đổi 'STUDIO' sang PackageKey.STUDIO khi enum được thêm.
+                ...sec('dashboard_layout', 'Bố cục dashboard', <ProjectOutlined />, <DashboardLayoutTab />, canUpdateSystem && isEnabled('STUDIO' as PackageKey)),
                 ...sec('api_keys', 'Tích hợp API keys', <KeyOutlined />, <ApiKeysTab />, canViewUsers),
             ],
         },

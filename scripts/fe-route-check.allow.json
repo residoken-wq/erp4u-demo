@@ -39,16 +39,26 @@
       "path": "/finance/:endpoint/:id",
       "reason": "đoạn động chọn loại; backend có DELETE /finance/categories/:id và /finance/transactions/:id",
       "source": "frontend/src/pages/FinancePage.tsx:390"
+    },
+    {
+      "method": "PUT",
+      "path": "/system/dashboard-layouts/:param",
+      "reason": "API lưu bố cục do P13-CLOUD (gói STUDIO) cung cấp; core chỉ gọi, tab ẩn khi không có gói",
+      "source": "frontend/src/components/settings/dashboard-layout/DashboardLayoutEditor.tsx:74"
     }
   ],
   "dynamic": [
     {
       "source": "frontend/src/components/planning/PfoQcPanel.tsx:66",
-      "routes": ["GET /planning/pfo/:id/qc"]
+      "routes": [
+        "GET /planning/pfo/:id/qc"
+      ]
     },
     {
       "source": "frontend/src/components/planning/PfoQcPanel.tsx:90",
-      "routes": ["POST /planning/pfo/:id/qc"]
+      "routes": [
+        "POST /planning/pfo/:id/qc"
+      ]
     },
     {
       "source": "frontend/src/components/products/ProductVariantsTab.tsx:51",
@@ -68,27 +78,40 @@
     },
     {
       "source": "frontend/src/components/purchasing/POPayments.tsx:85",
-      "routes": ["GET /inventory/purchase-returns"]
+      "routes": [
+        "GET /inventory/purchase-returns"
+      ]
     },
     {
       "source": "frontend/src/components/sales/SalesReturnListPanel.tsx:84",
-      "routes": ["GET /sales/:id/returns", "GET /sales/returns"]
+      "routes": [
+        "GET /sales/:id/returns",
+        "GET /sales/returns"
+      ]
     },
     {
       "source": "frontend/src/pages/DashboardPage.tsx:86",
-      "routes": ["GET /tasks"]
+      "routes": [
+        "GET /tasks"
+      ]
     },
     {
       "source": "frontend/src/pages/inventory/SampleInventoryPage.tsx:535",
-      "routes": ["GET /customers/:id"]
+      "routes": [
+        "GET /customers/:id"
+      ]
     },
     {
       "source": "frontend/src/pages/ManufacturersPage.tsx:156",
-      "routes": ["GET /inventory/supplier-stocks/:id"]
+      "routes": [
+        "GET /inventory/supplier-stocks/:id"
+      ]
     },
     {
       "source": "frontend/src/pages/ProductsPage.tsx:212",
-      "routes": ["GET /planning/booking-stats"]
+      "routes": [
+        "GET /planning/booking-stats"
+      ]
     },
     {
       "source": "frontend/src/pages/ProductsPage.tsx:358",
@@ -99,7 +122,9 @@
     },
     {
       "source": "frontend/src/pages/SocialOrdersPage.tsx:47",
-      "routes": ["GET /social/orders"]
+      "routes": [
+        "GET /social/orders"
+      ]
     }
   ]
 }

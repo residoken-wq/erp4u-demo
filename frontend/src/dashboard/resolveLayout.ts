@@ -31,3 +31,13 @@ export function columnSpan(w: number, bp: { md: boolean; sm: boolean }): number 
     if (bp.sm) return span <= 3 ? 6 : 12;
     return 12;
 }
+
+/** Hằng số lưới dùng chung editor (react-grid-layout) và DashboardPage để bố cục lưu hiển thị giống nhau. */
+export const DASHBOARD_ROW_HEIGHT = 40;
+export const DASHBOARD_GRID_MARGIN = 8;
+
+/** Chiều cao tối thiểu (px) của widget cao `h` hàng: h*row + (h-1)*margin — cùng công thức react-grid-layout. */
+export function itemMinHeight(h: number): number {
+    const rows = Math.max(1, Math.round(h));
+    return rows * DASHBOARD_ROW_HEIGHT + (rows - 1) * DASHBOARD_GRID_MARGIN;
+}

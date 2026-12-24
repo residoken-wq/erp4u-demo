@@ -3,6 +3,7 @@ import {
   DASHBOARD_WIDGET_KEYS,
   validateDashboardLayout,
 } from '../dashboard-layout/dashboard-layout.schema';
+import { DashboardLayoutController } from '../dashboard-layout/dashboard-layout.controller';
 import { DashboardLayoutService } from '../dashboard-layout/dashboard-layout.service';
 
 const ok = () => ({ version: 1, items: [{ i: 'a', widget: 'my_tasks', x: 0, y: 0, w: 6, h: 4 }] });
@@ -74,5 +75,33 @@ describe('DashboardLayoutService.getMine', () => {
     expect((await build(true, { layout: { version: 9 } }).svc.getMine(user)).source).toBe('default');
     expect((await build(new Error('db')).svc.getMine(user)).source).toBe('default');
     expect((await build(true, { layout: custom }).svc.getMine(undefined)).source).toBe('default');
+  });
+});
+
+describe('GET /system/dashboard-layouts/role/:roleId', () => {
+  const custom = ok();
+  const build = (enabled: boolean, row?: any) => {
+    const repo: any = { findOne: jest.fn().mockResolvedValue(row) };
+    const ent: any = { isEnabled: jest.fn().mockResolvedValue(enabled) };
+    return { svc: new DashboardLayoutService(repo, ent), repo };
+  };
+
+  it('có gói + có bản ghi → source role, đọc đúng roleId', async () => {
+    const { svc, repo } = build(true, { layout: custom });
+    expect(await svc.getForRole(7)).toEqual({ source: 'role', layout: custom });
+    expect(repo.findOne).toHaveBeenCalledWith({ where: { role_id: 7 } });
+  });
+
+  it('không có gói STUDIO → mặc định, không đọc DB', async () => {
+    const { svc, repo } = build(false, { layout: custom });
+    expect((await svc.getForRole(7)).source).toBe('default');
+    expect(repo.findOne).not.toHaveBeenCalled();
+  });
+
+  it('endpoint đòi SYSTEM:update (thiếu quyền → 403 qua guard)', () => {
+    const keys = Reflect.getMetadataKeys(DashboardLayoutController.prototype.getForRole);
+    const metas = keys.map((k) => Reflect.getMetadata(k, DashboardLayoutController.prototype.getForRole));
+    expect(JSON.stringify(metas)).toContain('SYSTEM');
+    expect(JSON.stringify(metas)).toContain('update');
   });
 });

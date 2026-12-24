@@ -17,11 +17,11 @@ describe('resolveVisibleItems (dashboard widgets lọc theo quyền)', () => {
 
     it('không có quyền nào: chỉ còn widget không đòi quyền', () => {
         const k = keys(resolveVisibleItems(FALLBACK_DASHBOARD_LAYOUT, WIDGET_META_BY_KEY, perms()));
-        assert.deepEqual(k, ['header', 'alerts_summary', 'my_tasks', 'leads_care', 'quick_actions', 'recent_activity']);
+        assert.deepEqual(k, ['header', 'alerts_summary', 'my_tasks', 'quick_actions']);
     });
 
     it('bố cục mặc định + đủ quyền tái tạo đúng thứ tự giao diện cũ', () => {
-        const k = keys(resolveVisibleItems(FALLBACK_DASHBOARD_LAYOUT, WIDGET_META_BY_KEY, perms('SALES', 'INVENTORY')));
+        const k = keys(resolveVisibleItems(FALLBACK_DASHBOARD_LAYOUT, WIDGET_META_BY_KEY, perms('SALES', 'INVENTORY', 'USERS')));
         assert.deepEqual(k, [
             'header', 'alerts_summary', 'kpi_orders_today', 'kpi_revenue_month', 'kpi_low_stock',
             'kpi_pending_receipts', 'my_tasks', 'leads_care', 'quick_actions', 'recent_activity',

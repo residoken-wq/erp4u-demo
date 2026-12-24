@@ -17,7 +17,7 @@ const groupTitles = [
 const sectionKeys = [
     'company', 'print_branding', 'sales-owner-scope', 'contracts', 'terms', 'delivery_notice',
     'easyinvoice', 'operations', 'cost_formula', 'shipping', 'email', 'zns',
-    'chatbot', 'alerts', 'ai_voice', 'api_keys',
+    'chatbot', 'alerts', 'ai_voice', 'dashboard_layout', 'api_keys',
 ];
 
 test('trang cài đặt hệ thống có đủ nhóm điều hướng', () => {
