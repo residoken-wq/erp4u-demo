@@ -23,6 +23,42 @@ async function issueAndStart(h: ReturnType<typeof buildFix12Harness>, quantity =
 }
 
 describe('GOLIVE-FIX18: giá thành thực tế theo lệnh sản xuất', () => {
+  it('đối soát hai phiếu có sẵn không tạo thêm nhập trực tiếp', async () => {
+    const h = buildFix12Harness();
+    await issueAndStart(h);
+    for (const id of [41, 42]) {
+      h.state.receipts.push({ id, code: 'PNK-DEMO-' + id, status: 'COMPLETED', pfo_id: 10, production_order_id: 1 });
+      h.state.receiptItems.push({ id: id * 10, receipt_id: id, product_id: 20, production_order_id: 1,
+        quantity: id === 41 ? 3 : 7, allocated_quantity: 0 });
+    }
+    await h.prodService.finishProduction(1, { receipt_ids: [42, 41], reconcile_only: true }, { id: 1, name: 'Kho Demo' });
+    expect(h.state.receiptAllocs.map(r => r.allocated_cost)).toEqual([60000, 140000]);
+    expect(h.state.histories.filter(r => r.item_type === 'PRODUCT')).toHaveLength(0);
+  });
+
+  it('nhập hai lần, đóng thiếu, gọi lại và trả sau đóng giữ nguyên phân bổ', async () => {
+    const h = buildFix12Harness();
+    await issueAndStart(h);
+    const actor = { id: 1, name: 'Sản xuất Demo' };
+    await h.prodService.finishProduction(1, {
+      received_quantity: 3, warehouse_code: 'KHO_TP', idempotency_key: 'demo-a',
+    }, actor);
+    const imports = () => h.state.histories.filter(r => r.item_type === 'PRODUCT');
+    expect(imports()[0].production_cost_snapshot.cost_status).toBe('PROVISIONAL');
+    const dto = { received_quantity: 6, warehouse_code: 'KHO_TP', close_short: true,
+      close_short_reason: 'Thiếu hàng Demo', idempotency_key: 'demo-b' };
+    await h.prodService.finishProduction(1, dto, actor);
+    const before = structuredClone(imports());
+    expect(before.map(r => r.production_cost_snapshot.allocated_cost)).toEqual([66666.6667, 133333.3333]);
+    expect(h.state.orders[0].cost_snapshot.settlement.total).toBe(200000);
+    await h.prodService.finishProduction(1, dto, actor);
+    await h.invService.adjustStock('IMPORT', 'MATERIAL', 50, 1, 'LSX-DEMO-01', 'Trả Demo', 'KHO_NPL', 'Kho Demo', h.manager);
+    expect(h.state.histories.at(-1).production_cost_snapshot).toMatchObject({
+      kind: 'RETURN_ADJUSTMENT', production_order_id: 1, quantity: -1, amount: -10000, estimated: true,
+    });
+    expect(imports()).toEqual(before);
+  });
+
   it('chốt giá thành thực tế đúng số khi hoàn tất, theo đơn giá đã ghi lúc xuất NPL', async () => {
     const h = buildFix12Harness();
     await issueAndStart(h, 20);
@@ -39,7 +75,7 @@ describe('GOLIVE-FIX18: giá thành thực tế theo lệnh sản xuất', () =>
     expect(Number(order.actual_quantity)).toBe(10);
     expect(Number(order.actual_unit_cost)).toBe(20000);
     expect(order.cost_snapshot).toMatchObject({
-      version: 2,
+      version: 3,
       product_id: 20,
       standard_unit_cost: 50000,
       standard_material_unit_cost: 20000,
@@ -141,6 +177,8 @@ describe('GOLIVE-FIX18: giá thành thực tế theo lệnh sản xuất', () =>
       product_id: 20,
       status: 'COMPLETED',
       actual_quantity: 10,
+      closed_cost: {}, pfo_sku_cost: {}, confirmed_estimate: {},
+      production_cost_snapshot: {}, standard_cost_snapshot: {}, expected_cost_snapshot: {}, allocated_cost: 10,
       actual_material_cost: 200000,
       actual_unit_cost: 20000,
       cost_snapshot: { standard_unit_cost: 50000, materials: [] },
@@ -150,7 +188,10 @@ describe('GOLIVE-FIX18: giá thành thực tế theo lệnh sản xuất', () =>
     const hidden: any = stripCostFields([build()], { ...opts, canViewCost: false, canViewPurchaseCost: true });
     expect(hidden[0]).not.toHaveProperty('actual_material_cost');
     expect(hidden[0]).not.toHaveProperty('actual_unit_cost');
-    expect(hidden[0]).not.toHaveProperty('cost_snapshot');
+    for (const key of ['cost_snapshot', 'production_cost_snapshot', 'closed_cost', 'pfo_sku_cost',
+      'confirmed_estimate', 'standard_cost_snapshot', 'expected_cost_snapshot', 'allocated_cost']) {
+      expect(hidden[0]).not.toHaveProperty(key);
+    }
     expect(hidden[0].actual_quantity).toBe(10);
 
     const shown: any = stripCostFields(build(), { ...opts, canViewCost: true, canViewPurchaseCost: true });
@@ -170,7 +211,7 @@ describe('GOLIVE-FIX18: giá thành thực tế theo lệnh sản xuất', () =>
       );
       const order = h.state.orders[0];
       const snap = order.cost_snapshot;
-      expect(snap.version).toBe(2);
+      expect(snap.version).toBe(3);
       expect(snap.standard_unit_cost).toBe(50000);
       expect(snap.standard_material_unit_cost).toBe(20000);
       expect(Number(order.actual_unit_cost)).toBe(20000);

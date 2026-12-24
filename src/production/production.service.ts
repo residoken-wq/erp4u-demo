@@ -1,3 +1,4 @@
+import { closedCost, reportOrders } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
 import { loadParts } from '../common/cost-snapshot/load-parts';
 import { randomCodeSuffix } from '../common/utils/document-code.util';
@@ -278,11 +279,11 @@ export class ProductionService {
 
   async getAllOrders(filters?: { pfoId?: number }) {
     const pfoId = filters?.pfoId;
-    return this.prodRepo.find({
+    return reportOrders(await this.prodRepo.find({
       ...(pfoId !== undefined ? { where: { pfo_id: pfoId } } : {}),
       order: { created_at: 'DESC' },
       relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
-    });
+    }));
   }
 
   async getOrderById(id: number) {
@@ -293,7 +294,7 @@ export class ProductionService {
     if (!order) {
       throw new NotFoundException('Lệnh sản xuất không tồn tại');
     }
-    return order;
+    return { ...order, closed_cost: closedCost(order) };
   }
 
   // --- MỚI: Lấy WorkOrders theo Plan ---
@@ -1595,7 +1596,8 @@ export class ProductionService {
     order.actual_quantity = quantity;
     order.actual_unit_cost = quantity > 0 ? round4(materialCost / quantity) : 0;
     order.cost_snapshot = {
-      version: 2,
+      version: 3,
+      settlement: await this.inventoryService?.settleProductionCost?.(order, cost, manager),
       captured_at: new Date().toISOString(),
       product_id: Number(order.product_id),
       standard_unit_cost: round4(Number.isFinite(standardUnitCost) ? standardUnitCost : 0),
@@ -2138,6 +2140,9 @@ export class ProductionService {
           }
         }
         completionStockHistoryId = history?.id ?? null;
+        if (completionStockHistoryId != null) {
+          await this.inventoryService.markProductionImport?.(completionStockHistoryId, order.id, manager);
+        }
       }
 
       order.actual_received_quantity = round2(check.alreadyReceived + finalReceivedQty);

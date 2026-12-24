@@ -517,6 +517,16 @@ const PlanningPage: React.FC = () => {
                 }
             >
                 {selectedPfo ? (
+                    <>
+                    {productionOrders.filter(o => o.pfo_id === selectedPfo.id && o.pfo_sku_cost)
+                        .filter((o, i, list) => list.findIndex(x => x.product_id === o.product_id) === i)
+                        .map(o => (
+                            <div key={o.product_id}>
+                                Giá thành / đơn vị · {o.product?.sku ?? o.product_id}{' '}
+                                <b>{o.pfo_sku_cost.unit_cost?.toLocaleString('vi-VN') ?? '—'}</b>
+                                {' · '}{o.pfo_sku_cost.label}
+                            </div>
+                        ))}
                     <PfoDetailTabs
                         selectedPfo={selectedPfo}
                         pfoDetails={pfoDetails}
@@ -536,6 +546,7 @@ const PlanningPage: React.FC = () => {
                         onCreateProdOrder={canCreate ? handleOpenCreateProdOrderForPfo : undefined}
                         prodStatusRefreshKey={prodStatusRefreshKey}
                     />
+                    </>
                 ) : (
                     <div style={{ textAlign: 'center', padding: 50 }}>Loading...</div>
                 )}

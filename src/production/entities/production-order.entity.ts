@@ -15,11 +15,14 @@ export interface ProductionOrderCostSnapshotLine {
   amount: number;
   /** STOCK_HISTORY: đơn giá ghi lúc xuất; MATERIAL_CURRENT: thiếu giá lúc xuất, dùng giá NPL hiện tại */
   cost_source: 'STOCK_HISTORY' | 'MATERIAL_CURRENT';
+  stock_history_id?: number | null;
+  estimated_amount?: number | null;
 }
 
 export interface ProductionOrderCostSnapshot {
-  /** 1: bản cũ (chỉ có giá thành định mức toàn bộ); 2: thêm định mức vật tư / đơn vị */
-  version: 1 | 2;
+  /** 1: bản cũ (chỉ có giá thành định mức toàn bộ); 2: thêm định mức vật tư / đơn vị; 3: phân bổ theo chứng từ */
+  version: 1 | 2 | 3;
+  settlement?: import('../../common/cost-snapshot/settlement').Settlement;
   captured_at: string;
   product_id: number;
   /** Giá thành định mức toàn bộ (Product.cost_price) trước khi lần hoàn tất này cập nhật giá */

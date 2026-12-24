@@ -267,6 +267,13 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
       const list = await finance.getSOProfitList();
       expect(list).toHaveLength(1);
       expect(list[0].real_income).toBe(60000);
+      expect(list[0].confirmed_estimate.label).toBe('chưa chốt');
+      const [so] = await orderRepo.find();
+      so.items = [{ quantity: 1, expected_cost_snapshot: { version: 3, components: [{ amount: 12345 }] } }];
+      const [withEstimate] = await finance.getSOProfitList();
+      expect(withEstimate.confirmed_estimate).toEqual({ label: 'dự toán đã chốt', total: 12345 });
+      expect(withEstimate).toMatchObject({ real_income: list[0].real_income, real_expense: list[0].real_expense,
+        profit: list[0].profit, expense_transactions: list[0].expense_transactions });
       expect(transRepo.find).not.toHaveBeenCalled();
     });
   });

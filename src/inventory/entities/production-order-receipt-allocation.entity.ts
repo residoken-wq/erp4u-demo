@@ -53,4 +53,10 @@ export class ProductionOrderReceiptAllocation {
 
   @CreateDateColumn()
   created_at: Date;
+
+  @Column({ type: 'numeric', precision: 20, scale: 4, nullable: true })
+  allocated_cost: number | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  cost_status: string | null;
 }
