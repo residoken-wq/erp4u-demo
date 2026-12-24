@@ -289,8 +289,10 @@ export default {
         result: 'Lịch sử thanh toán của DEMO-S12-PO hiện Còn lại cần thanh toán bằng tổng tiền đơn; hộp chi tiền mở sẵn, chưa lưu.',
         steps: [
             step(1, 'FIN-013-step-02-vi.webp',
+                { type: 'goto', path: '/purchasing' },
                 { type: 'fill', placeholder: /Tìm/, value: 'DEMO-S12-PO' },
-                { type: 'click', within: { rowText: /DEMO-S12-PO/ }, role: 'button', name: /Lịch sử thanh toán|thanh toán/i },
+                { type: 'click', within: { rowText: /DEMO-S12-PO/ }, role: 'button', name: /eye/ },
+                { type: 'click', role: 'tab', name: 'Lịch sử thanh toán', within: 'dialog' },
                 { type: 'wait', text: 'Còn lại cần thanh toán', within: 'dialog' },
                 { type: 'expect', text: 'Còn lại cần thanh toán', within: 'dialog' }),
             step(2, 'FIN-013-step-03-vi.webp',
