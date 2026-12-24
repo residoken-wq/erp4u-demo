@@ -69,6 +69,38 @@ export const settingsViewOnly = {
             { type: 'expect', text: 'Danh sách công thức theo ngữ cảnh & nhóm hàng' },
         ]),
     },
+    // Chỉ đọc, dữ liệu sẵn có trên demo: quay bằng KH_SHOT_LOGIN=demo-button KH_SHOT_ARTICLES=ADM-029.
+    // Mở báo giá, mở hộp “In Báo giá” và dừng ở khung xem trước; không bấm In.
+    'ADM-029': {
+        route: '/sales', role: 'Kinh Doanh',
+        result: 'Hộp “In Báo giá” hiển thị ô Mẫu in, ô Khổ giấy và khung xem trước bản in (không in).',
+        steps: [
+            step('ADM-029', 0, [
+                ...gotoBlur('/sales'),
+                { type: 'click', role: 'tab', name: /Báo Giá/i },
+                {
+                    type: 'custom',
+                    fn: async ({ page }) => {
+                        const row = page.getByRole('row').filter({ has: page.getByRole('button') }).nth(1);
+                        await row.waitFor({ state: 'visible' });
+                        // Thao tác cột Báo giá: Copy(0), Link(1), Xem(2), Sửa(3)
+                        await row.getByRole('button').nth(3).click();
+                        const dialog = page.getByRole('dialog').last();
+                        await dialog.waitFor({ state: 'visible' });
+                        await dialog.getByRole('button', { name: /In Báo giá/ }).click();
+                    },
+                },
+                { type: 'wait', text: /^In · Báo giá$/ },
+            ]),
+            step('ADM-029', 1, [
+                { type: 'hover', within: 'dialog', label: 'Mẫu in' },
+                { type: 'expect', within: 'dialog', text: 'Mẫu in' },
+            ]),
+        ],
+    },
+    // ADM-030 (Thiết kế mẫu in) và ADM-031 (Bố cục dashboard): CẦN gói STUDIO trên demo — chưa có kịch bản.
+    // Khi demo bật STUDIO, thêm kịch bản chỉ xem cho tab print_studio / dashboard_layout (không Lưu, không Đặt mặc định,
+    // không Khôi phục) và thêm tab vào SETTINGS_TAB_ALLOWLIST trong capture.mjs.
 };
 
 export default {
