@@ -43,6 +43,7 @@ import {
 const { Header, Content } = Layout;
 const { Title, Text } = Typography;
 const { Option } = Select;
+const receiptFallback = SYSTEM_TEMPLATES.find(t => t.id === fallbackId('POS_RECEIPT'))!;
 
 interface Product {
     id: number;
@@ -1192,13 +1193,12 @@ const PosPage: React.FC = () => {
     useEffect(() => {
         if (!printedOrder || receiptTemplate) return;
         let active = true;
-        const fallback = SYSTEM_TEMPLATES.find(t => t.id === fallbackId('POS_RECEIPT'))!;
         api.get<PrintOption>('/print-templates/default', { params: { doc_type: 'POS_RECEIPT' }, timeout: 8000 })
             .then(({ data }) => {
-                if (active) setReceiptTemplate(data?.schema ? data : fallback);
+                if (active) setReceiptTemplate(data?.schema ? data : receiptFallback);
             })
             .catch(() => {
-                if (active) setReceiptTemplate(fallback);
+                if (active) setReceiptTemplate(receiptFallback);
             });
         return () => { active = false; };
     }, [printedOrder, receiptTemplate]);
@@ -1220,6 +1220,8 @@ const PosPage: React.FC = () => {
     }, [printedOrder, receiptTemplate, products, companyConfig]);
 
     const closeReceipt = () => {
+        // Only the local fallback expires with this bill, even if the server also chose K80.
+        if (receiptTemplate === receiptFallback) setReceiptTemplate(undefined);
         setPrintedOrder(null);
         setLoadedReceipt('');
     };

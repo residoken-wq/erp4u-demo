@@ -109,8 +109,9 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
   const Alert = ({ message, description, action }: any) =>
     createElement('div', { role: 'alert' }, message, description, action);
 
-  const Modal = ({ open, title, children, footer }: any) =>
-    open ? createElement('div', { 'data-modal': 'true' }, title, children, footer) : null;
+  const Modal = ({ open, title, children, footer, cancelText, onCancel }: any) =>
+    open ? createElement('div', { 'data-modal': 'true' }, title, children, footer,
+      cancelText && createElement('button', { onClick: onCancel }, cancelText)) : null;
 
   const Drawer = ({ open, title, children }: any) =>
     open ? createElement('div', { 'data-drawer': 'true' }, title, children) : null;
@@ -419,13 +420,16 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
   let currentShiftCalls = 0;
   let checkoutReturnError = false;
   const templateRequests: string[] = [];
+  const templates = await import('../../../utils/print/system-templates.ts');
+  const thermal = templates.SYSTEM_TEMPLATES.find(t => t.paper === 'K80')!;
   const postCalls: Array<{ url: string; payload: any }> = [];
 
   const apiMock = {
     get: async (url: string, config?: { params?: { doc_type: string } }) => {
       if (url === '/print-templates/default') {
         templateRequests.push(config?.params?.doc_type ?? '');
-        throw new Error('Offline');
+        if (templateRequests.length === 1) throw new Error('Offline');
+        return { data: { id: 'demo', name: 'Demo K57', paper: 'K57', schema: { ...thermal.schema, paper: 'K57' } } };
       }
       if (url === '/products') {
         return {
@@ -487,7 +491,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     '../utils/salesCalculation': salesCalcModule,
     '../config': { API_URL: '/api' },
     '../utils/print/renderPrintHtml': await import('../../../utils/print/renderPrintHtml.ts'),
-    '../utils/print/system-templates': await import('../../../utils/print/system-templates.ts'),
+    '../utils/print/system-templates': templates,
     '../components/sales/PosReturnModal': ({ draftKey }: { draftKey?: string }) =>
       createElement('div', { 'data-return-draft': draftKey }),
     '../utils/posReturn': posReturnModule,
@@ -612,6 +616,19 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     assert.match(bill, /size: 80mm/);
     assert.ok(bill.includes(qrSvgDataUrl('ERP4U:POS:V1:SO-POS-99')));
     assert.equal(container.querySelector('iframe[title="Xem trước bill POS"]')?.getAttribute('srcdoc'), bill);
+
+    // Retry after the offline bill, then reuse the successful response.
+    for (let i = 0; i < 2; i++) {
+      const close = Array.from(container.querySelectorAll('[data-modal] button')).find(b => b.textContent === 'Đóng')!;
+      await act(async () => (close as HTMLButtonElement).click());
+      assert.equal(container.querySelector('iframe[title="In bill POS"]'), null);
+      await act(async () => addBtn2.click());
+      await act(async () => payBtnRestored.click());
+      assert.deepEqual(templateRequests, ['POS_RECEIPT', 'POS_RECEIPT']);
+      const printed = container.querySelector('iframe[title="In bill POS"]')?.getAttribute('srcdoc') || '';
+      assert.match(printed, /size: 57mm/);
+      assert.equal(container.querySelector('iframe[title="Xem trước bill POS"]')?.getAttribute('srcdoc'), printed);
+    }
   } finally {
     await cleanup();
   }
