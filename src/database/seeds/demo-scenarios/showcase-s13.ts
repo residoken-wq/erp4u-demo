@@ -4,6 +4,7 @@ import { AiDraft } from '../../../ai/entities/ai-draft.entity';
 import { TenantContext } from '../../../common/tenancy/tenant-context';
 import { TenantEntitlement } from '../../../common/packages/tenant-entitlement.entity';
 import { Material } from '../../../materials/material.entity';
+import { PurchaseOrder } from '../../../purchasing/entities/purchase-order.entity';
 import { Supplier } from '../../../suppliers/supplier.entity';
 import { User } from '../../../users/entities/user.entity';
 import type { Scenario } from './index';
@@ -39,51 +40,131 @@ export async function ensureAiEntitlement(ctx: S13Context) {
   return true;
 }
 
+function isDraftForDemo(draft: AiDraft, baseCode: string) {
+  const code = draft.payload?.po_code;
+  if (typeof code !== 'string') return false;
+  return code === baseCode || (code.startsWith(`${baseCode}-`) && /^\d+$/.test(code.slice(baseCode.length + 1)));
+}
+
+async function nextAvailablePoCode(
+  poRepo: { findOneBy: (where: { po_code: string }) => Promise<PurchaseOrder | null> },
+  baseCode: string,
+  reserved: Set<string>,
+) {
+  let candidate = baseCode;
+  let suffix = 2;
+  while (reserved.has(candidate) || await poRepo.findOneBy({ po_code: candidate })) {
+    candidate = `${baseCode}-${suffix++}`;
+  }
+  reserved.add(candidate);
+  return candidate;
+}
+
+async function appendDraftMessages(
+  messages: { save: (row: Partial<AiConversationMessage>) => Promise<unknown> },
+  conversationId: string,
+  draft: AiDraft,
+  fallback: { supplierName: string; materialName: string; quantity: number; unitPrice: number; poCode: string },
+) {
+  const item = draft.payload?.items?.[0];
+  const poCode = typeof draft.payload?.po_code === 'string' ? draft.payload.po_code : fallback.poCode;
+  const quantity = Number(item?.quantity ?? fallback.quantity);
+  const unitPrice = Number(item?.unit_price ?? fallback.unitPrice);
+  const supplierName = draft.payload?._display?.supplier_name ?? fallback.supplierName;
+  const materialName = item?._display?.material_name ?? item?.description ?? fallback.materialName;
+  const total = quantity * unitPrice;
+  const title = `Nháp đơn mua ${poCode}`;
+  const summary = `${supplierName} · ${materialName} × ${quantity} · ${total.toLocaleString('vi-VN')} đ`;
+  // Lưu tuần tự để created_at khác nhau, giữ đúng thứ tự hỏi → đáp.
+  await messages.save({
+    conversation_id: conversationId, role: 'user',
+    content: `Soạn nháp đơn mua ${quantity} ${materialName} từ ${supplierName}`,
+  });
+  await messages.save({
+    conversation_id: conversationId, role: 'assistant',
+    content: 'Tôi đã soạn một bản nháp đơn mua hàng. Vui lòng kiểm tra và xác nhận hoặc bỏ nháp.',
+    drafts: [{ id: draft.id, kind: 'purchase_order', title, summary }],
+  });
+}
+
 // Nháp chờ duyệt: mỗi nháp gắn vào một tin nhắn trợ lý để thẻ nháp hiện trong Copilot.
 export async function ensurePendingDrafts(ctx: S13Context) {
   const { manager, now } = ctx;
-  const owner = await manager.getRepository(User).findOneBy({ username: S13_OWNER_USERNAME });
-  if (!owner) throw new Error(`Thiếu tài khoản ${S13_OWNER_USERNAME} để gắn bản nháp.`);
-  const supplier = (await manager.getRepository(Supplier).find({ order: { id: 'ASC' }, take: 1 }))[0];
-  const material = (await manager.getRepository(Material).find({ order: { id: 'ASC' }, take: 1 }))[0];
-  if (!supplier || !material) throw new Error('Thiếu nhà cung cấp hoặc vật tư demo để soạn nháp đơn mua.');
+  return manager.transaction(async (tx) => {
+    const owner = await tx.getRepository(User).findOneBy({ username: S13_OWNER_USERNAME });
+    if (!owner) throw new Error(`Thiếu tài khoản ${S13_OWNER_USERNAME} để gắn bản nháp.`);
+    const supplier = (await tx.getRepository(Supplier).find({ order: { id: 'ASC' }, take: 1 }))[0];
+    const material = (await tx.getRepository(Material).find({ order: { id: 'ASC' }, take: 1 }))[0];
+    if (!supplier || !material) throw new Error('Thiếu nhà cung cấp hoặc vật tư demo để soạn nháp đơn mua.');
 
-  const drafts = manager.getRepository(AiDraft);
-  const pending = await drafts.find({ where: { created_by: owner.id, kind: 'purchase_order', status: 'pending' } });
-  const live = new Set(pending.filter(d => d.expires_at > now).map(d => d.payload?.po_code));
-  const missing = S13_DRAFTS.filter(d => !live.has(d.po_code));
-  if (!missing.length) return false;
+    const drafts = tx.getRepository(AiDraft);
+    const pending = await drafts.find({ where: { created_by: owner.id, kind: 'purchase_order', status: 'pending' } });
+    const live = pending.filter((d) => d.expires_at > now);
 
-  const conversations = manager.getRepository(AiConversation);
-  const conversation = await conversations.findOneBy({ user_id: owner.id, title: S13_CONVERSATION_TITLE })
-    ?? await conversations.save({ user_id: owner.id, title: S13_CONVERSATION_TITLE });
-  const messages = manager.getRepository(AiConversationMessage);
-  const expires_at = new Date(now.getTime() + S13_DRAFT_TTL_DAYS * 86_400_000);
-  for (const demo of missing) {
-    const total = demo.quantity * demo.unit_price;
-    const payload = {
-      supplier_id: supplier.id, po_code: demo.po_code, note: marker,
-      items: [{
-        material_id: material.id, description: material.name, quantity: demo.quantity,
-        unit_price: demo.unit_price, _display: { material_name: material.name },
-      }],
-      _display: { supplier_name: supplier.name },
-    };
-    const draft = await drafts.save({ kind: 'purchase_order', payload, status: 'pending', created_by: owner.id, expires_at });
-    const title = `Nháp đơn mua ${demo.po_code}`;
-    const summary = `${supplier.name} · ${material.name} × ${demo.quantity} · ${total.toLocaleString('vi-VN')} đ`;
-    // Lưu tuần tự để created_at khác nhau, giữ đúng thứ tự hỏi → đáp.
-    await messages.save({
-      conversation_id: conversation.id, role: 'user',
-      content: `Soạn nháp đơn mua ${demo.quantity} ${material.name} từ ${supplier.name}`,
-    });
-    await messages.save({
-      conversation_id: conversation.id, role: 'assistant',
-      content: 'Tôi đã soạn một bản nháp đơn mua hàng. Vui lòng kiểm tra và xác nhận hoặc bỏ nháp.',
-      drafts: [{ id: draft.id, kind: 'purchase_order', title, summary }],
-    });
-  }
-  return true;
+    const conversations = tx.getRepository(AiConversation);
+    let conversation = await conversations.findOneBy({ user_id: owner.id, title: S13_CONVERSATION_TITLE });
+    const messages = tx.getRepository(AiConversationMessage);
+    const existingMessages = conversation
+      ? await messages.find({ where: { conversation_id: conversation.id } })
+      : [];
+    const linkedDraftIds = new Set<string>();
+    for (const msg of existingMessages) {
+      if (msg.role === 'assistant' && Array.isArray(msg.drafts)) {
+        for (const item of msg.drafts) {
+          if (item?.id) linkedDraftIds.add(item.id);
+        }
+      }
+    }
+
+    const missing = S13_DRAFTS.filter((demo) => !live.some((d) => isDraftForDemo(d, demo.po_code)));
+    const unlinked = S13_DRAFTS.flatMap((demo) =>
+      live
+        .filter((d) => isDraftForDemo(d, demo.po_code) && !linkedDraftIds.has(d.id))
+        .map((draft) => ({ demo, draft })),
+    );
+    if (!missing.length && !unlinked.length) return false;
+
+    conversation ??= await conversations.save({ user_id: owner.id, title: S13_CONVERSATION_TITLE });
+
+    for (const { demo, draft } of unlinked) {
+      await appendDraftMessages(messages, conversation.id, draft, {
+        supplierName: supplier.name,
+        materialName: material.name,
+        quantity: demo.quantity,
+        unitPrice: demo.unit_price,
+        poCode: demo.po_code,
+      });
+      linkedDraftIds.add(draft.id);
+    }
+
+    if (missing.length > 0) {
+      const purchaseOrders = tx.getRepository(PurchaseOrder);
+      const reservedCodes = new Set(
+        live.map((d) => d.payload?.po_code).filter((c): c is string => typeof c === 'string'),
+      );
+      const expires_at = new Date(now.getTime() + S13_DRAFT_TTL_DAYS * 86_400_000);
+      for (const demo of missing) {
+        const poCode = await nextAvailablePoCode(purchaseOrders, demo.po_code, reservedCodes);
+        const payload = {
+          supplier_id: supplier.id, po_code: poCode, note: marker,
+          items: [{
+            material_id: material.id, description: material.name, quantity: demo.quantity,
+            unit_price: demo.unit_price, _display: { material_name: material.name },
+          }],
+          _display: { supplier_name: supplier.name },
+        };
+        const draft = await drafts.save({ kind: 'purchase_order', payload, status: 'pending', created_by: owner.id, expires_at });
+        await appendDraftMessages(messages, conversation.id, draft, {
+          supplierName: supplier.name,
+          materialName: material.name,
+          quantity: demo.quantity,
+          unitPrice: demo.unit_price,
+          poCode,
+        });
+      }
+    }
+    return true;
+  });
 }
 
 export const showcaseS13Scenario: Scenario<S13Context> = {

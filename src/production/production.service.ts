@@ -2262,8 +2262,16 @@ export class ProductionService {
               for (const w of [...(pfoWorkOrders || []), ...(orderWorkOrders || [])]) {
                 if (w?.id != null) woById.set(Number(w.id), w);
               }
+              const cancelledOrderIds = new Set(
+                (siblingOrders || [])
+                  .filter((o) => o.status === 'CANCELLED' && o.id != null)
+                  .map((o) => Number(o.id)),
+              );
               const openWorkOrders = Array.from(woById.values()).filter(
-                (w) => w.status !== WorkOrderStatus.COMPLETED && w.status !== WorkOrderStatus.CANCELLED,
+                (w) =>
+                  w.status !== WorkOrderStatus.COMPLETED &&
+                  w.status !== WorkOrderStatus.CANCELLED &&
+                  (w.production_order_id == null || !cancelledOrderIds.has(Number(w.production_order_id))),
               );
               const hasOpenWo = openWorkOrders.length > 0;
               if (hasOpenWo) {
