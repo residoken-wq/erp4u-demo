@@ -41,3 +41,26 @@ export function itemMinHeight(h: number): number {
     const rows = Math.max(1, Math.round(h));
     return rows * DASHBOARD_ROW_HEIGHT + (rows - 1) * DASHBOARD_GRID_MARGIN;
 }
+
+/** Vị trí đặt widget trên lưới 12 cột theo toạ độ đã lưu (x,y bắt đầu từ 0; CSS grid bắt đầu từ 1). */
+export function placementStyle(it: Pick<DashboardLayoutItem, 'x' | 'y' | 'w' | 'h'>): { gridColumn: string; gridRow: string } {
+    const w = Math.max(1, Math.min(12, Math.round(it.w)));
+    const x = Math.max(0, Math.min(12 - w, Math.round(it.x)));
+    const y = Math.max(0, Math.round(it.y));
+    const h = Math.max(1, Math.round(it.h));
+    return { gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` };
+}
+
+/** Nhóm các mục (đã lọc/sắp) theo `y` — mỗi nhóm là một hàng riêng (bố cục mặc định, như trước #530). Hàng rỗng không xuất hiện. */
+export function groupItemsByRow(items: DashboardLayoutItem[]): DashboardLayoutItem[][] {
+    const rows: DashboardLayoutItem[][] = [];
+    let lastY: number | null = null;
+    for (const it of items) {
+        if (lastY === null || it.y !== lastY) {
+            rows.push([]);
+            lastY = it.y;
+        }
+        rows[rows.length - 1].push(it);
+    }
+    return rows;
+}

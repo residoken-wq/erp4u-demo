@@ -5,7 +5,7 @@ import LeadCareModal from '../components/crm/LeadCareModal';
 import { DashboardDataProvider, useDashboardData } from '../dashboard/dashboardData';
 import { WIDGETS } from '../dashboard/widgets';
 import { WIDGET_META_BY_KEY } from '../dashboard/widgetMeta';
-import { resolveVisibleItems, columnSpan, itemMinHeight, DASHBOARD_GRID_MARGIN } from '../dashboard/resolveLayout';
+import { resolveVisibleItems, columnSpan, itemMinHeight, placementStyle, groupItemsByRow, DASHBOARD_GRID_MARGIN, DASHBOARD_ROW_HEIGHT } from '../dashboard/resolveLayout';
 import { FALLBACK_DASHBOARD_LAYOUT } from '../dashboard/defaultLayout';
 import type { DashboardLayout, DashboardLayoutResponse } from '../dashboard/types';
 
@@ -16,21 +16,53 @@ const DashboardGrid: React.FC<{ layout: DashboardLayout; useLayoutHeight?: boole
     const bp = { md: !!screens.md, sm: !!screens.sm };
     const items = resolveVisibleItems(layout, WIDGET_META_BY_KEY, hasPerm);
 
+    const renderItem = (it: DashboardLayout['items'][number], style: React.CSSProperties) => {
+        const Widget = WIDGETS[it.widget]?.Component;
+        if (!Widget) return null;
+        return (
+            <div key={it.i} data-widget={it.widget} style={{ minWidth: 0, ...style }}>
+                <Widget />
+            </div>
+        );
+    };
+
+    // Bố cục vai trò trên desktop: đặt đúng toạ độ (widget bị lọc quyền để trống chỗ, không dồn).
+    if (useLayoutHeight && bp.md) {
+        return (
+            <Skeleton loading={loadingStats} active>
+                <div
+                    data-testid="dashboard-grid"
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gridAutoRows: `minmax(${DASHBOARD_ROW_HEIGHT}px, auto)`, gap: DASHBOARD_GRID_MARGIN }}
+                >
+                    {items.map((it) => renderItem(it, placementStyle(it)))}
+                </div>
+            </Skeleton>
+        );
+    }
+
+    // Bố cục vai trò trên mobile/tablet: một cột theo thứ tự (y, x).
+    if (useLayoutHeight) {
+        return (
+            <Skeleton loading={loadingStats} active>
+                <div
+                    data-testid="dashboard-grid"
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: DASHBOARD_GRID_MARGIN, rowGap: DASHBOARD_GRID_MARGIN }}
+                >
+                    {items.map((it) => renderItem(it, { gridColumn: `span ${columnSpan(it.w, bp)}`, minHeight: itemMinHeight(it.h) }))}
+                </div>
+            </Skeleton>
+        );
+    }
+
+    // Bố cục mặc định: mỗi hàng (theo y) một lưới 12 cột riêng; hàng rỗng sau lọc quyền bị bỏ.
     return (
         <Skeleton loading={loadingStats} active>
-            <div
-                data-testid="dashboard-grid"
-                style={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gridAutoFlow: 'row dense', columnGap: useLayoutHeight ? DASHBOARD_GRID_MARGIN : 16, rowGap: useLayoutHeight ? DASHBOARD_GRID_MARGIN : 24 }}
-            >
-                {items.map((it) => {
-                    const Widget = WIDGETS[it.widget]?.Component;
-                    if (!Widget) return null;
-                    return (
-                        <div key={it.i} data-widget={it.widget} style={{ gridColumn: `span ${columnSpan(it.w, bp)}`, minWidth: 0, ...(useLayoutHeight ? { minHeight: itemMinHeight(it.h) } : {}) }}>
-                            <Widget />
-                        </div>
-                    );
-                })}
+            <div data-testid="dashboard-grid" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                {groupItemsByRow(items).map((row) => (
+                    <div key={row[0].y} data-grid-row={row[0].y} style={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', columnGap: 16, rowGap: 24 }}>
+                        {row.map((it) => renderItem(it, { gridColumn: `span ${columnSpan(it.w, bp)}` }))}
+                    </div>
+                ))}
             </div>
         </Skeleton>
     );
