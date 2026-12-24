@@ -39,6 +39,43 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
     );
   });
 
+  it('keeps confirmed stock and production prices when bookings, BOM and prices change', async () => {
+    const order = { id: 1, status: SalesOrderStatus.SO_PENDING };
+    const item = { id: 2, product_id: 3, booked_quantity: 2, quantity: 5 };
+    const product = { id: 3, cost_price: 12 };
+    const bom = { product_id: 3, material_id: 4, quantity: 2, material: { cost_price: 5 } };
+    const update = jest.fn();
+    const repos = {
+      SalesOrder: mockOrderRepo, SalesOrderItem: { find: async () => [item], update },
+      Product: { find: async () => [product] }, BOM: { find: async () => [bom] },
+      ProductRouting: { find: async () => [{ product_id: 3, id: 5, cost: 2 }] },
+      ProductLogistics: { find: async () => [{ product_id: 3, id: 6, cost: 0 }] },
+      ProductComponent: { find: async () => [true, false].map(include_in_cost => ({
+        parent_product: product, child_product: { id: 7, product_type: 'SEMI_FINISHED', cost_price: 4 },
+        quantity: 2, include_in_cost,
+      })) },
+    };
+    mockOrderRepo.manager.transaction = cb => cb({ getRepository: entity => repos[entity.name || entity] });
+    mockOrderRepo.findOne.mockResolvedValue(order);
+    const actor = { id: 3, username: 'demo' };
+    await service.confirmOrder(1, actor);
+    const saved = update.mock.calls[0][1].expected_cost_snapshot;
+    product.cost_price = 20;
+    item.booked_quantity = 5;
+    bom.quantity = 1;
+    bom.material.cost_price = 9;
+    await service.confirmOrder(1, actor);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(saved).toMatchObject({
+      booked_quantity: 2, production_quantity: 3,
+      components: [
+        { type: 'STOCK', amount: 24 }, { type: 'MATERIAL', amount: 30 },
+        { type: 'ROUTING', amount: 6 }, { type: 'LOGISTICS', amount: 0, estimated: false },
+        { type: 'COMPONENT', amount: 24 },
+      ],
+    });
+  });
+
   it.each([SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED, SalesOrderStatus.DEPOSITED])(
     'rejects a first confirmation for %s without saving or auditing',
     async status => {
@@ -52,6 +89,7 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
 
   beforeEach(() => {
     mockOrderRepo = {
+      find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn(),
       save: jest.fn(async (o) => o),
       update: jest.fn(),

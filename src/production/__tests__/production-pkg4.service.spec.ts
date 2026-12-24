@@ -215,7 +215,9 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
 
     const manager: any = {
       getRepository: jest.fn((entity: any) => {
-        const name = entity?.name || '';
+        const name = entity?.name || entity;
+        if (name === 'BOM') return { find: () => productsService.getProductBOM() };
+        if (['Material', 'ProductRouting', 'ProductLogistics', 'ProductComponent'].includes(name)) return { find: async () => [] };
         if (name === 'ProductionOrder') return txProdRepo;
         if (name === 'WorkOrder') return txWoRepo;
         if (name === 'ProductionFulfillmentOrder') return txPfoRepo;

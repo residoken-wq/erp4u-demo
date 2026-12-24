@@ -1,3 +1,4 @@
+import type { CostSnapshot } from '../../common/cost-snapshot/snapshot';
 import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn, OneToMany, Index } from 'typeorm';
 import { Product } from '../../products/product.entity';
 import { ProductionFulfillmentOrder } from '../../planning/pfo.entity';
@@ -142,4 +143,7 @@ export class ProductionOrder {
 
   @Column({ type: 'jsonb', nullable: true })
   cost_snapshot: ProductionOrderCostSnapshot | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  standard_cost_snapshot: CostSnapshot | null;
 }
