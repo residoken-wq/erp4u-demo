@@ -5,7 +5,7 @@ import LeadCareModal from '../components/crm/LeadCareModal';
 import { DashboardDataProvider, useDashboardData } from '../dashboard/dashboardData';
 import { WIDGETS } from '../dashboard/widgets';
 import { WIDGET_META_BY_KEY } from '../dashboard/widgetMeta';
-import { resolveVisibleItems, columnSpan, itemMinHeight, placementStyle, groupItemsByRow, DASHBOARD_GRID_MARGIN, DASHBOARD_ROW_HEIGHT } from '../dashboard/resolveLayout';
+import { resolveVisibleItems, columnSpan, itemMinHeight, placementStyle, groupItemsByRow, hasOverlap, DASHBOARD_GRID_MARGIN, DASHBOARD_ROW_HEIGHT } from '../dashboard/resolveLayout';
 import { FALLBACK_DASHBOARD_LAYOUT } from '../dashboard/defaultLayout';
 import type { DashboardLayout, DashboardLayoutResponse } from '../dashboard/types';
 
@@ -27,7 +27,7 @@ const DashboardGrid: React.FC<{ layout: DashboardLayout; useLayoutHeight?: boole
     };
 
     // Bố cục vai trò trên desktop: đặt đúng toạ độ (widget bị lọc quyền để trống chỗ, không dồn).
-    if (useLayoutHeight && bp.md) {
+    if (useLayoutHeight && bp.md && !hasOverlap(items)) {
         return (
             <Skeleton loading={loadingStats} active>
                 <div
@@ -40,7 +40,7 @@ const DashboardGrid: React.FC<{ layout: DashboardLayout; useLayoutHeight?: boole
         );
     }
 
-    // Bố cục vai trò trên mobile/tablet: một cột theo thứ tự (y, x).
+    // Bố cục vai trò trên mobile/tablet (hoặc desktop khi dữ liệu bị chồng widget): một cột theo thứ tự (y, x).
     if (useLayoutHeight) {
         return (
             <Skeleton loading={loadingStats} active>

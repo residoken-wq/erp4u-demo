@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveVisibleItems, columnSpan, placementStyle, groupItemsByRow } from '../resolveLayout.ts';
+import { resolveVisibleItems, columnSpan, placementStyle, groupItemsByRow, hasOverlap } from '../resolveLayout.ts';
 import { WIDGET_META_BY_KEY, WIDGET_META } from '../widgetMeta.ts';
 import { FALLBACK_DASHBOARD_LAYOUT } from '../defaultLayout.ts';
 
@@ -101,5 +101,17 @@ describe('placementStyle / groupItemsByRow', () => {
         const vis = resolveVisibleItems(FALLBACK_DASHBOARD_LAYOUT, WIDGET_META_BY_KEY, perms());
         assert.ok(groupItemsByRow(vis).every((r) => r.length > 0));
         assert.ok(!groupItemsByRow(vis).some((r) => r[0].y === 4));
+    });
+});
+
+describe('hasOverlap', () => {
+    const r = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+    it('giao một phần và trùng hoàn toàn là chồng', () => {
+        assert.equal(hasOverlap([r(0, 0, 6, 4), r(5, 3, 6, 4)]), true);
+        assert.equal(hasOverlap([r(0, 0, 12, 2), r(0, 0, 12, 2)]), true);
+    });
+    it('sát cạnh và bố cục mặc định không chồng', () => {
+        assert.equal(hasOverlap([r(0, 0, 6, 2), r(6, 0, 6, 2), r(0, 2, 12, 2)]), false);
+        assert.equal(hasOverlap(FALLBACK_DASHBOARD_LAYOUT.items), false);
     });
 });

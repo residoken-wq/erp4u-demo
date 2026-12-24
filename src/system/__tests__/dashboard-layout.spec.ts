@@ -34,6 +34,28 @@ describe('validateDashboardLayout', () => {
     expect(validateDashboardLayout(input).length).toBeGreaterThan(0);
   });
 
+  describe('chồng widget', () => {
+    const mk = (a: number[], b: number[]) => ({
+      version: 1,
+      items: [
+        { i: 'a', widget: 'my_tasks', x: a[0], y: a[1], w: a[2], h: a[3] },
+        { i: 'b', widget: 'leads_care', x: b[0], y: b[1], w: b[2], h: b[3] },
+      ],
+    });
+    it('từ chối trùng hoàn toàn, nêu 2 widget', () => {
+      const e = validateDashboardLayout(mk([0, 0, 12, 2], [0, 0, 12, 2]));
+      expect(e).toHaveLength(1);
+      expect(e[0]).toMatch(/"a" và "b" chồng lên nhau/);
+    });
+    it('từ chối giao một phần', () => {
+      expect(validateDashboardLayout(mk([0, 0, 6, 4], [5, 3, 6, 4]))).toHaveLength(1);
+    });
+    it('chấp nhận sát cạnh ngang và dọc', () => {
+      expect(validateDashboardLayout(mk([0, 0, 6, 2], [6, 0, 6, 2]))).toEqual([]);
+      expect(validateDashboardLayout(mk([0, 0, 6, 2], [0, 2, 6, 2]))).toEqual([]);
+    });
+  });
+
   it('từ chối > 24 widget', () => {
     const items = Array.from({ length: 25 }, (_, k) => ({ i: `w${k}`, widget: 'my_tasks', x: 0, y: k, w: 1, h: 1 }));
     expect(validateDashboardLayout({ version: 1, items }).join()).toMatch(/tối đa 24/);
