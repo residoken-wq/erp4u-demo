@@ -18,6 +18,11 @@ export class DashboardLayoutService {
     @Inject(ENTITLEMENT_PROVIDER) private readonly entitlements: EntitlementProvider,
   ) {}
 
+  /** Bố cục đã lưu của một vai trò (cho trình chỉnh). Thiếu gói/bản ghi/hỏng → mặc định. */
+  async getForRole(roleId: number): Promise<{ source: 'role' | 'default'; layout: DashboardLayoutSchema }> {
+    return this.getMine({ group_id: roleId, role_name: null });
+  }
+
   async getMine(user: { group_id?: number | null; role_name?: string | null } | null | undefined): Promise<{
     source: 'role' | 'default';
     layout: DashboardLayoutSchema;
