@@ -1,0 +1,78 @@
+import {
+  DEFAULT_DASHBOARD_LAYOUT,
+  DASHBOARD_WIDGET_KEYS,
+  validateDashboardLayout,
+} from '../dashboard-layout/dashboard-layout.schema';
+import { DashboardLayoutService } from '../dashboard-layout/dashboard-layout.service';
+
+const ok = () => ({ version: 1, items: [{ i: 'a', widget: 'my_tasks', x: 0, y: 0, w: 6, h: 4 }] });
+
+describe('validateDashboardLayout', () => {
+  it('chấp nhận bố cục mặc định và bố cục tối thiểu', () => {
+    expect(validateDashboardLayout(DEFAULT_DASHBOARD_LAYOUT)).toEqual([]);
+    expect(validateDashboardLayout(ok())).toEqual([]);
+    expect(validateDashboardLayout({ ...ok(), items: [] })).toEqual([]);
+  });
+
+  it('mọi widget mặc định nằm trong danh sách khoá hợp lệ', () => {
+    for (const it of DEFAULT_DASHBOARD_LAYOUT.items) expect(DASHBOARD_WIDGET_KEYS).toContain(it.widget);
+  });
+
+  it.each([
+    ['không phải object', null],
+    ['sai version', { ...ok(), version: 2 }],
+    ['items không phải mảng', { version: 1, items: {} }],
+    ['widget lạ', { version: 1, items: [{ i: 'a', widget: 'evil', x: 0, y: 0, w: 1, h: 1 }] }],
+    ['số thập phân', { version: 1, items: [{ i: 'a', widget: 'my_tasks', x: 0.5, y: 0, w: 1, h: 1 }] }],
+    ['vượt lưới 12 cột', { version: 1, items: [{ i: 'a', widget: 'my_tasks', x: 8, y: 0, w: 5, h: 1 }] }],
+    ['w = 0', { version: 1, items: [{ i: 'a', widget: 'my_tasks', x: 0, y: 0, w: 0, h: 1 }] }],
+    ['x âm', { version: 1, items: [{ i: 'a', widget: 'my_tasks', x: -1, y: 0, w: 1, h: 1 }] }],
+    ['trùng i', { version: 1, items: [ok().items[0], ok().items[0]] }],
+    ['period sai', { version: 1, items: [{ ...ok().items[0], params: { period: '5y' } }] }],
+  ])('từ chối: %s', (_n, input) => {
+    expect(validateDashboardLayout(input).length).toBeGreaterThan(0);
+  });
+
+  it('từ chối > 24 widget', () => {
+    const items = Array.from({ length: 25 }, (_, k) => ({ i: `w${k}`, widget: 'my_tasks', x: 0, y: k, w: 1, h: 1 }));
+    expect(validateDashboardLayout({ version: 1, items }).join()).toMatch(/tối đa 24/);
+  });
+});
+
+describe('DashboardLayoutService.getMine', () => {
+  const custom = ok();
+  const build = (enabled: boolean | Error, row?: any) => {
+    const repo: any = { findOne: jest.fn().mockResolvedValue(row) };
+    const ent: any = {
+      isEnabled: jest.fn().mockImplementation(() => (enabled instanceof Error ? Promise.reject(enabled) : Promise.resolve(enabled))),
+    };
+    return { svc: new DashboardLayoutService(repo, ent), repo, ent };
+  };
+  const user = { group_id: 3, role_name: 'Sales' };
+
+  it('có STUDIO + có bản ghi → source role', async () => {
+    const { svc, ent } = build(true, { layout: custom });
+    const r = await svc.getMine(user);
+    expect(ent.isEnabled).toHaveBeenCalledWith('STUDIO');
+    expect(r).toEqual({ source: 'role', layout: custom });
+  });
+
+  it('có STUDIO nhưng chưa có bản ghi → mặc định', async () => {
+    const r = await build(true, null).svc.getMine(user);
+    expect(r.source).toBe('default');
+    expect(r.layout).toEqual(DEFAULT_DASHBOARD_LAYOUT);
+  });
+
+  it('không có STUDIO → mặc định, không đọc bảng', async () => {
+    const { svc, repo } = build(false, { layout: custom });
+    const r = await svc.getMine(user);
+    expect(r.source).toBe('default');
+    expect(repo.findOne).not.toHaveBeenCalled();
+  });
+
+  it('bản ghi hỏng / lỗi DB / thiếu vai trò → mặc định, không ném lỗi', async () => {
+    expect((await build(true, { layout: { version: 9 } }).svc.getMine(user)).source).toBe('default');
+    expect((await build(new Error('db')).svc.getMine(user)).source).toBe('default');
+    expect((await build(true, { layout: custom }).svc.getMine(undefined)).source).toBe('default');
+  });
+});

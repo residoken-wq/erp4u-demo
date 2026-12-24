@@ -111,6 +111,7 @@ import { GroupPermission } from '../users/entities/group-permission.entity';
 import { RbacAccessLog } from '../auth/entities/rbac-access-log.entity';
 import { SystemConfig } from '../system/system-config.entity';
 import { ApiToken } from '../system/entities/api-token.entity';
+import { DashboardLayout } from '../system/dashboard-layout/dashboard-layout.entity';
 import { ContractTemplate } from '../system/contract-template.entity';
 import { EmailTemplate } from '../system/email-template.entity';
 import { BlogPost } from '../website/entities/blog-post.entity';
@@ -207,7 +208,7 @@ export const CORE_ENTITIES = [
   Employee, Attendance, LeaveRequest, LeaveEntitlement, AssetAssignment, Payslip, TrainingPlan, WorkShift,
   JobPost, Candidate, Assessment, Interview,
   ReviewQuestion, ReviewCampaign, EmployeeReview,
-  ContractTemplate, EmailTemplate,
+  ContractTemplate, EmailTemplate, DashboardLayout,
   MarketingCampaign, CustomerSegment, AutomationWorkflow,
   Announcement, AnnouncementRead,
   PortalOtp, PortalSession, PortalWriteRequest,
