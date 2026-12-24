@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { renderPrintHtml, papers } from '../print/renderPrintHtml.ts';
+import { SYSTEM_TEMPLATES } from '../print/system-templates.ts';
+import { numberToWords } from '../numberToWords.ts';
+
+const base = SYSTEM_TEMPLATES[0].schema;
+const data = {
+  status: 'QUOTATION', customer_name: '<script>alert(1)</script>', order_code: 'DEMO',
+  total_amount: 123000, items: [{ product_name_real: '<script>', quantity: 1, unit_price: 123000 }],
+};
+
+test('renders escaped variables, Vietnamese totals, brand and safe text only', () => {
+  const html = renderPrintHtml({ ...base, rows: [...base.rows, {
+    id: 'r', columns: [{ id: 'c', span: 12, blocks: [
+      { id: 't', type: 'text', props: { content: '<script>{{customer.name}} {{unknown.demo}} {{order.total_in_words}}' } },
+      { id: 'i', type: 'image', props: { url: 'https://example.com/unsafe', width_mm: 20 } },
+    ] }],
+  }] }, data, { print_footer_note: '<script>', print_primary_color: '#115599' });
+  assert.ok(!html.includes('<script>'));
+  assert.ok(!html.includes('example.com/unsafe'));
+  assert.ok(html.includes('&lt;script&gt;&lt;script&gt;'));
+  assert.ok(html.includes('{{unknown.demo}}'));
+  assert.ok(html.includes(numberToWords(123000)));
+  assert.ok(html.includes('123.000'));
+  assert.ok(html.includes('#115599'));
+  assert.ok(html.includes('display:table-header-group'));
+  assert.ok(html.includes('break-inside: avoid'));
+});
+
+test('all paper sizes, including stacked thermal columns', () => {
+  const sizes = ['A4 portrait', 'A4 landscape', 'A5 portrait', 'A5 landscape', '80mm 297mm', '57mm 297mm'];
+  (Object.keys(papers) as Array<keyof typeof papers>).forEach((paper, i) => {
+    const html = renderPrintHtml({ ...base, paper }, data, {});
+    assert.ok(html.includes('@page { size: ' + sizes[i]));
+    assert.equal(html.includes('class="columns"'), !paper.startsWith('K'));
+  });
+});
+
+test('prints a deposit QR, hides it after payment and preserves the branded footer', () => {
+  const order = { ...data, uuid: 'demo', deposit_amount: 25000, company_info: {
+    COMPANY_BANK_NAME: 'Vietcombank', COMPANY_BANK_ACCOUNT: '123456789',
+    PRINT_CUSTOM_NOTE_FOOTER: 'Demo <footer>', PRINT_HEADER_BANNER: '/uploads/demo.png',
+  } };
+  const html = renderPrintHtml(base, order, { origin: 'https://example.com' });
+  assert.ok(html.includes('data:image/svg+xml'));
+  assert.ok(html.includes('Quét VietQR: 25.000'));
+  assert.ok(html.includes('Demo &lt;footer&gt;'));
+  assert.ok(html.includes('https://example.com/portal/demo'));
+  assert.ok(html.includes('/uploads/demo.png'));
+  assert.ok(!renderPrintHtml(base, { ...order, paid_amount: 123000 }).includes('data:image/svg+xml'));
+});
+
+test('hides empty bank block and does not print -0 discount', () => {
+  const html = renderPrintHtml(base, { ...data, discount_rate: 0 }, {});
+  assert.ok(!html.includes('STK:'));
+  assert.ok(!/>-0</.test(html));
+});

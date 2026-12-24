@@ -6,6 +6,7 @@ import { Customer } from '../customers/customer.entity';
 import { CustomerContact } from '../customers/customer-contact.entity';
 import { SystemConfig } from '../system/system-config.entity';
 import { SalesModule } from '../sales/sales.module';
+import { PrintTemplatesModule } from '../print-templates/print-templates.module';
 import { SystemModule } from '../system/system.module';
 import { PortalOtp } from './entities/portal-otp.entity';
 import { PortalSession } from './entities/portal-session.entity';
@@ -25,6 +26,7 @@ import { PortalWriteCleanupService } from './portal-write-cleanup.service';
         ]),
         SalesModule,
         SystemModule,
+        PrintTemplatesModule,
         HrModule,
     ],
     controllers: [PublicController, PortalController],

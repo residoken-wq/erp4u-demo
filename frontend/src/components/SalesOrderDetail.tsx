@@ -1,3 +1,4 @@
+import { PrintButton } from './QuotationTemplate';
 import { splitSalesFooter } from '../utils/salesFooter';
 import React, { useEffect, useState } from 'react';
 import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, Alert, Card, Space, Spin, Image } from 'antd';
@@ -1819,6 +1820,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         {initialData?.contract_html ? 'Mở Hợp Đồng Đã Lưu' : 'Soạn Thảo & In Hợp Đồng'}
                                     </Button>
                                 </Col>
+                                {initialData?.id && <Col>
+                                    <PrintButton data={initialData} type={isQuotation ? 'QUOTATION' : 'SALES_INVOICE'} />
+                                </Col>}
                                 <Col>
                                     <Button type="default" style={{ borderColor: '#52c41a', color: '#52c41a' }} icon={<FileExcelOutlined />} onClick={handleExportExcel} loading={exportingExcel}>
                                         Xuất Excel

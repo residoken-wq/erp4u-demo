@@ -75,7 +75,15 @@ const CrmPage: React.FC = () => {
     // UI State
     const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
     const [followDrawerOpen, setFollowDrawerOpen] = useState(false);
-    const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+    const [printOrder, setPrintOrder] = useState<any>(null);
+    const previewOrder = async (record: any) => {
+        try {
+            const result = await api.get(`/sales/${record.order_code}`);
+            setPrintOrder(result.data);
+        } catch {
+            message.error('Không tải được chứng từ để in');
+        }
+    };
 
     // Task Modal
     const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -569,7 +577,7 @@ const CrmPage: React.FC = () => {
                 <Space size="small">
                     <Tooltip title="Nhân bản">{canUpdate && <Button icon={<CopyOutlined />} size="small" onClick={() => handleCloneQuote(r)} />}</Tooltip>
                     <Tooltip title="Link"><Button icon={<LinkOutlined />} size="small" onClick={() => handleCopyLink(r.uuid)} /></Tooltip>
-                    <Tooltip title="Xem"><Button icon={<PrinterOutlined />} size="small" onClick={() => { openDetailModal(r); setTimeout(() => setIsPreviewOpen(true), 500) }} /></Tooltip>
+                    <Tooltip title="Xem"><Button icon={<PrinterOutlined />} size="small" onClick={() => previewOrder(r)} /></Tooltip>
                     <Tooltip title="Sửa">{canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openDetailModal(r, true)} />}</Tooltip>
                     <Tooltip title="Task"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'SALES')} /></Tooltip>
                     {canCreate && <Popconfirm title="Xác nhận chốt đơn?" onConfirm={() => handleConvertQuote(r.id, true)}><Button type="primary" size="small" icon={<CheckOutlined />} /></Popconfirm>}
@@ -869,7 +877,7 @@ const CrmPage: React.FC = () => {
                                                                 <Button icon={<LinkOutlined />} size="small" onClick={() => handleCopyLink(r.uuid)} />
                                                             </Tooltip>
                                                             <Tooltip title="Xem Trước">
-                                                                <Button icon={<PrinterOutlined />} size="small" onClick={() => { openDetailModal(r); setTimeout(() => setIsPreviewOpen(true), 500); }} />
+                                                                <Button icon={<PrinterOutlined />} size="small" onClick={() => previewOrder(r)} />
                                                             </Tooltip>
                                                             <Tooltip title="Sửa">
                                                                 {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openDetailModal(r, true)} />}
@@ -917,21 +925,9 @@ const CrmPage: React.FC = () => {
                 users={users} 
                 aiDraftId={aiDraftQuotationId || undefined}
             />
-            <Modal title="Xem Trước" open={isPreviewOpen} onCancel={() => setIsPreviewOpen(false)} footer={null} width={isMobile ? '100%' : 900} style={isMobile ? { top: 10, maxWidth: '100vw', padding: 8 } : undefined}>
-                <div id="printableArea"><QuotationTemplate data={editingOrder} /></div>
-                <div style={{ textAlign: 'center', marginTop: 20 }}>
-                    <Button type="primary" onClick={() => {
-                        const c = document.getElementById('printableArea');
-                        const w = window.open('', '_blank');
-                        if (w && c) {
-                            w.document.write(`<!DOCTYPE html><html><head><title>In Báo Giá</title><style>@page { size: A4 portrait; margin: 10mm 12mm 10mm 12mm; } * { box-sizing: border-box; } body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } .quotation-print-container { padding: 0 !important; } @media print { .no-print { display: none !important; } }</style></head><body>${c.innerHTML}</body></html>`);
-                            w.document.close();
-                            w.focus();
-                            setTimeout(() => w.print(), 500);
-                        }
-                    }}>In Ngay</Button>
-                </div>
-            </Modal>
+            {printOrder && <QuotationTemplate data={printOrder}
+                type={printOrder.status === 'QUOTATION' ? 'QUOTATION' : 'SALES_INVOICE'}
+                close={() => setPrintOrder(null)} />}
             <QuickTaskModal open={taskModalOpen} onClose={() => setTaskModalOpen(false)} initialValues={taskInitialValues} />
 
             <Modal title={editingLeadId ? "Cập nhật Lead" : "Tạo Lead"} open={isLeadModalOpen} onCancel={() => { setIsLeadModalOpen(false); formLead.resetFields(); }} onOk={() => formLead.submit()} width={isMobile ? '100%' : 520} style={isMobile ? { top: 10 } : undefined}>

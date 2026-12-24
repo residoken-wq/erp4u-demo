@@ -1,3 +1,4 @@
+import { DefaultPrintCard } from '../../components/QuotationTemplate';
 import { useLocation } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { 
@@ -406,54 +407,14 @@ export const PrintBrandingTab: React.FC = () => {
                 </Col>
             </Row>
 
-            {/* 5. CÁC MẪU IN PORTAL ĐƯỢC TÍCH HỢP */}
-            <Divider style={{ margin: '32px 0 24px 0' }} orientation="left">
-                <span style={{ fontSize: 15, fontWeight: 700, color: '#0050b3' }}>
-                    Danh Sách 4 Mẫu In Chuẩn Trong Portal Báo Giá / Đơn Hàng
-                </span>
-            </Divider>
-
+            <Divider orientation="left">Mẫu in mặc định theo chứng từ</Divider>
             <Row gutter={[16, 16]}>
-                {[
-                    {
-                        title: '1. Mẫu Công Ty B2B (Standard A4)',
-                        badge: 'Mặc định',
-                        badgeColor: 'blue',
-                        desc: 'Mẫu in A4 đầy đủ thông tin pháp lý bên bán & mua, bảng chi tiết sản phẩm kèm ảnh, giá sỉ bậc thang, tổng tiền, thuế VAT, tài khoản VietQR và 2 chữ ký.'
-                    },
-                    {
-                        title: '2. Mẫu B2B Không Tổng Tiền (No Total)',
-                        badge: 'Xưởng SX / Bàn giao',
-                        badgeColor: 'orange',
-                        desc: 'Mẫu in A4 lược bỏ hoàn toàn phần đơn giá và tổng số tiền thanh toán. Phù hợp bàn giao nội bộ xưởng may, kiểm đếm hàng hoặc gửi thợ gia công.'
-                    },
-                    {
-                        title: '3. Mẫu Khách Lẻ Rút Gọn (Retail A4)',
-                        badge: 'Khách Lẻ',
-                        badgeColor: 'green',
-                        desc: 'Lược bỏ khung thông tin pháp nhân phức tạp, tập trung thể hiện danh sách sản phẩm, địa chỉ giao hàng và mã quét thanh toán nhanh chóng.'
-                    },
-                    {
-                        title: '4. Mẫu Hóa Đơn Nhiệt POS (80mm)',
-                        badge: 'Bill POS',
-                        badgeColor: 'purple',
-                        desc: 'Mẫu bill dạng dọc in trực tiếp ra các dòng máy in nhiệt POS 80mm tại quầy bán lẻ, showroom trưng bày hoặc dán ngoài kiện hàng.'
-                    }
-                ].map(item => (
-                    <Col xs={24} sm={12} lg={6} key={item.title}>
-                        <Card 
-                            size="small" 
-                            bordered 
-                            style={{ height: '100%', borderRadius: 8, background: '#fafafa', border: '1px solid #e8e8e8' }}
-                        >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                <Tag color={item.badgeColor}>{item.badge}</Tag>
-                            </div>
-                            <h4 style={{ margin: '0 0 6px 0', fontSize: 13, fontWeight: 700, color: '#1a1a1a' }}>{item.title}</h4>
-                            <p style={{ margin: 0, fontSize: 12, color: '#666', lineHeight: 1.5 }}>{item.desc}</p>
-                        </Card>
-                    </Col>
-                ))}
+                {(['QUOTATION', 'SALES_INVOICE', 'POS_RECEIPT'] as const).map(type =>
+                    <DefaultPrintCard key={type} type={type} branding={{
+                        print_header_banner: bannerUrl, company_stamp_image: stampUrl,
+                        print_primary_color: primaryColor, print_footer_note: footerNote,
+                    }} />
+                )}
             </Row>
         </div>
     );

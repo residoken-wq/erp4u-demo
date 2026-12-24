@@ -32,6 +32,7 @@ import { TasksModule } from './tasks/tasks.module';
 import { ProjectsModule } from './projects/projects.module';
 import { DiscussionsModule } from './discussions/discussions.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PrintTemplatesModule } from './print-templates/print-templates.module';
 import { SystemModule } from './system/system.module';
 import { PublicModule } from './public/public.module';
 import { LookupsModule } from './lookups/lookups.module';
@@ -245,6 +246,7 @@ export class Erp4uCoreModule implements OnModuleInit {
         DiscussionsModule,
         NotificationsModule,
         SystemModule,
+        PrintTemplatesModule,
         UploadModule,
         SuppliersModule,
         CustomersModule,

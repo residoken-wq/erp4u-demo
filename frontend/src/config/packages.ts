@@ -10,6 +10,7 @@ export enum PackageKey {
   MARKETING = 'MARKETING',
   WEBSITE = 'WEBSITE',
   AI = 'AI',
+  STUDIO = 'STUDIO',
 }
 
 export const PACKAGE_LABELS: Record<PackageKey, string> = {
@@ -24,6 +25,7 @@ export const PACKAGE_LABELS: Record<PackageKey, string> = {
   [PackageKey.MARKETING]: 'Marketing & Omnichannel',
   [PackageKey.WEBSITE]: 'Website & CMS',
   [PackageKey.AI]: 'AI Assistant',
+  [PackageKey.STUDIO]: 'Studio',
 };
 
 export function getPackageLabel(pkg?: string | null): string {
