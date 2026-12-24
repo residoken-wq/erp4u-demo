@@ -170,10 +170,10 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
   });
 
   describe('33-09: Shared recalculateProductionOrderStatus across warehouse and production operations', () => {
-    it('transitions PLANNED -> IN_PROGRESS on GoodsIssue confirm with production_order_id, stays IN_PROGRESS through consumption/TP import, and never auto-completes', async () => {
+    it('keeps PLANNED on GoodsIssue confirm (user presses Start), moves to IN_PROGRESS on consumption/TP import, and never auto-completes', async () => {
       const h = buildFix12Harness();
 
-      // 1. Confirm PXK gắn production_order_id -> tự chuyển PLANNED -> IN_PROGRESS trong cùng transaction
+      // 1. Confirm PXK gắn production_order_id -> giữ PLANNED (người dùng bấm "Bắt đầu" để chốt định mức)
       const gi = await h.invService.createGoodsIssue({
         type: GoodsIssueType.PRODUCTION,
         pfo_id: 10,
@@ -182,7 +182,9 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         items: [{ material_id: 50, quantity: 10 }],
       });
       await h.invService.confirmGoodsIssue(gi.id, 'Kho Demo');
-      expect(h.state.orders[0].status).toBe('IN_PROGRESS');
+      expect(h.state.orders[0].status).toBe('PLANNED');
+      // Người dùng bấm "Bắt đầu" (startProduction) — mô phỏng trạng thái sau bước này
+      h.state.orders[0].status = 'IN_PROGRESS';
 
       // 2. Ghi tiêu hao -> giữ IN_PROGRESS
       const issueItem = h.state.issueItems.find((it) => it.issue_id === gi.id);

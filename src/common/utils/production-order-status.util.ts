@@ -16,26 +16,6 @@ function getSafeRepo(manager: EntityManager | undefined, entityName: string): an
   }
 }
 
-async function hasConfirmedDirectIssue(order: any, manager: EntityManager): Promise<boolean> {
-  const giRepo = getSafeRepo(manager, 'GoodsIssue');
-  if (giRepo) {
-    const issues = await giRepo.find({ where: { production_order_id: order.id } });
-    if ((issues || []).some((gi: any) => gi?.status === 'CONFIRMED' || gi?.status === 'DELIVERED')) {
-      return true;
-    }
-  }
-
-  const allocRepo = getSafeRepo(manager, 'ProductionOrderIssueAllocation');
-  if (allocRepo) {
-    const allocs = await allocRepo.find({ where: { production_order_id: order.id } });
-    if ((allocs || []).some((al: any) => Number(al?.allocated_quantity || 0) > 0)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 async function hasRecordedConsumption(order: any, manager: EntityManager): Promise<boolean> {
   const consItemRepo = getSafeRepo(manager, 'ProductionConsumptionItem');
   if (consItemRepo) {
@@ -147,8 +127,7 @@ export async function recalculateProductionOrderStatus(
     return order;
   }
 
-  const [issued, consumed, receivedQty] = await Promise.all([
-    hasConfirmedDirectIssue(order, manager),
+  const [consumed, receivedQty] = await Promise.all([
     hasRecordedConsumption(order, manager),
     getReceivedQuantity(order, manager),
   ]);
@@ -156,8 +135,9 @@ export async function recalculateProductionOrderStatus(
   let targetStatus = order.status || 'PLANNED';
   let changed = false;
 
-  // Xác nhận PXK gắn lệnh, ghi nhận tiêu hao hoặc đã nhập TP → IN_PROGRESS; hoàn tất vẫn qua finishProduction.
-  if (order.status === 'PLANNED' && (issued || receivedQty > 0 || consumed)) {
+  // Chỉ phản ánh đã sản xuất: tiêu hao hoặc đã nhập TP → IN_PROGRESS.
+  // Xuất NPL chưa đổi trạng thái (người dùng bấm "Bắt đầu"); hoàn tất vẫn qua finishProduction.
+  if (order.status === 'PLANNED' && (receivedQty > 0 || consumed)) {
     targetStatus = 'IN_PROGRESS';
   }
   if (targetStatus !== order.status) {
