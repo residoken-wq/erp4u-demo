@@ -1,3 +1,4 @@
+import { aggregateBuilder } from './__tests__/finance-aggregate.mock';
 ﻿import { NotFoundException } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import { CashAccountsController } from './cash-accounts.controller';
@@ -160,7 +161,7 @@ describe('Finance sales owner scope', () => {
             reference_type: 'SHIPPING', reference_code: 'DO-DEMO-1',
             allocations: [expect.objectContaining({ refCode: order.order_code, amount: 150 })],
         });
-        transRepo.find.mockResolvedValue([{ ...draft.transaction, status: 'COMPLETED' }] as any);
+        Object.assign(transRepo, { createQueryBuilder: aggregateBuilder([{ ...draft.transaction, status: 'COMPLETED' }]) });
         await expect(service.getSOProfitList(undefined, actor)).resolves.toMatchObject([{
             order_code: order.order_code, real_expense: 150, profit: -150,
             expense_transactions: [expect.objectContaining({ allocated_amount: 150 })],

@@ -65,15 +65,22 @@ export function receiptCodes(payment: Partial<Transaction>): string[] {
     ].filter(Boolean))];
 }
 
+// Shift the decimal point before rounding so 1.005 becomes 100.5 exactly.
+// Math.round breaks ties toward +infinity, like SQL FLOOR(numeric * 100 + 0.5).
+export function allocationCents(amount: unknown): number {
+    const [digits, exponent = '0'] = Number(amount).toString().split('e');
+    return Math.round(Number(digits + 'e' + (Number(exponent) + 2)));
+}
+
 export function getOrderAllocatedCents(payment: Partial<Transaction>, code: string): number {
     if (!code) return 0;
     const allocations = Array.isArray(payment.allocations) ? payment.allocations : [];
     if (allocations.length > 0) {
         const splits = allocations.filter(split => split?.refCode === code);
         if (!splits.length) return 0;
-        return splits.reduce((sum, split) => sum + Math.round(Number(split?.amount || 0) * 100), 0);
+        return splits.reduce((sum, split) => sum + allocationCents(split?.amount || 0), 0);
     }
-    return payment.reference_code === code ? Math.round(Number(payment.amount || 0) * 100) : 0;
+    return payment.reference_code === code ? allocationCents(payment.amount || 0) : 0;
 }
 
 export function getOrderAllocatedAmount(payment: Partial<Transaction>, code: string): number {
@@ -84,23 +91,25 @@ export function isOrderRefundTransaction(payment: Partial<Transaction>): boolean
     return payment.type === 'EXPENSE' && String(payment.reference_type || '').toUpperCase() === 'SALES_REFUND';
 }
 
+/** Signed cash movement for one order. Period reports must keep negative totals. */
+export function orderPaymentCents(payment: Partial<Transaction>, code: string): number {
+    if (payment.status && payment.status !== 'COMPLETED') return 0;
+    if (isNonSalesIncome(payment)) return 0;
+    if (!payment.type || payment.type === 'INCOME') return getOrderAllocatedCents(payment, code);
+    if (isOrderRefundTransaction(payment) || (payment.type === 'EXPENSE' &&
+        String(payment.reference_type || '').trim().toUpperCase() === 'SALES_RETURN_REFUND')) {
+        return -getOrderAllocatedCents(payment, code);
+    }
+    return 0;
+}
+
 export function summarizeOrderPayments(payments: Partial<Transaction>[], code: string) {
     let paidCents = 0;
     let deposit_date: string | null = null;
     for (const payment of payments) {
-        if (payment.status && payment.status !== 'COMPLETED') continue;
-        if (isNonSalesIncome(payment)) continue;
-        const cents = getOrderAllocatedCents(payment, code);
-        if (cents === 0) continue;
-
-        if (!payment.type || payment.type === 'INCOME') {
-            paidCents += cents;
-            if (cents > 0) {
-                deposit_date ??= payment.date ?? null;
-            }
-        } else if (isOrderRefundTransaction(payment)) {
-            paidCents -= cents;
-        }
+        const cents = orderPaymentCents(payment, code);
+        paidCents += cents;
+        if (cents > 0) deposit_date ??= payment.date ?? null;
     }
     return { paid_amount: Math.max(0, paidCents) / 100, deposit_date };
 }
@@ -160,7 +169,7 @@ export async function loadOrderPaymentSummaryMap(
     const map = new Map<string, { paid_amount: number; deposit_date: string | null }>();
     if (cleanCodes.length === 0) return map;
 
-    const receipts = await findOrderPayments(repo, cleanCodes);
+    const receipts = await findOrderPayments(repo, cleanCodes, true);
     const byCode = new Map<string, Transaction[]>();
     for (const receipt of receipts) {
         for (const code of receiptCodes(receipt)) {

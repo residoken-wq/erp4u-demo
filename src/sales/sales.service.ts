@@ -2,7 +2,7 @@ import { computeContractOrderHash, isContractStale, resolveContractCode } from '
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
-import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, getOrderAllocatedCents, receiptCodes, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, orderPaymentCents, receiptCodes, matchOrderAllocation, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import {
     computeOrderReceivableFromPayments,
     loadOrderReceivableDetails,
@@ -4798,11 +4798,10 @@ export class SalesService {
                 // A split voucher can match multiple batches. Count only this batch's allocations.
                 let cents = 0;
                 for (const code of receiptCodes(payment)) {
-                    if (batchCodes.has(code)) cents += getOrderAllocatedCents(payment, code);
+                    if (batchCodes.has(code)) cents += orderPaymentCents(payment, code);
                 }
                 const month = payment.date.slice(0, 7);
-                const signedCents = payment.type === 'EXPENSE' ? -cents : cents;
-                monthlyCents.set(month, (monthlyCents.get(month) ?? 0) + signedCents);
+                monthlyCents.set(month, (monthlyCents.get(month) ?? 0) + cents);
             }
         }
         return monthlyCents;
@@ -5389,17 +5388,17 @@ export class SalesService {
             });
             const relevantOrders = customerOrders.filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED);
             const orderCodes = relevantOrders.map(o => o.order_code);
-            const startStr = toBusinessDate(start);
-            const endStr = toBusinessDate(end);
-            const receipts = orderCodes.length > 0 ? await findOrderPayments(this.transRepo, orderCodes) : [];
-            const receiptsInRange = receipts.filter(t => {
-                const d = String(t.date || '').slice(0, 10);
-                return d >= startStr && d <= endStr;
-            });
-            const paidMap = new Map<number, number>();
-            for (const order of relevantOrders) {
-                const paid = summarizeOrderPayments(receiptsInRange, order.order_code).paid_amount;
-                paidMap.set(order.customer_id, (paidMap.get(order.customer_id) || 0) + paid);
+            const customerByCode = new Map(relevantOrders.map(o => [o.order_code, o.customer_id]));
+            const paidCents = new Map<number, number>();
+            const receipts = orderCodes.length ? await findOrderPayments(this.transRepo, orderCodes, true, {
+                start: toBusinessDate(start), end: toBusinessDate(end),
+            }) : [];
+            for (const receipt of receipts) {
+                for (const code of receiptCodes(receipt)) {
+                    const customerId = customerByCode.get(code);
+                    if (customerId == null) continue;
+                    paidCents.set(customerId, (paidCents.get(customerId) ?? 0) + orderPaymentCents(receipt, code));
+                }
             }
 
             return results.map(r => ({
@@ -5408,7 +5407,7 @@ export class SalesService {
                 phone: r.phone || '',
                 totalRevenue: Number(r.totalRevenue || 0),
                 orderCount: Number(r.orderCount || 0),
-                paidAmount: paidMap.get(r.customerId) || 0,
+                paidAmount: (paidCents.get(r.customerId) ?? 0) / 100,
             }));
         } catch (e) {
             console.error('Error calculating top customers:', e);

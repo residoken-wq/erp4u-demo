@@ -1,3 +1,5 @@
+import { aggregateBuilder } from './finance-aggregate.mock';
+import { getOrderAllocatedCents } from '../order-payment';
 jest.mock('sanitize-html', () => jest.fn((html: string) => html));
 
 import { BadRequestException } from '@nestjs/common';
@@ -108,6 +110,7 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       };
 
       const transRepo: any = {
+        createQueryBuilder: aggregateBuilder(transactions),
         find: jest.fn(async () => transactions.filter(t => t.status === 'COMPLETED')),
       };
       const orderQb: any = {
@@ -313,6 +316,22 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       return { financeService, transRepo, savedTxs };
     }
 
+    it.each([[1.005, 101], [2.675, 268]])('normalizes %s on create, edit and approval of legacy drafts', async (raw, cents) => {
+      const { financeService, savedTxs } = setupReceiptHarness([
+        { id: 1, order_code: 'SO-01', status: SalesOrderStatus.DELIVERED, total_amount: 100 },
+      ]);
+      const amount = cents / 100;
+      const splits = () => [{ refCode: 'SO-01', amount: raw }];
+      const draft = await financeService.createPayment({ amount, allocations: splits(), status: 'DRAFT', cash_account_id: 1 });
+      expect(savedTxs[0].allocations[0].amount).toBe(amount);
+      await financeService.updateTransaction(draft.id, { allocations: splits() });
+      expect(savedTxs[0].allocations[0].amount).toBe(amount);
+      savedTxs[0].allocations = splits();
+      await expect(financeService.approveTransaction(draft.id, {})).resolves.toMatchObject({
+        success: true, transaction: { allocations: [{ refCode: 'SO-01', amount }] },
+      });
+    });
+
     it('rejects comma-separated multiple reference codes on sales receipts', async () => {
       const { financeService, transRepo } = setupReceiptHarness([
         { id: 1, order_code: 'SO-01', status: SalesOrderStatus.DELIVERED, total_amount: 500000 },
@@ -368,7 +387,19 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       expect(transRepo.save).toHaveBeenCalledTimes(1);
     });
 
-    it('blocks allocation lines exceeding remaining receivable and unflagged overpayment, while allowing explicit allow_overpayment across create/update/approve', async () => {
+    it('checks repeated lines together and leaves an unattached receipt valid', async () => {
+      const { financeService } = setupReceiptHarness([
+        { id: 1, order_code: 'SO-01', status: SalesOrderStatus.DELIVERED, total_amount: 100 },
+      ]);
+      await expect(financeService.createPayment({
+        amount: 110, cash_account_id: 1,
+        allocations: [{ refCode: 'SO-01', amount: 50 }, { refCode: 'SO-01', amount: 60 }],
+      })).rejects.toThrow(/vượt quá số còn phải thu/);
+      await expect(financeService.createPayment({ amount: 110, cash_account_id: 1 }))
+        .resolves.toMatchObject({ amount: 110 });
+    });
+
+    it('requires explicit overpayment on create, update and approval and always checks allocation totals', async () => {
       const orders = [
         { id: 1, order_code: 'SO-01', status: SalesOrderStatus.DELIVERED, total_amount: 500000 },
         { id: 2, order_code: 'SO-02', status: SalesOrderStatus.DELIVERED, total_amount: 300000 },
@@ -391,15 +422,15 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
         }),
       ).rejects.toThrow(BadRequestException);
 
-      // Single-line allocation exceeding SO-01 remaining even with allow_overpayment
+      // The flag cannot waive the allocation total.
       await expect(
         financeService.createPayment({
           amount: 120000,
-          allocations: [{ refCode: 'SO-01', amount: 120000 }],
+          allocations: [{ refCode: 'SO-01', amount: 110000 }],
           allow_overpayment: true,
           cash_account_id: 1,
         }),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(/Tổng số tiền phân bổ/);
 
       // Single-SO receipt without allocations exceeding remaining without allow_overpayment -> blocked
       await expect(
@@ -410,7 +441,7 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
         }),
       ).rejects.toThrow(BadRequestException);
 
-      // Draft receipt created within remaining, then updated/approved over remaining without flag -> blocked, with flag -> allowed
+      // Consent on update does not carry over to approval.
       const draft = await financeService.createPayment({
         refCode: 'SO-01',
         amount: 80000,
@@ -421,21 +452,29 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
         financeService.updateTransaction(draft.id, { amount: 120000 }),
       ).rejects.toThrow(BadRequestException);
       await expect(
+        financeService.updateTransaction(draft.id, { amount: 120000, allow_overpayment: true }),
+      ).resolves.toMatchObject({ amount: 120000 });
+      await expect(financeService.approveTransaction(draft.id, {})).rejects.toThrow(BadRequestException);
+      await expect(
         financeService.approveTransaction(draft.id, {
-          draftChanges: { amount: 120000 },
+          draftChanges: { amount: 130000 },
           allow_overpayment: true,
         }),
-      ).resolves.toMatchObject({ success: true });
+      ).resolves.toMatchObject({ success: true, transaction: { amount: 130000, status: 'COMPLETED' } });
 
-      // Explicit overpayment flow (SalesPayments.tsx CREDIT/REFUND flow) -> allowed
-      const { financeService: overpayService } = setupReceiptHarness(orders, existing);
-      const explicitOverpay = await overpayService.createPayment({
+      await expect(financeService.createPayment({
+        amount: 120000,
+        allocations: [{ refCode: 'SO-01', amount: 120000 }],
+        allow_overpayment: true,
+        cash_account_id: 1,
+      })).resolves.toMatchObject({ amount: 120000 });
+
+      await expect(financeService.createPayment({
         refCode: 'SO-01',
         amount: 120000,
         allow_overpayment: true,
         cash_account_id: 1,
-      });
-      expect(explicitOverpay.amount).toBe(120000);
+      })).resolves.toMatchObject({ amount: 120000 });
 
       // Valid exact allocation across 2 orders succeeds
       const { financeService: freshService } = setupReceiptHarness(orders, existing);
@@ -511,6 +550,27 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       return qb;
     }
 
+    it('keeps refund-only customer revenue negative and aligned with the monthly KPI', async () => {
+      const orderRepo = {
+        createQueryBuilder: () => createMockQueryBuilder(() => [{ customerId: 7 }]),
+        find: jest.fn().mockResolvedValue([{ order_code: 'SO-7', customer_id: 7, status: 'DELIVERED' }]),
+      };
+      const transRepo = { find: jest.fn().mockResolvedValue([
+        { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_RETURN_REFUND', date: '2026-12-04',
+          allocations: [{ refCode: 'SO-7', amount: 10.25 }, { refCode: 'SO-8', amount: 20 }] },
+        { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', date: '2026-12-05',
+          reference_code: 'SO-7', amount: 5.5 },
+      ]) };
+      const service = Object.assign(Object.create(SalesService.prototype), { orderRepo, transRepo });
+      const start = new Date('2026-12-01T00:00:00Z');
+      const end = new Date('2026-12-31T12:00:00Z');
+      expect(await service.calculateTopCustomersData(start, end, 9)).toMatchObject([{ paidAmount: -15.75 }]);
+      expect((await service.loadPaidRevenueCentsByMonth(start, end, 9)).get('2026-12')).toBe(-1575);
+      const where = transRepo.find.mock.calls[0][0].where;
+      expect(where[2].reference_type.value).toContain('SALES_RETURN_REFUND');
+      expect(where[2].date.value).toEqual(['2026-12-01', '2026-12-31']);
+    });
+
     it('allocates post-adjustment order revenue proportionally by item subtotal, subtracts return line_total, and applies productType filter', async () => {
       const capturedStates: any[] = [];
 
@@ -568,12 +628,41 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       }
 
       // Without productType filter, parameter should not be applied
-      await salesService.calculateTopProductsData(start, end, undefined, undefined);
+      await salesService.calculateTopProductsData(start, end, 9, '   ');
+      expect(capturedStates[2].params.revenueOwnerId).toBe(9);
+      await salesService.calculateTopProductsData(start, end, 9, '  MAU  ');
+      expect(capturedStates[3].params.productType).toBe('MAU');
+      expect(capturedStates[3].joins.find((j: any) => j.alias === 'order_totals').sub.wheres).toEqual([]);
       expect(capturedStates[2].wheres).not.toContain('p.product_type = :productType');
     });
   });
 
   describe('36-15: DB SUM/GROUP BY aggregation vs in-memory calculation parity', () => {
+    it('pages grouped cash flow without including a mixed-owner receipt', async () => {
+      const qb = new DataSource({ type: 'postgres' }).createQueryBuilder().from('transactions', 't');
+      const grouped = jest.spyOn(qb, 'getRawMany')
+        .mockResolvedValueOnce([
+          { type: 'INCOME', reference_type: 'SALES', reference_code: 'SO-A', total: '300.45', count: '999', last_id: 999 },
+          { type: 'INCOME', reference_type: 'SALES', allocations: [{ refCode: 'SO-A' }, { refCode: 'SO-B' }],
+            total: '120', count: '1', last_id: 1000 },
+        ])
+        .mockResolvedValueOnce([{ type: 'EXPENSE', total: '10.15', count: '1', last_id: 1001 }]);
+      const transRepo = { find: jest.fn(), createQueryBuilder: () => qb };
+      const service = Object.assign(Object.create(FinanceService.prototype), {
+        transRepo,
+        ownerScope: { predicate: async () => ({ parameters: { salesOwnerScopeActorId: 9 } }) },
+        orderRepo: { find: async () => [
+          { order_code: 'SO-A', assigned_to_id: 9 }, { order_code: 'SO-B', assigned_to_id: 8 },
+        ] },
+      });
+      expect(await service.getSummary()).toEqual({ income: 300.45, expense: 10.15, balance: null });
+      expect(grouped).toHaveBeenCalledTimes(2);
+      expect(qb.getParameters().cursor).toBe(1000);
+      expect(qb.getQuery()).toContain('LIMIT 1000');
+      expect(qb.getQuery()).toContain('GROUP BY t.type, t.reference_type, t.reference_code, t.allocations');
+      expect(transRepo.find).not.toHaveBeenCalled();
+    });
+
     it('getSummary uses DB SUM/GROUP BY without full-table find and matches in-memory sum on identical fake data', async () => {
       const fakeTxs: any[] = [
         { id: 1, type: 'INCOME', status: 'COMPLETED', amount: '500000.50', reference_type: 'SALES', reference_code: 'SO-1' },
@@ -633,6 +722,35 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       expect(dbSummary).toEqual(expectedSummary);
     });
 
+    it.each([[1.005, 101], [2.675, 268], [60, 6000]])('rounds legacy %s per line and exposes only owner A’s share and status', async (raw, cents) => {
+      const order = { id: 1, order_code: 'SO-A', assigned_to_id: 1, total_amount: 100, items: [] };
+      const voucher = {
+        id: 5, type: 'INCOME' as const, status: 'COMPLETED' as const, reference_type: 'SALES',
+        date: '2026-12-01', created_at: new Date('2026-12-01'), amount: cents / 100 + 40,
+        allocations: [{ refCode: 'SO-A', amount: raw }, { refCode: 'SO-B', amount: 40 }],
+      };
+      expect(getOrderAllocatedCents(voucher, 'SO-A')).toBe(cents);
+      const createQueryBuilder = aggregateBuilder([voucher]);
+      const orders = { find: jest.fn().mockResolvedValueOnce([order]).mockResolvedValue([
+        order, { order_code: 'SO-B', assigned_to_id: 2 },
+      ]) };
+      const finance = new FinanceService(
+        { createQueryBuilder } as any, {} as any, orders as any, {} as any, {} as any, {} as any,
+        { getCostBreakdowns: async () => ({}) } as any, undefined, undefined, undefined, undefined, undefined, undefined,
+        { predicate: async () => ({ parameters: { salesOwnerScopeActorId: 1 } }) } as any,
+      );
+      const [report] = await finance.getSOProfitList();
+      const sql = createQueryBuilder.mock.results[0].value.getQuery();
+      expect(sql).toContain(`SUM(FLOOR(COALESCE(NULLIF(parts.line ->> 'amount', ''), '0')::numeric * 100 + 0.5)) AS "allocated_cents"`);
+      expect(sql).toContain('t.status AS status');
+      expect(report).toMatchObject({ gross_income: cents / 100, real_income: cents / 100 });
+      expect(report.income_transactions).toEqual([{
+        id: 5, date: voucher.date, created_at: voucher.created_at, type: 'INCOME', payment_kind: 'PAYMENT',
+        status: 'COMPLETED', reference_code: 'SO-A', amount: cents / 100, allocated_amount: cents / 100,
+        is_refund: false, expense_group: 'OTHER',
+      }]);
+    });
+
     it('getSOProfitList avoids double-counting linked return refunds, ignores unrelated orders, and skips query when empty', async () => {
       const sos = [
         { id: 1, order_code: 'SO-M1', status: SalesOrderStatus.DELIVERED, total_amount: 500000, items: [] },
@@ -646,6 +764,7 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       ];
 
       const transRepo: any = {
+        createQueryBuilder: aggregateBuilder(allTxs),
         find: jest.fn(async ({ where }: any) => allTxs.filter(t => !where?.status || t.status === where.status)),
       };
       const orderRepo: any = {
@@ -687,7 +806,13 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       // Empty SO list skips transaction query altogether
       orderRepo.find.mockResolvedValueOnce([]);
       expect(await finance.getSOProfitList()).toEqual([]);
-      expect(transRepo.find).toHaveBeenCalledTimes(1);
+      expect(transRepo.find).not.toHaveBeenCalled();
+      expect(transRepo.createQueryBuilder).toHaveBeenCalledTimes(1);
+      const qb = transRepo.createQueryBuilder.mock.results[0].value;
+      expect(qb.getQuery()).toContain('SUM(SUM(FLOOR(');
+      expect(qb.getQuery()).toContain('GROUP BY t.id');
+      expect(qb.getQuery()).toContain('jsonb_array_elements');
+      expect(qb.getParameters()).toMatchObject({ status: 'COMPLETED', codes: ['SO-M1'] });
     });
   });
 });

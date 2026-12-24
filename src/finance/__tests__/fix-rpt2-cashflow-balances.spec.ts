@@ -1,3 +1,4 @@
+import { aggregateBuilder } from './finance-aggregate.mock';
 import { shiftBusinessDate, todayVN } from '../../common/business-date';
 import { CashAccountsService } from '../cash-accounts.service';
 import { UNCLASSIFIED_ACCOUNT_CODE } from '../cash-account.utils';
@@ -39,6 +40,7 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
     const ledger = await cashAccountsService.getLedger({ dateFrom: twoDaysAgo, dateTo: today });
 
     const financeTransRepo: any = {
+      createQueryBuilder: aggregateBuilder(txs),
       find: jest.fn(async ({ where }: any) =>
         txs.filter((t) => !where?.status || t.status === where.status),
       ),

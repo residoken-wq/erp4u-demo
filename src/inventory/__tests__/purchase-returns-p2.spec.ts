@@ -8,6 +8,7 @@ import { PermissionsGuard } from '../../auth/permissions.guard';
 import { RbacAccessLogService } from '../../auth/rbac-access-log.service';
 import { RbacModeService } from '../../auth/rbac-mode.service';
 import { RbacGuard } from '../../auth/rbac.guard';
+import { aggregateBuilder } from '../../finance/__tests__/finance-aggregate.mock';
 import { FinanceService } from '../../finance/finance.service';
 import { Material } from '../../materials/material.entity';
 import { Product } from '../../products/product.entity';
@@ -800,6 +801,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       );
 
       // Kiểm tra getSOProfitList trừ đúng chi phí NPL hoàn
+      (financeService as any).transRepo.createQueryBuilder = aggregateBuilder(store.transactions);
       const profitList = await financeService.getSOProfitList();
       const soA = profitList.find((x) => x.order_code === 'SO-A');
       const soB = profitList.find((x) => x.order_code === 'SO-B');

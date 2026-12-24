@@ -1,5 +1,5 @@
 import { Repository } from 'typeorm';
-import { findOrderPayments, getOrderAllocatedAmount, isNonSalesIncome, receiptCodes, summarizeOrderPayments } from './order-payment';
+import { findOrderPayments, orderPaymentCents, isNonSalesIncome, receiptCodes, summarizeOrderPayments } from './order-payment';
 import { Transaction } from './transaction.entity';
 
 export interface ReceivableOrder {
@@ -124,19 +124,17 @@ export function computeOrderReceivableFromPayments(
     const linkedIds = Array.isArray(summary?.refund_transaction_ids)
         ? new Set(summary.refund_transaction_ids.map(id => Number(id)).filter(Number.isFinite))
         : null;
-    const directRefund = Math.round(
-        validRows.reduce((sum, row) => {
-            if (
-                row.type === 'EXPENSE' &&
-                String(row.reference_type || '').trim().toUpperCase() === 'SALES_RETURN_REFUND' &&
-                (!row.status || row.status === 'COMPLETED') &&
-                !(linkedIds && row.id != null && linkedIds.has(Number(row.id)))
-            ) {
-                return sum + getOrderAllocatedAmount(row, order.order_code);
-            }
-            return sum;
-        }, 0) * 100,
-    ) / 100;
+    const directRefund = validRows.reduce((sum, row) => {
+        if (
+            row.type === 'EXPENSE' &&
+            String(row.reference_type || '').trim().toUpperCase() === 'SALES_RETURN_REFUND' &&
+            (!row.status || row.status === 'COMPLETED') &&
+            !(linkedIds && row.id != null && linkedIds.has(Number(row.id)))
+        ) {
+            return sum - orderPaymentCents(row, order.order_code);
+        }
+        return sum;
+    }, 0) / 100;
 
     const refundedAmount = resolveReturnRefundAmount(directRefund, summary);
     const paidAmount = netPaidAfterReturns(baseSummary.paid_amount, directRefund, summary);

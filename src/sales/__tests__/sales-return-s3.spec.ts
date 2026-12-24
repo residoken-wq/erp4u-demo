@@ -1,3 +1,4 @@
+import { aggregateBuilder } from '../../finance/__tests__/finance-aggregate.mock';
 jest.mock('../../inventory/inventory-lock.helper', () => require('../../inventory/__tests__/mock-warehouse-locks').mockWarehouseLockQueries());
 
 import {
@@ -1042,6 +1043,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     });
 
     // Check SO profit: net income = 400k - 200k = 200k; net expense (COGS) = 120k - 60k = 60k; profit = 140k!
+    Object.assign(h.repos.transRepo, { createQueryBuilder: aggregateBuilder(h.state.transactions) });
     const profits = await h.financeService.getSOProfitList();
     const row = profits.find((p) => p.order_code === 'SO-PROFIT-01');
     expect(row).toBeDefined();
