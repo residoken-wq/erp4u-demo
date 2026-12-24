@@ -409,5 +409,88 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
       expect(finished.status).toBe('COMPLETED');
       expect(h.state.pfos[0].status).toBe(PfoStatus.CLOSED);
     });
+
+    it('finishProduction auto-closes PFO when cancelled order A has open WO and order B completes, while independent open WO still blocks closing', async () => {
+      const h = buildFix12Harness();
+      h.state.orders[0].status = 'PLANNED'; // LSX A (#1) sẽ bị huỷ
+      h.state.orders.push({
+        id: 2,
+        code: 'LSX-DEMO-02',
+        product_id: 20,
+        pfo_id: 10,
+        assigned_supplier_id: null,
+        quantity: 10,
+        status: 'IN_PROGRESS',
+        actual_received_quantity: null,
+        bom_snapshot: [{ material_id: 50, quantity: 2, waste_percent: 0 }],
+      });
+      h.state.workOrders.push({
+        id: 60,
+        code: 'WO-CANCELLED-ORDER-60',
+        pfo_id: 10,
+        production_order_id: 1,
+        status: WorkOrderStatus.IN_PROGRESS,
+      });
+
+      await h.prodService.cancelProduction(
+        1,
+        { reason: 'Huỷ lệnh A', return_materials: true },
+        { id: 1, name: 'Quản lý SX' },
+      );
+      expect(h.state.orders[0].status).toBe('CANCELLED');
+      // Không tự huỷ WO trong luồng huỷ lệnh
+      expect(h.state.workOrders[0].status).toBe(WorkOrderStatus.IN_PROGRESS);
+
+      const finishedB: any = await h.prodService.finishProduction(
+        2,
+        { received_quantity: 10, warehouse_code: 'KHO_TP', idempotency_key: 'fin-cancel-sibling-close' },
+        { id: 1, name: 'Sản xuất Demo' },
+      );
+      expect(finishedB.status).toBe('COMPLETED');
+      expect(h.state.pfos[0].status).toBe(PfoStatus.CLOSED);
+
+      // Nếu còn WO độc lập (production_order_id null) đang mở thì PFO vẫn không tự đóng
+      const h2 = buildFix12Harness();
+      h2.state.orders[0].status = 'CANCELLED';
+      h2.state.orders.push({
+        id: 2,
+        code: 'LSX-DEMO-02',
+        product_id: 20,
+        pfo_id: 10,
+        assigned_supplier_id: null,
+        quantity: 10,
+        status: 'IN_PROGRESS',
+        actual_received_quantity: null,
+        bom_snapshot: [{ material_id: 50, quantity: 2, waste_percent: 0 }],
+      });
+      h2.state.workOrders.push(
+        {
+          id: 61,
+          code: 'WO-CANCELLED-ORDER-61',
+          pfo_id: 10,
+          production_order_id: 1,
+          status: WorkOrderStatus.PENDING,
+        },
+        {
+          id: 62,
+          code: 'WO-INDEP-62',
+          pfo_id: 10,
+          production_order_id: null,
+          status: WorkOrderStatus.PENDING,
+        },
+      );
+
+      const finishedWithIndep: any = await h2.prodService.finishProduction(
+        2,
+        { received_quantity: 10, warehouse_code: 'KHO_TP', idempotency_key: 'fin-indep-open' },
+        { id: 1, name: 'Sản xuất Demo' },
+      );
+      expect(finishedWithIndep.status).toBe('COMPLETED');
+      expect(h2.state.pfos[0].status).toBe(PfoStatus.RECONCILIATION);
+      expect(finishedWithIndep.warnings).toEqual(
+        expect.arrayContaining([expect.stringContaining('WO-INDEP-62')]),
+      );
+      expect(finishedWithIndep.warnings.join(' ')).not.toContain('WO-CANCELLED-ORDER-61');
+    });
   });
 });
