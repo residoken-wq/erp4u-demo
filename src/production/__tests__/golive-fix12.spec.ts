@@ -39,10 +39,11 @@ import { recalculateProductionOrderStatus } from '../../common/utils/production-
 import { buildFix12Harness } from './production-flow-harness';
 
 describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/PFO guards', () => {
-  describe('33-08: GoodsIssue client_request_id & PFO issued_quantity sync in transaction', () => {
-    it('requires client_request_id for PFO/ProductionOrder GoodsIssue, replays same payload idempotently, and rejects mismatched payload', async () => {
+  describe('33-08: GoodsIssue idempotency_key/client_request_id & PFO issued_quantity sync in transaction', () => {
+    it('requires a request key for PFO/LSX GoodsIssue, accepts idempotency_key alias (UUID), replays same payload idempotently, and rejects mismatched payload with 409', async () => {
       const h = buildFix12Harness();
 
+      // Phiếu gắn lệnh SX/PFO vẫn bắt buộc khoá chống lặp (giữ từ trước go-live); idempotency_key là bí danh được chấp nhận.
       await expect(
         h.invService.createGoodsIssue({
           type: GoodsIssueType.PRODUCTION,
@@ -56,16 +57,17 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         h.invService.createGoodsIssue({
           type: GoodsIssueType.PRODUCTION,
           pfo_id: 10,
-          client_request_id: 'invalid key with spaces',
+          idempotency_key: 'invalid key with spaces',
           items: [{ material_id: 50, quantity: 5 }],
         }),
       ).rejects.toThrow(BadRequestException);
 
+      const uuidKey = '550e8400-e29b-41d4-a716-446655440000';
       const first = await h.invService.createGoodsIssue({
         type: GoodsIssueType.PRODUCTION,
         pfo_id: 10,
         production_order_id: 1,
-        client_request_id: 'pxk-pfo10-attempt-1',
+        idempotency_key: uuidKey,
         issue_date: '2026-12-15',
         note: 'Xuất đợt 1',
         items: [{ material_id: 50, quantity: 8 }],
@@ -75,7 +77,7 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         type: GoodsIssueType.PRODUCTION,
         pfo_id: 10,
         production_order_id: 1,
-        client_request_id: 'pxk-pfo10-attempt-1',
+        idempotency_key: uuidKey,
         issue_date: '2026-12-15',
         note: 'Xuất đợt 1',
         items: [{ material_id: 50, quantity: 8 }],
@@ -89,21 +91,21 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         type: GoodsIssueType.PRODUCTION,
         pfo_id: '10',
         production_order_id: '1',
-        client_request_id: 'pxk-pfo10-attempt-1',
+        idempotency_key: uuidKey,
         issue_date: '2026-12-15',
         note: '  Xuất đợt 1 ',
         items: [{ material_id: '50', quantity: '8' }],
       });
       expect(replayStringIds.id).toBe(first.id);
       expect(h.state.issues).toHaveLength(1);
-      expect(h.advisoryLocks).toContainEqual({ ns: 22, key: 'pxk-pfo10-attempt-1' });
+      expect(h.advisoryLocks).toContainEqual({ ns: 22, key: uuidKey });
 
       await expect(
         h.invService.createGoodsIssue({
           type: GoodsIssueType.PRODUCTION,
           pfo_id: 10,
           production_order_id: 1,
-          client_request_id: 'pxk-pfo10-attempt-1',
+          idempotency_key: uuidKey,
           issue_date: '2026-12-15',
           note: 'Xuất đợt 1',
           items: [{ material_id: 50, quantity: 12 }],
@@ -137,13 +139,41 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
       expect(h.state.stocks.find((s) => s.warehouse_code === 'KHO_NPL')!.quantity).toBe(90);
       expect(h.state.issues).toHaveLength(2);
     });
+
+    it('confirmGoodsIssue warns (not blocks) and issueMaterialForPfoRequirement still blocks when exceeding BOM / planned_quantity', async () => {
+      const h = buildFix12Harness();
+      const gi = await h.invService.createGoodsIssue({
+        type: GoodsIssueType.PRODUCTION,
+        pfo_id: 10,
+        production_order_id: 1,
+        client_request_id: 'pxk-over-bom-1',
+        items: [{ material_id: 50, quantity: 22 }], // planned_quantity = 20
+      });
+
+      const confirmed: any = await h.invService.confirmGoodsIssue(gi.id, 'Thủ kho Demo');
+      expect(confirmed.status).toBe(GoodsIssueStatus.CONFIRMED);
+      expect(h.state.pfoReqs[0].issued_quantity).toBe(22);
+      expect(confirmed.warnings).toEqual(
+        expect.arrayContaining([expect.stringContaining('vượt định mức')]),
+      );
+
+      // Xuất theo yêu cầu PFO vẫn chặn cứng khi vượt định mức kế hoạch (giữ từ trước go-live)
+      await expect(
+        h.invService.issueMaterialForPfoRequirement({
+          reqId: 101,
+          issueQty: 3,
+          client_request_id: 'req-101-over-bom',
+          updated_by: 'Thủ kho Demo',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('33-09: Shared recalculateProductionOrderStatus across warehouse and production operations', () => {
-    it('keeps PLANNED after GoodsIssue confirm (start is explicit), stays IN_PROGRESS through consumption/TP import, and never auto-completes', async () => {
+    it('transitions PLANNED -> IN_PROGRESS on GoodsIssue confirm with production_order_id, stays IN_PROGRESS through consumption/TP import, and never auto-completes', async () => {
       const h = buildFix12Harness();
 
-      // 1. Confirm PXK -> giữ PLANNED, người dùng bấm Bắt đầu
+      // 1. Confirm PXK gắn production_order_id -> tự chuyển PLANNED -> IN_PROGRESS trong cùng transaction
       const gi = await h.invService.createGoodsIssue({
         type: GoodsIssueType.PRODUCTION,
         pfo_id: 10,
@@ -152,10 +182,9 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         items: [{ material_id: 50, quantity: 10 }],
       });
       await h.invService.confirmGoodsIssue(gi.id, 'Kho Demo');
-      expect(h.state.orders[0].status).toBe('PLANNED');
+      expect(h.state.orders[0].status).toBe('IN_PROGRESS');
 
-      // 2. Người dùng bấm Bắt đầu (giả lập), ghi tiêu hao -> giữ IN_PROGRESS
-      h.state.orders[0].status = 'IN_PROGRESS';
+      // 2. Ghi tiêu hao -> giữ IN_PROGRESS
       const issueItem = h.state.issueItems.find((it) => it.issue_id === gi.id);
       await h.prodService.recordConsumption(
         1,
@@ -230,6 +259,26 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
 
       expect(h.state.orders[0].status).toBe('COMPLETED');
       expect(h.state.orders[1].status).toBe('CANCELLED');
+    });
+
+    it('finishProduction warns (without blocking) when internal order has no ProductionConsumption or no BOM', async () => {
+      const h = buildFix12Harness();
+      h.state.orders[0].status = 'IN_PROGRESS';
+      h.state.orders[0].bom_snapshot = [];
+
+      const finished: any = await h.prodService.finishProduction(
+        1,
+        { received_quantity: 10, warehouse_code: 'KHO_TP', idempotency_key: 'fin-warn-no-bom-cons' },
+        { id: 1, name: 'Sản xuất Demo' },
+      );
+
+      expect(finished.status).toBe('COMPLETED');
+      expect(finished.warnings).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('chưa có định mức BOM'),
+          expect.stringContaining('ProductionConsumption'),
+        ]),
+      );
     });
   });
 
@@ -330,7 +379,7 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         status: MilestoneStatus.IN_PROGRESS,
       });
 
-      const finished = await h.prodService.finishProduction(
+      const finished: any = await h.prodService.finishProduction(
         1,
         { received_quantity: 10, warehouse_code: 'KHO_TP', idempotency_key: 'fin-3310' },
         { id: 1, name: 'Sản xuất Demo' },
@@ -338,6 +387,9 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
 
       expect(finished.status).toBe('COMPLETED');
       expect(h.state.pfos[0].status).toBe(PfoStatus.RECONCILIATION);
+      expect(finished.warnings).toEqual(
+        expect.arrayContaining([expect.stringContaining('WO-UNLINKED-52')]),
+      );
     });
 
     it('finishProduction auto-closes PFO when everything is done and only PENDING/IN_PROGRESS milestones remain', async () => {

@@ -401,6 +401,7 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
 
     await h.invService.confirmGoodsIssue(101, 'Thu kho');
 
+    expect(h.state.orders[0].status).toBe('IN_PROGRESS');
     expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(95);
     expect(h.state.issueItems[0].allocated_quantity).toBe(5);
     expect(h.state.allocations).toEqual([
@@ -426,17 +427,15 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
       'InventoryStock:KHO_NPL:50',
     ]);
 
-    const started = await h.prodService.startProduction(1, { name: 'Planner' });
-
-    expect(started.status).toBe('IN_PROGRESS');
-    // Must NOT create a second PXK or deduct KHO_NPL a second time
+    // 33-09: Lệnh đã chuyển IN_PROGRESS sau xác nhận PXK gắn lệnh, nên startProduction từ chối và không xuất trùng
+    await expect(h.prodService.startProduction(1, { name: 'Planner' })).rejects.toThrow(BadRequestException);
     expect(h.state.issues).toHaveLength(1);
     expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(95);
     expect(h.state.issueItems[0].allocated_quantity).toBe(5);
     expect(h.state.allocations).toHaveLength(1);
   });
 
-  it('F1 variant (partial PXK): partial direct PXK + shared PFO PXK deducts correctly and issues only remaining quantity', async () => {
+  it('F1 variant (partial PXK): partial direct PXK transitions PLANNED->IN_PROGRESS and shared PFO PXK covers pool without over-issuing', async () => {
     const h = createF1Harness({
       'SP-10': [{ material_id: 50, quantity: 1 }],
     });
@@ -488,17 +487,18 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
 
     await h.invService.confirmGoodsIssue(101, 'Thu kho');
     expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(96);
+    expect(h.state.orders[0].status).toBe('IN_PROGRESS');
 
-    const started = await h.prodService.startProduction(1, { name: 'Planner' });
-    expect(started.status).toBe('IN_PROGRESS');
-
-    // Only remaining 3 kg (10 - 4 - 3) is issued on start
-    expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(93);
-    expect(h.state.issues).toHaveLength(3);
-    const autoIssue = h.state.issues[2];
-    const autoItems = h.state.issueItems.filter((it) => it.issue_id === autoIssue.id);
-    expect(autoItems).toHaveLength(1);
-    expect(autoItems[0]).toMatchObject({ material_id: 50, quantity: 3, allocated_quantity: 3 });
+    const poolRes = await h.invService.allocateProductionOrderIssuePool(
+      {
+        productionOrderId: 1,
+        pfoId: 5,
+        assignedSupplierId: null,
+        plannedItems: [{ material_id: 50, quantity: 10 }],
+      },
+      h.manager,
+    );
+    expect(poolRes.itemsToIssue).toEqual([{ material_id: 50, quantity: 3 }]);
 
     // No line exceeds its own quantity
     for (const it of h.state.issueItems) {
@@ -540,22 +540,28 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     );
 
     await h.invService.confirmGoodsIssue(101, 'Thu kho');
+    expect(h.state.orders[0].status).toBe('IN_PROGRESS');
     expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(93);
     expect(h.state.stocks.find((s) => s.item_id === 51).quantity).toBe(95);
     expect(h.state.stocks.find((s) => s.item_id === 52).quantity).toBe(100);
 
-    await h.prodService.startProduction(1, { name: 'Planner' });
+    const poolRes = await h.invService.allocateProductionOrderIssuePool(
+      {
+        productionOrderId: 1,
+        pfoId: 5,
+        assignedSupplierId: 7,
+        plannedItems: [
+          { material_id: 50, quantity: 5 },
+          { material_id: 51, quantity: 8 },
+          { material_id: 52, quantity: 4 },
+        ],
+      },
+      h.manager,
+    );
 
-    // M50: 0 additional; M51: 3 additional (8 - 3 - 2); M52: 4 additional
-    expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(93);
-    expect(h.state.stocks.find((s) => s.item_id === 51).quantity).toBe(92);
-    expect(h.state.stocks.find((s) => s.item_id === 52).quantity).toBe(96);
-
-    const autoIssue = h.state.issues[1];
-    const autoItems = h.state.issueItems.filter((it) => it.issue_id === autoIssue.id);
-    expect(autoItems).toEqual([
-      expect.objectContaining({ material_id: 51, quantity: 3, allocated_quantity: 3 }),
-      expect.objectContaining({ material_id: 52, quantity: 4, allocated_quantity: 4 }),
+    expect(poolRes.itemsToIssue).toEqual([
+      { material_id: 51, quantity: 3 },
+      { material_id: 52, quantity: 4 },
     ]);
     expect(h.state.issueItems.find((it) => it.id === 1001).allocated_quantity).toBe(7);
     expect(h.state.issueItems.find((it) => it.id === 1002).allocated_quantity).toBe(3);
@@ -594,6 +600,7 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     });
 
     const confirmed = await h.invService.confirmGoodsIssue(101, 'Thu kho');
+    expect(h.state.orders[0].status).toBe('IN_PROGRESS');
     // Calling allocateDirectGoodsIssue again is idempotent (no duplicate key error, no over-allocation)
     await (h.invService as any).allocateDirectGoodsIssue(confirmed, h.manager);
     expect(h.state.allocations).toHaveLength(1);
@@ -612,22 +619,10 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     expect(pool2.itemsToIssue).toEqual([]);
     expect(h.state.allocations).toHaveLength(1);
 
-    h.state.orders[0].assigned_supplier_id = 15;
-    await expect(h.prodService.startProduction(1, { name: 'Planner' })).rejects.toThrow(/đã được cấp NPL/);
-    expect(h.state.issues).toHaveLength(1);
-    expect(h.state.stocks.find(s => s.item_id === 50).quantity).toBe(95);
-    h.state.orders[0].assigned_supplier_id = null;
-
-    // First startProduction succeeds without issuing stock again
-    const started = await h.prodService.startProduction(1, { name: 'Planner' });
-    expect(started.status).toBe('IN_PROGRESS');
-    expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(95);
-    expect(h.state.issues).toHaveLength(1);
-
-    // Second startProduction rejects cleanly and leaves stock & allocations untouched
+    // Calling startProduction after PXK confirm rejects cleanly and leaves stock & allocations untouched
     await expect(h.prodService.startProduction(1, { name: 'Planner' })).rejects.toThrow(BadRequestException);
-    expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(95);
     expect(h.state.issues).toHaveLength(1);
+    expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(95);
     expect(h.state.allocations).toHaveLength(1);
   });
 });

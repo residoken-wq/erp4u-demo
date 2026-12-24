@@ -2555,7 +2555,15 @@ export class InventoryService {
     const effectivePfoId = data?.pfo_id ?? data?.plan_id ?? null;
     const productionOrderId = data?.production_order_id ? Number(data.production_order_id) : null;
     const poId = data?.po_id ? Number(data.po_id) : null;
-    const clientRequestId = normalizeClientRequestId(extractClientRequestId(data, req));
+    const rawIdempotencyHdr = req?.headers?.['x-idempotency-key'];
+    const idempotencyHdrVal = Array.isArray(rawIdempotencyHdr) ? rawIdempotencyHdr[0] : rawIdempotencyHdr;
+    const rawRequestKey =
+      extractClientRequestId(data, req) ??
+      (data?.idempotency_key != null ? String(data.idempotency_key) : undefined) ??
+      (data?.idempotencyKey != null ? String(data.idempotencyKey) : undefined) ??
+      (typeof idempotencyHdrVal === 'string' && idempotencyHdrVal.trim() ? idempotencyHdrVal.trim() : undefined);
+    const clientRequestId = normalizeClientRequestId(rawRequestKey);
+    // Giữ yêu cầu khoá chống lặp cho phiếu gắn lệnh SX/PFO/PO (đã bắt buộc trước go-live).
     const requiresClientRequestId = Boolean(
       effectivePfoId || productionOrderId || poId || data?.type === GoodsIssueType.PRODUCTION,
     );
@@ -3268,7 +3276,159 @@ export class InventoryService {
         await recalculateProductionOrderStatus(confirmed.production_order_id, manager);
       }
     }
+    const warnings = await this.collectGoodsIssueBomWarnings(confirmed, manager || giRepo?.manager);
+    if (warnings.length > 0) {
+      return Object.assign(confirmed, { warnings });
+    }
     return confirmed;
+  }
+
+  private async collectGoodsIssueBomWarnings(
+    gi: GoodsIssue,
+    txManager?: EntityManager | null,
+  ): Promise<string[]> {
+    if (!txManager || typeof txManager.getRepository !== 'function') return [];
+    const distinctMatIds = sortUniqueNumericIds(
+      (gi.items || [])
+        .filter((it) => it?.material_id && Number(it.quantity) > 0)
+        .map((it) => it.material_id),
+    );
+    if (distinctMatIds.length === 0) return [];
+
+    const warnings: string[] = [];
+    const warnedMaterials = new Set<number>();
+
+    let effectivePfoId = gi.pfo_id ?? null;
+    let linkedOrder: any = null;
+    if (gi.production_order_id != null) {
+      try {
+        const prodRepo = txManager.getRepository<any>('ProductionOrder');
+        if (prodRepo && typeof prodRepo.findOne === 'function') {
+          linkedOrder = await prodRepo.findOne({ where: { id: gi.production_order_id } });
+          if (!effectivePfoId && linkedOrder?.pfo_id) {
+            effectivePfoId = linkedOrder.pfo_id;
+          }
+        }
+      } catch {
+        // Ignore in isolated tests without ProductionOrder metadata
+      }
+    }
+    if (!effectivePfoId && gi.po_id) {
+      try {
+        const poForPfo = await txManager.getRepository(PurchaseOrder).findOne({ where: { id: gi.po_id } });
+        if (poForPfo?.pfo_id) effectivePfoId = poForPfo.pfo_id;
+      } catch {
+        // Ignore in isolated tests
+      }
+    }
+
+    if (effectivePfoId) {
+      try {
+        const pfoReqRepo = txManager.getRepository<any>('PfoMaterialRequirement');
+        if (pfoReqRepo && typeof pfoReqRepo.findOne === 'function') {
+          for (const matId of distinctMatIds) {
+            const pfoReq = await pfoReqRepo.findOne({
+              where: { pfo_id: effectivePfoId, material_id: matId },
+            });
+            if (!pfoReq) continue;
+            const issuedQty = this.round2(Number(pfoReq.issued_quantity || 0));
+            const plannedQty = this.round2(Number(pfoReq.planned_quantity || 0));
+            if (issuedQty > plannedQty) {
+              warnedMaterials.add(matId);
+              const matLabel = pfoReq.material_code || pfoReq.material_name || `#${matId}`;
+              warnings.push(
+                `Vật tư ${matLabel} đã xuất ${issuedQty}, vượt định mức kế hoạch PFO (${plannedQty})`,
+              );
+            }
+          }
+        }
+      } catch {
+        // Ignore in isolated tests without PfoMaterialRequirement metadata
+      }
+    }
+
+    if (linkedOrder) {
+      try {
+        let bomLines: any[] = Array.isArray(linkedOrder.bom_snapshot) ? linkedOrder.bom_snapshot : [];
+        if (bomLines.length === 0 && linkedOrder.bom_snapshot == null && linkedOrder.product_id) {
+          const productRepo = txManager.getRepository(Product);
+          const prod = productRepo && typeof productRepo.findOne === 'function'
+            ? await productRepo.findOne({ where: { id: linkedOrder.product_id } })
+            : null;
+          if (prod?.sku && typeof this.productsService?.getProductBOM === 'function') {
+            bomLines = (await this.productsService.getProductBOM(prod.sku)) || [];
+          }
+        }
+
+        if (bomLines.length > 0) {
+          const issuedByMaterial = new Map<number, number>();
+          const allocRepo = this.getOptionalRepo<ProductionOrderIssueAllocation>(
+            ProductionOrderIssueAllocation,
+            txManager,
+          );
+          if (allocRepo) {
+            const allocs = await allocRepo.find({ where: { production_order_id: linkedOrder.id } });
+            for (const al of allocs || []) {
+              if (al?.material_id && Number(al.allocated_quantity) > 0) {
+                const mId = Number(al.material_id);
+                issuedByMaterial.set(
+                  mId,
+                  this.round2((issuedByMaterial.get(mId) || 0) + Number(al.allocated_quantity)),
+                );
+              }
+            }
+          }
+          if (issuedByMaterial.size === 0) {
+            const giRepo = txManager.getRepository(GoodsIssue);
+            if (giRepo && typeof giRepo.find === 'function') {
+              const orderIssues = await giRepo.find({
+                where: {
+                  production_order_id: linkedOrder.id,
+                  status: In([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED]),
+                },
+                relations: ['items'],
+              });
+              for (const oGi of orderIssues || []) {
+                for (const it of oGi.items || []) {
+                  if (it?.material_id && Number(it.quantity) > 0) {
+                    const mId = Number(it.material_id);
+                    issuedByMaterial.set(
+                      mId,
+                      this.round2((issuedByMaterial.get(mId) || 0) + Number(it.quantity)),
+                    );
+                  }
+                }
+              }
+            }
+          }
+
+          for (const matId of distinctMatIds) {
+            if (warnedMaterials.has(matId)) continue;
+            const matchingBom = bomLines.filter((b) => Number(b?.material_id) === Number(matId));
+            if (matchingBom.length === 0) continue;
+            const bomLimit = this.round2(
+              matchingBom.reduce(
+                (sum, b) => sum + productionMaterialQuantity(linkedOrder.quantity, b),
+                0,
+              ),
+            );
+            const issuedTotal = issuedByMaterial.get(matId) || 0;
+            if (issuedTotal > bomLimit) {
+              warnedMaterials.add(matId);
+              const matchedItem = (gi.items || []).find((it) => Number(it.material_id) === matId);
+              const matLabel = matchedItem?.material?.code || matchedItem?.material?.name || `#${matId}`;
+              warnings.push(
+                `Vật tư ${matLabel} xuất cho lệnh ${linkedOrder.code || `#${linkedOrder.id}`} (${issuedTotal}) vượt định mức BOM (${bomLimit})`,
+              );
+            }
+          }
+        }
+      } catch {
+        // Ignore in isolated tests
+      }
+    }
+
+    return warnings;
   }
 
   async markGoodsIssueDelivered(id: number, manager?: EntityManager) {
@@ -3493,8 +3653,11 @@ export class InventoryService {
         );
       }
 
+      const plannedQty = this.round2(Number(req.planned_quantity || 0));
       const newTotal = this.round2(Number(req.issued_quantity || 0) + qty);
-      if (newTotal > Number(req.planned_quantity || 0)) {
+      const warnings: string[] = [];
+      // Giữ chặn cứng vượt định mức kế hoạch PFO (đã có trước go-live; xuất bù cần phê duyệt riêng).
+      if (newTotal > plannedQty) {
         throw new BadRequestException('Số lượng xuất kho vượt quá định mức BOM. Yêu cầu phê duyệt đặc biệt.');
       }
 
@@ -3532,6 +3695,7 @@ export class InventoryService {
         ...(updatedReq || req),
         goods_issue_id: confirmedGi.id,
         goods_issue_code: confirmedGi.code,
+        ...(warnings.length > 0 ? { warnings } : {}),
       };
     });
   }

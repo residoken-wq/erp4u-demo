@@ -222,8 +222,11 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
 
     const handleConfirmIssue = async (issueId: number) => {
         try {
-            await api.post(`/inventory/goods-issue/${issueId}/confirm`);
+            const res = await api.post(`/inventory/goods-issue/${issueId}/confirm`);
             message.success('Đã xác nhận xuất kho — Tồn kho đã cập nhật');
+            if (Array.isArray(res?.data?.warnings) && res.data.warnings.length > 0) {
+                res.data.warnings.forEach((w: string) => message.warning(w));
+            }
             fetchIssueHistory();
             onRefresh?.();
         } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi xác nhận'); }

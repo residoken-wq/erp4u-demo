@@ -700,11 +700,14 @@ const InventoryPage: React.FC = () => {
         const id = selectedGiForConfirm.id;
         if (!startGi(id)) return;
         try {
-            await api.post(`/inventory/goods-issue/${id}/confirm`, {
+            const res = await api.post(`/inventory/goods-issue/${id}/confirm`, {
                 supplier_id: bulkSupplierId,
                 items: confirmGiItems
             });
             message.success('Đã xác nhận xuất kho!');
+            if (Array.isArray(res?.data?.warnings) && res.data.warnings.length > 0) {
+                res.data.warnings.forEach((w: string) => message.warning(w));
+            }
             setIsConfirmGiModalOpen(false);
             await fetchData();
         } catch (e: any) {

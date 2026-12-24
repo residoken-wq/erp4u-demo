@@ -287,6 +287,13 @@ export class PfoDemandService {
             throw new BadRequestException('Không thể xóa Lệnh SX vì đã có Phiếu xuất kho được tạo. Vui lòng xóa các Phiếu xuất kho trước.');
         }
 
+        const inProgressOrderCount = await this.pfoRepo.manager.count('ProductionOrder', {
+            where: { pfo_id: id, status: 'IN_PROGRESS' },
+        });
+        if (inProgressOrderCount > 0) {
+            throw new BadRequestException('Không thể xóa Lệnh SX (PFO) vì còn lệnh sản xuất đang thực hiện (IN_PROGRESS).');
+        }
+
         const so = pfo.sales_order;
         if (so) {
             // Revert Sales Order status to SO_PENDING to show back in the planning list
