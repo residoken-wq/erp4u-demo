@@ -65,6 +65,7 @@ async function appendDraftMessages(
   conversationId: string,
   draft: AiDraft,
   fallback: { supplierName: string; materialName: string; quantity: number; unitPrice: number; poCode: string },
+  nextCreatedAt: () => Date,
 ) {
   const item = draft.payload?.items?.[0];
   const poCode = typeof draft.payload?.po_code === 'string' ? draft.payload.po_code : fallback.poCode;
@@ -75,15 +76,17 @@ async function appendDraftMessages(
   const total = quantity * unitPrice;
   const title = `Nháp đơn mua ${poCode}`;
   const summary = `${supplierName} · ${materialName} × ${quantity} · ${total.toLocaleString('vi-VN')} đ`;
-  // Lưu tuần tự để created_at khác nhau, giữ đúng thứ tự hỏi → đáp.
+  // PostgreSQL now() giữ nguyên suốt transaction nên gán created_at tăng từng ms để giữ đúng thứ tự hỏi → đáp.
   await messages.save({
     conversation_id: conversationId, role: 'user',
     content: `Soạn nháp đơn mua ${quantity} ${materialName} từ ${supplierName}`,
+    created_at: nextCreatedAt(),
   });
   await messages.save({
     conversation_id: conversationId, role: 'assistant',
     content: 'Tôi đã soạn một bản nháp đơn mua hàng. Vui lòng kiểm tra và xác nhận hoặc bỏ nháp.',
     drafts: [{ id: draft.id, kind: 'purchase_order', title, summary }],
+    created_at: nextCreatedAt(),
   });
 }
 
@@ -108,12 +111,19 @@ export async function ensurePendingDrafts(ctx: S13Context) {
       ? await messages.find({ where: { conversation_id: conversation.id } })
       : [];
     const linkedDraftIds = new Set<string>();
+    let maxExistingMs = Number.NEGATIVE_INFINITY;
     for (const msg of existingMessages) {
       if (msg.role === 'assistant' && Array.isArray(msg.drafts)) {
         for (const item of msg.drafts) {
           if (item?.id) linkedDraftIds.add(item.id);
         }
       }
+      const ts = msg.created_at instanceof Date
+        ? msg.created_at.getTime()
+        : msg.created_at != null
+          ? new Date(msg.created_at).getTime()
+          : Number.NaN;
+      if (Number.isFinite(ts) && ts > maxExistingMs) maxExistingMs = ts;
     }
 
     const missing = S13_DRAFTS.filter((demo) => !live.some((d) => isDraftForDemo(d, demo.po_code)));
@@ -126,6 +136,9 @@ export async function ensurePendingDrafts(ctx: S13Context) {
 
     conversation ??= await conversations.save({ user_id: owner.id, title: S13_CONVERSATION_TITLE });
 
+    let nextMessageMs = Math.max(now.getTime(), maxExistingMs);
+    const nextMessageAt = () => new Date(++nextMessageMs);
+
     for (const { demo, draft } of unlinked) {
       await appendDraftMessages(messages, conversation.id, draft, {
         supplierName: supplier.name,
@@ -133,7 +146,7 @@ export async function ensurePendingDrafts(ctx: S13Context) {
         quantity: demo.quantity,
         unitPrice: demo.unit_price,
         poCode: demo.po_code,
-      });
+      }, nextMessageAt);
       linkedDraftIds.add(draft.id);
     }
 
@@ -160,7 +173,7 @@ export async function ensurePendingDrafts(ctx: S13Context) {
           quantity: demo.quantity,
           unitPrice: demo.unit_price,
           poCode,
-        });
+        }, nextMessageAt);
       }
     }
     return true;

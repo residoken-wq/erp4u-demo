@@ -204,6 +204,71 @@ describe('S13 gói AI và nháp AI cho video AI-008/009/012', () => {
     expect(t.store.drafts).toHaveLength(2);
   });
 
+  it('gán created_at tăng nghiêm ngặt cho 4 tin theo thứ tự hỏi1, đáp1, hỏi2, đáp2', async () => {
+    const t = makeCtx();
+    await expect(ensurePendingDrafts(t.ctx)).resolves.toBe(true);
+
+    expect(t.store.messages.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(t.store.messages[1].drafts[0].id).toBe(t.store.drafts[0].id);
+    expect(t.store.messages[3].drafts[0].id).toBe(t.store.drafts[1].id);
+
+    const times = t.store.messages.map(m => {
+      expect(m.created_at).toBeInstanceOf(Date);
+      return m.created_at.getTime();
+    });
+    expect(times[0]).toBeGreaterThan(now.getTime());
+    expect(times[1]).toBeGreaterThan(times[0]);
+    expect(times[2]).toBeGreaterThan(times[1]);
+    expect(times[3]).toBeGreaterThan(times[2]);
+  });
+
+  it('chạy lại để bù tin cho nháp cũ hoặc nháp mới vẫn giữ created_at tăng sau tin cũ', async () => {
+    const future = new Date(now.getTime() + 86_400_000);
+    const oldAnchorMs = now.getTime() + 5_000;
+    const t = makeCtx({
+      drafts: [
+        {
+          id: 'd-orphan-1',
+          kind: 'purchase_order',
+          status: 'pending',
+          created_by: 7,
+          expires_at: future,
+          payload: {
+            supplier_id: 3,
+            po_code: 'DEMO-S13-PO-01',
+            items: [{ material_id: 4, description: 'Nguyên phụ liệu Test 01', quantity: 10, unit_price: 20_000 }],
+          },
+        },
+      ],
+      conversation: { id: 'c-1', user_id: 7, title: 'DEMO-S13 Soạn nháp đơn mua hàng' },
+      messages: [
+        {
+          conversation_id: 'c-1',
+          role: 'user',
+          content: 'Tin cũ trước đó',
+          created_at: new Date(oldAnchorMs),
+        },
+      ],
+    });
+
+    await expect(ensurePendingDrafts(t.ctx)).resolves.toBe(true);
+    expect(t.store.messages.map(m => m.role)).toEqual(['user', 'user', 'assistant', 'user', 'assistant']);
+    const addedTimes = t.store.messages.slice(1).map(m => m.created_at.getTime());
+    expect(addedTimes[0]).toBeGreaterThan(oldAnchorMs);
+    expect(addedTimes[1]).toBeGreaterThan(addedTimes[0]);
+    expect(addedTimes[2]).toBeGreaterThan(addedTimes[1]);
+    expect(addedTimes[3]).toBeGreaterThan(addedTimes[2]);
+
+    // Xử lý mất 1 nháp rồi chạy lại: tin bù mới tiếp tục tăng sau tin mới nhất.
+    const latestBeforeRerun = addedTimes[3];
+    t.store.drafts.shift();
+    await expect(ensurePendingDrafts(t.ctx)).resolves.toBe(true);
+    expect(t.store.messages).toHaveLength(7);
+    const compensatedTimes = t.store.messages.slice(5).map(m => m.created_at.getTime());
+    expect(compensatedTimes[0]).toBeGreaterThan(latestBeforeRerun);
+    expect(compensatedTimes[1]).toBeGreaterThan(compensatedTimes[0]);
+  });
+
   it('kịch bản trả created rồi skipped', async () => {
     const t = makeCtx();
     t.repos.get(TenantEntitlement).findOneBy.mockImplementation(async () => t.store.entitlement);
