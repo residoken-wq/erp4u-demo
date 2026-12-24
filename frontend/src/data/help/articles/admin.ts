@@ -658,4 +658,164 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             },
         ],
     },
+    {
+        id: 'ADM-029',
+        type: 'howto',
+        status: 'draft',
+        title: 'Chọn mẫu in và khổ giấy cho báo giá, phiếu bán hàng, bill POS',
+        category: 'ALL',
+        categoryName: 'Quản trị & Tích hợp',
+        tags: ['Mẫu in', 'Khổ giấy', 'A4', 'A5', 'K80', 'K57', 'Bill POS', 'Khách lẻ rút gọn'],
+        summary: 'Chọn một trong ba mẫu hệ thống, đổi khổ giấy khi in và đặt mẫu mặc định cho từng loại chứng từ.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '24/12/2026',
+        packages: [PackageKey.CORE],
+        permissions: [{ module: 'SYSTEM', action: 'update' }],
+        audience: ['Quản trị viên', 'Nhân viên bán hàng'],
+        verifiedAt: { sha: '6d7a80c', date: '2026-12-24' },
+        evidence: [
+            'frontend/src/components/QuotationTemplate.tsx:79',
+            'frontend/src/components/QuotationTemplate.tsx:124',
+            'frontend/src/utils/print/renderPrintHtml.ts:12',
+            'frontend/src/utils/print/renderPrintHtml.ts:56',
+            'src/print-templates/print-templates.controller.ts:27',
+        ],
+        related: ['ADM-002', 'ADM-030'],
+        deepLink: { label: 'Mở Cài đặt hệ thống', path: '/system/settings?tab=print_branding' },
+        steps: [
+            // TODO(KH-014 screenshot): ADM-029-step-01-vi.png — /sales, Kinh Doanh, hộp “In Báo giá” với ô Mẫu in và Khổ giấy
+            {
+                title: 'Chọn mẫu và khổ giấy khi in',
+                description: 'Mở báo giá hoặc đơn bán, bấm “In Báo giá” hoặc “In Phiếu bán hàng”. Với bill bán lẻ, bấm nút in của POS. Hộp thoại in có hai ô chọn: “Mẫu in” và “Khổ giấy”, và khung xem trước hiện ngay bên dưới. Ba mẫu hệ thống là A4, A5 và K80. Khổ giấy gồm A4 dọc, A4 ngang, A5 dọc, A5 ngang, K80 (khổ nhiệt 80 mm) và K57 (khổ nhiệt 57 mm). Khổ nhiệt xếp các cột theo chiều dọc để vừa bề rộng cuộn giấy.',
+                table: {
+                    caption: 'Chứng từ có thể in',
+                    columns: ['Chứng từ', 'Nơi in', 'Mẫu mặc định khi chưa chọn'],
+                    rows: [
+                        ['Báo giá', 'Chi tiết báo giá, Portal của khách', 'A4'],
+                        ['Phiếu bán hàng', 'Chi tiết đơn bán, Portal của khách', 'A4'],
+                        ['Bill POS', 'Màn hình POS, Portal', 'K80'],
+                    ],
+                },
+            },
+            {
+                title: 'In từ Portal và chọn “Khách lẻ rút gọn”',
+                description: 'Trên trang Portal của khách, nút in chứng từ cũng mở hộp chọn mẫu. Với khách mua lẻ, đánh dấu “Khách lẻ rút gọn” để ẩn thông tin hai bên và chữ ký. Tùy chọn này dùng được với A4, A5 và mẫu tùy biến, nhưng không có trong hộp thoại POS. Portal chỉ dùng ba mẫu hệ thống và mẫu mặc định của doanh nghiệp, khách không xem được danh sách mẫu tùy biến.',
+                warning: 'Báo giá không in mã VietQR và không có khối thanh toán, kể cả khi chọn in theo mẫu POS. Phần thanh toán nằm trên đơn bán hàng.',
+            },
+            // TODO(KH-014 screenshot): ADM-029-step-03-vi.png — /system/settings?tab=print_branding, Quản trị viên, ba thẻ Mẫu mặc định
+            {
+                title: 'Đặt mẫu mặc định cho từng loại chứng từ',
+                description: 'Vào “Cài đặt hệ thống” → “Doanh nghiệp & thương hiệu” → “Mẫu in & nhận diện portal”. Mỗi loại chứng từ (Báo giá, Phiếu bán hàng, Bill POS) có một thẻ riêng với ô “Mẫu mặc định” và khung xem trước. Chọn mẫu, hệ thống lưu ngay, không cần bấm thêm nút. Thao tác này cần quyền SYSTEM:update; người dùng khác vẫn chọn lại mẫu cho từng lần in.',
+                tip: 'Doanh nghiệp có gói STUDIO sẽ thấy thêm các mẫu tự thiết kế trong danh sách. Xem ADM-030.',
+            },
+        ],
+    },
+
+    {
+        id: 'ADM-030',
+        type: 'howto',
+        status: 'draft',
+        title: 'Thiết kế mẫu in riêng bằng Studio',
+        category: 'ALL',
+        categoryName: 'Quản trị & Tích hợp',
+        tags: ['Studio', 'Thiết kế mẫu in', 'Biến mẫu in', 'Kéo thả', 'Mẫu mặc định'],
+        summary: 'Nhân bản mẫu hệ thống, kéo khối vào bố cục, chèn biến dữ liệu, xem trước, in thử và đặt làm mặc định. Cần gói STUDIO.',
+        estimatedReadTime: '6 phút',
+        updatedAt: '24/12/2026',
+        packages: [PackageKey.CORE, PackageKey.STUDIO],
+        permissions: [{ module: 'SYSTEM', action: 'update' }],
+        audience: ['Quản trị viên'],
+        verifiedAt: { sha: '6d7a80c', date: '2026-12-24' },
+        evidence: [
+            'frontend/src/pages/SystemSettingsPage.tsx:148',
+            'frontend/src/components/settings/print-studio/PrintStudio.tsx:91',
+            'frontend/src/components/settings/print-studio/PrintStudio.tsx:155',
+            'frontend/src/utils/print/variables.ts:42',
+            'frontend/src/utils/print/validate.ts:87',
+        ],
+        related: ['ADM-029', 'ADM-002'],
+        deepLink: { label: 'Mở Thiết kế mẫu in', path: '/system/settings?tab=print_studio' },
+        steps: [
+            {
+                title: 'Điều kiện sử dụng',
+                description: 'Cần gói STUDIO và quyền SYSTEM:update. Tab “Thiết kế mẫu in” nằm cạnh “Mẫu in & nhận diện portal” trong Cài đặt hệ thống. Nếu doanh nghiệp chưa có gói, tab không hiện. Nếu gói hết hạn, chứng từ tự quay về mẫu hệ thống (A4, riêng POS dùng K80) và mẫu tự thiết kế vẫn được giữ lại.',
+            },
+            // TODO(KH-014 screenshot): ADM-030-step-02-vi.png — /system/settings?tab=print_studio, Quản trị viên, danh sách mẫu và nút Nhân bản để sửa (cần gói STUDIO trên demo)
+            {
+                title: 'Nhân bản mẫu hệ thống',
+                description: 'Chọn loại chứng từ: Báo giá, Phiếu bán hàng hoặc Biên lai POS. Mẫu hệ thống không sửa trực tiếp; bấm “Nhân bản để sửa” để tạo bản riêng. Với mẫu của doanh nghiệp, bấm “Sửa” để mở lại, hoặc xóa sau khi xác nhận.',
+            },
+            {
+                title: 'Dựng bố cục',
+                description: 'Nhập tên mẫu, rồi kéo khối từ danh sách bên trái vào cột trên giấy. Thả lên một khối để chèn phía trước, thả cuối cột để nối thêm. Có thể bấm tên khối để thêm vào cột đang chọn. Thêm hàng, kéo tay nắm hàng hoặc dùng mũi tên để đổi thứ tự. Mỗi hàng chia đều 1–4 cột. Khi giảm số cột, các khối của cột bị gộp chuyển sang cuối cột ngoài cùng bên phải. Bấm một khối trên giấy để chỉnh thuộc tính ở bên phải: bảng hàng và dòng tổng, nhãn chữ ký, căn lề, kích thước, ảnh. Cũng ở đây chọn khổ giấy, lề, phông, cỡ chữ và màu.',
+                tip: 'Nút “Hoàn tác” và “Làm lại” giữ tối đa 50 bước gần nhất.',
+            },
+            // TODO(KH-014 screenshot): ADM-030-step-04-vi.png — /system/settings?tab=print_studio, Quản trị viên, ô văn bản mở danh sách biến sau khi gõ {{ (cần gói STUDIO trên demo)
+            {
+                title: 'Chèn biến dữ liệu',
+                description: 'Trong ô văn bản, tiêu đề hoặc nhãn chữ ký, gõ {{ hoặc / rồi chọn biến theo loại chứng từ, ví dụ {{customer.name}}. Ngày hiển thị dd/mm/yyyy, tiền theo định dạng vi-VN. Biến gõ sai tên được gạch đỏ kèm cảnh báo, vẫn lưu được nhưng in ra nguyên văn. Không nhập HTML hoặc đường dẫn ảnh tùy ý.',
+                table: {
+                    caption: 'Biến theo loại chứng từ',
+                    columns: ['Nhóm', 'Biến', 'Dùng cho'],
+                    rows: [
+                        ['Công ty', 'company.name, company.address, company.phone, company.tax_code', 'Cả ba loại'],
+                        ['Khách hàng', 'customer.name, customer.phone, customer.address', 'Cả ba loại'],
+                        ['Khách hàng (MST)', 'customer.tax_code', 'Báo giá, Phiếu bán hàng'],
+                        ['Chứng từ', 'order.order_code, order.order_date, order.note, sale.name', 'Cả ba loại'],
+                        ['Tiền', 'order.subtotal, order.discount, order.vat, order.shipping, order.total_amount, order.total_in_words, order.paid_amount, order.remaining', 'Cả ba loại'],
+                        ['Thuế, cọc, điều khoản', 'order.vat_rate, order.deposit_amount, order.terms_content', 'Báo giá, Phiếu bán hàng'],
+                    ],
+                },
+            },
+            {
+                title: 'Xem trước, in thử, lưu và đặt mặc định',
+                description: 'Bấm “Xem trước” để xem mẫu với dữ liệu Demo, rồi “In thử” để mở hộp thoại in. Bấm “Lưu mẫu” khi hết lỗi. Quay lại danh sách mẫu, bấm “Đặt mặc định” ở mẫu cần dùng; từ đó các hộp in và Portal dùng mẫu này cho loại chứng từ tương ứng. Hệ thống cảnh báo khi đóng, quay lại hoặc tải lại trang lúc còn bản nháp chưa lưu.',
+                warning: 'Ảnh trong mẫu chỉ nhận ảnh tải lên qua chức năng Upload của hệ thống. Ảnh nhúng từ địa chỉ ngoài sẽ bị từ chối khi lưu.',
+            },
+        ],
+    },
+
+    {
+        id: 'ADM-031',
+        type: 'howto',
+        status: 'draft',
+        title: 'Sắp xếp bố cục dashboard theo vai trò',
+        category: 'ALL',
+        categoryName: 'Quản trị & Tích hợp',
+        tags: ['Dashboard', 'Bố cục', 'Widget', 'Vai trò', 'Studio'],
+        summary: 'Quản trị viên chọn vai trò, kéo thả và đổi cỡ widget, cấu hình kỳ hoặc kho, xem trước theo quyền rồi lưu. Cần gói STUDIO.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '24/12/2026',
+        packages: [PackageKey.CORE, PackageKey.STUDIO],
+        permissions: [{ module: 'SYSTEM', action: 'update' }],
+        audience: ['Quản trị viên'],
+        verifiedAt: { sha: '6d7a80c', date: '2026-12-24' },
+        evidence: [
+            'frontend/src/pages/SystemSettingsPage.tsx:148',
+            'src/common/packages/package.registry.ts:1',
+        ],
+        related: ['ADM-030'],
+        deepLink: { label: 'Mở Cài đặt hệ thống', path: '/system/settings?tab=dashboard_layout' },
+        steps: [
+            {
+                title: 'Điều kiện sử dụng',
+                description: 'Cần gói STUDIO và quyền SYSTEM:update. Tab “Bố cục dashboard” trong Cài đặt hệ thống chỉ hiện khi đủ cả hai. Người dùng thông thường không tự sửa bố cục; họ thấy bố cục của vai trò mình. Chưa có bố cục riêng, hoặc doanh nghiệp không còn gói STUDIO, thì dashboard dùng bố cục mặc định.',
+            },
+            // TODO(KH-014 screenshot): ADM-031-step-02-vi.png — /system/settings?tab=dashboard_layout, Quản trị viên, lưới widget (cần gói STUDIO trên demo)
+            {
+                title: 'Chọn vai trò và sắp xếp widget',
+                description: 'Ở ô “Chọn vai trò”, chọn nhóm quyền cần chỉnh. Bảng “Widget” bên trái liệt kê các widget vai trò đó được phép xem; bấm tên để thêm vào lưới. Trên lưới 12 cột, kéo widget để đổi vị trí, kéo mép để đổi cỡ, bấm biểu tượng thùng rác để bỏ. Số widget có giới hạn tối đa, hiển thị cạnh tiêu đề bảng.',
+            },
+            {
+                title: 'Cấu hình kỳ và kho cho widget',
+                description: 'Bấm một widget để mở thẻ “Cấu hình”. Widget hỗ trợ sẽ có ô chọn “Kỳ” (khoảng thời gian số liệu) và “Mã kho”. Để trống thì widget dùng giá trị mặc định.',
+            },
+            // TODO(KH-014 screenshot): ADM-031-step-04-vi.png — /system/settings?tab=dashboard_layout, Quản trị viên, nút Khôi phục mặc định và Lưu (cần gói STUDIO trên demo)
+            {
+                title: 'Xem trước theo quyền, lưu hoặc khôi phục',
+                description: 'Khung xem trước cho biết widget nào sẽ bị ẩn vì vai trò thiếu quyền xem dữ liệu đó. Khi hiển thị cho người dùng, widget thiếu quyền cũng tự ẩn, kể cả khi vẫn nằm trong bố cục đã lưu. Bấm “Lưu” để áp dụng. Bấm “Khôi phục mặc định” rồi xác nhận để đưa lưới về bố cục mặc định; thay đổi này chỉ có hiệu lực sau khi bấm “Lưu”.',
+                warning: 'Bố cục lưu theo vai trò, áp dụng cho mọi người dùng thuộc vai trò đó ở lần tải dashboard kế tiếp.',
+            },
+        ],
+    },
 ];
