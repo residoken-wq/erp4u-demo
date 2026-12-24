@@ -12,7 +12,7 @@ import {
     WalletOutlined, RiseOutlined, FallOutlined, FormOutlined, BellOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
-import { formatWorkDaysSourceLabel } from '../utils/payslipHelpers';
+import { formatBreakHoursLabel, formatWorkDaysSourceLabel, getPayslipWorkHoursBreakdown } from '../utils/payslipHelpers';
 import dayjs from 'dayjs';
 import { isPayrollLocked } from '../components/hr/payrollLock';
 import EmployeeReviewTab from '../components/hr/EmployeeReviewTab';
@@ -528,8 +528,26 @@ const ProfilePage: React.FC = () => {
                                     <Descriptions.Item label="Lương cơ bản">{formatMoney(viewPayslip.base_salary)}</Descriptions.Item>
                                     <Descriptions.Item label="Lương thực tế">{formatMoney(viewPayslip.actual_salary)}</Descriptions.Item>
                                     
-                                    <Descriptions.Item label="Ngày công chuẩn">{viewPayslip.standard_work_days}</Descriptions.Item>
-                                    <Descriptions.Item label="Ngày công thực tế">{viewPayslip.actual_work_days}</Descriptions.Item>
+                                    {(() => {
+                                        const workHoursInfo = getPayslipWorkHoursBreakdown(viewPayslip, employee ? [employee] : undefined);
+                                        if (workHoursInfo.isHourly) {
+                                            return (
+                                                <>
+                                                    <Descriptions.Item label="Giờ làm thực tế">{viewPayslip.actual_work_days} giờ</Descriptions.Item>
+                                                    <Descriptions.Item label="Giờ nghỉ đã trừ">{formatBreakHoursLabel(workHoursInfo.breakHours)}</Descriptions.Item>
+                                                </>
+                                            );
+                                        }
+                                        return (
+                                            <>
+                                                <Descriptions.Item label="Ngày công chuẩn">{viewPayslip.standard_work_days}</Descriptions.Item>
+                                                <Descriptions.Item label="Ngày công thực tế">{viewPayslip.actual_work_days}</Descriptions.Item>
+                                                {workHoursInfo.showBreakRow && (
+                                                    <Descriptions.Item label="Giờ nghỉ đã trừ">{formatBreakHoursLabel(workHoursInfo.breakHours)}</Descriptions.Item>
+                                                )}
+                                            </>
+                                        );
+                                    })()}
 
                                     {viewPayslip.work_days_source && (
                                         <Descriptions.Item label="Nguồn số công">{formatWorkDaysSourceLabel(viewPayslip.work_days_source)}</Descriptions.Item>

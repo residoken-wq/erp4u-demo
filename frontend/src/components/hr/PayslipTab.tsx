@@ -6,7 +6,7 @@ import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
-import { buildPayslipPayload, calcStandardWorkDays, formatWorkDaysSourceLabel, getDefaultedPayslips, getWorkDaysAlternatives } from '../../utils/payslipHelpers';
+import { buildPayslipPayload, calcStandardWorkDays, formatBreakHoursLabel, formatWorkDaysSourceLabel, getDefaultedPayslips, getPayslipWorkHoursBreakdown, getWorkDaysAlternatives, isHourlyPayslip } from '../../utils/payslipHelpers';
 
 const { Option } = Select;
 
@@ -206,7 +206,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
         { title: 'Nhân viên', dataIndex: ['employee', 'full_name'] },
         { title: 'Tháng', render: (_: any, r: any) => `${r.month}/${r.year}` },
         ...(paymentOnly ? [] : [{ title: 'Lương CB', dataIndex: 'base_salary', render: (v: number) => formatMoney(v) },
-        { title: 'Công', dataIndex: 'actual_work_days', render: (v: any, r: any) => r.employee?.work_shift?.calc_type === 'HOURLY' ? `${v} giờ` : `${v} ngày` }]),
+        { title: 'Công', dataIndex: 'actual_work_days', render: (v: any, r: any) => isHourlyPayslip(r, employees) ? `${v} giờ` : `${v} ngày` }]),
         { title: 'Tổng thu', dataIndex: 'gross_income', render: (v: number) => formatMoney(v) },
         { 
             title: (
@@ -321,6 +321,8 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                     {workSummary && (
                         <div style={{ marginBottom: 12, fontSize: 12, color: '#666' }}>
                             Nguồn số công: <b>{formatWorkDaysSourceLabel(workSummary.work_days_source)}</b>
+                            {workSummary.calc_type === 'HOURLY' ? ` | Giờ làm thực tế: ${workSummary.actual_work_days} giờ` : ''}
+                            {workSummary.calc_type === 'HOURLY' ? ` | Giờ nghỉ đã trừ: ${formatBreakHoursLabel(workSummary.break_hours)}` : ''}
                             {workSummary.unpaid_leave_days > 0 ? ` | Nghỉ không lương: ${workSummary.unpaid_leave_days} ngày` : ''}
                             {workSummary.paid_leave_days > 0 ? ` | Nghỉ có lương đã cộng: ${workSummary.paid_leave_days} ngày` : ''}
                             {workSummary.overtime_hours > 0 ? ` | OT tham khảo: ${workSummary.overtime_hours} giờ` : ''}
@@ -390,7 +392,27 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
 
                         <div style={{ background: '#f5f5f5', padding: 8, marginBottom: 8, fontWeight: 'bold' }}>THU NHẬP</div>
                         <Row><Col span={14}>Lương cơ bản</Col><Col span={10} style={{ textAlign: 'right' }}>{formatMoney(viewPayslip.base_salary)}</Col></Row>
-                        <Row><Col span={14}>{viewPayslip.employee?.work_shift?.calc_type === 'HOURLY' ? `Giờ công: ${viewPayslip.actual_work_days}` : `Ngày công: ${viewPayslip.actual_work_days}/${viewPayslip.standard_work_days || 26}`}</Col><Col span={10} style={{ textAlign: 'right' }}>{formatMoney(viewPayslip.actual_salary)}</Col></Row>
+                        {(() => {
+                            const workHoursInfo = getPayslipWorkHoursBreakdown(viewPayslip, employees);
+                            return (
+                                <>
+                                    <Row>
+                                        <Col span={14}>
+                                            {workHoursInfo.isHourly
+                                                ? `Giờ làm thực tế: ${viewPayslip.actual_work_days} giờ`
+                                                : `Ngày công: ${viewPayslip.actual_work_days}/${viewPayslip.standard_work_days || 26}`}
+                                        </Col>
+                                        <Col span={10} style={{ textAlign: 'right' }}>{formatMoney(viewPayslip.actual_salary)}</Col>
+                                    </Row>
+                                    {workHoursInfo.showBreakRow && (
+                                        <Row style={{ color: '#666', fontSize: 12 }}>
+                                            <Col span={14}>Giờ nghỉ đã trừ</Col>
+                                            <Col span={10} style={{ textAlign: 'right' }}>{formatBreakHoursLabel(workHoursInfo.breakHours)}</Col>
+                                        </Row>
+                                    )}
+                                </>
+                            );
+                        })()}
                         {viewPayslip.work_days_source && (
                             <Row style={{ color: '#666', fontSize: 12 }}>
                                 <Col span={14}>Nguồn số công</Col>

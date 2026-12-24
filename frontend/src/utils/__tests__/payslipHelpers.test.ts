@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {
   calcStandardWorkDays,
   getDefaultedPayslips,
+  formatBreakHoursLabel,
   formatWorkDaysSourceLabel,
   calcPayslipDeductionsSummary,
   getWorkDaysAlternatives,
+  isHourlyPayslip,
+  getPayslipWorkHoursBreakdown,
 } from '../payslipHelpers.ts';
 
 describe('Frontend Payslip Helpers', () => {
@@ -70,5 +73,112 @@ describe('Frontend Payslip Helpers', () => {
     assert.equal(getWorkDaysAlternatives({ attendance_based_days: 18, standard_based_days: null }), null);
     assert.equal(getWorkDaysAlternatives({}), null);
     assert.equal(getWorkDaysAlternatives(null), null);
+  });
+
+  it('resolves hourly payslip and separates actual hours and deducted break hours', () => {
+    const hourlyFromEmployee = {
+      employee_id: 7,
+      actual_work_days: 16,
+      break_hours: 1.5,
+      employee: { id: 7, full_name: 'Demo' },
+    };
+    const employees = [{ id: 7, work_shift: { calc_type: 'HOURLY' } }];
+    assert.equal(isHourlyPayslip(hourlyFromEmployee, employees), true);
+    assert.deepEqual(getPayslipWorkHoursBreakdown(hourlyFromEmployee, employees), {
+      isHourly: true,
+      actualHours: 16,
+      breakHours: 1.5,
+      showBreakRow: true,
+    });
+
+    const hourlyFromSource = {
+      employee_id: 8,
+      actual_work_days: 8,
+      break_hours: 0,
+      work_days_source: 'HOURLY_ATTENDANCE',
+    };
+    assert.equal(isHourlyPayslip(hourlyFromSource), true);
+    assert.deepEqual(getPayslipWorkHoursBreakdown(hourlyFromSource), {
+      isHourly: true,
+      actualHours: 8,
+      breakHours: 0,
+      showBreakRow: true,
+    });
+
+    const daily = {
+      employee_id: 9,
+      actual_work_days: 24,
+      break_hours: 0,
+      employee: { id: 9, work_shift: { calc_type: 'DAILY' } },
+    };
+    assert.equal(isHourlyPayslip(daily), false);
+    assert.deepEqual(getPayslipWorkHoursBreakdown(daily), {
+      isHourly: false,
+      actualHours: 0,
+      breakHours: 0,
+      showBreakRow: false,
+    });
+  });
+
+  it('prefers historical work_days_source over current shift in both shift-change directions', () => {
+    // Chiều 1: phiếu cũ là ca giờ (HOURLY_ATTENDANCE), nhân viên đã chuyển sang ca ngày (DAILY)
+    const hourlyHistoryNowDaily = {
+      employee_id: 21,
+      actual_work_days: 160,
+      break_hours: 12,
+      work_days_source: 'HOURLY_ATTENDANCE',
+      employee: { id: 21, work_shift: { calc_type: 'DAILY' } },
+    };
+    const dailyEmployees = [{ id: 21, work_shift: { calc_type: 'DAILY' } }];
+    assert.equal(isHourlyPayslip(hourlyHistoryNowDaily, dailyEmployees), true);
+    assert.deepEqual(getPayslipWorkHoursBreakdown(hourlyHistoryNowDaily, dailyEmployees), {
+      isHourly: true,
+      actualHours: 160,
+      breakHours: 12,
+      showBreakRow: true,
+    });
+
+    // Chiều 2: phiếu cũ là ca ngày (ATTENDANCE / STANDARD_FALLBACK), nhân viên đã chuyển sang ca giờ (HOURLY)
+    const dailyHistoryNowHourly = {
+      employee_id: 22,
+      actual_work_days: 24,
+      break_hours: null,
+      work_days_source: 'ATTENDANCE',
+      employee: { id: 22, work_shift: { calc_type: 'HOURLY' } },
+    };
+    const hourlyEmployees = [{ id: 22, work_shift: { calc_type: 'HOURLY' } }];
+    assert.equal(isHourlyPayslip(dailyHistoryNowHourly, hourlyEmployees), false);
+    assert.deepEqual(getPayslipWorkHoursBreakdown(dailyHistoryNowHourly, hourlyEmployees), {
+      isHourly: false,
+      actualHours: 0,
+      breakHours: null,
+      showBreakRow: false,
+    });
+
+    // Fallback ca hiện tại khi nguồn là MANUAL hoặc null
+    assert.equal(
+      isHourlyPayslip({ employee_id: 22, work_days_source: 'MANUAL' }, hourlyEmployees),
+      true,
+    );
+    assert.equal(
+      isHourlyPayslip({ employee_id: 21, work_days_source: null }, dailyEmployees),
+      false,
+    );
+  });
+
+  it('distinguishes null break_hours (unknown legacy data) from explicit 0 break_hours', () => {
+    const legacyHourly = {
+      employee_id: 30,
+      actual_work_days: 120,
+      break_hours: null,
+      work_days_source: 'HOURLY_ATTENDANCE',
+    };
+    const breakdown = getPayslipWorkHoursBreakdown(legacyHourly);
+    assert.equal(breakdown.breakHours, null);
+    assert.equal(breakdown.showBreakRow, true);
+    assert.equal(formatBreakHoursLabel(breakdown.breakHours), 'Chưa có dữ liệu');
+    assert.equal(formatBreakHoursLabel(undefined), 'Chưa có dữ liệu');
+    assert.equal(formatBreakHoursLabel(0), '0 giờ');
+    assert.equal(formatBreakHoursLabel('1.5'), '1.5 giờ');
   });
 });

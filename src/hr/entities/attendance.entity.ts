@@ -40,4 +40,7 @@ export class Attendance {
 
     @CreateDateColumn()
     created_at: Date;
+
+    @Column({ type: 'decimal', precision: 6, scale: 2, nullable: true })
+    break_hours: number | null;
 }

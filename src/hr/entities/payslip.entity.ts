@@ -30,7 +30,7 @@ export class Payslip {
     @Column({ type: 'decimal', precision: 4, scale: 1, default: 26 })
     standard_work_days: number;
 
-    @Column({ type: 'decimal', precision: 4, scale: 1, default: 0 })
+    @Column({ type: 'decimal', precision: 6, scale: 2, default: 0 })
     actual_work_days: number;
 
     // Lương thực tế = base_salary * (actual_work_days / standard_work_days)
@@ -119,4 +119,7 @@ export class Payslip {
 
     @Column({ type: 'varchar', length: 16, nullable: true })
     standard_work_days_source: 'DEFAULT' | 'MANUAL' | 'SCHEDULE' | null;
+
+    @Column({ type: 'decimal', precision: 6, scale: 2, nullable: true })
+    break_hours: number | null;
 }
