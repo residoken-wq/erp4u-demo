@@ -6,7 +6,7 @@ import { Material } from '../../../materials/material.entity';
 import { ProductionFulfillmentOrder } from '../../../planning/pfo.entity';
 import { PfoMilestone, PfoMilestoneType } from '../../../planning/pfo-milestone.entity';
 import { Product } from '../../../products/product.entity';
-import { POStatus, PurchaseOrder } from '../../../purchasing/entities/purchase-order.entity';
+import { POStatus, POType, PurchaseOrder } from '../../../purchasing/entities/purchase-order.entity';
 import { SalesOrder } from '../../../sales/sales-order.entity';
 import { Supplier, SupplierType } from '../../../suppliers/supplier.entity';
 import { DEMO_WAREHOUSE, ensureFixtures, UNIT_PRICE } from './fixtures';
@@ -172,7 +172,7 @@ export async function ensureOutsourcingUnissued(ctx: S12Context) {
     }]);
   }
   const poRepo = manager.getRepository(PurchaseOrder);
-  const poKey = { pfo_id: pfo.id, supplier_id: supplier!.id };
+  const poKey = { pfo_id: pfo.id, supplier_id: supplier!.id, type: POType.OUTSOURCING };
   let po = await poRepo.findOneBy(poKey);
   if (!po) {
     await sourcing.generatePos(pfo.id);
