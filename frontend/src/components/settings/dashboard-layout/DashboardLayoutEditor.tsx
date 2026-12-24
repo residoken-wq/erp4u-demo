@@ -3,7 +3,7 @@ import { Alert, Button, Card, Empty, Popconfirm, Select, Space, Spin, Switch, Ta
 import { DeleteOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import GridLayout, { WidthProvider } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
-import 'react-grid-layout/css/resizable.css';
+import 'react-resizable/css/styles.css';
 import api from '../../../utils/api';
 import { WIDGET_META, WIDGET_META_BY_KEY } from '../../../dashboard/widgetMeta';
 import { FALLBACK_DASHBOARD_LAYOUT } from '../../../dashboard/defaultLayout';
