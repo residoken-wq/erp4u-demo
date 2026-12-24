@@ -281,6 +281,10 @@ test('kịch bản inventory hợp lệ và video dưới giới hạn', async (
     for (const scenario of invScenarios.values()) {
         assert.ok(scenario.maxVideoSeconds <= MAX_VIDEO_SECONDS);
     }
+    const inv015 = invScenarios.get('INV-015');
+    assert.equal(inv015?.route, '/purchasing');
+    assert.equal(inv015?.role, 'Admin');
+    assert.ok(inv015?.steps[0]?.actions.some(a => a.type === 'fill' && a.value === 'Khách hàng Test 06'));
 });
 
 test('kịch bản projects và marketing hợp lệ và không dùng selector CSS', async () => {

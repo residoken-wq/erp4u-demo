@@ -1756,16 +1756,18 @@ export default {
         ],
     },
 
-    // CẦN S12 (PO gia công gắn PFO DEMO-S12-PFO-GC, NPL chưa có phiếu xuất). Mở "Xuất Kho NPL" ở tab Gia Công;
-    // kết quả: bảng NPL cần giao hiện DEMO-S04-NPL với "Chưa có phiếu xuất kho nào". Không tạo phiếu.
+    // CẦN S12 (PO gia công gắn PFO DEMO-S12-PFO-GC / SO DEMO-S12-SO-GC của Khách hàng Test 06, NPL chưa có phiếu xuất).
+    // Mở "Xuất Kho NPL" ở tab Gia Công; dùng Admin vì /purchasing cần PURCHASE:view và nút Xuất Kho NPL cần INVENTORY:view/create.
+    // Kết quả: bảng NPL cần giao hiện DEMO-S04-NPL với "Chưa có phiếu xuất kho nào". Không tạo phiếu.
     'INV-015': {
-        route: '/purchasing', role: 'Quản Lý Kho', needsSeed: 'S12', setup: [blurSidebarSetup],
+        route: '/purchasing', role: 'Admin', needsSeed: 'S12', setup: [blurSidebarSetup],
         result: 'Hộp Xuất Kho NPL của PO gia công hiện NPL cần giao, chưa có phiếu xuất.',
         steps: [
             { stepIndex: 1, file: 'INV-015-step-02-vi.webp', actions: [
                 { type: 'goto', path: '/purchasing' },
-                { type: 'click', role: 'tab', name: /Gia Công|GC/ },
-                { type: 'click', role: 'button', name: /Xuất Kho NPL/, within: { rowText: /DEMO-S12-PFO-GC/ } },
+                { type: 'click', role: 'tab', name: /^(Gia Công|GC)$/ },
+                { type: 'fill', placeholder: /Tìm PO/, value: 'Khách hàng Test 06' },
+                { type: 'click', role: 'button', name: /car/i, within: { rowText: /Khách hàng Test 06/ } },
                 { type: 'expect', text: /DEMO-S04-NPL/, within: 'dialog' },
             ] },
         ],
