@@ -369,9 +369,13 @@ describe('InventoryVouchersService (cov19 pure & transactional edges)', () => {
     it('rejects empty items and invalid line payloads in normalizeAndValidateItems', async () => {
       const { service, repos } = makeService();
 
-      const assertCreateRejects = async (dto: any, expectedErr: any = BadRequestException) => {
+      const assertCreateRejects = async (
+        dto: any,
+        expectedErr: any = BadRequestException,
+        actor?: any,
+      ) => {
         repos.InventoryVoucher.findOne.mockResolvedValueOnce(null);
-        await expect(service.create(dto)).rejects.toThrow(expectedErr);
+        await expect(service.create(dto, actor)).rejects.toThrow(expectedErr);
       };
 
       await assertCreateRejects({ warehouse_code: 'KHO_TP', items: [] });
@@ -415,10 +419,14 @@ describe('InventoryVouchersService (cov19 pure & transactional edges)', () => {
       repos.Material.find.mockResolvedValueOnce([
         { id: 3, code: 'NPL-03', name: 'Chi may', unit: 'cuon', cost_per_unit: 500 },
       ]);
-      await assertCreateRejects({
-        warehouse_code: 'KHO_TP',
-        items: [{ item_type: 'MATERIAL', item_id: 3, quantity: 5, unit_cost: -10 }],
-      });
+      await assertCreateRejects(
+        {
+          warehouse_code: 'KHO_TP',
+          items: [{ item_type: 'MATERIAL', item_id: 3, quantity: 5, unit_cost: -10 }],
+        },
+        BadRequestException,
+        { id: 1, name: 'Tester', can_view_cost: true },
+      );
     });
 
     it('resolves COUNT scope by category name for materials and rejects when resolved scope is empty', async () => {
