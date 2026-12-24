@@ -2,6 +2,7 @@ import SalesOwnerScopeSettingsTab from '../components/settings/SalesOwnerScopeSe
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CompanyConfigTab } from './settings/CompanyConfigTab';
 import { PrintBrandingTab } from './settings/PrintBrandingTab';
+import { PrintStudio } from '../components/settings/print-studio/PrintStudio';
 import { ContractTemplatesTab } from './settings/ContractTemplatesTab';
 import { TermsAndNotesTab } from './settings/TermsAndNotesTab';
 import { DeliveryNoticeTemplatesTab } from './settings/DeliveryNoticeTemplatesTab';
@@ -144,6 +145,8 @@ const SystemSettingsPage: React.FC = () => {
             sections: [
                 ...sec('company', 'Doanh nghiệp & ngân hàng', <ShopOutlined />, <CompanyConfigTab />),
                 ...sec('print_branding', 'Mẫu in & nhận diện portal', <PrinterOutlined />, <PrintBrandingTab />),
+                ...sec('print_studio', 'Thiết kế mẫu in', <EditOutlined />, <PrintStudio />,
+                    canUpdateSystem && !entitlementsLoading && isEnabled(PackageKey.STUDIO)),
             ],
         },
         {
