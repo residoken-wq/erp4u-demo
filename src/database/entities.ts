@@ -109,6 +109,7 @@ import { User } from '../users/entities/user.entity';
 import { UserGroup } from '../users/entities/user-group.entity';
 import { GroupPermission } from '../users/entities/group-permission.entity';
 import { RbacAccessLog } from '../auth/entities/rbac-access-log.entity';
+import { PrintTemplate } from '../print-templates/print-template.entity';
 import { SystemConfig } from '../system/system-config.entity';
 import { ApiToken } from '../system/entities/api-token.entity';
 import { DashboardLayout } from '../system/dashboard-layout/dashboard-layout.entity';
@@ -204,7 +205,7 @@ export const CORE_ENTITIES = [
   Customer, CustomerContact, CustomerComment, CustomerCredit, CustomerOpeningBalance, CustomerOpeningRequest,
   ProductionFulfillmentOrder, PfoMaterialRequirement, PfoMilestone, PfoQcRecord, Process, Category,
   User, UserGroup, GroupPermission, RbacAccessLog,
-  SystemConfig, ActivityLog, ApiToken,
+  SystemConfig, PrintTemplate, ActivityLog, ApiToken,
   Employee, Attendance, LeaveRequest, LeaveEntitlement, AssetAssignment, Payslip, TrainingPlan, WorkShift,
   JobPost, Candidate, Assessment, Interview,
   ReviewQuestion, ReviewCampaign, EmployeeReview,

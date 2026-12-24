@@ -1,3 +1,4 @@
+import { PrintButton } from '../components/QuotationTemplate';
 import React, { useEffect, useState } from 'react';
 import SafeHtml from '../components/common/SafeHtml';
 import { useParams } from 'react-router-dom';
@@ -244,14 +245,13 @@ const PortalQuotePage: React.FC = () => {
         }
     };
 
-    // --- PRINT ORDER: A4 Portrait XÁC NHẬN ĐƠN ĐẶT HÀNG ---
-    const handlePrintOrder = (mode: 'standard' | 'b2b_no_total' | 'retail' | 'pos' = 'standard') => {
+    const handlePrintWithoutTotal = () => {
         const printWindow = window.open('', '_blank');
         if (!printWindow) return;
 
         const html = buildPortalQuotePrintHtml({
             data,
-            mode,
+            mode: 'b2b_no_total',
             apiUrl: API_URL,
             origin: window.location.origin,
         });
@@ -637,18 +637,11 @@ const PortalQuotePage: React.FC = () => {
                             </Space>
                         </Col>
                         <Col>
-                            <Space>
+                            <Space wrap>
                                 <Button icon={<LinkOutlined />} onClick={() => { navigator.clipboard.writeText(window.location.href); message.success('Đã copy link!'); }}>Copy Link</Button>
-                                <Dropdown menu={{
-                                    items: [
-                                        { key: 'standard', label: 'Mẫu công ty (B2B)', onClick: () => handlePrintOrder('standard') },
-                                        { key: 'b2b_no_total', label: 'Mẫu B2B (Không tổng tiền)', onClick: () => handlePrintOrder('b2b_no_total') },
-                                        { key: 'retail', label: 'Mẫu khách lẻ (Rút gọn)', onClick: () => handlePrintOrder('retail') },
-                                        { key: 'pos', label: 'Mẫu POS (Hóa đơn dọc)', onClick: () => handlePrintOrder('pos') }
-                                    ]
-                                }}>
-                                    <Button icon={<PrinterOutlined />}>{isOrder ? 'In Đơn Hàng (A4)' : 'In Báo Giá (A4)'}</Button>
-                                </Dropdown>
+                                <PrintButton portal data={data} type={isOrder ? 'SALES_INVOICE' : 'QUOTATION'} />
+                                <PrintButton portal data={data} type="POS_RECEIPT" />
+                                <Button onClick={handlePrintWithoutTotal}>B2B không tổng tiền</Button>
                             </Space>
                         </Col>
                     </Row>

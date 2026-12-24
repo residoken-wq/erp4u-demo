@@ -52,7 +52,7 @@ export function sanitizeCssColor(color: unknown, fallback = '#0050b3'): string {
   return fallback;
 }
 
-function resolvePortalItemImageUrl(imgUrl: unknown, origin: string): string {
+export function resolvePortalItemImageUrl(imgUrl: unknown, origin: string): string {
   if (typeof imgUrl !== 'string') return '';
   const trimmed = imgUrl.trim();
   if (!trimmed) return '';

@@ -1,3 +1,4 @@
+import { PrintTemplatesService } from '../print-templates/print-templates.service';
 import { filterPublicContractVariables } from '../sales/contract.helper';
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
@@ -59,6 +60,7 @@ export class PublicController {
         @Optional() @Inject(DESIGN_ORDER_HOOKS)
         private readonly designsService: DesignOrderHooks | undefined,
         private readonly demoModeService: DemoModeService,
+        @Optional() private readonly printTemplates?: PrintTemplatesService,
     ) {
     }
 
@@ -315,6 +317,10 @@ export class PublicController {
             print_primary_color: colorConfig?.value || '#0050b3',
             print_footer_note: footerConfig?.value || '',
             print_options: printOptions,
+            print_defaults: this.printTemplates ? {
+                document: await this.printTemplates.getDefault(quote.status === 'QUOTATION' ? 'QUOTATION' : 'SALES_INVOICE'),
+                pos: await this.printTemplates.getDefault('POS_RECEIPT'),
+            } : undefined,
         };
     }
 

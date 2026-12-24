@@ -10,6 +10,7 @@ export enum PackageKey {
   MARKETING = 'MARKETING',
   WEBSITE = 'WEBSITE',
   AI = 'AI',
+  STUDIO = 'STUDIO',
 }
 
 /**
@@ -31,6 +32,7 @@ export const PACKAGE_DEPENDENCIES: Record<PackageKey, PackageKey[]> = {
   [PackageKey.MARKETING]: [PackageKey.SALES],
   [PackageKey.WEBSITE]: [PackageKey.SALES],
   [PackageKey.AI]: [],
+  [PackageKey.STUDIO]: [],
 };
 
 /**
@@ -69,4 +71,5 @@ export const PACKAGE_MODULES: Record<PackageKey, string[]> = {
   ],
   [PackageKey.WEBSITE]: ['website'],
   [PackageKey.AI]: ['ai', 'chatbot'],
+  [PackageKey.STUDIO]: ['print-template'],
 };
