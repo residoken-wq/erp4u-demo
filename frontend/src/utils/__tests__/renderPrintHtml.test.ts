@@ -3,8 +3,43 @@ import { test } from 'node:test';
 import { renderPrintHtml, papers, retailHidden } from '../print/renderPrintHtml.ts';
 import { SYSTEM_TEMPLATES } from '../print/system-templates.ts';
 import { numberToWords } from '../numberToWords.ts';
+import { qrSvgDataUrl } from '../qr/qrEncoder.ts';
 
 const base = SYSTEM_TEMPLATES[0].schema;
+const counter = { posCounter: { timestamp: '24/12/2026 14:30' } };
+const receipt = {
+  doc_type: 'POS_RECEIPT', order_code: 'DEMO-01', total_amount: 123000,
+  paid_amount: 123000, tendered_amount: '150000', change_amount: '27000',
+  company_info: { COMPANY_BANK_NAME: 'Vietcombank', COMPANY_BANK_ACCOUNT: '123456789' },
+};
+
+test('counter K80 keeps return QR and change after full payment without requesting payment again', () => {
+  const schema = SYSTEM_TEMPLATES.find(t => t.id === 'system:k80-receipt')!.schema;
+  const html = renderPrintHtml(schema, receipt, {}, counter);
+  assert.ok(html.includes(counter.posCounter.timestamp));
+  assert.match(html, /Tiền khách đưa<\/span><b>150\.000 ₫/);
+  assert.match(html, /Tiền thừa<\/span><b>27\.000 ₫/);
+  assert.match(html, /Đã thanh toán đủ/);
+  assert.ok(html.includes(qrSvgDataUrl('ERP4U:POS:V1:DEMO-01')));
+  assert.equal(html.match(/data:image\/svg/g)?.length, 1);
+  const partial = renderPrintHtml(schema, { ...receipt, paid_amount: 100000, change_amount: 0 }, {}, counter);
+  assert.match(partial, /Quét VietQR: 23\.000/);
+  assert.equal(partial.match(/data:image\/svg/g)?.length, 2);
+  assert.doesNotMatch(partial, /Tiền thừa|Đã thanh toán đủ/);
+});
+
+test('custom K57 without totals still prints counter details only at POS', () => {
+  const schema = { ...base, paper: 'K57' as const, rows: [{ id: 'r', columns: [{
+    id: 'c', span: 12, blocks: [{ id: 'b', type: 'text' as const, props: { content: 'Demo {{order.order_code}}' } }],
+  }] }] };
+  const html = renderPrintHtml(schema, receipt, {}, counter);
+  assert.match(html, /size: 57mm/);
+  assert.match(html, /Demo DEMO-01/);
+  assert.match(html, /Tiền thừa/);
+  assert.match(html, /Quét mã để tra biên nhận/);
+  assert.doesNotMatch(renderPrintHtml(schema, receipt), /Tiền thừa|data:image\/svg/);
+  assert.doesNotMatch(renderPrintHtml(schema, { ...receipt, doc_type: 'SALES_INVOICE' }, {}, counter), /Tiền thừa|data:image\/svg/);
+});
 const data = {
   status: 'QUOTATION', customer_name: '<script>alert(1)</script>', order_code: 'DEMO',
   total_amount: 123000, items: [{ product_name_real: '<script>', quantity: 1, unit_price: 123000 }],

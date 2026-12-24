@@ -208,7 +208,6 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
     Space: Object.assign(Box, { Compact: Box }),
     Alert,
     Tooltip: ({ title, children }: any) => createElement('div', { title }, children),
-    QRCode: ({ value }: any) => createElement('div', { 'data-receipt-qr': value }),
     Form,
     Descriptions,
     Spin: ({ tip }: any) => createElement('div', null, tip),
@@ -419,10 +418,15 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
   let currentShiftResponse: any = { shift: null, summary: null };
   let currentShiftCalls = 0;
   let checkoutReturnError = false;
+  const templateRequests: string[] = [];
   const postCalls: Array<{ url: string; payload: any }> = [];
 
   const apiMock = {
-    get: async (url: string) => {
+    get: async (url: string, config?: { params?: { doc_type: string } }) => {
+      if (url === '/print-templates/default') {
+        templateRequests.push(config?.params?.doc_type ?? '');
+        throw new Error('Offline');
+      }
       if (url === '/products') {
         return {
           data: [{ id: 1, sku: 'SP-01', name: 'Ao Demo', base_price: 100000, quantity_in_stock: 10 }],
@@ -481,10 +485,9 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     '../hooks/useMobile': () => false,
     '../hooks/usePermission': permModule.default,
     '../utils/salesCalculation': salesCalcModule,
-    '../utils/companyBankHelper': {
-      getCompanyBankInfo: () => ({ hasBankInfo: false, reminderMessage: '' }),
-      generateVietQRUrl: () => '',
-    },
+    '../config': { API_URL: '/api' },
+    '../utils/print/renderPrintHtml': await import('../../../utils/print/renderPrintHtml.ts'),
+    '../utils/print/system-templates': await import('../../../utils/print/system-templates.ts'),
     '../components/sales/PosReturnModal': ({ draftKey }: { draftKey?: string }) =>
       createElement('div', { 'data-return-draft': draftKey }),
     '../utils/posReturn': posReturnModule,
@@ -603,10 +606,12 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     )!;
     checkoutReturnError = false;
     await act(async () => payBtnRestored.click());
-    assert.equal(
-      container.querySelector('[data-receipt-qr]')?.getAttribute('data-receipt-qr'),
-      'ERP4U:POS:V1:SO-POS-99',
-    );
+    assert.deepEqual(templateRequests, ['POS_RECEIPT']);
+    const { qrSvgDataUrl } = await import('../../../utils/qr/qrEncoder.ts');
+    const bill = container.querySelector('iframe[title="In bill POS"]')?.getAttribute('srcdoc') || '';
+    assert.match(bill, /size: 80mm/);
+    assert.ok(bill.includes(qrSvgDataUrl('ERP4U:POS:V1:SO-POS-99')));
+    assert.equal(container.querySelector('iframe[title="Xem trước bill POS"]')?.getAttribute('srcdoc'), bill);
   } finally {
     await cleanup();
   }

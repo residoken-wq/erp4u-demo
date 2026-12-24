@@ -408,6 +408,7 @@ export const PrintBrandingTab: React.FC = () => {
             </Row>
 
             <Divider orientation="left">Mẫu in mặc định theo chứng từ</Divider>
+            <p>Mẫu Bill POS áp dụng cho cả biên lai tại quầy và bill in từ Portal.</p>
             <Row gutter={[16, 16]}>
                 {(['QUOTATION', 'SALES_INVOICE', 'POS_RECEIPT'] as const).map(type =>
                     <DefaultPrintCard key={type} type={type} branding={{

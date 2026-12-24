@@ -1,6 +1,6 @@
 import usePendingActions from '../hooks/usePendingActions';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space, Alert, Tooltip, QRCode } from 'antd';
+import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space, Alert, Tooltip } from 'antd';
 import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined, PrinterOutlined, ClockCircleOutlined, ShopOutlined, SwapOutlined, HistoryOutlined, LockOutlined, GiftOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
@@ -9,9 +9,11 @@ import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import usePermission from '../hooks/usePermission';
 import { calculateOrderTotals } from '../utils/salesCalculation';
 import { manualDiscountForCart } from '../utils/posManualDiscount';
-import { getCompanyBankInfo, generateVietQRUrl, VIETQR_UNSUPPORTED_NOTE } from '../utils/companyBankHelper';
+import { API_URL } from '../config';
+import { renderPrintHtml, papers } from '../utils/print/renderPrintHtml';
+import { fallbackId, SYSTEM_TEMPLATES, type PrintOption } from '../utils/print/system-templates';
 import PosReturnModal from '../components/sales/PosReturnModal';
-import { posReceiptQr, posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft, writePosReturnDraft } from '../utils/posReturn';
+import { posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft, writePosReturnDraft } from '../utils/posReturn';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 import OpenPosShiftModal from '../components/sales/OpenPosShiftModal';
@@ -73,7 +75,9 @@ const PosPage: React.FC = () => {
     const [mobileCartVisible, setMobileCartVisible] = useState(false); // <--- Drawer State
 
     const [vatRate, setVatRate] = useState<number>(0);
-    const [printModalVisible, setPrintModalVisible] = useState<boolean>(false);
+    const [receiptTemplate, setReceiptTemplate] = useState<PrintOption>();
+    const printFrame = useRef<HTMLIFrameElement>(null);
+    const [loadedReceipt, setLoadedReceipt] = useState('');
     const [printedOrder, setPrintedOrder] = useState<any>(null);
     const [shippingFee, setShippingFee] = useState<number>(0);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
@@ -531,8 +535,7 @@ const PosPage: React.FC = () => {
             fetchActivePromotions();
 
             if (res.data) {
-                setPrintedOrder(res.data);
-                setPrintModalVisible(true);
+                setPrintedOrder({ ...res.data, created_at: res.data.created_at || new Date() });
             }
         } catch (error: any) {
             const status = error?.response?.status;
@@ -1185,6 +1188,57 @@ const PosPage: React.FC = () => {
         </>
     );
 
+    // Cache the default only for this POS session.
+    useEffect(() => {
+        if (!printedOrder || receiptTemplate) return;
+        let active = true;
+        const fallback = SYSTEM_TEMPLATES.find(t => t.id === fallbackId('POS_RECEIPT'))!;
+        api.get<PrintOption>('/print-templates/default', { params: { doc_type: 'POS_RECEIPT' }, timeout: 8000 })
+            .then(({ data }) => {
+                if (active) setReceiptTemplate(data?.schema ? data : fallback);
+            })
+            .catch(() => {
+                if (active) setReceiptTemplate(fallback);
+            });
+        return () => { active = false; };
+    }, [printedOrder, receiptTemplate]);
+
+    const receiptHtml = useMemo(() => {
+        if (!printedOrder || !receiptTemplate) return '';
+        const created = dayjs(printedOrder.created_at);
+        return renderPrintHtml(receiptTemplate.schema, {
+            ...printedOrder,
+            doc_type: 'POS_RECEIPT',
+            order_date: printedOrder.order_date || created.format('YYYY-MM-DD'),
+            items: (printedOrder.items || []).map((item: any) => ({
+                ...item,
+                product_name_real: products.find(p => p.sku === item.sku)?.name || item.product?.name || item.product_name_real || item.sku,
+            })),
+        }, {
+            company_info: companyConfig || {}, apiUrl: API_URL, origin: window.location.origin,
+        }, { posCounter: { timestamp: created.format('DD/MM/YYYY HH:mm') } });
+    }, [printedOrder, receiptTemplate, products, companyConfig]);
+
+    const closeReceipt = () => {
+        setPrintedOrder(null);
+        setLoadedReceipt('');
+    };
+    const receiptModal = printedOrder && (
+        <Modal title="In Hóa Đơn Bán Lẻ" open centered onCancel={closeReceipt}
+            width={receiptTemplate && papers[receiptTemplate.schema.paper][1] <= 80 ? 400 : 960}
+            cancelText="Đóng" okText="In Hóa Đơn"
+            okButtonProps={{ icon: <PrinterOutlined />, disabled: !receiptHtml || loadedReceipt !== receiptHtml }}
+            onOk={() => printFrame.current?.contentWindow?.print()}>
+            {receiptHtml ? <>
+                <iframe title="Xem trước bill POS" srcDoc={receiptHtml}
+                    style={{ width: '100%', height: '63vh', border: 0 }} />
+                <iframe title="In bill POS" aria-hidden tabIndex={-1} ref={printFrame}
+                    srcDoc={receiptHtml} onLoad={() => setLoadedReceipt(receiptHtml)}
+                    style={{ position: 'absolute', width: 0, height: 0, border: 0 }} />
+            </> : 'Đang tải mẫu in…'}
+        </Modal>
+    );
+
     // --- MOBILE FAST CHECKOUT LAYOUT ---
     if (isMobile) {
         const topProducts = products.slice(0, 10); // Simulating Top 10
@@ -1261,175 +1315,11 @@ const PosPage: React.FC = () => {
                     {renderCartContent()}
                 </div>
                 {renderReturnModals()}
+                {receiptModal}
             </div>
         );
     }
 
-
-    // THIẾT KẾ MODAL IN HÓA ĐƠN
-    const renderPrintModal = () => {
-        if (!printedOrder) return null;
-
-        const orderItems = printedOrder.items || [];
-        const printCalc = calculateOrderTotals({
-            items: orderItems.map((item: any) => ({
-                quantity: Number(item.quantity || 0),
-                unit_price: Number(item.unit_price || 0),
-            })),
-            discount_rate: Number(printedOrder.discount_rate) || 0,
-            discount_amount: Number(printedOrder.discount_amount) || 0,
-            vat_rate: Number(printedOrder.vat_rate) || 0,
-            shipping_fee: Number(printedOrder.shipping_fee) || 0,
-        });
-
-        const subtotal = printCalc.itemsSubtotal;
-        const vatVal = printCalc.vatAmount;
-        const totalVal = Number(printedOrder.total_amount) || printCalc.totalAmount;
-
-        const bankInfo = getCompanyBankInfo(companyConfig);
-        // QR chỉ cho phần còn phải thu; đã thu đủ thì không in QR (tránh khách quét trả lần hai).
-        const posPaid = Math.round(Number(printedOrder.paid_amount) || 0);
-        const posRemaining = Math.max(0, Math.round(totalVal) - posPaid);
-        const posFullyPaid = posPaid > 0 && posRemaining <= 0;
-        const qrcodeUrl = posFullyPaid ? null : generateVietQRUrl(bankInfo, {
-            amount: posPaid > 0 ? posRemaining : totalVal,
-            orderCode: printedOrder.order_code,
-        });
-
-        return (
-            <Modal
-                title="In Hóa Đơn Bán Lẻ"
-                open={printModalVisible}
-                onCancel={() => setPrintModalVisible(false)}
-                footer={[
-                    <Button key="close" onClick={() => setPrintModalVisible(false)}>Đóng</Button>,
-                    <Button key="print" type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>
-                        In Hóa Đơn
-                    </Button>
-                ]}
-                width={400}
-                centered
-            >
-                <style>{`
-                    @media print {
-                        body * { visibility: hidden; }
-                        #pos-receipt, #pos-receipt * { visibility: visible; }
-                        #pos-receipt { position: absolute; left: 0; top: 0; width: 300px; margin: 0; padding: 0; }
-                        .ant-modal-wrap { background: transparent !important; }
-                        .ant-modal-content { box-shadow: none !important; margin: 0; padding: 0; }
-                        .ant-modal-close, .ant-modal-header, .ant-modal-footer { display: none !important; }
-                        .ant-modal-mask { display: none !important; }
-                        html, body { background: #fff; height: auto; }
-                    }
-                `}</style>
-                <div id="pos-receipt" style={{ width: 300, margin: '0 auto', fontFamily: 'monospace', color: '#000', fontSize: 13, padding: 10, background: '#fff' }}>
-                    <div style={{ textAlign: 'center', marginBottom: 10 }}>
-                        <h2 style={{ margin: 0, fontSize: 18 }}>ERP4U</h2>
-                        <div>Hóa Đơn Bán Lẻ POS</div>
-                        <div>================================</div>
-                    </div>
-                    <div style={{ marginBottom: 10 }}>
-                        <div><strong>Mã đơn:</strong> {printedOrder.order_code}</div>
-                        <div><strong>Ngày:</strong> {dayjs(printedOrder.created_at || new Date()).format('DD/MM/YYYY HH:mm')}</div>
-                    </div>
-                    {printedOrder.order_code && (
-                        <div style={{ display: 'grid', justifyItems: 'center', marginBottom: 10 }}>
-                            <QRCode value={posReceiptQr(printedOrder.order_code)} type="svg" size={112} bgColor="#fff" />
-                            <div>Quét mã để tra biên nhận</div>
-                        </div>
-                    )}
-                    <div>================================</div>
-                    <table style={{ width: '100%', marginBottom: 10, borderCollapse: 'collapse' }}>
-                        <thead>
-                            <tr style={{ borderBottom: '1px dashed #000' }}>
-                                <th style={{ textAlign: 'left', paddingBottom: 5 }}>SP</th>
-                                <th style={{ textAlign: 'center', paddingBottom: 5 }}>SL</th>
-                                <th style={{ textAlign: 'right', paddingBottom: 5 }}>Thành tiền</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {orderItems.map((item: any, idx: number) => {
-                                const productName = products.find(p => p.sku === item.sku)?.name || item.product?.name || item.sku;
-                                return (
-                                    <tr key={idx}>
-                                        <td style={{ padding: '5px 0', verticalAlign: 'top' }}>
-                                            <div style={{ maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{productName}</div>
-                                            <span style={{ fontSize: 11 }}>{Number(item.unit_price).toLocaleString('vi-VN')}</span>
-                                        </td>
-                                        <td style={{ textAlign: 'center', verticalAlign: 'top', paddingTop: 5 }}>{item.quantity}</td>
-                                        <td style={{ textAlign: 'right', verticalAlign: 'top', paddingTop: 5 }}>{Number(item.subtotal || (item.quantity * item.unit_price)).toLocaleString('vi-VN')}</td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                    <div>================================</div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-                        <span>Cộng tiền hàng:</span>
-                        <span>{Number(subtotal).toLocaleString('vi-VN')}đ</span>
-                    </div>
-                    {Number(printedOrder.discount_amount) > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-                            <span>Giảm giá:</span>
-                            <span>-{Number(printedOrder.discount_amount).toLocaleString('vi-VN')}đ</span>
-                        </div>
-                    )}
-                    {printedOrder.vat_rate > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-                            <span>VAT ({printedOrder.vat_rate}%):</span>
-                            <span>{Number(vatVal).toLocaleString('vi-VN')}đ</span>
-                        </div>
-                    )}
-                    {printedOrder.shipping_fee > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-                            <span>Phí vận chuyển:</span>
-                            <span>{Number(printedOrder.shipping_fee).toLocaleString('vi-VN')}đ</span>
-                        </div>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: 15, marginTop: 5 }}>
-                        <span>TỔNG CỘNG:</span>
-                        <span>{Number(totalVal).toLocaleString('vi-VN')}đ</span>
-                    </div>
-                    {Number(printedOrder.tendered_amount) > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5 }}>
-                            <span>Tiền khách đưa:</span>
-                            <span>{Number(printedOrder.tendered_amount).toLocaleString('vi-VN')}đ</span>
-                        </div>
-                    )}
-                    {Number(printedOrder.change_amount) > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3 }}>
-                            <span>Tiền thừa:</span>
-                            <span>{Number(printedOrder.change_amount).toLocaleString('vi-VN')}đ</span>
-                        </div>
-                    )}
-                    {bankInfo.hasBankInfo ? (
-                        <div style={{ textAlign: 'center', marginTop: 20 }}>
-                            {qrcodeUrl ? (
-                                <>
-                                    <div style={{ marginBottom: 5, fontSize: 12 }}>Quét mã để thanh toán / Chuyển khoản</div>
-                                    <img src={qrcodeUrl} alt="VietQR" style={{ width: 180, height: 180 }} />
-                                </>
-                            ) : posFullyPaid ? (
-                                <div style={{ marginBottom: 5, fontSize: 12, color: '#389e0d' }}>Đã thanh toán đủ</div>
-                            ) : (
-                                <div style={{ marginBottom: 5, fontSize: 11, color: '#d48806' }}>{VIETQR_UNSUPPORTED_NOTE}</div>
-                            )}
-                            {bankInfo.bankName && <div style={{ fontSize: 11, color: '#555' }}>{bankInfo.bankName}</div>}
-                            <div style={{ fontSize: 11, color: '#333' }}>STK: {bankInfo.bankAccount}</div>
-                            {bankInfo.bankHolder && <div style={{ fontSize: 11, color: '#333' }}>Chủ TK: {bankInfo.bankHolder}</div>}
-                        </div>
-                    ) : (
-                        <div style={{ textAlign: 'center', marginTop: 15, padding: '6px 10px', background: '#fffbe6', border: '1px dashed #ffe58f', borderRadius: 4, color: '#d48806', fontSize: 11 }}>
-                            {bankInfo.reminderMessage}
-                        </div>
-                    )}
-                    <div style={{ textAlign: 'center', marginTop: 15, fontSize: 12, borderTop: '1px dashed #000', paddingTop: 10 }}>
-                        Trân trọng cảm ơn quý khách!
-                    </div>
-                </div>
-            </Modal>
-        );
-    };
 
     // DESKTOP LAYOUT (Preserved Logic)
     return (
@@ -1443,7 +1333,7 @@ const PosPage: React.FC = () => {
             </div>
 
             {/* PRINT OVERLAY MODAL */}
-            {renderPrintModal()}
+            {receiptModal}
 
             {renderReturnModals()}
         </Layout>

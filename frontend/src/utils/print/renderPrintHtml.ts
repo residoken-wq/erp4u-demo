@@ -8,6 +8,8 @@ import { getCompanyBankInfo, buildVietQRImageSrc, roundVietQRAmount } from '../c
 import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from '../vietqr.ts';
 import { sanitizePrintImageUrl, resolvePortalItemImageUrl } from '../portalPrintHtml.ts';
 import { buildQuoteBankInfoHtml } from '../printBankInfoHtml.ts';
+import { posReceiptQr } from '../posReturn.ts';
+import { qrSvgDataUrl } from '../qr/qrEncoder.ts';
 
 export const papers: Record<PaperSize, [string, number]> = {
   A4: ['A4 portrait', 210], A4_LANDSCAPE: ['A4 landscape', 297],
@@ -54,13 +56,32 @@ function itemsTable(data: any, p: PrintBlock['props'], origin: string, thermal: 
 }
 
 export const retailHidden = ['company_info', 'customer_info', 'signatures'] as const;
-type PrintOptions = { hide?: readonly (typeof retailHidden)[number][] };
+type PrintOptions = {
+  hide?: readonly (typeof retailHidden)[number][];
+  posCounter?: { timestamp: string };
+};
+
+function counterDetails(data: any) {
+  const cash = (label: string, amount: unknown) => Number(amount) > 0
+    ? `<div class="sum"><span>${label}</span><b>${money(amount)} ₫</b></div>` : '';
+  let lookup = '';
+  if (data.order_code) {
+    try {
+      lookup = image(qrSvgDataUrl(posReceiptQr(data.order_code)), 30) + '<div>Quét mã để tra biên nhận</div>';
+    } catch {
+      lookup = 'Tra biên nhận bằng mã đơn: ' + esc(data.order_code);
+    }
+  }
+  return `<div class="keep payment">${cash('Tiền khách đưa', data.tendered_amount)}
+    ${cash('Tiền thừa', data.change_amount)}${lookup}</div>`;
+}
 
 export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding: Record<string, any> = {}, options: PrintOptions = {}): string {
   const hidden = new Set<PrintBlock['type']>(options.hide);
   const isOrder = (data.status || data.doc_type) && data.status !== 'QUOTATION' && data.doc_type !== 'QUOTATION';
   if (!isOrder) hidden.add('vietqr');
   const type: PrintDocType = data.doc_type ?? (data.status === 'QUOTATION' ? 'QUOTATION' : 'SALES_INVOICE');
+  const counter = type === 'POS_RECEIPT' && isOrder ? options.posCounter : undefined;
   const c = branding.company_info || data.company_info || data.companyConfig || branding;
   const bank = getCompanyBankInfo(c);
   const origin = branding.origin || '';
@@ -77,7 +98,7 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
   const paid = Math.round(Number(data.paid_amount) || 0);
   const remaining = Math.max(0, t.totalAmount - paid);
   const deposit = Math.round(Number(data.deposit_amount) || 0);
-  const due = roundVietQRAmount(!paid && deposit > 0 ? deposit : remaining);
+  const due = roundVietQRAmount(!counter && !paid && deposit > 0 ? deposit : remaining);
   const qr = isOrder && due > 0 ? buildVietQRImageSrc(getVietQRBankCode(bank.bankName), bank.bankAccount, {
     amount: due, addInfo: data.order_code,
   }) : '';
@@ -124,7 +145,7 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
   function content({ type: kind, props: p }: PrintBlock) {
     switch (kind) {
       case 'doc_title': return '<h1>' + interpolate(p.text ?? titles[type]) + '</h1>';
-      case 'doc_meta': return `<b>${esc(data.order_code)}</b> · ${esc(date(data.order_date))}`;
+      case 'doc_meta': return `<b>${esc(data.order_code)}</b> · ${esc(counter?.timestamp || date(data.order_date))}`;
       case 'logo': return `<img class="banner" alt="" src="${esc(banner)}">`;
       case 'company_info': return `<article><strong>${esc(seller)}</strong>
         ${line('Địa chỉ', c.COMPANY_ADDRESS)}${line('Điện thoại', c.COMPANY_PHONE)}${line('MST', bank.taxCode)}
@@ -140,8 +161,11 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
         return `<div class="sum ${k}"><span>${label}</span><b>${value}</b></div>`;
       }).join('');
       case 'notes': return line('Ghi chú', data.note) + line('Điều khoản & Quy định', data.terms_content);
-      case 'vietqr': if (!bank.bankAccount && !(deposit > 0)) return '';
+      case 'vietqr':
+        if (counter && !bank.hasBankInfo) return esc(bank.reminderMessage);
+        if (!bank.bankAccount && !(deposit > 0)) return '';
         return `<div class="payment">
+        ${counter && paid > 0 && !remaining ? 'Đã thanh toán đủ' : ''}
         ${deposit > 0 ? line('Đặt cọc (' + money(data.deposit_percent) + '%)', money(deposit) + ' ₫') : ''}
         ${bank.bankAccount ? buildQuoteBankInfoHtml({ bankName: bank.bankName, bankAccount: bank.bankAccount, bankHolder: bank.bankHolder, transferContent: data.order_code }, color) : ''}
         ${due > 0 && bank.bankAccount ? (qr ? image(qr, 34) + line('Quét VietQR', money(due) + ' ₫') : esc(VIETQR_UNSUPPORTED_NOTE)) : ''}</div>`;
@@ -189,5 +213,5 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
     .keep,tr{break-inside: avoid}.payment img{display:block;margin:2mm auto}.payment{text-align:center}.total{font-size:1.15em;font-weight:bold}
     section{text-align:center;min-height:27mm}section b{flex:1}section img{max-height:23mm}
     footer{border-top:1px solid #ccc;padding-top:2mm;text-align:center;white-space:pre-line;font-size:.9em}
-    </style></head><body>${body}<footer>${esc(footer)}</footer></body></html>`;
+    </style></head><body>${body}${counter ? counterDetails(data) : ''}<footer>${esc(footer)}</footer></body></html>`;
 }
