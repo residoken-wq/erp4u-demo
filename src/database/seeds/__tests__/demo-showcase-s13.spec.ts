@@ -1,0 +1,108 @@
+import { AiConversation } from '../../../ai/entities/ai-conversation.entity';
+import { AiConversationMessage } from '../../../ai/entities/ai-conversation-message.entity';
+import { AiDraft } from '../../../ai/entities/ai-draft.entity';
+import { TenantContext } from '../../../common/tenancy/tenant-context';
+import { TenantEntitlement } from '../../../common/packages/tenant-entitlement.entity';
+import { Material } from '../../../materials/material.entity';
+import { Supplier } from '../../../suppliers/supplier.entity';
+import { User } from '../../../users/entities/user.entity';
+import { demoScenarios } from '../demo-scenarios/registry';
+import {
+  ensureAiEntitlement, ensurePendingDrafts, S13_DRAFTS, S13_PACKAGE, showcaseS13Scenario,
+} from '../demo-scenarios/showcase-s13';
+
+const now = new Date('2026-12-24T03:00:00Z');
+
+function makeCtx(state: { entitlement?: any; drafts?: any[] } = {}) {
+  const store = { entitlement: state.entitlement ?? null, drafts: [...(state.drafts ?? [])], conversation: null as any, messages: [] as any[] };
+  const repos = new Map<unknown, any>();
+  repos.set(TenantEntitlement, {
+    findOneBy: jest.fn(async () => store.entitlement),
+    update: jest.fn(async (_w: any, patch: any) => { Object.assign(store.entitlement, patch); }),
+    save: jest.fn(async (row: any) => { store.entitlement = { id: 1, ...row }; return store.entitlement; }),
+  });
+  repos.set(User, { findOneBy: jest.fn(async () => ({ id: 7, username: 'admin' })) });
+  repos.set(Supplier, { find: jest.fn(async () => [{ id: 3, name: 'Công ty Test 01' }]) });
+  repos.set(Material, { find: jest.fn(async () => [{ id: 4, name: 'Nguyên phụ liệu Test 01' }]) });
+  repos.set(AiDraft, {
+    find: jest.fn(async () => store.drafts),
+    save: jest.fn(async (row: any) => { const d = { id: `d-${store.drafts.length + 1}`, ...row }; store.drafts.push(d); return d; }),
+  });
+  repos.set(AiConversation, {
+    findOneBy: jest.fn(async () => store.conversation),
+    save: jest.fn(async (row: any) => (store.conversation = { id: 'c-1', ...row })),
+  });
+  repos.set(AiConversationMessage, { save: jest.fn(async (row: any) => { store.messages.push(row); return row; }) });
+  const manager = { getRepository: (entity: unknown) => repos.get(entity) };
+  return { ctx: { manager, now } as any, repos, store };
+}
+
+const run = <T>(fn: () => Promise<T>) => TenantContext.run({ tenantId: 'demo-tenant', schema: 'demo' }, fn);
+
+describe('S13 gói AI và nháp AI cho video AI-008/009/012', () => {
+  it('được đăng ký, không opt-in', () => {
+    const scenario = demoScenarios.find(s => s.code === 'S13');
+    expect(scenario).toBeDefined();
+    expect(scenario!.optIn).toBeFalsy();
+    for (const d of S13_DRAFTS) expect(d.po_code).toMatch(/^DEMO-S13-PO-\d{2}$/);
+  });
+
+  it('bật gói AI đúng tenant đang seed, lần 2 không ghi thêm', async () => {
+    const t = makeCtx();
+    await expect(run(() => ensureAiEntitlement(t.ctx))).resolves.toBe(true);
+    expect(t.repos.get(TenantEntitlement).findOneBy).toHaveBeenCalledWith({ tenant_id: 'demo-tenant', package_key: S13_PACKAGE });
+    expect(t.store.entitlement).toMatchObject({ tenant_id: 'demo-tenant', package_key: 'AI', enabled: true });
+    await expect(run(() => ensureAiEntitlement(t.ctx))).resolves.toBe(false);
+    expect(t.repos.get(TenantEntitlement).save).toHaveBeenCalledTimes(1);
+  });
+
+  it('bật lại gói AI đã tắt hoặc hết hạn thay vì tạo dòng mới', async () => {
+    const t = makeCtx({ entitlement: { id: 9, enabled: false, valid_until: null } });
+    await expect(run(() => ensureAiEntitlement(t.ctx))).resolves.toBe(true);
+    expect(t.repos.get(TenantEntitlement).save).not.toHaveBeenCalled();
+    expect(t.store.entitlement.enabled).toBe(true);
+  });
+
+  it('tạo 2 nháp đơn mua ở trạng thái chờ duyệt, gắn vào tin nhắn trợ lý', async () => {
+    const t = makeCtx();
+    await expect(ensurePendingDrafts(t.ctx)).resolves.toBe(true);
+    expect(t.store.drafts).toHaveLength(2);
+    for (const d of t.store.drafts) {
+      expect(d).toMatchObject({ kind: 'purchase_order', status: 'pending', created_by: 7 });
+      expect(d.expires_at.getTime()).toBeGreaterThan(now.getTime());
+      expect(d.payload).toMatchObject({ supplier_id: 3, note: 'DEMO-S13' });
+      expect(d.payload.items[0]).toMatchObject({ material_id: 4 });
+    }
+    const assistant = t.store.messages.filter(m => m.role === 'assistant');
+    expect(assistant.map(m => m.drafts[0].id)).toEqual(t.store.drafts.map(d => d.id));
+  });
+
+  it('chạy lần 2 không nhân đôi; chỉ bù nháp đã bị xử lý', async () => {
+    const t = makeCtx();
+    await ensurePendingDrafts(t.ctx);
+    await expect(ensurePendingDrafts(t.ctx)).resolves.toBe(false);
+    expect(t.store.drafts).toHaveLength(2);
+
+    t.store.drafts[0].status = 'rejected'; // find() giả lập chỉ trả nháp pending
+    t.store.drafts = t.store.drafts.filter(d => d.status === 'pending');
+    await expect(ensurePendingDrafts(t.ctx)).resolves.toBe(true);
+    expect(t.store.drafts).toHaveLength(2);
+    expect(t.repos.get(AiConversation).save).toHaveBeenCalledTimes(1);
+  });
+
+  it('báo lỗi rõ khi thiếu tài khoản, nhà cung cấp hoặc vật tư', async () => {
+    const noUser = makeCtx();
+    noUser.repos.get(User).findOneBy.mockResolvedValue(null);
+    await expect(ensurePendingDrafts(noUser.ctx)).rejects.toThrow('Thiếu tài khoản');
+    const noSupplier = makeCtx();
+    noSupplier.repos.get(Supplier).find.mockResolvedValue([]);
+    await expect(ensurePendingDrafts(noSupplier.ctx)).rejects.toThrow('Thiếu nhà cung cấp');
+  });
+
+  it('kịch bản trả created rồi skipped', async () => {
+    const t = makeCtx();
+    t.repos.get(TenantEntitlement).findOneBy.mockImplementation(async () => t.store.entitlement);
+    await expect(run(() => showcaseS13Scenario.run(t.ctx))).resolves.toBe('created');
+    await expect(run(() => showcaseS13Scenario.run(t.ctx))).resolves.toBe('skipped');
+  });
+});

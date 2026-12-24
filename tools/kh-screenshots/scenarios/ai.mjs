@@ -1,4 +1,5 @@
 // Demo từng trả lỗi khi gọi AI. Chỉ soạn câu hỏi giả, không gửi hoặc tải tệp.
+import { fileURLToPath } from 'node:url';
 import { blurSidebarSetup } from '../scenario-helpers.mjs';
 
 function scenario(id, route, result, ...actions) {
@@ -34,6 +35,24 @@ function draft(id, question) {
         checkQuestion(value => value === question),
         { type: 'expect', text: `${question.length}/4000`, exact: true });
 }
+
+
+// ---- Nhóm cần S13 (gói AI bật + nháp đơn mua chờ duyệt, tài khoản Admin) ----
+const S13_CONVERSATION = 'DEMO-S13 Soạn nháp đơn mua hàng';
+const openDraftConversation = [
+    ...openCopilot,
+    { type: 'click', role: 'button', name: /unordered-list/i, within: 'dialog' },
+    { type: 'click', text: S13_CONVERSATION },
+    { type: 'wait', role: 'button', name: 'Bỏ nháp', within: 'dialog' },
+];
+function s13Scenario(id, route, result, write, actions) {
+    return {
+        route, role: 'Admin', needsSeed: 'S13', setup: [blurSidebarSetup], result, resultHoldMs: 2500,
+        ...(write && { allowSameOriginWrite: true }),
+        steps: [{ stepIndex: 0, file: `${id}-step-01-vi.png`, actions: [{ type: 'goto', path: route }, ...actions] }],
+    };
+}
+const demoQuote = fileURLToPath(new URL('../fixtures/demo-supplier-quote.png', import.meta.url));
 
 const hoverCopilot = { type: 'custom', fn: async ({ page }) => {
     await copilotButton(page).hover();
@@ -127,4 +146,41 @@ export default {
     'AI-022': scenario('AI-022', '/ai-dashboard', 'Bảng thống kê hiển thị tổng số tin nhắn sau khi làm mới.',
         { type: 'click', role: 'button', name: /Làm mới/ },
         { type: 'expect', text: 'Tổng số tin nhắn', exact: true }),
+
+    // CẦN S13. Mở nháp đơn mua trong Copilot rồi dừng ở hộp duyệt; KHÔNG bấm "Lưu & Xác Nhận PO" (sẽ tạo PO thật).
+    'AI-008': s13Scenario('AI-008', '/', 'Hộp "Duyệt bản nháp đơn mua hàng" mở với nhà cung cấp và dòng hàng của nháp DEMO-S13-PO-01; chưa lưu.', false, [
+        ...openDraftConversation,
+        { type: 'click', role: 'button', name: 'Mở để duyệt', within: 'dialog', nth: 0 },
+        { type: 'wait', role: 'button', name: /Lưu & Xác Nhận PO/ },
+        { type: 'expect', text: /DEMO-S13-PO-01/ },
+        { type: 'expect', role: 'button', name: /Lưu & Xác Nhận PO/ },
+    ]),
+
+    // CẦN S13. Bỏ nháp thứ hai (DEMO-S13-PO-02): ghi trạng thái rejected, thẻ hiện "Đã bỏ qua". Chạy lại S13 để có nháp mới.
+    'AI-009': s13Scenario('AI-009', '/', 'Thẻ nháp DEMO-S13-PO-02 hiện "Đã bỏ qua" sau khi bỏ nháp.', true, [
+        ...openDraftConversation,
+        { type: 'click', role: 'button', name: 'Bỏ nháp', within: 'dialog', nth: 1 },
+        { type: 'click', role: 'button', name: 'Bỏ nháp', within: { role: 'tooltip', name: /Bỏ bản nháp/ } },
+        { type: 'wait', text: 'Đã bỏ qua', exact: true },
+        { type: 'expect', text: 'Đã bỏ qua', exact: true },
+    ]),
+
+    // CẦN S13 + điều kiện ngoài seed: quản trị viên đã bật OCR (Cài đặt AI) và backend có cấu hình nhà cung cấp AI (OCR) thật.
+    // Thiếu OCR: nút "Đọc từ chứng từ" bị khoá/báo "Tính năng đọc ảnh/PDF bằng AI (OCR) đang tắt". Lỗi 422 EXTRACTION_FAILED /
+    // 402 INSUFFICIENT_OCR_QUOTA nếu nhà cung cấp lỗi hoặc hết hạn mức. Không giả lập kết quả AI.
+    'AI-012': s13Scenario('AI-012', '/purchasing', 'Hộp "Duyệt Báo giá & Lập Đơn mua hàng (PO)" hiện dữ liệu đọc từ ảnh báo giá mẫu bên cạnh tệp gốc; chưa lưu.', true, [
+        { type: 'custom', fn: async ({ page, resolveLocator }) => {
+            const button = resolveLocator({ role: 'button', name: /Đọc từ chứng từ/ });
+            await button.waitFor({ state: 'visible', timeout: 20000 });
+            const box = await button.boundingBox();
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 15 });
+            const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()]);
+            await chooser.setFiles(demoQuote);
+            const consent = resolveLocator({ role: 'button', name: /Tôi đồng ý & Tiếp tục/ });
+            if (await consent.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) await consent.click();
+        } },
+        { type: 'wait', text: /Duyệt Báo giá & Lập Đơn mua hàng/ },
+        { type: 'expect', text: /Duyệt Báo giá & Lập Đơn mua hàng/ },
+        { type: 'expect', role: 'button', name: /Lưu Đơn Mua Hàng/ },
+    ]),
 };

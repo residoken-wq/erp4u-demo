@@ -85,10 +85,10 @@ describe('demo scenario runner', () => {
   it('leaves opt-in period close out of a run without --only', async () => {
     const options = parseScenarioOptions(['--tenant', 'demo', '--dry-run'], env);
     const report = await runScenarios(options, demoScenarios, jest.fn());
-    expect(report.map(row => row.code)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S09', 'S10', 'S11', 'S12']);
-    expect(report.find(row => row.code === 'S12')).toMatchObject({ status: 'planned' });
-    expect(demoScenarios[demoScenarios.length - 3].code).toBe('S11');
-    expect(demoScenarios[demoScenarios.length - 2].code).toBe('S12');
+    expect(report.map(row => row.code)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S09', 'S10', 'S11', 'S12', 'S13']);
+    expect(report.find(row => row.code === 'S13')).toMatchObject({ status: 'planned' });
+    expect(demoScenarios[demoScenarios.length - 3].code).toBe('S12');
+    expect(demoScenarios[demoScenarios.length - 2].code).toBe('S13');
     expect(demoScenarios[demoScenarios.length - 1]).toMatchObject({ code: 'S08', optIn: true });
   });
 

@@ -512,3 +512,17 @@ test('Làm mờ ô nhạy cảm theo name/id/nhãn', async () => {
     for (const text of ['COMPANY_NAME', 'Tên Doanh Nghiệp', 'Địa Chỉ']) assert.equal(isSensitiveFieldText(text), false, text);
     assert.match(SENSITIVE_FIELD_CSS, /input\[type="password"\]/);
 });
+
+test('kịch bản AI-008/009/012 hợp lệ, cần S13 và fixture ảnh giả tồn tại', async () => {
+    const { existsSync } = await import('node:fs');
+    const ai = await loadScenarios(join(directory, 'scenarios', 'ai.mjs'));
+    for (const id of ['AI-008', 'AI-009', 'AI-012']) {
+        const scenario = ai.get(id);
+        assert.ok(scenario, id);
+        assert.ok(scenario.maxVideoSeconds <= 120);
+        assert.ok(scenario.steps.some(step => step.actions.some(a => a.type === 'expect')), `${id} cần kết quả hiển thị`);
+    }
+    assert.equal(ai.get('AI-008').allowSameOriginWrite, false);
+    assert.equal(ai.get('AI-009').allowSameOriginWrite, true);
+    assert.ok(existsSync(join(directory, 'fixtures', 'demo-supplier-quote.png')));
+});

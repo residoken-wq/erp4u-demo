@@ -20,7 +20,7 @@ import { ensureSupplyFixtures, MATERIAL_WAREHOUSE, productionSku, WAREHOUSE_ACTO
 /**
  * Dữ liệu demo S12: bổ sung dữ liệu cho video SAL-016, internal-sales, FIN-013, INV-015,
  * sales-payment-request-guide. Toàn bộ là dữ liệu giả (@example.com, mã DEMO-S12-*), idempotent theo mã tự nhiên.
- * Không bật gói AI (AI-008/009/012 do chủ dự án quyết định).
+ * Gói AI và nháp AI nằm ở S13.
  */
 type S12Context = ShowcaseScenarioContext & SupplyScenarioContext;
 export const marker = 'DEMO-S12';
