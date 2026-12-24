@@ -64,3 +64,15 @@ export function groupItemsByRow(items: DashboardLayoutItem[]): DashboardLayoutIt
     }
     return rows;
 }
+
+/** Có cặp mục nào giao nhau (x,y,w,h)? Chung cạnh không tính là chồng. */
+export function hasOverlap(items: Pick<DashboardLayoutItem, 'x' | 'y' | 'w' | 'h'>[]): boolean {
+    for (let a = 0; a < items.length; a++) {
+        for (let b = a + 1; b < items.length; b++) {
+            const p = items[a];
+            const q = items[b];
+            if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h) return true;
+        }
+    }
+    return false;
+}

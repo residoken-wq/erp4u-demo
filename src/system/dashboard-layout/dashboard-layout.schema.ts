@@ -80,6 +80,22 @@ export function validateDashboardLayout(input: unknown): string[] {
       }
     }
   });
+  if (errors.length === 0) errors.push(...findOverlapErrors(layout.items as DashboardLayoutItem[]));
+  return errors;
+}
+
+/** Giao nhau từng cặp hình chữ nhật (x,y,w,h); chung cạnh là hợp lệ. Chỉ gọi khi từng mục đã hợp lệ. */
+function findOverlapErrors(items: DashboardLayoutItem[]): string[] {
+  const errors: string[] = [];
+  for (let a = 0; a < items.length; a++) {
+    for (let b = a + 1; b < items.length; b++) {
+      const p = items[a];
+      const q = items[b];
+      if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h) {
+        errors.push(`widget "${p.i}" và "${q.i}" chồng lên nhau`);
+      }
+    }
+  }
   return errors;
 }
 
