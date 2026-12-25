@@ -19908,7 +19908,7 @@
           "image": "/help/screenshots/PJT-007-step-02-vi.png",
           "title": "2. Chọn mức độ và lưu",
           "description": "Chọn “Thấp”, “Trung bình” (mặc định), “Cao” hoặc “Khẩn cấp” trong “Mức độ ưu tiên”. Xác nhận rồi kiểm tra cột “Mức độ”. Ví dụ, chọn “Cao” để thấy mã HIGH.",
-          "warning": "Nếu thấy “Lỗi lưu”, kiểm tra “Tên công việc” đã điền và xem danh sách trước khi thử lại."
+          "warning": "Nếu không lưu được, đọc thông báo lỗi hiện trên màn hình, kiểm tra “Tên công việc” đã điền rồi thử lại."
         }
       ]
     },
@@ -19976,7 +19976,7 @@
         {
           "image": "/help/screenshots/PJT-008-step-02-vi.png",
           "title": "2. Đổi trạng thái và kiểm tra",
-          "description": "Trong “Trạng thái”, chọn “Cần làm”, “Đang làm”, “Đang xem xét” hoặc “Hoàn thành”. Xác nhận rồi kiểm tra nhãn trong cột “Trạng thái”, ví dụ “Hoàn thành” khi chọn “Hoàn thành”.",
+          "description": "Trong “Trạng thái”, chọn “Cần làm”, “Đang làm”, “Chờ duyệt” hoặc “Hoàn thành”. Xác nhận rồi kiểm tra nhãn trong cột “Trạng thái”, ví dụ “Hoàn thành” khi chọn “Hoàn thành”.",
           "warning": "Nếu thấy “Không thể lưu công việc”, kiểm tra người tạo, người được giao hoặc quyền PROJECTS:update trước khi thử lại."
         }
       ]
