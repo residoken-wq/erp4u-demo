@@ -104,7 +104,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
-        verifiedAt: { sha: '0d2aff2c', date: '2026-12-25' },
+        verifiedAt: { sha: 'd2d140cb', date: '2026-12-25' },
         evidence: [
             'frontend/src/App.tsx:379',
             'frontend/src/App.tsx:641',
@@ -125,14 +125,14 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         tags: ["Quản lý Dự án", "Kiểm tra quyền xem dự án"],
         summary: "Xác định dự án nào xuất hiện với quyền nhóm và quan hệ với dự án.",
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '25/12/2026',
         deepLink: { label: "Quản lý Dự án", path: '/projects' },
         steps: [
             // TODO(KH-014 screenshot): PJT-003-step-01-vi.png — /projects, Thành viên dùng gói PROJECTS (PROJECTS:view)
             {
                 image: '/help/screenshots/PJT-003-step-01-vi.webp',
                 title: "1. Kiểm tra quyền xem theo phạm vi",
-                description: "Mở “Quản lý Dự án” bằng tài khoản có PROJECTS:view. Nếu chỉ có quyền xem, danh sách gồm các dự án mà bạn tạo, quản lý, tham gia, có công việc được giao hoặc được phụ trách đơn bán liên kết.",
+                description: "Mở “Quản lý Dự án” bằng tài khoản có PROJECTS:view. Nếu chỉ có quyền xem, danh sách gồm các dự án mà bạn tạo, quản lý, tham gia, có công việc được giao hoặc được phụ trách đơn bán liên kết. Trường hợp bạn không có quyền xem dự án nhưng vẫn có quyền mở công việc liên quan, trong chi tiết công việc hệ thống chỉ hiển thị tên, trạng thái dự án và tên mốc liên kết, ẩn các thông tin chi tiết khác của dự án.",
             },
             {
                 image: '/help/screenshots/PJT-003-step-02-vi.png',
@@ -149,7 +149,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'create' }],
         audience: ["Thành viên dùng gói PROJECTS"],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: 'd2d140cb', date: '2026-12-25' },
         evidence: [
             'frontend/src/App.tsx:379',
             'frontend/src/App.tsx:641',
@@ -171,19 +171,19 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         tags: ["Quản lý Dự án", "Thêm mốc vào dự án"],
         summary: "Tạo một mốc để nhóm các công việc của dự án.",
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '25/12/2026',
         deepLink: { label: "Quản lý Dự án", path: '/projects' },
         steps: [
             {
                 image: '/help/screenshots/PJT-004-step-01-vi.png',
                 title: "1. Mở biểu mẫu mốc",
-                description: "Mở Dự án Test 01 từ “Quản lý Dự án”, chọn “Mốc” rồi bấm “Thêm mốc”.",
+                description: "Mở Dự án Test 01 từ “Quản lý Dự án”, chọn “Mốc” rồi bấm “Thêm mốc”. Lưu ý: nút “Thêm mốc” chỉ hiển thị khi bạn có quyền tạo dự án (PROJECTS:create), và nút sửa mốc chỉ hiển thị khi bạn có quyền cập nhật dự án (PROJECTS:update).",
             },
             {
                 image: '/help/screenshots/PJT-004-step-02-vi.png',
                 title: "2. Lưu mốc",
                 description: "Nhập “Tên mốc” (bắt buộc), ví dụ Mốc Test 01. Có thể điền “Mô tả”, “Ngày bắt đầu” và “Hạn hoàn thành”. “Trạng thái” mặc định là “Lập kế hoạch”. Xác nhận và tìm mốc mới sau thông báo “Đã tạo mốc”.",
-                warning: "Nếu thấy “Không thể lưu mốc”, kiểm tra PROJECTS:create và tải lại dự án trước khi thử lại.",
+                warning: "Nếu không thấy nút thêm hoặc sửa mốc, hãy kiểm tra lại quyền PROJECTS:create hoặc PROJECTS:update của nhóm. Nếu thấy “Không thể lưu mốc”, tải lại dự án và kiểm tra dữ liệu đã nhập trước khi thử lại.",
             },
         ],
     },
@@ -247,7 +247,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ["Người dùng tạo công việc"],
-        verifiedAt: { sha: '0d2aff2c', date: '2026-12-25' },
+        verifiedAt: { sha: 'd2d140cb', date: '2026-12-25' },
         evidence: [
             'frontend/src/App.tsx:637',
             'frontend/src/pages/WorkSpacePage.tsx:35',
@@ -258,6 +258,8 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
             'src/tasks/tasks.controller.ts:19',
             'src/tasks/tasks.controller.ts:42',
             'src/tasks/tasks.service.ts:24',
+            'src/tasks/tasks.service.ts:195',
+            'src/tasks/tasks.service.ts:313',
         ],
         related: ['COR-027'],
         title: "Đặt mức độ ưu tiên cho công việc",
@@ -272,13 +274,13 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/PJT-007-step-01-vi.png',
                 title: "1. Mở biểu mẫu công việc",
-                description: "Vào “Công việc chung”, chọn “Công việc & Nhắc nhở” rồi bấm “Thêm Công Việc”. Nhập “Tên công việc” Công việc Test 01, chọn “Dự án” nếu muốn gắn việc vào Dự án Test 01 (cần có quyền truy cập dự án đó).",
+                description: "Vào “Công việc chung”, chọn “Công việc & Nhắc nhở” rồi bấm “Thêm Công Việc”. Nhập “Tên công việc” Công việc Test 01, chọn “Dự án” nếu muốn gắn việc vào Dự án Test 01 (cần có quyền truy cập dự án đó). Khi gắn, đổi sang dự án khác hoặc gỡ liên kết dự án trên công việc sẵn có, bạn phải có quyền truy cập trên cả dự án cũ lẫn dự án mới.",
             },
             {
                 image: '/help/screenshots/PJT-007-step-02-vi.png',
                 title: "2. Chọn mức độ và lưu",
                 description: "Chọn “Thấp”, “Trung bình” (mặc định), “Cao” hoặc “Khẩn” trong “Mức độ ưu tiên”. Bấm “Lưu” rồi kiểm tra cột “Mức độ”. Ví dụ, chọn “Cao” để thấy nhãn “Cao”.",
-                warning: "Nếu không lưu được, đọc thông báo lỗi hiện trên màn hình, kiểm tra “Tên công việc” đã điền và quyền truy cập dự án (nếu có gắn dự án) rồi thử lại.",
+                warning: "Nếu không lưu được, đọc thông báo lỗi hiện trên màn hình, kiểm tra “Tên công việc” đã điền và đảm bảo bạn có quyền truy cập trên cả dự án cũ lẫn dự án mới (khi gắn, đổi hoặc gỡ liên kết dự án) rồi thử lại. Khi cần xoá công việc, người tạo công việc có thể tự xoá công việc của mình; các tài khoản khác cần có quyền Dự án → Xoá (PROJECTS:delete) mới thực hiện được thao tác này.",
             },
         ],
     },
