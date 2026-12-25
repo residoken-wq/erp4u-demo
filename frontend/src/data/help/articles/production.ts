@@ -632,6 +632,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             {
                 title: "2. Mở phiếu chờ duyệt tại kho",
                 description: "Vào “Nhập xuất kho” (/inventory) → “Nhập chờ duyệt”. Đối chiếu PO và mặt hàng rồi bấm “Nhập Kho” trên phiếu tương ứng.",
+                tip: "Nếu tài khoản kho thiếu quyền xem giá vốn hoặc giá mua, đơn giá gia công và các trường tổng tiền trên phiếu nhập theo PO được ẩn tự động.",
             },
             {
                 title: "3. Xác nhận số thực nhận",
@@ -1102,13 +1103,13 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-034',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
         ],
         audience: ['Điều độ sản xuất', 'Nhân viên kế hoạch', 'Kế toán'],
-        verifiedAt: { sha: 'c762b0fa', date: '2026-12-25' },
+        verifiedAt: { sha: '0d2aff2c', date: '2026-12-25' },
         evidence: [
             'frontend/src/App.tsx:655',
             'frontend/src/pages/PlanningPage.tsx:419',
@@ -1149,7 +1150,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Ý nghĩa các nhãn nguồn giá',
-                description: 'Nhãn đi kèm cho biết mức độ đầy đủ của chứng từ giá thành: “theo chứng từ” là đã có đủ giá xuất/hoàn NPL từ lịch sử kho và chi phí gia công, cước (nếu có); “tạm tính, còn thiếu chi phí” là đã có một phần chứng từ nhưng còn thiếu đơn giá xuất/hoàn NPL, đơn giá/cước trên phiếu nhập gia công, hoặc có hạng mục công đoạn/bán thành phẩm/logistics chưa có chứng từ thực tế; “chờ đối soát” là tổng lượng phân bổ trên các phiếu nhập kho chưa khớp với lượng thực nhận của lệnh; “chưa chốt” là chưa ghi nhận được chi phí chứng từ; “chỉ vật liệu” là lệnh đã hoàn tất ở phiên bản cũ trước khi áp dụng bộ đối soát mới.',
+                description: 'Nhãn đi kèm cho biết mức độ đầy đủ của chứng từ giá thành: “theo chứng từ” là đã có đủ giá xuất/hoàn NPL từ lịch sử kho và chi phí gia công, cước (nếu có); “tạm tính, còn thiếu chi phí” là đã có một phần chứng từ nhưng còn thiếu đơn giá xuất/hoàn NPL, đơn giá/cước trên phiếu nhập gia công, thiếu ảnh chụp định mức chốt lúc phát hành, hoặc có hạng mục công đoạn/bán thành phẩm/logistics chưa có chứng từ thực tế; “chờ đối soát” là tổng lượng phân bổ trên các phiếu nhập kho chưa khớp với lượng thực nhận của lệnh; “chưa chốt” là chưa ghi nhận được chi phí chứng từ; “chỉ vật liệu” là lệnh đã hoàn tất ở phiên bản cũ trước khi áp dụng bộ đối soát mới.',
                 tip: 'Các phiếu nhập kho lập trước bản cập nhật không có đơn giá và cước lưu trên dòng nhập nên lệnh đối chiếu các phiếu đó sẽ hiển thị “tạm tính, còn thiếu chi phí” hoặc “chỉ vật liệu”.',
             },
             {
@@ -1161,13 +1162,13 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-035',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
         ],
         audience: ['Điều độ sản xuất', 'Nhân viên kế hoạch', 'Kế toán'],
-        verifiedAt: { sha: 'c762b0fa', date: '2026-12-25' },
+        verifiedAt: { sha: '0d2aff2c', date: '2026-12-25' },
         evidence: [
             'frontend/src/App.tsx:655',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:103',
@@ -1195,7 +1196,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: '1. Chốt định mức khi phát hành lệnh',
-                description: 'Vào “Lập Kế Hoạch SX” (/planning) → “Lệnh sản xuất”. Khi bấm “Bắt đầu” trên một lệnh ở trạng thái đã lên kế hoạch (PLANNED) để phát hành thực hiện (ví dụ LSX-DEMO-01), hệ thống chốt cả định mức BOM của lệnh lẫn ảnh chụp định mức giá vật tư tại thời điểm phát hành.',
+                description: 'Vào “Lập Kế Hoạch SX” (/planning) → “Lệnh sản xuất”. Khi bấm “Bắt đầu” trên một lệnh ở trạng thái đã lên kế hoạch (PLANNED) để phát hành thực hiện (ví dụ LSX-DEMO-01), hoặc khi lệnh tự chuyển từ PLANNED sang Đang sản xuất lúc ghi tiêu hao/nhập thành phẩm, hệ thống chốt cả định mức BOM của lệnh lẫn ảnh chụp định mức giá vật tư tại thời điểm chuyển trạng thái.',
                 tip: 'Các lần chỉnh sửa giá vốn NPL hoặc định mức BOM của sản phẩm sau thời điểm bấm “Bắt đầu” không làm thay đổi định mức đã chốt của lệnh đó.',
             },
             {

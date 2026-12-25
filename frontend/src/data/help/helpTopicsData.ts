@@ -680,11 +680,11 @@ export const HELP_TOPICS: HelpTopic[] = [
         id: 'FIN-020',
         legacyId: 'finance-so-profit',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
-        verifiedAt: { sha: 'c762b0fa', date: '2026-12-25' },
+        verifiedAt: { sha: '0d2aff2c', date: '2026-12-25' },
         evidence: [
             'frontend/src/pages/FinancePage.tsx:708',
             'frontend/src/pages/FinancePage.tsx:711',
