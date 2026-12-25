@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Card, Row, Col, Tag, Progress, Typography, Space, Divider, Alert, Spin } from 'antd';
+import React, { useEffect, useState } from 'react';
+import { Card, Row, Col, Tag, Progress, Typography, Space, Divider, Alert, Spin, Table } from 'antd';
 import {
   RocketOutlined,
   TeamOutlined,
@@ -9,9 +9,18 @@ import {
   PhoneOutlined,
   LinkOutlined,
   CheckCircleOutlined,
+  FileTextOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useSubscription } from '../hooks/useSubscription';
+import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
+import {
+  TenantInvoiceSummary,
+  formatInvoiceAmount,
+  invoiceStatusInfo,
+  shouldShowInvoices,
+} from '../utils/tenantInvoices';
 import { PACKAGE_LABELS, PackageKey } from '../config/packages';
 
 const { Title, Text, Paragraph } = Typography;
@@ -26,9 +35,31 @@ const STATUS_LABELS: Record<string, { text: string; color: string }> = {
 export const SubscriptionPage: React.FC = () => {
   const { subscription, users, packages, loading, refetch } = useSubscription();
 
+  const canViewInvoices = !!usePermission('SYSTEM', 'update');
+  const [invoices, setInvoices] = useState<TenantInvoiceSummary[]>([]);
+
   useEffect(() => {
     refetch();
   }, [refetch]);
+
+  useEffect(() => {
+    if (!canViewInvoices) {
+      setInvoices([]);
+      return;
+    }
+    let cancelled = false;
+    api
+      .get('/system/subscription/invoices')
+      .then((res) => {
+        if (!cancelled) setInvoices(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setInvoices([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewInvoices]);
 
   if (loading && !subscription) {
     return (
@@ -202,6 +233,67 @@ export const SubscriptionPage: React.FC = () => {
             )}
           </Card>
         </Col>
+
+        {/* HOÁ ĐƠN */}
+        {shouldShowInvoices(canViewInvoices, invoices) && (
+          <Col xs={24}>
+            <Card
+              title={
+                <Space>
+                  <FileTextOutlined />
+                  <span>Hoá Đơn</span>
+                </Space>
+              }
+              bordered={false}
+              style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}
+            >
+              <Table<TenantInvoiceSummary>
+                rowKey="id"
+                size="small"
+                pagination={false}
+                dataSource={invoices}
+                scroll={{ x: 'max-content' }}
+                columns={[
+                  { title: 'Số hoá đơn', dataIndex: 'number' },
+                  {
+                    title: 'Ngày phát hành',
+                    dataIndex: 'issued_at',
+                    render: (v: string | null) => (v ? dayjs(v).format('DD/MM/YYYY') : '-'),
+                  },
+                  {
+                    title: 'Hạn thanh toán',
+                    dataIndex: 'due_at',
+                    render: (v: string | null) => (v ? dayjs(v).format('DD/MM/YYYY') : '-'),
+                  },
+                  {
+                    title: 'Số tiền',
+                    dataIndex: 'amount',
+                    align: 'right' as const,
+                    render: (_: number, r) => formatInvoiceAmount(r.amount, r.currency),
+                  },
+                  {
+                    title: 'Trạng thái',
+                    dataIndex: 'status',
+                    render: (v: string) => {
+                      const info = invoiceStatusInfo(v);
+                      return <Tag color={info.color}>{info.text}</Tag>;
+                    },
+                  },
+                  {
+                    title: 'Hướng dẫn thanh toán',
+                    dataIndex: 'payment_instructions',
+                    render: (v: string | null | undefined, r) =>
+                      v && r.status === 'open' ? (
+                        <span style={{ whiteSpace: 'pre-line' }}>{v}</span>
+                      ) : (
+                        '-'
+                      ),
+                  },
+                ]}
+              />
+            </Card>
+          </Col>
+        )}
 
         {/* NÂNG CẤP VÀ HỖ TRỢ */}
         {subscription.support_contact && (
