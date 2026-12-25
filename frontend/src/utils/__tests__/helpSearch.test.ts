@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PackageKey } from '../../config/packages.ts';
-import type { HelpTopic } from '../../data/help/types';
-import { getRelatedHelpTopics, resolveHelpTopic, searchHelpTopics } from '../helpSearch.ts';
+import type { HelpTopic, KnowledgeVideoItem } from '../../data/help/types';
+import { getRelatedHelpTopics, resolveHelpTopic, searchHelpTopics, searchKnowledgeMedia } from '../helpSearch.ts';
 
 function topic(id: string, fields: Partial<HelpTopic> = {}): HelpTopic {
     return {
@@ -88,4 +89,37 @@ test('alternative permission module (orModule) grants visibility for the same ac
     assert.deepEqual(searchHelpTopics([design], '', ctx('PRODUCT', true) as never), [design]);
     assert.deepEqual(searchHelpTopics([design], '', ctx('PRODUCTION', false) as never), []);
     assert.deepEqual(searchHelpTopics([design], '', ctx('SALES', true) as never), []);
+});
+
+test('knowledge media filter for banner count matches user package, permission, and draft visibility', () => {
+    const videos: KnowledgeVideoItem[] = [
+        { id: 'v-public', title: 'Public', category: 'SALES', categoryName: 'Bán hàng', description: '', duration: '01:00', level: 'Cơ bản', keySteps: [], topicId: 'create-order' },
+        { id: 'v-legacy', title: 'Legacy', category: 'SALES', categoryName: 'Bán hàng', description: '', duration: '01:00', level: 'Cơ bản', keySteps: [], topicId: 'old-order' },
+        { id: 'v-packaged', title: 'Packaged', category: 'SALES', categoryName: 'Bán hàng', description: '', duration: '01:00', level: 'Cơ bản', keySteps: [], topicId: 'packaged' },
+        { id: 'v-permitted', title: 'Permitted', category: 'SALES', categoryName: 'Bán hàng', description: '', duration: '01:00', level: 'Cơ bản', keySteps: [], topicId: 'permitted' },
+        { id: 'v-draft', title: 'Draft', category: 'SALES', categoryName: 'Bán hàng', description: '', duration: '01:00', level: 'Cơ bản', keySteps: [], topicId: 'draft' },
+        { id: 'v-unlinked', title: 'Unlinked', category: 'ALL', categoryName: 'Chung', description: '', duration: '01:00', level: 'Cơ bản', keySteps: [] },
+    ];
+
+    const visibleFor = (ctx: Parameters<typeof resolveHelpTopic>[2]) =>
+        searchKnowledgeMedia(videos, '', 'ALL', id => !!resolveHelpTopic(topics, id, ctx)).map(v => v.id);
+
+    assert.deepEqual(visibleFor(publicContext), ['v-public', 'v-legacy', 'v-unlinked']);
+
+    const salesCtx = {
+        isPackageEnabled: (pkg: PackageKey) => pkg === PackageKey.SALES,
+        user: { permissions: [{ module_code: 'SALES', can_update: 1 }] },
+    };
+    assert.deepEqual(visibleFor(salesCtx), ['v-public', 'v-legacy', 'v-packaged', 'v-permitted', 'v-unlinked']);
+
+    const adminCtx = {
+        ...salesCtx,
+        user: { permissions: [...salesCtx.user.permissions, { module_code: 'SYSTEM', can_update: true }] },
+    };
+    assert.deepEqual(visibleFor(adminCtx), ['v-public', 'v-legacy', 'v-packaged', 'v-permitted', 'v-draft', 'v-unlinked']);
+
+    const helpPageSrc = readFileSync(new URL('../../pages/HelpPage.tsx', import.meta.url), 'utf8');
+    assert.ok(!helpPageSrc.includes('totalVideos={helpVideos.length}'));
+    assert.ok(helpPageSrc.includes('totalVideos={visibleVideos.length}'));
+    assert.ok(helpPageSrc.includes('searchKnowledgeMedia(helpVideos'));
 });
