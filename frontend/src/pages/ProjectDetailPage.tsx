@@ -55,10 +55,13 @@ const ProjectDetailPage: React.FC = () => {
     const taskEditingAccess = getTaskEditAccess(editingTask, currentUser?.id, canUpdate);
 
     const fetchSeq = React.useRef(0);
+    const currentIdRef = React.useRef(id);
+    currentIdRef.current = id;
 
     const fetchProject = async () => {
         const seq = ++fetchSeq.current;
-        const stale = () => seq !== fetchSeq.current;
+        const pid = id;
+        const stale = () => seq !== fetchSeq.current || pid !== currentIdRef.current;
         setLoading(true);
         try {
             const [resProject, resUsers, resCostSummary] = await Promise.all([
@@ -79,12 +82,22 @@ const ProjectDetailPage: React.FC = () => {
         setProject(null);
         setMilestones([]);
         setCostSummary(null);
+        setIsTaskModalOpen(false);
+        setEditingTask(null);
+        taskForm.resetFields();
+        setIsMilestoneModalOpen(false);
+        setEditingMilestone(null);
+        milestoneForm.resetFields();
+        setIsMembersModalOpen(false);
+        membersForm.resetFields();
+        setUpdatingTaskId(null);
         fetchProject();
         return () => { fetchSeq.current++; };
     }, [id]);
 
     const handleSaveMilestone = async (values: any) => {
         if (editingMilestone ? !canUpdate : !canCreate) return;
+        const pid = id;
         try {
             const payload = {
                 ...values,
@@ -99,6 +112,7 @@ const ProjectDetailPage: React.FC = () => {
                 await api.post(`/projects/${id}/milestones`, payload);
                 message.success('Đã tạo mốc');
             }
+            if (pid !== currentIdRef.current) return;
             setIsMilestoneModalOpen(false);
             fetchProject();
         } catch (e) { message.error(getApiErrorMessage(e, 'Không thể lưu mốc')); }
@@ -127,6 +141,7 @@ const ProjectDetailPage: React.FC = () => {
     };
 
     const handleSaveTask = async (values: any) => {
+        const pid = id;
         try {
             if (editingTask && taskEditingAccess.isLimitedAssigneeEdit) {
                 await api.put(`/tasks/${editingTask.id}`, {
@@ -134,6 +149,7 @@ const ProjectDetailPage: React.FC = () => {
                     description: values.description,
                 });
                 message.success('Đã cập nhật công việc');
+                if (pid !== currentIdRef.current) return;
                 setIsTaskModalOpen(false);
                 taskForm.resetFields();
                 fetchProject();
@@ -157,6 +173,7 @@ const ProjectDetailPage: React.FC = () => {
                 message.success('Đã tạo công việc');
             }
             
+            if (pid !== currentIdRef.current) return;
             setIsTaskModalOpen(false);
             taskForm.resetFields();
             fetchProject(); // Reload to see new task
@@ -165,9 +182,11 @@ const ProjectDetailPage: React.FC = () => {
 
     const handleUpdateMembers = async (values: any) => {
         if (!canUpdate) return;
+        const pid = id;
         try {
             await api.put(`/projects/${id}`, { member_ids: values.member_ids });
             message.success('Đã cập nhật thành viên');
+            if (pid !== currentIdRef.current) return;
             setIsMembersModalOpen(false);
             fetchProject();
         } catch (e) { message.error(getApiErrorMessage(e, 'Không thể cập nhật thành viên')); }

@@ -10,6 +10,7 @@ import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../tenancy/tenant-context
 @Injectable()
 export class EmailService {
     private readonly logger = new Logger(EmailService.name);
+    private static readonly SEND_FAILED_MSG = 'Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP.';
 
     constructor(
         private configService: ConfigService,
@@ -38,7 +39,9 @@ export class EmailService {
         let secureStr: string | undefined;
 
         if (this.tenantConfigService) {
-            const cfg = await this.tenantConfigService.getMany(
+            let cfg: Record<string, string | undefined>;
+            try {
+                cfg = await this.tenantConfigService.getMany(
                 [
                     'SMTP_HOST',
                     'SMTP_PORT',
@@ -52,8 +55,13 @@ export class EmailService {
                     envKeyMap: {
                         SMTP_FROM_EMAIL: ['SMTP_FROM_EMAIL', 'SMTP_FROM'],
                     },
+                    throwOnDbError: true,
                 },
-            );
+                );
+            } catch {
+                this.logger.warn('Failed to read SMTP configuration');
+                throw new BadRequestException(EmailService.SEND_FAILED_MSG);
+            }
             host = cfg['SMTP_HOST'];
             portRaw = cfg['SMTP_PORT'];
             user = cfg['SMTP_USER'];
@@ -135,9 +143,14 @@ export class EmailService {
 
     async isSmtpConfigured(): Promise<boolean> {
         if (this.demoModeService.isDemoMode()) return false;
-        const { host, port, user, pass } = await this.getResolvedSmtpConfig();
-        if (host && port && user && pass) return true;
-        return this.mailFallback ? this.mailFallback.isConfigured() : false;
+        try {
+            const { host, port, user, pass } = await this.getResolvedSmtpConfig();
+            if (host && port && user && pass) return true;
+            return this.mailFallback ? !!(await this.mailFallback.isConfigured()) : false;
+        } catch {
+            this.logger.warn('SMTP configuration check failed');
+            return false;
+        }
     }
 
     async sendRequiredHtmlMail(
@@ -149,13 +162,15 @@ export class EmailService {
         }
         const transporter = await this.createTransporter(cfg, true);
         if (!transporter) {
-            if (this.mailFallback && await this.mailFallback.isConfigured()) {
+            if (this.mailFallback) {
                 try {
-                    await this.mailFallback.send(to, subject, html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), html);
-                    return;
+                    if (await this.mailFallback.isConfigured()) {
+                        await this.mailFallback.send(to, subject, html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), html);
+                        return;
+                    }
                 } catch {
                     this.logger.warn('Fallback mail delivery failed');
-                    throw new BadRequestException('Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP.');
+                    throw new BadRequestException(EmailService.SEND_FAILED_MSG);
                 }
             }
             throw new BadRequestException('Chưa cấu hình SMTP gửi email.');
@@ -187,6 +202,7 @@ export class EmailService {
                     if (await this.mailFallback.isConfigured()) await this.mailFallback.send(to, subject, text);
                 } catch {
                     this.logger.warn('Confidential fallback email delivery failed');
+                    throw new BadRequestException(EmailService.SEND_FAILED_MSG);
                 }
             }
             return;
