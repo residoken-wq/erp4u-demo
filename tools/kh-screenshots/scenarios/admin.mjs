@@ -15,6 +15,18 @@ export const usersSetup = [{
     }),
 }];
 
+// Tab chỉ hiện khi tenant có gói STUDIO; thiếu thì báo rõ thay vì timeout mơ hồ.
+const studioTab = label => ({
+    type: 'custom',
+    fn: async ({ page }) => {
+        const tab = page.getByText(label, { exact: true }).first();
+        await tab.waitFor({ state: 'visible', timeout: 8000 }).catch(() => {
+            throw new Error('Tenant demo chưa bật gói STUDIO: không có tab “' + label + '” trong Cài đặt hệ thống.');
+        });
+        await tab.click();
+    },
+});
+
 const step = (id, index, actions) => ({
     stepIndex: index, file: `${id}-step-0${index + 1}-vi.png`, actions,
 });
@@ -69,38 +81,145 @@ export const settingsViewOnly = {
             { type: 'expect', text: 'Danh sách công thức theo ngữ cảnh & nhóm hàng' },
         ]),
     },
-    // Chỉ đọc, dữ liệu sẵn có trên demo: quay bằng KH_SHOT_LOGIN=demo-button KH_SHOT_ARTICLES=ADM-029.
-    // Mở báo giá, mở hộp “In Báo giá” và dừng ở khung xem trước; không bấm In.
+    // Quay bằng KH_SHOT_LOGIN=demo-button KH_SHOT_ARTICLES=ADM-029. Có ghi (PATCH mẫu mặc định) nhưng trả lại mẫu cũ ngay trong kịch bản.
+    // Bước /sales (hộp “In Báo giá”, ảnh step-01) không nằm trong kịch bản này vì video chỉ quay một vai trò (Admin).
     'ADM-029': {
-        route: '/sales', role: 'Kinh Doanh',
-        result: 'Hộp “In Báo giá” hiển thị ô Mẫu in, ô Khổ giấy và khung xem trước bản in (không in).',
-        steps: [
-            step('ADM-029', 0, [
-                ...gotoBlur('/sales'),
-                { type: 'click', role: 'tab', name: /Báo Giá/i },
+        route: '/system/settings?tab=print_branding', role: 'Admin', allowSameOriginWrite: true, resultHoldMs: 2500,
+        result: 'Thẻ Báo giá trong “Mẫu in mặc định theo chứng từ” đổi sang mẫu A5, hiện khung xem trước, rồi được trả về mẫu cũ.',
+        steps: [{
+            stepIndex: 2, file: 'ADM-029-step-03-vi.png',
+            actions: [
+                ...gotoBlur('/system/settings?tab=print_branding'),
+                // Trang chưa đọc ?tab= khi tải: phải bấm tab.
+                { type: 'click', text: 'Mẫu In & Nhận Diện Portal', exact: true },
+                { type: 'wait', text: 'Mẫu in mặc định theo chứng từ', exact: true },
+                { type: 'scroll', text: 'Mẫu in mặc định theo chứng từ', exact: true },
                 {
                     type: 'custom',
-                    fn: async ({ page }) => {
-                        const row = page.getByRole('row').filter({ has: page.getByRole('button') }).nth(1);
-                        await row.waitFor({ state: 'visible' });
-                        // Thao tác cột Báo giá: Copy(0), Link(1), Xem(2), Sửa(3)
-                        await row.getByRole('button').nth(3).click();
-                        const dialog = page.getByRole('dialog').last();
-                        await dialog.waitFor({ state: 'visible' });
-                        await dialog.getByRole('button', { name: /In Báo giá/ }).click();
+                    fn: async ({ page, ctx }) => {
+                        const combo = page.getByRole('combobox', { name: 'Mẫu mặc định Báo giá' });
+                        const frame = page.locator('iframe[title="Xem trước Báo giá"]');
+                        const card = combo.locator('xpath=ancestor::div[contains(@class,"ant-card")][1]');
+                        const shown = () => card.locator('.ant-select-selection-item').first().innerText();
+                        await frame.waitFor({ state: 'visible' });
+                        const current = (await shown()).trim();
+                        const pick = async (name, hold) => {
+                            const box = await combo.boundingBox();
+                            if (ctx.recordVideo) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 15 });
+                            await combo.click({ force: true });
+                            const dd = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
+                            const opt = dd.locator('.ant-select-item-option').filter({ hasText: name }).first();
+                            await opt.waitFor({ state: 'visible' });
+                            if (ctx.recordVideo) {
+                                const ob = await opt.boundingBox();
+                                await page.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2, { steps: 12 });
+                            }
+                            await opt.click();
+                            await page.getByText('Đã lưu mẫu mặc định').first().waitFor({ state: 'visible' });
+                            await frame.waitFor({ state: 'visible' });
+                            await page.waitForTimeout(hold);
+                        };
+                        await pick('A5', 2500);
+                        if (!/A5/.test(await shown())) throw new Error('Chưa chọn được mẫu A5');
+                        await page.locator('.ant-message-notice').first().waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
+                        await pick(current, 1500);
                     },
                 },
-                { type: 'wait', text: /^In · Báo giá$/ },
-            ]),
-            step('ADM-029', 1, [
-                { type: 'hover', within: 'dialog', label: 'Mẫu in' },
-                { type: 'expect', within: 'dialog', text: 'Mẫu in' },
-            ]),
-        ],
+                { type: 'expect', role: 'combobox', name: 'Mẫu mặc định Báo giá' },
+            ],
+        }],
     },
-    // ADM-030 (Thiết kế mẫu in) và ADM-031 (Bố cục dashboard): CẦN gói STUDIO trên demo — chưa có kịch bản.
-    // Khi demo bật STUDIO, thêm kịch bản chỉ xem cho tab print_studio / dashboard_layout (không Lưu, không Đặt mặc định,
-    // không Khôi phục) và thêm tab vào SETTINGS_TAB_ALLOWLIST trong capture.mjs.
+    // CẦN gói STUDIO trên demo. Nhân bản mẫu hệ thống, kéo khối “Văn bản” vào cột, gõ {{ rồi xem trước; KHÔNG bấm Lưu mẫu.
+    'ADM-030': {
+        route: '/system/settings?tab=print_studio', role: 'Admin', resultHoldMs: 2500,
+        result: 'Hộp “Xem trước · Báo giá” hiện mẫu vừa thiết kế với khối văn bản chứa biến; mẫu chưa được lưu.',
+        steps: [{
+            stepIndex: 1, file: 'ADM-030-step-02-vi.png',
+            actions: [
+                ...gotoBlur('/system/settings?tab=print_studio'),
+                studioTab('Thiết kế mẫu in'),
+                { type: 'wait', role: 'button', name: 'Nhân bản để sửa' },
+                { type: 'click', role: 'button', name: 'Nhân bản để sửa', nth: 0 },
+                { type: 'wait', role: 'button', name: 'Lưu mẫu' },
+                {
+                    type: 'custom',
+                    fn: async ({ page, ctx }) => {
+                        const move = async (box, steps = 20) => ctx.recordVideo
+                            && page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps });
+                        const item = page.locator('aside button', { hasText: 'Văn bản' }).first();
+                        await item.waitFor({ state: 'visible' });
+                        const target = page.locator('.ps-col').last();
+                        await target.scrollIntoViewIfNeeded();
+                        const from = await item.boundingBox();
+                        const to = await target.boundingBox();
+                        const fx = from.x + from.width / 2, fy = from.y + from.height / 2;
+                        await page.mouse.move(fx, fy, { steps: ctx.recordVideo ? 15 : 2 });
+                        await page.mouse.down();
+                        await page.mouse.move(fx + 12, fy + 12, { steps: 4 });
+                        await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 30 });
+                        await page.waitForTimeout(400);
+                        await page.mouse.up();
+                        const area = page.getByPlaceholder('Gõ {{ hoặc / để chèn biến');
+                        await area.waitFor({ state: 'visible', timeout: 10000 });
+                        await move(await area.boundingBox());
+                        await area.click();
+                        await area.pressSequentially('Khách: {{', { delay: 90 });
+                        const list = page.locator('.ps-variables button');
+                        await list.first().waitFor({ state: 'visible' });
+                        await page.waitForTimeout(1800);
+                        const named = list.filter({ hasText: /khách/i }).first();
+                        await ((await named.count()) ? named : list.first()).click();
+                        await page.waitForTimeout(800);
+                        const preview = page.getByRole('button', { name: 'Xem trước' });
+                        await move(await preview.boundingBox());
+                        await preview.click();
+                    },
+                },
+                { type: 'wait', text: /^Xem trước · / },
+                { type: 'wait', ms: 1500 },
+                { type: 'expect', text: /^Xem trước · / },
+            ],
+        }],
+    },
+    // CẦN gói STUDIO trên demo. Chọn vai trò, kéo đổi chỗ 1 widget, bật xem trước theo quyền; KHÔNG bấm Lưu.
+    'ADM-031': {
+        route: '/system/settings?tab=dashboard_layout', role: 'Admin', resultHoldMs: 2500,
+        result: 'Bố cục dashboard của vai trò đã chọn hiện widget đổi vị trí ở chế độ xem trước theo quyền; chưa lưu.',
+        steps: [{
+            stepIndex: 1, file: 'ADM-031-step-02-vi.png',
+            actions: [
+                ...gotoBlur('/system/settings?tab=dashboard_layout'),
+                studioTab('Bố cục dashboard'),
+                { type: 'wait', text: 'Bố cục dashboard theo vai trò', exact: true },
+                { type: 'select', role: 'combobox', name: /Chọn vai trò/, option: 'Kinh Doanh' },
+                { type: 'wait', role: 'button', name: /Khôi phục mặc định/ },
+                {
+                    type: 'custom',
+                    fn: async ({ page, ctx }) => {
+                        const items = page.locator('.react-grid-item');
+                        await items.first().waitFor({ state: 'visible', timeout: 15000 });
+                        const n = await items.count();
+                        const a = await items.first().boundingBox();
+                        const d = await items.nth(Math.min(n - 1, 1)).boundingBox();
+                        const sx = a.x + 30, sy = a.y + 14;
+                        await page.mouse.move(sx, sy, { steps: ctx.recordVideo ? 15 : 2 });
+                        await page.mouse.down();
+                        await page.mouse.move(sx + 8, sy + 8, { steps: 4 });
+                        await page.mouse.move(d.x + 30, d.y + d.height + 40, { steps: 30 });
+                        await page.waitForTimeout(500);
+                        await page.mouse.up();
+                        await page.waitForTimeout(800);
+                        const sw = page.getByRole('switch');
+                        const sb = await sw.boundingBox();
+                        if (ctx.recordVideo) await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2, { steps: 15 });
+                        await sw.click();
+                    },
+                },
+                { type: 'wait', ms: 1500 },
+                { type: 'expect', text: 'Xem trước theo quyền của vai trò', exact: true },
+            ],
+        }],
+    },
 };
 
 export default {
