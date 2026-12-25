@@ -125,4 +125,79 @@ test('useHelpContent store handles bundle, remote, and network error fallback', 
       console.warn = origWarn;
     }
   });
+
+  await t.test('source=remote with empty articles and videos falls back to bundle and warns once', async () => {
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(' '));
+    };
+
+    try {
+      let calls = 0;
+      const fetcher = async () => {
+        calls++;
+        return {
+          data: {
+            source: 'remote' as const,
+            version: 'v0',
+            articles: [],
+            videos: [],
+          },
+        };
+      };
+
+      const first = await loadHelpContentOnce(fetcher, fallbackTopics, fallbackVideos);
+      const second = await loadHelpContentOnce(fetcher, fallbackTopics, fallbackVideos);
+
+      assert.equal(calls, 1);
+      assert.equal(first.source, 'bundle');
+      assert.deepEqual(first.topics, fallbackTopics);
+      assert.deepEqual(first.videos, fallbackVideos);
+      assert.equal(second, first);
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /remote-empty/);
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+
+  await t.test('source=remote keeps remote data when only articles or only videos is non-empty', async () => {
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(' '));
+    };
+
+    try {
+      const remoteTopics = [makeTopic('SAL-888', 'Remote article only')];
+      const articlesOnly = await loadHelpContentOnce(
+        async () => ({
+          data: { source: 'remote' as const, version: 'v1', articles: remoteTopics, videos: [] },
+        }),
+        fallbackTopics,
+        fallbackVideos,
+      );
+      assert.equal(articlesOnly.source, 'remote');
+      assert.deepEqual(articlesOnly.topics, remoteTopics);
+      assert.deepEqual(articlesOnly.videos, []);
+
+      resetHelpContentCache();
+
+      const remoteVideos = [makeVideo('video-only', 'Remote video only')];
+      const videosOnly = await loadHelpContentOnce(
+        async () => ({
+          data: { source: 'remote' as const, version: 'v2', articles: [], videos: remoteVideos },
+        }),
+        fallbackTopics,
+        fallbackVideos,
+      );
+      assert.equal(videosOnly.source, 'remote');
+      assert.deepEqual(videosOnly.topics, []);
+      assert.deepEqual(videosOnly.videos, remoteVideos);
+      assert.equal(warnings.length, 0);
+    } finally {
+      console.warn = origWarn;
+    }
+  });
 });

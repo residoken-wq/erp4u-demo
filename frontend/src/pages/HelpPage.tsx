@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Spin, Layout, Tabs, Typography, Tag, Card, Row, Col, Input, Button, Breadcrumb, Badge, Empty } from 'antd';
 import {
@@ -30,7 +30,7 @@ import { useHelpContent } from '../hooks/useHelpContent';
 import SetupChecklist from '../components/help/SetupChecklist';
 import usePermission from '../hooks/usePermission';
 import type { UserWithPermissions } from '../utils/permissions';
-import { getHelpArticleRequest, getRelatedHelpTopics, helpArticlePath, resolveHelpTopic, searchHelpTopics, type HelpSearchContext } from '../utils/helpSearch';
+import { getHelpArticleRequest, getRelatedHelpTopics, helpArticlePath, resolveHelpTopic, searchHelpTopics, searchKnowledgeMedia, type HelpSearchContext } from '../utils/helpSearch';
 import { getHelpSectionAnchor } from '../utils/helpToc';
 const { Title, Paragraph, Text } = Typography;
 
@@ -52,6 +52,14 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     const [aiInitialQuestion, setAiInitialQuestion] = useState<string | undefined>(undefined);
 
     const visibleTopics = useMemo(() => searchHelpTopics(helpTopics, '', ctx), [helpTopics, ctx]);
+    const canSelectVideoTopic = useCallback(
+        (id: string) => !!resolveHelpTopic(helpTopics, id, ctx),
+        [helpTopics, ctx],
+    );
+    const visibleVideos = useMemo(
+        () => searchKnowledgeMedia(helpVideos, '', 'ALL', canSelectVideoTopic),
+        [helpVideos, canSelectVideoTopic],
+    );
     const filteredTopics = useMemo(() => searchHelpTopics(visibleTopics, searchTerm, ctx)
         .filter(topic => selectedCategory === 'ALL' || topic.category === selectedCategory),
     [visibleTopics, searchTerm, selectedCategory, ctx]);
@@ -130,7 +138,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                 onSearchChange={setSearchTerm}
                 onSelectKeyword={handleSelectKeyword}
                 totalDocs={visibleTopics.length}
-                totalVideos={helpVideos.length}
+                totalVideos={visibleVideos.length}
                 onOpenAiAssistant={() => setActiveTab('ai')}
             />
 
@@ -351,7 +359,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                         searchTerm={searchTerm}
                         videos={helpVideos}
                         onSelectTopic={handleSelectTopic}
-                        canSelectTopic={id => !!resolveHelpTopic(helpTopics, id, ctx)}
+                        canSelectTopic={canSelectVideoTopic}
                     />
                 </Card>
             )}

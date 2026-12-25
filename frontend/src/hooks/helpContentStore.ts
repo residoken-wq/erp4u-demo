@@ -51,8 +51,8 @@ function warnFallbackOnce(reason: string): void {
 
 /**
  * Fetches /help/content once per session and caches the result in memory.
- * - source: 'remote' -> returns API articles & videos.
- * - source: 'bundle' or network/5xx error -> falls back to static bundle data (logs warning once on fallback).
+ * - source: 'remote' (with articles or videos) -> returns API articles & videos.
+ * - source: 'remote' with both articles & videos empty, source: 'bundle', or network/5xx error -> falls back to static bundle data (logs warning once on fallback).
  */
 export async function loadHelpContentOnce(
   fetcher: HelpContentFetcher,
@@ -78,18 +78,20 @@ export async function loadHelpContentOnce(
         Array.isArray(payload.articles) &&
         Array.isArray(payload.videos)
       ) {
-        const snapshot: HelpContentSnapshot = {
-          loaded: true,
-          source: 'remote',
-          version: payload.version,
-          topics: payload.articles,
-          videos: payload.videos,
-        };
-        cachedSnapshot = snapshot;
-        return snapshot;
-      }
-
-      if (payload && payload.source === 'bundle') {
+        if (payload.articles.length === 0 && payload.videos.length === 0) {
+          warnFallbackOnce('remote-empty');
+        } else {
+          const snapshot: HelpContentSnapshot = {
+            loaded: true,
+            source: 'remote',
+            version: payload.version,
+            topics: payload.articles,
+            videos: payload.videos,
+          };
+          cachedSnapshot = snapshot;
+          return snapshot;
+        }
+      } else if (payload && payload.source === 'bundle') {
         warnFallbackOnce('source=bundle');
       } else {
         warnFallbackOnce('invalid-response');
