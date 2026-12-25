@@ -1,4 +1,5 @@
 import { EntityManager } from 'typeorm';
+import { freezeStandardCost } from '../cost-snapshot/freeze-standard';
 
 const TERMINAL_ORDER_STATUSES = new Set(['COMPLETED', 'CANCELLED']);
 
@@ -139,6 +140,10 @@ export async function recalculateProductionOrderStatus(
   // Xuất NPL chưa đổi trạng thái (người dùng bấm "Bắt đầu"); hoàn tất vẫn qua finishProduction.
   if (order.status === 'PLANNED' && (receivedQty > 0 || consumed)) {
     targetStatus = 'IN_PROGRESS';
+    // F2 (FIX-V0317): tự chuyển PLANNED → IN_PROGRESS cũng phải chốt định mức như bấm "Bắt đầu".
+    const pfoRepo = order.pfo_id != null ? getSafeRepo(manager, 'ProductionFulfillmentOrder') : null;
+    const pfo = pfoRepo ? await pfoRepo.findOne({ where: { id: order.pfo_id } }) : null;
+    await freezeStandardCost(order, manager, pfo);
   }
   if (targetStatus !== order.status) {
     order.status = targetStatus;

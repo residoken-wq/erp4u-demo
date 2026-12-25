@@ -70,7 +70,16 @@ export async function settleProductionCost(order: Order, evidence: Evidence, man
   }
   for (const c of charges) if (c.amount == null) estimates.add(c.kind + ':' + c.item_id);
   if (order.assigned_supplier_id && !charges.some(c => c.kind === 'OUTSOURCING')) estimates.add('OUTSOURCING');
-  for (const part of order.standard_cost_snapshot?.components ?? []) {
+  // F2 (FIX-V0317): lệnh thiếu định mức đã chốt → không FINAL, không hồi tố giá hiện tại.
+  const standardParts = order.standard_cost_snapshot?.components;
+  if (!standardParts) estimates.add('STANDARD_SNAPSHOT');
+  else if (!standardParts.some(p => p.type === 'ROUTING')) {
+    // Snapshot không có công đoạn nhưng sản phẩm có công đoạn bắt buộc → thiếu chi phí công đoạn.
+    const routings = await manager.getRepository('ProductRouting')
+      .find({ where: { product_id: order.product_id, is_required: true } });
+    for (const r of routings ?? []) estimates.add('ROUTING:' + (r as { id: number }).id);
+  }
+  for (const part of standardParts ?? []) {
     if (part.type === 'ROUTING') estimates.add('ROUTING:' + part.ref_id);
     if (part.type === 'COMPONENT' && !charges.some(c => c.kind === 'COMPONENT' && c.product_id === part.ref_id))
       estimates.add('COMPONENT:' + part.ref_id);

@@ -21,6 +21,8 @@ async function issueAndStart(h: ReturnType<typeof buildFix12Harness>, quantity =
   });
   await h.invService.confirmGoodsIssue(gi.id, 'Kho Demo');
   h.state.orders[0].status = 'IN_PROGRESS';
+  // Mô phỏng bấm "Bắt đầu": đã chốt định mức (lệnh thiếu snapshot bị đánh dấu tạm tính — FIX-V0317 F2).
+  h.state.orders[0].standard_cost_snapshot ??= { components: [] } as any;
   return gi;
 }
 
