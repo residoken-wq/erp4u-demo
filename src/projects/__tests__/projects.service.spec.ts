@@ -1,3 +1,9 @@
+import { Reflector } from '@nestjs/core';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { SalesOwnerScopeGuard } from '../../system/sales-owner-scope.guard';
+import { COST_VISIBLE_METADATA, stripCostFields } from '../../auth/cost-visibility';
+import { ProjectsController } from '../projects.controller';
+import { LookupsService } from '../../lookups/lookups.service';
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -27,6 +33,8 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
 
   const listOptions = {
     relations: ['manager', 'members', 'sales_order', 'sales_order.customer', 'tasks'],
+    select: { tasks: { id: true, status: true, assignee_id: true, due_date: true,
+      milestone_id: true, estimated_cost: true, actual_cost: true, updated_at: true } },
     order: { created_at: 'DESC' },
   };
 
@@ -64,7 +72,7 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
     listQuery = {
       setFindOptions: jest.fn().mockReturnThis(),
       subQuery: jest.fn(() => visibilityQueries[queryIndex++ % visibilityQueries.length]),
-      where: jest.fn(function (_predicate, parameters) {
+      andWhere: jest.fn(function (_predicate, parameters) {
         userId = parameters.userId;
         return this;
       }),
@@ -166,7 +174,7 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       expect(res).toEqual([]);
     });
 
-    it('passes visibility predicates to SQL and loads unrestricted relations for matching projects', async () => {
+    it('passes visibility predicates to SQL and loads projected task columns for matching projects', async () => {
       expect(await service.findAll({ id: '60', groupId: 9 })).toEqual([mockProjects[0]]);
       expect(mockProjectRepo.find).not.toHaveBeenCalled();
       expect(listQuery.setFindOptions).toHaveBeenCalledWith(listOptions);
@@ -174,11 +182,23 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       expect(visibilityQueries[0].where).toHaveBeenCalledWith('member_project.id = project.id AND member.id = :userId');
       expect(visibilityQueries[1].where).toHaveBeenCalledWith('assigned_task.project_id = project.id AND assigned_task.assignee_id = :userId');
       expect(visibilityQueries[2].where).toHaveBeenCalledWith('owned_order.id = project.sales_order_id AND owned_order.assigned_to_id = :userId');
-      const [predicate, parameters] = listQuery.where.mock.calls[0];
+      const [predicate, parameters] = listQuery.andWhere.mock.calls[0];
       expect(predicate.replace(/\s+/g, ' ')).toBe(
         '(project.created_by_id = :userId OR project.manager_id = :userId OR EXISTS (membership) OR EXISTS (assignment) OR EXISTS (salesOwnership))',
       );
       expect(parameters).toEqual({ userId: 60 });
+    });
+
+    it('keeps the cross-module project lookup minimal and unscoped (P12b1 D3)', async () => {
+      for (const method of ['select', 'leftJoin', 'addSelect', 'where', 'orderBy', 'take']) {
+        listQuery[method] = jest.fn().mockReturnThis();
+      }
+      listQuery.getMany.mockResolvedValue([{ id: 101, title: 'Demo', status: 'ACTIVE', budget: 5 }]);
+      const lookup = Object.assign(Object.create(LookupsService.prototype), { projectRepo: mockProjectRepo });
+      const rows = await lookup.getProjects(undefined, 10);
+      expect(listQuery.andWhere).not.toHaveBeenCalled();
+      expect(listQuery.leftJoin).not.toHaveBeenCalled();
+      expect(rows).toEqual([{ id: 101, code: 'PRJ101', name: 'Demo', title: 'Demo', status: 'ACTIVE' }]);
     });
 
     it('returns an empty list for a missing user', async () => {
@@ -186,6 +206,42 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       expect(mockProjectRepo.find).not.toHaveBeenCalled();
       expect(mockProjectRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
+  });
+
+  it('guards the SO route by order owner and rechecks access even for existing projects', async () => {
+    const handler = ProjectsController.prototype.createFromSO;
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(SalesOwnerScopeGuard);
+    const query = {
+      select: jest.fn().mockReturnThis(), from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(), andWhere: jest.fn().mockReturnThis(), getRawOne: jest.fn(),
+    };
+    const guard = new SalesOwnerScopeGuard(new Reflector(),
+      { predicate: async () => ({ sql: '1=0' }) } as any, { createQueryBuilder: () => query } as any);
+    const user = { id: 10 };
+    await expect(guard.canActivate({
+      getHandler: () => handler,
+      switchToHttp: () => ({ getRequest: () => ({ user, params: { soId: '8' } }) }),
+    } as any)).rejects.toThrow(NotFoundException);
+    expect(query.from).toHaveBeenCalledWith('sales_orders', 'owner');
+    expect(query.where).toHaveBeenCalledWith('owner.id = :value', { value: 8 });
+    mockProjectRepo.findOne.mockResolvedValueOnce({ id: 102 });
+    await expect(service.createFromSO(8, user)).rejects.toThrow(NotFoundException);
+  });
+
+  it('filters nested cost data on both project and summary responses', () => {
+    for (const target of [ProjectsController, ProjectsController.prototype.getCostSummary]) {
+      const meta = Reflect.getMetadata(COST_VISIBLE_METADATA, target);
+      const task = { id: 1, estimated_cost: 9, actual_cost: 8, cost_note: 'Demo' };
+      const result = stripCostFields([{ budget: 10, tasks: [{ ...task }], milestones: [{ tasks: [task] }] }],
+        { canViewCost: false, costKeys: meta.keys, redactCostFields: meta.redactCostFields });
+      expect(result).toEqual([{ tasks: [{ id: 1 }], milestones: [{ tasks: [{ id: 1 }] }] }]);
+    }
+  });
+
+  it('requires delete and access independently', async () => {
+    await expect(service.remove(101, { id: 10, groupId: 1 })).rejects.toMatchObject({ status: 403 });
+    mockPermCacheService.hasAny.mockImplementation((_, [perm]) => perm.action === 'delete');
+    await expect(service.remove(102, { id: 10, groupId: 1 })).rejects.toMatchObject({ status: 404 });
   });
 
   describe('findOne', () => {
@@ -205,6 +261,8 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       const nonAdminGroup1 = { id: 10, username: 'group1_staff', groupId: 1 };
       // User 10 did not create or belong to project 102
       await expect(service.findOne(102, nonAdminGroup1)).rejects.toThrow(NotFoundException);
+      expect(mockProjectRepo.findOne).toHaveBeenCalledTimes(1);
+      expect(mockProjectRepo.findOne.mock.calls[0][0].relations).not.toContain('milestones.tasks');
     });
 
     it('creator can access own project', async () => {

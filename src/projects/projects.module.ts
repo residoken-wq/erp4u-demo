@@ -1,3 +1,4 @@
+import { SystemModule } from '../system/system.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Project } from './entities/project.entity';
@@ -13,6 +14,7 @@ import { AuthModule } from '../auth/auth.module';
 
 @Module({
     imports: [
+        SystemModule,
         TypeOrmModule.forFeature([Project, Milestone, SalesOrder, Task, Transaction, PurchaseOrder, SystemConfig]),
         forwardRef(() => AuthModule),
     ],

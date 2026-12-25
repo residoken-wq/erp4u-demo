@@ -79,6 +79,13 @@ export function isTaskOverdue(
     return nowMs > ts;
 }
 
+export function taskProjectLinks(values: { project_id?: number | null, milestone_id?: number | null }) {
+    return {
+        project_id: values.project_id ?? null,
+        milestone_id: values.project_id ? values.milestone_id ?? null : null,
+    };
+}
+
 export interface TaskEditAccess {
     canFullEdit: boolean;
     isAssignee: boolean;

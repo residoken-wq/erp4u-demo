@@ -1,4 +1,5 @@
 import { deepStrictEqual, strictEqual } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
     PROJECT_STATUS_COLORS,
@@ -6,6 +7,7 @@ import {
     formatProjectCost,
     getApiErrorMessage,
     getTaskEditAccess,
+    taskProjectLinks,
     isTaskOverdue,
     projectPriorityLabel,
     projectStatusColor,
@@ -97,4 +99,28 @@ test('Phân quyền sửa công việc cho người được giao, người tạ
         getTaskEditAccess({ creator_id: 2, assignee_id: 5 }, 9, false),
         { canFullEdit: false, isAssignee: false, canChangeStatus: false, isLimitedAssigneeEdit: false },
     );
+});
+
+const source = (file: string) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
+
+test('Đổi hoặc bỏ dự án gửi liên kết rỗng tường minh', () => {
+    deepStrictEqual(taskProjectLinks({ project_id: 2 }), { project_id: 2, milestone_id: null });
+    deepStrictEqual(taskProjectLinks({ milestone_id: 8 }), { project_id: null, milestone_id: null });
+    deepStrictEqual(taskProjectLinks({ project_id: 2, milestone_id: 3 }), { project_id: 2, milestone_id: 3 });
+    strictEqual(source('pages/TasksPage.tsx').includes('form.setFieldsValue({ milestone_id: null })'), true);
+});
+
+test('Gantt khoá cả hai nhóm việc và mốc khi thiếu quyền', () => {
+    const gantt = source('components/ProjectGantt.tsx');
+    strictEqual(gantt.split('isDisabled: !getTaskEditAccess(t, currentUser.id, canUpdate).canFullEdit').length, 3);
+    strictEqual(gantt.includes('isDisabled: !canUpdate'), true);
+});
+
+test('CRM giữ loại nguồn trên form tạo nhanh', () => {
+    strictEqual(source('pages/CrmPage.tsx').includes('reference_type: type'), true);
+    strictEqual(source('components/QuickTaskModal.tsx').includes('<Form.Item name="reference_type" hidden>'), true);
+});
+
+test('Dashboard chỉ yêu cầu việc được giao cho tôi', () => {
+    strictEqual(source('dashboard/dashboardData.tsx').includes('/tasks?mine=1&status_not=DONE&limit=5'), true);
 });

@@ -64,10 +64,7 @@ export const DashboardDataProvider: React.FC<{ onOpenLead: (id: number) => void;
         }
 
         const userId = user?.id;
-        const taskUrl = userId
-            ? `/tasks?assigned_to_id=${userId}&status_not=DONE&limit=5`
-            : '/tasks?status_not=DONE&limit=5';
-        api.get(taskUrl)
+        api.get('/tasks?mine=1&status_not=DONE&limit=5')
             .then((res) => {
                 if (!isMounted) return;
                 const allTasks = res.data?.data || res.data || [];

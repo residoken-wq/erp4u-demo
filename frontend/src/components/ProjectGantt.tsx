@@ -4,7 +4,8 @@ import "gantt-task-react/dist/index.css";
 import dayjs from 'dayjs';
 import api from '../utils/api';
 import { message } from 'antd';
-import { getApiErrorMessage } from '../utils/projectLabels';
+import usePermission from '../hooks/usePermission';
+import { getApiErrorMessage, getTaskEditAccess } from '../utils/projectLabels';
 
 interface ProjectGanttProps {
     tasks: any[];
@@ -14,6 +15,8 @@ interface ProjectGanttProps {
 
 const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate }) => {
     // Transform data
+    const { canUpdate } = usePermission('PROJECTS');
+    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
     let ganttTasks: Task[] = [];
     // Group tasks by milestone
     const tasksByMilestone: Record<string, any[]> = {};
@@ -41,7 +44,7 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
             type: 'project',
             progress: m.status === 'COMPLETED' ? 100 : (m.status === 'ACTIVE' ? 50 : 0), // Progress based on Project status
             hideChildren: false,
-            isDisabled: false,
+            isDisabled: !canUpdate,
             styles: { progressColor: '#272F72', progressSelectedColor: '#096dd9' }
         });
 
@@ -60,7 +63,7 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
                 type: 'task',
                 project: `m-${m.id}`,
                 progress: t.status === 'DONE' ? 100 : (t.status === 'IN_PROGRESS' ? 50 : 0),
-                isDisabled: false,
+                isDisabled: !getTaskEditAccess(t, currentUser.id, canUpdate).canFullEdit,
                 styles: { progressColor: '#52c41a', progressSelectedColor: '#389e0d' }
             });
         });
@@ -79,7 +82,7 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
             id: `t-${t.id}`,
             type: 'task',
             progress: t.status === 'DONE' ? 100 : (t.status === 'IN_PROGRESS' ? 50 : 0),
-            isDisabled: false,
+            isDisabled: !getTaskEditAccess(t, currentUser.id, canUpdate).canFullEdit,
             styles: { progressColor: '#52c41a', progressSelectedColor: '#389e0d' }
         });
     });
@@ -91,6 +94,7 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
 
     const handleDateChange = async (task: Task) => {
         try {
+            if (task.isDisabled) return false;
             const isMilestone = task.id.startsWith('m-');
             const id = parseInt(task.id.split('-')[1]);
             const payload = {
@@ -105,8 +109,10 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
             }
             message.success('Đã cập nhật tiến độ');
             if (onUpdate) onUpdate();
+            return true;
         } catch (e) {
             message.error(getApiErrorMessage(e, 'Không cập nhật được tiến độ'));
+            return false;
         }
     };
 

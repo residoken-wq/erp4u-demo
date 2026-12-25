@@ -87,7 +87,7 @@ const CrmPage: React.FC = () => {
 
     // Task Modal
     const [taskModalOpen, setTaskModalOpen] = useState(false);
-    const [taskInitialValues, setTaskInitialValues] = useState<any>({});
+    const [taskInitialValues, setTaskInitialValues] = useState<React.ComponentProps<typeof QuickTaskModal>['initialValues']>({});
 
     // Sales Order Detail
     const [detailModalOpen, setDetailModalOpen] = useState(false);

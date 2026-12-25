@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException, Inject, forwardRef, Optional } from '@nestjs/common';
+import { deleteWithConflict, validateDates, validateUsers } from './project-validation';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, forwardRef, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, FindManyOptions, Repository, In } from 'typeorm';
+import { EntityManager, FindManyOptions, Repository, In, Not, SelectQueryBuilder } from 'typeorm';
 import { Project, ProjectStatus, ProjectType } from './entities/project.entity';
 import { Milestone } from './entities/milestone.entity';
 import { SalesOrder } from '../sales/sales-order.entity';
@@ -10,7 +11,17 @@ import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { SystemConfig } from '../system/system-config.entity';
 import { DEFAULT_SO_PROJECT_TEMPLATE } from '../system/system.service';
 import { PermissionCacheService } from '../auth/permission-cache.service';
-import { hasPermission } from '../auth/rbac-assert.helper';
+import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
+
+const projectFields = ['title', 'description', 'status', 'start_date', 'end_date', 'manager_id', 'budget'];
+const milestoneFields = ['title', 'description', 'start_date', 'due_date', 'status', 'department', 'sort_order', 'owner_id', 'is_active'];
+
+function pickFields(data: any, fields: string[], creating = false) {
+    if ((creating || data.title !== undefined) && (typeof data.title !== 'string' || !data.title.trim())) {
+        throw new BadRequestException('Tiêu đề không được để trống');
+    }
+    return Object.fromEntries(fields.filter(key => data[key] !== undefined).map(key => [key, data[key]]));
+}
 
 @Injectable()
 export class ProjectsService {
@@ -35,6 +46,12 @@ export class ProjectsService {
     async findAll(user: any) {
         const options: FindManyOptions<Project> = {
             relations: ['manager', 'members', 'sales_order', 'sales_order.customer', 'tasks'],
+            select: {
+                tasks: {
+                    id: true, status: true, assignee_id: true, due_date: true,
+                    milestone_id: true, estimated_cost: true, actual_cost: true, updated_at: true,
+                },
+            },
             order: { created_at: 'DESC' },
         };
 
@@ -49,24 +66,29 @@ export class ProjectsService {
 
         // Keep access predicates separate from the joins that populate the response.
         const query = this.repo.createQueryBuilder('project').setFindOptions(options);
+        return this.scopeProjects(query, userId).getMany();
+    }
+
+    private scopeProjects<T extends Project | Task>(query: SelectQueryBuilder<T>, userId: number, alias = 'project') {
         const membership = query.subQuery().select('1').from(Project, 'member_project')
             .innerJoin('member_project.members', 'member')
-            .where('member_project.id = project.id AND member.id = :userId');
+            .where(`member_project.id = ${alias}.id AND member.id = :userId`);
         const assignment = query.subQuery().select('1').from(Task, 'assigned_task')
-            .where('assigned_task.project_id = project.id AND assigned_task.assignee_id = :userId');
+            .where(`assigned_task.project_id = ${alias}.id AND assigned_task.assignee_id = :userId`);
         const salesOwnership = query.subQuery().select('1').from(SalesOrder, 'owned_order')
-            .where('owned_order.id = project.sales_order_id AND owned_order.assigned_to_id = :userId');
+            .where(`owned_order.id = ${alias}.sales_order_id AND owned_order.assigned_to_id = :userId`);
 
-        return query.where(
-            `(project.created_by_id = :userId OR project.manager_id = :userId
+        return query.andWhere(
+            `(${alias}.created_by_id = :userId OR ${alias}.manager_id = :userId
                 OR EXISTS ${membership.getQuery()} OR EXISTS ${assignment.getQuery()}
                 OR EXISTS ${salesOwnership.getQuery()})`,
             { userId },
-        ).getMany();
+        );
     }
 
     async findOne(id: number, user?: any, manager?: EntityManager) {
         const projects = manager?.getRepository(Project) ?? this.repo;
+        if (user) await this.assertProjectAccess(id, user, manager);
         const project = await projects.findOne({
             where: { id },
             relations: ['manager', 'milestones', 'milestones.owner', 'milestones.tasks', 'milestones.tasks.assignee',
@@ -74,22 +96,6 @@ export class ProjectsService {
                 'sales_order', 'sales_order.customer', 'sales_order.items']
         });
         if (!project) throw new NotFoundException('Project not found');
-
-        // Access check: PROJECTS:update bypasses ownership check; otherwise creator, manager, member, or task assignee
-        if (user) {
-            const canViewAll = await this.canViewAllProjects(user);
-            if (!canViewAll) {
-                const isCreator = project.created_by_id === Number(user.id);
-                const isMember = project.members?.some(m => m.id === Number(user.id));
-                const isManager = project.manager_id === Number(user.id);
-                const isTaskAssignee = project.tasks?.some(t => t.assignee_id === Number(user.id));
-                const isSOOwner = project.sales_order?.assigned_to_id === Number(user.id);
-
-                if (!isCreator && !isMember && !isManager && !isTaskAssignee && !isSOOwner) {
-                    throw new NotFoundException('Project not found or access denied');
-                }
-            }
-        }
 
         // Sort milestones by sort_order
         if (project.milestones) {
@@ -99,45 +105,107 @@ export class ProjectsService {
         return project;
     }
 
+    async assertProjectAccess(id: number, user: any, manager?: EntityManager) {
+        const repo = manager?.getRepository(Project) ?? this.repo;
+        if (await this.canViewAllProjects(user)) {
+            if (await repo.findOne({ where: { id }, select: { id: true } })) return;
+            throw new NotFoundException('Project not found');
+        }
+        const project = await repo.findOne({
+            where: { id },
+            relations: ['members', 'tasks', 'sales_order'],
+            select: {
+                id: true, created_by_id: true, manager_id: true,
+                members: { id: true }, tasks: { id: true, assignee_id: true },
+                sales_order: { id: true, assigned_to_id: true },
+            },
+        });
+        const uid = Number(user?.id ?? user?.userId);
+        if (project && Number.isInteger(uid) && uid > 0 && (
+            project.created_by_id === uid || project.manager_id === uid ||
+            project.members?.some(m => m.id === uid) || project.tasks?.some(t => t.assignee_id === uid) ||
+            project.sales_order?.assigned_to_id === uid
+        )) return;
+        throw new NotFoundException('Project not found or access denied');
+    }
+
+    async milestoneProjectId(id: number) {
+        const ms = await this.milestoneRepo.findOne({ where: { id } });
+        if (!ms) throw new BadRequestException('Mốc không tồn tại');
+        return ms.project_id;
+    }
+
+    async hasTaskDocuments(task_id: number) {
+        return await this.transRepo.existsBy({ task_id }) || this.poRepo.existsBy({ task_id });
+    }
+
+    private async projectData(data: any, user: any, creating = false) {
+        const fields = pickFields(data, projectFields, creating);
+        validateDates(fields);
+        if ('status' in fields && !Object.values(ProjectStatus).includes(fields.status)) {
+            throw new BadRequestException('Trạng thái dự án không hợp lệ');
+        }
+        if ('budget' in fields && !await this.canViewAllProjects(user)
+            && !await this.permCacheService?.canViewCostPrice(user, ['PROJECTS', 'FINANCE'])) {
+            delete fields.budget;
+        }
+        if (fields.manager_id != null) {
+            [fields.manager_id] = await validateUsers(this.repo.manager, [fields.manager_id]);
+        }
+        return fields;
+    }
+
+    private async setMembers(project: Project, ids: unknown) {
+        if (ids === undefined) return;
+        if (!Array.isArray(ids)) throw new BadRequestException('Thành viên không hợp lệ');
+        const members = await validateUsers(this.repo.manager, ids);
+        project.members = members.map(id => ({ id })) as Project['members'];
+    }
+
     async create(data: any, user?: any) {
-        const { member_ids, ...rest } = data;
-        const projectData: Partial<Project> = rest;
-        
-        if (user && user.id) {
-            projectData.created_by_id = Number(user.id);
-        }
-        
-        const project = this.repo.create(projectData);
-
-        if (member_ids && member_ids.length > 0) {
-            project.members = member_ids.map((id: number) => ({ id }));
-        }
-
+        const fields = await this.projectData(data, user, true);
+        if (data.project_type === ProjectType.GENERAL) fields.project_type = ProjectType.GENERAL;
+        if (user?.id) fields.created_by_id = Number(user.id);
+        const project = this.repo.create(fields);
+        await this.setMembers(project, data.member_ids);
         return this.repo.save(project);
     }
 
-    async update(id: number, data: any) {
-        const { member_ids, ...rest } = data;
+    async update(id: number, data: any, user?: any) {
+        await this.assertProjectAccess(id, user);
         const project = await this.repo.findOne({ where: { id } });
         if (!project) throw new NotFoundException('Project not found');
-
-        if (member_ids) {
-            project.members = member_ids.map((uid: number) => ({ id: uid }));
-        }
-
-        Object.assign(project, rest);
+        await this.setMembers(project, data.member_ids);
+        Object.assign(project, await this.projectData(data, user));
         await this.repo.save(project);
         return this.findOne(id);
     }
 
-    async remove(id: number) {
-        return this.repo.delete(id);
+    async remove(id: number, user: any) {
+        await assertPermission(user, this.permCacheService, 'PROJECTS', 'delete');
+        if (!await this.canViewAllProjects(user)) await this.assertProjectAccess(id, user);
+        const where = { project_id: id };
+        if (await this.taskRepo.existsBy(where) || await this.transRepo.existsBy(where) || await this.poRepo.existsBy(where)) {
+            throw new ConflictException('Dự án đã có công việc hoặc chứng từ — hãy chuyển sang Lưu trữ hoặc Huỷ');
+        }
+        return deleteWithConflict(this.repo.delete(id));
     }
 
     // ============================
     // SO PROJECT: Auto-create
     // ============================
+    async createFromSO(salesOrderId: number, user: any) {
+        const { project } = await this.ensureSOProject(salesOrderId);
+        return this.findOne(project.id, user);
+    }
+
     async createSOProject(salesOrderId: number, manager?: EntityManager) {
+        const { project, created } = await this.ensureSOProject(salesOrderId, manager);
+        if (!created) return project;
+        return this.findOne(project.id, undefined, manager);
+    }
+
+    private async ensureSOProject(salesOrderId: number, manager?: EntityManager) {
         const projects = manager?.getRepository(Project) ?? this.repo;
         const orders = manager?.getRepository(SalesOrder) ?? this.soRepo;
         const configs = manager?.getRepository(SystemConfig) ?? this.configRepo;
@@ -146,7 +214,7 @@ export class ProjectsService {
 
         // Check if project already exists for this SO
         const existing = await projects.findOne({ where: { sales_order_id: salesOrderId } });
-        if (existing) return existing;
+        if (existing) return { project: existing, created: false };
 
         const so = await orders.findOne({
             where: { id: salesOrderId },
@@ -211,7 +279,7 @@ export class ProjectsService {
             }
         }
 
-        return this.findOne(savedProject.id, undefined, manager);
+        return { project: savedProject, created: true };
     }
 
     // Cancel project when SO is cancelled
@@ -221,13 +289,17 @@ export class ProjectsService {
         if (project) {
             project.status = ProjectStatus.CANCELLED;
             await projects.save(project);
+            await (manager?.getRepository(Task) ?? this.taskRepo).update(
+                { project_id: project.id, status: Not(TaskStatus.DONE) }, { is_reminded: true },
+            );
         }
     }
 
     // ============================
     // COST SUMMARY
     // ============================
-    async getCostSummary(projectId: number) {
+    async getCostSummary(projectId: number, user: any) {
+        await this.assertProjectAccess(projectId, user);
         const project = await this.repo.findOne({
             where: { id: projectId },
             relations: ['milestones', 'sales_order']
@@ -325,25 +397,40 @@ export class ProjectsService {
     }
 
     // Milestones
-    async addMilestone(projectId: number, data: any) {
-        const ms = this.milestoneRepo.create({
-            project_id: projectId,
-            ...data
-        });
+    private async milestoneData(data: any, creating = false, previousStatus?: string) {
+        const patch = pickFields(data, milestoneFields, creating);
+        validateDates(patch);
+        if (patch.owner_id != null) [patch.owner_id] = await validateUsers(this.repo.manager, [patch.owner_id]);
+        if ('status' in patch && patch.status !== previousStatus && !['PLANNING', 'ACTIVE', 'COMPLETED', 'ON_HOLD', 'CANCELLED'].includes(patch.status)) {
+            throw new BadRequestException('Trạng thái mốc không hợp lệ');
+        }
+        return patch;
+    }
+
+    async addMilestone(projectId: number, data: any, user: any) {
+        await this.assertProjectAccess(projectId, user);
+        const ms = this.milestoneRepo.create({ ...await this.milestoneData(data, true), project_id: projectId });
         await this.milestoneRepo.save(ms);
         return this.findOne(projectId);
     }
 
-    async updateMilestone(id: number, data: any) {
-        await this.milestoneRepo.update(id, data);
+    async updateMilestone(id: number, data: any, user?: any) {
         const ms = await this.milestoneRepo.findOne({ where: { id } });
         if (!ms) throw new NotFoundException('Milestone not found');
+        await this.assertProjectAccess(ms.project_id, user);
+        const patch = await this.milestoneData(data, false, ms.status);
+        if (Object.keys(patch).length) await this.milestoneRepo.update(id, patch);
         return this.findOne(ms.project_id);
     }
 
-    async removeMilestone(id: number) {
+    async removeMilestone(id: number, user: any) {
         const ms = await this.milestoneRepo.findOne({ where: { id } });
-        if (ms) await this.milestoneRepo.delete(id);
+        if (ms) {
+            await this.assertProjectAccess(ms.project_id, user);
+            const count = await this.taskRepo.countBy({ milestone_id: id });
+            if (count) throw new ConflictException(`Mốc còn ${count} công việc — chuyển hoặc xoá công việc trước`);
+            await deleteWithConflict(this.milestoneRepo.delete(id));
+        }
         return { success: true };
     }
 }

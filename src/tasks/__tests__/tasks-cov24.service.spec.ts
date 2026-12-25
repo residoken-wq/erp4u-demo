@@ -1,3 +1,4 @@
+import { ProjectsService } from '../../projects/projects.service';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -9,6 +10,11 @@ import { PermissionCacheService } from '../../auth/permission-cache.service';
 
 describe('TasksService (TEST-COV24 edge & error branches)', () => {
   let service: TasksService;
+  const projects = {
+    hasTaskDocuments: jest.fn().mockResolvedValue(false),
+    assertProjectAccess: jest.fn(),
+    milestoneProjectId: jest.fn(),
+  };
   let mockTaskRepo: any;
   let mockTimeLogRepo: any;
   let mockNotifications: any;
@@ -16,6 +22,7 @@ describe('TasksService (TEST-COV24 edge & error branches)', () => {
 
   beforeEach(async () => {
     mockTaskRepo = {
+      manager: { getRepository: () => ({ countBy: async ({ id }: any) => id.value.length }) },
       findOne: jest.fn(),
       find: jest.fn(),
       create: jest.fn((d) => ({ ...d })),
@@ -40,7 +47,8 @@ describe('TasksService (TEST-COV24 edge & error branches)', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TasksService,
-        { provide: getRepositoryToken(Task), useValue: mockTaskRepo },
+        { provide: ProjectsService, useValue: projects },
+      { provide: getRepositoryToken(Task), useValue: mockTaskRepo },
         { provide: getRepositoryToken(TaskTimeLog), useValue: mockTimeLogRepo },
         { provide: NotificationsService, useValue: mockNotifications },
         { provide: PermissionCacheService, useValue: mockPermCache },
@@ -103,30 +111,9 @@ describe('TasksService (TEST-COV24 edge & error branches)', () => {
     });
   });
 
-  it('uses raw status fallback when updating to an unmapped status and handles missing remove target', async () => {
-    mockTaskRepo.findOne
-      .mockResolvedValueOnce({
-        id: 12,
-        title: 'Công việc Demo',
-        status: 'TODO',
-        creator_id: 3,
-        assignee_id: 4,
-      })
-      .mockResolvedValueOnce({
-        id: 12,
-        title: 'Công việc Demo',
-        status: 'ON_HOLD',
-        creator_id: 3,
-        assignee_id: 4,
-      });
-
-    await service.update(12, { status: 'ON_HOLD', assignee_id: 3 }, { id: 3 });
-    expect(mockNotifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining('ON_HOLD'),
-      }),
-    );
-
+  it('rejects invalid status and handles missing remove target', async () => {
+    mockTaskRepo.findOne.mockResolvedValueOnce({ id: 12, creator_id: 3 });
+    await expect(service.update(12, { status: 'ON_HOLD' }, { id: 3 })).rejects.toMatchObject({ status: 400 });
     mockTaskRepo.findOne.mockResolvedValueOnce(null);
     await expect(service.remove(999, { id: 3 })).rejects.toThrow(NotFoundException);
   });
@@ -146,15 +133,14 @@ describe('TasksService (TEST-COV24 edge & error branches)', () => {
     await expect(service.stopTimer(20, 8, 'Ghi chú Demo')).resolves.toBeNull();
   });
 
-  it('allows getTaskLogs without user argument and blocks unauthorized user', async () => {
-    mockTaskRepo.findOne.mockResolvedValue({
-      id: 30,
-      creator_id: 1,
-      assignee_id: 2,
-    });
-    mockTimeLogRepo.find.mockResolvedValue([{ id: 1, task_id: 30 }]);
-
-    await expect(service.getTaskLogs(30)).resolves.toEqual([{ id: 1, task_id: 30 }]);
-    await expect(service.getTaskLogs(30, { id: 99 })).rejects.toThrow(ForbiddenException);
+  it('denies anonymous logs before loading time entries', async () => {
+    const query = {
+      leftJoin: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn(), getExists: jest.fn().mockResolvedValue(false),
+    };
+    mockTaskRepo.createQueryBuilder.mockReturnValue(query);
+    await expect(service.getTaskLogs(30)).rejects.toThrow(NotFoundException);
+    expect(query.andWhere).toHaveBeenCalledWith('1=0');
+    expect(mockTimeLogRepo.find).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,7 @@ import {
     formatProjectCost,
     getApiErrorMessage,
     getTaskEditAccess,
+    taskProjectLinks,
     isTaskOverdue,
     projectPriorityLabel,
     projectStatusLabel,
@@ -158,6 +159,7 @@ const TasksPage: React.FC = () => {
 
             const payload = {
                 ...values,
+                ...taskProjectLinks(values),
                 ...(editingTask ? {} : { creator_id: currentUser.id }),
                 due_date: values.due_date ? values.due_date.toISOString() : null
             };
@@ -395,7 +397,7 @@ const TasksPage: React.FC = () => {
                                     <Form.Item name="project_id" label="Dự án">
                                         <Select allowClear placeholder="Chọn dự án..." onChange={(val) => {
                                             setSelectedProject(val);
-                                            form.setFieldsValue({ milestone_id: undefined });
+                                            form.setFieldsValue({ milestone_id: null });
                                         }}>
                                             {projects.map(p => <Option key={p.id} value={p.id}>{p.title || p.name}</Option>)}
                                         </Select>
