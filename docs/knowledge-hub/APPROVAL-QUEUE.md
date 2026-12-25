@@ -431,3 +431,16 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | HR-016 | Tạo phiếu và tính lương theo ngày hoặc giờ | Bổ sung công thức BHXH theo ca giờ trên lương thô trước làm tròn, trừ giờ nghỉ giữa ca, phiếu cũ hiển thị Chưa có dữ liệu (#520), và xác nhận/sửa công chuẩn mặc định 26 (#507, #509). | `/hr` | `[ ]` |
 | HR-019 | Xem chi tiết phiếu lương | Bổ sung chi tiết dòng Giờ nghỉ đã trừ (phiếu cũ hiển thị Chưa có dữ liệu), Nguồn số công, BHXH và cảnh báo công chuẩn 26 (#520, #507, #509). | `/hr` | `[ ]` |
 | FAQ-031 | Số công trên phiếu lương khác dự kiến | Bổ sung giải thích phiếu cũ để trống giờ nghỉ (Chưa có dữ liệu), BHXH ca giờ và cảnh báo công chuẩn 26 (#520, #507, #509). | `/hr` | `[ ]` |
+
+## Đợt v0.31.14 — bổ sung
+
+| ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
+| --- | --- | --- | --- | --- |
+| FAQ-045 | Vì sao không chốt được dòng kiểm kê? | Bổ sung quy tắc tách người lập/người đếm và người chốt (#504, #511, #513) và điều kiện đảo phiếu kiểm kê bắt buộc lý do, chỉ đảo một lần (#521). | `/inventory/stocktake` | [ ] |
+| PRD-033 | Huỷ lệnh sản xuất và hoàn nguyên phụ liệu chưa dùng | Bổ sung quy tắc lệnh SX đã huỷ (và WorkOrder thuộc lệnh đó) không chặn đóng PFO (#539) và chặn xác nhận PXK NPL gắn lệnh đã huỷ (#531). | `/planning` | [ ] |
+| HR-017 | Lọc và kiểm tra danh sách lương theo tháng | Bổ sung hướng dẫn xử lý banner cảnh báo công chuẩn mặc định 26 ngày trên danh sách lương và nút Xác nhận dùng 26 (#507, #509). | `/hr` | [ ] |
+| BP-002 | Từ đơn mua đến nhập kho và trả nhà cung cấp | Bổ sung bước trả hàng NCC, huỷ phiếu trả NCC cần lý do và thông báo chặn khi đã tất toán/hoàn tất (#521), dẫn chiếu kiểm kê (#504). | `/purchasing` | [ ] |
+| BP-008 | Gia công ngoài và quản lý cấp phát nguyên phụ liệu | Bổ sung lưu ý xác nhận PXK NPL không tự chuyển lệnh SX sang Đang sản xuất, cảnh báo vượt BOM, chặn xuất lệnh đã huỷ (#531), huỷ phiếu trả (#521) và đóng PFO (#539). | `/planning` | [ ] |
+| ROLE-004 | Hướng dẫn theo vai trò · Nhân viên kho | Cập nhật thao tác xuất NPL (#531), huỷ phiếu trả NCC (#521), tách người chốt và đảo phiếu kiểm kê (#504, #511, #513, #521); liên kết ADM-031. | `/inventory` | [ ] |
+| ROLE-005 | Hướng dẫn theo vai trò · Điều độ sản xuất | Cập nhật nút Bắt đầu sau PXK NPL, cảnh báo hoàn tất lệnh (#531), huỷ lệnh không chặn đóng PFO (#539); liên kết ADM-031. | `/planning` | [ ] |
+| ROLE-007 | Hướng dẫn theo vai trò · Nhân viên nhân sự | Cập nhật xử lý banner công chuẩn 26 (#507, #509), giờ nghỉ đã trừ và BHXH ca giờ (#520); liên kết ADM-031. | `/hr` | [ ] |
