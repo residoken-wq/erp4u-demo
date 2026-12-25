@@ -1047,6 +1047,21 @@ export default {
             { stepIndex: 0, file: 'SAL-016-step-01-vi.webp', actions: [
                 { type: 'goto', path: '/sales/pos' },
                 { type: 'wait', placeholder: /Tìm sản phẩm/ },
+                {
+                    // Sau reset/deploy có thể chưa có ca thu ngân: mở ca với giá trị mặc định (QUAY-01, 0đ).
+                    type: 'custom',
+                    fn: async ({ page }) => {
+                        const openShift = page.getByRole('button', { name: /Mở ca$/ }).first();
+                        const needShift = await page.getByText(/Chưa có ca thu ngân đang mở/).first()
+                            .waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+                        if (!needShift) return;
+                        await openShift.click();
+                        const dialog = page.getByRole('dialog', { name: /Mở ca thu ngân POS/ });
+                        await dialog.waitFor({ state: 'visible' });
+                        await dialog.getByRole('button', { name: /Xác nhận mở ca/ }).click();
+                        await dialog.waitFor({ state: 'hidden' });
+                    },
+                },
             ] },
             { stepIndex: 1, file: 'SAL-016-step-02-vi.webp', actions: [
                 { type: 'fill', placeholder: /Tìm sản phẩm/, value: 'Sản phẩm Test 01' },
