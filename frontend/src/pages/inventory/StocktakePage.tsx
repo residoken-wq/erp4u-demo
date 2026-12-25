@@ -48,6 +48,7 @@ import {
   computeStocktakeClientSummary,
   computeStocktakeLineVariance,
   formatStocktakeScopeCategory,
+  getStocktakeViewerBlockReason,
   matchStocktakeCsvRows,
   parseStocktakeCsv,
 } from '../../utils/stocktakeHelpers';
@@ -541,14 +542,16 @@ const StocktakePage: React.FC = () => {
 
   const isDraft = activeVoucher?.status === 'DRAFT';
   const changedCount = Number(reconciliation?.summary?.changed_after_snapshot_lines || 0);
+  const viewerBlockReason = getStocktakeViewerBlockReason(reconciliation?.summary);
   const canPost =
     isDraft &&
+    !viewerBlockReason &&
     !dirtyCounts &&
     Boolean(reconciliation?.summary?.can_post) &&
     changedCount === 0 &&
     clientSummary.uncountedLines === 0;
 
-  const postDisabledReason = !isDraft
+  const postDisabledReason = viewerBlockReason || (!isDraft
     ? 'Phiếu đã chốt'
     : dirtyCounts
       ? 'Vui lòng bấm "Lưu số đếm" trước khi chốt'
@@ -556,7 +559,7 @@ const StocktakePage: React.FC = () => {
         ? `Có ${changedCount} dòng biến động sau mốc chụp số sổ — yêu cầu chụp lại và đếm lại`
         : clientSummary.uncountedLines > 0
           ? `Còn ${clientSummary.uncountedLines} dòng chưa nhập số đếm (nhập 0 nếu thực tế bằng 0)`
-          : '';
+          : '');
 
   const voucherColumns = [
     {
@@ -1327,23 +1330,26 @@ const StocktakePage: React.FC = () => {
                     Lưu số đếm
                   </Button>
                   <Tooltip title={postDisabledReason}>
-                    <Popconfirm
-                      title={`Chốt phiếu kiểm kê ${activeVoucher.code}?`}
-                      description="Hệ thống sẽ điều chỉnh tồn kho và ghi StockHistory cho các dòng có chênh lệch trong 1 giao dịch nguyên tử."
-                      okText="Chốt kiểm kê"
-                      cancelText="Hủy"
-                      disabled={!canPost}
-                      onConfirm={handlePostStocktake}
-                    >
-                      <Button
-                        type="primary"
-                        icon={<CheckCircleOutlined />}
+                    <span>
+                      <Popconfirm
+                        title={`Chốt phiếu kiểm kê ${activeVoucher.code}?`}
+                        description="Hệ thống sẽ điều chỉnh tồn kho và ghi StockHistory cho các dòng có chênh lệch trong 1 giao dịch nguyên tử."
+                        okText="Chốt kiểm kê"
+                        cancelText="Hủy"
                         disabled={!canPost}
-                        loading={posting}
+                        onConfirm={handlePostStocktake}
                       >
-                        Chốt kiểm kê
-                      </Button>
-                    </Popconfirm>
+                        <Button
+                          type="primary"
+                          icon={<CheckCircleOutlined />}
+                          disabled={!canPost}
+                          style={!canPost ? { pointerEvents: 'none' } : undefined}
+                          loading={posting}
+                        >
+                          Chốt kiểm kê
+                        </Button>
+                      </Popconfirm>
+                    </span>
                   </Tooltip>
                 </Space>
               )}

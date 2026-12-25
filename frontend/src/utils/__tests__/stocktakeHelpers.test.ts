@@ -7,9 +7,25 @@ import {
   computeStocktakeClientSummary,
   computeStocktakeLineVariance,
   formatStocktakeScopeCategory,
+  getStocktakeViewerBlockReason,
   matchStocktakeCsvRows,
   parseStocktakeCsv,
 } from '../stocktakeHelpers.ts';
+
+describe('getStocktakeViewerBlockReason', () => {
+  it('shows the server reason or a fallback when the viewer is blocked', () => {
+    const reason = 'Người đếm không được tự chốt';
+    assert.equal(getStocktakeViewerBlockReason({
+      can_post_by_viewer: false, post_block_reason: reason,
+    }), reason);
+    assert.ok(getStocktakeViewerBlockReason({ can_post_by_viewer: false, post_block_reason: null }));
+  });
+
+  it('allows the usual checks when the viewer is eligible or the flag is absent', () => {
+    assert.equal(getStocktakeViewerBlockReason({ can_post_by_viewer: true }), '');
+    assert.equal(getStocktakeViewerBlockReason({}), '');
+  });
+});
 
 describe('buildStocktakeReversePayload', () => {
   it('rejects empty and whitespace-only reasons', () => {

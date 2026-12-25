@@ -225,6 +225,14 @@ export function matchStocktakeCsvRows(
   return { matches, errors };
 }
 
+export function getStocktakeViewerBlockReason(summary?: {
+  can_post_by_viewer?: boolean;
+  post_block_reason?: string | null;
+} | null): string {
+  if (summary?.can_post_by_viewer !== false) return '';
+  return summary.post_block_reason?.trim() || 'Bạn không được chốt phiếu kiểm kê này';
+}
+
 export interface StocktakeClientSummary {
   totalLines: number;
   countedLines: number;

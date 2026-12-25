@@ -1364,6 +1364,18 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         });
 
         // Bật cài đặt: A, B, C đều bị chặn; D chốt được
+        const previewSummary = async (viewer: typeof counter) =>
+          (await h.service.previewSavedVoucher(created.id, viewer)).reconciliation.summary;
+        for (const viewer of [creator, counter, counterC]) {
+          expect(await previewSummary(viewer)).toMatchObject({
+            can_post: true,
+            can_post_by_viewer: false,
+            post_block_reason: 'Người lập phiếu hoặc người nhập số đếm không được tự chốt phiếu kiểm kê',
+          });
+        }
+        expect(await previewSummary(unrelatedD)).toMatchObject({
+          can_post: true, can_post_by_viewer: true, post_block_reason: null,
+        });
         await expect(h.service.post(created.id, creator)).rejects.toThrow(ForbiddenException);
         await expect(h.service.post(created.id, counter)).rejects.toThrow(ForbiddenException);
         await expect(h.service.post(created.id, counterC)).rejects.toThrow(ForbiddenException);
@@ -1371,6 +1383,9 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
 
         // Tắt cài đặt: B chốt được như cũ
         flag = 'false';
+        expect(await previewSummary(counter)).toMatchObject({
+          can_post_by_viewer: true, post_block_reason: null,
+        });
         const postedByB = await h.service.post(created.id, counter);
         expect(postedByB.voucher.status).toBe(InventoryVoucherStatus.POSTED);
 
