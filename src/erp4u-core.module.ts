@@ -55,6 +55,7 @@ import { TenancyModule } from './common/tenancy/tenancy.module';
 import { installTenantConnectionHook } from './common/tenancy/tenant-connection.hook';
 import { TenantResolver } from './common/tenancy/tenant-resolver.interface';
 import { TenantRegistry } from './common/tenancy/tenant-registry.interface';
+import { TenantMailFallback } from './common/services/tenant-mail-fallback';
 import { StorageModule } from './common/storage/storage.module';
 import { FileStorage } from './common/storage/file-storage.interface';
 import { EntitlementsModule } from './common/packages/entitlements.module';
@@ -121,6 +122,11 @@ export interface Erp4uCoreModuleOptions {
    * Custom TENANT_REGISTRY provider override (default: SingleTenantRegistry).
    */
   tenantRegistry?: ProviderOverride<TenantRegistry>;
+  /**
+   * Custom TENANT_MAIL_FALLBACK override (default: null -> tenant SMTP only).
+   * Cloud supplies the platform mailer for tenants without their own SMTP.
+   */
+  tenantMailFallback?: ProviderOverride<TenantMailFallback>;
   /**
    * Custom ENTITLEMENT_PROVIDER override (default: ENTITLEMENTS_MODE factory).
    */
@@ -220,6 +226,7 @@ export class Erp4uCoreModule implements OnModuleInit {
         TenancyModule.forRoot({
           tenantResolver: options.tenantResolver,
           tenantRegistry: options.tenantRegistry,
+          tenantMailFallback: options.tenantMailFallback,
         }),
         StorageModule.forRoot({
           fileStorage: options.fileStorage,
