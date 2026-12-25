@@ -357,9 +357,9 @@ const AppShell: React.FC<AppShellProps> = ({
             ));
         }
 
-        // 5. Quản lý sản phẩm
+        // 5. Sản phẩm
         if (hasPerm('PRODUCT')) {
-            items.push(getItem('Quản lý sản phẩm', 'sub_prod', <ShopOutlined />, [
+            items.push(getItem('Sản phẩm', 'sub_prod', <ShopOutlined />, [
                 getItem(<Link to="/categories">Danh mục & Định giá</Link>, 'cat_page'),
                 getItem(<Link to="/products">Sản phẩm (Lẻ)</Link>, '2'),
                 getItem(<Link to="/combos">Combo sản phẩm</Link>, 'combo_page'),
@@ -469,7 +469,7 @@ const AppShell: React.FC<AppShellProps> = ({
                 );
             }
 
-            items.push(getItem('Hệ thống & Phân quyền', 'sub_sys', <SettingOutlined />, systemChildren));
+            items.push(getItem('Hệ thống', 'sub_sys', <SettingOutlined />, systemChildren));
         }
 
         // 13. Hướng dẫn & cá nhân — luôn ở cuối

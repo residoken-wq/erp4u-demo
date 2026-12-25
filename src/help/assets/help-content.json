@@ -1959,7 +1959,7 @@
         },
         {
           "title": "3. Quản trị viên kiểm tra và cấp quyền",
-          "description": "Vào “Hệ thống & Phân quyền” → “Nhóm & Phân quyền”, mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết trong “Ma trận phân quyền” và lưu. Thay đổi áp dụng cho cả nhóm. Nếu tài khoản cần chuyển nhóm, quản trị viên thực hiện tại màn “Danh sách User”. Thử mở lại màn hình và thao tác sau khi quyền hoặc gói được điều chỉnh."
+          "description": "Vào “Hệ thống” → “Nhóm & Phân quyền”, mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết trong “Ma trận phân quyền” và lưu. Thay đổi áp dụng cho cả nhóm. Nếu tài khoản cần chuyển nhóm, quản trị viên thực hiện tại màn “Danh sách User”. Thử mở lại màn hình và thao tác sau khi quyền hoặc gói được điều chỉnh."
         },
         {
           "title": "4. Khi thấy nút bị mờ",
@@ -10866,7 +10866,7 @@
       "steps": [
         {
           "title": "1. Chọn “Thêm User”",
-          "description": "Mở “Hệ thống & Phân quyền” → “Danh sách User”. Chọn “Thêm User”.",
+          "description": "Mở “Hệ thống” → “Danh sách User”. Chọn “Thêm User”.",
           "tip": "Khi nút bị khóa và hiện “Đã đạt số người dùng tối đa của gói”, kiểm tra hạn mức trước khi tạo thêm."
         },
         {
@@ -10947,7 +10947,7 @@
       "steps": [
         {
           "title": "1. Chọn “Thêm Danh Mục”",
-          "description": "Mở “Quản lý sản phẩm” → “Danh mục & Định giá” rồi chọn “Thêm Danh Mục”."
+          "description": "Mở “Sản phẩm” → “Danh mục & Định giá” rồi chọn “Thêm Danh Mục”."
         },
         {
           "image": "/help/screenshots/GS-006-step-02-vi.png",
@@ -11215,7 +11215,7 @@
       "steps": [
         {
           "title": "1. Chọn “Thêm Mới”",
-          "description": "Mở “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” rồi chọn “Thêm Mới”. Hộp thoại “Thêm Sản Phẩm Mới” mở ra.",
+          "description": "Mở “Sản phẩm” → “Sản phẩm (Lẻ)” rồi chọn “Thêm Mới”. Hộp thoại “Thêm Sản Phẩm Mới” mở ra.",
           "tip": "Nếu thiếu nút, kiểm tra quyền PRODUCT:create của nhóm."
         },
         {
@@ -11294,7 +11294,7 @@
       "steps": [
         {
           "title": "1. Mở “Gói dịch vụ” khi mục này xuất hiện",
-          "description": "Trong “Hệ thống & Phân quyền”, chọn “Gói dịch vụ”. Menu này cần quyền xem USERS hoặc SYSTEM và có dữ liệu thuê bao."
+          "description": "Trong “Hệ thống”, chọn “Gói dịch vụ”. Menu này cần quyền xem USERS hoặc SYSTEM và có dữ liệu thuê bao."
         },
         {
           "title": "2. Xem “Gói Tính Năng Đang Bật”",
@@ -12803,7 +12803,7 @@
       "steps": [
         {
           "title": "1. Mở “Sản phẩm (Lẻ)” và chọn “BOM (Nguyên liệu)”",
-          "description": "Vào “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” (/products). Bấm biểu tượng bút chì trên dòng sản phẩm có sẵn rồi mở tab “BOM (Nguyên liệu)”. Cần CORE và PRODUCT:view để vào menu, PRODUCT:update để sửa và lưu BOM."
+          "description": "Vào “Sản phẩm” → “Sản phẩm (Lẻ)” (/products). Bấm biểu tượng bút chì trên dòng sản phẩm có sẵn rồi mở tab “BOM (Nguyên liệu)”. Cần CORE và PRODUCT:view để vào menu, PRODUCT:update để sửa và lưu BOM."
         },
         {
           "title": "2. Điền biểu mẫu “Thêm NPL”",
@@ -15759,7 +15759,7 @@
         {
           "image": "/help/screenshots/COR-017-step-01-vi.webp",
           "title": "1. Mở biểu mẫu sản phẩm",
-          "description": "Chọn “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” → “Thêm Mới”."
+          "description": "Chọn “Sản phẩm” → “Sản phẩm (Lẻ)” → “Thêm Mới”."
         },
         {
           "title": "2. Lưu sản phẩm",
@@ -15886,7 +15886,7 @@
         {
           "image": "/help/screenshots/COR-019-step-01-vi.png",
           "title": "1. Tạo hồ sơ combo",
-          "description": "Chọn “Quản lý sản phẩm” → “Combo sản phẩm” → “Tạo Combo”. Nhập “Mã Combo” CB-TEST-01 và “Tên Combo” Combo Test 01."
+          "description": "Chọn “Sản phẩm” → “Combo sản phẩm” → “Tạo Combo”. Nhập “Mã Combo” CB-TEST-01 và “Tên Combo” Combo Test 01."
         },
         {
           "title": "2. Khai báo thành phần",
@@ -15950,7 +15950,7 @@
         {
           "image": "/help/screenshots/COR-020-step-01-vi.png",
           "title": "1. Mở danh mục",
-          "description": "Chọn “Quản lý sản phẩm” → “Danh mục & Định giá” → “Thêm Danh Mục”."
+          "description": "Chọn “Sản phẩm” → “Danh mục & Định giá” → “Thêm Danh Mục”."
         },
         {
           "title": "2. Nhập thông tin danh mục",
@@ -22309,7 +22309,7 @@
         {
           "image": "/help/screenshots/AI-022-step-01-vi.png",
           "title": "1. Mở và làm mới báo cáo",
-          "description": "Mở mục “AI Dashboard” trong “Hệ thống & Phân quyền” trên tenant dùng gói AI. Bấm “Làm mới”."
+          "description": "Mở mục “AI Dashboard” trong “Hệ thống” trên tenant dùng gói AI. Bấm “Làm mới”."
         },
         {
           "title": "2. Đọc số liệu sử dụng",

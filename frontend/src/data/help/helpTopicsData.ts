@@ -1102,7 +1102,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             // TODO(KH-014 screenshot): PRD-001-step-01-vi.png — /products, nhân viên PRODUCT:view/update và INVENTORY:view
             {
                 title: '1. Mở “Sản phẩm (Lẻ)” và chọn “BOM (Nguyên liệu)”',
-                description: 'Vào “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” (/products). Bấm biểu tượng bút chì trên dòng sản phẩm có sẵn rồi mở tab “BOM (Nguyên liệu)”. Cần CORE và PRODUCT:view để vào menu, PRODUCT:update để sửa và lưu BOM.',
+                description: 'Vào “Sản phẩm” → “Sản phẩm (Lẻ)” (/products). Bấm biểu tượng bút chì trên dòng sản phẩm có sẵn rồi mở tab “BOM (Nguyên liệu)”. Cần CORE và PRODUCT:view để vào menu, PRODUCT:update để sửa và lưu BOM.',
             },
             // TODO(KH-014 screenshot): PRD-001-step-02-vi.png — /products, nhân viên PRODUCT:view/update và INVENTORY:view
             {

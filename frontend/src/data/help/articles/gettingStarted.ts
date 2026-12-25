@@ -163,7 +163,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Chọn “Thêm User”",
-                description: "Mở “Hệ thống & Phân quyền” → “Danh sách User”. Chọn “Thêm User”.",
+                description: "Mở “Hệ thống” → “Danh sách User”. Chọn “Thêm User”.",
                 tip: "Khi nút bị khóa và hiện “Đã đạt số người dùng tối đa của gói”, kiểm tra hạn mức trước khi tạo thêm.",
             },
             {
@@ -219,7 +219,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Chọn “Thêm Danh Mục”",
-                description: "Mở “Quản lý sản phẩm” → “Danh mục & Định giá” rồi chọn “Thêm Danh Mục”.",
+                description: "Mở “Sản phẩm” → “Danh mục & Định giá” rồi chọn “Thêm Danh Mục”.",
             },
             {
                 image: '/help/screenshots/GS-006-step-02-vi.png',
@@ -409,7 +409,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Chọn “Thêm Mới”",
-                description: "Mở “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” rồi chọn “Thêm Mới”. Hộp thoại “Thêm Sản Phẩm Mới” mở ra.",
+                description: "Mở “Sản phẩm” → “Sản phẩm (Lẻ)” rồi chọn “Thêm Mới”. Hộp thoại “Thêm Sản Phẩm Mới” mở ra.",
                 tip: "Nếu thiếu nút, kiểm tra quyền PRODUCT:create của nhóm.",
             },
             {
@@ -470,7 +470,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Mở “Gói dịch vụ” khi mục này xuất hiện",
-                description: "Trong “Hệ thống & Phân quyền”, chọn “Gói dịch vụ”. Menu này cần quyền xem USERS hoặc SYSTEM và có dữ liệu thuê bao.",
+                description: "Trong “Hệ thống”, chọn “Gói dịch vụ”. Menu này cần quyền xem USERS hoặc SYSTEM và có dữ liệu thuê bao.",
             },
             // TODO(KH-014 screenshot): GS-012-step-02-vi.png — /subscription, người quản trị hệ thống hoặc người dùng cần kiểm tra gói
             {
