@@ -1,8 +1,5 @@
 import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
-import { ModuleRef } from '@nestjs/core';
-import { UserContextService } from '../common/services/user-context.service';
-import { ProjectsService } from '../projects/projects.service';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
 import { User } from '../users/entities/user.entity';
@@ -87,7 +84,6 @@ export interface ProjectLookupItem {
   name: string;
   title: string;
   status?: string;
-  milestones?: { id: number; title: string }[];
 }
 
 export interface ProjectTaskLookupItem {
@@ -446,23 +442,18 @@ export class LookupsService {
     }));
   }
 
-  @Inject(ModuleRef)
-  private readonly moduleRef: ModuleRef;
-
-  async getProjects(q?: string, limit?: number, user = UserContextService.getUser()): Promise<ProjectLookupItem[]> {
+  async getProjects(q?: string, limit?: number): Promise<ProjectLookupItem[]> {
     const take = resolveTake(q, limit);
     const qb = this.projectRepo
       .createQueryBuilder('p')
       .select(['p.id', 'p.title', 'p.status']);
 
-    if (q?.trim()) qb.where('p.title ILIKE :q', { q: `%${q.trim()}%` });
-    if (user) {
-      const projects = this.moduleRef.get(ProjectsService, { strict: false });
-      await projects.scopeLookup(qb, user);
-      qb.leftJoin('p.milestones', 'ms', 'ms.is_active = TRUE').addSelect(['ms.id', 'ms.title']);
-    } else {
-      qb.andWhere('1=0');
+    if (q && q.trim()) {
+      qb.where('p.title ILIKE :q', {
+        q: `%${q.trim()}%`,
+      });
     }
+
     qb.orderBy('p.title', 'ASC').take(take);
     const projects = await qb.getMany();
     return projects.map((p) => ({
@@ -471,7 +462,6 @@ export class LookupsService {
       name: p.title,
       title: p.title,
       status: p.status,
-      milestones: p.milestones?.map(({ id, title }) => ({ id, title })),
     }));
   }
 
@@ -479,16 +469,12 @@ export class LookupsService {
     projectId: number,
     q?: string,
     limit?: number,
-    user = UserContextService.getUser(),
   ): Promise<ProjectTaskLookupItem[]> {
-    if (!user) return [];
     const take = resolveTake(q, limit);
     const qb = this.taskRepo
       .createQueryBuilder('t')
-      .innerJoin('t.project', 'p')
       .select(['t.id', 't.title'])
       .where('t.project_id = :projectId', { projectId });
-    await this.moduleRef.get(ProjectsService, { strict: false }).scopeLookup(qb, user);
 
     if (q && q.trim()) {
       qb.andWhere('t.title ILIKE :q', {

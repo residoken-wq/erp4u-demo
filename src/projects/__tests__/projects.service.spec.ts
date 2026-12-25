@@ -189,21 +189,16 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       expect(parameters).toEqual({ userId: 60 });
     });
 
-    it('scopes the lookup before limiting it and projects only active milestone ids and titles', async () => {
-      for (const method of ['select', 'leftJoin', 'addSelect', 'orderBy', 'take']) {
+    it('keeps the cross-module project lookup minimal and unscoped (P12b1 D3)', async () => {
+      for (const method of ['select', 'leftJoin', 'addSelect', 'where', 'orderBy', 'take']) {
         listQuery[method] = jest.fn().mockReturnThis();
       }
-      listQuery.getMany.mockResolvedValue([{ id: 101, title: 'Demo', milestones: [{ id: 1, title: 'M1', owner_id: 4 }] }]);
-      const lookup = Object.assign(Object.create(LookupsService.prototype), {
-        projectRepo: mockProjectRepo, moduleRef: { get: () => service },
-      });
-      const rows = await lookup.getProjects(undefined, 10, { id: 30, groupId: 9 });
-      expect(listQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('p.manager_id'), { userId: 30 });
-      expect(listQuery.leftJoin).toHaveBeenCalledWith('p.milestones', 'ms', 'ms.is_active = TRUE');
-      expect(rows[0].milestones).toEqual([{ id: 1, title: 'M1' }]);
-      listQuery.andWhere.mockClear();
-      await lookup.getProjects(undefined, 10, { id: 99, groupId: 2 });
+      listQuery.getMany.mockResolvedValue([{ id: 101, title: 'Demo', status: 'ACTIVE', budget: 5 }]);
+      const lookup = Object.assign(Object.create(LookupsService.prototype), { projectRepo: mockProjectRepo });
+      const rows = await lookup.getProjects(undefined, 10);
       expect(listQuery.andWhere).not.toHaveBeenCalled();
+      expect(listQuery.leftJoin).not.toHaveBeenCalled();
+      expect(rows).toEqual([{ id: 101, code: 'PRJ101', name: 'Demo', title: 'Demo', status: 'ACTIVE' }]);
     });
 
     it('returns an empty list for a missing user', async () => {

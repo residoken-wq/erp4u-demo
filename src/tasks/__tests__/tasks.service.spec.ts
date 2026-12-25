@@ -352,7 +352,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       tasks.push({ id: 1, title: 'Timer Task', creator_id: 10, assignee_id: 20 });
       await expect(service.startTimer(1, { id: 30, groupId: 1 })).rejects.toThrow(ForbiddenException);
       await expect(service.stopTimer(1, { id: 30, groupId: 1 })).rejects.toThrow(ForbiddenException);
-      await expect(service.getTaskLogs(1, { id: 30, groupId: 2 })).rejects.toThrow(NotFoundException);
+      await expect(service.getTaskLogs(1, { id: 30, groupId: 2 })).rejects.toThrow(ForbiddenException);
       expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(expect.stringContaining('project_members'), { userId: 30 });
       expect(mockTimeLogRepo.find).not.toHaveBeenCalled();
     });

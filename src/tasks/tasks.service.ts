@@ -367,7 +367,10 @@ export class TasksService {
             .leftJoin('task.project', 'project')
             .where('task.id = :taskId', { taskId });
         await this.scopeRead(query, user);
-        if (!await query.getExists()) throw new NotFoundException('Không tìm thấy công việc');
+        if (!await query.getExists()) {
+            if (!await this.taskRepo.findOne({ where: { id: taskId }, select: ['id'] })) throw new NotFoundException('Không tìm thấy công việc');
+            throw new ForbiddenException('Bạn chỉ có thể xem nhật ký của công việc trong phạm vi của mình');
+        }
 
         return this.timeLogRepo.find({
             where: { task_id: taskId },

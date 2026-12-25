@@ -69,13 +69,6 @@ export class ProjectsService {
         return this.scopeProjects(query, userId).getMany();
     }
 
-    async scopeLookup<T extends Project | Task>(query: SelectQueryBuilder<T>, user: any) {
-        if (await this.canViewAllProjects(user)) return query;
-        const userId = Number(user?.id ?? user?.userId);
-        if (!Number.isInteger(userId) || userId <= 0 || userId > 2147483647) return query.andWhere('1=0');
-        return this.scopeProjects(query, userId, 'p');
-    }
-
     private scopeProjects<T extends Project | Task>(query: SelectQueryBuilder<T>, userId: number, alias = 'project') {
         const membership = query.subQuery().select('1').from(Project, 'member_project')
             .innerJoin('member_project.members', 'member')

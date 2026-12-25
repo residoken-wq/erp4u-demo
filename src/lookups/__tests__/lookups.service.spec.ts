@@ -68,7 +68,6 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     const qb: any = {
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
-      innerJoin: jest.fn().mockReturnThis(),
       leftJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
@@ -410,12 +409,7 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
   });
 
   it('getProjectTasks returns only allowed fields (id, title) without cost/hours/assignee', async () => {
-    const scopeLookup = jest.fn();
-    Object.assign(service, { moduleRef: { get: () => ({ scopeLookup }) } });
-    await expect(service.getProjectTasks(10, undefined, undefined, null)).resolves.toEqual([]);
-    expect(scopeLookup).not.toHaveBeenCalled();
-    const res = await service.getProjectTasks(70, undefined, undefined, { id: 1 } as any);
-    expect(scopeLookup).toHaveBeenCalledWith(expect.anything(), { id: 1 });
+    const res = await service.getProjectTasks(70);
     expect(res).toEqual([
       { id: 80, title: 'Task Alpha 01' },
     ]);
