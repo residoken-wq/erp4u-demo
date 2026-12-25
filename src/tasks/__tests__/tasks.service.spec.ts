@@ -307,12 +307,46 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
     tasks.push({ id: 1, creator_id: 10, project_id: 5 }, { id: 2, creator_id: 10 });
     mockPermCache.hasAny.mockImplementation((_, [perm]) => perm.action === 'delete');
     const actor = { id: 20, groupId: 3 };
-    await expect(service.remove(2, actor)).rejects.toMatchObject({ status: 403 });
+    projects.assertProjectAccess.mockClear();
+    await service.remove(2, actor);
+    expect(projects.assertProjectAccess).not.toHaveBeenCalled();
     projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException());
     await expect(service.remove(1, actor)).rejects.toMatchObject({ status: 404 });
-    expect(mockTaskRepo.delete).not.toHaveBeenCalled();
+    expect(mockTaskRepo.delete).toHaveBeenCalledTimes(1); // chỉ task cá nhân 2
     mockTaskRepo.delete.mockRejectedValueOnce({ code: '23503' });
     await expect(service.remove(1, actor)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('does not let update-only users delete tasks they did not create', async () => {
+    const service = await createService();
+    tasks.push({ id: 1, creator_id: 10, project_id: 5 }, { id: 2, creator_id: 10 });
+    mockPermCache.hasAny.mockImplementation((_, [perm]) => perm.action === 'update');
+    const actor = { id: 20, groupId: 3 };
+    await expect(service.remove(1, actor)).rejects.toMatchObject({ status: 403 });
+    await expect(service.remove(2, actor)).rejects.toMatchObject({ status: 403 });
+    expect(mockTaskRepo.delete).not.toHaveBeenCalled();
+  });
+
+  it('redacts nested project/milestone for users without project access and checks the source project', async () => {
+    const service = await createService();
+    const row = () => ({ id: 1, creator_id: 20, project_id: 5, milestone_id: 6,
+      project: { id: 5, title: 'P', description: 'secret-desc', status: 'ACTIVE' },
+      milestone: { id: 6, title: 'M', description: 'secret-desc' } });
+    tasks.push(row());
+    projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException());
+    const [out] = await service.findAll({}, { id: 20, groupId: 3 });
+    expect(out.project).toEqual({ id: 5, title: 'P', status: 'ACTIVE' });
+    expect(out.milestone).toEqual({ id: 6, title: 'M' });
+    projects.assertProjectAccess.mockResolvedValueOnce(undefined);
+    tasks[0] = row();
+    const [full] = await service.findAll({}, { id: 20, groupId: 3 });
+    expect((full.project as any).description).toBe('secret-desc');
+    // gỡ liên kết dự án nguồn khi không còn quyền
+    tasks[0] = row();
+    projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException());
+    await expect(service.update(1, { project_id: null, milestone_id: null }, { id: 20, groupId: 3 }))
+      .rejects.toMatchObject({ status: 403 });
+    expect(mockTaskRepo.update).not.toHaveBeenCalled();
   });
 
   it('skips reminders on closed projects', async () => {
