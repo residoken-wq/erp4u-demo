@@ -181,7 +181,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-004',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Nhân viên kho",
         category: 'INVENTORY',
         categoryName: 'Theo vai trò',
@@ -251,7 +251,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-005',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Điều độ sản xuất",
         category: 'PRODUCTION',
         categoryName: 'Theo vai trò',
@@ -398,7 +398,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-007',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Nhân viên nhân sự",
         category: 'HR',
         categoryName: 'Theo vai trò',

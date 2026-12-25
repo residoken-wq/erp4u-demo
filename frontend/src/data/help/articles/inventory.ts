@@ -1009,7 +1009,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-023',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [],
         audience: ['Mua hàng', 'Sản xuất', 'Kho', 'Kế toán'],
@@ -1124,7 +1124,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-021',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },

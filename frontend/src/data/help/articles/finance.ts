@@ -52,7 +52,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'update' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],

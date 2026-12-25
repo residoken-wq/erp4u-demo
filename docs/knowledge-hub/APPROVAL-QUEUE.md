@@ -412,35 +412,35 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 
 | ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
 |---|---|---|---|---|
-| SAL-016 | Thanh toán bán lẻ tại POS | Chiết khấu tay, người duyệt vượt hạn mức, xóa giảm giá khi giỏ trống và in bill tại quầy | `/sales/pos` | [ ] |
-| ADM-029 | Chọn mẫu in và khổ giấy cho báo giá, phiếu bán hàng, bill POS | Mẫu Bill POS mặc định dùng chung cho quầy và Portal | `/system/settings?tab=print_branding` | [ ] |
-| FIN-003 | Lập phiếu thu và phiếu chi | Kiểm tra tổng phân bổ theo SO trước khi lưu | `/finance` | [ ] |
-| FIN-006 | Ghi nhận đặt cọc và các đợt thu theo đơn | Tạo Credit hoặc hoàn tiền mặt khi thu vượt | `/orders` | [ ] |
-| FIN-020 | Xem chi phí dự kiến và lợi nhuận đơn bán | Trừ phiếu hoàn khỏi thực thu, tránh tính trùng vào thực chi | `/finance` | [ ] |
-| ADM-032 | Bật hoặc tắt kiểm tồn khi khách đặt đơn online | Bài mới về mặc định tắt, giữ chỗ 5 ngày và các ngoại lệ | `/system/settings?tab=operations` | [ ] |
+| SAL-016 | Thanh toán bán lẻ tại POS | Chiết khấu tay, người duyệt vượt hạn mức, xóa giảm giá khi giỏ trống và in bill tại quầy | `/sales/pos` | [x] |
+| ADM-029 | Chọn mẫu in và khổ giấy cho báo giá, phiếu bán hàng, bill POS | Mẫu Bill POS mặc định dùng chung cho quầy và Portal | `/system/settings?tab=print_branding` | [x] |
+| FIN-003 | Lập phiếu thu và phiếu chi | Kiểm tra tổng phân bổ theo SO trước khi lưu | `/finance` | [x] |
+| FIN-006 | Ghi nhận đặt cọc và các đợt thu theo đơn | Tạo Credit hoặc hoàn tiền mặt khi thu vượt | `/orders` | [x] |
+| FIN-020 | Xem chi phí dự kiến và lợi nhuận đơn bán | Trừ phiếu hoàn khỏi thực thu, tránh tính trùng vào thực chi | `/finance` | [x] |
+| ADM-032 | Bật hoặc tắt kiểm tồn khi khách đặt đơn online | Bài mới về mặc định tắt, giữ chỗ 5 ngày và các ngoại lệ | `/system/settings?tab=operations` | [x] |
 
 ## Đợt v0.31.14 — Kho, Sản xuất, Nhân sự
 
 | ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
 | --- | --- | --- | --- | --- |
-| INV-021 | Lập và chốt phiếu kiểm kê kho | Bổ sung điều kiện tách người lập/người đếm và người chốt (#504, #511, #513); đảo phiếu bắt buộc lý do, hiển thị lý do trên banner và không đảo lần hai (#521). | `/inventory/stocktake` | `[ ]` |
-| INV-023 | Trả hàng nhà cung cấp và nhập hoàn NPL gia công | Bổ sung hướng dẫn huỷ phiếu trả NCC và thông báo chặn khi phiếu đã tất toán hoặc phiếu thu hoàn tiền NCC đã hoàn tất (#521). | `/inventory` | `[ ]` |
-| PRD-015 | Tạo lệnh sản xuất và theo dõi công đoạn | Làm rõ xác nhận phiếu xuất kho NPL không tự chuyển lệnh SX sang Đang sản xuất; người dùng bấm Bắt đầu (#531). | `/planning` | `[ ]` |
-| INV-015 | Xuất NPL cho sản xuất hoặc gia công | Bổ sung lưu ý xác nhận phiếu xuất kho NPL không tự chuyển lệnh SX sang Đang sản xuất, vẫn cần bấm Bắt đầu (#531). | `/purchasing` | `[ ]` |
-| FAQ-023 | Không tìm thấy lệnh kế hoạch sản xuất | Bổ sung quy tắc đóng PFO: lệnh SX đã huỷ (và WorkOrder thuộc lệnh đó) không chặn đóng PFO (#539). | `/planning` | `[ ]` |
-| HR-016 | Tạo phiếu và tính lương theo ngày hoặc giờ | Bổ sung công thức BHXH theo ca giờ trên lương thô trước làm tròn, trừ giờ nghỉ giữa ca, phiếu cũ hiển thị Chưa có dữ liệu (#520), và xác nhận/sửa công chuẩn mặc định 26 (#507, #509). | `/hr` | `[ ]` |
-| HR-019 | Xem chi tiết phiếu lương | Bổ sung chi tiết dòng Giờ nghỉ đã trừ (phiếu cũ hiển thị Chưa có dữ liệu), Nguồn số công, BHXH và cảnh báo công chuẩn 26 (#520, #507, #509). | `/hr` | `[ ]` |
-| FAQ-031 | Số công trên phiếu lương khác dự kiến | Bổ sung giải thích phiếu cũ để trống giờ nghỉ (Chưa có dữ liệu), BHXH ca giờ và cảnh báo công chuẩn 26 (#520, #507, #509). | `/hr` | `[ ]` |
+| INV-021 | Lập và chốt phiếu kiểm kê kho | Bổ sung điều kiện tách người lập/người đếm và người chốt (#504, #511, #513); đảo phiếu bắt buộc lý do, hiển thị lý do trên banner và không đảo lần hai (#521). | `/inventory/stocktake` | [x] |
+| INV-023 | Trả hàng nhà cung cấp và nhập hoàn NPL gia công | Bổ sung hướng dẫn huỷ phiếu trả NCC và thông báo chặn khi phiếu đã tất toán hoặc phiếu thu hoàn tiền NCC đã hoàn tất (#521). | `/inventory` | [x] |
+| PRD-015 | Tạo lệnh sản xuất và theo dõi công đoạn | Làm rõ xác nhận phiếu xuất kho NPL không tự chuyển lệnh SX sang Đang sản xuất; người dùng bấm Bắt đầu (#531). | `/planning` | [x] |
+| INV-015 | Xuất NPL cho sản xuất hoặc gia công | Bổ sung lưu ý xác nhận phiếu xuất kho NPL không tự chuyển lệnh SX sang Đang sản xuất, vẫn cần bấm Bắt đầu (#531). | `/purchasing` | [x] |
+| FAQ-023 | Không tìm thấy lệnh kế hoạch sản xuất | Bổ sung quy tắc đóng PFO: lệnh SX đã huỷ (và WorkOrder thuộc lệnh đó) không chặn đóng PFO (#539). | `/planning` | [x] |
+| HR-016 | Tạo phiếu và tính lương theo ngày hoặc giờ | Bổ sung công thức BHXH theo ca giờ trên lương thô trước làm tròn, trừ giờ nghỉ giữa ca, phiếu cũ hiển thị Chưa có dữ liệu (#520), và xác nhận/sửa công chuẩn mặc định 26 (#507, #509). | `/hr` | [x] |
+| HR-019 | Xem chi tiết phiếu lương | Bổ sung chi tiết dòng Giờ nghỉ đã trừ (phiếu cũ hiển thị Chưa có dữ liệu), Nguồn số công, BHXH và cảnh báo công chuẩn 26 (#520, #507, #509). | `/hr` | [x] |
+| FAQ-031 | Số công trên phiếu lương khác dự kiến | Bổ sung giải thích phiếu cũ để trống giờ nghỉ (Chưa có dữ liệu), BHXH ca giờ và cảnh báo công chuẩn 26 (#520, #507, #509). | `/hr` | [x] |
 
 ## Đợt v0.31.14 — bổ sung
 
 | ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
 | --- | --- | --- | --- | --- |
-| FAQ-045 | Vì sao không chốt được dòng kiểm kê? | Bổ sung quy tắc tách người lập/người đếm và người chốt (#504, #511, #513) và điều kiện đảo phiếu kiểm kê bắt buộc lý do, chỉ đảo một lần (#521). | `/inventory/stocktake` | [ ] |
-| PRD-033 | Huỷ lệnh sản xuất và hoàn nguyên phụ liệu chưa dùng | Bổ sung quy tắc lệnh SX đã huỷ (và WorkOrder thuộc lệnh đó) không chặn đóng PFO (#539) và chặn xác nhận PXK NPL gắn lệnh đã huỷ (#531). | `/planning` | [ ] |
-| HR-017 | Lọc và kiểm tra danh sách lương theo tháng | Bổ sung hướng dẫn xử lý banner cảnh báo công chuẩn mặc định 26 ngày trên danh sách lương và nút Xác nhận dùng 26 (#507, #509). | `/hr` | [ ] |
-| BP-002 | Từ đơn mua đến nhập kho và trả nhà cung cấp | Bổ sung bước trả hàng NCC, huỷ phiếu trả NCC cần lý do và thông báo chặn khi đã tất toán/hoàn tất (#521), dẫn chiếu kiểm kê (#504). | `/purchasing` | [ ] |
-| BP-008 | Gia công ngoài và quản lý cấp phát nguyên phụ liệu | Bổ sung lưu ý xác nhận PXK NPL không tự chuyển lệnh SX sang Đang sản xuất, cảnh báo vượt BOM, chặn xuất lệnh đã huỷ (#531), huỷ phiếu trả (#521) và đóng PFO (#539). | `/planning` | [ ] |
-| ROLE-004 | Hướng dẫn theo vai trò · Nhân viên kho | Cập nhật thao tác xuất NPL (#531), huỷ phiếu trả NCC (#521), tách người chốt và đảo phiếu kiểm kê (#504, #511, #513, #521); liên kết ADM-031. | `/inventory` | [ ] |
-| ROLE-005 | Hướng dẫn theo vai trò · Điều độ sản xuất | Cập nhật nút Bắt đầu sau PXK NPL, cảnh báo hoàn tất lệnh (#531), huỷ lệnh không chặn đóng PFO (#539); liên kết ADM-031. | `/planning` | [ ] |
-| ROLE-007 | Hướng dẫn theo vai trò · Nhân viên nhân sự | Cập nhật xử lý banner công chuẩn 26 (#507, #509), giờ nghỉ đã trừ và BHXH ca giờ (#520); liên kết ADM-031. | `/hr` | [ ] |
+| FAQ-045 | Vì sao không chốt được dòng kiểm kê? | Bổ sung quy tắc tách người lập/người đếm và người chốt (#504, #511, #513) và điều kiện đảo phiếu kiểm kê bắt buộc lý do, chỉ đảo một lần (#521). | `/inventory/stocktake` | [x] |
+| PRD-033 | Huỷ lệnh sản xuất và hoàn nguyên phụ liệu chưa dùng | Bổ sung quy tắc lệnh SX đã huỷ (và WorkOrder thuộc lệnh đó) không chặn đóng PFO (#539) và chặn xác nhận PXK NPL gắn lệnh đã huỷ (#531). | `/planning` | [x] |
+| HR-017 | Lọc và kiểm tra danh sách lương theo tháng | Bổ sung hướng dẫn xử lý banner cảnh báo công chuẩn mặc định 26 ngày trên danh sách lương và nút Xác nhận dùng 26 (#507, #509). | `/hr` | [x] |
+| BP-002 | Từ đơn mua đến nhập kho và trả nhà cung cấp | Bổ sung bước trả hàng NCC, huỷ phiếu trả NCC cần lý do và thông báo chặn khi đã tất toán/hoàn tất (#521), dẫn chiếu kiểm kê (#504). | `/purchasing` | [x] |
+| BP-008 | Gia công ngoài và quản lý cấp phát nguyên phụ liệu | Bổ sung lưu ý xác nhận PXK NPL không tự chuyển lệnh SX sang Đang sản xuất, cảnh báo vượt BOM, chặn xuất lệnh đã huỷ (#531), huỷ phiếu trả (#521) và đóng PFO (#539). | `/planning` | [x] |
+| ROLE-004 | Hướng dẫn theo vai trò · Nhân viên kho | Cập nhật thao tác xuất NPL (#531), huỷ phiếu trả NCC (#521), tách người chốt và đảo phiếu kiểm kê (#504, #511, #513, #521); liên kết ADM-031. | `/inventory` | [x] |
+| ROLE-005 | Hướng dẫn theo vai trò · Điều độ sản xuất | Cập nhật nút Bắt đầu sau PXK NPL, cảnh báo hoàn tất lệnh (#531), huỷ lệnh không chặn đóng PFO (#539); liên kết ADM-031. | `/planning` | [x] |
+| ROLE-007 | Hướng dẫn theo vai trò · Nhân viên nhân sự | Cập nhật xử lý banner công chuẩn 26 (#507, #509), giờ nghỉ đã trừ và BHXH ca giờ (#520); liên kết ADM-031. | `/hr` | [x] |

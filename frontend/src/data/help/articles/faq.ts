@@ -1264,7 +1264,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-031",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Số công trên phiếu lương khác dự kiến",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1509,7 +1509,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-023',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tìm thấy lệnh kế hoạch sản xuất',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -1695,7 +1695,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-045',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },

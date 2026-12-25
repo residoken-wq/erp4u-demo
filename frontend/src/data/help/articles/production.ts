@@ -885,7 +885,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-015',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -1052,7 +1052,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-033',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
