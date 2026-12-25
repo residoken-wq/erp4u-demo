@@ -96,6 +96,7 @@ async function loadRealAppBundle() {
     export const RobotOutlined = Icon;
     export const SafetyCertificateOutlined = Icon;
     export const AlertOutlined = Icon;
+    export const BarChartOutlined = Icon;
   `;
 
   const stubPlugin: esbuild.Plugin = {
