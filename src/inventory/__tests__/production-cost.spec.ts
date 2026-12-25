@@ -29,7 +29,7 @@ describe('COST-3306-A2', () => {
     const manager: any = { getRepository: entity => entity === ProductionOrderReceiptAllocation ? repo : { find: async () => [] } };
     for (const row of rows) {
       const result = await settleProductionCost({ id: row.id, code: 'Demo-' + row.id, product_id: 20,
-        actual_received_quantity: row.allocated_quantity }, { materials: [], returns: [] }, manager);
+        actual_received_quantity: row.allocated_quantity, standard_cost_snapshot: { components: [] } as any }, { materials: [], returns: [] }, manager);
       expect(result.status).toBe('FINAL');
       expect(result.total).toBe(row.allocated_cost);
     }
@@ -38,7 +38,7 @@ describe('COST-3306-A2', () => {
 
   it('thiếu giá không mặc định bằng 0 và lệch lượng chờ đối soát', async () => {
     const manager: any = { getRepository: () => ({ find: async () => [] }) };
-    const result = await settleProductionCost({ id: 1, code: 'Demo', product_id: 20, actual_received_quantity: 2 },
+    const result = await settleProductionCost({ id: 1, code: 'Demo', product_id: 20, actual_received_quantity: 2, standard_cost_snapshot: { components: [] } as any },
       { materials: [{ material_id: 9, cost_source: 'MATERIAL_CURRENT', amount: 300 } as any], returns: [] }, manager);
     expect(result).toMatchObject({ status: 'PENDING_RECONCILE', total: null, estimates: ['MATERIAL:9'] });
   });
@@ -66,5 +66,31 @@ describe('COST-3306-A2', () => {
       { ...o, id: 3, product_id: 21 }]);
     expect(report[0].pfo_sku_cost).toEqual({ quantity: 5, costed_qty: 5, total_qty: 5, total: 40, unit_cost: 8, label: 'chỉ vật liệu' });
     expect(closedCost({ ...o, cost_snapshot: null }).label).toBe('chưa chốt');
+  });
+});
+
+describe('FIX-V0317 F2: lệnh thiếu định mức đã chốt', () => {
+  const baseOrder = { id: 1, code: 'Demo', product_id: 20, actual_received_quantity: 2 };
+  const manager = (routings: any[]): any => ({
+    getRepository: (entity: any) => ({
+      find: async (opts: any) => (entity === 'ProductRouting' ? routings : []),
+    }),
+  });
+
+  it('thiếu standard_cost_snapshot → tạm tính, không FINAL', async () => {
+    const m = manager([]);
+    const histories = { id: 1 };
+    void histories;
+    const result = await settleProductionCost(baseOrder as any, { materials: [], returns: [] }, m);
+    expect(result.estimates).toContain('STANDARD_SNAPSHOT');
+    expect(result.status).not.toBe('FINAL');
+  });
+
+  it('snapshot không có công đoạn nhưng sản phẩm có công đoạn bắt buộc → không FINAL', async () => {
+    const snap = { components: [{ type: 'MATERIAL', ref_id: 9 }] };
+    const result = await settleProductionCost({ ...baseOrder, standard_cost_snapshot: snap } as any,
+      { materials: [], returns: [] }, manager([{ id: 77 }]));
+    expect(result.estimates).toContain('ROUTING:77');
+    expect(result.status).not.toBe('FINAL');
   });
 });

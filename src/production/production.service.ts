@@ -1,6 +1,6 @@
 import { closedCost, reportOrders } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
-import { loadParts } from '../common/cost-snapshot/load-parts';
+import { freezeStandardCost } from '../common/cost-snapshot/freeze-standard';
 import { randomCodeSuffix } from '../common/utils/document-code.util';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -574,17 +574,9 @@ export class ProductionService {
         throw new BadRequestException('Sản phẩm của lệnh sản xuất không tồn tại');
       }
 
-      // Lệnh PLANNED có trước migration được chốt BOM khi phát lệnh.
-      order.bom_snapshot ??= await this.snapshotBom(product.sku, manager, order.product_id);
+      // Lệnh PLANNED có trước migration được chốt BOM khi phát lệnh (dùng chung với đường tự chuyển trạng thái).
+      await freezeStandardCost(order, manager, lockedPfo);
       const boms = order.bom_snapshot;
-      if (order.standard_cost_snapshot == null) {
-        const parts = await loadParts(manager, [order.product_id], boms);
-        order.standard_cost_snapshot = {
-          ...snapshot('ORDER_BOM_SNAPSHOT', new Date(), order.product_id, Number(order.quantity),
-            0, null, parts.get(order.product_id)!),
-          plan: lockedPfo ? { pfo_id: lockedPfo.id, updated_at: lockedPfo.updated_at?.toISOString() ?? null } : null,
-        };
-      }
       const plannedItems: Array<{ material_id: number; quantity: number; note?: string | null }> = [];
       for (const bom of boms || []) {
         const quantityToDeduct = round2(productionMaterialQuantity(order.quantity, bom));

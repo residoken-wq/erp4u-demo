@@ -27,6 +27,14 @@ const INVENTORY_RETURN_COST_KEYS = [
   'component_unit_cost',
 ];
 
+// F1 (FIX-V0317): phiếu nhập theo PO lồng đơn giá mua (return_snapshot.unit_price, purchase_order.items[].unit_price,
+// subtotal/total_amount/payable_amount suy ra được đơn giá). Ẩn với người thiếu quyền giá mua/giá vốn.
+const GOODS_RECEIPT_COST_OPTIONS = {
+  modules: ['INVENTORY', 'FINANCE'],
+  keys: [...DEFAULT_COST_KEYS],
+  purchaseKeys: ['unit_price', 'subtotal', 'total_amount', 'paid_amount', 'payable_amount', 'price', 'cost_per_unit', 'cost_price'],
+};
+
 @Controller('inventory')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -204,21 +212,25 @@ export class InventoryController {
   }
 
   // --- GOODS RECEIPT API ---
+  @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @Perm('INVENTORY', 'create')
   @Post('goods-receipt/draft')
   async createDraft(@Body() body: any) {
     return this.inventoryService.createDraftReceipt(body);
   }
 
+  @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @Perm('INVENTORY', 'view')
   @Get('goods-receipt/pending')
   getPendingGoodsReceipts() { return this.inventoryService.getPendingReceipts(); }
 
+  @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @RequireAnyPermission(['INVENTORY', 'can_view'], ['PURCHASE', 'can_view'])
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
   @Get('goods-receipt/po/:poId')
   getReceiptsByPo(@Param('poId') poId: number) { return this.inventoryService.getReceiptsByPo(poId); }
 
+  @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @Perm('INVENTORY', 'create')
   @Post('goods-receipt/:id/confirm')
   async confirm(@Param('id') id: string, @Body() body: any, @Req() req: any) {

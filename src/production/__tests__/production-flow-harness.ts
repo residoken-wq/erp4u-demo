@@ -260,6 +260,11 @@ export function buildFix12Harness() {
     PurchaseOrderItem: poItemRepo,
     SalesOrder: soRepo,
     SalesOrderItem: soItemRepo,
+    // Nguồn định mức rỗng cho freezeStandardCost (tự chuyển PLANNED → IN_PROGRESS)
+    BOM: { find: async () => [] },
+    ProductRouting: { find: async () => [] },
+    ProductLogistics: { find: async () => [] },
+    ProductComponent: { find: async () => [] },
   };
 
   const manager: any = {
