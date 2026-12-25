@@ -398,7 +398,7 @@ describe('Projects/Tasks access & cost redaction (INTSPEC-PRJ)', () => {
       expect(res.status).toBe(200);
       const p = res.body.find((x: any) => x.id === 3101);
       expect(p).toBeDefined();
-      expect(Object.keys(p).sort()).toEqual(['id', 'status', 'title']);
+      expect(Object.keys(p).sort()).toEqual(['code', 'id', 'name', 'status', 'title']);
     });
 
     it('GET /lookups/project-tasks?project_id= -> chỉ id, title, không giá vốn', async () => {
