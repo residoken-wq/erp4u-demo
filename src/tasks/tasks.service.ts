@@ -117,18 +117,21 @@ export class TasksService {
 
     /** Người xem không có quyền truy cập dự án chỉ thấy {id, title(, status)} của dự án/mốc lồng. */
     private async redactLinks<T extends Task | null | undefined>(rows: T[], user: any): Promise<T[]> {
-        if (await this.canUpdateAllTasks(user)) return rows;
+        const canUpdateAll = await this.canUpdateAllTasks(user);
         const allowed = new Map<number, boolean>();
         for (const task of rows) {
-            const pid = task?.project_id;
-            if (!task || pid == null || (!task.project && !task.milestone)) continue;
-            if (!allowed.has(pid)) {
+            if (!task) continue;
+            const pid = task.project_id;
+            if (!task.project && !task.milestone) continue;
+            if (!canUpdateAll && pid != null && !allowed.has(pid)) {
                 allowed.set(pid, await this.projects.assertProjectAccess(pid, user).then(() => true, () => false));
             }
-            if (allowed.get(pid)) continue;
+            const canSeeProject = pid != null && (canUpdateAll || allowed.get(pid));
             const t = task as any;
-            if (t.project) t.project = { id: t.project.id, title: t.project.title, status: t.project.status };
-            if (t.milestone) t.milestone = { id: t.milestone.id, title: t.milestone.title };
+            if (t.project && !canSeeProject) t.project = { id: t.project.id, title: t.project.title, status: t.project.status };
+            if (t.milestone && (!canSeeProject || t.milestone.project_id !== pid)) {
+                t.milestone = { id: t.milestone.id, title: t.milestone.title };
+            }
         }
         return rows;
     }
@@ -398,7 +401,9 @@ export class TasksService {
         if (!await query.getExists()) {
             const task = await this.taskRepo.findOne({ where: { id: taskId }, select: ['id', 'project_id'] });
             if (!task) throw new NotFoundException('Không tìm thấy công việc');
-            const hasProjectAccess = task.project_id != null && await this.projects.assertProjectAccess(task.project_id, user)
+            const hasProjectAccess = task.project_id != null
+                && await hasPermission(user, this.permCacheService, 'PROJECTS', 'view')
+                && await this.projects.assertProjectAccess(task.project_id, user)
                 .then(() => true, (err) => {
                     if (err instanceof NotFoundException || err instanceof ForbiddenException) return false;
                     throw err;
@@ -408,11 +413,20 @@ export class TasksService {
             }
         }
 
-        return this.timeLogRepo.find({
+        const logs = await this.timeLogRepo.find({
             where: { task_id: taskId },
+            select: {
+                id: true, user_id: true, start_time: true, end_time: true,
+                duration_seconds: true, description: true,
+                user: { id: true, full_name: true, username: true },
+            },
             relations: ['user'],
             order: { start_time: 'DESC' }
         });
+        return logs.map(({ id, user_id, start_time, end_time, duration_seconds, description, user }) => ({
+            id, user_id, start_time, end_time, duration_seconds, description,
+            user: user && { id: user.id, full_name: user.full_name, username: user.username },
+        }));
     }
 
     // --- CRON JOB: REMINDER TỰ ĐỘNG ---

@@ -327,11 +327,22 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
     expect(mockTaskRepo.delete).not.toHaveBeenCalled();
   });
 
+  it.each([2, 99])('redacts mismatched and orphaned milestones for group %i', async (groupId) => {
+    const service = await createService();
+    projects.assertProjectAccess.mockResolvedValue(undefined);
+    const milestone = { id: 6, title: 'M', project_id: 5, description: 'Demo' };
+    tasks.push(...[7, null, 5].map((project_id, id) => ({ id: id + 1, project_id, milestone })));
+    const [other, orphan, matching] = await service.findAll({}, { id: 20, groupId });
+    expect(other.milestone).toEqual({ id: 6, title: 'M' });
+    expect(orphan.milestone).toEqual({ id: 6, title: 'M' });
+    expect(matching.milestone).toEqual(milestone);
+  });
+
   it('redacts nested project/milestone for users without project access and checks the source project', async () => {
     const service = await createService();
     const row = () => ({ id: 1, creator_id: 20, project_id: 5, milestone_id: 6,
       project: { id: 5, title: 'P', description: 'secret-desc', status: 'ACTIVE' },
-      milestone: { id: 6, title: 'M', description: 'secret-desc' } });
+      milestone: { id: 6, project_id: 5, title: 'M', description: 'secret-desc' } });
     tasks.push(row());
     projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException());
     const [out] = await service.findAll({}, { id: 20, groupId: 3 });
@@ -416,19 +427,39 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       expect(logs).toHaveLength(1);
     });
 
-    it('allows project creator via assertProjectAccess, denies outsiders with 403, and throws 404 when missing', async () => {
+    it('denies an assignee of another task in the same project without PROJECTS:view', async () => {
+      const service = await createService();
+      tasks.push({ id: 1, assignee_id: 30, project_id: 55 }, { id: 2, assignee_id: 20, project_id: 55 });
+      projects.assertProjectAccess.mockClear().mockResolvedValue(undefined);
+      await expect(service.getTaskLogs(2, { id: 30, groupId: 3 })).rejects.toThrow(ForbiddenException);
+      expect(projects.assertProjectAccess).not.toHaveBeenCalled();
+      expect(mockTimeLogRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('propagates unexpected project access errors', async () => {
+      const service = await createService();
+      tasks.push({ id: 2, project_id: 55 });
+      const error = new Error('Database unavailable');
+      projects.assertProjectAccess.mockRejectedValueOnce(error);
+      await expect(service.getTaskLogs(2, { id: 77, groupId: 2 })).rejects.toBe(error);
+    });
+
+    it('allows project creator with PROJECTS:view and project access, denies outsiders and preserves 404', async () => {
       const service = await createService();
       projects.assertProjectAccess.mockClear();
       tasks.push({ id: 2, title: 'Project Task', creator_id: 10, assignee_id: 20, project_id: 55 });
-      timeLogs.push({ id: 1, task_id: 2, user_id: 20, start_time: new Date() });
+      const timer = { user_id: 20, start_time: new Date(), end_time: null };
+      const profile = { id: 20, full_name: 'Demo 20', username: 'demo20' };
+      timeLogs.push({ id: 1, task_id: 2, ...timer, user: { ...profile, email: 'demo20@example.com' } });
 
       // Outside scopeRead (mockQueryBuilder.getExists = false), but has project access (e.g. project creator)
       const projectCreator = { id: 77, groupId: 2 };
       projects.assertProjectAccess.mockResolvedValueOnce(undefined);
       const logs = await service.getTaskLogs(2, projectCreator);
       expect(projects.assertProjectAccess).toHaveBeenCalledWith(55, projectCreator);
-      expect(logs).toHaveLength(1);
-      expect(logs[0].task_id).toBe(2);
+      expect(mockPermCache.hasAny).toHaveBeenCalledWith(2, [{ module: 'PROJECTS', action: 'view' }]);
+      expect(logs).toEqual([{ id: 1, ...timer, duration_seconds: undefined, description: undefined, user: profile }]);
+      expect(logs[0].user).not.toHaveProperty('email');
 
       // Outsider denied by assertProjectAccess (throws NotFoundException) -> 403 ForbiddenException
       mockTimeLogRepo.find.mockClear();
