@@ -132,7 +132,10 @@ const PortalRecruitmentPage: React.FC = () => {
                                             key={i}
                                             label={<b>{i + 1}. {q.question}</b>}
                                             name={`answer_${i}`}
-                                            rules={[{ required: true, message: 'Vui lòng nhập câu trả lời' }]}
+                                            rules={[
+                                                { required: true, whitespace: true, message: 'Vui lòng nhập câu trả lời' },
+                                                { max: 10000, message: 'Câu trả lời không được vượt quá 10.000 ký tự' },
+                                            ]}
                                         >
                                             <Input.TextArea rows={4} placeholder="Nhập câu trả lời của bạn..." />
                                         </Form.Item>

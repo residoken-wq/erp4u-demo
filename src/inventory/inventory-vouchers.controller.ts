@@ -87,8 +87,8 @@ export class InventoryVouchersController {
   @Perm('INVENTORY', 'view')
   @Get(':id/preview')
   @RequirePermission('INVENTORY', 'can_view')
-  async previewSaved(@Param('id', ParseIntPipe) id: number) {
-    return this.vouchersService.previewSavedVoucher(id);
+  async previewSaved(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.vouchersService.previewSavedVoucher(id, await this.buildActor(req));
   }
 
   @Perm('INVENTORY', 'create')

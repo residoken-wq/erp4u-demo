@@ -154,6 +154,8 @@ export interface StocktakeReconciliationResult {
     shortage_lines: number;
     matched_lines: number;
     can_post: boolean;
+    can_post_by_viewer?: boolean;
+    post_block_reason?: string | null;
   };
 }
 
@@ -737,11 +739,14 @@ export class InventoryVouchersService {
     }
   }
 
-  private assertSeparateStocktakePoster(
+  private async stocktakePostBlockReason(
     voucher: InventoryVoucher,
     items: InventoryVoucherItem[],
     actor: VoucherActor,
-  ): void {
+  ): Promise<string | null> {
+    if (voucher.voucher_type !== InventoryVoucherType.COUNT || !(await this.isSeparatePosterRequired())) {
+      return null;
+    }
     const sameCreator = this.isSameVoucherActor(voucher.created_by_id, voucher.created_by, actor);
     const sameHeaderCounter = this.isSameVoucherActor(
       voucher.counted_by_id,
@@ -751,11 +756,9 @@ export class InventoryVouchersService {
     const sameLineCounter = items.some((item) =>
       this.isSameVoucherActor(item.counted_by_id, item.counted_by, actor),
     );
-    if (sameCreator || sameHeaderCounter || sameLineCounter) {
-      throw new ForbiddenException(
-        'Người lập phiếu hoặc người nhập số đếm không được tự chốt phiếu kiểm kê',
-      );
-    }
+    return sameCreator || sameHeaderCounter || sameLineCounter
+      ? 'Người lập phiếu hoặc người nhập số đếm không được tự chốt phiếu kiểm kê'
+      : null;
   }
 
   private normalizeDate(input?: string): string {
@@ -2224,7 +2227,7 @@ export class InventoryVouchersService {
     });
   }
 
-  async previewSavedVoucher(id: number): Promise<{
+  async previewSavedVoucher(id: number, viewer?: VoucherActor): Promise<{
     voucher: InventoryVoucher;
     reconciliation: OpeningReconciliationResult | StocktakeReconciliationResult;
   }> {
@@ -2260,6 +2263,12 @@ export class InventoryVouchersService {
         voucher.snapshot_at,
         stocktakeLines,
       );
+      if (viewer && voucher.voucher_type === InventoryVoucherType.COUNT &&
+          voucher.status === InventoryVoucherStatus.DRAFT) {
+        const reason = await this.stocktakePostBlockReason(voucher, voucher.items || [], viewer);
+        reconciliation.summary.can_post_by_viewer = reason === null;
+        reconciliation.summary.post_block_reason = reason;
+      }
       return { voucher, reconciliation };
     }
 
@@ -2357,11 +2366,6 @@ export class InventoryVouchersService {
         );
       }
 
-      const requireSeparatePoster =
-        voucher.voucher_type === InventoryVoucherType.COUNT
-          ? await this.isSeparatePosterRequired()
-          : false;
-
       // 2. Load items & sort deterministically (lineWh ASC, item_type ASC, item_id ASC)
       const rawItems = await itemRepo.find({
         where: { voucher_id: voucher.id },
@@ -2372,8 +2376,9 @@ export class InventoryVouchersService {
         },
       });
 
-      if (requireSeparatePoster) {
-        this.assertSeparateStocktakePoster(voucher, rawItems, actor);
+      const postBlockReason = await this.stocktakePostBlockReason(voucher, rawItems, actor);
+      if (postBlockReason) {
+        throw new ForbiddenException(postBlockReason);
       }
 
       const requireApproval = voucher.voucher_type === InventoryVoucherType.COUNT && this.adjustmentRequests
