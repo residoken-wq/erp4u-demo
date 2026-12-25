@@ -10571,6 +10571,167 @@
       ]
     },
     {
+      "id": "PRD-034",
+      "type": "howto",
+      "status": "review",
+      "packages": [
+        "PRODUCTION"
+      ],
+      "permissions": [
+        {
+          "module": "PRODUCTION",
+          "action": "view"
+        }
+      ],
+      "audience": [
+        "Điều độ sản xuất",
+        "Nhân viên kế hoạch",
+        "Kế toán"
+      ],
+      "verifiedAt": {
+        "sha": "c762b0fa",
+        "date": "2026-12-25"
+      },
+      "evidence": [
+        "frontend/src/App.tsx:655",
+        "frontend/src/pages/PlanningPage.tsx:419",
+        "frontend/src/pages/PlanningPage.tsx:521",
+        "frontend/src/pages/PlanningPage.tsx:525",
+        "frontend/src/pages/PlanningPage.tsx:528",
+        "frontend/src/components/planning/ProductionOrdersTab.tsx:103",
+        "frontend/src/components/planning/ProductionOrdersTab.tsx:1001",
+        "src/common/cost-snapshot/settlement.ts:44",
+        "src/common/cost-snapshot/settlement.ts:57",
+        "src/inventory/production-cost.ts:15",
+        "src/inventory/production-cost.ts:36",
+        "src/inventory/inventory.service.ts:1753",
+        "src/production/production.controller.ts:11",
+        "src/production/production.service.ts:282",
+        "src/production/production.service.ts:297",
+        "src/auth/cost-visibility/cost-visibility.constants.ts:41"
+      ],
+      "related": [
+        "PRD-015",
+        "PRD-028",
+        "PRD-035",
+        "PRD-022",
+        "INV-018"
+      ],
+      "title": "Đọc giá thành đơn vị trên PFO và lệnh sản xuất",
+      "category": "PRODUCTION",
+      "categoryName": "Sản Xuất & MRP",
+      "tags": [
+        "Giá thành",
+        "PFO",
+        "Lệnh sản xuất",
+        "Chứng từ",
+        "Tạm tính"
+      ],
+      "summary": "Đọc giá thành / đơn vị theo SKU trên chi tiết PFO và từng lệnh sản xuất đã hoàn tất, hiểu nhãn nguồn giá và cách bổ sung chứng từ khi thiếu giá.",
+      "estimatedReadTime": "4 phút",
+      "updatedAt": "25/12/2026",
+      "isNew": true,
+      "deepLink": {
+        "label": "Mở Lập Kế Hoạch SX",
+        "path": "/planning"
+      },
+      "steps": [
+        {
+          "title": "1. Xem giá thành / đơn vị theo SKU trên PFO",
+          "description": "Vào “Lập Kế Hoạch SX” (/planning) → “Kanban Theo Dõi (PFO)” và mở chi tiết PFO (ví dụ PFO-DEMO-01). Khi PFO có lệnh sản xuất đã hoàn tất (COMPLETED), đầu ngăn kéo “Chi Tiết Lệnh SX” hiển thị từng dòng theo SKU dạng: “Giá thành / đơn vị · SKU-DEMO-01 <số tiền> · <nhãn nguồn giá>”. Nếu chưa đủ số liệu chốt đồng nhất cho toàn bộ thành phẩm của SKU trong PFO, giá hiển thị “—” kèm “đã có giá x/y TP” và nhãn nguồn giá tổng hợp.",
+          "warning": "Người dùng thiếu quyền xem giá vốn sẽ không thấy dòng “Giá thành / đơn vị” trên PFO cũng như các số liệu giá vốn trên lệnh sản xuất."
+        },
+        {
+          "title": "2. Xem giá thành / đơn vị trên chi tiết lệnh sản xuất",
+          "description": "Mở tab “Lệnh sản xuất”, bấm “Chi tiết” ở một lệnh đã hoàn tất (COMPLETED) như LSX-DEMO-01. Người có quyền xem giá vốn thấy dòng “Giá thành / đơn vị” kèm nhãn nguồn giá (lấy tổng chi phí chốt khi đóng lệnh chia cho lượng thực nhận). Đối với lệnh gia công nhập kho qua phiếu nhập (GRN), hệ thống lấy đơn giá gia công sau xử lý VAT theo cấu hình cùng cước vận chuyển phân bổ đã lưu trên từng dòng phiếu nhập tại thời điểm xác nhận nhập kho."
+        },
+        {
+          "title": "3. Ý nghĩa các nhãn nguồn giá",
+          "description": "Nhãn đi kèm cho biết mức độ đầy đủ của chứng từ giá thành: “theo chứng từ” là đã có đủ giá xuất/hoàn NPL từ lịch sử kho và chi phí gia công, cước (nếu có); “tạm tính, còn thiếu chi phí” là đã có một phần chứng từ nhưng còn thiếu đơn giá xuất/hoàn NPL, đơn giá/cước trên phiếu nhập gia công, hoặc có hạng mục công đoạn/bán thành phẩm/logistics chưa có chứng từ thực tế; “chờ đối soát” là tổng lượng phân bổ trên các phiếu nhập kho chưa khớp với lượng thực nhận của lệnh; “chưa chốt” là chưa ghi nhận được chi phí chứng từ; “chỉ vật liệu” là lệnh đã hoàn tất ở phiên bản cũ trước khi áp dụng bộ đối soát mới.",
+          "tip": "Các phiếu nhập kho lập trước bản cập nhật không có đơn giá và cước lưu trên dòng nhập nên lệnh đối chiếu các phiếu đó sẽ hiển thị “tạm tính, còn thiếu chi phí” hoặc “chỉ vật liệu”."
+        },
+        {
+          "title": "4. Xử lý khi thấy tạm tính, chưa chốt hoặc chờ đối soát",
+          "description": "Trước khi Kho xác nhận nhập kho thành phẩm từ PO gia công hoặc PO gộp, kiểm tra đơn giá trên PO, thuế suất VAT và phí vận chuyển trên phiếu nhập đã điền đủ để hệ thống lưu đơn giá và cước trên từng dòng phiếu nhập. Với NPL, rà các phiếu xuất kho và phiếu nhập hoàn NPL gắn với lệnh để đảm bảo vật tư có giá vốn và các phiếu nháp đã được Kho xác nhận trước khi hoàn tất lệnh. Nếu lệnh hiển thị “chờ đối soát”, mở “Hoàn tất” ở tab “Lệnh sản xuất” và kiểm tra đối chiếu đúng đủ các phiếu nhập thành phẩm."
+        }
+      ]
+    },
+    {
+      "id": "PRD-035",
+      "type": "howto",
+      "status": "review",
+      "packages": [
+        "PRODUCTION"
+      ],
+      "permissions": [
+        {
+          "module": "PRODUCTION",
+          "action": "view"
+        }
+      ],
+      "audience": [
+        "Điều độ sản xuất",
+        "Nhân viên kế hoạch",
+        "Kế toán"
+      ],
+      "verifiedAt": {
+        "sha": "c762b0fa",
+        "date": "2026-12-25"
+      },
+      "evidence": [
+        "frontend/src/App.tsx:655",
+        "frontend/src/components/planning/ProductionOrdersTab.tsx:103",
+        "frontend/src/components/planning/ProductionOrdersTab.tsx:673",
+        "frontend/src/components/planning/ProductionOrdersTab.tsx:1012",
+        "frontend/src/components/planning/ProductionOrdersTab.tsx:1020",
+        "frontend/src/components/planning/ProductionOrdersTab.tsx:1025",
+        "frontend/src/utils/productionOrderHelpers.ts:237",
+        "src/production/production.service.ts:578",
+        "src/production/production.service.ts:1592",
+        "src/production/production.service.ts:1627",
+        "src/common/cost-snapshot/load-parts.ts:15",
+        "src/auth/cost-visibility/cost-visibility.constants.ts:36"
+      ],
+      "related": [
+        "PRD-015",
+        "PRD-028",
+        "PRD-034"
+      ],
+      "title": "Đối chiếu định mức vật tư chốt khi phát hành lệnh sản xuất",
+      "category": "PRODUCTION",
+      "categoryName": "Sản Xuất & MRP",
+      "tags": [
+        "Định mức vật tư",
+        "Chốt BOM",
+        "Chênh lệch",
+        "Lệnh sản xuất"
+      ],
+      "summary": "Hiểu định mức vật tư / đơn vị được chốt tại thời điểm phát hành lệnh sản xuất, cách hiển thị giá thực tế và điều kiện ẩn chênh lệch khi thiếu giá.",
+      "estimatedReadTime": "3 phút",
+      "updatedAt": "25/12/2026",
+      "isNew": true,
+      "deepLink": {
+        "label": "Mở Lập Kế Hoạch SX",
+        "path": "/planning"
+      },
+      "steps": [
+        {
+          "title": "1. Chốt định mức khi phát hành lệnh",
+          "description": "Vào “Lập Kế Hoạch SX” (/planning) → “Lệnh sản xuất”. Khi bấm “Bắt đầu” trên một lệnh ở trạng thái đã lên kế hoạch (PLANNED) để phát hành thực hiện (ví dụ LSX-DEMO-01), hệ thống chốt cả định mức BOM của lệnh lẫn ảnh chụp định mức giá vật tư tại thời điểm phát hành.",
+          "tip": "Các lần chỉnh sửa giá vốn NPL hoặc định mức BOM của sản phẩm sau thời điểm bấm “Bắt đầu” không làm thay đổi định mức đã chốt của lệnh đó."
+        },
+        {
+          "title": "2. Đọc nhãn trên chi tiết lệnh đã hoàn tất",
+          "description": "Khi lệnh chuyển sang hoàn tất (COMPLETED), bấm “Chi tiết” trên dòng lệnh. Người có quyền xem giá vốn thấy ba chỉ số: “Giá vật tư thực tế / đơn vị” (kèm nhãn “ước tính lại” nếu có dòng xuất hoặc hoàn NPL phải lấy theo giá hiện hành của vật tư, hoặc “chỉ vật liệu” nếu đủ giá từ lịch sử kho); “Định mức vật tư / đơn vị” (kèm nhãn “lúc phát lệnh” nếu đọc từ ảnh chụp lúc bấm “Bắt đầu”, hoặc “tính lại” nếu là lệnh cũ chưa có ảnh chụp lúc phát hành); và “Chênh lệch”."
+        },
+        {
+          "title": "3. Hiểu khi nào “Chênh lệch” hiển thị “—”",
+          "description": "Nếu hệ thống không đủ định mức vật tư chuẩn hoặc có thành phần NPL phải dùng giá ước tính hiện hành (chưa có giá vốn thực từ lịch sử xuất/hoàn kho), mục “Chênh lệch” hiển thị “—” thay vì so sánh sai lệch. Mục “Giá thành định mức (toàn bộ) lúc bắt đầu hoàn tất” vẫn chỉ dùng để tham khảo.",
+          "warning": "Người dùng không có quyền xem giá vốn sẽ không thấy các dòng giá vật tư thực tế, định mức vật tư và chênh lệch."
+        }
+      ]
+    },
+    {
       "id": "GS-001",
       "legacyId": "intro",
       "type": "howto",
@@ -12236,7 +12397,7 @@
       "id": "FIN-020",
       "legacyId": "finance-so-profit",
       "type": "howto",
-      "status": "approved",
+      "status": "review",
       "packages": [
         "FINANCE"
       ],
@@ -12250,19 +12411,28 @@
         "Nhân viên phụ trách thu chi và công nợ"
       ],
       "verifiedAt": {
-        "sha": "730bc11",
-        "date": "2026-12-07"
+        "sha": "c762b0fa",
+        "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/pages/FinancePage.tsx:696",
-        "frontend/src/pages/FinancePage.tsx:1330",
-        "src/finance/finance.service.ts:2059",
-        "src/finance/finance.service.ts:2128",
-        "src/finance/finance.service.ts:2164",
+        "frontend/src/pages/FinancePage.tsx:708",
+        "frontend/src/pages/FinancePage.tsx:711",
+        "frontend/src/pages/FinancePage.tsx:727",
+        "frontend/src/pages/FinancePage.tsx:744",
+        "frontend/src/pages/FinancePage.tsx:1333",
+        "src/finance/finance.service.ts:2102",
+        "src/finance/finance.service.ts:2159",
+        "src/finance/finance.service.ts:2160",
+        "src/finance/finance.service.ts:2165",
+        "src/sales/sales.service.ts:1492",
+        "src/sales/sales.service.ts:2654",
+        "src/sales/sales.service.ts:2821",
+        "src/common/cost-snapshot/settlement.ts:89",
+        "src/auth/cost-visibility/cost-visibility.constants.ts:44",
         "frontend/src/App.tsx:378",
         "frontend/src/App.tsx:643",
         "frontend/src/config/packages.ts:96",
-        "src/finance/finance.controller.ts:13",
+        "src/finance/finance.controller.ts:132",
         "frontend/src/pages/FinancePage.tsx:179",
         "frontend/src/pages/FinancePage.tsx:611",
         "frontend/src/pages/FinancePage.tsx:644",
@@ -12291,10 +12461,12 @@
       "categoryName": "Tài Chính & Thu Chi",
       "tags": [
         "Tài chính",
-        "Xem chi phí dự kiến và lợi nhuận đơn bán"
+        "Xem chi phí dự kiến và lợi nhuận đơn bán",
+        "Dự toán gốc",
+        "Ước tính lại"
       ],
-      "summary": "Xem các khoản thu chi theo SO và so với chi phí dự kiến của đơn.",
-      "estimatedReadTime": "3 phút",
+      "summary": "Xem dự toán gốc lúc xác nhận đơn, chi phí ước tính lại, thu chi thực tế và lợi nhuận theo từng SO.",
+      "estimatedReadTime": "4 phút",
       "updatedAt": "25/12/2026",
       "deepLink": {
         "label": "Tài chính (Thu/Chi)",
@@ -12306,12 +12478,13 @@
           "description": "Vào “Tài chính (Thu/Chi)” (/finance), chọn tháng theo ngày đơn, rồi mở “Lợi Nhuận SO”. Tìm Test-SO-01 trong cột “Mã SO”. Báo giá và đơn đã hủy bị loại khỏi danh sách."
         },
         {
-          "title": "2. Xem chi phí dự kiến",
-          "description": "Xem “Tổng Chi Dự Kiến” và mở chi tiết ở dòng đơn để xem phần nguyên phụ liệu, hàng có sẵn, gia công và vận chuyển. “LN Dự kiến” lấy doanh thu sau trả hàng trừ chi phí dự kiến sau đảo giá vốn. Doanh thu sau trả hàng là tổng tiền đơn trừ giá trị hàng trả. Chi phí dự kiến sau đảo giá vốn là tổng chi phí dự kiến trừ phần giá vốn đã đảo. Hai khoản sau điều chỉnh đều có mức tối thiểu là 0."
+          "title": "2. Phân biệt “Dự toán gốc” và chi phí “ước tính lại”",
+          "description": "Cột “Dự toán gốc” hiển thị tổng chi phí dự toán đã chốt tại thời điểm xác nhận đơn bán (SO) hoặc lúc thanh toán đơn POS kèm nhãn “dự toán đã chốt” (hoặc “— · chưa chốt” nếu đơn chưa xác nhận, chốt thiếu đơn giá thành phần, hoặc xác nhận trước bản cập nhật). Nếu sau khi xác nhận bạn thêm dòng sản phẩm mới vào SO, phần phát sinh thêm không cộng vào “Dự toán gốc”. Cột “Tổng Chi Dự Kiến” hiển thị số kèm nhãn “ước tính lại”, được tính lại theo toàn bộ dòng hàng hiện có trên đơn (gồm cả dòng thêm sau xác nhận) dựa trên giá vốn/định mức BOM, gia công và logistics hiện hành; rê chuột vào số hoặc mở rộng dòng đơn để xem chi tiết NPL, Hàng có sẵn, Gia công và Logistics. Cột “LN dự kiến (ước tính lại)” lấy doanh thu sau trả hàng (tổng tiền đơn trừ giá trị hàng trả, tối thiểu 0) trừ chi phí dự kiến ước tính lại sau đảo giá vốn (tổng chi dự kiến trừ phần giá vốn đã đảo, tối thiểu 0).",
+          "warning": "Người dùng không có quyền xem giá vốn sẽ không thấy các số liệu dự toán gốc, tổng chi dự kiến, thực chi và lợi nhuận."
         },
         {
           "title": "3. Đối chiếu lợi nhuận thực tế",
-          "description": "So “Thực thu”, “Thực chi” và các giao dịch phân bổ cho SO. Hệ thống chỉ tính các giao dịch có trạng thái “Hoàn tất” (COMPLETED). “Thực thu” đã trừ phiếu hoàn tiền của đơn, kể cả phần hoàn do khách trả hàng. Ví dụ, đơn đã thu 500.000 ₫ và đã hoàn 100.000 ₫ thì thực thu còn 400.000 ₫. Khi đối chiếu, không cộng khoản hoàn này vào “Thực chi” lần nữa. Lợi nhuận là thực thu trừ thực chi. “Biên LN (%)” lấy lợi nhuận chia thực thu, nhân 100 khi thực thu dương.",
+          "description": "So “Thực thu”, “Thực chi” và các giao dịch phân bổ cho SO. Hệ thống chỉ tính các giao dịch có trạng thái “Hoàn tất” (COMPLETED). “Thực thu” đã trừ phiếu hoàn tiền của đơn, kể cả phần hoàn do khách trả hàng. Ví dụ, đơn đã thu 500.000 ₫ và đã hoàn 100.000 ₫ thì thực thu còn 400.000 ₫. Khi đối chiếu, không cộng khoản hoàn này vào “Thực chi” lần nữa. Lợi nhuận là thực thu trừ thực chi (“LN Thực tế”). “Biên LN (%)” lấy lợi nhuận chia thực thu, nhân 100 khi thực thu dương.",
           "warning": "Phiếu nháp (DRAFT) chưa được tính vào “Thực thu”, “Thực chi” và lợi nhuận đơn bán; cần duyệt hoàn tất nếu muốn phản ánh vào số liệu."
         }
       ]
