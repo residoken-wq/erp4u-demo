@@ -52,12 +52,14 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-006',
         type: 'howto',
-        status: 'approved',
+        status: 'review',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'update' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
+            'frontend/src/components/sales/SalesPayments.tsx:227',
+            'frontend/src/components/sales/SalesPayments.tsx:833',
             'frontend/src/App.tsx:325',
             'frontend/src/App.tsx:605',
             'frontend/src/config/packages.ts:66',
@@ -98,7 +100,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Ghi nhận đặt cọc và các đợt thu theo đơn'],
         summary: 'Lập hoặc duyệt phiếu thu theo SO, kể cả khi đơn đã hoàn thành và còn công nợ.',
         estimatedReadTime: '4 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '25/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
@@ -113,6 +115,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 image: '/help/screenshots/FIN-006-step-02-vi.webp',
                 title: '2. Nhập khoản thu',
                 description: 'Bấm “Thêm thanh toán” (trên điện thoại là “Thêm TT”). “Ngày thanh toán” mặc định hiện tại, hiển thị DD/MM/YYYY HH:mm. “Số tiền” mặc định là số còn lại nếu dương. Nhập số thực thu lớn hơn 0, ví dụ 300.000 ₫. “Ghi chú” và “Chứng từ kèm theo” là tùy chọn.',
+                tip: 'Nếu khách trả vượt số còn lại, chọn “Tạo Credit (cấn trừ đơn khác)” để ghi có cho khách đã có hồ sơ hoặc “Hoàn tiền mặt” để trả lại phần dư trước khi bấm “Lưu Đã Thu Tiền”. Sau khi lưu, đối chiếu khoản Credit hoặc phiếu hoàn theo FIN-010 và FIN-011.',
             },
             {
                 image: '/help/screenshots/FIN-006-step-03-vi.webp',
