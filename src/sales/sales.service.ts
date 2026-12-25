@@ -1,3 +1,4 @@
+import { confirmedEstimate } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
 import { loadParts } from '../common/cost-snapshot/load-parts';
 import { computeContractOrderHash, isContractStale, resolveContractCode } from './contract.helper';
@@ -1481,7 +1482,14 @@ export class SalesService {
                 ...(discountApprovedBy ? { discount_approved_by: discountApprovedBy } : {}),
             };
 
+            const soldAt = new Date();
+            const saleLines = orderItemsData.map(item => ({
+                ...item,
+                expected_cost_snapshot: snapshot('POS', soldAt, item.product.id, Number(item.quantity),
+                    Number(item.quantity), (posProducts.get(item.product.id) ?? item.product).cost_price, []),
+            }));
             const order = manager.getRepository(SalesOrder).create({
+                confirmed_estimate: confirmedEstimate(saleLines),
                 order_code: orderCode,
                 customer: customerId ? { id: customerId } as any : null,
                 customer_name: customerName,
@@ -1508,10 +1516,8 @@ export class SalesService {
 
             const savedOrder = await manager.getRepository(SalesOrder).save(order);
 
-            const soldAt = new Date();
-            const orderItems = orderItemsData.map(item => manager.getRepository(SalesOrderItem).create({
-                expected_cost_snapshot: snapshot('POS', soldAt, item.product.id, Number(item.quantity),
-                    Number(item.quantity), (posProducts.get(item.product.id) ?? item.product).cost_price, []),
+            const orderItems = saleLines.map(item => manager.getRepository(SalesOrderItem).create({
+                expected_cost_snapshot: item.expected_cost_snapshot,
                 order: savedOrder,
                 sku: item.sku,
                 product: item.product,
@@ -2648,7 +2654,7 @@ export class SalesService {
                     if (order.confirmed_at) {
                         const added = newItems.filter(item => !item.id && !item.expected_cost_snapshot);
                         for (const item of added) item.product_id = item.product?.id ?? null;
-                        if (added.length) await this.captureExpectedCosts(manager, added, new Date());
+                        if (added.length) await this.captureExpectedCosts(manager, added, new Date(), 'SO_UPDATE');
                     }
                     await itemsRepo.save(newItems);
                 }
@@ -2772,7 +2778,8 @@ export class SalesService {
         return this.findOne(saved.id, actor);
     }
 
-    private async captureExpectedCosts(manager: EntityManager, pending: SalesOrderItem[], at: Date) {
+    private async captureExpectedCosts(manager: EntityManager, pending: SalesOrderItem[], at: Date,
+        source: 'SO_CONFIRMATION' | 'SO_UPDATE') {
         const ids = [...new Set(pending.map(item => item.product_id).filter(Boolean))];
         const products = ids.length ? await manager.getRepository(Product).find({ where: { id: In(ids) } }) : [];
         const byId = new Map(products.map(product => [product.id, product]));
@@ -2781,7 +2788,7 @@ export class SalesService {
             .map(item => item.product_id);
         const parts = await loadParts(manager, [...new Set(productionIds)]);
         for (const item of pending) {
-            item.expected_cost_snapshot = snapshot('SO_CONFIRMATION', at, item.product_id,
+            item.expected_cost_snapshot = snapshot(source, at, item.product_id,
                 Number(item.quantity), Number(item.booked_quantity ?? 0), byId.get(item.product_id)?.cost_price,
                 parts.get(item.product_id) ?? []);
         }
@@ -2805,11 +2812,13 @@ export class SalesService {
                 }
                 order.confirmed_at = new Date();
                 const items = manager.getRepository(SalesOrderItem);
-                const pending = await items.find({
-                    where: { order_id: id, expected_cost_snapshot: IsNull() },
+                const lines = await items.find({
+                    where: { order_id: id },
                     order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
                 });
-                await this.captureExpectedCosts(manager, pending, order.confirmed_at);
+                const pending = lines.filter(item => item.expected_cost_snapshot == null);
+                await this.captureExpectedCosts(manager, pending, order.confirmed_at, 'SO_CONFIRMATION');
+                order.confirmed_estimate = confirmedEstimate(lines);
                 for (const item of pending) {
                     await items.update({ id: item.id, expected_cost_snapshot: IsNull() },
                         { expected_cost_snapshot: item.expected_cost_snapshot });

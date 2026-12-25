@@ -1053,7 +1053,7 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
 
       await service.confirmReceipt(10, { items: [{ id: 1, quantity: 2 }] }, 'KHO_NPL', 'Demo', manager);
 
-      expect(events).toEqual(['product:10', 'product:20', 'stock:10', 'stock:20', 'saveItem', 'import:10', 'import:20']);
+      expect(events).toEqual(['product:10', 'product:20', 'stock:10', 'stock:20', 'saveItem', 'import:10', 'saveItem', 'import:20', 'saveItem']);
     });
 
     it('C8: second confirmReceipt sees COMPLETED after locking header and aborts without double stock/debt', async () => {

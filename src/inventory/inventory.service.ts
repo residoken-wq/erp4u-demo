@@ -1729,23 +1729,25 @@ export class InventoryService {
       poItemByReceiptItem.set(item, poItem);
     }
 
-    const allocatedShipping = this.costFormulasService
-      ? allocateShippingFee(
-          Number(receipt.shipping_fee || 0),
-          sortedItems.map((it) => {
-            const poIt = poItemByReceiptItem.get(it);
-            const unitPrice = poIt
-              ? Number(poIt.unit_price || 0)
-              : Number(it.return_snapshot?.unit_price || 0);
-            const qty = Number(it.quantity || 0);
-            return { value: qty * unitPrice, quantity: qty };
-          }),
-        )
-      : [];
+    const allocatedShipping = allocateShippingFee(
+      Number(receipt.shipping_fee || 0),
+      sortedItems.map((it) => {
+        const poIt = poItemByReceiptItem.get(it);
+        const unitPrice = poIt
+          ? Number(poIt.unit_price || 0)
+          : Number(it.return_snapshot?.unit_price || 0);
+        const qty = Number(it.quantity || 0);
+        return { value: qty * unitPrice, quantity: qty };
+      }),
+    );
 
     for (let idx = 0; idx < sortedItems.length; idx += 1) {
       const item = sortedItems[idx];
       const poItem = poItemByReceiptItem.get(item) ?? null;
+      const receiptPrice = poItem ? poItem.unit_price : item.return_snapshot?.unit_price;
+      const receiptVat = Number(receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0);
+      const receivedUnitPrice = receiptPrice == null ? null
+        : getReceiptUnitPrice(Number(receiptPrice), receiptVat, costFormulaVatMode);
 
       if (item.material_id) {
         let evaluatedCost: EvaluatedItemCostResult | null = null;
@@ -1780,22 +1782,18 @@ export class InventoryService {
                   preferredSupplierPrice = 0;
                 }
               }
-              const preVatUnitPrice = poItem
-                ? Number(poItem.unit_price || 0)
-                : Number(item.return_snapshot?.unit_price || 0);
+              const preVatUnitPrice = Number(receiptPrice || 0);
               const receiptQty = Number(item.quantity || 0);
               const currentCost = resolveMaterialUnitCost(material);
               const conversionFactor =
                 Number(material.conversion_factor) > 0 ? Number(material.conversion_factor) : 1;
-              const vatRate = Number(
-                receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
-              );
+              const vatRate = receiptVat;
               const unitPrice = getCostFormulaUnitPrice(
                 version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
               );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
-              const historyUnitPrice = getReceiptUnitPrice(preVatUnitPrice, vatRate, costFormulaVatMode);
+              const historyUnitPrice = receivedUnitPrice ?? 0;
               const unitCost =
                 historyUnitPrice / conversionFactor +
                 (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
@@ -1884,20 +1882,16 @@ export class InventoryService {
                   // Fallback to 0 when product cost breakdown is unavailable
                 }
               }
-              const preVatUnitPrice = poItem
-                ? Number(poItem.unit_price || 0)
-                : Number(item.return_snapshot?.unit_price || 0);
+              const preVatUnitPrice = Number(receiptPrice || 0);
               const receiptQty = Number(item.quantity || 0);
               const currentCost = Number(product.cost_price || 0);
-              const vatRate = Number(
-                receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
-              );
+              const vatRate = receiptVat;
               const unitPrice = getCostFormulaUnitPrice(
                 version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
               );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
-              const historyUnitPrice = getReceiptUnitPrice(preVatUnitPrice, vatRate, costFormulaVatMode);
+              const historyUnitPrice = receivedUnitPrice ?? 0;
               const unitCost =
                 historyUnitPrice + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
 
@@ -1971,6 +1965,12 @@ export class InventoryService {
         }
       }
 
+      if (item.product_id) {
+        item.receipt_cost_snapshot = {
+          unit_price: receivedUnitPrice,
+          shipping_fee: allocatedShipping[idx] ?? 0,
+        };
+      }
       // Calculate Debt: Find PO Price & snapshot giá trả hàng
       if (receipt.po_id && item.po_item_id && poItem) {
         item.return_snapshot = {
@@ -1978,10 +1978,10 @@ export class InventoryService {
           vat_rate: Number(receipt.purchase_order?.vat_rate || 0),
           product_id: item.product_id || null,
         };
-        if (typeof receiptItemRepo?.save === 'function') {
-          await receiptItemRepo.save(item);
-        }
         totalValue += Number(item.quantity) * item.return_snapshot.unit_price;
+      }
+      if ((item.product_id || (receipt.po_id && item.po_item_id && poItem)) && typeof receiptItemRepo?.save === 'function') {
+        await receiptItemRepo.save(item);
       }
     }
 

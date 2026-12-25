@@ -1,5 +1,5 @@
 import { closedCost, distribute, reportOrders } from '../../common/cost-snapshot/settlement';
-import { settleProductionCost } from '../production-cost';
+import { receiptCharges, settleProductionCost } from '../production-cost';
 import { ProductionOrderReceiptAllocation } from '../entities/production-order-receipt-allocation.entity';
 
 describe('COST-3306-A2', () => {
@@ -10,9 +10,16 @@ describe('COST-3306-A2', () => {
     expect(distribute(900, 91, [30, 60])).toBeNull();
   });
 
+  it('không lấy giá PO hiện hành cho phiếu cũ thiếu giá và cước đã ghi', () => {
+    const receipt = { purchase_order: { type: 'OUTSOURCING' }, shipping_fee: 1,
+      items: [{ id: 7, quantity: 10, po_item: { unit_price: 100 } }] };
+    expect(receiptCharges({ receipt, goods_receipt_item_id: 7, allocated_quantity: 10 } as any, 0))
+      .toMatchObject([{ kind: 'OUTSOURCING', amount: null }, { kind: 'LOGISTICS', amount: null }]);
+  });
+
   it('phiếu chung chia cước và gia công đúng một lần cho hai lệnh', async () => {
     const receipt = { purchase_order: { type: 'OUTSOURCING' }, shipping_fee: 10,
-      items: [{ id: 7, quantity: 90, po_item: { unit_price: 10 } }] };
+      items: [{ id: 7, quantity: 90, receipt_cost_snapshot: { unit_price: 10, shipping_fee: 10 } }] };
     const rows = [30, 60].map((qty, i) => ({ id: i + 1, production_order_id: i + 1, product_id: 20,
       goods_receipt_id: 5, goods_receipt_item_id: 7, receipt, allocated_quantity: qty, allocated_cost: null }));
     const repo = {
@@ -42,6 +49,11 @@ describe('COST-3306-A2', () => {
     const v3 = { ...o, id: 2, cost_snapshot: { version: 3, settlement: {
       status: 'FINAL', total: 300, documented_material: 100, charges: [], estimates: [],
     } as const } } as any;
+    const partial = { ...v3, id: 3, cost_snapshot: { version: 3, settlement: {
+      status: 'PROVISIONAL', total: 50, estimates: ['COMPONENT:7'],
+    } } };
+    expect(reportOrders([v3, partial])[0].pfo_sku_cost)
+      .toMatchObject({ total: null, unit_cost: null, costed_qty: 10, total_qty: 20 });
     expect(reportOrders([o, v3])[0].pfo_sku_cost).toMatchObject({ unit_cost: null, costed_qty: 20, total_qty: 20 });
     expect(reportOrders([{ ...o, cost_snapshot: null }, v3])[0].pfo_sku_cost)
       .toMatchObject({ unit_cost: null, costed_qty: 10, total_qty: 20 });

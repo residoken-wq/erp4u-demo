@@ -35,6 +35,7 @@ export const DEFAULT_COST_KEYS: readonly string[] = [
   'cost_snapshot',
   'standard_cost_snapshot',
   'expected_cost_snapshot',
+  'receipt_cost_snapshot',
   'production_cost_snapshot',
   'allocated_cost',
   'cost_status',

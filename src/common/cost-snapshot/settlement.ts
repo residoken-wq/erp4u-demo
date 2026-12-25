@@ -68,7 +68,8 @@ export function reportOrders<T extends Order>(orders: T[]) {
     if (version !== g.version) g.complete = false;
     const cost = closedCost(o);
     g.labels.add(cost.label);
-    if (Number.isFinite(cost.unit_cost) && Number.isFinite(qty) && o.cost_snapshot?.settlement?.status !== 'PENDING_RECONCILE') {
+    if (Number.isFinite(cost.unit_cost) && Number.isFinite(qty) &&
+        (version === 2 || (version === 3 && o.cost_snapshot?.settlement?.status === 'FINAL'))) {
       g.amount += cost.total;
       g.qty += qty;
     } else g.complete = false;

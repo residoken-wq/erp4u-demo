@@ -58,4 +58,7 @@ export class GoodsReceiptItem {
 
     @Column('decimal', { precision: 15, scale: 2, default: 0 })
     allocated_quantity: number;
+
+    @Column({ type: 'jsonb', nullable: true })
+    receipt_cost_snapshot: { unit_price: number | null; shipping_fee: number } | null;
 }

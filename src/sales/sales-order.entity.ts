@@ -229,4 +229,7 @@ export class SalesOrder {
   /** Thời điểm lần chạy gần nhất (đặt khi tạo đơn và mỗi lần nhận việc); dùng làm cửa sổ chống chạy trùng. */
   @Column({ type: 'timestamp', nullable: true })
   post_create_last_attempt_at: Date | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  confirmed_estimate: { total: number | null; label: string } | null;
 }

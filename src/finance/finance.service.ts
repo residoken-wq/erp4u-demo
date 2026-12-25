@@ -1,4 +1,3 @@
-import { confirmedEstimate } from '../common/cost-snapshot/settlement';
 import { computeOrderReceivableFromPayments, resolveOrderReturnSummaryLoader } from './order-receivable';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { createHash } from 'node:crypto';
@@ -2157,7 +2156,7 @@ export class FinanceService {
                 expected_routing_cost,
                 expected_logistic_cost,
                 expected_stock_cost,
-                confirmed_estimate: confirmedEstimate(so.items),
+                confirmed_estimate: so.confirmed_estimate ?? { total: null, label: 'chưa chốt' },
                 expected_profit: expectedProfit,
                 profit,
                 // Margin = Lợi nhuận / Thực thu × 100 (đổi theo yêu cầu)

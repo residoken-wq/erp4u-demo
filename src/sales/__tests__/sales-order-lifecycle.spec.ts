@@ -66,7 +66,9 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
     bom.material.cost_price = 9;
     await service.confirmOrder(1, actor);
     expect(update).toHaveBeenCalledTimes(1);
+    expect(order).toMatchObject({ confirmed_estimate: { total: 84 } });
     expect(saved).toMatchObject({
+      captured_on: 'SO_CONFIRMATION',
       booked_quantity: 2, production_quantity: 3,
       components: [
         { type: 'STOCK', amount: 24 }, { type: 'MATERIAL', amount: 30 },

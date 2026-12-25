@@ -1,7 +1,6 @@
 import { EntityManager, In } from 'typeorm';
 import { Charge, distribute, round4, Settlement } from '../common/cost-snapshot/settlement';
 import type { CostSnapshot } from '../common/cost-snapshot/snapshot';
-import { allocateShippingFee } from './cost-formula/cost-formula-apply.helper';
 import { ProductionOrderReceiptAllocation } from './entities/production-order-receipt-allocation.entity';
 import { StockHistory } from './stock-history.entity';
 import type { ProductionMaterialCostLine } from './inventory.service';
@@ -15,11 +14,7 @@ type Evidence = { materials: ProductionMaterialCostLine[]; returns: ProductionMa
 
 export function receiptCharges(row: ProductionOrderReceiptAllocation, priorQty: number): Charge[] {
   const receipt = row.receipt;
-  const items = [...(receipt?.items ?? [])].sort((a, b) =>
-    Number(!!b.material_id) - Number(!!a.material_id) ||
-    (a.material_id || a.product_id) - (b.material_id || b.product_id) || a.id - b.id);
-  const idx = items.findIndex(x => x.id === row.goods_receipt_item_id);
-  const item = items[idx];
+  const item = receipt?.items?.find(x => x.id === row.goods_receipt_item_id);
   const quantity = Number(row.allocated_quantity);
   const ref = { document_id: row.goods_receipt_id, item_id: row.goods_receipt_item_id, quantity };
   const charges: Charge[] = [];
@@ -28,14 +23,12 @@ export function receiptCharges(row: ProductionOrderReceiptAllocation, priorQty: 
   const share = (amount: number) => round4(round4(amount * (priorQty + quantity) / Number(item.quantity))
     - round4(amount * priorQty / Number(item.quantity)));
   if (['OUTSOURCING', 'POOLED'].includes(receipt.purchase_order?.type)) {
-    const price = item.po_item?.unit_price;
+    const price = item.receipt_cost_snapshot?.unit_price;
     charges.push({ ...ref, kind: 'OUTSOURCING', amount: price == null ? null : share(Number(price) * Number(item.quantity)) });
   }
-  if (Number(receipt.shipping_fee) > 0) {
-    const fees = allocateShippingFee(Number(receipt.shipping_fee), items.map(x => ({
-      quantity: Number(x.quantity), value: Number(x.quantity) * Number(x.po_item?.unit_price ?? x.return_snapshot?.unit_price ?? 0),
-    })));
-    charges.push({ ...ref, kind: 'LOGISTICS', amount: share(fees[idx]) });
+  const fee = item.receipt_cost_snapshot?.shipping_fee;
+  if (Number(receipt.shipping_fee) > 0 || fee > 0) {
+    charges.push({ ...ref, kind: 'LOGISTICS', amount: fee == null ? null : share(fee) });
   }
   return charges;
 }
@@ -45,7 +38,7 @@ export async function settleProductionCost(order: Order, evidence: Evidence, man
   const histories = manager.getRepository(StockHistory);
   const rows = await allocations.find({
     where: { production_order_id: order.id, product_id: order.product_id },
-    relations: ['receipt', 'receipt.items', 'receipt.items.po_item', 'receipt.purchase_order'],
+    relations: ['receipt', 'receipt.items', 'receipt.purchase_order'],
     order: { id: 'ASC' },
   });
   const imports = await histories.find({
