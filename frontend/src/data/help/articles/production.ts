@@ -729,7 +729,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/PRD-030-step-00-vi.webp',
                 title: "1. Đọc số liệu kế hoạch",
-                description: "Mở “Dashboard Sản xuất”. Xem “Kế hoạch đang SX”, “KH Hoàn thành” và “KH Quá hạn”, rồi mở “Kế hoạch SX” để đối chiếu mã và trạng thái từng kế hoạch.",
+                description: "Mở “Báo cáo” → “Dashboard Sản xuất”. Xem “Kế hoạch đang SX”, “KH Hoàn thành” và “KH Quá hạn”, rồi mở “Kế hoạch SX” để đối chiếu mã và trạng thái từng kế hoạch.",
             },
             {
                 title: "2. Đối chiếu chất lượng và gia công",

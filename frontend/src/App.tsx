@@ -8,8 +8,8 @@ import type { MenuProps } from 'antd';
 import {
     DesktopOutlined, PieChartOutlined, TeamOutlined, ShopOutlined, DropboxOutlined, CloudUploadOutlined,
     SettingOutlined, UserOutlined, LogoutOutlined, BankOutlined, CalendarOutlined, ShoppingCartOutlined, QuestionCircleOutlined, CodeOutlined, MenuOutlined, IdcardOutlined,
-    LinkOutlined, RocketOutlined, FacebookOutlined, NotificationOutlined, FolderOutlined, MessageOutlined, GlobalOutlined, PrinterOutlined, ExperimentOutlined, RobotOutlined,
-    SafetyCertificateOutlined, AlertOutlined
+    LinkOutlined, RocketOutlined, FacebookOutlined, NotificationOutlined, FolderOutlined, MessageOutlined, GlobalOutlined, ExperimentOutlined, RobotOutlined,
+    SafetyCertificateOutlined, AlertOutlined, BarChartOutlined
 } from '@ant-design/icons';
 import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { Drawer } from 'antd'; // <--- Import Drawer
@@ -284,17 +284,54 @@ const AppShell: React.FC<AppShellProps> = ({
             ));
         }
 
-        // 2. Quản lý sản phẩm
-        if (hasPerm('PRODUCT')) {
-            items.push(getItem('Quản lý sản phẩm', 'sub_prod', <ShopOutlined />, [
-                getItem(<Link to="/categories">Danh mục & Định giá</Link>, 'cat_page'),
-                getItem(<Link to="/products">Sản phẩm (Lẻ)</Link>, '2'),
-                getItem(<Link to="/combos">Combo sản phẩm</Link>, 'combo_page'),
-                getItem(<Link to="/packing-specs">Quy cách đóng gói (Packing List)</Link>, 'packing_specs_page')
-            ]));
+        // 2. Báo cáo — các màn hình xem số liệu tổng hợp (BOD, sản xuất, gia công in)
+        const reportChildren: MenuItem[] = [];
+        if (hasPerm('SALES')) {
+            if (isRouteEnabled('/sales/bod')) reportChildren.push(getItem(<Link to="/sales/bod">BOD Dashboard</Link>, 'sales_bod'));
+            if (isRouteEnabled('/sales/bod-follow-up')) reportChildren.push(getItem(<Link to="/sales/bod-follow-up">BOD Follow Up</Link>, 'bod_followup'));
+        }
+        if (hasPerm('PRODUCTION') && isRouteEnabled('/production-dashboard')) {
+            reportChildren.push(getItem(<Link to="/production-dashboard">Dashboard Sản xuất</Link>, 'prod_dashboard'));
+        }
+        if ((hasPerm('PRODUCT') || hasPerm('PRODUCTION')) && PRINT_REPORT_ENABLED) {
+            reportChildren.push(getItem(<Link to="/print-production">Báo cáo Gia công In {!isDesignInstalled && cloudBadge}</Link>, 'print-production'));
+        }
+        if (reportChildren.length > 0) {
+            items.push(getItem('Báo cáo', 'sub_reports', <BarChartOutlined />, reportChildren));
         }
 
-        // CMS Website
+        // 3. Bán hàng (CRM & Orders)
+        if (hasPerm('SALES')) {
+            const salesChildren: MenuItem[] = [];
+            if (isRouteEnabled('/sales')) salesChildren.push(getItem(<Link to="/sales">Leads & Báo giá</Link>, 'crm_lead'));
+            if (isRouteEnabled('/orders')) salesChildren.push(getItem(<Link to="/orders">Đơn Hàng (SO)</Link>, 'crm_order'));
+            if (isRouteEnabled('/customers')) salesChildren.push(getItem(<Link to="/customers">Danh sách Khách hàng</Link>, 'cust'));
+            if (isRouteEnabled('/sales/pricelist')) salesChildren.push(getItem(<Link to="/sales/pricelist">Bảng giá (Price List)</Link>, 'pl_page'));
+            if (isRouteEnabled('/sales/promotions')) salesChildren.push(getItem(<Link to="/sales/promotions">Khuyến mãi</Link>, 'promotions'));
+            if (isRouteEnabled('/sales/strategy')) salesChildren.push(getItem(<Link to="/sales/strategy">Chiến lược Sales</Link>, 'sales_strategy'));
+            if (salesChildren.length > 0) {
+                items.push(getItem('Bán hàng (CRM)', 'sub2', <TeamOutlined />, salesChildren));
+            }
+        }
+
+        // 4. Kênh online: Social, Marketing, Website, Trợ lý AI — đặt cạnh Bán hàng
+        if (hasPerm('MARKETING')) {
+            const socialChildren: MenuItem[] = [
+                getItem(<Link to="/social/channels">Quản lý Kênh {!isOmniInstalled && cloudBadge}</Link>, 'social_channels'),
+                getItem(<Link to="/social/orders">Đơn hàng từ Sàn {!isOmniInstalled && cloudBadge}</Link>, 'social_orders'),
+            ];
+            items.push(getItem(
+                <span>Kênh Bán Hàng Social {!isOmniInstalled && cloudBadge}</span>,
+                'sub_social',
+                <FacebookOutlined />,
+                socialChildren
+            ));
+            items.push(getItem(
+                <Link to="/marketing">Marketing {!isOmniInstalled && cloudBadge}</Link>,
+                'marketing',
+                <RocketOutlined />
+            ));
+        }
         if (hasPerm('PRODUCT')) {
             items.push(getItem(
                 <span>CMS Website {!isWebsiteInstalled && cloudBadge}</span>,
@@ -308,13 +345,29 @@ const AppShell: React.FC<AppShellProps> = ({
                 ]
             ));
         }
-
-        // 3. Nhập liệu
-        if (canImport && isRouteEnabled('/upload')) {
-            items.push(getItem(<Link to="/upload">Nhập liệu (Excel)</Link>, 'upload', <CloudUploadOutlined />));
+        if (hasPerm('CHATBOT')) {
+            items.push(getItem(
+                <span>Trợ lý AI {!isAiInstalled && cloudBadge}</span>,
+                'sub_chatbot',
+                <MessageOutlined />,
+                [
+                    getItem(<Link to="/chatbot/inbox">Hộp thư hội thoại {!isAiInstalled && cloudBadge}</Link>, 'cb_inbox'),
+                    getItem(<Link to="/chatbot/requests">Yêu cầu tư vấn {!isAiInstalled && cloudBadge}</Link>, 'cb_requests'),
+                ]
+            ));
         }
 
-        // 4. Kho hàng & NCC
+        // 5. Quản lý sản phẩm
+        if (hasPerm('PRODUCT')) {
+            items.push(getItem('Quản lý sản phẩm', 'sub_prod', <ShopOutlined />, [
+                getItem(<Link to="/categories">Danh mục & Định giá</Link>, 'cat_page'),
+                getItem(<Link to="/products">Sản phẩm (Lẻ)</Link>, '2'),
+                getItem(<Link to="/combos">Combo sản phẩm</Link>, 'combo_page'),
+                getItem(<Link to="/packing-specs">Quy cách đóng gói (Packing List)</Link>, 'packing_specs_page')
+            ]));
+        }
+
+        // 6. Kho hàng & NCC
         const invAccess = getInventoryMenuAccess(currentUser, isRouteEnabled);
         if (invAccess.showSection) {
             const invChildren: MenuItem[] = [];
@@ -334,23 +387,7 @@ const AppShell: React.FC<AppShellProps> = ({
             }
         }
 
-        // 5. Bán hàng (CRM & Orders) --> CẬP NHẬT CẤU TRÚC MENU
-        if (hasPerm('SALES')) {
-            const salesChildren: MenuItem[] = [];
-            if (isRouteEnabled('/sales')) salesChildren.push(getItem(<Link to="/sales">Leads & Báo giá</Link>, 'crm_lead')); // Đổi tên cho rõ
-            if (isRouteEnabled('/orders')) salesChildren.push(getItem(<Link to="/orders">Đơn Hàng (SO)</Link>, 'crm_order')); // <--- MỚI: Menu Đơn hàng
-            if (isRouteEnabled('/customers')) salesChildren.push(getItem(<Link to="/customers">Danh sách Khách hàng</Link>, 'cust'));
-            if (isRouteEnabled('/sales/pricelist')) salesChildren.push(getItem(<Link to="/sales/pricelist">Bảng giá (Price List)</Link>, 'pl_page'));
-            if (isRouteEnabled('/sales/strategy')) salesChildren.push(getItem(<Link to="/sales/strategy">Chiến lược Sales</Link>, 'sales_strategy'));
-            if (isRouteEnabled('/sales/bod')) salesChildren.push(getItem(<Link to="/sales/bod">BOD Dashboard</Link>, 'sales_bod'));
-            if (isRouteEnabled('/sales/bod-follow-up')) salesChildren.push(getItem(<Link to="/sales/bod-follow-up">BOD Follow Up</Link>, 'bod_followup'));
-            if (isRouteEnabled('/sales/promotions')) salesChildren.push(getItem(<Link to="/sales/promotions">Khuyến mãi</Link>, 'promotions'));
-            if (salesChildren.length > 0) {
-                items.push(getItem('Bán hàng (CRM)', 'sub2', <TeamOutlined />, salesChildren));
-            }
-        }
-
-        // 6. Sản xuất (MRP) & Mua hàng
+        // 7. Sản xuất (MRP) & Mua hàng
         const prodChildren: MenuItem[] = [];
         if (hasPerm('PRODUCTION') && isRouteEnabled('/planning')) {
             prodChildren.push(getItem(<Link to="/planning">Lập Kế Hoạch SX</Link>, 'plan'));
@@ -359,15 +396,6 @@ const AppShell: React.FC<AppShellProps> = ({
             prodChildren.push(getItem(<Link to="/purchasing">Đơn Mua Hàng & GC</Link>, 'po_page'));
         }
         if (hasPerm('PRODUCT') || hasPerm('PRODUCTION')) {
-            if (PRINT_REPORT_ENABLED) {
-                prodChildren.push(
-                    getItem(
-                        <Link to="/print-production">Báo cáo Gia công In {!isDesignInstalled && cloudBadge}</Link>,
-                        'print-production',
-                        <PrinterOutlined />
-                    )
-                );
-            }
             prodChildren.push(
                 getItem(
                     <Link to="/designs">Thiết kế In ấn & Thêu {!isDesignInstalled && cloudBadge}</Link>,
@@ -379,68 +407,35 @@ const AppShell: React.FC<AppShellProps> = ({
             if (isRouteEnabled('/routes')) prodChildren.push(getItem(<Link to="/routes">Định nghĩa Quy trình</Link>, 'route'));
             if (isRouteEnabled('/processes')) prodChildren.push(getItem(<Link to="/processes">DM Công Đoạn</Link>, 'proc_list'));
             if (isRouteEnabled('/qc')) prodChildren.push(getItem(<Link to="/qc">Kiểm Tra Chất Lượng</Link>, 'qc_page'));
-            if (isRouteEnabled('/production-dashboard')) prodChildren.push(getItem(<Link to="/production-dashboard">Dashboard Sản xuất</Link>, 'prod_dashboard'));
         }
         if (prodChildren.length > 0) {
             items.push(getItem('Sản xuất (MRP)', '9', <DesktopOutlined />, prodChildren));
         }
 
-        // 7. Tài chính
+        // 8. Tài chính
         if ((hasPerm('FINANCE') || canPayPayroll) && isRouteEnabled('/finance')) {
             items.push(getItem(<Link to="/finance">Tài chính (Thu/Chi)</Link>, 'finance', <BankOutlined />));
         }
 
-        // 8. Công việc & Hướng dẫn
-        if (isAuthenticated) {
-            items.push(getItem(<Link to="/workspace">Công việc chung</Link>, '/workspace', <CalendarOutlined />)); // <--- Unified Menu
-            if (hasPerm('PROJECTS') && isRouteEnabled('/projects')) {
-                items.push(getItem(<Link to="/projects">Quản lý Dự án</Link>, '/projects', <FolderOutlined />));
-            }
-            items.push(getItem(<Link to="/help">Hướng dẫn sử dụng</Link>, '/help', <QuestionCircleOutlined />));
-            if (import.meta.env.DEV) {
-                items.push(getItem(<Link to="/docs">Dev Docs (Technical)</Link>, '/docs', <CodeOutlined />));
-            }
-            items.push(getItem(<Link to="/profile">Hồ sơ cá nhân</Link>, '/profile', <UserOutlined />));
-        }
-
-        // HR - Chỉ hiện cho user có quyền HR
+        // 9. Nhân sự (HR)
         if (hasPerm('HR') && isRouteEnabled('/hr')) {
             items.push(getItem(<Link to="/hr">Nhân sự (HR)</Link>, '/hr', <IdcardOutlined />));
         }
 
-        // Chatbot (Trợ lý AI) - Chỉ hiện cho user có quyền CHATBOT
-        if (hasPerm('CHATBOT')) {
-            items.push(getItem(
-                <span>Trợ lý AI {!isAiInstalled && cloudBadge}</span>,
-                'sub_chatbot',
-                <MessageOutlined />,
-                [
-                    getItem(<Link to="/chatbot/inbox">Hộp thư hội thoại {!isAiInstalled && cloudBadge}</Link>, 'cb_inbox'),
-                    getItem(<Link to="/chatbot/requests">Yêu cầu tư vấn {!isAiInstalled && cloudBadge}</Link>, 'cb_requests'),
-                ]
-            ));
+        // 10. Công việc & Dự án
+        if (isAuthenticated) {
+            items.push(getItem(<Link to="/workspace">Công việc chung</Link>, '/workspace', <CalendarOutlined />));
+            if (hasPerm('PROJECTS') && isRouteEnabled('/projects')) {
+                items.push(getItem(<Link to="/projects">Quản lý Dự án</Link>, '/projects', <FolderOutlined />));
+            }
         }
 
-        // SOCIAL & MARKETING
-        if (hasPerm('MARKETING')) {
-            const socialChildren: MenuItem[] = [
-                getItem(<Link to="/social/channels">Quản lý Kênh {!isOmniInstalled && cloudBadge}</Link>, 'social_channels'),
-                getItem(<Link to="/social/orders">Đơn hàng từ Sàn {!isOmniInstalled && cloudBadge}</Link>, 'social_orders'),
-            ];
-            items.push(getItem(
-                <span>Kênh Bán Hàng Social {!isOmniInstalled && cloudBadge}</span>,
-                'sub_social',
-                <FacebookOutlined />,
-                socialChildren
-            ));
-            items.push(getItem(
-                <Link to="/marketing">Marketing {!isOmniInstalled && cloudBadge}</Link>,
-                'marketing',
-                <RocketOutlined />
-            ));
+        // 11. Nhập liệu (Excel)
+        if (canImport && isRouteEnabled('/upload')) {
+            items.push(getItem(<Link to="/upload">Nhập liệu (Excel)</Link>, 'upload', <CloudUploadOutlined />));
         }
 
-        // 9. Hệ thống
+        // 12. Hệ thống
         if (hasPerm('USERS') || hasPerm('SYSTEM')) {
             const systemChildren: MenuItem[] = [];
             if (hasPerm('USERS')) {
@@ -475,6 +470,15 @@ const AppShell: React.FC<AppShellProps> = ({
             }
 
             items.push(getItem('Hệ thống & Phân quyền', 'sub_sys', <SettingOutlined />, systemChildren));
+        }
+
+        // 13. Hướng dẫn & cá nhân — luôn ở cuối
+        if (isAuthenticated) {
+            items.push(getItem(<Link to="/help">Hướng dẫn sử dụng</Link>, '/help', <QuestionCircleOutlined />));
+            if (import.meta.env.DEV) {
+                items.push(getItem(<Link to="/docs">Dev Docs (Technical)</Link>, '/docs', <CodeOutlined />));
+            }
+            items.push(getItem(<Link to="/profile">Hồ sơ cá nhân</Link>, '/profile', <UserOutlined />));
         }
 
         return items;

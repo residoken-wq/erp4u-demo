@@ -1039,7 +1039,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-026-step-01-vi.webp',
                 title: "1. Chọn kỳ và nhân viên",
-                description: "Mở “Bán hàng (CRM)” → “BOD Dashboard”. Chọn khoảng ngày theo DD/MM/YYYY, ví dụ 01/11/2026–30/11/2026, rồi chọn Nhân viên Demo 01 ở bộ lọc “Tất cả NV”.",
+                description: "Mở “Báo cáo” → “BOD Dashboard”. Chọn khoảng ngày theo DD/MM/YYYY, ví dụ 01/11/2026–30/11/2026, rồi chọn Nhân viên Demo 01 ở bộ lọc “Tất cả NV”.",
             },
             {
                 image: '/help/screenshots/SAL-026-step-02-vi.webp',
@@ -1084,7 +1084,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-027-step-01-vi.webp',
                 title: "1. Chọn danh sách",
-                description: "Mở “Bán hàng (CRM)” → “BOD Follow Up”. Chọn “Đơn Hàng (Đang SX)” cho đơn sản xuất hoặc “Tab Lead (Báo giá & Chưa cọc)” cho lead.",
+                description: "Mở “Báo cáo” → “BOD Follow Up”. Chọn “Đơn Hàng (Đang SX)” cho đơn sản xuất hoặc “Tab Lead (Báo giá & Chưa cọc)” cho lead.",
             },
             {
                 image: '/help/screenshots/SAL-027-step-02-vi.webp',
