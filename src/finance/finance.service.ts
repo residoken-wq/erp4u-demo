@@ -2156,6 +2156,7 @@ export class FinanceService {
                 expected_routing_cost,
                 expected_logistic_cost,
                 expected_stock_cost,
+                confirmed_estimate: so.confirmed_estimate ?? { total: null, label: 'chưa chốt' },
                 expected_profit: expectedProfit,
                 profit,
                 // Margin = Lợi nhuận / Thực thu × 100 (đổi theo yêu cầu)

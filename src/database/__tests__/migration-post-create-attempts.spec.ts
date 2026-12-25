@@ -9,7 +9,11 @@ describe('SalesOrderPostCreateAttempts migration (1795718820000)', () => {
 
     const meta = ds.getMetadata('sales_orders');
     const colNames = meta.columns.map((c) => c.databaseName);
-    expect(colNames.slice(-2)).toEqual(['post_create_attempts', 'post_create_last_attempt_at']);
+    expect(colNames.slice(-3)).toEqual(['post_create_attempts', 'post_create_last_attempt_at', 'confirmed_estimate']);
+    expect(meta.columns.at(-1)).toMatchObject({ type: 'jsonb', isNullable: true });
+    expect(ds.getMetadata('goods_receipt_items').columns.at(-1)).toMatchObject({
+      databaseName: 'receipt_cost_snapshot', type: 'jsonb', isNullable: true,
+    });
     const byName = (n: string) => meta.columns.find((c) => c.databaseName === n)!;
     expect(byName('post_create_attempts')).toMatchObject({ type: 'int', isNullable: false, default: 0 });
     expect(byName('post_create_last_attempt_at')).toMatchObject({ type: 'timestamp', isNullable: true });

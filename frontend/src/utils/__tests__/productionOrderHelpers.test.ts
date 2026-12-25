@@ -226,6 +226,14 @@ describe('getProductionActualCostSummary', () => {
     assert.equal(getProductionActualCostSummary({ status: 'COMPLETED', actual_quantity: '10' }), null);
   });
 
+  it('v3: missing material prices suppress variance', () => {
+    for (const [standard, estimates, expected] of [[100, [], 0], [null, [], null], [100, ['MATERIAL:1'], null]]) {
+      const summary = getProductionActualCostSummary({ status: 'COMPLETED', actual_unit_cost: 100,
+        cost_snapshot: { version: 3, standard_material_unit_cost: standard, settlement: { estimates } } });
+      assert.equal(summary?.variance, expected);
+    }
+  });
+
   it('v2: computes variance against the material standard, not the full standard cost', () => {
     const s = getProductionActualCostSummary({
       status: 'COMPLETED',

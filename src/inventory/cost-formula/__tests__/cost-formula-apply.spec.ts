@@ -1,5 +1,6 @@
 jest.mock('../../inventory-lock.helper', () => require('../../__tests__/mock-warehouse-locks').mockWarehouseLockQueries());
 
+import { receiptCharges } from '../../production-cost';
 import { BadRequestException } from '@nestjs/common';
 import { GoodsReceipt, GoodsReceiptStatus } from '../../entities/goods-receipt.entity';
 import { GoodsReceiptItem } from '../../entities/goods-receipt-item.entity';
@@ -600,6 +601,36 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
     expect(h.histories).toHaveLength(0);
     expect(h.materials[0].cost_price).toBe(45000);
     expect(h.receipts[0].status).toBe(GoodsReceiptStatus.DRAFT);
+  });
+
+  it.each(['INCLUDE', 'EXCLUDE'] as const)('settles saved %s prices and rounding after VAT mode changes', async vatMode => {
+    const po = { id: 6, po_code: 'PO-Demo', type: POType.OUTSOURCING, status: POStatus.ORDERED, supplier_id: 1, vat_rate: 10 };
+    const items = [12, 11].map(id => ({ id, receipt_id: 27, product_id: 50, po_item_id: id, quantity: 10 }));
+    const receipt = { id: 27, code: 'PNK-Demo', po_id: 6, status: GoodsReceiptStatus.DRAFT,
+      shipping_fee: 1, purchase_order: po, items };
+    const options = {
+      vatMode, pos: [po], receipts: [receipt],
+      poItems: items.map(({ id }) => ({ id, po_id: 6, product_id: 50, quantity: 10, unit_price: 100 })),
+      products: [{ id: 50, sku: 'SP-Demo', cost_price: 0, category_id: 7 }],
+      stocks: [{ item_type: 'PRODUCT', item_id: 50, warehouse_code: 'KHO_TP', quantity: 5 }],
+      activeVersions: { PRODUCT_OUTSOURCING: makeVersion({
+        id: 205, code: 'OUTSOURCING_COST', scope: 'PRODUCT_OUTSOURCING', ast_json: { type: 'var', code: 'unit_price' },
+      }) },
+    };
+    const h = createInventoryHarness(options);
+    await h.service.confirmReceipt(27, {}, 'KHO_NPL', 'kho.demo');
+    const price = vatMode === 'INCLUDE' ? 110 : 100;
+    expect(h.histories.map(row => Number(row.unit_cost))).toEqual([price + 0.1, price]);
+    options.vatMode = vatMode === 'INCLUDE' ? 'EXCLUDE' : 'INCLUDE';
+    const reloaded = { ...h.receipts[0], items: [...h.receipts[0].items].reverse() };
+    for (const id of [11, 12]) {
+      const charges = receiptCharges({ receipt: reloaded, goods_receipt_id: 27,
+        goods_receipt_item_id: id, allocated_quantity: 10 } as any, 0);
+      expect(charges).toMatchObject([
+        { kind: 'OUTSOURCING', amount: price * 10 },
+        { kind: 'LOGISTICS', amount: id === 12 ? 1 : 0 },
+      ]);
+    }
   });
 
   it('applies PRODUCT_OUTSOURCING formula on confirmReceipt for OUTSOURCING PO', async () => {

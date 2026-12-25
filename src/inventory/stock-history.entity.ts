@@ -84,4 +84,7 @@ export class StockHistory {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   client_request_fingerprint: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  production_cost_snapshot: Record<string, unknown> | null;
 }

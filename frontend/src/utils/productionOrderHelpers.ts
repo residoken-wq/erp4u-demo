@@ -234,8 +234,12 @@ export function getProductionActualCostSummary(order: any): ProductionActualCost
   const standardUnitCost = toFiniteOrNull(snapshot?.standard_unit_cost);
   const standardMaterialUnitCost =
     Number(snapshot?.version) >= 2 ? toFiniteOrNull(snapshot?.standard_material_unit_cost) : null;
+  const missingMaterial = snapshot?.version === 3 && (
+    snapshot.settlement?.estimates?.some((entry: string) => entry.startsWith('MATERIAL:')) ||
+    [...(snapshot.materials ?? []), ...(snapshot.returns ?? [])].some(line => line.cost_source === 'MATERIAL_CURRENT')
+  );
   const variance =
-    standardMaterialUnitCost == null
+    missingMaterial || standardMaterialUnitCost == null
       ? null
       : Math.round((actualUnitCost - standardMaterialUnitCost) * 10000) / 10000;
   const variancePercent =

@@ -1,3 +1,4 @@
+import { closedCost, reportOrders } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
 import { loadParts } from '../common/cost-snapshot/load-parts';
 import { randomCodeSuffix } from '../common/utils/document-code.util';
@@ -278,11 +279,11 @@ export class ProductionService {
 
   async getAllOrders(filters?: { pfoId?: number }) {
     const pfoId = filters?.pfoId;
-    return this.prodRepo.find({
+    return reportOrders(await this.prodRepo.find({
       ...(pfoId !== undefined ? { where: { pfo_id: pfoId } } : {}),
       order: { created_at: 'DESC' },
       relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
-    });
+    }));
   }
 
   async getOrderById(id: number) {
@@ -293,7 +294,7 @@ export class ProductionService {
     if (!order) {
       throw new NotFoundException('Lệnh sản xuất không tồn tại');
     }
-    return order;
+    return { ...order, closed_cost: closedCost(order) };
   }
 
   // --- MỚI: Lấy WorkOrders theo Plan ---
@@ -1588,14 +1589,18 @@ export class ProductionService {
     if (standardUnitCost == null) {
       standardUnitCost = (await this.readProductCostPrice(order.product_id, manager)) ?? 0;
     }
-    const materialStandard = await this.computeStandardMaterialUnitCost(order, manager);
+    const standard = order.standard_cost_snapshot;
+    const materialStandard = standard?.version === 3
+      ? this.releasedMaterialStandard(standard)
+      : await this.computeStandardMaterialUnitCost(order, manager);
     const materialCost = round4(Number(cost?.actual_material_cost ?? 0));
     const quantity = round2(Number(order.actual_received_quantity ?? 0));
     order.actual_material_cost = materialCost;
     order.actual_quantity = quantity;
     order.actual_unit_cost = quantity > 0 ? round4(materialCost / quantity) : 0;
     order.cost_snapshot = {
-      version: 2,
+      version: 3,
+      settlement: await this.inventoryService?.settleProductionCost?.(order, cost, manager),
       captured_at: new Date().toISOString(),
       product_id: Number(order.product_id),
       standard_unit_cost: round4(Number.isFinite(standardUnitCost) ? standardUnitCost : 0),
@@ -1617,6 +1622,16 @@ export class ProductionService {
     if (!product) return null;
     const value = Number(product.cost_price ?? 0);
     return Number.isFinite(value) ? value : null;
+  }
+
+  private releasedMaterialStandard(standard: ProductionOrder['standard_cost_snapshot']) {
+    const lines = standard.components.filter(part => part.type === 'MATERIAL');
+    const valid = standard.production_quantity > 0 && lines.length > 0 &&
+      lines.every(part => !part.estimated && part.unit_price != null && Number.isFinite(part.amount));
+    return {
+      source: 'STANDARD_COST_SNAPSHOT' as const,
+      unitCost: valid ? lines.reduce((sum, part) => sum + part.amount, 0) / standard.production_quantity : null,
+    };
   }
 
   /**
@@ -2138,6 +2153,9 @@ export class ProductionService {
           }
         }
         completionStockHistoryId = history?.id ?? null;
+        if (completionStockHistoryId != null) {
+          await this.inventoryService.markProductionImport?.(completionStockHistoryId, order.id, manager);
+        }
       }
 
       order.actual_received_quantity = round2(check.alreadyReceived + finalReceivedQty);

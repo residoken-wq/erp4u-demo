@@ -1,3 +1,6 @@
+import { price as snapshotPrice } from '../common/cost-snapshot/snapshot';
+import { settleProductionCost } from './production-cost';
+import type { Charge } from '../common/cost-snapshot/settlement';
 import { randomCodeSuffix } from '../common/utils/document-code.util';
 import { randomUUID } from 'node:crypto';
 import { lockFinanceRow } from '../finance/finance-locks';
@@ -136,6 +139,8 @@ export interface ProductionMaterialCostLine {
   unit_cost: number;
   amount: number;
   cost_source: 'STOCK_HISTORY' | 'MATERIAL_CURRENT';
+  stock_history_id?: number | null;
+  estimated_amount?: number | null;
 }
 
 export interface PurchaseReceiptDraftInput {
@@ -761,6 +766,11 @@ export class InventoryService {
       if (replay) return replay;
     }
 
+    // Serialize returns with closing before taking stock locks.
+    const returnOrder = manager && type === 'IMPORT' && itemType === 'MATERIAL' && refCode && !supplierStock
+      ? await this.getOptionalRepo<any>('ProductionOrder', manager)?.findOne?.({
+          where: { code: refCode }, select: ['id', 'code', 'status'], lock: { mode: 'pessimistic_write' },
+        }) : null;
     if (manager && !supplierStock) {
       await this.assertWarehouseInTx(warehouse, itemType, manager);
     }
@@ -884,6 +894,13 @@ export class InventoryService {
     if (idempotency) {
       historyPayload.client_request_id = idempotency.clientRequestId;
       historyPayload.client_request_fingerprint = idempotency.fingerprint;
+    }
+    if (returnOrder?.status === 'COMPLETED' && returnOrder.code === refCode) {
+      historyPayload.production_cost_snapshot = {
+        kind: 'RETURN_ADJUSTMENT', production_order_id: returnOrder.id, quantity: -numericQty,
+        amount: masterItem.cost_price == null ? null : -numericQty * Number(masterItem.cost_price),
+        estimated: true, cost_source: 'MATERIAL_CURRENT',
+      };
     }
     const history = historyRepo.create(historyPayload);
 
@@ -1712,23 +1729,25 @@ export class InventoryService {
       poItemByReceiptItem.set(item, poItem);
     }
 
-    const allocatedShipping = this.costFormulasService
-      ? allocateShippingFee(
-          Number(receipt.shipping_fee || 0),
-          sortedItems.map((it) => {
-            const poIt = poItemByReceiptItem.get(it);
-            const unitPrice = poIt
-              ? Number(poIt.unit_price || 0)
-              : Number(it.return_snapshot?.unit_price || 0);
-            const qty = Number(it.quantity || 0);
-            return { value: qty * unitPrice, quantity: qty };
-          }),
-        )
-      : [];
+    const allocatedShipping = allocateShippingFee(
+      Number(receipt.shipping_fee || 0),
+      sortedItems.map((it) => {
+        const poIt = poItemByReceiptItem.get(it);
+        const unitPrice = poIt
+          ? Number(poIt.unit_price || 0)
+          : Number(it.return_snapshot?.unit_price || 0);
+        const qty = Number(it.quantity || 0);
+        return { value: qty * unitPrice, quantity: qty };
+      }),
+    );
 
     for (let idx = 0; idx < sortedItems.length; idx += 1) {
       const item = sortedItems[idx];
       const poItem = poItemByReceiptItem.get(item) ?? null;
+      const receiptPrice = poItem ? poItem.unit_price : item.return_snapshot?.unit_price;
+      const receiptVat = Number(receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0);
+      const receivedUnitPrice = receiptPrice == null ? null
+        : getReceiptUnitPrice(Number(receiptPrice), receiptVat, costFormulaVatMode);
 
       if (item.material_id) {
         let evaluatedCost: EvaluatedItemCostResult | null = null;
@@ -1763,22 +1782,18 @@ export class InventoryService {
                   preferredSupplierPrice = 0;
                 }
               }
-              const preVatUnitPrice = poItem
-                ? Number(poItem.unit_price || 0)
-                : Number(item.return_snapshot?.unit_price || 0);
+              const preVatUnitPrice = Number(receiptPrice || 0);
               const receiptQty = Number(item.quantity || 0);
               const currentCost = resolveMaterialUnitCost(material);
               const conversionFactor =
                 Number(material.conversion_factor) > 0 ? Number(material.conversion_factor) : 1;
-              const vatRate = Number(
-                receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
-              );
+              const vatRate = receiptVat;
               const unitPrice = getCostFormulaUnitPrice(
                 version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
               );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
-              const historyUnitPrice = getReceiptUnitPrice(preVatUnitPrice, vatRate, costFormulaVatMode);
+              const historyUnitPrice = receivedUnitPrice ?? 0;
               const unitCost =
                 historyUnitPrice / conversionFactor +
                 (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
@@ -1867,20 +1882,16 @@ export class InventoryService {
                   // Fallback to 0 when product cost breakdown is unavailable
                 }
               }
-              const preVatUnitPrice = poItem
-                ? Number(poItem.unit_price || 0)
-                : Number(item.return_snapshot?.unit_price || 0);
+              const preVatUnitPrice = Number(receiptPrice || 0);
               const receiptQty = Number(item.quantity || 0);
               const currentCost = Number(product.cost_price || 0);
-              const vatRate = Number(
-                receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
-              );
+              const vatRate = receiptVat;
               const unitPrice = getCostFormulaUnitPrice(
                 version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
               );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
-              const historyUnitPrice = getReceiptUnitPrice(preVatUnitPrice, vatRate, costFormulaVatMode);
+              const historyUnitPrice = receivedUnitPrice ?? 0;
               const unitCost =
                 historyUnitPrice + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
 
@@ -1954,6 +1965,12 @@ export class InventoryService {
         }
       }
 
+      if (item.product_id) {
+        item.receipt_cost_snapshot = {
+          unit_price: receivedUnitPrice,
+          shipping_fee: allocatedShipping[idx] ?? 0,
+        };
+      }
       // Calculate Debt: Find PO Price & snapshot giá trả hàng
       if (receipt.po_id && item.po_item_id && poItem) {
         item.return_snapshot = {
@@ -1961,10 +1978,10 @@ export class InventoryService {
           vat_rate: Number(receipt.purchase_order?.vat_rate || 0),
           product_id: item.product_id || null,
         };
-        if (typeof receiptItemRepo?.save === 'function') {
-          await receiptItemRepo.save(item);
-        }
         totalValue += Number(item.quantity) * item.return_snapshot.unit_price;
+      }
+      if ((item.product_id || (receipt.po_id && item.po_item_id && poItem)) && typeof receiptItemRepo?.save === 'function') {
+        await receiptItemRepo.save(item);
       }
     }
 
@@ -3028,10 +3045,10 @@ export class InventoryService {
     const issueCosts: Array<{ issueItemId: number; quantity: number; amount: number }> = [];
     for (const item of sortedItems) {
       if (item.material_id) {
-        let unitCost = Number(item.material?.cost_price ?? 0);
+        let issuePrice = snapshotPrice(item.material?.cost_price);
         if (!manager && !item.material && typeof materialRepo?.findOne === 'function') {
           const mat = await materialRepo.findOne({ where: { id: item.material_id } });
-          unitCost = Number(mat?.cost_price ?? 0);
+          issuePrice = snapshotPrice(mat?.cost_price);
         }
         const quantity = Number(item.quantity);
 
@@ -3046,10 +3063,9 @@ export class InventoryService {
         // Đọc lại cost_price sau khi Material đã được khoá theo thứ tự chuẩn trong adjustStock.
         if (manager && typeof materialRepo?.findOne === 'function') {
           const lockedMat = await materialRepo.findOne({ where: { id: item.material_id } });
-          if (lockedMat?.cost_price != null) {
-            unitCost = Number(lockedMat.cost_price);
-          }
+          issuePrice = snapshotPrice(lockedMat?.cost_price) ?? issuePrice;
         }
+        const unitCost = issuePrice ?? 0;
         const amount = quantity * unitCost;
         totalNplCost += amount;
         issueCosts.push({ issueItemId: item.id, quantity, amount });
@@ -3060,7 +3076,7 @@ export class InventoryService {
               costBefore: unitCost,
               costAfter: unitCost,
               formulaVersionId: null,
-              snapshot: { goods_issue_item_id: item.id },
+              snapshot: { goods_issue_item_id: item.id, ...(issuePrice == null && { missing_material_price: true }) },
             },
           );
         }
@@ -4147,17 +4163,36 @@ export class InventoryService {
   }
 
   async getProductionOrderAllocatedIssues(
-    params: { productionOrderId: number; pfoId?: number | null },
+    params: { productionOrderId: number; pfoId?: number | null; includeComponents?: boolean },
     manager?: EntityManager,
   ): Promise<GoodsIssue[]> {
     const issues = await this.getProductionOrderConfirmedIssues(params, manager);
     const itemIds = issues.flatMap((issue) => (issue.items || []).map((item) => item.id));
     const quantities = await this.getIssueAllocationQuantities(itemIds, params.productionOrderId, manager);
+    // Count the full issue before filtering allocations to this order.
+    const materialCounts = new Map<string, number>();
+    if (params.includeComponents) {
+      for (const issue of issues) for (const item of issue.items || []) {
+        const key = issue.id + '/' + item.material_id;
+        materialCounts.set(key, (materialCounts.get(key) ?? 0) + 1);
+      }
+    }
     return issues.map((issue) => ({
       ...issue,
-      items: (issue.items || []).filter((item) => quantities.has(item.id))
-        .map((item) => ({ ...item, quantity: quantities.get(item.id)! })),
+      items: (issue.items || []).filter((item) => quantities.has(item.id) ||
+        (params.includeComponents && item.product_id && !item.material_id && issue.production_order_id === params.productionOrderId))
+        .map((item) => ({ ...item, quantity: quantities.get(item.id) ?? item.quantity,
+          ...(params.includeComponents && { issueMaterialCount: materialCounts.get(issue.id + '/' + item.material_id) }),
+        })),
     }));
+  }
+
+  readonly settleProductionCost = settleProductionCost;
+
+  async markProductionImport(id: number, orderId: number, manager: EntityManager) {
+    await manager.getRepository(StockHistory).update(id, {
+      production_cost_snapshot: { production_order_id: orderId, cost_status: 'PROVISIONAL' },
+    });
   }
 
   /**
@@ -4168,6 +4203,7 @@ export class InventoryService {
     order: { id: number; code: string; pfo_id?: number | null },
     manager: EntityManager,
   ): Promise<{
+    components: Charge[];
     materials: ProductionMaterialCostLine[];
     returns: ProductionMaterialCostLine[];
     issued_material_cost: number;
@@ -4176,7 +4212,7 @@ export class InventoryService {
   }> {
     const round4 = (v: number) => Math.round(v * 10000) / 10000;
     const issues = await this.getProductionOrderAllocatedIssues(
-      { productionOrderId: order.id, pfoId: order.pfo_id ?? null }, manager,
+      { productionOrderId: order.id, pfoId: order.pfo_id ?? null, includeComponents: true }, manager,
     );
     const issueLines = issues.flatMap((issue) => (issue.items || [])
       .filter((item) => item.material_id && Number(item.quantity) > 0)
@@ -4199,8 +4235,10 @@ export class InventoryService {
     const materials = materialIds.length > 0
       ? await manager.getRepository(Material).find({ where: { id: In(materialIds) } })
       : [];
+    const knownPrices = new Set(materials.filter(m => m.cost_price != null).map(m => Number(m.id)));
     const currentCost = new Map(materials.map((m) => [Number(m.id), Number(m.cost_price || 0)]));
-    const hasCost = (h: StockHistory | undefined) => h != null && h.unit_cost != null && Number.isFinite(Number(h.unit_cost));
+    const hasCost = (h: StockHistory | undefined) => h != null &&
+      !h.cost_inputs_snapshot?.missing_material_price && snapshotPrice(h.unit_cost) != null;
 
     const exportByItem = new Map<number, StockHistory>();
     const exportById = new Map<number, StockHistory>();
@@ -4215,8 +4253,12 @@ export class InventoryService {
       if (!source) {
         // Dữ liệu cũ chưa ghi goods_issue_item_id: chỉ nhận khi phiếu có đúng một dòng xuất cùng NPL.
         const sameMaterial = exports.filter((h) => h.reference_code === issue.code &&
-          Number(h.item_id) === Number(item.material_id) && hasCost(h));
-        if (sameMaterial.length === 1) source = sameMaterial[0];
+          Number(h.item_id) === Number(item.material_id));
+        const count = (item as typeof item & { issueMaterialCount?: number }).issueMaterialCount ??
+          issue.items.filter(line => line.material_id === item.material_id).length;
+        const legacy = sameMaterial[0];
+        if (count === 1 && sameMaterial.length === 1 &&
+          legacy.cost_inputs_snapshot?.goods_issue_item_id == null && hasCost(legacy)) source = legacy;
       }
       const qty = this.round2(Number(item.quantity));
       const unitCost = source ? Number(source.unit_cost) : currentCost.get(Number(item.material_id)) ?? 0;
@@ -4224,6 +4266,8 @@ export class InventoryService {
         material_id: Number(item.material_id),
         reference_code: issue.code ?? null,
         goods_issue_item_id: item.id,
+        stock_history_id: source?.id ?? null,
+        ...(!source && { estimated_amount: knownPrices.has(Number(item.material_id)) ? round4(qty * unitCost) : null }),
         qty,
         unit_cost: round4(unitCost),
         amount: round4(qty * unitCost),
@@ -4237,7 +4281,8 @@ export class InventoryService {
       .map((row) => {
         const snap = (row.cost_inputs_snapshot || {}) as any;
         const exportRow = exportById.get(Number(snap.export_stock_history_id));
-        const source = hasCost(row) ? row : hasCost(exportRow) ? exportRow : undefined;
+        const source = exportRow?.cost_inputs_snapshot?.missing_material_price ? undefined
+          : hasCost(row) ? row : hasCost(exportRow) ? exportRow : undefined;
         const qty = this.round2(Number(row.quantity));
         const unitCost = source ? Number(source.unit_cost) : currentCost.get(Number(row.item_id)) ?? 0;
         const itemId = Number(snap.goods_issue_item_id);
@@ -4245,6 +4290,8 @@ export class InventoryService {
           material_id: Number(row.item_id),
           reference_code: row.reference_code ?? null,
           goods_issue_item_id: Number.isSafeInteger(itemId) && itemId > 0 ? itemId : null,
+          stock_history_id: row.id,
+          ...(!source && { estimated_amount: knownPrices.has(Number(row.item_id)) ? round4(qty * unitCost) : null }),
           qty,
           unit_cost: round4(unitCost),
           amount: round4(qty * unitCost),
@@ -4252,9 +4299,28 @@ export class InventoryService {
         };
       });
 
+    // A component needs an order-specific issue and a matching priced product movement.
+    const parts = issues.flatMap(issue => (issue.items || [])
+      .filter(item => item.product_id && Number(item.quantity) > 0)
+      .map(item => ({ issue, item })));
+    const movements = parts.length ? await historyRepo.find({
+      where: { type: 'EXPORT', item_type: 'PRODUCT', reference_code: In(parts.map(p => p.issue.code)) },
+    }) : [];
+    const components: Charge[] = parts.map(({ issue, item }) => {
+      const sameProduct = movements.filter(h => h.reference_code === issue.code &&
+        Number(h.item_id) === Number(item.product_id));
+      const uniqueLine = parts.filter(p => p.issue.id === issue.id && p.item.product_id === item.product_id).length === 1;
+      const matches = sameProduct.filter(h => h.cost_inputs_snapshot?.goods_issue_item_id != null
+        ? Number(h.cost_inputs_snapshot.goods_issue_item_id) === item.id
+        : uniqueLine && sameProduct.length === 1 && Number(h.quantity) === Number(item.quantity));
+      return { kind: 'COMPONENT', document_id: issue.id, item_id: item.id, product_id: item.product_id,
+        quantity: Number(item.quantity), amount: matches.length === 1 && hasCost(matches[0])
+          ? round4(Number(item.quantity) * Number(matches[0].unit_cost)) : null };
+    });
     const issued = round4(materialLines.reduce((s, l) => s + l.amount, 0));
     const returned = round4(returnLines.reduce((s, l) => s + l.amount, 0));
     return {
+      components,
       materials: materialLines,
       returns: returnLines,
       issued_material_cost: issued,
@@ -4947,6 +5013,7 @@ export class InventoryService {
             goods_receipt_item_id: entry.item.id,
             product_id: params.productId,
             allocated_quantity: take,
+            cost_status: 'PROVISIONAL',
           }),
         );
       }

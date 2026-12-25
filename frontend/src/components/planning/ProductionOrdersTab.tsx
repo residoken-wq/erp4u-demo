@@ -998,6 +998,12 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                               ? dayjs(detailOrder.completed_at).format('DD/MM/YYYY HH:mm')
                               : '—'}
                           </Descriptions.Item>
+                          {canViewCost && detailOrder.closed_cost && (
+                            <Descriptions.Item label="Giá thành / đơn vị" span={2}>
+                              <b>{detailOrder.closed_cost.unit_cost?.toLocaleString('vi-VN') ?? '—'}</b>
+                              {' · '}{detailOrder.closed_cost.label}
+                            </Descriptions.Item>
+                          )}
                           {canViewCost && (() => {
                             const cost = getProductionActualCostSummary(detailOrder);
                             if (!cost) return null;
@@ -1007,11 +1013,18 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                               <>
                                 <Descriptions.Item label="Giá vật tư thực tế / đơn vị">
                                   <b>{fmt(cost.actualUnitCost)}</b>
+                                  {detailOrder.cost_snapshot?.materials?.some((m: any) => m.cost_source === 'MATERIAL_CURRENT') ||
+                                    detailOrder.cost_snapshot?.returns?.some((m: any) => m.cost_source === 'MATERIAL_CURRENT')
+                                    ? ' · ước tính lại' : ' · chỉ vật liệu'}
                                 </Descriptions.Item>
                                 <Descriptions.Item label="Định mức vật tư / đơn vị">
                                   {fmt(cost.standardMaterialUnitCost)}
+                                  {detailOrder.cost_snapshot?.standard_material_source === 'STANDARD_COST_SNAPSHOT'
+                                    ? ' · lúc phát lệnh' : ' · tính lại'}
                                 </Descriptions.Item>
-                                {cost.variance != null && (
+                                {cost.variance == null ? (
+                                  <Descriptions.Item label="Chênh lệch" span={2}>—</Descriptions.Item>
+                                ) : (
                                   <Descriptions.Item label="Chênh lệch" span={2}>
                                     <Text type={cost.variance > 0 ? 'danger' : cost.variance < 0 ? 'success' : undefined}>
                                       {cost.variance > 0 ? '+' : ''}

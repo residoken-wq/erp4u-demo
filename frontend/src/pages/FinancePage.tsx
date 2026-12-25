@@ -705,6 +705,9 @@ const FinancePage: React.FC = () => {
                 </div>
             )
         },
+        { title: 'Dự toán gốc', dataIndex: 'confirmed_estimate', align: 'right' as const, width: 155,
+            render: (v: any) => v ? <span>{v.total?.toLocaleString('vi-VN') ?? '—'} · {v.label}</span> : '—'
+        },
         { title: <span style={{ color: '#fa8c16' }}>Tổng Chi Dự Kiến</span>, dataIndex: 'expected_cost', align: 'right' as const, width: 140,
             render: (_: any, r: any) => {
                 if (r.expected_bom_cost == null && r.expected_stock_cost == null && r.expected_routing_cost == null && r.expected_logistic_cost == null) {
@@ -721,7 +724,7 @@ const FinancePage: React.FC = () => {
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: '#888' }}>- Logistics:</span> <b style={{ color: '#fa8c16' }}>{r.expected_logistic_cost != null ? Number(r.expected_logistic_cost).toLocaleString() : '—'}</b></div>
                         </div>
                     }>
-                        <b style={{ color: '#fa8c16', cursor: 'help' }}>{total.toLocaleString()}</b>
+                        <b style={{ color: '#fa8c16', cursor: 'help' }}>{total.toLocaleString()} · ước tính lại</b>
                     </Tooltip>
                 );
             }
@@ -738,7 +741,7 @@ const FinancePage: React.FC = () => {
                 </div>
             ) : '—'
         },
-        { title: 'LN Dự kiến', dataIndex: 'expected_profit', align: 'right' as const, width: 120,
+        { title: 'LN dự kiến (ước tính lại)', dataIndex: 'expected_profit', align: 'right' as const, width: 120,
             render: (v: any) => v != null ? <b style={{ color: Number(v) >= 0 ? '#389e0d' : '#cf1322', fontSize: 14 }}>{Number(v).toLocaleString()}</b> : '—'
         },
         { title: 'LN Thực tế', dataIndex: 'profit', align: 'right' as const, width: 120,

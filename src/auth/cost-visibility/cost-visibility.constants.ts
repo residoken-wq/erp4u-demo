@@ -33,6 +33,15 @@ export const DEFAULT_COST_KEYS: readonly string[] = [
   'actual_material_cost',
   'actual_unit_cost',
   'cost_snapshot',
+  'standard_cost_snapshot',
+  'expected_cost_snapshot',
+  'receipt_cost_snapshot',
+  'production_cost_snapshot',
+  'allocated_cost',
+  'cost_status',
+  'closed_cost',
+  'pfo_sku_cost',
+  'confirmed_estimate',
 ];
 
 /**

@@ -12,6 +12,20 @@ import {
 
 describe('Cost Visibility Common Helper & Interceptor (Task P12b3)', () => {
   describe('stripCostFields utility', () => {
+    it('filters complete cost snapshots from SO and production responses by permission', () => {
+      const snapshot = { components: [{ amount: 200, unit_price: 100 }] };
+      const response = {
+        items: [{ id: 1, expected_cost_snapshot: snapshot }],
+        confirmed_estimate: { total: 200 },
+        production: { id: 2, standard_cost_snapshot: snapshot },
+        receipt: { receipt_cost_snapshot: { unit_price: 100, shipping_fee: 1 } },
+      };
+      expect(stripCostFields(structuredClone(response), { canViewCost: false })).toEqual({
+        items: [{ id: 1 }], production: { id: 2 }, receipt: {},
+      });
+      expect(stripCostFields(structuredClone(response), { canViewCost: true })).toEqual(response);
+    });
+
     it('preserves Date, Buffer, null, undefined and primitive values', () => {
       const now = new Date();
       const buf = Buffer.from('test-buffer');

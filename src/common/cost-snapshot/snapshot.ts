@@ -12,7 +12,7 @@ export interface CostPart {
 export interface CostSnapshot {
   version: 3;
   captured_at: string;
-  captured_on: 'POS' | 'SO_CONFIRMATION' | 'ORDER_BOM_SNAPSHOT';
+  captured_on: 'POS' | 'SO_CONFIRMATION' | 'SO_UPDATE' | 'ORDER_BOM_SNAPSHOT';
   price_source: 'PRODUCT_COST_PRICE' | 'PRODUCT_COST_BREAKDOWN' | 'ORDER_BOM_AND_CURRENT_PRICES';
   product_id: number | null;
   booked_quantity: number;
