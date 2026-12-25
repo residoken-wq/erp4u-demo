@@ -1,35 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip } from 'antd';
+import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm } from 'antd';
 import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined } from '@ant-design/icons';
 import { useParams, useNavigate } from 'react-router-dom';
-import { projectStatusLabel } from '../utils/projectLabels';
+import {
+    PROJECT_STATUS_COLORS,
+    formatProjectCost,
+    getApiErrorMessage,
+    getTaskEditAccess,
+    isTaskOverdue,
+    projectStatusLabel,
+    taskStatusColor,
+} from '../utils/projectLabels';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import TaskTimer from '../components/TaskTimer';
 import ProjectGantt from '../components/ProjectGantt';
 import useMobile from '../hooks/useMobile';
+import usePermission from '../hooks/usePermission';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
-
-const STATUS_COLORS: Record<string, string> = {
-    PLANNING: 'default',
-    ACTIVE: 'green',
-    COMPLETED: 'blue',
-    ARCHIVED: 'purple',
-    ON_HOLD: 'orange'
-};
 
 const ProjectDetailPage: React.FC = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const isMobile = useMobile();
-    
+    const { canCreate, canUpdate, canDelete } = usePermission('PROJECTS');
+    const canManageMilestones = canCreate || canUpdate;
+    const currentUser = (() => {
+        try { return JSON.parse(localStorage.getItem('user') || '{}'); }
+        catch { return {}; }
+    })();
+
     const [project, setProject] = useState<any>(null);
     const [costSummary, setCostSummary] = useState<any>(null);
     const [milestones, setMilestones] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
+    const [updatingTaskId, setUpdatingTaskId] = useState<number | null>(null);
 
     // Task Modal
     const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -45,6 +53,8 @@ const ProjectDetailPage: React.FC = () => {
     const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
     const [membersForm] = Form.useForm();
 
+    const taskEditingAccess = getTaskEditAccess(editingTask, currentUser?.id, canUpdate);
+
     const fetchProject = async () => {
         setLoading(true);
         try {
@@ -57,13 +67,14 @@ const ProjectDetailPage: React.FC = () => {
             setMilestones(resProject.data.milestones || []);
             setUsers(resUsers.data);
             if (resCostSummary.data) setCostSummary(resCostSummary.data);
-        } catch (e) { message.error('Không thể tải dữ liệu dự án'); }
+        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể tải dữ liệu dự án')); }
         setLoading(false);
     };
 
     useEffect(() => { fetchProject(); }, [id]);
 
     const handleSaveMilestone = async (values: any) => {
+        if (!canManageMilestones) return;
         try {
             const payload = {
                 ...values,
@@ -80,20 +91,47 @@ const ProjectDetailPage: React.FC = () => {
             }
             setIsMilestoneModalOpen(false);
             fetchProject();
-        } catch (e) { message.error('Không thể lưu mốc'); }
+        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể lưu mốc')); }
     };
 
     const handleDeleteMilestone = async (mId: number) => {
-        if (!window.confirm('Bạn có muốn xoá mốc này không?')) return;
+        if (!canDelete) return;
         try {
             await api.delete(`/projects/milestones/${mId}`);
             message.success('Đã xoá mốc');
             fetchProject();
-        } catch (e: any) { message.error('Không thể xoá'); }
+        } catch (e: any) { message.error(getApiErrorMessage(e, 'Không thể xoá')); }
+    };
+
+    const handleQuickTaskStatusChange = async (taskId: number, status: string) => {
+        setUpdatingTaskId(taskId);
+        try {
+            await api.put(`/tasks/${taskId}`, { status });
+            message.success('Đã cập nhật trạng thái');
+            fetchProject();
+        } catch (e) {
+            message.error(getApiErrorMessage(e, 'Không thể cập nhật trạng thái'));
+        } finally {
+            setUpdatingTaskId(null);
+        }
     };
 
     const handleSaveTask = async (values: any) => {
         try {
+            if (editingTask && taskEditingAccess.isLimitedAssigneeEdit) {
+                await api.put(`/tasks/${editingTask.id}`, {
+                    status: values.status,
+                    description: values.description,
+                });
+                message.success('Đã cập nhật công việc');
+                setIsTaskModalOpen(false);
+                taskForm.resetFields();
+                fetchProject();
+                return;
+            }
+
+            if (editingTask ? !taskEditingAccess.canFullEdit : !canCreate) return;
+
             const payload = {
                 ...values,
                 project_id: parseInt(id!),
@@ -112,16 +150,17 @@ const ProjectDetailPage: React.FC = () => {
             setIsTaskModalOpen(false);
             taskForm.resetFields();
             fetchProject(); // Reload to see new task
-        } catch (e) { message.error('Không thể lưu công việc'); }
+        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể lưu công việc')); }
     };
 
     const handleUpdateMembers = async (values: any) => {
+        if (!canUpdate) return;
         try {
             await api.put(`/projects/${id}`, { member_ids: values.member_ids });
             message.success('Đã cập nhật thành viên');
             setIsMembersModalOpen(false);
             fetchProject();
-        } catch (e) { message.error('Không thể cập nhật thành viên'); }
+        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể cập nhật thành viên')); }
     };
 
     if (!project) return <div style={{ padding: 40, textAlign: 'center' }}>Đang tải chi tiết dự án...</div>;
@@ -135,7 +174,7 @@ const ProjectDetailPage: React.FC = () => {
                         title={<span style={{ color: '#272F72' }}>Chi tiết dự án</span>} 
                         bordered 
                         column={isMobile ? 1 : 2}
-                        extra={<Button type="primary" ghost onClick={() => { membersForm.setFieldsValue({ member_ids: project.members?.map((m: any) => m.id) }); setIsMembersModalOpen(true); }}>Quản lý thành viên</Button>}
+                        extra={canUpdate ? <Button type="primary" ghost onClick={() => { membersForm.setFieldsValue({ member_ids: project.members?.map((m: any) => m.id) }); setIsMembersModalOpen(true); }}>Quản lý thành viên</Button> : null}
                         style={{ background: '#fff', borderRadius: 8, overflow: 'hidden' }}
                     >
                         <Descriptions.Item label="Người quản lý">
@@ -147,14 +186,20 @@ const ProjectDetailPage: React.FC = () => {
                             ) : <Text type="secondary">Chưa phân công</Text>}
                         </Descriptions.Item>
                         <Descriptions.Item label="Trạng thái">
-                            <Tag color={STATUS_COLORS[project.status] || 'default'} style={{ fontWeight: 600, padding: '2px 8px' }}>
+                            <Tag color={PROJECT_STATUS_COLORS[project.status] || 'default'} style={{ fontWeight: 600, padding: '2px 8px' }}>
                                 {projectStatusLabel(project.status)}
                             </Tag>
                         </Descriptions.Item>
                         {project.project_type === 'SO_PROJECT' && (
                             <>
                                 <Descriptions.Item label="Đơn bán hàng">
-                                    <a href={`/sales?order=${project.sales_order?.id}`} style={{ fontWeight: 500 }}>{project.sales_order?.order_code}</a>
+                                    <Button
+                                        type="link"
+                                        style={{ padding: 0, height: 'auto', fontWeight: 500 }}
+                                        onClick={() => project.sales_order?.id && navigate(`/sales?order=${project.sales_order.id}`)}
+                                    >
+                                        {project.sales_order?.order_code}
+                                    </Button>
                                 </Descriptions.Item>
                                 <Descriptions.Item label="Khách hàng">
                                     <Text strong>{project.sales_order?.customer?.name}</Text>
@@ -188,26 +233,39 @@ const ProjectDetailPage: React.FC = () => {
             key: 'milestones', label: `Mốc (${milestones.length})`,
             children: (
                 <div style={{ animation: 'fadeIn 0.3s' }}>
-                    <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingMilestone(null); milestoneForm.resetFields(); setIsMilestoneModalOpen(true) }}>Thêm mốc</Button>
-                    </div>
+                    {canManageMilestones && (
+                        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
+                            <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingMilestone(null); milestoneForm.resetFields(); setIsMilestoneModalOpen(true) }}>Thêm mốc</Button>
+                        </div>
+                    )}
                     <Table
                         dataSource={milestones}
                         rowKey="id"
                         scroll={{ x: 900 }}
                         columns={[
-                            { title: 'Tên mốc', dataIndex: 'title', render: (t, r) => <b style={{ color: '#1f1f1f' }}>{t}</b> },
+                            { title: 'Tên mốc', dataIndex: 'title', render: (t) => <b style={{ color: '#1f1f1f' }}>{t}</b> },
                             { title: 'Bộ phận', dataIndex: 'department', render: (d: string) => d ? <Tag color="geekblue">{d}</Tag> : '-' },
                             { title: 'Người phụ trách', dataIndex: 'owner', render: (o: any) => o?.full_name ? <Space><Avatar size="small" icon={<UserOutlined />} />{o.full_name}</Space> : '-' },
                             { title: 'Ngày bắt đầu', dataIndex: 'start_date', render: (d) => d ? dayjs(d).format('DD/MM/YYYY') : '-' },
                             { title: 'Hạn hoàn thành', dataIndex: 'due_date', render: (d) => d ? dayjs(d).format('DD/MM/YYYY') : '-' },
-                            { title: 'Trạng thái', dataIndex: 'status', render: (s: string) => <Tag color={STATUS_COLORS[s] || 'default'}>{projectStatusLabel(s)}</Tag> },
+                            { title: 'Trạng thái', dataIndex: 'status', render: (s: string) => <Tag color={PROJECT_STATUS_COLORS[s] || 'default'}>{projectStatusLabel(s)}</Tag> },
                             {
                                 title: 'Thao tác', key: 'act', width: 100, align: 'right' as const,
                                 render: (r) => (
                                     <Space size="small">
-                                        <Button type="text" size="small" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => { setEditingMilestone(r); milestoneForm.setFieldsValue({ ...r, start_date: r.start_date ? dayjs(r.start_date) : null, due_date: r.due_date ? dayjs(r.due_date) : null }); setIsMilestoneModalOpen(true) }} />
-                                        <Button type="text" size="small" danger icon={<DeleteOutlined />} onClick={() => handleDeleteMilestone(r.id)} />
+                                        {canManageMilestones && (
+                                            <Button type="text" size="small" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => { setEditingMilestone(r); milestoneForm.setFieldsValue({ ...r, start_date: r.start_date ? dayjs(r.start_date) : null, due_date: r.due_date ? dayjs(r.due_date) : null }); setIsMilestoneModalOpen(true) }} />
+                                        )}
+                                        {canDelete && (
+                                            <Popconfirm
+                                                title="Bạn có muốn xoá mốc này không?"
+                                                okText="Xoá"
+                                                cancelText="Huỷ"
+                                                onConfirm={() => handleDeleteMilestone(r.id)}
+                                            >
+                                                <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+                                            </Popconfirm>
+                                        )}
                                     </Space>
                                 )
                             }
@@ -220,40 +278,89 @@ const ProjectDetailPage: React.FC = () => {
             key: 'tasks', label: `Công việc (${project.tasks?.length || 0})`,
             children: (
                 <div style={{ animation: 'fadeIn 0.3s' }}>
-                    <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); taskForm.resetFields(); setIsTaskModalOpen(true); }}>Thêm công việc</Button>
-                    </div>
+                    {canCreate && (
+                        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
+                            <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); taskForm.resetFields(); setIsTaskModalOpen(true); }}>Thêm công việc</Button>
+                        </div>
+                    )}
                     <Table
                         dataSource={project.tasks || []}
                         rowKey="id"
                         scroll={{ x: 1000 }}
                         columns={[
                             { title: 'Công việc', dataIndex: 'title', render: (t) => <Text strong>{t}</Text> },
-                            { title: 'Trạng thái', dataIndex: 'status', render: (s: string) => <Tag color={s === 'DONE' ? 'green' : s === 'IN_PROGRESS' ? 'blue' : 'default'}>{projectStatusLabel(s)}</Tag> },
+                            {
+                                title: 'Trạng thái', dataIndex: 'status', width: 150,
+                                render: (s: string, r: any) => {
+                                    const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
+                                    if (access.canChangeStatus) {
+                                        return (
+                                            <Select
+                                                size="small"
+                                                value={s}
+                                                loading={updatingTaskId === r.id}
+                                                style={{ width: 132 }}
+                                                onChange={(val) => handleQuickTaskStatusChange(r.id, val)}
+                                            >
+                                                {(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map(st => (
+                                                    <Option key={st} value={st}>
+                                                        <Tag color={taskStatusColor(st)} style={{ marginRight: 0 }}>{projectStatusLabel(st)}</Tag>
+                                                    </Option>
+                                                ))}
+                                            </Select>
+                                        );
+                                    }
+                                    return <Tag color={taskStatusColor(s)}>{projectStatusLabel(s)}</Tag>;
+                                }
+                            },
                             { title: 'Người phụ trách', dataIndex: 'assignee', render: (u: any) => u?.full_name ? <Space><Avatar size="small" icon={<UserOutlined />} />{u.full_name}</Space> : '-' },
-                            { title: 'Chi phí dự toán', dataIndex: 'estimated_cost', render: (c: number) => c ? <Text type="secondary">{c.toLocaleString()}đ</Text> : '-' },
-                            { title: 'Chi phí thực tế', dataIndex: 'actual_cost', render: (c: number) => c ? <Text type="danger">{c.toLocaleString()}đ</Text> : '-' },
+                            {
+                                title: 'Chi phí dự toán', dataIndex: 'estimated_cost',
+                                render: (c: any) => {
+                                    const formatted = formatProjectCost(c);
+                                    return formatted === '-' ? '-' : <Text type="secondary">{formatted}</Text>;
+                                }
+                            },
+                            {
+                                title: 'Chi phí thực tế', dataIndex: 'actual_cost',
+                                render: (c: any) => {
+                                    const formatted = formatProjectCost(c);
+                                    return formatted === '-' ? '-' : <Text type="danger">{formatted}</Text>;
+                                }
+                            },
                             { title: 'Ngày bắt đầu', dataIndex: 'start_date', render: (d: string) => d ? dayjs(d).format('DD/MM/YY') : '-' },
-                            { title: 'Hạn hoàn thành', dataIndex: 'due_date', render: (d: string) => d ? dayjs(d).format('DD/MM/YY') : '-' },
+                            {
+                                title: 'Hạn hoàn thành', dataIndex: 'due_date',
+                                render: (d: string, r: any) => d ? (
+                                    <span style={{ color: isTaskOverdue(d, r.status) ? 'red' : 'inherit' }}>
+                                        {dayjs(d).format('DD/MM/YY')}
+                                    </span>
+                                ) : '-'
+                            },
                             {
                                 title: 'Thao tác',
                                 key: 'timer',
                                 width: 140,
                                 align: 'right' as const,
-                                render: (r: any) => (
-                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
-                                        <TaskTimer taskId={r.id} />
-                                        <Button type="text" size="small" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => {
-                                            setEditingTask(r);
-                                            taskForm.setFieldsValue({
-                                                ...r,
-                                                start_date: r.start_date ? dayjs(r.start_date) : null,
-                                                due_date: r.due_date ? dayjs(r.due_date) : null
-                                            });
-                                            setIsTaskModalOpen(true);
-                                        }} />
-                                    </div>
-                                )
+                                render: (r: any) => {
+                                    const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
+                                    return (
+                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
+                                            <TaskTimer taskId={r.id} />
+                                            {access.canChangeStatus && (
+                                                <Button type="text" size="small" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => {
+                                                    setEditingTask(r);
+                                                    taskForm.setFieldsValue({
+                                                        ...r,
+                                                        start_date: r.start_date ? dayjs(r.start_date) : null,
+                                                        due_date: r.due_date ? dayjs(r.due_date) : null
+                                                    });
+                                                    setIsTaskModalOpen(true);
+                                                }} />
+                                            )}
+                                        </div>
+                                    );
+                                }
                             }
                         ]}
                     />
@@ -379,7 +486,7 @@ const ProjectDetailPage: React.FC = () => {
                 okText="Lưu"
                 cancelText="Huỷ"
                 title={editingMilestone ? "Chỉnh sửa mốc" : "Thêm mốc"}
-                open={isMilestoneModalOpen}
+                open={isMilestoneModalOpen && canManageMilestones}
                 onCancel={() => setIsMilestoneModalOpen(false)}
                 onOk={() => milestoneForm.submit()}
                 centered
@@ -404,8 +511,8 @@ const ProjectDetailPage: React.FC = () => {
                             <Option value="PLANNING">{projectStatusLabel('PLANNING')}</Option>
                             <Option value="ACTIVE">{projectStatusLabel('ACTIVE')}</Option>
                             <Option value="COMPLETED">{projectStatusLabel('COMPLETED')}</Option>
-                            <Option value="ARCHIVED">{projectStatusLabel('ARCHIVED')}</Option>
                             <Option value="ON_HOLD">{projectStatusLabel('ON_HOLD')}</Option>
+                            <Option value="CANCELLED">{projectStatusLabel('CANCELLED')}</Option>
                         </Select>
                     </Form.Item>
                 </Form>
@@ -415,48 +522,15 @@ const ProjectDetailPage: React.FC = () => {
                 okText="Lưu"
                 cancelText="Huỷ"
                 title={editingTask ? "Chỉnh sửa công việc" : "Thêm công việc"}
-                open={isTaskModalOpen}
+                open={isTaskModalOpen && (editingTask ? taskEditingAccess.canChangeStatus : canCreate)}
                 onCancel={() => setIsTaskModalOpen(false)}
                 onOk={() => taskForm.submit()}
                 width={600}
                 centered
             >
                 <Form form={taskForm} layout="vertical" onFinish={handleSaveTask} initialValues={{ status: 'TODO', priority: 'MEDIUM' }}>
-                    <Form.Item name="title" label="Tên công việc" rules={[{ required: true, message: 'Vui lòng nhập tên công việc' }]}><Input size="large" /></Form.Item>
-                    <Form.Item name="description" label="Mô tả"><Input.TextArea rows={3} /></Form.Item>
-
-                    <Row gutter={16}>
-                        <Col span={12}>
-                            <Form.Item name="milestone_id" label="Mốc">
-                                <Select size="large" allowClear>
-                                    {milestones.map(m => <Option key={m.id} value={m.id}>{m.title} ({projectStatusLabel(m.status)})</Option>)}
-                                </Select>
-                            </Form.Item>
-                        </Col>
-                        <Col span={12}>
-                            <Form.Item name="assignee_id" label="Người phụ trách">
-                                <Select size="large" showSearch optionFilterProp="children">
-                                    {users.map(u => <Option key={u.id} value={u.id}>{u.full_name}</Option>)}
-                                </Select>
-                            </Form.Item>
-                        </Col>
-                    </Row>
-
-                    <Row gutter={16}>
-                        <Col span={12}>
-                            <Form.Item name="start_date" label="Ngày bắt đầu">
-                                <DatePicker placeholder="Chọn ngày" size="large" showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
-                            </Form.Item>
-                        </Col>
-                        <Col span={12}>
-                            <Form.Item name="due_date" label="Hạn hoàn thành">
-                                <DatePicker placeholder="Chọn ngày" size="large" showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
-                            </Form.Item>
-                        </Col>
-                    </Row>
-
-                    <Row gutter={16}>
-                        <Col span={8}>
+                    {editingTask && taskEditingAccess.isLimitedAssigneeEdit ? (
+                        <>
                             <Form.Item name="status" label="Trạng thái">
                                 <Select size="large">
                                     <Option value="TODO">{projectStatusLabel('TODO')}</Option>
@@ -465,19 +539,68 @@ const ProjectDetailPage: React.FC = () => {
                                     <Option value="DONE">{projectStatusLabel('DONE')}</Option>
                                 </Select>
                             </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                            <Form.Item name="estimated_cost" label="Chi phí dự toán (đ)">
-                                <Input size="large" type="number" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                            <Form.Item name="actual_cost" label="Chi phí thực tế (đ)">
-                                <Input size="large" type="number" />
-                            </Form.Item>
-                        </Col>
-                    </Row>
-                    <Form.Item name="cost_note" label="Ghi chú chi phí"><Input.TextArea rows={2} /></Form.Item>
+                            <Form.Item name="description" label="Mô tả"><Input.TextArea rows={3} /></Form.Item>
+                        </>
+                    ) : (
+                        <>
+                            <Form.Item name="title" label="Tên công việc" rules={[{ required: true, message: 'Vui lòng nhập tên công việc' }]}><Input size="large" /></Form.Item>
+                            <Form.Item name="description" label="Mô tả"><Input.TextArea rows={3} /></Form.Item>
+
+                            <Row gutter={16}>
+                                <Col span={12}>
+                                    <Form.Item name="milestone_id" label="Mốc">
+                                        <Select size="large" allowClear>
+                                            {milestones.map(m => <Option key={m.id} value={m.id}>{m.title} ({projectStatusLabel(m.status)})</Option>)}
+                                        </Select>
+                                    </Form.Item>
+                                </Col>
+                                <Col span={12}>
+                                    <Form.Item name="assignee_id" label="Người phụ trách">
+                                        <Select size="large" showSearch optionFilterProp="children">
+                                            {users.map(u => <Option key={u.id} value={u.id}>{u.full_name}</Option>)}
+                                        </Select>
+                                    </Form.Item>
+                                </Col>
+                            </Row>
+
+                            <Row gutter={16}>
+                                <Col span={12}>
+                                    <Form.Item name="start_date" label="Ngày bắt đầu">
+                                        <DatePicker placeholder="Chọn ngày" size="large" showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
+                                    </Form.Item>
+                                </Col>
+                                <Col span={12}>
+                                    <Form.Item name="due_date" label="Hạn hoàn thành">
+                                        <DatePicker placeholder="Chọn ngày" size="large" showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
+                                    </Form.Item>
+                                </Col>
+                            </Row>
+
+                            <Row gutter={16}>
+                                <Col span={8}>
+                                    <Form.Item name="status" label="Trạng thái">
+                                        <Select size="large">
+                                            <Option value="TODO">{projectStatusLabel('TODO')}</Option>
+                                            <Option value="IN_PROGRESS">{projectStatusLabel('IN_PROGRESS')}</Option>
+                                            <Option value="REVIEW">{projectStatusLabel('REVIEW')}</Option>
+                                            <Option value="DONE">{projectStatusLabel('DONE')}</Option>
+                                        </Select>
+                                    </Form.Item>
+                                </Col>
+                                <Col span={8}>
+                                    <Form.Item name="estimated_cost" label="Chi phí dự toán (đ)">
+                                        <Input size="large" type="number" />
+                                    </Form.Item>
+                                </Col>
+                                <Col span={8}>
+                                    <Form.Item name="actual_cost" label="Chi phí thực tế (đ)">
+                                        <Input size="large" type="number" />
+                                    </Form.Item>
+                                </Col>
+                            </Row>
+                            <Form.Item name="cost_note" label="Ghi chú chi phí"><Input.TextArea rows={2} /></Form.Item>
+                        </>
+                    )}
                 </Form>
             </Modal>
 
@@ -485,7 +608,7 @@ const ProjectDetailPage: React.FC = () => {
                 okText="Lưu"
                 cancelText="Huỷ"
                 title="Quản lý thành viên"
-                open={isMembersModalOpen}
+                open={isMembersModalOpen && canUpdate}
                 onCancel={() => setIsMembersModalOpen(false)}
                 onOk={() => membersForm.submit()}
                 centered

@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button, message, Modal, Input } from 'antd';
-import { CaretRightOutlined, PauseOutlined, HistoryOutlined } from '@ant-design/icons';
+import { CaretRightOutlined, PauseOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import duration from 'dayjs/plugin/duration';
+import { getApiErrorMessage } from '../utils/projectLabels';
 
 dayjs.extend(duration);
 
@@ -15,7 +16,7 @@ interface TaskTimerProps {
 const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
     const [isRunning, setIsRunning] = useState(false);
     const [seconds, setSeconds] = useState(0);
-    const [intervalId, setIntervalId] = useState<NodeJS.Timeout | null>(null);
+    const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [logDescription, setLogDescription] = useState('');
 
@@ -24,7 +25,7 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
     useEffect(() => {
         checkRunningTimer();
         return () => {
-            if (intervalId) clearInterval(intervalId);
+            if (intervalRef.current) clearInterval(intervalRef.current);
         };
     }, [taskId]);
 
@@ -46,17 +47,16 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
             } else {
                 setIsRunning(false);
                 setSeconds(0);
-                if (intervalId) clearInterval(intervalId);
+                if (intervalRef.current) clearInterval(intervalRef.current);
             }
-        } catch (e) { console.error('Error checking timer', e); }
+        } catch (e) { console.error('Lỗi kiểm tra bộ đếm giờ', e); }
     };
 
     const startLocalTimer = () => {
-        if (intervalId) clearInterval(intervalId);
-        const id = setInterval(() => {
+        if (intervalRef.current) clearInterval(intervalRef.current);
+        intervalRef.current = setInterval(() => {
             setSeconds(prev => prev + 1);
         }, 1000);
-        setIntervalId(id);
     };
 
     const handleStart = async () => {
@@ -66,7 +66,7 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
             message.success('Đã bắt đầu tính giờ');
             startLocalTimer();
             if (onUpdate) onUpdate();
-        } catch (e) { message.error('Không thể bắt đầu tính giờ'); }
+        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể bắt đầu tính giờ')); }
     };
 
     const handleStopClick = () => {
@@ -80,12 +80,12 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
                 description: logDescription
             });
             setIsRunning(false);
-            if (intervalId) clearInterval(intervalId);
+            if (intervalRef.current) clearInterval(intervalRef.current);
             setIsModalOpen(false);
             setLogDescription('');
             message.success('Đã dừng và ghi lại thời gian làm việc');
             if (onUpdate) onUpdate();
-        } catch (e) { message.error('Không thể dừng tính giờ'); }
+        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể dừng tính giờ')); }
     };
 
     const formatTime = (totalSeconds: number) => {

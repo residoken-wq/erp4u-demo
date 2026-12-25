@@ -1,13 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Tag, Modal, Form, Input, Select, DatePicker, Row, Col, message, Progress, Avatar, Tooltip, Radio, Space } from 'antd';
-import { PlusOutlined, EditOutlined, CheckCircleOutlined, ClockCircleOutlined, FlagOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Card, Table, Button, Tag, Modal, Form, Input, Select, DatePicker, Row, Col, message, Radio, Popconfirm } from 'antd';
+import { PlusOutlined, EditOutlined, ClockCircleOutlined, FlagOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
-import { API_URL } from '../config';
 import useMobile from '../hooks/useMobile';
 import useAiDraft from '../hooks/useAiDraft';
 import usePermission from '../hooks/usePermission';
+import {
+    formatProjectCost,
+    getApiErrorMessage,
+    getTaskEditAccess,
+    isTaskOverdue,
+    projectPriorityLabel,
+    projectStatusLabel,
+    taskStatusColor,
+} from '../utils/projectLabels';
 
 const { Option } = Select;
 
@@ -23,8 +31,10 @@ const TasksPage: React.FC = () => {
     const [highlightTaskId, setHighlightTaskId] = useState<number | null>(null);
     const [projects, setProjects] = useState<any[]>([]);
     const [selectedProject, setSelectedProject] = useState<number | null>(null);
+    const [milestones, setMilestones] = useState<any[]>([]);
+    const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
     const isMobile = useMobile();
-    const { canCreate, canUpdate, canDelete } = usePermission('PROJECTS');
+    const { canUpdate, canDelete } = usePermission('PROJECTS');
 
     const { isAiDraft, warningBanner, confirm: confirmAiDraft } = useAiDraft({
         expectedKind: 'task',
@@ -58,6 +68,31 @@ const TasksPage: React.FC = () => {
     };
 
     useEffect(() => { fetchData(); }, []);
+
+    useEffect(() => {
+        if (!selectedProject) {
+            setMilestones([]);
+            return;
+        }
+        const proj = projects.find(p => p.id === selectedProject);
+        if (proj && Array.isArray(proj.milestones)) {
+            setMilestones(proj.milestones);
+            return;
+        }
+        let cancelled = false;
+        api.get(`/projects/${selectedProject}`)
+            .then(res => {
+                if (!cancelled) {
+                    setMilestones(Array.isArray(res.data?.milestones) ? res.data.milestones : []);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setMilestones([]);
+                }
+            });
+        return () => { cancelled = true; };
+    }, [selectedProject, projects]);
 
     // Handle URL params from notifications (deep linking)
     useEffect(() => {
@@ -93,11 +128,37 @@ const TasksPage: React.FC = () => {
         }
     }, [searchParams, tasks]);
 
+    const editingAccess = getTaskEditAccess(editingTask, currentUser?.id, canUpdate);
+
+    const handleQuickStatusChange = async (taskId: number, status: string) => {
+        setUpdatingStatusId(taskId);
+        try {
+            await api.put(`/tasks/${taskId}`, { status });
+            message.success('Đã cập nhật trạng thái');
+            fetchData();
+        } catch (e) {
+            message.error(getApiErrorMessage(e, 'Không thể cập nhật trạng thái'));
+        } finally {
+            setUpdatingStatusId(null);
+        }
+    };
+
     const handleSave = async (values: any) => {
         try {
+            if (!isAiDraft && editingTask && editingAccess.isLimitedAssigneeEdit) {
+                await api.put(`/tasks/${editingTask.id}`, {
+                    status: values.status,
+                    description: values.description,
+                });
+                message.success('Cập nhật thành công');
+                setIsModalOpen(false);
+                fetchData();
+                return;
+            }
+
             const payload = {
                 ...values,
-                creator_id: currentUser.id,
+                ...(editingTask ? {} : { creator_id: currentUser.id }),
                 due_date: values.due_date ? values.due_date.toISOString() : null
             };
 
@@ -119,12 +180,12 @@ const TasksPage: React.FC = () => {
             }
             setIsModalOpen(false);
             fetchData();
-        } catch (e) { message.error('Lỗi lưu'); }
+        } catch (e) { message.error(getApiErrorMessage(e, 'Lỗi lưu')); }
     };
 
     const handleDelete = async (id: number) => {
         try { await api.delete(`/tasks/${id}`); message.success('Đã xóa'); fetchData(); }
-        catch (e) { message.error('Lỗi xóa'); }
+        catch (e) { message.error(getApiErrorMessage(e, 'Lỗi xóa')); }
     };
 
     const getPriorityColor = (p: string) => {
@@ -136,12 +197,32 @@ const TasksPage: React.FC = () => {
 
     const columns = [
         {
-            title: 'Trạng thái', dataIndex: 'status', width: 120,
-            render: (s: string) => (
-                <Tag color={s === 'DONE' ? 'green' : s === 'IN_PROGRESS' ? 'processing' : 'default'}>
-                    {s === 'DONE' ? 'Hoàn thành' : s === 'IN_PROGRESS' ? 'Đang làm' : 'Cần làm'}
-                </Tag>
-            )
+            title: 'Trạng thái', dataIndex: 'status', width: 150,
+            render: (s: string, r: any) => {
+                const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
+                if (access.canChangeStatus) {
+                    return (
+                        <Select
+                            size="small"
+                            value={s}
+                            loading={updatingStatusId === r.id}
+                            style={{ width: 132 }}
+                            onChange={(val) => handleQuickStatusChange(r.id, val)}
+                        >
+                            {(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map(st => (
+                                <Option key={st} value={st}>
+                                    <Tag color={taskStatusColor(st)} style={{ marginRight: 0 }}>{projectStatusLabel(st)}</Tag>
+                                </Option>
+                            ))}
+                        </Select>
+                    );
+                }
+                return (
+                    <Tag color={taskStatusColor(s)}>
+                        {projectStatusLabel(s)}
+                    </Tag>
+                );
+            }
         },
         {
             title: 'Công việc', dataIndex: 'title',
@@ -153,14 +234,14 @@ const TasksPage: React.FC = () => {
             )
         },
         {
-            title: 'Mức độ', dataIndex: 'priority', width: 100, align: 'center' as const,
-            render: (p: string) => <Tag color={getPriorityColor(p)} icon={<FlagOutlined />}>{p}</Tag>
+            title: 'Mức độ', dataIndex: 'priority', width: 110, align: 'center' as const,
+            render: (p: string) => <Tag color={getPriorityColor(p)} icon={<FlagOutlined />}>{projectPriorityLabel(p)}</Tag>
         },
         {
             title: 'Hạn chót (Reminder)', dataIndex: 'due_date', width: 150,
-            render: (d: any) => {
+            render: (d: any, r: any) => {
                 if (!d) return '-';
-                const isOverdue = dayjs().isAfter(dayjs(d));
+                const isOverdue = isTaskOverdue(d, r.status);
                 return <span style={{ color: isOverdue ? 'red' : 'inherit' }}><ClockCircleOutlined /> {dayjs(d).format('DD/MM/YY HH:mm')}</span>
             }
         },
@@ -169,12 +250,12 @@ const TasksPage: React.FC = () => {
             render: (u: any) => u ? <Tag color="blue">{u.full_name}</Tag> : <Tag>Chưa gán</Tag>
         },
         {
-            title: 'Dự toán', dataIndex: 'estimated_cost', width: 110,
-            render: (c: number) => c ? c.toLocaleString() : '-'
+            title: 'Dự toán', dataIndex: 'estimated_cost', width: 120,
+            render: (c: any) => formatProjectCost(c)
         },
         {
-            title: 'Thực tế', dataIndex: 'actual_cost', width: 110,
-            render: (c: number) => c ? c.toLocaleString() : '-'
+            title: 'Thực tế', dataIndex: 'actual_cost', width: 120,
+            render: (c: any) => formatProjectCost(c)
         },
         {
             title: 'Người tạo', dataIndex: 'creator', width: 130,
@@ -193,9 +274,10 @@ const TasksPage: React.FC = () => {
             title: '', key: 'act', width: 100, align: 'right' as const,
             render: (r: any) => {
                 const isCreator = Number(r.creator_id) === Number(currentUser?.id);
+                const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
                 return (
                     <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end' }}>
-                        {(canUpdate || isCreator) && (
+                        {access.canChangeStatus && (
                             <Button size="small" icon={<EditOutlined />} onClick={() => {
                                 setEditingTask(r);
                                 setSelectedProject(r.project_id || null);
@@ -204,7 +286,14 @@ const TasksPage: React.FC = () => {
                             }} />
                         )}
                         {(canDelete || isCreator) && (
-                            <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleDelete(r.id)} />
+                            <Popconfirm
+                                title="Bạn có chắc muốn xoá công việc này?"
+                                okText="Xoá"
+                                cancelText="Huỷ"
+                                onConfirm={() => handleDelete(r.id)}
+                            >
+                                <Button size="small" danger icon={<DeleteOutlined />} />
+                            </Popconfirm>
                         )}
                     </div>
                 );
@@ -221,18 +310,19 @@ const TasksPage: React.FC = () => {
                 title={<span style={{ fontSize: isMobile ? 14 : 16 }}>Công Việc</span>}
                 extra={
                     isMobile ? (
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); form.resetFields(); setIsModalOpen(true) }} />
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); setSelectedProject(null); form.resetFields(); setIsModalOpen(true) }} />
                     ) : (
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); form.resetFields(); setIsModalOpen(true) }}>Thêm Công Việc</Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); setSelectedProject(null); form.resetFields(); setIsModalOpen(true) }}>Thêm Công Việc</Button>
                     )
                 }
             >
                 <div style={{ marginBottom: 16, overflowX: isMobile ? 'auto' : 'visible' }}>
                     <Radio.Group value={filterStatus} onChange={e => setFilterStatus(e.target.value)} buttonStyle="solid" size={isMobile ? 'small' : 'middle'}>
                         <Radio.Button value="ALL">Tất cả</Radio.Button>
-                        <Radio.Button value="TODO">Cần làm</Radio.Button>
-                        <Radio.Button value="IN_PROGRESS">{isMobile ? 'Đang XL' : 'Đang thực hiện'}</Radio.Button>
-                        <Radio.Button value="DONE">{isMobile ? 'Xong' : 'Hoàn thành'}</Radio.Button>
+                        <Radio.Button value="TODO">{projectStatusLabel('TODO')}</Radio.Button>
+                        <Radio.Button value="IN_PROGRESS">{isMobile ? 'Đang XL' : projectStatusLabel('IN_PROGRESS')}</Radio.Button>
+                        <Radio.Button value="REVIEW">{projectStatusLabel('REVIEW')}</Radio.Button>
+                        <Radio.Button value="DONE">{isMobile ? 'Xong' : projectStatusLabel('DONE')}</Radio.Button>
                     </Radio.Group>
                 </div>
                 <Table
@@ -251,6 +341,8 @@ const TasksPage: React.FC = () => {
             </Card>
 
             <Modal
+                okText="Lưu"
+                cancelText="Huỷ"
                 title={isAiDraft ? "Duyệt Nháp Công Việc (AI)" : (editingTask ? "Cập nhật Công Việc" : "Thêm Công Việc Mới")}
                 open={isModalOpen}
                 onCancel={() => setIsModalOpen(false)}
@@ -258,82 +350,98 @@ const TasksPage: React.FC = () => {
             >
                 {warningBanner}
                 <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ priority: 'MEDIUM', status: 'TODO' }}>
-                    <Form.Item name="title" label="Tên công việc" rules={[{ required: true }]}><Input /></Form.Item>
-                    <Form.Item name="description" label="Mô tả chi tiết"><Input.TextArea rows={3} /></Form.Item>
-
-                    <Row gutter={16}>
-                        <Col span={12}>
-                            <Form.Item name="priority" label="Mức độ ưu tiên">
-                                <Select>
-                                    <Option value="LOW">Thấp</Option>
-                                    <Option value="MEDIUM">Trung bình</Option>
-                                    <Option value="HIGH">Cao</Option>
-                                    <Option value="URGENT">Khẩn cấp</Option>
-                                </Select>
-                            </Form.Item>
-                        </Col>
-                        <Col span={12}>
+                    {!isAiDraft && editingTask && editingAccess.isLimitedAssigneeEdit ? (
+                        <>
                             <Form.Item name="status" label="Trạng thái">
                                 <Select>
-                                    <Option value="TODO">Cần làm</Option>
-                                    <Option value="IN_PROGRESS">Đang thực hiện</Option>
-                                    <Option value="REVIEW">Chờ duyệt</Option>
-                                    <Option value="DONE">Hoàn thành</Option>
+                                    <Option value="TODO">{projectStatusLabel('TODO')}</Option>
+                                    <Option value="IN_PROGRESS">{projectStatusLabel('IN_PROGRESS')}</Option>
+                                    <Option value="REVIEW">{projectStatusLabel('REVIEW')}</Option>
+                                    <Option value="DONE">{projectStatusLabel('DONE')}</Option>
                                 </Select>
                             </Form.Item>
-                        </Col>
-                    </Row>
+                            <Form.Item name="description" label="Mô tả chi tiết"><Input.TextArea rows={3} /></Form.Item>
+                        </>
+                    ) : (
+                        <>
+                            <Form.Item name="title" label="Tên công việc" rules={[{ required: true }]}><Input /></Form.Item>
+                            <Form.Item name="description" label="Mô tả chi tiết"><Input.TextArea rows={3} /></Form.Item>
 
-                    <Row gutter={16}>
-                        <Col span={12}>
-                            <Form.Item name="project_id" label="Dự án">
-                                <Select allowClear placeholder="Chọn dự án..." onChange={(val) => {
-                                    setSelectedProject(val);
-                                    form.setFieldsValue({ milestone_id: undefined });
-                                }}>
-                                    {projects.map(p => <Option key={p.id} value={p.id}>{p.title || p.name}</Option>)}
-                                </Select>
-                            </Form.Item>
-                        </Col>
-                        <Col span={12}>
-                            <Form.Item name="milestone_id" label="Milestone">
-                                <Select allowClear placeholder="Chọn milestone..." disabled={!selectedProject}>
-                                    {selectedProject && projects.find(p => p.id === selectedProject)?.milestones?.map((m: any) =>
-                                        <Option key={m.id} value={m.id}>{m.title}</Option>
-                                    )}
-                                </Select>
-                            </Form.Item>
-                        </Col>
-                    </Row>
+                            <Row gutter={16}>
+                                <Col span={12}>
+                                    <Form.Item name="priority" label="Mức độ ưu tiên">
+                                        <Select>
+                                            <Option value="LOW">{projectPriorityLabel('LOW')}</Option>
+                                            <Option value="MEDIUM">{projectPriorityLabel('MEDIUM')}</Option>
+                                            <Option value="HIGH">{projectPriorityLabel('HIGH')}</Option>
+                                            <Option value="URGENT">{projectPriorityLabel('URGENT')}</Option>
+                                        </Select>
+                                    </Form.Item>
+                                </Col>
+                                <Col span={12}>
+                                    <Form.Item name="status" label="Trạng thái">
+                                        <Select>
+                                            <Option value="TODO">{projectStatusLabel('TODO')}</Option>
+                                            <Option value="IN_PROGRESS">{projectStatusLabel('IN_PROGRESS')}</Option>
+                                            <Option value="REVIEW">{projectStatusLabel('REVIEW')}</Option>
+                                            <Option value="DONE">{projectStatusLabel('DONE')}</Option>
+                                        </Select>
+                                    </Form.Item>
+                                </Col>
+                            </Row>
 
-                    <Row gutter={16}>
-                        <Col span={12}>
-                            <Form.Item name="assignee_id" label="Giao cho ai?">
-                                <Select showSearch optionFilterProp="children">
-                                    {users.map(u => <Option key={u.id} value={u.id}>{u.full_name} ({u.username})</Option>)}
-                                </Select>
-                            </Form.Item>
-                        </Col>
-                        <Col span={12}>
-                            <Form.Item name="due_date" label="Hạn chót (Sẽ nhắc nhở)">
-                                <DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
-                            </Form.Item>
-                        </Col>
-                    </Row>
-                    <Row gutter={16}>
-                        <Col span={12}>
-                            <Form.Item name="estimated_cost" label="Chi phí dự toán (đ)">
-                                <Input type="number" />
-                            </Form.Item>
-                        </Col>
-                        <Col span={12}>
-                            <Form.Item name="actual_cost" label="Chi phí thực tế (đ)">
-                                <Input type="number" />
-                            </Form.Item>
-                        </Col>
-                    </Row>
-                    
-                    <Form.Item name="cost_note" label="Ghi chú chi phí"><Input.TextArea rows={2} /></Form.Item>
+                            <Row gutter={16}>
+                                <Col span={12}>
+                                    <Form.Item name="project_id" label="Dự án">
+                                        <Select allowClear placeholder="Chọn dự án..." onChange={(val) => {
+                                            setSelectedProject(val);
+                                            form.setFieldsValue({ milestone_id: undefined });
+                                        }}>
+                                            {projects.map(p => <Option key={p.id} value={p.id}>{p.title || p.name}</Option>)}
+                                        </Select>
+                                    </Form.Item>
+                                </Col>
+                                <Col span={12}>
+                                    <Form.Item name="milestone_id" label="Milestone">
+                                        <Select allowClear placeholder="Chọn milestone..." disabled={!selectedProject}>
+                                            {milestones.map((m: any) =>
+                                                <Option key={m.id} value={m.id}>{m.title}</Option>
+                                            )}
+                                        </Select>
+                                    </Form.Item>
+                                </Col>
+                            </Row>
+
+                            <Row gutter={16}>
+                                <Col span={12}>
+                                    <Form.Item name="assignee_id" label="Giao cho ai?">
+                                        <Select showSearch optionFilterProp="children">
+                                            {users.map(u => <Option key={u.id} value={u.id}>{u.full_name} ({u.username})</Option>)}
+                                        </Select>
+                                    </Form.Item>
+                                </Col>
+                                <Col span={12}>
+                                    <Form.Item name="due_date" label="Hạn chót (Sẽ nhắc nhở)">
+                                        <DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
+                                    </Form.Item>
+                                </Col>
+                            </Row>
+                            <Row gutter={16}>
+                                <Col span={12}>
+                                    <Form.Item name="estimated_cost" label="Chi phí dự toán (đ)">
+                                        <Input type="number" />
+                                    </Form.Item>
+                                </Col>
+                                <Col span={12}>
+                                    <Form.Item name="actual_cost" label="Chi phí thực tế (đ)">
+                                        <Input type="number" />
+                                    </Form.Item>
+                                </Col>
+                            </Row>
+
+                            <Form.Item name="cost_note" label="Ghi chú chi phí"><Input.TextArea rows={2} /></Form.Item>
+                        </>
+                    )}
                 </Form>
             </Modal>
         </div>

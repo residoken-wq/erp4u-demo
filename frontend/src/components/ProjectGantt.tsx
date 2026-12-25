@@ -4,6 +4,7 @@ import "gantt-task-react/dist/index.css";
 import dayjs from 'dayjs';
 import api from '../utils/api';
 import { message } from 'antd';
+import { getApiErrorMessage } from '../utils/projectLabels';
 
 interface ProjectGanttProps {
     tasks: any[];
@@ -85,7 +86,7 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
 
     // Fallback if no data
     if (ganttTasks.length === 0) {
-        return <div style={{ padding: 20, textAlign: 'center' }}>No timeline data available. Add milestones or tasks to see the chart.</div>;
+        return <div style={{ padding: 20, textAlign: 'center' }}>Chưa có mốc hoặc công việc để vẽ tiến độ</div>;
     }
 
     const handleDateChange = async (task: Task) => {
@@ -102,10 +103,10 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
             } else {
                 await api.put(`/tasks/${id}`, payload); // Need to ensure PUT /tasks/:id supports start_date
             }
-            message.success('Timeline updated');
+            message.success('Đã cập nhật tiến độ');
             if (onUpdate) onUpdate();
         } catch (e) {
-            message.error('Failed to update timeline');
+            message.error(getApiErrorMessage(e, 'Không cập nhật được tiến độ'));
         }
     };
 
