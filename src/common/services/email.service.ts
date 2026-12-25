@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import * as nodemailer from 'nodemailer';
 import { DemoModeService } from './demo-mode.service';
+import { TENANT_MAIL_FALLBACK, TenantMailFallback } from './tenant-mail-fallback';
 import { TenantConfigService } from '../tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../tenancy/tenant-context';
 
@@ -15,6 +16,7 @@ export class EmailService {
         private dataSource: DataSource,
         private readonly demoModeService: DemoModeService,
         @Optional() private readonly tenantConfigService?: TenantConfigService,
+        @Optional() @Inject(TENANT_MAIL_FALLBACK) private readonly mailFallback?: TenantMailFallback | null,
     ) {
     }
 
@@ -134,7 +136,8 @@ export class EmailService {
     async isSmtpConfigured(): Promise<boolean> {
         if (this.demoModeService.isDemoMode()) return false;
         const { host, port, user, pass } = await this.getResolvedSmtpConfig();
-        return Boolean(host && port && user && pass);
+        if (host && port && user && pass) return true;
+        return this.mailFallback ? this.mailFallback.isConfigured() : false;
     }
 
     async sendRequiredHtmlMail(
@@ -145,7 +148,18 @@ export class EmailService {
             throw new BadRequestException('Chế độ demo không hỗ trợ gửi email thật.');
         }
         const transporter = await this.createTransporter(cfg, true);
-        if (!transporter) throw new BadRequestException('Chưa cấu hình SMTP gửi email.');
+        if (!transporter) {
+            if (this.mailFallback && await this.mailFallback.isConfigured()) {
+                try {
+                    await this.mailFallback.send(to, subject, html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), html);
+                    return;
+                } catch {
+                    this.logger.warn('Fallback mail delivery failed');
+                    throw new BadRequestException('Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP.');
+                }
+            }
+            throw new BadRequestException('Chưa cấu hình SMTP gửi email.');
+        }
 
         try {
             const result = await transporter.sendMail({
@@ -167,7 +181,16 @@ export class EmailService {
         if (this.demoModeService.isDemoMode()) return;
         const cfg = await this.getResolvedSmtpConfig();
         const transporter = await this.createTransporter(cfg, true);
-        if (!transporter) return;
+        if (!transporter) {
+            if (this.mailFallback) {
+                try {
+                    if (await this.mailFallback.isConfigured()) await this.mailFallback.send(to, subject, text);
+                } catch {
+                    this.logger.warn('Confidential fallback email delivery failed');
+                }
+            }
+            return;
+        }
         try {
             await transporter.sendMail({
                 from: { name: cfg.fromName, address: cfg.fromEmail },

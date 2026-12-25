@@ -7,3 +7,4 @@ export * from './tenant-config.service';
 export * from './tenant-context.middleware';
 export * from './tenant-connection.hook';
 export * from './tenancy.module';
+export * from '../services/tenant-mail-fallback';

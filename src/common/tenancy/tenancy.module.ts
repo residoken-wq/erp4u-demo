@@ -10,6 +10,7 @@ import {
   normalizeProviderOverride,
   ProviderOverride,
 } from '../utils/provider-override.util';
+import { TENANT_MAIL_FALLBACK, TenantMailFallback } from '../services/tenant-mail-fallback';
 import { SingleTenantRegistry } from './single-tenant.registry';
 import { SingleTenantResolver } from './single-tenant.resolver';
 import { TenantConfigService } from './tenant-config.service';
@@ -24,6 +25,8 @@ export interface TenancyModuleOptions {
   tenantResolver?: ProviderOverride<TenantResolver>;
   tenantRegistry?: ProviderOverride<TenantRegistry>;
   tenantSeeders?: ProviderOverride<TenantSeeder[]>;
+  /** Optional mailer for tenants without own SMTP. Default: null (no fallback). */
+  tenantMailFallback?: ProviderOverride<TenantMailFallback>;
 }
 
 const DEFAULT_TENANCY_PROVIDERS: Provider[] = [
@@ -41,9 +44,11 @@ const DEFAULT_TENANCY_PROVIDERS: Provider[] = [
   TenantContextMiddleware,
   TenantConnectionHook,
   TenantSeedRunner,
+  { provide: TENANT_MAIL_FALLBACK, useValue: null },
 ];
 
 const TENANCY_EXPORTS = [
+  TENANT_MAIL_FALLBACK,
   TENANT_RESOLVER,
   TENANT_REGISTRY,
   TENANT_SEEDERS,
@@ -83,6 +88,10 @@ export class TenancyModule implements NestModule {
           useValue: [],
         };
 
+    const mailFallbackProvider: Provider = options.tenantMailFallback
+      ? normalizeProviderOverride(TENANT_MAIL_FALLBACK, options.tenantMailFallback)
+      : { provide: TENANT_MAIL_FALLBACK, useValue: null };
+
     return {
       module: TenancyModule,
       global: true,
@@ -92,6 +101,7 @@ export class TenancyModule implements NestModule {
         resolverProvider,
         registryProvider,
         seedersProvider,
+        mailFallbackProvider,
         TenantConfigService,
         TenantContextMiddleware,
         TenantConnectionHook,
