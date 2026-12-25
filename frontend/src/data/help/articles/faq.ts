@@ -164,7 +164,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Quản trị viên kiểm tra và cấp quyền',
-                description: 'Vào “Hệ thống & Phân quyền” → “Nhóm & Phân quyền”, mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết trong “Ma trận phân quyền” và lưu. Thay đổi áp dụng cho cả nhóm. Nếu tài khoản cần chuyển nhóm, quản trị viên thực hiện tại màn “Danh sách User”. Thử mở lại màn hình và thao tác sau khi quyền hoặc gói được điều chỉnh.',
+                description: 'Vào “Hệ thống” → “Nhóm & Phân quyền”, mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết trong “Ma trận phân quyền” và lưu. Thay đổi áp dụng cho cả nhóm. Nếu tài khoản cần chuyển nhóm, quản trị viên thực hiện tại màn “Danh sách User”. Thử mở lại màn hình và thao tác sau khi quyền hoặc gói được điều chỉnh.',
             },
             {
                 title: '4. Khi thấy nút bị mờ',

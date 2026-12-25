@@ -668,7 +668,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/COR-017-step-01-vi.webp',
                 title: '1. Mở biểu mẫu sản phẩm',
-                description: 'Chọn “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” → “Thêm Mới”.',
+                description: 'Chọn “Sản phẩm” → “Sản phẩm (Lẻ)” → “Thêm Mới”.',
             },
             {
                 title: '2. Lưu sản phẩm',
@@ -746,7 +746,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/COR-019-step-01-vi.png',
                 title: '1. Tạo hồ sơ combo',
-                description: 'Chọn “Quản lý sản phẩm” → “Combo sản phẩm” → “Tạo Combo”. Nhập “Mã Combo” CB-TEST-01 và “Tên Combo” Combo Test 01.',
+                description: 'Chọn “Sản phẩm” → “Combo sản phẩm” → “Tạo Combo”. Nhập “Mã Combo” CB-TEST-01 và “Tên Combo” Combo Test 01.',
             },
             {
                 title: '2. Khai báo thành phần',
@@ -785,7 +785,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/COR-020-step-01-vi.png',
                 title: '1. Mở danh mục',
-                description: 'Chọn “Quản lý sản phẩm” → “Danh mục & Định giá” → “Thêm Danh Mục”.',
+                description: 'Chọn “Sản phẩm” → “Danh mục & Định giá” → “Thêm Danh Mục”.',
             },
             {
                 title: '2. Nhập thông tin danh mục',

@@ -814,7 +814,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/AI-022-step-01-vi.png',
                 title: "1. Mở và làm mới báo cáo",
-                description: "Mở mục “AI Dashboard” trong “Hệ thống & Phân quyền” trên tenant dùng gói AI. Bấm “Làm mới”.",
+                description: "Mở mục “AI Dashboard” trong “Hệ thống” trên tenant dùng gói AI. Bấm “Làm mới”.",
             },
             {
                 title: "2. Đọc số liệu sử dụng",
