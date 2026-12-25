@@ -91,7 +91,7 @@ export const settingsViewOnly = {
             actions: [
                 ...gotoBlur('/system/settings?tab=print_branding'),
                 // Trang chưa đọc ?tab= khi tải: phải bấm tab.
-                { type: 'click', text: 'Mẫu In & Nhận Diện Portal', exact: true },
+                { type: 'click', text: /^Mẫu in & nhận diện portal$/i },
                 { type: 'wait', text: 'Mẫu in mặc định theo chứng từ', exact: true },
                 { type: 'scroll', text: 'Mẫu in mặc định theo chứng từ', exact: true },
                 {
@@ -191,7 +191,14 @@ export const settingsViewOnly = {
                 ...gotoBlur('/system/settings?tab=dashboard_layout'),
                 studioTab('Bố cục dashboard'),
                 { type: 'wait', text: 'Bố cục dashboard theo vai trò', exact: true },
-                { type: 'select', role: 'combobox', name: /Chọn vai trò/, option: 'Kinh Doanh' },
+                {
+                    // Select vai trò không có aria-label: bấm theo placeholder rồi chọn option.
+                    type: 'custom',
+                    fn: async ({ page }) => {
+                        await page.locator('.ant-select').filter({ hasText: 'Chọn vai trò' }).first().click();
+                        await page.locator('.ant-select-item-option').filter({ hasText: /Kinh doanh/i }).first().click();
+                    },
+                },
                 { type: 'wait', role: 'button', name: /Khôi phục mặc định/ },
                 {
                     type: 'custom',
