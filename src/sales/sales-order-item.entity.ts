@@ -1,3 +1,4 @@
+import type { CostSnapshot } from '../common/cost-snapshot/snapshot';
 import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { SalesOrder } from './sales-order.entity';
 import { Product } from '../products/product.entity'; // Import Product Entity
@@ -87,4 +88,7 @@ export class SalesOrderItem {
 
   @Column('text', { nullable: true })
   internal_note: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  expected_cost_snapshot: CostSnapshot | null;
 }

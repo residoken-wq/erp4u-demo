@@ -9,17 +9,21 @@ describe('ProductionOrderActualCost migration (1795688820000)', () => {
 
     const meta = ds.getMetadata('production_orders');
     const colNames = meta.columns.map((c) => c.databaseName);
-    expect(colNames.slice(-4)).toEqual([
+    expect(colNames.slice(-5)).toEqual([
       'actual_material_cost',
       'actual_quantity',
       'actual_unit_cost',
       'cost_snapshot',
+      'standard_cost_snapshot',
     ]);
     const byName = (n: string) => meta.columns.find((c) => c.databaseName === n)!;
     expect(byName('actual_material_cost')).toMatchObject({ type: 'numeric', precision: 18, scale: 4, isNullable: true });
     expect(byName('actual_quantity')).toMatchObject({ type: 'numeric', precision: 15, scale: 2, isNullable: true });
     expect(byName('actual_unit_cost')).toMatchObject({ type: 'numeric', precision: 18, scale: 4, isNullable: true });
     expect(byName('cost_snapshot')).toMatchObject({ type: 'jsonb', isNullable: true });
+    expect(byName('standard_cost_snapshot')).toMatchObject({ type: 'jsonb', isNullable: true });
+    const salesColumns = ds.getMetadata('sales_order_items').columns;
+    expect(salesColumns.at(-1)).toMatchObject({ databaseName: 'expected_cost_snapshot', type: 'jsonb', isNullable: true });
     for (const n of ['actual_material_cost', 'actual_quantity', 'actual_unit_cost', 'cost_snapshot']) {
       expect(byName(n).default).toBeUndefined();
     }

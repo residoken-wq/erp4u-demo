@@ -528,6 +528,8 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
       const manager: any = {
         getRepository: jest.fn((entity: any) => {
           const name = entity?.name || entity;
+          if (name === 'BOM') return { find: async () => [{ material_id: 50, quantity: 1 }] };
+          if (['Material', 'ProductRouting', 'ProductLogistics', 'ProductComponent'].includes(name)) return { find: async () => [] };
           if (name === 'GoodsIssue') return giRepo;
           if (name === 'GoodsIssueItem') return giItemRepo;
           if (name === 'ProductionOrderIssueAllocation') return allocRepo;
@@ -873,6 +875,8 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
       const prodTxManager: any = {
         getRepository: jest.fn((entity: any) => {
           const name = entity?.name || entity;
+          if (name === 'BOM') return { find: async () => [{ material_id: 50, quantity: 1 }] };
+          if (['ProductRouting', 'ProductLogistics', 'ProductComponent'].includes(name)) return { find: async () => [] };
           if (name === 'ProductionOrder') {
             return {
               findOne: jest.fn(async ({ lock }: any) => {
@@ -919,6 +923,7 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
           }
           if (name === 'Material') {
             return {
+              find: async () => [{ id: 50 }],
               findOne: jest.fn(async ({ lock }: any) => {
                 if (lock) startLocks.push('Material');
                 return { id: 50, code: 'NPL-50' };

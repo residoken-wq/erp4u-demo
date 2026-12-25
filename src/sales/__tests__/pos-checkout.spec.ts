@@ -219,6 +219,10 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       expect(result.total_amount).toBe(100000);
       expect(result.pos_shift_id).toBeNull();
       expect(result.assigned_to_id).toBe(11);
+      expect(result.items[0].expected_cost_snapshot).toMatchObject({
+        captured_on: 'POS', price_source: 'PRODUCT_COST_PRICE', booked_quantity: 2, production_quantity: 0,
+        components: [{ type: 'STOCK', quantity: 2, unit_price: null, estimated: true }],
+      });
 
       // Verify transaction / receipt created
       expect(mockTransRepo.create).toHaveBeenCalledWith(

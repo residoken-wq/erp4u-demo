@@ -187,6 +187,7 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     };
 
     const materialRepo: any = {
+      find: jest.fn(async () => state.materials),
       findOne: jest.fn(async ({ where, lock }: any) => {
         if (lock) locks.push(`Material:${where?.id}`);
         return state.materials.find((m) => Number(m.id) === Number(where.id)) || null;
@@ -337,6 +338,11 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
         if (name === 'SalesOrderItem') return soItemRepo;
         if (name === 'Product') return { findOne: jest.fn(async ({ where }: any) => state.products.find((p) => Number(p.id) === Number(where.id)) || null) };
         if (name === 'Warehouse') return warehouseRepo;
+        if (name === 'BOM') return { find: async ({ where }) => {
+          const product = state.products.find(p => p.id === where.product_id);
+          return bomsBySku[product.sku] || [];
+        } };
+        if (['ProductRouting', 'ProductLogistics', 'ProductComponent'].includes(name)) return { find: async () => [] };
         if (name === 'Material') return materialRepo;
         if (name === 'InventoryStock') return stockRepo;
         if (name === 'StockHistory') return historyRepo;

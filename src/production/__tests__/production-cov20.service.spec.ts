@@ -185,6 +185,7 @@ function createHarness(overrides?: {
 
   const manager: any = {
     getRepository: jest.fn((entity: any) => {
+      if (entity === 'BOM') return { find: ({ where }) => productsService.getProductBOM(products.find(p => p.id === where.product_id)?.sku) };
       if (entity === ProductionOrder) return prodRepo;
       if (entity === WorkOrder) return woRepo;
       if (entity === WorkOrderStep) return stepRepo;

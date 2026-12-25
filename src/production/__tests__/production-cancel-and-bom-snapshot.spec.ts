@@ -550,6 +550,7 @@ describe('GOLIVE-FIX8 — Cancellation & BOM Snapshot with Waste Percent (33-01 
         if (name === 'ProductionFulfillmentOrder') return pfoRepo;
         if (name === 'WorkOrder') return { find: jest.fn(async () => []), findOne: jest.fn(async () => null) };
         if (name === 'Product') return productRepo;
+        if (['ProductRouting', 'ProductLogistics', 'ProductComponent'].includes(name)) return { find: async () => [] };
         if (name === 'Material') return materialRepo;
         if (name === 'Warehouse') return warehouseRepo;
         if (name === 'InventoryStock') return stockRepo;
@@ -652,6 +653,26 @@ describe('GOLIVE-FIX8 — Cancellation & BOM Snapshot with Waste Percent (33-01 
       manager,
     };
   }
+
+  it('freezes order BOM and release prices even after a change and a second start attempt', async () => {
+    const h = createHarness({
+      initialBomsBySku: { 'SP-10': [{ material_id: 50, quantity: 2, waste_percent: 10 }] },
+      initialMaterialStock: 100, materialCostPrice: 20,
+    });
+    const order = await h.prodService.createOrder({ code: 'LSX-DEMO-01', product_id: 10, pfo_id: 5, quantity: 10 });
+    h.setBoms({ 'SP-10': [{ material_id: 50, quantity: 8 }] });
+    await h.prodService.startProduction(order.id);
+    const saved = h.state.orders.find(o => o.id === order.id);
+    const original = structuredClone(saved.standard_cost_snapshot);
+    expect(original).toMatchObject({
+      plan: { pfo_id: 5 }, production_quantity: 10,
+      components: [{ type: 'MATERIAL', ref_id: 50, quantity: 22, unit_price: 20, amount: 440 }],
+    });
+    h.state.materials[0].cost_price = 40;
+    h.setBoms({});
+    await expect(h.prodService.startProduction(order.id)).rejects.toThrow();
+    expect(h.state.orders.find(o => o.id === order.id).standard_cost_snapshot).toEqual(original);
+  });
 
   describe('33-01: Cancel internal production order & return unconsumed NPL', () => {
     it('cancels internal order, returns full issued NPL at export cost, reverses finance, and is idempotent on retry', async () => {

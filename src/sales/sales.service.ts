@@ -1,3 +1,5 @@
+import { snapshot } from '../common/cost-snapshot/snapshot';
+import { loadParts } from '../common/cost-snapshot/load-parts';
 import { computeContractOrderHash, isContractStale, resolveContractCode } from './contract.helper';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
@@ -1385,7 +1387,7 @@ export class SalesService {
             if (stockProductIds.size > 0) {
                 await this.inventoryService.assertWarehouseInTx?.('KHO_TP', 'PRODUCT', manager);
             }
-            await this.lockProductsAscending(manager, stockProductIds);
+            const posProducts = await this.lockProductsAscending(manager, stockProductIds);
             await this.inventoryService.lockStocksInOrder?.(
                 Array.from(stockProductIds, itemId => ({ warehouseCode: 'KHO_TP', itemType: 'PRODUCT', itemId })),
                 manager,
@@ -1506,7 +1508,10 @@ export class SalesService {
 
             const savedOrder = await manager.getRepository(SalesOrder).save(order);
 
+            const soldAt = new Date();
             const orderItems = orderItemsData.map(item => manager.getRepository(SalesOrderItem).create({
+                expected_cost_snapshot: snapshot('POS', soldAt, item.product.id, Number(item.quantity),
+                    Number(item.quantity), (posProducts.get(item.product.id) ?? item.product).cost_price, []),
                 order: savedOrder,
                 sku: item.sku,
                 product: item.product,
@@ -2779,6 +2784,24 @@ export class SalesService {
                     throw new BadRequestException('Chỉ có thể xác nhận đơn hàng đang chờ xác nhận');
                 }
                 order.confirmed_at = new Date();
+                const items = manager.getRepository(SalesOrderItem);
+                const pending = await items.find({
+                    where: { order_id: id, expected_cost_snapshot: IsNull() },
+                    order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
+                });
+                const ids = [...new Set(pending.map(item => item.product_id).filter(Boolean))];
+                const products = ids.length ? await manager.getRepository(Product).find({ where: { id: In(ids) } }) : [];
+                const byId = new Map(products.map(product => [product.id, product]));
+                const productionIds = pending
+                    .filter(item => item.product_id && Number(item.quantity) > Number(item.booked_quantity ?? 0))
+                    .map(item => item.product_id);
+                const parts = await loadParts(manager, [...new Set(productionIds)]);
+                for (const item of pending) {
+                    const expected = snapshot('SO_CONFIRMATION', order.confirmed_at, item.product_id,
+                        Number(item.quantity), Number(item.booked_quantity ?? 0), byId.get(item.product_id)?.cost_price,
+                        parts.get(item.product_id) ?? []);
+                    await items.update({ id: item.id, expected_cost_snapshot: IsNull() }, { expected_cost_snapshot: expected });
+                }
                 order.confirmed_by_id = actor.id;
                 order.confirmed_by_name = actor.full_name || actor.username || String(actor.id);
                 await orders.save(order);
