@@ -112,7 +112,25 @@ export class TasksService {
             query.take(filters.limit);
         }
 
-        return query.getMany();
+        return this.redactLinks(await query.getMany(), user);
+    }
+
+    /** Người xem không có quyền truy cập dự án chỉ thấy {id, title(, status)} của dự án/mốc lồng. */
+    private async redactLinks<T extends Task | null | undefined>(rows: T[], user: any): Promise<T[]> {
+        if (await this.canUpdateAllTasks(user)) return rows;
+        const allowed = new Map<number, boolean>();
+        for (const task of rows) {
+            const pid = task?.project_id;
+            if (!task || pid == null || (!task.project && !task.milestone)) continue;
+            if (!allowed.has(pid)) {
+                allowed.set(pid, await this.projects.assertProjectAccess(pid, user).then(() => true, () => false));
+            }
+            if (allowed.get(pid)) continue;
+            const t = task as any;
+            if (t.project) t.project = { id: t.project.id, title: t.project.title, status: t.project.status };
+            if (t.milestone) t.milestone = { id: t.milestone.id, title: t.milestone.title };
+        }
+        return rows;
     }
 
     private linkId(value: unknown) {
@@ -168,6 +186,15 @@ export class TasksService {
             const parent = await this.projects.milestoneProjectId(milestone);
             if (project != null && project !== parent) throw new BadRequestException('Mốc không thuộc dự án');
             if (project == null) project = patch.project_id = parent;
+        }
+        const sources = [old?.project_id].filter(id => id != null && changed && id !== project) as number[];
+        for (const source of sources) {
+            try {
+                await this.projects.assertProjectAccess(source, user);
+            } catch (error) {
+                if (error instanceof NotFoundException) throw new ForbiddenException('Không có quyền truy cập dự án');
+                throw error;
+            }
         }
         if (project != null && changed) {
             try {
@@ -228,6 +255,7 @@ export class TasksService {
 
         if (Object.keys(sanitized).length) await this.taskRepo.update(id, sanitized);
         const updatedTask = await this.taskRepo.findOne({ where: { id }, relations: ['assignee', 'creator', 'project', 'milestone'] });
+        if (updatedTask) await this.redactLinks([updatedTask], user);
 
         // Notify if assignee changed
         if (sanitized.assignee_id && sanitized.assignee_id !== oldAssigneeId && sanitized.assignee_id !== updatedTask?.creator_id) {
@@ -289,11 +317,11 @@ export class TasksService {
         }
 
         const userId = Number(user?.id || user?.userId || 0);
-        if (oldTask.creator_id !== userId && !await this.canUpdateAllTasks(user)) {
-            if (!oldTask.project_id || !await hasPermission(user, this.permCacheService, 'PROJECTS', 'delete')) {
+        if (oldTask.creator_id !== userId) {
+            if (!await hasPermission(user, this.permCacheService, 'PROJECTS', 'delete')) {
                 throw new ForbiddenException('Không có quyền xoá công việc này');
             }
-            await this.projects.assertProjectAccess(oldTask.project_id, user);
+            if (oldTask.project_id) await this.projects.assertProjectAccess(oldTask.project_id, user);
         }
 
         if (await this.projects.hasTaskDocuments(id)) {

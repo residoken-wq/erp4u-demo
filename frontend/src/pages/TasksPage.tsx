@@ -35,7 +35,8 @@ const TasksPage: React.FC = () => {
     const [milestones, setMilestones] = useState<any[]>([]);
     const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
     const isMobile = useMobile();
-    const { canUpdate, canDelete } = usePermission('PROJECTS');
+    const { canView, canUpdate, canDelete } = usePermission('PROJECTS');
+    const [milestoneError, setMilestoneError] = useState<string | null>(null);
 
     const { isAiDraft, warningBanner, confirm: confirmAiDraft } = useAiDraft({
         expectedKind: 'task',
@@ -59,7 +60,7 @@ const TasksPage: React.FC = () => {
             const [resTasks, resUsers, resProjects] = await Promise.all([
                 api.get('/tasks'),
                 api.get('/lookups/users').catch(() => ({ data: [] })),
-                api.get('/lookups/projects').catch(() => ({ data: [] }))
+                (canView ? api.get('/projects') : Promise.resolve({ data: [] })).catch(() => ({ data: [] }))
             ]);
             setTasks(resTasks.data);
             setUsers(resUsers.data);
@@ -71,6 +72,7 @@ const TasksPage: React.FC = () => {
     useEffect(() => { fetchData(); }, []);
 
     useEffect(() => {
+        setMilestoneError(null);
         if (!selectedProject) {
             setMilestones([]);
             return;
@@ -80,6 +82,11 @@ const TasksPage: React.FC = () => {
             setMilestones(proj.milestones);
             return;
         }
+        if (!canView) {
+            setMilestones([]);
+            setMilestoneError('Bạn không có quyền xem mốc của dự án này');
+            return;
+        }
         let cancelled = false;
         api.get(`/projects/${selectedProject}`)
             .then(res => {
@@ -87,13 +94,16 @@ const TasksPage: React.FC = () => {
                     setMilestones(Array.isArray(res.data?.milestones) ? res.data.milestones : []);
                 }
             })
-            .catch(() => {
+            .catch((e) => {
                 if (!cancelled) {
                     setMilestones([]);
+                    const msg = getApiErrorMessage(e, 'Không thể tải mốc của dự án');
+                    setMilestoneError(msg);
+                    message.error(msg);
                 }
             });
         return () => { cancelled = true; };
-    }, [selectedProject, projects]);
+    }, [selectedProject, projects, canView]);
 
     // Handle URL params from notifications (deep linking)
     useEffect(() => {
@@ -399,12 +409,13 @@ const TasksPage: React.FC = () => {
                                             setSelectedProject(val);
                                             form.setFieldsValue({ milestone_id: null });
                                         }}>
-                                            {projects.map(p => <Option key={p.id} value={p.id}>{p.title || p.name}</Option>)}
+                                            {[...projects, ...(editingTask?.project && !projects.some(p => p.id === editingTask.project.id) ? [editingTask.project] : [])]
+                                                .map(p => <Option key={p.id} value={p.id}>{p.title || p.name}</Option>)}
                                         </Select>
                                     </Form.Item>
                                 </Col>
                                 <Col span={12}>
-                                    <Form.Item name="milestone_id" label="Milestone">
+                                    <Form.Item name="milestone_id" label="Milestone" validateStatus={milestoneError ? 'error' : undefined} help={milestoneError || undefined}>
                                         <Select allowClear placeholder="Chọn milestone..." disabled={!selectedProject}>
                                             {milestones.map((m: any) =>
                                                 <Option key={m.id} value={m.id}>{m.title}</Option>

@@ -26,7 +26,6 @@ const ProjectDetailPage: React.FC = () => {
     const navigate = useNavigate();
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PROJECTS');
-    const canManageMilestones = canCreate || canUpdate;
     const currentUser = (() => {
         try { return JSON.parse(localStorage.getItem('user') || '{}'); }
         catch { return {}; }
@@ -55,7 +54,11 @@ const ProjectDetailPage: React.FC = () => {
 
     const taskEditingAccess = getTaskEditAccess(editingTask, currentUser?.id, canUpdate);
 
+    const fetchSeq = React.useRef(0);
+
     const fetchProject = async () => {
+        const seq = ++fetchSeq.current;
+        const stale = () => seq !== fetchSeq.current;
         setLoading(true);
         try {
             const [resProject, resUsers, resCostSummary] = await Promise.all([
@@ -63,18 +66,25 @@ const ProjectDetailPage: React.FC = () => {
                 api.get('/lookups/users').catch(() => ({ data: [] })),
                 api.get(`/projects/${id}/cost-summary`).catch(() => ({ data: null }))
             ]);
+            if (stale()) return;
             setProject(resProject.data);
             setMilestones(resProject.data.milestones || []);
             setUsers(resUsers.data);
-            if (resCostSummary.data) setCostSummary(resCostSummary.data);
-        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể tải dữ liệu dự án')); }
-        setLoading(false);
+            setCostSummary(resCostSummary.data ?? null);
+        } catch (e) { if (!stale()) message.error(getApiErrorMessage(e, 'Không thể tải dữ liệu dự án')); }
+        if (!stale()) setLoading(false);
     };
 
-    useEffect(() => { fetchProject(); }, [id]);
+    useEffect(() => {
+        setProject(null);
+        setMilestones([]);
+        setCostSummary(null);
+        fetchProject();
+        return () => { fetchSeq.current++; };
+    }, [id]);
 
     const handleSaveMilestone = async (values: any) => {
-        if (!canManageMilestones) return;
+        if (editingMilestone ? !canUpdate : !canCreate) return;
         try {
             const payload = {
                 ...values,
@@ -233,7 +243,7 @@ const ProjectDetailPage: React.FC = () => {
             key: 'milestones', label: `Mốc (${milestones.length})`,
             children: (
                 <div style={{ animation: 'fadeIn 0.3s' }}>
-                    {canManageMilestones && (
+                    {canCreate && (
                         <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
                             <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingMilestone(null); milestoneForm.resetFields(); setIsMilestoneModalOpen(true) }}>Thêm mốc</Button>
                         </div>
@@ -253,7 +263,7 @@ const ProjectDetailPage: React.FC = () => {
                                 title: 'Thao tác', key: 'act', width: 100, align: 'right' as const,
                                 render: (r) => (
                                     <Space size="small">
-                                        {canManageMilestones && (
+                                        {canUpdate && (
                                             <Button type="text" size="small" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => { setEditingMilestone(r); milestoneForm.setFieldsValue({ ...r, start_date: r.start_date ? dayjs(r.start_date) : null, due_date: r.due_date ? dayjs(r.due_date) : null }); setIsMilestoneModalOpen(true) }} />
                                         )}
                                         {canDelete && (
@@ -486,7 +496,7 @@ const ProjectDetailPage: React.FC = () => {
                 okText="Lưu"
                 cancelText="Huỷ"
                 title={editingMilestone ? "Chỉnh sửa mốc" : "Thêm mốc"}
-                open={isMilestoneModalOpen && canManageMilestones}
+                open={isMilestoneModalOpen && (editingMilestone ? canUpdate : canCreate)}
                 onCancel={() => setIsMilestoneModalOpen(false)}
                 onOk={() => milestoneForm.submit()}
                 centered
