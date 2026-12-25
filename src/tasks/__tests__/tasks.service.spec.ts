@@ -415,6 +415,32 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       const logs = await service.getTaskLogs(1, { id: 10, groupId: 1 });
       expect(logs).toHaveLength(1);
     });
+
+    it('allows project creator via assertProjectAccess, denies outsiders with 403, and throws 404 when missing', async () => {
+      const service = await createService();
+      projects.assertProjectAccess.mockClear();
+      tasks.push({ id: 2, title: 'Project Task', creator_id: 10, assignee_id: 20, project_id: 55 });
+      timeLogs.push({ id: 1, task_id: 2, user_id: 20, start_time: new Date() });
+
+      // Outside scopeRead (mockQueryBuilder.getExists = false), but has project access (e.g. project creator)
+      const projectCreator = { id: 77, groupId: 2 };
+      projects.assertProjectAccess.mockResolvedValueOnce(undefined);
+      const logs = await service.getTaskLogs(2, projectCreator);
+      expect(projects.assertProjectAccess).toHaveBeenCalledWith(55, projectCreator);
+      expect(logs).toHaveLength(1);
+      expect(logs[0].task_id).toBe(2);
+
+      // Outsider denied by assertProjectAccess (throws NotFoundException) -> 403 ForbiddenException
+      mockTimeLogRepo.find.mockClear();
+      const outsider = { id: 88, groupId: 2 };
+      projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException('Project not found or access denied'));
+      await expect(service.getTaskLogs(2, outsider)).rejects.toThrow(ForbiddenException);
+      expect(projects.assertProjectAccess).toHaveBeenCalledWith(55, outsider);
+      expect(mockTimeLogRepo.find).not.toHaveBeenCalled();
+
+      // Missing task -> 404 NotFoundException
+      await expect(service.getTaskLogs(999, projectCreator)).rejects.toThrow(NotFoundException);
+    });
   });
 
   describe('checkDeadlines cron', () => {
