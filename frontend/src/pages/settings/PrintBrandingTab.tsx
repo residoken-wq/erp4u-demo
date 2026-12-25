@@ -43,7 +43,7 @@ const { Title, Text, Paragraph } = Typography;
 // =========================================================================
 // TAB 2: MẪU IN & NHẬN DIỆN PORTAL (PRINT BRANDING & TEMPLATES)
 // =========================================================================
-export const PrintBrandingTab: React.FC = () => {
+export const PrintBrandingTab: React.FC<{ canUpdateSystem: boolean }> = ({ canUpdateSystem }) => {
     const [bannerUrl, setBannerUrl] = useState('');
     const [stampUrl, setStampUrl] = useState('');
     const [watermarkUrl, setWatermarkUrl] = useState('');
@@ -411,7 +411,7 @@ export const PrintBrandingTab: React.FC = () => {
             <p>Mẫu Bill POS áp dụng cho cả biên lai tại quầy và bill in từ Portal.</p>
             <Row gutter={[16, 16]}>
                 {(['QUOTATION', 'SALES_INVOICE', 'POS_RECEIPT'] as const).map(type =>
-                    <DefaultPrintCard key={type} type={type} branding={{
+                    <DefaultPrintCard key={type} canUpdateSystem={canUpdateSystem} type={type} branding={{
                         print_header_banner: bannerUrl, company_stamp_image: stampUrl,
                         print_primary_color: primaryColor, print_footer_note: footerNote,
                     }} />
