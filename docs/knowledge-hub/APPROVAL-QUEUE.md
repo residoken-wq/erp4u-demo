@@ -444,3 +444,11 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | ROLE-004 | Hướng dẫn theo vai trò · Nhân viên kho | Cập nhật thao tác xuất NPL (#531), huỷ phiếu trả NCC (#521), tách người chốt và đảo phiếu kiểm kê (#504, #511, #513, #521); liên kết ADM-031. | `/inventory` | [x] |
 | ROLE-005 | Hướng dẫn theo vai trò · Điều độ sản xuất | Cập nhật nút Bắt đầu sau PXK NPL, cảnh báo hoàn tất lệnh (#531), huỷ lệnh không chặn đóng PFO (#539); liên kết ADM-031. | `/planning` | [x] |
 | ROLE-007 | Hướng dẫn theo vai trò · Nhân viên nhân sự | Cập nhật xử lý banner công chuẩn 26 (#507, #509), giờ nghỉ đã trừ và BHXH ca giờ (#520); liên kết ADM-031. | `/hr` | [x] |
+
+## Đợt v0.31.17 — Giá vốn sản xuất & Lợi nhuận SO
+
+| ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
+| --- | --- | --- | --- | --- |
+| FIN-020 | Xem chi phí dự kiến và lợi nhuận đơn bán | Bổ sung cột “Dự toán gốc” (chốt khi xác nhận SO/POS, không cộng dòng thêm sau xác nhận), nhãn “ước tính lại” trên “Tổng Chi Dự Kiến” và đổi tên cột “LN dự kiến (ước tính lại)”. | `/finance` | [ ] |
+| PRD-034 | Đọc giá thành đơn vị trên PFO và lệnh sản xuất | Bài mới hướng dẫn đọc “Giá thành / đơn vị” trên chi tiết PFO (kèm “đã có giá x/y TP”) và chi tiết lệnh SX, ý nghĩa nhãn nguồn giá và cách xử lý khi thiếu chứng từ/tạm tính. | `/planning` | [ ] |
+| PRD-035 | Đối chiếu định mức vật tư chốt khi phát hành lệnh sản xuất | Bài mới hướng dẫn định mức vật tư chốt khi phát hành lệnh (“lúc phát lệnh” / “tính lại”), nhãn “ước tính lại” và điều kiện ẩn “Chênh lệch”. | `/planning` | [ ] |
