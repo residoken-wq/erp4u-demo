@@ -1,6 +1,11 @@
 import { DynamicModule, Inject, Injectable, Module } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import {
+  TENANT_MAIL_FALLBACK,
+  TenantMailFallback,
+} from '../common/services/tenant-mail-fallback';
+import { EmailService } from '../common/services/email.service';
 import { Erp4uCoreModule } from '../erp4u-core.module';
 import {
   TENANT_RESOLVER,
@@ -167,6 +172,11 @@ describe('Erp4uCoreModule.forRoot()', () => {
       url: jest.fn((key) => `https://cdn.example.com/${key}`),
     };
 
+    const fakeMailFallback: TenantMailFallback = {
+      isConfigured: jest.fn(async () => true),
+      send: jest.fn(async () => undefined),
+    };
+
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [
         Erp4uCoreModule.forRoot({
@@ -177,6 +187,7 @@ describe('Erp4uCoreModule.forRoot()', () => {
           subscriptionInfoProvider: fakeSubscriptionInfoProvider,
           helpContentProvider: fakeHelpContentProvider,
           fileStorage: fakeFileStorage,
+          tenantMailFallback: fakeMailFallback,
           dataSourceFactory: createMockDataSourceFactory(),
         }),
       ],
@@ -189,6 +200,8 @@ describe('Erp4uCoreModule.forRoot()', () => {
     expect(moduleRef.get(SUBSCRIPTION_INFO_PROVIDER)).toBe(fakeSubscriptionInfoProvider);
     expect(moduleRef.get(HELP_CONTENT_PROVIDER)).toBe(fakeHelpContentProvider);
     expect(moduleRef.get(FILE_STORAGE)).toBe(fakeFileStorage);
+    expect(moduleRef.get(TENANT_MAIL_FALLBACK)).toBe(fakeMailFallback);
+    expect((moduleRef.get(EmailService, { strict: false }) as any).mailFallback).toBe(fakeMailFallback);
 
     // 2. Verify plugin module was loaded and receives all overridden core tokens
     expect(moduleRef.get(FAKE_PLUGIN_TOKEN)).toBe('cloud-plugin-v1');
@@ -229,6 +242,7 @@ describe('Erp4uCoreModule.forRoot()', () => {
     expect(moduleRef.get(TENANT_RESOLVER)).toBeInstanceOf(SingleTenantResolver);
     expect(moduleRef.get(TENANT_REGISTRY)).toBeInstanceOf(SingleTenantRegistry);
     expect(moduleRef.get(FILE_STORAGE)).toBeInstanceOf(LocalFileStorage);
+    expect(moduleRef.get(TENANT_MAIL_FALLBACK)).toBeNull();
 
     await moduleRef.close();
   });
