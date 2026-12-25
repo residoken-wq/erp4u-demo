@@ -104,7 +104,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-002',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ đơn mua đến nhập kho và trả nhà cung cấp',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -515,7 +515,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-008',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Gia công ngoài và quản lý cấp phát nguyên phụ liệu',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',

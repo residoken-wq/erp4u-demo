@@ -167,7 +167,7 @@
     {
       "id": "BP-002",
       "type": "process",
-      "status": "review",
+      "status": "approved",
       "title": "Từ đơn mua đến nhập kho và trả nhà cung cấp",
       "category": "INVENTORY",
       "categoryName": "Mua hàng",
@@ -821,7 +821,7 @@
     {
       "id": "BP-008",
       "type": "process",
-      "status": "review",
+      "status": "approved",
       "title": "Gia công ngoài và quản lý cấp phát nguyên phụ liệu",
       "category": "PRODUCTION",
       "categoryName": "Sản xuất",
@@ -3587,7 +3587,7 @@
     {
       "id": "FAQ-031",
       "type": "troubleshooting",
-      "status": "review",
+      "status": "approved",
       "title": "Số công trên phiếu lương khác dự kiến",
       "category": "HR",
       "categoryName": "Nhân sự",
@@ -3963,7 +3963,7 @@
     {
       "id": "FAQ-023",
       "type": "troubleshooting",
-      "status": "review",
+      "status": "approved",
       "title": "Không tìm thấy lệnh kế hoạch sản xuất",
       "category": "PRODUCTION",
       "categoryName": "Sản xuất",
@@ -4308,7 +4308,7 @@
     {
       "id": "FAQ-045",
       "type": "troubleshooting",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "INVENTORY"
       ],
@@ -5698,7 +5698,7 @@
     {
       "id": "ADM-029",
       "type": "howto",
-      "status": "draft",
+      "status": "approved",
       "title": "Chọn mẫu in và khổ giấy cho báo giá, phiếu bán hàng, bill POS",
       "category": "ALL",
       "categoryName": "Quản trị & Tích hợp",
@@ -5798,7 +5798,7 @@
     {
       "id": "ADM-030",
       "type": "howto",
-      "status": "draft",
+      "status": "approved",
       "title": "Thiết kế mẫu in riêng bằng Studio",
       "category": "ALL",
       "categoryName": "Quản trị & Tích hợp",
@@ -5912,7 +5912,7 @@
     {
       "id": "ADM-031",
       "type": "howto",
-      "status": "draft",
+      "status": "approved",
       "title": "Sắp xếp bố cục dashboard theo vai trò",
       "category": "ALL",
       "categoryName": "Quản trị & Tích hợp",
@@ -5977,7 +5977,7 @@
     {
       "id": "ADM-032",
       "type": "howto",
-      "status": "draft",
+      "status": "approved",
       "title": "Bật hoặc tắt kiểm tồn khi khách đặt đơn online",
       "category": "ALL",
       "categoryName": "Quản trị & Tích hợp",
@@ -8248,7 +8248,7 @@
     {
       "id": "INV-023",
       "type": "process",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "INVENTORY"
       ],
@@ -8402,7 +8402,7 @@
     {
       "id": "INV-021",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "INVENTORY"
       ],
@@ -10249,7 +10249,7 @@
     {
       "id": "PRD-015",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "PRODUCTION"
       ],
@@ -10495,7 +10495,7 @@
     {
       "id": "PRD-033",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "PRODUCTION"
       ],
@@ -12124,7 +12124,7 @@
       "id": "SAL-016",
       "legacyId": "sales-pos",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "SALES"
@@ -12236,7 +12236,7 @@
       "id": "FIN-020",
       "legacyId": "finance-so-profit",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "FINANCE"
       ],
@@ -12320,7 +12320,7 @@
       "id": "FIN-003",
       "legacyId": "finance-guide",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "FINANCE"
       ],
@@ -12602,7 +12602,7 @@
       "id": "INV-015",
       "legacyId": "supplier-stock",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "INVENTORY",
         "PRODUCTION"
@@ -16768,7 +16768,7 @@
     {
       "id": "FIN-006",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES",
         "FINANCE"
@@ -18436,7 +18436,7 @@
       "estimatedReadTime": "2 phút",
       "updatedAt": "25/12/2026",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "HR"
       ],
@@ -18533,7 +18533,7 @@
       "estimatedReadTime": "2 phút",
       "updatedAt": "25/12/2026",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "HR"
       ],
@@ -18613,7 +18613,7 @@
       "estimatedReadTime": "2 phút",
       "updatedAt": "25/12/2026",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "HR"
       ],
@@ -22719,7 +22719,7 @@
     {
       "id": "ROLE-004",
       "type": "tutorial",
-      "status": "review",
+      "status": "approved",
       "title": "Hướng dẫn theo vai trò · Nhân viên kho",
       "category": "INVENTORY",
       "categoryName": "Theo vai trò",
@@ -22880,7 +22880,7 @@
     {
       "id": "ROLE-005",
       "type": "tutorial",
-      "status": "review",
+      "status": "approved",
       "title": "Hướng dẫn theo vai trò · Điều độ sản xuất",
       "category": "PRODUCTION",
       "categoryName": "Theo vai trò",
@@ -23208,7 +23208,7 @@
     {
       "id": "ROLE-007",
       "type": "tutorial",
-      "status": "review",
+      "status": "approved",
       "title": "Hướng dẫn theo vai trò · Nhân viên nhân sự",
       "category": "HR",
       "categoryName": "Theo vai trò",

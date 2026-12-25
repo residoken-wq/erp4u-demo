@@ -661,7 +661,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: 'ADM-029',
         type: 'howto',
-        status: 'draft',
+        status: 'approved',
         title: 'Chọn mẫu in và khổ giấy cho báo giá, phiếu bán hàng, bill POS',
         category: 'ALL',
         categoryName: 'Quản trị & Tích hợp',
@@ -719,7 +719,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: 'ADM-030',
         type: 'howto',
-        status: 'draft',
+        status: 'approved',
         title: 'Thiết kế mẫu in riêng bằng Studio',
         category: 'ALL',
         categoryName: 'Quản trị & Tích hợp',
@@ -783,7 +783,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: 'ADM-031',
         type: 'howto',
-        status: 'draft',
+        status: 'approved',
         title: 'Sắp xếp bố cục dashboard theo vai trò',
         category: 'ALL',
         categoryName: 'Quản trị & Tích hợp',
@@ -826,7 +826,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: 'ADM-032',
         type: 'howto',
-        status: 'draft',
+        status: 'approved',
         title: 'Bật hoặc tắt kiểm tồn khi khách đặt đơn online',
         category: 'ALL',
         categoryName: 'Quản trị & Tích hợp',
