@@ -1,3 +1,4 @@
+import { deleteWithConflict, validateDates, validateUsers } from '../projects/project-validation';
 import { ProjectsService } from '../projects/projects.service';
 import {
     Injectable,
@@ -11,9 +12,9 @@ import {
     forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, IsNull, Not } from 'typeorm';
+import { Repository, SelectQueryBuilder, LessThan, IsNull, Not } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Task, TaskStatus } from './task.entity';
+import { Task, TaskPriority, TaskStatus } from './task.entity';
 import { TaskTimeLog } from './task-time-log.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
@@ -28,7 +29,6 @@ export const ALLOWED_TASK_FIELDS = [
     'priority',
     'start_date',
     'due_date',
-    'is_reminded',
     'reference_code',
     'reference_type',
     'project_id',
@@ -58,16 +58,22 @@ export class TasksService {
         private readonly permCacheService?: PermissionCacheService,
     ) { }
 
-    private async canViewAllTasks(user: any): Promise<boolean> {
-        return hasPermission(user, this.permCacheService, 'PROJECTS', 'view');
-    }
-
     private async canUpdateAllTasks(user: any): Promise<boolean> {
         return hasPermission(user, this.permCacheService, 'PROJECTS', 'update');
     }
 
-    private async canDeleteAllTasks(user: any): Promise<boolean> {
-        return hasPermission(user, this.permCacheService, 'PROJECTS', 'delete');
+    private async scopeRead(query: SelectQueryBuilder<Task>, user: any) {
+        if (await this.canUpdateAllTasks(user)) return;
+        const userId = Number(user?.id ?? user?.userId);
+        if (!Number.isInteger(userId) || userId <= 0 || userId > 2147483647) {
+            query.andWhere('1=0');
+            return;
+        }
+        query.andWhere(`(task.creator_id = :userId OR task.assignee_id = :userId
+            OR project.manager_id = :userId OR EXISTS (
+                SELECT 1 FROM project_members pm
+                WHERE pm."projectsId" = task.project_id AND pm."usersId" = :userId
+            ))`, { userId });
     }
 
     async findAll(
@@ -84,16 +90,8 @@ export class TasksService {
             .leftJoinAndSelect('task.milestone', 'milestone')
             .orderBy('task.created_at', 'DESC');
 
-        const canSeeAll = await this.canUpdateAllTasks(user);
-        const userId = Number(user?.id || user?.userId || 0);
-
-        if (!canSeeAll) {
-            query.andWhere(`(task.creator_id = :userId OR task.assignee_id = :userId
-                OR project.manager_id = :userId OR EXISTS (
-                    SELECT 1 FROM project_members pm
-                    WHERE pm."projectsId" = task.project_id AND pm."usersId" = :userId
-                ))`, { userId });
-        }
+        await this.scopeRead(query, user);
+        const userId = Number(user?.id ?? user?.userId ?? 0);
 
         if (filters?.project_id !== undefined) {
             query.andWhere('task.project_id = :projectId', { projectId: this.linkId(filters.project_id) });
@@ -128,7 +126,18 @@ export class TasksService {
     private async taskFields(data: any, user: any, old?: Task, restricted = false) {
         const fields = restricted ? ['status', 'description'] : ALLOWED_TASK_FIELDS;
         const patch = Object.fromEntries(fields.filter(key => data[key] !== undefined).map(key => [key, data[key]]));
-        if (restricted) return patch;
+        if ('status' in patch && !Object.values(TaskStatus).includes(patch.status)) {
+            throw new BadRequestException('Trạng thái công việc không hợp lệ');
+        }
+        if (restricted) {
+            if (!Object.keys(patch).length) throw new ForbiddenException('Người được giao chỉ được sửa trạng thái hoặc mô tả');
+            return patch;
+        }
+        if ('priority' in patch && !Object.values(TaskPriority).includes(patch.priority)) {
+            throw new BadRequestException('Độ ưu tiên không hợp lệ');
+        }
+        validateDates(patch);
+        if (patch.assignee_id != null) [patch.assignee_id] = await validateUsers(this.taskRepo.manager, [patch.assignee_id]);
         if ((!old || 'title' in patch) && (typeof patch.title !== 'string' || !patch.title.trim())) {
             throw new BadRequestException('Tiêu đề không được để trống');
         }
@@ -153,12 +162,14 @@ export class TasksService {
         if (patch.milestone_id != null) patch.milestone_id = this.linkId(patch.milestone_id);
         const milestone = 'milestone_id' in patch ? patch.milestone_id : old?.milestone_id;
         let project = 'project_id' in patch ? patch.project_id : old?.project_id;
-        if (milestone != null && ('project_id' in patch || 'milestone_id' in patch)) {
+        const changed = project !== old?.project_id || milestone !== old?.milestone_id
+            || ('assignee_id' in patch && patch.assignee_id !== old?.assignee_id);
+        if (milestone != null && changed) {
             const parent = await this.projects.milestoneProjectId(milestone);
             if (project != null && project !== parent) throw new BadRequestException('Mốc không thuộc dự án');
             if (project == null) project = patch.project_id = parent;
         }
-        if (project != null && project !== old?.project_id) {
+        if (project != null && changed) {
             try {
                 await this.projects.assertProjectAccess(project, user);
             } catch (error) {
@@ -278,17 +289,17 @@ export class TasksService {
         }
 
         const userId = Number(user?.id || user?.userId || 0);
-        const canDeleteAll = await this.canDeleteAllTasks(user);
-        const isCreator = oldTask.creator_id === userId;
-
-        if (!canDeleteAll && !isCreator) {
-            throw new ForbiddenException('Chỉ người tạo mới có quyền xóa công việc này');
+        if (oldTask.creator_id !== userId && !await this.canUpdateAllTasks(user)) {
+            if (!oldTask.project_id || !await hasPermission(user, this.permCacheService, 'PROJECTS', 'delete')) {
+                throw new ForbiddenException('Không có quyền xoá công việc này');
+            }
+            await this.projects.assertProjectAccess(oldTask.project_id, user);
         }
 
         if (await this.projects.hasTaskDocuments(id)) {
             throw new ConflictException('Công việc đã có chứng từ — hãy chuyển hoặc xoá chứng từ trước');
         }
-        return this.taskRepo.delete(id);
+        return deleteWithConflict(this.taskRepo.delete(id));
     }
 
     // --- TASK TIMER ---
@@ -352,21 +363,11 @@ export class TasksService {
     }
 
     async getTaskLogs(taskId: number, user?: any) {
-        const task = await this.taskRepo.findOne({ where: { id: taskId } });
-        if (!task) {
-            throw new NotFoundException('Không tìm thấy công việc');
-        }
-
-        if (user) {
-            const userId = Number(user?.id || user?.userId || (typeof user === 'number' ? user : 0));
-            const canViewAll = await this.canViewAllTasks(user);
-            const isCreator = task.creator_id === userId;
-            const isAssignee = task.assignee_id === userId;
-
-            if (!canViewAll && !isCreator && !isAssignee) {
-                throw new ForbiddenException('Bạn chỉ có thể xem nhật ký của công việc do mình tạo hoặc được giao');
-            }
-        }
+        const query = this.taskRepo.createQueryBuilder('task')
+            .leftJoin('task.project', 'project')
+            .where('task.id = :taskId', { taskId });
+        await this.scopeRead(query, user);
+        if (!await query.getExists()) throw new NotFoundException('Không tìm thấy công việc');
 
         return this.timeLogRepo.find({
             where: { task_id: taskId },

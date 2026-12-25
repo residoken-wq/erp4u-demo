@@ -479,12 +479,16 @@ export class LookupsService {
     projectId: number,
     q?: string,
     limit?: number,
+    user = UserContextService.getUser(),
   ): Promise<ProjectTaskLookupItem[]> {
+    if (!user) return [];
     const take = resolveTake(q, limit);
     const qb = this.taskRepo
       .createQueryBuilder('t')
+      .innerJoin('t.project', 'p')
       .select(['t.id', 't.title'])
       .where('t.project_id = :projectId', { projectId });
+    await this.moduleRef.get(ProjectsService, { strict: false }).scopeLookup(qb, user);
 
     if (q && q.trim()) {
       qb.andWhere('t.title ILIKE :q', {

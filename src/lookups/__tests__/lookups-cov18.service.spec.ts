@@ -4,7 +4,8 @@ function createMockQb(rows: any[] = []) {
   const qb: any = {
     select: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
-    leftJoin: jest.fn().mockReturnThis(),
+    innerJoin: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
@@ -173,7 +174,12 @@ describe('LookupsService (cov18 branch & filter coverage)', () => {
       { id: 10, code: 'PRJ010', name: 'Dự án Test', title: 'Dự án Test', status: 'ACTIVE' },
     ]);
 
-    const tasks = await service.getProjectTasks(10, ' Task ');
+    const scopeLookup = jest.fn();
+    Object.assign(service, { moduleRef: { get: () => ({ scopeLookup }) } });
+    await expect(service.getProjectTasks(10, undefined, undefined, null)).resolves.toEqual([]);
+    expect(scopeLookup).not.toHaveBeenCalled();
+    const tasks = await service.getProjectTasks(10, ' Task ', undefined, { id: 1 } as any);
+    expect(scopeLookup).toHaveBeenCalledWith(expect.anything(), { id: 1 });
     expect(taskQb.andWhere).toHaveBeenCalledWith('t.title ILIKE :q', { q: '%Task%' });
     expect(tasks).toEqual([{ id: 11, title: 'Task Test' }]);
   });

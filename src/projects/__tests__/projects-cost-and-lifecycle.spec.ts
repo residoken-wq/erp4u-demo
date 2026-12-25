@@ -30,6 +30,7 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
     nextId = 1;
 
     mockProjectRepo = {
+      manager: { getRepository: () => ({ countBy: async ({ id }: any) => id.value.length }) },
       findOne: jest.fn(),
       create: jest.fn((data) => ({ ...data })),
       save: jest.fn(async (data) => ({ id: data.id || nextId++, ...data })),
@@ -82,7 +83,7 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
         { provide: getRepositoryToken(Transaction), useValue: mockTransRepo },
         { provide: getRepositoryToken(PurchaseOrder), useValue: mockPoRepo },
         { provide: getRepositoryToken(SystemConfig), useValue: mockConfigRepo },
-        { provide: PermissionCacheService, useValue: { hasAny: jest.fn().mockReturnValue(true) } },
+        { provide: PermissionCacheService, useValue: { hasAny: jest.fn().mockReturnValue(true), canViewCostPrice: jest.fn().mockResolvedValue(false) } },
       ],
     }).compile();
 
@@ -102,7 +103,6 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
 
       expect(mockProjectRepo.create).toHaveBeenCalledWith({
         title: 'Dự án Test 01',
-        budget: 50000000,
         created_by_id: 10,
       });
       expect(res.members).toEqual([{ id: 2 }, { id: 3 }]);
@@ -113,7 +113,7 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
       const res = await service.create({ title: 'Dự án Test 02', member_ids: [] });
 
       expect(mockProjectRepo.create).toHaveBeenCalledWith({ title: 'Dự án Test 02' });
-      expect(res.members).toBeUndefined();
+      expect(res.members).toEqual([]);
     });
 
     it('updates project fields and members then returns findOne result', async () => {
@@ -404,9 +404,37 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
     await expect(service.removeMilestone(4, { id: 2 })).rejects.toMatchObject({
       status: 409, message: 'Mốc còn 3 công việc — chuyển hoặc xoá công việc trước',
     });
-    await expect(service.remove(7, { id: 2 })).rejects.toMatchObject({ status: 409 });
+    await expect(service.remove(7, admin)).rejects.toMatchObject({ status: 409 });
     expect(mockProjectRepo.delete).not.toHaveBeenCalled();
     expect(mockMilestoneRepo.delete).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid user references, status and dates before writing', async () => {
+    for (const fields of [{ manager_id: -1 }, { member_ids: [2147483648] }, { status: 'X' }, { end_date: '2026-02-30' }]) {
+      await expect(service.create({ title: 'Demo', ...fields })).rejects.toMatchObject({ status: 400 });
+    }
+    mockProjectRepo.manager.getRepository = () => ({ countBy: async () => 0 });
+    await expect(service.create({ title: 'Demo', member_ids: [4] })).rejects.toMatchObject({ status: 400 });
+    mockProjectRepo.findOne.mockResolvedValue({ id: 7 });
+    await expect(service.addMilestone(7, { title: 'Demo', owner_id: 8 }, admin)).rejects.toMatchObject({ status: 400 });
+    expect(mockProjectRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('allows budget writes by project editors', async () => {
+    await expect(service.create({ title: 'Demo', budget: 5 }, admin)).resolves.toMatchObject({ budget: 5 });
+  });
+
+  it('preserves archived milestones and maps concurrent FK violations to conflicts', async () => {
+    mockProjectRepo.findOne.mockResolvedValue({ id: 7 });
+    mockMilestoneRepo.findOne.mockResolvedValue({ project_id: 7, status: 'ARCHIVED' });
+    await service.updateMilestone(1, { title: 'Demo', status: 'ARCHIVED' }, admin);
+    await service.updateMilestone(1, { title: 'Demo' }, admin);
+    mockMilestoneRepo.findOne.mockResolvedValue({ project_id: 7, status: 'ACTIVE' });
+    await expect(service.updateMilestone(1, { status: 'ARCHIVED' }, admin)).rejects.toMatchObject({ status: 400 });
+    mockProjectRepo.delete.mockRejectedValue({ code: '23503' });
+    mockMilestoneRepo.delete.mockRejectedValue({ driverError: { code: '23503' } });
+    await expect(service.remove(7, admin)).rejects.toMatchObject({ status: 409 });
+    await expect(service.removeMilestone(1, admin)).rejects.toMatchObject({ status: 409 });
   });
 
   describe('milestones', () => {

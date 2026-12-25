@@ -1,3 +1,4 @@
+import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Perm } from '../auth/permissions.decorator';
 import {
   Controller,
@@ -21,10 +22,17 @@ import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 
+function redactCostFields(record: Record<string, any>) {
+  delete record.budget;
+  delete record.estimated_cost;
+  delete record.actual_cost;
+  delete record.cost_note;
+}
+
 @Controller('projects')
 @RequiresPackage(PackageKey.PROJECTS)
 @UseGuards(JwtAuthGuard)
-@CostVisible({ modules: ['PROJECTS', 'FINANCE'] })
+@CostVisible({ modules: ['PROJECTS', 'FINANCE'], redactCostFields })
 export class ProjectsController {
   constructor(
     private readonly service: ProjectsService,
@@ -71,15 +79,16 @@ export class ProjectsController {
   // --- SO PROJECT ---
   @Perm('PROJECTS', 'create')
   @Post('from-so/:soId')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   async createFromSO(@Param('soId') soId: number, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'create');
-    return this.service.createSOProject(soId);
+    return this.service.createFromSO(soId, req.user);
   }
 
   // --- COST SUMMARY ---
   @Perm('PROJECTS', 'view')
   @Get(':id/cost-summary')
-  @CostVisible({ modules: ['PROJECTS', 'FINANCE'], keys: [...DEFAULT_COST_KEYS, 'unassigned_cost'] })
+  @CostVisible({ modules: ['PROJECTS', 'FINANCE'], keys: [...DEFAULT_COST_KEYS, 'unassigned_cost', 'budget'], redactCostFields })
   async getCostSummary(@Param('id') id: number, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'view');
     return this.service.getCostSummary(id, req.user);

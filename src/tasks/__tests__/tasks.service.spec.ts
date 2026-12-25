@@ -54,6 +54,9 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
     nextLogId = 1;
 
     mockQueryBuilder = {
+      leftJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getExists: jest.fn().mockResolvedValue(false),
       leftJoinAndSelect: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
@@ -62,6 +65,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
     };
 
     mockTaskRepo = {
+      manager: { getRepository: () => ({ countBy: async ({ id }: any) => id.value.length }) },
       createQueryBuilder: jest.fn(() => mockQueryBuilder),
       create: jest.fn((data: any) => ({ ...data })),
       save: jest.fn(async (entity: any) => {
@@ -228,15 +232,8 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
         expect.objectContaining({ user_id: 20, type: 'SUCCESS' }),
       );
 
-      // Admin with PROJECTS:update can update unrelated task with custom status fallback
-      mockNotifications.create.mockClear();
-      await service.update(1, { status: 'CUSTOM_HOLD' }, { id: 99, groupId: 99 });
-      expect(mockNotifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'INFO',
-          message: expect.stringContaining('CUSTOM_HOLD'),
-        }),
-      );
+      await expect(service.update(1, { status: 'CUSTOM_HOLD' }, { id: 99, groupId: 99 }))
+        .rejects.toMatchObject({ status: 400 });
     });
   });
 
@@ -262,6 +259,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
     const actor = { id: 10 };
     const task = await service.create({ title: 'Demo', start_date: '2026-02-02', is_reminded: true,
       estimated_cost: 100, cost_note: 'Demo' }, actor);
+    expect(task.is_reminded).toBeUndefined();
     expect(task.estimated_cost).toBeUndefined();
     expect(task.cost_note).toBeUndefined();
     await expect(service.update(task.id, { due_date: '2026-02-01' }, actor)).rejects.toMatchObject({ status: 400 });
@@ -276,6 +274,45 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
     sanitizeWritePayload(payload, options);
     expect(payload.actual_cost).toBe(2);
     expect(stripCostFields([payload], options)).toEqual([{ project: { id: 5 } }]);
+  });
+
+  it('rechecks project and milestone when changing assignment or milestone', async () => {
+    const service = await createService();
+    tasks.push({ id: 1, creator_id: 10, project_id: 5, milestone_id: 6 });
+    projects.milestoneProjectId.mockResolvedValue(5);
+    for (const fields of [{ assignee_id: 10 }, { milestone_id: 7 }]) {
+      projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException());
+      await expect(service.update(1, fields, { id: 10 })).rejects.toMatchObject({ status: 403 });
+    }
+    projects.milestoneProjectId.mockResolvedValueOnce(9);
+    await expect(service.update(1, { assignee_id: 10 }, { id: 10 })).rejects.toMatchObject({ status: 400 });
+    expect(mockTaskRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects forbidden-only edits and validates dates, priority and assignees', async () => {
+    const service = await createService();
+    tasks.push({ id: 1, creator_id: 10, assignee_id: 20 });
+    await expect(service.update(1, { due_date: '2026-01-01' }, { id: 20 })).rejects.toMatchObject({ status: 403 });
+    await expect(service.update(1, { title: 'Demo', description: 'OK' }, { id: 20 }))
+      .resolves.toMatchObject({ description: 'OK' });
+    expect(tasks[0].title).toBeUndefined();
+    mockTaskRepo.manager.getRepository = () => ({ countBy: async () => 0 });
+    for (const patch of [{ priority: 'X' }, { due_date: 'bad' }, { assignee_id: 1.5 }, { assignee_id: 8 }]) {
+      await expect(service.update(1, patch, { id: 10 })).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
+  it('limits delete permission to accessible projects and handles FK races', async () => {
+    const service = await createService();
+    tasks.push({ id: 1, creator_id: 10, project_id: 5 }, { id: 2, creator_id: 10 });
+    mockPermCache.hasAny.mockImplementation((_, [perm]) => perm.action === 'delete');
+    const actor = { id: 20, groupId: 3 };
+    await expect(service.remove(2, actor)).rejects.toMatchObject({ status: 403 });
+    projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException());
+    await expect(service.remove(1, actor)).rejects.toMatchObject({ status: 404 });
+    expect(mockTaskRepo.delete).not.toHaveBeenCalled();
+    mockTaskRepo.delete.mockRejectedValueOnce({ code: '23503' });
+    await expect(service.remove(1, actor)).rejects.toMatchObject({ status: 409 });
   });
 
   it('skips reminders on closed projects', async () => {
@@ -315,7 +352,9 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       tasks.push({ id: 1, title: 'Timer Task', creator_id: 10, assignee_id: 20 });
       await expect(service.startTimer(1, { id: 30, groupId: 1 })).rejects.toThrow(ForbiddenException);
       await expect(service.stopTimer(1, { id: 30, groupId: 1 })).rejects.toThrow(ForbiddenException);
-      await expect(service.getTaskLogs(1, { id: 30, groupId: 1 })).rejects.toThrow(ForbiddenException);
+      await expect(service.getTaskLogs(1, { id: 30, groupId: 2 })).rejects.toThrow(NotFoundException);
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(expect.stringContaining('project_members'), { userId: 30 });
+      expect(mockTimeLogRepo.find).not.toHaveBeenCalled();
     });
 
     it('starts idempotently, stops running timer with duration, and lists logs', async () => {
@@ -338,6 +377,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       expect(stopped?.duration_seconds).toBeGreaterThanOrEqual(119);
       expect(stopped?.description).toBe('Hoan thanh test');
 
+      mockQueryBuilder.getExists.mockResolvedValue(true);
       const logs = await service.getTaskLogs(1, { id: 10, groupId: 1 });
       expect(logs).toHaveLength(1);
     });
