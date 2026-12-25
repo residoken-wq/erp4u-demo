@@ -1073,7 +1073,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ['Người dùng đã đăng nhập và có dự án để ghi giờ'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: 'd2d140cb', date: '2026-12-25' },
         evidence: [
             'frontend/src/App.tsx:637',
             'frontend/src/pages/WorkSpacePage.tsx:35',
@@ -1102,13 +1102,13 @@ export const CORE_ARTICLES: HelpTopic[] = [
         tags: ['Công việc chung', 'Tạo công việc'],
         summary: 'Tạo công việc và ghi thời gian làm.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '25/12/2026',
         deepLink: { label: 'Công việc chung', path: '/workspace' },
         steps: [
             {
                 image: '/help/screenshots/COR-027-step-01-vi.png',
                 title: '1. Tạo công việc',
-                description: 'Trong “Công việc chung”, chọn “Công việc & Nhắc nhở” → “Thêm Công Việc”. Nhập “Tên công việc” Công việc Test 01 và chọn “Dự án” nếu sẽ ghi giờ từ màn hình dự án. Xác nhận để lưu.',
+                description: 'Trong “Công việc chung”, chọn “Công việc & Nhắc nhở” → “Thêm Công Việc”. Nhập “Tên công việc” Công việc Test 01 và chọn “Dự án” nếu sẽ ghi giờ từ màn hình dự án (cần có quyền truy cập dự án được chọn; nếu đổi hoặc gỡ liên kết dự án sau này, cần có quyền trên cả dự án cũ lẫn dự án mới). Xác nhận để lưu.',
             },
             {
                 title: '2. Bắt đầu ghi giờ',
@@ -1117,7 +1117,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Lưu thời gian',
-                description: 'Bấm “Dừng”. Trong “Ghi nhật ký công việc”, có thể nhập mô tả rồi xác nhận. Sau thông báo “Đã dừng và ghi lại thời gian làm việc”, kiểm tra nhật ký thời gian của công việc.',
+                description: 'Bấm “Dừng”. Trong “Ghi nhật ký công việc”, có thể nhập mô tả rồi xác nhận. Sau thông báo “Đã dừng và ghi lại thời gian làm việc”, kiểm tra nhật ký thời gian của công việc. Người xem được chi tiết dự án (có quyền xem Dự án và thuộc phạm vi dự án) xem được nhật ký các công việc trong dự án đó; ngoài phạm vi, hệ thống báo không có quyền.',
             },
         ],
     },
