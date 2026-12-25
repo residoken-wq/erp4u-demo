@@ -42,6 +42,17 @@ const S13_CONVERSATION = 'DEMO-S13 Soạn nháp đơn mua hàng';
 const openDraftConversation = [
     ...openCopilot,
     { type: 'click', role: 'button', name: /unordered-list/i, within: 'dialog' },
+    // Hội thoại seed gắn cho tài khoản admin (S13_OWNER_USERNAME); demo-button Admin đăng nhập đúng tài khoản này.
+    // Danh sách rỗng nghĩa là demo chưa có dữ liệu S13 (chưa seed hoặc đã reset) — báo rõ thay vì timeout 20s.
+    { type: 'custom', fn: async ({ page }) => {
+        const dialog = page.getByRole('dialog').last();
+        const found = dialog.getByText(S13_CONVERSATION).first();
+        const empty = dialog.getByText('Chưa có cuộc trò chuyện nào').first();
+        await Promise.race([found.waitFor({ state: 'visible', timeout: 15000 }), empty.waitFor({ state: 'visible', timeout: 15000 })]).catch(() => {});
+        if (!(await found.isVisible().catch(() => false))) {
+            throw new Error('Demo chưa có hội thoại "' + S13_CONVERSATION + '" của tài khoản admin: chạy lại seed S13 trên demo.');
+        }
+    } },
     { type: 'click', text: S13_CONVERSATION },
     { type: 'wait', role: 'button', name: 'Bỏ nháp', within: 'dialog' },
 ];
@@ -179,7 +190,12 @@ export default {
             const consent = resolveLocator({ role: 'button', name: /Tôi đồng ý & Tiếp tục/ });
             if (await consent.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) await consent.click();
         } },
-        { type: 'wait', text: /Duyệt Báo giá & Lập Đơn mua hàng/ },
+        { type: 'custom', fn: async ({ page }) => {
+            const review = page.getByText(/Duyệt Báo giá & Lập Đơn mua hàng/).first();
+            if (!(await review.waitFor({ state: 'visible', timeout: 20000 }).then(() => true, () => false))) {
+                throw new Error('Hộp duyệt báo giá không mở: OCR ảnh/PDF đang tắt hoặc chưa cấu hình trên demo (GET /api/ai/documents/config enabled=false). Bật OCR trong Cài đặt AI rồi quay lại.');
+            }
+        } },
         { type: 'expect', text: /Duyệt Báo giá & Lập Đơn mua hàng/ },
         { type: 'expect', role: 'button', name: /Lưu Đơn Mua Hàng/ },
     ]),

@@ -1039,21 +1039,50 @@ export default {
         ],
     },
 
-    // CẦN S12 (DEMO-S12-SP-01/02 có tồn 30 tại KHO_TP). Dừng trước "Thanh toán" (công cụ chặn thanh toán):
-    // kết quả nhìn thấy là giỏ hàng có sản phẩm kèm tổng tiền.
+    // Thanh toán POS (v0.31.14): thêm hàng, chiết khấu tay, thanh toán, kết thúc ở hộp "In Hóa Đơn Bán Lẻ" hiển thị bill mẫu mới (iframe).
     'SAL-016': {
-        route: '/sales/pos', role: 'Kinh Doanh', needsSeed: 'S12', setup: [blurSidebarSetup],
-        result: 'Giỏ hàng POS có Sản phẩm bán lẻ Test 01 và 02, tổng tiền hiển thị; chưa bấm Thanh toán.',
+        route: '/sales/pos', role: 'Kinh Doanh', allowSameOriginWrite: true, setup: [blurSidebarSetup],
+        result: 'Hộp “In Hóa Đơn Bán Lẻ” hiển thị khung xem trước bill POS mẫu mới sau khi thanh toán.',
         steps: [
-            { stepIndex: 1, file: 'SAL-016-step-02-vi.webp', actions: [
+            { stepIndex: 0, file: 'SAL-016-step-01-vi.webp', actions: [
                 { type: 'goto', path: '/sales/pos' },
-                { type: 'fill', placeholder: /Tìm sản phẩm/, value: 'DEMO-S12-SP-01' },
+                { type: 'wait', placeholder: /Tìm sản phẩm/ },
+                {
+                    // Sau reset/deploy có thể chưa có ca thu ngân: mở ca với giá trị mặc định (QUAY-01, 0đ).
+                    type: 'custom',
+                    fn: async ({ page }) => {
+                        const openShift = page.getByRole('button', { name: /Mở ca$/ }).first();
+                        const needShift = await page.getByText(/Chưa có ca thu ngân đang mở/).first()
+                            .waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+                        if (!needShift) return;
+                        await openShift.click();
+                        const dialog = page.getByRole('dialog', { name: /Mở ca thu ngân POS/ });
+                        await dialog.waitFor({ state: 'visible' });
+                        await dialog.getByRole('button', { name: /Xác nhận mở ca/ }).click();
+                        await dialog.waitFor({ state: 'hidden' });
+                    },
+                },
+            ] },
+            { stepIndex: 1, file: 'SAL-016-step-02-vi.webp', actions: [
+                { type: 'fill', placeholder: /Tìm sản phẩm/, value: 'Sản phẩm Test 01' },
                 { type: 'click', role: 'button', name: /Thêm$/ },
+                { type: 'fill', placeholder: /Tìm sản phẩm/, value: 'Sản phẩm Test 02' },
+                { type: 'click', role: 'button', name: /Thêm$/ },
+                { type: 'fill', placeholder: /Chiết khấu thêm/, value: '5' },
+                { type: 'expect', text: /Sản phẩm Test 02/ },
             ] },
             { stepIndex: 2, file: 'SAL-016-step-03-vi.webp', actions: [
-                { type: 'fill', placeholder: /Tìm sản phẩm/, value: 'DEMO-S12-SP-02' },
-                { type: 'click', role: 'button', name: /Thêm$/ },
-                { type: 'expect', text: /Sản phẩm bán lẻ Test 02/ },
+                { type: 'click', role: 'button', name: /Thanh Toán/i },
+                { type: 'wait', role: 'dialog', name: /In Hóa Đơn Bán Lẻ/ },
+                { type: 'expect', within: 'dialog', title: 'Xem trước bill POS' },
+                {
+                    type: 'custom',
+                    fn: async ({ page }) => {
+                        const modal = page.getByRole('dialog').last();
+                        const frameBody = modal.frameLocator('iframe[title="Xem trước bill POS"]').locator('body');
+                        await frameBody.waitFor({ state: 'visible' });
+                    },
+                },
             ] },
         ],
     },

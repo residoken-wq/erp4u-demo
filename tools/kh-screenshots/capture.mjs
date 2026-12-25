@@ -73,6 +73,9 @@ export const SETTINGS_TAB_ALLOWLIST = new Map([
     ['ADM-026', 'delivery_notice'],
     ['ADM-027', 'cost_formula'],
     ['GS-003', 'company'],
+    ['ADM-029', 'print_branding'],
+    ['ADM-030', 'print_studio'],
+    ['ADM-031', 'dashboard_layout'],
 ]);
 
 /** true nếu route là `/system/settings?tab=<tab>` đúng tab đã duyệt cho bài đó (không tham số khác). */
