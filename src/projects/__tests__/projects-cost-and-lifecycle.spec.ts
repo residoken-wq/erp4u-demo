@@ -1,3 +1,4 @@
+import { SalesService } from '../../sales/sales.service';
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -23,6 +24,7 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
   let mockPoRepo: any;
   let mockConfigRepo: any;
   let nextId: number;
+  const admin = { id: 1, groupId: 2 };
 
   beforeEach(async () => {
     nextId = 1;
@@ -48,16 +50,21 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
     };
 
     mockTaskRepo = {
+      countBy: jest.fn().mockResolvedValue(0),
+      update: jest.fn(),
+      existsBy: jest.fn().mockResolvedValue(false),
       find: jest.fn().mockResolvedValue([]),
       create: jest.fn((data) => ({ ...data })),
       save: jest.fn(async (data) => ({ id: data.id || nextId++, ...data })),
     };
 
     mockTransRepo = {
+      existsBy: jest.fn().mockResolvedValue(false),
       find: jest.fn().mockResolvedValue([]),
     };
 
     mockPoRepo = {
+      existsBy: jest.fn().mockResolvedValue(false),
       find: jest.fn().mockResolvedValue([]),
     };
 
@@ -112,9 +119,9 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
     it('updates project fields and members then returns findOne result', async () => {
       const existing = { id: 5, title: 'Cũ', members: [] };
       const reloaded = { id: 5, title: 'Mới', members: [{ id: 8 }], milestones: [] };
-      mockProjectRepo.findOne.mockResolvedValueOnce(existing).mockResolvedValueOnce(reloaded);
+      mockProjectRepo.findOne.mockResolvedValueOnce({ id: 5 }).mockResolvedValueOnce(existing).mockResolvedValueOnce(reloaded);
 
-      const res = await service.update(5, { title: 'Mới', member_ids: [8] });
+      const res = await service.update(5, { title: 'Mới', member_ids: [8] }, admin);
 
       expect(mockProjectRepo.save).toHaveBeenCalledWith(
         expect.objectContaining({ id: 5, title: 'Mới', members: [{ id: 8 }] }),
@@ -125,13 +132,13 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
     it('throws NotFoundException when updating missing project', async () => {
       mockProjectRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.update(404, { title: 'Missing' })).rejects.toThrow(
+      await expect(service.update(404, { title: 'Missing' }, admin)).rejects.toThrow(
         new NotFoundException('Project not found'),
       );
     });
 
     it('removes project by id', async () => {
-      await expect(service.remove(7)).resolves.toEqual({ affected: 1 });
+      await expect(service.remove(7, admin)).resolves.toEqual({ affected: 1 });
       expect(mockProjectRepo.delete).toHaveBeenCalledWith(7);
     });
   });
@@ -219,12 +226,39 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
       errSpy.mockRestore();
     });
 
+    it('cancels the project and suppresses reminders inside the ERP cancellation transaction', async () => {
+      const order = { id: 22, status: 'SO_PENDING' };
+      const project = { id: 30, status: 'ACTIVE' };
+      const orders = { findOne: jest.fn().mockResolvedValue(order), save: jest.fn() };
+      const projects = { findOne: jest.fn().mockResolvedValue(project), save: jest.fn() };
+      const tasks = { update: jest.fn() };
+      const manager = { getRepository: (entity: unknown) =>
+        entity === SalesOrder ? orders : entity === Project ? projects : entity === Task ? tasks : undefined };
+      const sales = Object.assign(Object.create(SalesService.prototype), {
+        dataSource: { transaction: (execute: Function) => execute(manager) },
+        projectsService: service,
+        getSalesReversalBalance: async () => ({ can_cancel_after_reversal: true }),
+        normalizeVatInvoices: () => [],
+        releaseOrderBookings: jest.fn(),
+        releasePromotionUsageOnCancel: jest.fn(),
+      });
+      await sales.cancelOrder(22, 'Demo');
+      expect(projects.findOne).toHaveBeenCalledWith({ where: { sales_order_id: 22 } });
+      expect(projects.save).toHaveBeenCalledWith({ id: 30, status: 'CANCELLED' });
+      expect(tasks.update).toHaveBeenCalledWith(expect.objectContaining({ project_id: 30 }), { is_reminded: true });
+      expect(orders.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'CANCELLED' }));
+    });
+
     it('cancels SO project when found and ignores when missing', async () => {
       const project = { id: 30, sales_order_id: 22, status: ProjectStatus.ACTIVE };
       mockProjectRepo.findOne.mockResolvedValueOnce(project).mockResolvedValueOnce(null);
 
       await service.cancelSOProject(22);
       expect(project.status).toBe(ProjectStatus.CANCELLED);
+      expect(mockTaskRepo.update).toHaveBeenCalledWith(
+        { project_id: 30, status: expect.objectContaining({ type: 'not', value: 'DONE' }) },
+        { is_reminded: true },
+      );
       expect(mockProjectRepo.save).toHaveBeenCalledWith(project);
 
       mockProjectRepo.save.mockClear();
@@ -237,7 +271,7 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
     it('throws NotFoundException when project is not found', async () => {
       mockProjectRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.getCostSummary(404)).rejects.toThrow(
+      await expect(service.getCostSummary(404, admin)).rejects.toThrow(
         new NotFoundException('Project not found'),
       );
     });
@@ -280,7 +314,7 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
         { id: 1, title: 'Sản xuất', department: 'PROD', is_active: true, sort_order: 1 },
       ]);
 
-      const summary = await service.getCostSummary(10);
+      const summary = await service.getCostSummary(10, admin);
 
       expect(summary.budget).toBe(10000000);
       expect(summary.so_revenue).toBe(12000000);
@@ -320,7 +354,7 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
       mockPoRepo.find.mockResolvedValue([]);
       mockMilestoneRepo.find.mockResolvedValue([]);
 
-      const summary = await service.getCostSummary(11);
+      const summary = await service.getCostSummary(11, admin);
 
       expect(summary).toEqual({
         project_id: 11,
@@ -340,29 +374,64 @@ describe('ProjectsService Cost Summary & Lifecycle (Unit Tests / TEST-COV6)', ()
     });
   });
 
+  it('rejects outsiders before cost queries or milestone writes', async () => {
+    mockProjectRepo.findOne.mockResolvedValue({ id: 7, manager_id: 9 });
+    const outsider = { id: 8 };
+    await expect(service.getCostSummary(7, outsider)).rejects.toMatchObject({ status: 404 });
+    await expect(service.addMilestone(7, { title: 'Demo' }, outsider)).rejects.toMatchObject({ status: 404 });
+    expect(mockTransRepo.find).not.toHaveBeenCalled();
+    expect(mockMilestoneRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('keeps protected fields server-owned and validates titles and milestone status', async () => {
+    const payload = { title: 'Demo', id: 99, project_id: 12, sales_order_id: 1, project_type: 'SO_PROJECT', created_by_id: 99 };
+    await service.create(payload, { id: 2 });
+    expect(mockProjectRepo.create).toHaveBeenCalledWith({ title: 'Demo', created_by_id: 2 });
+    expect(mockProjectRepo.save).toHaveBeenCalledWith(expect.objectContaining({ created_by_id: 2 }));
+    mockProjectRepo.findOne.mockResolvedValue({ id: 7, manager_id: 2 });
+    await service.addMilestone(7, payload, { id: 2 });
+    expect(mockMilestoneRepo.create).toHaveBeenCalledWith({ title: 'Demo', project_id: 7 });
+    await expect(service.create({ title: '  ' })).rejects.toMatchObject({ status: 400 });
+    await expect(service.addMilestone(7, { title: 'Demo', status: 'OTHER' }, { id: 2 }))
+      .rejects.toMatchObject({ status: 400 });
+  });
+
+  it('blocks deletion of a populated milestone or project', async () => {
+    mockProjectRepo.findOne.mockResolvedValue({ id: 7, manager_id: 2 });
+    mockMilestoneRepo.findOne.mockResolvedValue({ project_id: 7 });
+    mockTaskRepo.countBy.mockResolvedValue(3);
+    mockTaskRepo.existsBy.mockResolvedValue(true);
+    await expect(service.removeMilestone(4, { id: 2 })).rejects.toMatchObject({
+      status: 409, message: 'Mốc còn 3 công việc — chuyển hoặc xoá công việc trước',
+    });
+    await expect(service.remove(7, { id: 2 })).rejects.toMatchObject({ status: 409 });
+    expect(mockProjectRepo.delete).not.toHaveBeenCalled();
+    expect(mockMilestoneRepo.delete).not.toHaveBeenCalled();
+  });
+
   describe('milestones', () => {
     it('adds, updates, and removes milestones', async () => {
       mockProjectRepo.findOne.mockResolvedValue({ id: 10, milestones: [{ id: 1, sort_order: 1 }] });
       mockMilestoneRepo.findOne.mockResolvedValueOnce({ id: 2, project_id: 10 });
 
-      const added = await service.addMilestone(10, { title: 'M1', sort_order: 1 });
+      const added = await service.addMilestone(10, { title: 'M1', sort_order: 1 }, admin);
       expect(mockMilestoneRepo.save).toHaveBeenCalled();
       expect(added.id).toBe(10);
 
-      const updated = await service.updateMilestone(2, { title: 'M1 Updated' });
+      const updated = await service.updateMilestone(2, { title: 'M1 Updated' }, admin);
       expect(mockMilestoneRepo.update).toHaveBeenCalledWith(2, { title: 'M1 Updated' });
       expect(updated.id).toBe(10);
 
       mockMilestoneRepo.findOne.mockResolvedValueOnce(null);
-      await expect(service.updateMilestone(999, { title: 'Missing' })).rejects.toThrow(
+      await expect(service.updateMilestone(999, { title: 'Missing' }, admin)).rejects.toThrow(
         new NotFoundException('Milestone not found'),
       );
 
       mockMilestoneRepo.findOne.mockResolvedValueOnce({ id: 2, project_id: 10 }).mockResolvedValueOnce(null);
-      await expect(service.removeMilestone(2)).resolves.toEqual({ success: true });
+      await expect(service.removeMilestone(2, admin)).resolves.toEqual({ success: true });
       expect(mockMilestoneRepo.delete).toHaveBeenCalledWith(2);
 
-      await expect(service.removeMilestone(999)).resolves.toEqual({ success: true });
+      await expect(service.removeMilestone(999, admin)).resolves.toEqual({ success: true });
     });
   });
 });

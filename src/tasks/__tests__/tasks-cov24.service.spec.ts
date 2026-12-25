@@ -1,3 +1,4 @@
+import { ProjectsService } from '../../projects/projects.service';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -9,6 +10,11 @@ import { PermissionCacheService } from '../../auth/permission-cache.service';
 
 describe('TasksService (TEST-COV24 edge & error branches)', () => {
   let service: TasksService;
+  const projects = {
+    hasTaskDocuments: jest.fn().mockResolvedValue(false),
+    assertProjectAccess: jest.fn(),
+    milestoneProjectId: jest.fn(),
+  };
   let mockTaskRepo: any;
   let mockTimeLogRepo: any;
   let mockNotifications: any;
@@ -40,7 +46,8 @@ describe('TasksService (TEST-COV24 edge & error branches)', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TasksService,
-        { provide: getRepositoryToken(Task), useValue: mockTaskRepo },
+        { provide: ProjectsService, useValue: projects },
+      { provide: getRepositoryToken(Task), useValue: mockTaskRepo },
         { provide: getRepositoryToken(TaskTimeLog), useValue: mockTimeLogRepo },
         { provide: NotificationsService, useValue: mockNotifications },
         { provide: PermissionCacheService, useValue: mockPermCache },

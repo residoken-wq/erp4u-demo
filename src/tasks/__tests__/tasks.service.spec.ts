@@ -1,3 +1,6 @@
+import { TasksController } from '../tasks.controller';
+import { COST_VISIBLE_METADATA, stripCostFields, sanitizeWritePayload } from '../../auth/cost-visibility';
+import { ProjectsService } from '../../projects/projects.service';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -14,6 +17,11 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
   let timeLogs: any[];
   let nextTaskId: number;
   let nextLogId: number;
+  const projects = {
+    hasTaskDocuments: jest.fn().mockResolvedValue(false),
+    assertProjectAccess: jest.fn(),
+    milestoneProjectId: jest.fn(),
+  };
   let mockTaskRepo: any;
   let mockTimeLogRepo: any;
   let mockNotifications: any;
@@ -23,6 +31,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
   async function createService(options?: { withTenantRegistry?: any; withPermCache?: boolean }) {
     const providers: any[] = [
       TasksService,
+      { provide: ProjectsService, useValue: projects },
       { provide: getRepositoryToken(Task), useValue: mockTaskRepo },
       { provide: getRepositoryToken(TaskTimeLog), useValue: mockTimeLogRepo },
       { provide: NotificationsService, useValue: mockNotifications },
@@ -113,7 +122,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
   });
 
   describe('findAll & visibility scoping', () => {
-    it('restricts query to creator/assignee when user lacks PROJECTS:view and applies filters', async () => {
+    it('restricts query to creator/assignee when user lacks PROJECTS:update and applies filters', async () => {
       const service = await createService();
       await service.findAll(
         { assignee_id: 12, status_not: TaskStatus.DONE, limit: 20 },
@@ -121,7 +130,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       );
 
       expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-        '(task.creator_id = :userId OR task.assignee_id = :userId)',
+        expect.stringContaining('OR project.manager_id = :userId'),
         { userId: 5 },
       );
       expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
@@ -134,12 +143,23 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       expect(mockQueryBuilder.take).toHaveBeenCalledWith(20);
     });
 
-    it('skips creator/assignee scoping when user has PROJECTS:view', async () => {
+    it('keeps view-only users scoped and combines Kanban filters', async () => {
       const service = await createService();
-      await service.findAll(undefined, { userId: 1, group_id: 2 });
+      await service.findAll({ project_id: 5, status: 'TODO', mine: '1', q: ' Demo ' }, { id: 1, groupId: 2 });
+      const where = mockQueryBuilder.andWhere;
+      expect(where).toHaveBeenCalledWith(expect.stringContaining('project_members'), { userId: 1 });
+      expect(where).toHaveBeenCalledWith('task.project_id = :projectId', { projectId: 5 });
+      expect(where).toHaveBeenCalledWith('task.status = :status', { status: 'TODO' });
+      expect(where).toHaveBeenCalledWith('task.title ILIKE :q', { q: '%Demo%' });
+      expect(where).toHaveBeenCalledWith('task.assignee_id = :userId', { userId: 1 });
+    });
+
+    it('skips creator/assignee scoping when user has PROJECTS:update', async () => {
+      const service = await createService();
+      await service.findAll(undefined, { userId: 1, group_id: 99 });
 
       expect(mockQueryBuilder.andWhere).not.toHaveBeenCalledWith(
-        '(task.creator_id = :userId OR task.assignee_id = :userId)',
+        expect.stringContaining('OR project.manager_id = :userId'),
         expect.anything(),
       );
     });
@@ -190,7 +210,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
         status: TaskStatus.TODO,
       });
 
-      // Assignee transitions to DONE and reassigns to user 25
+      // Assignee can finish but cannot reassign
       const updated = await service.update(
         1,
         { status: TaskStatus.DONE, assignee_id: 25, creator_id: 999 },
@@ -199,16 +219,13 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
 
       expect(updated?.status).toBe(TaskStatus.DONE);
       expect(updated?.creator_id).toBe(10);
-      // 1 assignment notification to 25 + 1 status notification to creator 10 + 1 status notification to assignee 25
-      expect(mockNotifications.create).toHaveBeenCalledTimes(3);
-      expect(mockNotifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({ user_id: 25, title: 'Bạn được giao việc mới' }),
-      );
+      expect(updated?.assignee_id).toBe(20);
+      expect(mockNotifications.create).toHaveBeenCalledTimes(2);
       expect(mockNotifications.create).toHaveBeenCalledWith(
         expect.objectContaining({ user_id: 10, type: 'SUCCESS' }),
       );
       expect(mockNotifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({ user_id: 25, type: 'SUCCESS' }),
+        expect.objectContaining({ user_id: 20, type: 'SUCCESS' }),
       );
 
       // Admin with PROJECTS:update can update unrelated task with custom status fallback
@@ -221,6 +238,54 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
         }),
       );
     });
+  });
+
+  it('checks project access including inferred projects and validates the final milestone pair', async () => {
+    const service = await createService();
+    const actor = { id: 10 };
+    projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException());
+    await expect(service.create({ title: 'Demo', project_id: 4 }, actor)).rejects.toMatchObject({ status: 403 });
+    projects.milestoneProjectId.mockResolvedValue(5);
+    await expect(service.create({ title: 'Demo', project_id: 4, milestone_id: 8 }, actor))
+      .rejects.toMatchObject({ status: 400 });
+    const task = await service.create({ title: 'Demo', milestone_id: 8 }, actor);
+    expect(task.project_id).toBe(5);
+    expect(projects.assertProjectAccess).toHaveBeenCalledWith(5, actor);
+    await expect(service.update(task.id, { project_id: 6 }, actor)).rejects.toMatchObject({ status: 400 });
+    projects.hasTaskDocuments.mockResolvedValueOnce(true);
+    await expect(service.remove(task.id, actor)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('restricts cost writes, rejects reversed dates and resets reminders only on date changes', async () => {
+    const service = await createService();
+    mockPermCache.canViewCostPrice = jest.fn().mockResolvedValue(false);
+    const actor = { id: 10 };
+    const task = await service.create({ title: 'Demo', start_date: '2026-02-02', is_reminded: true,
+      estimated_cost: 100, cost_note: 'Demo' }, actor);
+    expect(task.estimated_cost).toBeUndefined();
+    expect(task.cost_note).toBeUndefined();
+    await expect(service.update(task.id, { due_date: '2026-02-01' }, actor)).rejects.toMatchObject({ status: 400 });
+    const result = await service.update(task.id, { due_date: '2026-02-03', actual_cost: 5 }, { id: 4, groupId: 99 });
+    expect(result).toMatchObject({ is_reminded: false, actual_cost: 5 });
+  });
+
+  it('allows the service to decide writes but removes costs and nested budgets from responses', () => {
+    const meta = Reflect.getMetadata(COST_VISIBLE_METADATA, TasksController);
+    const options = { canViewCost: false, costKeys: meta.keys, redactCostFields: meta.redactCostFields };
+    const payload = { estimated_cost: 1, actual_cost: 2, cost_note: 'Demo', project: { id: 5, budget: 3 } };
+    sanitizeWritePayload(payload, options);
+    expect(payload.actual_cost).toBe(2);
+    expect(stripCostFields([payload], options)).toEqual([{ project: { id: 5 } }]);
+  });
+
+  it('skips reminders on closed projects', async () => {
+    const service = await createService();
+    for (const status of ['CANCELLED', 'ARCHIVED', 'COMPLETED']) {
+      tasks.push({ id: tasks.length + 1, project: { status }, assignee: { id: 4 }, is_reminded: false });
+    }
+    await service.checkDeadlines();
+    expect(mockTaskRepo.update).not.toHaveBeenCalled();
+    expect(mockNotifications.create).not.toHaveBeenCalled();
   });
 
   describe('remove', () => {

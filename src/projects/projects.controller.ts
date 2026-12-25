@@ -58,14 +58,14 @@ export class ProjectsController {
   @Put(':id')
   async update(@Param('id') id: number, @Body() body: any, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'update');
-    return this.service.update(id, body);
+    return this.service.update(id, body, req.user);
   }
 
   @Perm('PROJECTS', 'delete')
   @Delete(':id')
   async remove(@Param('id') id: number, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'delete');
-    return this.service.remove(id);
+    return this.service.remove(id, req.user);
   }
 
   // --- SO PROJECT ---
@@ -82,7 +82,7 @@ export class ProjectsController {
   @CostVisible({ modules: ['PROJECTS', 'FINANCE'], keys: [...DEFAULT_COST_KEYS, 'unassigned_cost'] })
   async getCostSummary(@Param('id') id: number, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'view');
-    return this.service.getCostSummary(id);
+    return this.service.getCostSummary(id, req.user);
   }
 
   // Milestones
@@ -90,7 +90,7 @@ export class ProjectsController {
   @Post(':id/milestones')
   async addMilestone(@Param('id') id: number, @Body() body: any, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'create');
-    return this.service.addMilestone(id, body);
+    return this.service.addMilestone(id, body, req.user);
   }
 
   @Perm('PROJECTS', 'update')
@@ -101,7 +101,7 @@ export class ProjectsController {
     @Req() req: any,
   ) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'update');
-    return this.service.updateMilestone(milestoneId, body);
+    return this.service.updateMilestone(milestoneId, body, req.user);
   }
 
   @Perm('PROJECTS', 'delete')
@@ -111,6 +111,6 @@ export class ProjectsController {
     @Req() req: any,
   ) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'delete');
-    return this.service.removeMilestone(milestoneId);
+    return this.service.removeMilestone(milestoneId, req.user);
   }
 }

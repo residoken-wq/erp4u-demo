@@ -1,3 +1,4 @@
+import { LookupsService } from '../../lookups/lookups.service';
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -64,7 +65,7 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
     listQuery = {
       setFindOptions: jest.fn().mockReturnThis(),
       subQuery: jest.fn(() => visibilityQueries[queryIndex++ % visibilityQueries.length]),
-      where: jest.fn(function (_predicate, parameters) {
+      andWhere: jest.fn(function (_predicate, parameters) {
         userId = parameters.userId;
         return this;
       }),
@@ -174,11 +175,28 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       expect(visibilityQueries[0].where).toHaveBeenCalledWith('member_project.id = project.id AND member.id = :userId');
       expect(visibilityQueries[1].where).toHaveBeenCalledWith('assigned_task.project_id = project.id AND assigned_task.assignee_id = :userId');
       expect(visibilityQueries[2].where).toHaveBeenCalledWith('owned_order.id = project.sales_order_id AND owned_order.assigned_to_id = :userId');
-      const [predicate, parameters] = listQuery.where.mock.calls[0];
+      const [predicate, parameters] = listQuery.andWhere.mock.calls[0];
       expect(predicate.replace(/\s+/g, ' ')).toBe(
         '(project.created_by_id = :userId OR project.manager_id = :userId OR EXISTS (membership) OR EXISTS (assignment) OR EXISTS (salesOwnership))',
       );
       expect(parameters).toEqual({ userId: 60 });
+    });
+
+    it('scopes the lookup before limiting it and projects only active milestone ids and titles', async () => {
+      for (const method of ['select', 'leftJoin', 'addSelect', 'orderBy', 'take']) {
+        listQuery[method] = jest.fn().mockReturnThis();
+      }
+      listQuery.getMany.mockResolvedValue([{ id: 101, title: 'Demo', milestones: [{ id: 1, title: 'M1', owner_id: 4 }] }]);
+      const lookup = Object.assign(Object.create(LookupsService.prototype), {
+        projectRepo: mockProjectRepo, moduleRef: { get: () => service },
+      });
+      const rows = await lookup.getProjects(undefined, 10, { id: 30, groupId: 9 });
+      expect(listQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('p.manager_id'), { userId: 30 });
+      expect(listQuery.leftJoin).toHaveBeenCalledWith('p.milestones', 'ms', 'ms.is_active = TRUE');
+      expect(rows[0].milestones).toEqual([{ id: 1, title: 'M1' }]);
+      listQuery.andWhere.mockClear();
+      await lookup.getProjects(undefined, 10, { id: 99, groupId: 2 });
+      expect(listQuery.andWhere).not.toHaveBeenCalled();
     });
 
     it('returns an empty list for a missing user', async () => {

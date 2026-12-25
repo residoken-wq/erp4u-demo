@@ -1,3 +1,4 @@
+import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { AuthOnly } from '../auth/permissions.decorator';
 import {
   Controller,
@@ -17,6 +18,17 @@ import { CorePackage } from '../common/packages/requires-package.decorator';
 
 @Controller('tasks')
 @CorePackage()
+@CostVisible({
+  modules: ['PROJECTS', 'FINANCE'],
+  // The service also permits writes by PROJECTS:update. Redact these on responses only.
+  keys: DEFAULT_COST_KEYS.filter(key => !['estimated_cost', 'actual_cost'].includes(key)),
+  redactCostFields(record) {
+    delete record.estimated_cost;
+    delete record.actual_cost;
+    delete record.cost_note;
+    delete record.budget;
+  },
+})
 @UseGuards(JwtAuthGuard)
 export class TasksController {
   constructor(private readonly s: TasksService) {}
@@ -28,11 +40,17 @@ export class TasksController {
     @Query('assignee_id') assigneeId?: string,
     @Query('status_not') statusNot?: string,
     @Query('limit') limit?: string,
+    @Query('project_id') projectId?: string,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+    @Query('mine') mine?: string,
   ) {
     return this.s.findAll(
       {
         assignee_id: assigneeId ? parseInt(assigneeId, 10) : undefined,
         status_not: statusNot,
+        project_id: projectId ? Number(projectId) : undefined,
+        status, q, mine,
         limit: limit ? parseInt(limit, 10) : undefined,
       },
       req.user,

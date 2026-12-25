@@ -1,3 +1,4 @@
+import { ProjectsModule } from '../projects/projects.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule'; // Import Cron
@@ -13,6 +14,7 @@ import { AuthModule } from '../auth/auth.module';
     TypeOrmModule.forFeature([Task, TaskTimeLog]),
     ScheduleModule.forRoot(), // Kích hoạt Cron Job
     NotificationsModule,
+    ProjectsModule,
     forwardRef(() => AuthModule),
   ],
   controllers: [TasksController],

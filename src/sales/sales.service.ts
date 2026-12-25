@@ -2117,6 +2117,7 @@ export class SalesService {
             await this.releasePromotionUsageOnCancel(order, manager);
             order.status = SalesOrderStatus.CANCELLED;
             order.cancel_reason = reason;
+            await this.projectsService.cancelSOProject(order.id, manager);
             return orders.save(order);
         };
         return this.dataSource ? this.dataSource.transaction(cancel) : cancel();
