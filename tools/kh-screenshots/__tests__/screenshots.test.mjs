@@ -530,3 +530,26 @@ test('kịch bản AI-008/009/012 hợp lệ, cần S13 và fixture ảnh giả 
     assert.equal(ai.get('AI-009').allowSameOriginWrite, true);
     assert.ok(existsSync(join(directory, 'fixtures', 'demo-supplier-quote.png')));
 });
+
+test('ADM-032 dùng tab operations hợp lệ và chỉ cho phép ghi ONLINE_ORDER_REQUIRE_STOCK', async () => {
+    const { SETTINGS_TAB_ALLOWLIST, isAllowedSettingsRoute, buildWorkItems } = await import('../capture.mjs');
+    const { readAllArticleMetadata } = await import('../manifest.mjs');
+    assert.equal(SETTINGS_TAB_ALLOWLIST.get('ADM-032'), 'operations');
+    assert.equal(isAllowedSettingsRoute('ADM-032', '/system/settings?tab=operations'), true);
+    const admin = await loadScenarios(join(directory, 'scenarios', 'admin.mjs'));
+    const scenario = admin.get('ADM-032');
+    assert.ok(scenario);
+    assert.equal(scenario.route, '/system/settings?tab=operations');
+    assert.equal(scenario.allowSameOriginWrite, true);
+    assert.deepEqual(scenario.allowedConfigKeys, ['ONLINE_ORDER_REQUIRE_STOCK']);
+    const metaMap = await readAllArticleMetadata();
+    const saved = process.env.KH_SHOT_ARTICLES;
+    process.env.KH_SHOT_ARTICLES = 'ADM-032';
+    try {
+        const [task] = await buildWorkItems(admin, metaMap);
+        assert.equal(task.status, undefined);
+    } finally {
+        if (saved === undefined) delete process.env.KH_SHOT_ARTICLES;
+        else process.env.KH_SHOT_ARTICLES = saved;
+    }
+});

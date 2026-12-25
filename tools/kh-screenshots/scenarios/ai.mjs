@@ -56,13 +56,27 @@ const openDraftConversation = [
     { type: 'click', text: S13_CONVERSATION },
     { type: 'wait', role: 'button', name: 'Bỏ nháp', within: 'dialog' },
 ];
-function s13Scenario(id, route, result, write, actions) {
+function s13Scenario(id, route, result, write, actions, extraSetup = []) {
     return {
-        route, role: 'Admin', needsSeed: 'S13', setup: [blurSidebarSetup], result, resultHoldMs: 2500,
+        route, role: 'Admin', needsSeed: 'S13', setup: [blurSidebarSetup, ...extraSetup], result, resultHoldMs: 2500,
         ...(write && { allowSameOriginWrite: true }),
         steps: [{ stepIndex: 0, file: `${id}-step-01-vi.png`, actions: [{ type: 'goto', path: route }, ...actions] }],
     };
 }
+const captureOcrConfigSetup = {
+    type: 'custom',
+    fn: async ({ page, ctx }) => {
+        page.on('response', async res => {
+            try {
+                const u = new URL(res.url());
+                if (u.pathname === '/api/ai/documents/config' && res.request().method() === 'GET') {
+                    const body = await res.json().catch(() => null);
+                    ctx.shared.ocrConfig = { status: res.status(), body };
+                }
+            } catch { /* ignore */ }
+        });
+    },
+};
 const demoQuote = fileURLToPath(new URL('../fixtures/demo-supplier-quote.png', import.meta.url));
 
 const hoverCopilot = { type: 'custom', fn: async ({ page }) => {
@@ -180,23 +194,56 @@ export default {
     // Thiếu OCR: nút "Đọc từ chứng từ" bị khoá/báo "Tính năng đọc ảnh/PDF bằng AI (OCR) đang tắt". Lỗi 422 EXTRACTION_FAILED /
     // 402 INSUFFICIENT_OCR_QUOTA nếu nhà cung cấp lỗi hoặc hết hạn mức. Không giả lập kết quả AI.
     'AI-012': s13Scenario('AI-012', '/purchasing', 'Hộp "Duyệt Báo giá & Lập Đơn mua hàng (PO)" hiện dữ liệu đọc từ ảnh báo giá mẫu bên cạnh tệp gốc; chưa lưu.', true, [
-        { type: 'custom', fn: async ({ page, resolveLocator }) => {
+        { type: 'custom', fn: async ({ page, ctx, resolveLocator }) => {
+            const cfg = ctx.shared.ocrConfig;
+            if (cfg && (cfg.status === 404 || cfg.status === 402 || cfg.body?.enabled === false)) {
+                throw new Error(`OCR đang tắt (GET /api/ai/documents/config trả status ${cfg.status}, enabled=${cfg.body?.enabled}). Bật OCR trong Cài đặt AI rồi quay lại.`);
+            }
             const button = resolveLocator({ role: 'button', name: /Đọc từ chứng từ/ });
             await button.waitFor({ state: 'visible', timeout: 20000 });
             const box = await button.boundingBox();
             await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 15 });
+
+            const uploadResponsePromise = page.waitForResponse(
+                r => {
+                    try {
+                        return new URL(r.url()).pathname === '/api/ai/documents' && r.request().method() === 'POST';
+                    } catch {
+                        return false;
+                    }
+                },
+                { timeout: 30000 },
+            ).catch(() => null);
+
             const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()]);
             await chooser.setFiles(demoQuote);
             const consent = resolveLocator({ role: 'button', name: /Tôi đồng ý & Tiếp tục/ });
             if (await consent.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) await consent.click();
-        } },
-        { type: 'custom', fn: async ({ page }) => {
+
+            const uploadRes = await uploadResponsePromise;
+            if (!uploadRes) {
+                const latestCfg = ctx.shared.ocrConfig;
+                if (latestCfg?.body?.enabled === false) {
+                    throw new Error(`OCR đang tắt (GET /api/ai/documents/config trả status ${latestCfg.status}, enabled=false). Bật OCR trong Cài đặt AI rồi quay lại.`);
+                }
+                throw new Error('Không nhận được phản hồi POST /api/ai/documents sau khi chọn tệp chứng từ.');
+            }
+            if (uploadRes.status() < 200 || uploadRes.status() >= 300) {
+                const rawText = await uploadRes.text().catch(() => '');
+                let body = null;
+                try { body = rawText ? JSON.parse(rawText) : null; } catch { /* ignore */ }
+                const code = body?.code || body?.error_code || '';
+                const msg = body?.message || rawText || uploadRes.statusText() || 'Unknown error';
+                const detail = [code, msg].filter(Boolean).join(': ');
+                throw new Error(`POST /api/ai/documents lỗi status ${uploadRes.status()}${detail ? ` — ${detail}` : ''}`);
+            }
+
             const review = page.getByText(/Duyệt Báo giá & Lập Đơn mua hàng/).first();
             if (!(await review.waitFor({ state: 'visible', timeout: 20000 }).then(() => true, () => false))) {
-                throw new Error('Hộp duyệt báo giá không mở: OCR ảnh/PDF đang tắt hoặc chưa cấu hình trên demo (GET /api/ai/documents/config enabled=false). Bật OCR trong Cài đặt AI rồi quay lại.');
+                throw new Error('POST /api/ai/documents thành công nhưng hộp "Duyệt Báo giá & Lập Đơn mua hàng" không hiển thị.');
             }
         } },
         { type: 'expect', text: /Duyệt Báo giá & Lập Đơn mua hàng/ },
         { type: 'expect', role: 'button', name: /Lưu Đơn Mua Hàng/ },
-    ]),
+    ], [captureOcrConfigSetup]),
 };

@@ -76,6 +76,7 @@ export const SETTINGS_TAB_ALLOWLIST = new Map([
     ['ADM-029', 'print_branding'],
     ['ADM-030', 'print_studio'],
     ['ADM-031', 'dashboard_layout'],
+    ['ADM-032', 'operations'],
 ]);
 
 /** true nếu route là `/system/settings?tab=<tab>` đúng tab đã duyệt cho bài đó (không tham số khác). */
@@ -113,6 +114,18 @@ export function isBlockedMutationPath(pathname) {
         || /\bapi[-_/]+keys?\b/.test(path)
         || (parts.includes('marketing') && parts.some(p => /^(send|broadcast)$/.test(p)))
         || (parts.includes('shipping') && parts.some(p => /^(book|booking|bookings)$/.test(p)));
+}
+
+function isAllowedSystemConfigWrite(request, url, allowedConfigKeys) {
+    if (request.method() !== 'POST' || url.pathname !== '/api/system/config' || !allowedConfigKeys?.length) {
+        return false;
+    }
+    try {
+        const body = request.postDataJSON();
+        return typeof body?.key === 'string' && allowedConfigKeys.includes(body.key);
+    } catch {
+        return false;
+    }
 }
 
 async function writeWebp(encoder, png, directory, file) {
@@ -302,7 +315,7 @@ export async function buildWorkItems(scenarios, metaMap) {
     return tasks;
 }
 
-async function attachRouteGuard(context, base, { allowSameOriginWrite, getMayLogin, clearMayLogin }) {
+async function attachRouteGuard(context, base, { allowSameOriginWrite, allowedConfigKeys = [], getMayLogin, clearMayLogin }) {
     await context.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -317,8 +330,8 @@ async function attachRouteGuard(context, base, { allowSameOriginWrite, getMayLog
             await route.continue();
             return;
         }
-        if (allowSameOriginWrite && ['POST', 'PUT', 'PATCH'].includes(method)
-            && url.origin === base.origin && !isBlockedMutationPath(url.pathname)) {
+        if (allowSameOriginWrite && ['POST', 'PUT', 'PATCH'].includes(method) && url.origin === base.origin
+            && (!isBlockedMutationPath(url.pathname) || isAllowedSystemConfigWrite(request, url, allowedConfigKeys))) {
             await route.continue();
             return;
         }
@@ -486,6 +499,7 @@ async function run() {
             }
             await attachRouteGuard(context, base, {
                 allowSameOriginWrite: allowWrites,
+                allowedConfigKeys: task.scenario?.allowedConfigKeys ?? [],
                 getMayLogin: () => false,
                 clearMayLogin: () => {},
             });
@@ -528,9 +542,10 @@ async function run() {
             page.on('response', onResponse);
 
             const capturedSteps = [];
+            let scenarioCtx = null;
             try {
                 if (task.scenario) {
-                    const ctx = {
+                    const ctx = scenarioCtx = {
                         recordVideo: Boolean(recordVideo),
                         base,
                         timeout,
@@ -587,6 +602,12 @@ async function run() {
                 if (capturedSteps.length) row.capturedSteps = capturedSteps;
                 failed = true;
             } finally {
+                // Trả dữ liệu demo về như cũ sau khi quay (chạy ngầm, không thao tác giao diện) — cả khi kịch bản lỗi.
+                if (task.scenario?.teardown && scenarioCtx) {
+                    await task.scenario.teardown({ page, ctx: scenarioCtx }).catch(error => {
+                        row.teardownError = String(error?.message ?? error);
+                    });
+                }
                 page.off('response', onResponse);
                 await context.close().catch(() => { failed = true; });
                 await encoderContext?.close().catch(() => {});
