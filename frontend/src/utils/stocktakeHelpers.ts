@@ -1,5 +1,14 @@
 import { assertInventoryCsvRowLimit } from './inventoryCsvLimits.ts';
 
+export function buildStocktakeReversePayload(input: {
+  reason: string;
+  effective_date?: string;
+  note?: string | null;
+}) {
+  const reason = input.reason.trim();
+  return reason ? { ...input, reason } : null;
+}
+
 export interface ParsedStocktakeCsvRow {
   lineNumber: number;
   item_type: 'PRODUCT' | 'MATERIAL' | null;
