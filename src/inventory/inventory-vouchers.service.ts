@@ -936,19 +936,18 @@ export class InventoryVouchersService {
       }
 
       const existingCost = options?.existingCostMap?.get(lineKey);
-      const canEditCountCost = Boolean(options?.canEditCost);
-      // Người không có quyền giá vốn: bỏ qua raw.unit_cost nhưng giữ đơn giá đã có trên dòng
-      // (do người có quyền đặt); dòng mới mới lấy giá vốn hiện hành.
-      const unitCost =
-        isCount && !canEditCountCost
-          ? existingCost ?? defaultCost
-          : raw.unit_cost !== undefined
-            ? Number(raw.unit_cost)
-            : existingCost !== undefined
-              ? existingCost
-              : isCount
-                ? defaultCost
-                : 0;
+      const canEditCost = Boolean(options?.canEditCost);
+      // Người không có quyền giá vốn: bỏ qua raw.unit_cost cho cả COUNT lẫn phiếu khác,
+      // giữ đơn giá đã có trên dòng (nếu có); dòng mới lấy giá vốn hiện hành từ master.
+      const unitCost = !canEditCost
+        ? existingCost ?? defaultCost
+        : raw.unit_cost !== undefined
+          ? Number(raw.unit_cost)
+          : existingCost !== undefined
+            ? existingCost
+            : isCount
+              ? defaultCost
+              : 0;
       if (!Number.isFinite(unitCost) || unitCost < 0) {
         throw new BadRequestException(`Dòng ${i + 1}: đơn giá vốn phải >= 0`);
       }
