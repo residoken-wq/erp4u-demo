@@ -7,7 +7,7 @@ const statusLabels = new Map([
     ['CANCELLED', 'Đã huỷ'],
     ['TODO', 'Cần làm'],
     ['IN_PROGRESS', 'Đang làm'],
-    ['REVIEW', 'Đang xem xét'],
+    ['REVIEW', 'Chờ duyệt'],
     ['DONE', 'Hoàn thành'],
 ]);
 
@@ -18,10 +18,85 @@ const priorityLabels = new Map([
     ['URGENT', 'Khẩn'],
 ]);
 
+export const PROJECT_STATUS_COLORS: Record<string, string> = {
+    PLANNING: 'default',
+    ACTIVE: 'green',
+    COMPLETED: 'blue',
+    ARCHIVED: 'purple',
+    ON_HOLD: 'orange',
+    CANCELLED: 'red',
+};
+
+export const TASK_STATUS_COLORS: Record<string, string> = {
+    TODO: 'default',
+    IN_PROGRESS: 'processing',
+    REVIEW: 'orange',
+    DONE: 'green',
+};
+
 export function projectStatusLabel(code: string): string {
     return statusLabels.get(code) ?? code;
 }
 
 export function projectPriorityLabel(code: string): string {
     return priorityLabels.get(code) ?? code;
+}
+
+export function projectStatusColor(code: string): string {
+    return PROJECT_STATUS_COLORS[code] ?? 'default';
+}
+
+export function taskStatusColor(code: string): string {
+    return TASK_STATUS_COLORS[code] ?? 'default';
+}
+
+export function formatProjectCost(value: number | string | null | undefined): string {
+    if (value === null || value === undefined || value === '') return '-';
+    const num = Number(value);
+    if (!Number.isFinite(num) || num === 0) return '-';
+    return `${num.toLocaleString('vi-VN')}đ`;
+}
+
+export function getApiErrorMessage(err: any, fallback: string): string {
+    const msg = err?.response?.data?.message;
+    if (Array.isArray(msg)) {
+        const joined = msg.filter(Boolean).join(', ');
+        if (joined) return joined;
+    } else if (typeof msg === 'string' && msg.trim()) {
+        return msg;
+    }
+    return fallback;
+}
+
+export function isTaskOverdue(
+    dueDate: string | Date | null | undefined,
+    status?: string,
+    nowMs: number = Date.now(),
+): boolean {
+    if (!dueDate || status === 'DONE') return false;
+    const ts = dueDate instanceof Date ? dueDate.getTime() : Date.parse(String(dueDate));
+    if (!Number.isFinite(ts)) return false;
+    return nowMs > ts;
+}
+
+export interface TaskEditAccess {
+    canFullEdit: boolean;
+    isAssignee: boolean;
+    canChangeStatus: boolean;
+    isLimitedAssigneeEdit: boolean;
+}
+
+export function getTaskEditAccess(
+    task: { creator_id?: number | null; assignee_id?: number | null } | null | undefined,
+    currentUserId: number | string | null | undefined,
+    canUpdateProject: boolean,
+): TaskEditAccess {
+    const uid = Number(currentUserId);
+    const validUser = Number.isFinite(uid) && uid > 0;
+    const isCreator = Boolean(validUser && task && Number(task.creator_id) === uid);
+    const isAssignee = Boolean(validUser && task && Number(task.assignee_id) === uid);
+    const canFullEdit = Boolean(canUpdateProject || isCreator);
+    const canChangeStatus = Boolean(canFullEdit || isAssignee);
+    const isLimitedAssigneeEdit = Boolean(task && !canFullEdit && isAssignee);
+    return { canFullEdit, isAssignee, canChangeStatus, isLimitedAssigneeEdit };
 }
