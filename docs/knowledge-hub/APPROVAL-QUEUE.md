@@ -407,3 +407,14 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | GLO-013 | Công nợ phải thu (AR) và phải trả (AP) | `/finance` | 1 | 730bc11 2026-12-07 | |
 | [x ] | GLO-014 | Lợi nhuận đơn bán và dòng tiền | `/finance` | 1 | 730bc11 2026-12-07 | |
 | [ x] | GLO-015 | Lệnh sản xuất (PFO) và trạng thái chứng từ | `/planning` | 1 | 730bc11 2026-12-07 | |
+
+## Đợt v0.31.14 — Bán hàng, POS, Tài chính
+
+| ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
+|---|---|---|---|---|
+| SAL-016 | Thanh toán bán lẻ tại POS | Chiết khấu tay, người duyệt vượt hạn mức, xóa giảm giá khi giỏ trống và in bill tại quầy | `/sales/pos` | [ ] |
+| ADM-029 | Chọn mẫu in và khổ giấy cho báo giá, phiếu bán hàng, bill POS | Mẫu Bill POS mặc định dùng chung cho quầy và Portal | `/system/settings?tab=print_branding` | [ ] |
+| FIN-003 | Lập phiếu thu và phiếu chi | Kiểm tra tổng phân bổ theo SO trước khi lưu | `/finance` | [ ] |
+| FIN-006 | Ghi nhận đặt cọc và các đợt thu theo đơn | Tạo Credit hoặc hoàn tiền mặt khi thu vượt | `/orders` | [ ] |
+| FIN-020 | Xem chi phí dự kiến và lợi nhuận đơn bán | Trừ phiếu hoàn khỏi thực thu, tránh tính trùng vào thực chi | `/finance` | [ ] |
+| ADM-032 | Bật hoặc tắt kiểm tồn khi khách đặt đơn online | Bài mới về mặc định tắt, giữ chỗ 5 ngày và các ngoại lệ | `/system/settings?tab=operations` | [ ] |

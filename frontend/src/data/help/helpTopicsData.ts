@@ -596,6 +596,17 @@ export const HELP_TOPICS: HelpTopic[] = [
         audience: ["Nhân viên bán hàng"],
         verifiedAt: {"sha":"bf675f84","date":"2026-12-16"},
         evidence: [
+            'frontend/src/App.tsx:625',
+            'frontend/src/pages/PosPage.tsx:95',
+            'frontend/src/pages/PosPage.tsx:321',
+            'frontend/src/utils/posManualDiscount.ts:11',
+            'frontend/src/pages/PosPage.tsx:905',
+            'src/sales/sales.service.ts:1103',
+            'src/sales/sales.service.ts:1181',
+            'src/sales/sales.service.ts:1479',
+            'frontend/src/pages/PosPage.tsx:1196',
+            'frontend/src/pages/PosPage.tsx:1229',
+            'frontend/src/utils/print/renderPrintHtml.ts:70',
             "frontend/src/pages/PosPage.tsx:89",
             "frontend/src/pages/PosPage.tsx:660",
             "src/products/products.controller.ts:68",
@@ -618,14 +629,14 @@ export const HELP_TOPICS: HelpTopic[] = [
             "src/sales/sales.service.ts:415",
             "src/sales/sales.service.ts:490",
         ],
-        related: ["SAL-006","SAL-010"],
+        related: ["SAL-006","SAL-010","ADM-029"],
         title: "Thanh toán bán lẻ tại POS",
         category: "SALES",
         categoryName: "Bán Hàng & CRM",
         tags: ["Thanh toán bán lẻ tại POS","Bán Lẻ (POS)"],
-        summary: "Chuẩn bị một sản phẩm còn tồn kho và chọn đúng phương thức thanh toán tại quầy.",
+        summary: "Áp dụng chiết khấu tay, nhận tiền và in bill tại quầy theo mẫu mặc định.",
         estimatedReadTime: "3 phút",
-        updatedAt: "09/12/2026",
+        updatedAt: '25/12/2026',
         deepLink: {"label":"Mở Bán Lẻ (POS)","path":"/sales/pos"},
         steps: [
             // TODO(KH-014 screenshot): SAL-016-step-01-vi.png — /sales/pos, Nhân viên bán hàng (SALES:view, SALES:create)
@@ -639,12 +650,23 @@ export const HELP_TOPICS: HelpTopic[] = [
                 warning: "Khi số lượng vượt tồn kho khả dụng, giảm số lượng hoặc chọn sản phẩm khác.",
             },
             {
-                title: "3. Thanh toán",
+                title: "3. Nhập chiết khấu tay nếu cần",
+                description: "Trong giỏ, chọn “CK %” để nhập tỷ lệ từ 0 đến 100 hoặc “CK đ” để nhập số tiền giảm bằng đồng vào ô “Chiết khấu thêm (tuỳ chọn)”. Đổi cách tính sẽ xóa giá trị vừa nhập. Kiểm tra tổng tiền sau giảm trước khi thu.",
+                warning: "Khi mức giảm vượt hạn mức, chỉ người có thêm quyền SALES:update mới có thể thanh toán vượt hạn mức. Hệ thống tự ghi người thực hiện giao dịch đó là người duyệt giảm giá. Nếu bị chặn, giảm chiết khấu hoặc nhờ người đủ quyền kiểm tra và trực tiếp thanh toán.",
+                tip: "Khi giỏ trống do xóa dòng cuối, bấm “Xóa hết” hoặc thanh toán thành công, ô chiết khấu tự xóa và trở về “CK %”.",
+            },
+            {
+                title: "4. Thanh toán",
                 description: "Nếu có khuyến mãi, chọn trong ô “Khuyến mãi:”; hệ thống kiểm lại điều kiện khi thanh toán. Trong “Phương thức thanh toán”, có thể bấm “Thêm phương thức” để chia tiền mặt và chuyển khoản hoặc quẹt thẻ, chọn quỹ/tài khoản cho từng dòng. Với tiền mặt, nhập “Tiền khách đưa:” để xem “Tiền thừa trả khách:”. Kiểm tra tổng tiền rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
                 warning: "Nếu giá hoặc khuyến mãi vừa thay đổi, hệ thống từ chối thanh toán, cập nhật lại giá trong giỏ và báo tổng tiền mới; kiểm tra lại tổng và tiền thừa rồi thanh toán lại. Khuyến mãi tính theo ngày giờ Việt Nam. Cần mở ca thu ngân trong ngày trước khi thanh toán. Nếu ca của hôm trước chưa đóng, đóng ca đó rồi mở ca mới. Quản trị có thể tắt yêu cầu này trong Cài đặt.",
             },
             {
-                title: "4. Trả hàng tại quầy",
+                title: "5. In bill cho khách",
+                description: "Sau khi thanh toán thành công, chờ bản xem trước trong “In Hóa Đơn Bán Lẻ”. Kiểm tra mã QR tra biên nhận và, nếu thu tiền mặt, đối chiếu “Tiền khách đưa” và “Tiền thừa”. Bấm “In Hóa Đơn” để in hoặc “Đóng” để bỏ qua.",
+                tip: "Quầy dùng mẫu “Bill POS” mặc định chung với Portal. Để đổi mẫu, xem ADM-029. Nếu không tải được mẫu mặc định, quầy dùng mẫu hệ thống K80.",
+            },
+            {
+                title: "6. Trả hàng tại quầy",
                 description: "Mở ca thu ngân trong ngày, chọn “Khách trả hàng” rồi quét QR hoặc nhập mã đơn POS. Kiểm tra số lượng còn trả, nhập số lượng và lý do, rồi chọn “Tính tiền hoàn”. Kiểm tra tổng tiền và chọn “Xác nhận hoàn tiền”. Khi thấy mã phiếu và số tiền đã hoàn, chi tiền mặt và chọn “In lại biên nhận” nếu cần. Giỏ hàng đang soạn vẫn được giữ. Xem phiếu và tiền hoàn trong tổng kết ca thực hiện trả hàng.",
                 warning: "Cần quyền trả hàng POS và quyền xem ca. Nếu chưa nhận được kết quả, chọn “Thử lại xác nhận” trước khi chi tiền. Nếu ca hoặc số lượng thay đổi, kiểm tra lại và tính lại tiền hoàn. Với đơn cần xử lý VAT, quá hạn hoặc không đủ điều kiện hoàn nhanh, mở đơn gốc trong “Đơn Hàng (SO)” và chọn “Trả hàng” theo quy trình B2B.",
             },
@@ -664,6 +686,11 @@ export const HELP_TOPICS: HelpTopic[] = [
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
+            'frontend/src/pages/FinancePage.tsx:696',
+            'frontend/src/pages/FinancePage.tsx:1330',
+            'src/finance/finance.service.ts:2059',
+            'src/finance/finance.service.ts:2128',
+            'src/finance/finance.service.ts:2164',
             'frontend/src/App.tsx:378',
             'frontend/src/App.tsx:643',
             'frontend/src/config/packages.ts:96',
@@ -694,7 +721,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ['Tài chính', 'Xem chi phí dự kiến và lợi nhuận đơn bán'],
         summary: 'Xem các khoản thu chi theo SO và so với chi phí dự kiến của đơn.',
         estimatedReadTime: '3 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '25/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
@@ -708,7 +735,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: '3. Đối chiếu lợi nhuận thực tế',
-                description: 'So “Thực thu”, “Thực chi” và các giao dịch phân bổ cho SO. Hệ thống chỉ tính các giao dịch có trạng thái “Hoàn tất” (COMPLETED). Lợi nhuận là thực thu trừ thực chi. “Biên LN (%)” lấy lợi nhuận chia thực thu, nhân 100 khi thực thu dương.',
+                description: 'So “Thực thu”, “Thực chi” và các giao dịch phân bổ cho SO. Hệ thống chỉ tính các giao dịch có trạng thái “Hoàn tất” (COMPLETED). “Thực thu” đã trừ phiếu hoàn tiền của đơn, kể cả phần hoàn do khách trả hàng. Ví dụ, đơn đã thu 500.000 ₫ và đã hoàn 100.000 ₫ thì thực thu còn 400.000 ₫. Khi đối chiếu, không cộng khoản hoàn này vào “Thực chi” lần nữa. Lợi nhuận là thực thu trừ thực chi. “Biên LN (%)” lấy lợi nhuận chia thực thu, nhân 100 khi thực thu dương.',
                 warning: 'Phiếu nháp (DRAFT) chưa được tính vào “Thực thu”, “Thực chi” và lợi nhuận đơn bán; cần duyệt hoàn tất nếu muốn phản ánh vào số liệu.',
             },
         ],
@@ -723,6 +750,9 @@ export const HELP_TOPICS: HelpTopic[] = [
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
+            'frontend/src/pages/FinancePage.tsx:1737',
+            'frontend/src/pages/FinancePage.tsx:1838',
+            'src/finance/finance.service.ts:793',
             'frontend/src/App.tsx:378',
             'frontend/src/App.tsx:643',
             'frontend/src/config/packages.ts:96',
@@ -752,7 +782,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ['Tài chính', 'Lập phiếu thu và phiếu chi'],
         summary: 'Ghi giao dịch trực tiếp trong Tài chính. Chuẩn bị danh mục Thu hoặc Chi và thông tin người nộp hoặc người nhận.',
         estimatedReadTime: '4 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '25/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
@@ -769,7 +799,12 @@ export const HELP_TOPICS: HelpTopic[] = [
                 description: 'Chọn “Ngày giao dịch” (DD/MM/YYYY), nhập “Số tiền” bằng đồng và điền “Chọn Danh mục (Lọc theo Loại phiếu)”. Ba trường này bắt buộc. Có thể thêm “Diễn giải / Lý do” và “Mã tham chiếu (SO, PO, Hợp đồng...)”.',
             },
             {
-                title: '4. Lưu Phiếu và quy tắc sửa/xóa',
+                title: '4. Kiểm tra phân bổ khi thu theo đơn bán',
+                description: 'Chọn mã SO ở “Mã tham chiếu (SO, PO, Hợp đồng...)” và nhập “Số tiền”. Hệ thống tự chia theo giá trị đơn. Rà từng dòng trong “Phân bổ số tiền (Nhập tay nếu cần chỉnh sửa)” sau khi đổi mã hoặc số tiền. Ví dụ, phiếu thu 500.000 ₫ có thể chia 300.000 ₫ và 200.000 ₫ cho hai đơn còn đủ công nợ.',
+                warning: 'Tổng phân bổ sau khi làm tròn đến đồng phải bằng số tiền phiếu thu, kể cả khi chỉ có một dòng. Nếu lệch, sửa số tiền từng dòng trước khi lưu. Khi khách trả vượt công nợ, mở thanh toán trên đơn để tạo Credit hoặc hoàn tiền mặt theo FIN-006.',
+            },
+            {
+                title: '5. Lưu Phiếu và quy tắc sửa/xóa',
                 description: 'Bấm “Lưu Phiếu”. Khi thấy “Đã lưu giao dịch”, kiểm tra phiếu trong tab cùng loại và tháng giao dịch. Phiếu tạo theo luồng này mặc định là COMPLETED.',
                 tip: 'Nếu hiện “Lỗi lưu”, kiểm tra trường bắt buộc và danh mục cùng loại. Để cập nhật trạng thái thanh toán SO, dùng luồng thu trên đơn ở bài liên quan.',
                 warning: 'Giao dịch gắn với SO/PO đã hủy bị khóa sửa, duyệt và xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành chỉ sửa được ghi chú/diễn giải/đính kèm — nếu sai số liệu cần lập bút toán điều chỉnh mới.',
