@@ -94,7 +94,9 @@ const SCOPE_OPTIONS = [
 ];
 
 const StocktakePage: React.FC = () => {
-  const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('INVENTORY');
+  const { canCreate, canUpdate, canDelete, canViewCost: canViewInventoryCost } = usePermission('INVENTORY');
+  const { canViewCost: canViewFinanceCost } = usePermission('FINANCE');
+  const canViewCost = canViewInventoryCost || canViewFinanceCost;
   const [loading, setLoading] = useState(false);
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);

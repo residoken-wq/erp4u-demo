@@ -5,14 +5,18 @@ import { InventoryController } from '../../../inventory/inventory.controller';
 
 // F1 (FIX-V0317): phản hồi SAU interceptor của API phiếu nhập theo PO.
 describe('InventoryController goods-receipt cost visibility', () => {
+  const poItem = () => ({
+    id: 4, quantity: 5, unit_price: 120, subtotal: 600, actual_quantity: 2, actual_subtotal: 240,
+  });
   const receipt = () => ({
     id: 1,
     items: [{
       id: 1, quantity: 5, product_id: 3,
+      po_item: poItem(),
       return_snapshot: { unit_price: 120, vat_rate: 8, product_id: 3 },
       receipt_cost_snapshot: { unit_price: 120, shipping_fee: 2 },
     }],
-    purchase_order: { id: 9, total_amount: 600, items: [{ id: 4, quantity: 5, unit_price: 120, subtotal: 600 }] },
+    purchase_order: { id: 9, total_amount: 600, items: [poItem()] },
   });
 
   async function run(handlerName: keyof InventoryController, perms: { cost: boolean; purchase: boolean }) {
@@ -36,6 +40,10 @@ describe('InventoryController goods-receipt cost visibility', () => {
     '%s: người chỉ có INVENTORY:view không thấy đơn giá mua',
     async (name) => {
       const res: any = await run(name, { cost: false, purchase: false });
+      for (const line of [res.receipt.items[0].po_item, res.receipt.purchase_order.items[0]]) {
+        expect(line.actual_quantity).toBe(2);
+        expect(line).not.toHaveProperty('actual_subtotal');
+      }
       const json = JSON.stringify(res);
       expect(json).not.toContain('unit_price');
       expect(json).not.toContain('subtotal');
@@ -45,9 +53,11 @@ describe('InventoryController goods-receipt cost visibility', () => {
     },
   );
 
-  it.each(['getReceiptsByPo', 'confirm'] as const)('%s: người có quyền giá mua thấy đơn giá', async (name) => {
+  it.each(['getReceiptsByPo', 'confirm', 'getPendingGoodsReceipts'] as const)('%s: người có quyền giá mua thấy đơn giá', async (name) => {
     const res: any = await run(name, { cost: false, purchase: true });
     expect(res.receipt.items[0].return_snapshot.unit_price).toBe(120);
     expect(res.receipt.purchase_order.items[0].unit_price).toBe(120);
+    expect(res.receipt.items[0].po_item.actual_subtotal).toBe(240);
+    expect(res.receipt.purchase_order.items[0].actual_subtotal).toBe(240);
   });
 });
