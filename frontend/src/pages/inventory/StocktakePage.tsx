@@ -44,6 +44,7 @@ import { INVENTORY_CSV_MAX_BYTES, INVENTORY_CSV_SIZE_ERROR } from '../../utils/i
 import {
   buildStocktakeCategoryOptions,
   buildStocktakeCsvSheet,
+  buildStocktakeReversePayload,
   computeStocktakeClientSummary,
   computeStocktakeLineVariance,
   formatStocktakeScopeCategory,
@@ -121,6 +122,9 @@ const StocktakePage: React.FC = () => {
   const [resnapshotting, setResnapshotting] = useState(false);
   const [posting, setPosting] = useState(false);
   const [reversingId, setReversingId] = useState<number | null>(null);
+  const [reverseTarget, setReverseTarget] = useState<{ id: number; code: string } | null>(null);
+  const [reverseReason, setReverseReason] = useState('');
+  const reversePayload = buildStocktakeReversePayload({ reason: reverseReason });
   const [postWarnings, setPostWarnings] = useState<StocktakeBookingWarning[]>([]);
   const [csvErrors, setCsvErrors] = useState<string[]>([]);
   const [dirtyCounts, setDirtyCounts] = useState(false);
@@ -437,10 +441,18 @@ const StocktakePage: React.FC = () => {
     }
   };
 
-  const handleReverseVoucher = async (voucherId: number) => {
+  const openReverseModal = (voucher: { id: number; code: string }) => {
+    setReverseReason('');
+    setReverseTarget(voucher);
+  };
+
+  const handleReverseVoucher = async () => {
+    if (!reverseTarget || !reversePayload || reversingId !== null) return;
+    const voucherId = reverseTarget.id;
     setReversingId(voucherId);
     try {
-      const res = await api.post(`/inventory/vouchers/${voucherId}/reverse`, {});
+      const res = await api.post(`/inventory/vouchers/${voucherId}/reverse`, reversePayload);
+      setReverseTarget(null);
       message.success(res.data?.message || 'Đã đảo phiếu kiểm kê');
       await fetchAll();
       if (sheetOpen && activeVoucher?.id === voucherId) {
@@ -674,22 +686,15 @@ const StocktakePage: React.FC = () => {
             {r.status === 'DRAFT' ? 'Nhập đếm & Chốt' : 'Xem phiếu'}
           </Button>
           {r.status === 'POSTED' && r.voucher_type === 'COUNT' && !r.is_reversed && canUpdate && (
-            <Popconfirm
-              title={`Đảo phiếu kiểm kê ${r.code}?`}
-              description="Tạo phiếu điều chỉnh đảo ngược toàn bộ chênh lệch tồn kho đã chốt của phiếu này."
-              okText="Đảo phiếu"
-              cancelText="Hủy"
-              onConfirm={() => handleReverseVoucher(r.id)}
+            <Button
+              size="small"
+              danger
+              icon={<RollbackOutlined />}
+              loading={reversingId === r.id}
+              onClick={() => openReverseModal(r)}
             >
-              <Button
-                size="small"
-                danger
-                icon={<RollbackOutlined />}
-                loading={reversingId === r.id}
-              >
-                Đảo
-              </Button>
-            </Popconfirm>
+              Đảo
+            </Button>
           )}
           {r.status === 'DRAFT' && canDelete && (
             <Popconfirm
@@ -1346,21 +1351,14 @@ const StocktakePage: React.FC = () => {
                 activeVoucher.voucher_type === 'COUNT' &&
                 !activeVoucher.is_reversed &&
                 canUpdate && (
-                  <Popconfirm
-                    title={`Đảo phiếu kiểm kê ${activeVoucher.code}?`}
-                    description="Tạo phiếu điều chỉnh đảo ngược toàn bộ chênh lệch tồn kho đã chốt của phiếu này."
-                    okText="Đảo phiếu"
-                    cancelText="Hủy"
-                    onConfirm={() => handleReverseVoucher(activeVoucher.id)}
+                  <Button
+                    danger
+                    icon={<RollbackOutlined />}
+                    loading={reversingId === activeVoucher.id}
+                    onClick={() => openReverseModal(activeVoucher)}
                   >
-                    <Button
-                      danger
-                      icon={<RollbackOutlined />}
-                      loading={reversingId === activeVoucher.id}
-                    >
-                      Đảo phiếu kiểm kê
-                    </Button>
-                  </Popconfirm>
+                    Đảo phiếu kiểm kê
+                  </Button>
                 )}
             </div>
           </div>
@@ -1375,6 +1373,31 @@ const StocktakePage: React.FC = () => {
           scroll={{ y: 420 }}
           pagination={false}
         />
+      </Modal>
+      <Modal
+        open={reverseTarget !== null}
+        title={`Đảo phiếu kiểm kê ${reverseTarget?.code ?? ''}?`}
+        okText="Đảo phiếu"
+        cancelText="Hủy"
+        okButtonProps={{ danger: true, disabled: !reversePayload || reversingId !== null }}
+        cancelButtonProps={{ disabled: reversingId !== null }}
+        confirmLoading={reversingId !== null}
+        onOk={handleReverseVoucher}
+        onCancel={() => {
+          if (reversingId === null) setReverseTarget(null);
+        }}
+      >
+        <p>Tạo phiếu điều chỉnh đảo ngược toàn bộ chênh lệch tồn kho đã chốt của phiếu này.</p>
+        <Form.Item label="Lý do đảo phiếu" required htmlFor="stocktake-reverse-reason">
+          <Input.TextArea
+            id="stocktake-reverse-reason"
+            required
+            rows={3}
+            value={reverseReason}
+            disabled={reversingId !== null}
+            onChange={(event) => setReverseReason(event.target.value)}
+          />
+        </Form.Item>
       </Modal>
     </div>
   );

@@ -3,12 +3,27 @@ import assert from 'node:assert/strict';
 import {
   buildStocktakeCategoryOptions,
   buildStocktakeCsvSheet,
+  buildStocktakeReversePayload,
   computeStocktakeClientSummary,
   computeStocktakeLineVariance,
   formatStocktakeScopeCategory,
   matchStocktakeCsvRows,
   parseStocktakeCsv,
 } from '../stocktakeHelpers.ts';
+
+describe('buildStocktakeReversePayload', () => {
+  it('rejects empty and whitespace-only reasons', () => {
+    assert.equal(buildStocktakeReversePayload({ reason: '' }), null);
+    assert.equal(buildStocktakeReversePayload({ reason: ' \t\n ' }), null);
+  });
+
+  it('trims the reason and preserves optional fields when supplied', () => {
+    const reason = 'Nhập sai số đếm';
+    assert.deepEqual(buildStocktakeReversePayload({ reason: `  ${reason}\n` }), { reason });
+    const fields = { effective_date: '2026-12-01', note: 'Kiểm đếm lại' };
+    assert.deepEqual(buildStocktakeReversePayload({ reason, ...fields }), { reason, ...fields });
+  });
+});
 
 describe('stocktakeHelpers (INV-021)', () => {
   it('parses 4-col and 7-col CSV and distinguishes blank (null) vs 0', () => {
