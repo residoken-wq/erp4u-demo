@@ -1128,6 +1128,55 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       expect(updatedWithCost.items[0].total_value).toBe(258000);
     });
 
+    it('40-05b (F6): preserves custom unit_cost (62k != master 50k) when non-cost actor edits qty on OPENING, and uses master cost on newly added line', async () => {
+      const { service } = setupStocktakeHarness();
+      const costActor = { id: 6, name: 'Kế toán kho Demo', can_view_cost: true };
+      const warehouseActor = { id: 5, name: 'Nhân viên kho Demo', can_view_cost: false };
+
+      // 1. Actor WITH cost permission creates OPENING with custom unit_cost 62.000 (master is 50.000)
+      const created = await service.create(
+        {
+          voucher_type: InventoryVoucherType.OPENING,
+          warehouse_code: 'KHO_TP',
+          items: [
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, quantity: 4, unit_cost: 62000 },
+          ],
+        },
+        costActor,
+      );
+      expect(created.items[0].unit_cost).toBe(62000);
+      expect(created.items[0].total_value).toBe(248000);
+
+      // 2. Actor WITHOUT cost permission edits quantity -> 6, sends unit_cost: 1,
+      //    and adds a new line (PRODUCT #2, master cost_price = 120.000) with client unit_cost: 777
+      const updated = await service.update(
+        created.id,
+        {
+          items: [
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, quantity: 6, unit_cost: 1 },
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 2, quantity: 2, unit_cost: 777 },
+          ],
+        },
+        warehouseActor,
+      );
+
+      expect(updated.items).toHaveLength(2);
+      expect(updated.items[0]).toMatchObject({
+        item_type: 'PRODUCT',
+        item_id: 1,
+        quantity: 6,
+        unit_cost: 62000,
+        total_value: 372000,
+      });
+      expect(updated.items[1]).toMatchObject({
+        item_type: 'PRODUCT',
+        item_id: 2,
+        quantity: 2,
+        unit_cost: 120000,
+        total_value: 240000,
+      });
+    });
+
     it('40-07: uses DB GROUP BY aggregation instead of loading full stock_history and produces identical snapshot & reconciliation results', async () => {
       const legacyHarness = setupStocktakeHarness();
       const aggHarness = setupStocktakeHarness();
