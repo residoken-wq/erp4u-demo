@@ -264,4 +264,95 @@ export default {
             ]),
         ],
     },
+    // Quay bằng KH_SHOT_LOGIN=demo-button KH_SHOT_ARTICLES=ADM-032.
+    // Công tắc tự lưu qua POST /api/system/config (key ONLINE_ORDER_REQUIRE_STOCK) và trả lại trạng thái ban đầu ngay trong kịch bản.
+    'ADM-032': {
+        route: '/system/settings?tab=operations',
+        role: 'Admin',
+        allowSameOriginWrite: true,
+        allowedConfigKeys: ['ONLINE_ORDER_REQUIRE_STOCK'],
+        resultHoldMs: 2500,
+        // Trả công tắc về trạng thái trước khi quay bằng API sau màn kết, để video không hiện bước tắt lại.
+        teardown: async ({ page, ctx }) => {
+            const initial = ctx.shared.adm032Initial;
+            if (typeof initial !== 'boolean') return;
+            const status = await page.evaluate(async value => {
+                const res = await fetch('/api/system/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+                    body: JSON.stringify({ key: 'ONLINE_ORDER_REQUIRE_STOCK', value: String(value) }),
+                });
+                return res.status;
+            }, initial);
+            if (status < 200 || status >= 300) throw new Error(`Không trả được ONLINE_ORDER_REQUIRE_STOCK về ${initial}: HTTP ${status}`);
+        },
+        result: 'Công tắc “Kiểm tồn khi khách đặt đơn online” chuyển sang Bật kèm mô tả giữ chỗ tạm 5 ngày và thông báo “Đã lưu”, rồi được trả về trạng thái ban đầu.',
+        steps: [{
+            stepIndex: 0,
+            file: 'ADM-032-step-01-vi.webp',
+            actions: [
+                ...gotoBlur('/system/settings?tab=operations'),
+                { type: 'wait', text: 'Cấu Hình Chính Sách Kho', exact: true },
+                { type: 'wait', text: 'Kiểm tồn khi khách đặt đơn online', exact: true },
+                { type: 'scroll', text: 'Kiểm tồn khi khách đặt đơn online', exact: true },
+                {
+                    type: 'custom',
+                    fn: async ({ page, ctx }) => {
+                        const item = page.locator('.ant-form-item').filter({ hasText: 'Kiểm tồn khi khách đặt đơn online' }).first();
+                        const label = item.getByText('Kiểm tồn khi khách đặt đơn online', { exact: true }).first();
+                        const sw = item.getByRole('switch');
+                        await sw.waitFor({ state: 'visible', timeout: 15000 });
+                        await item.scrollIntoViewIfNeeded();
+                        await page.waitForTimeout(500);
+
+                        const moveTo = async loc => {
+                            if (!ctx.recordVideo) return;
+                            const box = await loc.boundingBox();
+                            if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 15 });
+                        };
+
+                        await moveTo(label);
+                        const initialChecked = (await sw.getAttribute('aria-checked')) === 'true';
+                        let currentChecked = initialChecked;
+
+                        const toggleTo = async targetChecked => {
+                            if (currentChecked === targetChecked) return;
+                            await moveTo(sw);
+                            const [res] = await Promise.all([
+                                page.waitForResponse(
+                                    r => new URL(r.url()).pathname === '/api/system/config' && r.request().method() === 'POST',
+                                    { timeout: 15000 },
+                                ),
+                                sw.click(),
+                            ]);
+                            if (!res.ok()) {
+                                throw new Error(`POST /api/system/config lỗi HTTP ${res.status()}`);
+                            }
+                            await page.getByText('Đã lưu', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
+                            currentChecked = (await sw.getAttribute('aria-checked')) === 'true';
+                            if (currentChecked !== targetChecked) {
+                                throw new Error(`Công tắc chưa chuyển sang ${targetChecked ? 'Bật' : 'Tắt'}`);
+                            }
+                        };
+
+                        const holdReservationNote = async () => {
+                            const note = item.getByText(/giữ chỗ tạm 5 ngày/);
+                            await note.waitFor({ state: 'visible', timeout: 5000 });
+                            await moveTo(note);
+                            await page.waitForTimeout(2200);
+                        };
+
+                        ctx.shared.adm032Initial = initialChecked;
+                        if (initialChecked) {
+                            await toggleTo(false);
+                            await page.locator('.ant-message-notice').first().waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
+                        }
+                        await toggleTo(true);
+                        await holdReservationNote();
+                    },
+                },
+                { type: 'expect', text: /giữ chỗ tạm 5 ngày/ },
+            ],
+        }],
+    },
 };

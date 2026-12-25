@@ -266,7 +266,7 @@ export default {
                 { type: 'click', role: 'tab', name: /Lợi Nhuận SO/ },
                 { type: 'wait', role: 'columnheader', name: /Tổng Chi Dự Kiến/ },
                 custom(async page => {
-                    const row = page.locator('.ant-table-row').filter({ hasText: 'Khách hàng Test 01' }).first();
+                    const row = page.locator('.ant-table-row').filter({ hasText: 'Công ty Khách hàng Mẫu A' }).first();
                     await row.waitFor({ state: 'visible' });
                     await row.hover();
                     await page.waitForTimeout(800);

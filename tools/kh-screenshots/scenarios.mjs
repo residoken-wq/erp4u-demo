@@ -141,8 +141,10 @@ export function parseScenario(articleId, raw) {
         result: raw.result,
         resultHoldMs,
         allowSameOriginWrite: raw.allowSameOriginWrite === true,
+        allowedConfigKeys: Array.isArray(raw.allowedConfigKeys) ? raw.allowedConfigKeys : [],
         warnings: steps.some(step => step.actions.some(a => a.type === 'expect')) ? [] : ['video-no-result'],
         setup: Array.isArray(raw.setup) ? raw.setup : [],
+        teardown: typeof raw.teardown === 'function' ? raw.teardown : null,
         steps,
     };
 }
