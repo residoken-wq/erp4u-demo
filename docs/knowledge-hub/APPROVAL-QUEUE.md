@@ -312,9 +312,9 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | PJT-002 | Quản lý thành viên dự án | `/projects/:id` | 1 | 730bc11 2026-12-07 | |
 | [ x] | PJT-003 | Kiểm tra quyền xem dự án | `/projects` | 1 | 730bc11 2026-12-07 | |
 | [ x] | PJT-004 | Thêm mốc vào dự án | `/projects` | 1 | 730bc11 2026-12-07 | |
-| [x ] | PJT-006 | Phân công công việc trong dự án | `/projects` | 1 | 730bc11 2026-12-07 | |
-| [x ] | PJT-007 | Đặt mức độ ưu tiên cho công việc | `/tasks` | 1 | 730bc11 2026-12-07 | |
-| [x ] | PJT-008 | Đổi trạng thái công việc dự án | `/projects` | 1 | 730bc11 2026-12-07 | |
+| [x] | PJT-006 | Phân công công việc trong dự án | `/projects` | 1 | 0d2aff2c 2026-12-25 | Rà lại theo v0.31.18 (#555, #557): người được giao chỉ sửa trạng thái/mô tả. |
+| [x] | PJT-007 | Đặt mức độ ưu tiên cho công việc | `/tasks` | 1 | 0d2aff2c 2026-12-25 | Sửa nhãn Khẩn và Cao theo v0.31.18 (#555). |
+| [x] | PJT-008 | Đổi trạng thái công việc dự án | `/projects` | 1 | 0d2aff2c 2026-12-25 | Rà lại theo v0.31.18 (#555, #557): chọn nhanh trạng thái trên bảng, giới hạn sửa của người được giao. |
 | [x ] | PJT-011 | Theo dõi tiến độ dự án | `/projects` | 1 | 730bc11 2026-12-07 | |
 | [x ] | PJT-012 | Đánh dấu dự án hoàn thành | `/projects` | 1 | 730bc11 2026-12-07 | |
 
@@ -449,6 +449,6 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 
 | ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
 | --- | --- | --- | --- | --- |
-| FIN-020 | Xem chi phí dự kiến và lợi nhuận đơn bán | Bổ sung cột “Dự toán gốc” (chốt khi xác nhận SO/POS, không cộng dòng thêm sau xác nhận), nhãn “ước tính lại” trên “Tổng Chi Dự Kiến” và đổi tên cột “LN dự kiến (ước tính lại)”. | `/finance` | [ ] |
-| PRD-034 | Đọc giá thành đơn vị trên PFO và lệnh sản xuất | Bài mới hướng dẫn đọc “Giá thành / đơn vị” trên chi tiết PFO (kèm “đã có giá x/y TP”) và chi tiết lệnh SX, ý nghĩa nhãn nguồn giá và cách xử lý khi thiếu chứng từ/tạm tính. | `/planning` | [ ] |
-| PRD-035 | Đối chiếu định mức vật tư chốt khi phát hành lệnh sản xuất | Bài mới hướng dẫn định mức vật tư chốt khi phát hành lệnh (“lúc phát lệnh” / “tính lại”), nhãn “ước tính lại” và điều kiện ẩn “Chênh lệch”. | `/planning` | [ ] |
+| FIN-020 | Xem chi phí dự kiến và lợi nhuận đơn bán | Bổ sung cột “Dự toán gốc” (chốt khi xác nhận SO/POS, không cộng dòng thêm sau xác nhận), nhãn “ước tính lại” trên “Tổng Chi Dự Kiến” và đổi tên cột “LN dự kiến (ước tính lại)”. | `/finance` | [x] |
+| PRD-034 | Đọc giá thành đơn vị trên PFO và lệnh sản xuất | Bài mới hướng dẫn đọc “Giá thành / đơn vị” trên chi tiết PFO (kèm “đã có giá x/y TP”) và chi tiết lệnh SX, ý nghĩa nhãn nguồn giá và cách xử lý khi thiếu chứng từ/tạm tính. | `/planning` | [x] |
+| PRD-035 | Đối chiếu định mức vật tư chốt khi phát hành lệnh sản xuất | Bài mới hướng dẫn định mức vật tư chốt khi phát hành lệnh (“lúc phát lệnh” / “tính lại”), nhãn “ước tính lại” và điều kiện ẩn “Chênh lệch”. | `/planning` | [x] |

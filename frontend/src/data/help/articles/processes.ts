@@ -855,7 +855,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         category: 'ALL',
         categoryName: 'Dự án',
         tags: ['Dự án', 'Công việc', 'Tiến độ', 'Quy trình'],
-        summary: 'Điều hành Dự án Test 01 từ khởi tạo dự án chung hoặc gắn với SO, phân quyền thành viên, lập nhiệm vụ, theo dõi trên Kanban đến nghiệm thu hoàn thành.',
+        summary: 'Điều hành Dự án Test 01 từ khởi tạo dự án chung hoặc gắn với SO, phân quyền thành viên, lập nhiệm vụ, theo dõi tiến độ đến nghiệm thu hoàn thành.',
         estimatedReadTime: '4 phút',
         updatedAt: '30/11/2026',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
@@ -896,7 +896,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/BP-013-step-03-vi.png',
                 title: '3. Theo dõi tiến độ thực hiện',
-                description: 'Thành viên cập nhật trạng thái công việc (To Do → In Progress → Review → Done) trên bảng Kanban hoặc danh sách theo PJT-008. Quản lý dự án theo dõi tỷ lệ hoàn thành, thời gian thực tế và thảo luận vướng mắc theo PJT-011.',
+                description: 'Thành viên cập nhật trạng thái công việc (Cần làm → Đang làm → Chờ duyệt → Hoàn thành) trực tiếp ở cột “Trạng thái” hoặc trong biểu mẫu công việc theo PJT-008. Quản lý dự án theo dõi tỷ lệ hoàn thành, thời gian thực tế và lịch trên “Tiến độ (Gantt)” theo PJT-011.',
             },
             {
                 image: '/help/screenshots/BP-013-step-04-vi.png',

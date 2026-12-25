@@ -574,6 +574,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
                 image: '/help/screenshots/INV-013-step-02-vi.png',
                 title: '2. Ghi lượng thực nhận của đợt',
                 description: 'Trong “Nhập xuất kho” → “Nhập chờ duyệt”, chọn “Nhập Kho” trên phiếu. Kiểm tra “Ngày nhận hàng thực tế” và nhập “SỐ LƯỢNG THỰC NHẬN” theo đợt. Ví dụ PO 100 m, đợt đầu nhận 40 m thì ghi 40 m.',
+                tip: 'Nếu tài khoản kho thiếu quyền xem giá vốn hoặc giá mua, đơn giá mua và các trường tổng tiền trên phiếu nhập theo PO được ẩn tự động.',
             },
             {
                 image: '/help/screenshots/INV-013-step-03-vi.png',
