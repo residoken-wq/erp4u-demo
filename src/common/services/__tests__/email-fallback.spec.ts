@@ -75,4 +75,37 @@ describe('EmailService tenant mail fallback', () => {
     expect(sendMail).toHaveBeenCalledTimes(2);
     expect(fallback.send).not.toHaveBeenCalled();
   });
+
+  it('isConfigured rejecting: isSmtpConfigured false, required mail throws, confidential mail stays silent', async () => {
+    fallback.isConfigured.mockRejectedValue(new Error('boom'));
+    const s = make(true);
+    expect(await s.isSmtpConfigured()).toBe(false);
+    await expect(s.sendRequiredHtmlMail('a@example.com', 'S', '<p>x</p>', await s.getResolvedSmtpConfig()))
+      .rejects.toThrow('Không thể gửi email');
+    await expect(s.sendConfidentialMail('a@example.com', 'S', 'T')).resolves.toBeUndefined();
+  });
+
+  it('fallback send rejecting: required mail throws normalized error, confidential mail stays silent', async () => {
+    fallback.send.mockRejectedValue(new Error('secret-detail'));
+    const s = make(true);
+    await expect(s.sendRequiredHtmlMail('a@example.com', 'S', '<p>x</p>', await s.getResolvedSmtpConfig()))
+      .rejects.toThrow('Không thể gửi email');
+    await expect(s.sendConfidentialMail('a@example.com', 'S', 'T')).resolves.toBeUndefined();
+  });
+
+  it('tenant config read error: no fallback used, recovers when read works again', async () => {
+    tenantCfg.getMany.mockRejectedValue(new Error('db down'));
+    const s = make(true);
+    expect(await s.isSmtpConfigured()).toBe(false);
+    await expect(s.sendConfidentialMail('a@example.com', 'S', 'T')).resolves.toBeUndefined();
+    expect(await s.sendMail('a@example.com', 'S', '<p>x</p>')).toBe(false);
+    expect((await s.testConnection('a@example.com')).success).toBe(false);
+    expect(fallback.isConfigured).not.toHaveBeenCalled();
+    expect(fallback.send).not.toHaveBeenCalled();
+    expect(tenantCfg.getMany).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ throwOnDbError: true }));
+    tenantCfg.getMany.mockResolvedValue(OWN);
+    expect(await s.isSmtpConfigured()).toBe(true);
+    await s.sendConfidentialMail('a@example.com', 'S', 'T');
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
 });

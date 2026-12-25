@@ -161,6 +161,8 @@ export class TenantConfigService {
       envKeyMap?: Record<string, string | string[]>;
       bypassCache?: boolean;
       fallbackToEnv?: boolean;
+      /** Rethrow DB read errors instead of treating them as "not configured" (nothing is cached). */
+      throwOnDbError?: boolean;
     },
   ): Promise<Record<string, string | undefined>> {
     const { tenantId } = TenantContext.current();
@@ -184,7 +186,10 @@ export class TenantConfigService {
     }
 
     if (missingKeys.length > 0) {
-      const dbMap = await this.readManyFromDb(missingKeys);
+      const dbMap = await this.readManyFromDb(
+        missingKeys,
+        options?.throwOnDbError === true,
+      );
       for (const key of missingKeys) {
         const envKey = options?.envKeyMap?.[key];
         const cacheKey = this.buildCacheKey(key, envKey, allowEnvFallback);
@@ -339,7 +344,10 @@ export class TenantConfigService {
     }
   }
 
-  private async readManyFromDb(keys: string[]): Promise<Map<string, string>> {
+  private async readManyFromDb(
+    keys: string[],
+    throwOnError = false,
+  ): Promise<Map<string, string>> {
     const map = new Map<string, string>();
     if (!this.dataSource || keys.length === 0) return map;
     try {
@@ -351,6 +359,7 @@ export class TenantConfigService {
         }
       }
     } catch (err: any) {
+      if (throwOnError) throw err;
       this.logger.warn(
         `Failed to batch-read tenant config keys from database: ${err?.message || 'unknown error'}`,
       );
