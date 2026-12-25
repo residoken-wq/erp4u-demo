@@ -32,7 +32,7 @@ const INVENTORY_RETURN_COST_KEYS = [
 const GOODS_RECEIPT_COST_OPTIONS = {
   modules: ['INVENTORY', 'FINANCE'],
   keys: [...DEFAULT_COST_KEYS],
-  purchaseKeys: ['unit_price', 'subtotal', 'total_amount', 'paid_amount', 'payable_amount', 'price', 'cost_per_unit', 'cost_price'],
+  purchaseKeys: ['unit_price', 'subtotal', 'actual_subtotal', 'total_amount', 'paid_amount', 'payable_amount', 'price', 'cost_per_unit', 'cost_price'],
 };
 
 @Controller('inventory')
