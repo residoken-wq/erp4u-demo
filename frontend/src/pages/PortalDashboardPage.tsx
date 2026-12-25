@@ -4,7 +4,8 @@ import axios from 'axios';
 import { API_URL } from '../config';
 import PortalUserGuide from '../components/PortalUserGuide';
 import { getGoogleDriveImageUrl } from '../utils/googleDrive';
-import { Watermark, Modal, Spin } from 'antd';
+import { MAX_PORTAL_QUANTITY, portalNoteError, validatePortalCart } from '../utils/portalOrder';
+import { Alert, Watermark, Modal, Spin } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, InboxOutlined, WarningOutlined } from '@ant-design/icons';
 import PortalB2BCustomizer from '../components/b2b/PortalB2BCustomizer';
 import PackageLockedPage from './PackageLockedPage';
@@ -233,7 +234,13 @@ const PortalDashboardPage: React.FC = () => {
 
     useEffect(() => { fetchDashboard(); }, [fetchDashboard]);
 
+    const [reorderError, setReorderError] = useState('');
+    const reorderValidation = validatePortalCart(reorderItems);
+    const noteError = portalNoteError(reorderNote) ||
+        (allowLessQuantity && !reorderNote.trim() ? 'Vui lòng điền ghi chú khi đặt số lượng ít hơn' : '');
+
     const openReorderModal = (order: Order) => {
+        setReorderError('');
         setReorderRequestId(createPortalRequestId());
         setReorderModalOrder(order);
         const initialItems: Record<string, number> = {};
@@ -246,7 +253,8 @@ const PortalDashboardPage: React.FC = () => {
     };
 
     const submitReorder = async () => {
-        if (!token || !reorderModalOrder) return;
+        setReorderError('');
+        if (!token || !reorderModalOrder || reorderValidation.invalid || noteError) return;
         setReorderLoading(reorderModalOrder.id);
         setReorderResult(null);
         try {
@@ -255,12 +263,7 @@ const PortalDashboardPage: React.FC = () => {
                 .map(([sku, quantity]) => ({ sku, quantity }));
             
             if (items.length === 0) {
-                setReorderResult({ success: false, message: 'Vui lòng chọn ít nhất 1 sản phẩm' });
-                return;
-            }
-
-            if (allowLessQuantity && reorderNote.trim() === '') {
-                setReorderResult({ success: false, message: 'Vui lòng điền ghi chú khi đặt số lượng ít hơn' });
+                setReorderError('Vui lòng chọn ít nhất 1 sản phẩm');
                 return;
             }
 
@@ -277,7 +280,7 @@ const PortalDashboardPage: React.FC = () => {
             setReorderModalOrder(null);
             fetchDashboard();
         } catch (err: any) {
-            setReorderResult({ success: false, message: err.response?.data?.message || 'Lỗi đặt hàng lại' });
+            setReorderError(err.response?.data?.message || 'Lỗi đặt hàng lại');
         } finally {
             setReorderLoading(null);
         }
@@ -334,8 +337,10 @@ const PortalDashboardPage: React.FC = () => {
             : Number(promoModal.promo.discount_value)
     ) : 0;
 
+    const promoValidation = validatePortalCart(promoCart);
     const handlePromoOrder = async () => {
-        if (!token || !promoModal) return;
+        setPromoError('');
+        if (!token || !promoModal || promoValidation.invalid) return;
         const items = Object.entries(promoCart)
             .filter(([, qty]) => qty > 0)
             .map(([sku, qty]) => {
@@ -357,7 +362,6 @@ const PortalDashboardPage: React.FC = () => {
              return;
         }
 
-        setPromoError('');
         setPromoOrderLoading(true);
         try {
             const res = await axios.post(
@@ -369,7 +373,7 @@ const PortalDashboardPage: React.FC = () => {
             setPromoModal(null);
             fetchDashboard();
         } catch (err: any) {
-            setReorderResult({ success: false, message: err.response?.data?.message || 'Lỗi đặt hàng' });
+            setPromoError(err.response?.data?.message || 'Lỗi đặt hàng');
         } finally {
             setPromoOrderLoading(false);
         }
@@ -863,13 +867,15 @@ const PortalDashboardPage: React.FC = () => {
                                                     )}
                                                     <div style={{ fontSize: 11, color: '#aaa' }}><span style={{ background: '#f0f0f0', padding: '1px 4px', borderRadius: 2 }}>{p.sku}</span> • {p.unit || 'Cái'}</div>
                                                     <div style={{ fontSize: 14, fontWeight: 700, color: '#272F72', marginTop: 2 }}>{fmt(p.base_price)}đ</div>
+                                                    {promoValidation.errors.get(p.sku) && <div role="alert" style={{ color: '#cf1322' }}>{promoValidation.errors.get(p.sku)}</div>}
                                                 </div>
                                                 <div style={S.qtyControl}>
                                                     <button onClick={() => updatePromoQty(p.sku, qty - 1)} style={S.qtyBtn} disabled={qty <= 0}>−</button>
                                                     <input
                                                         type="number"
                                                         value={qty}
-                                                        onChange={e => updatePromoQty(p.sku, Math.max(0, parseInt(e.target.value) || 0))}
+                                                        step="any" max={MAX_PORTAL_QUANTITY} aria-invalid={promoValidation.errors.has(p.sku)}
+                                                        onChange={e => updatePromoQty(p.sku, Math.max(0, Number(e.target.value) || 0))}
                                                         style={S.qtyInput}
                                                         min={0}
                                                     />
@@ -898,20 +904,17 @@ const PortalDashboardPage: React.FC = () => {
                                     </div>
                                 )}
 
-                                {promoError && (
-                                    <div style={{ color: '#cf1322', background: '#fff2f0', border: '1px solid #ffccc7', padding: '8px 12px', borderRadius: 6, marginTop: 12, fontSize: 13 }}>
-                                        <CloseCircleOutlined /> {promoError}
-                                    </div>
-                                )}
+                                {promoValidation.lineError && <Alert type="error" message={promoValidation.lineError} />}
+                                {promoError && <Alert type="error" showIcon message={promoError} />}
 
                                 <button
                                     onClick={handlePromoOrder}
-                                    disabled={promoOrderLoading || Object.keys(promoCart).length === 0}
+                                    disabled={promoOrderLoading || promoValidation.invalid || Object.keys(promoCart).length === 0}
                                     style={{
                                         ...S.primaryBtn,
                                         width: '100%',
                                         marginTop: 12,
-                                        opacity: (promoOrderLoading || Object.keys(promoCart).length === 0) ? 0.5 : 1,
+                                        opacity: (promoOrderLoading || promoValidation.invalid || Object.keys(promoCart).length === 0) ? 0.5 : 1,
                                     }}
                                 >
                                     {promoOrderLoading ? 'Đang xử lý...' : 'Tạo Báo Giá Từ Ưu Đãi'}
@@ -997,14 +1000,16 @@ const PortalDashboardPage: React.FC = () => {
                                             )}
                                             <div style={{ fontSize: 11, color: '#aaa' }}><span style={{ background: '#f0f0f0', padding: '1px 4px', borderRadius: 2 }}>{p.sku}</span> <span style={{ color: '#888' }}>(Đơn cũ: {p.quantity})</span></div>
                                             <div style={{ fontSize: 14, fontWeight: 700, color: '#272F72', marginTop: 2 }}>{fmt(p.unit_price)}đ</div>
+                                            {reorderValidation.errors.get(p.sku) && <div role="alert" style={{ color: '#cf1322' }}>{reorderValidation.errors.get(p.sku)}</div>}
                                         </div>
                                         <div style={S.qtyControl}>
                                             <button onClick={() => setReorderItems(prev => ({ ...prev, [p.sku]: Math.max(minQty, qty - 1) }))} style={S.qtyBtn} disabled={qty <= minQty}>−</button>
                                             <input
                                                 type="number"
                                                 value={qty}
-                                                onChange={e => setReorderItems(prev => ({ ...prev, [p.sku]: Math.max(minQty, parseInt(e.target.value) || 0) }))}
+                                                onChange={e => setReorderItems(prev => ({ ...prev, [p.sku]: Math.max(minQty, Number(e.target.value) || 0) }))}
                                                 style={S.qtyInput}
+                                                step="any" max={MAX_PORTAL_QUANTITY} aria-invalid={reorderValidation.errors.has(p.sku)}
                                                 min={minQty}
                                             />
                                             <button onClick={() => setReorderItems(prev => ({ ...prev, [p.sku]: qty + 1 }))} style={S.qtyBtn}>+</button>
@@ -1014,11 +1019,13 @@ const PortalDashboardPage: React.FC = () => {
                             })}
                         </div>
                         
+                        {reorderValidation.lineError && <Alert type="error" message={reorderValidation.lineError} />}
                         <div style={{ marginTop: 16 }}>
                             <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#333', marginBottom: 8 }}>
                                 Ghi chú cho đơn hàng {allowLessQuantity && <span style={{ color: '#ff4d4f' }}>(*)</span>}
                             </label>
                             <textarea 
+                                aria-invalid={!!noteError}
                                 value={reorderNote}
                                 onChange={e => setReorderNote(e.target.value)}
                                 placeholder="Ví dụ: Đổi màu xám, cần giao gấp..."
@@ -1035,16 +1042,18 @@ const PortalDashboardPage: React.FC = () => {
                                     boxSizing: 'border-box'
                                 }}
                             />
+                            {noteError && <div role="alert" style={{ color: '#cf1322' }}>{noteError}</div>}
                         </div>
 
+                        {reorderError && <Alert type="error" showIcon message={reorderError} />}
                         <button
                             onClick={submitReorder}
-                            disabled={reorderLoading === reorderModalOrder.id || Object.values(reorderItems).every(q => q === 0)}
+                            disabled={reorderLoading === reorderModalOrder.id || reorderValidation.invalid || !!noteError || Object.values(reorderItems).every(q => q === 0)}
                             style={{
                                 ...S.primaryBtn,
                                 width: '100%',
                                 marginTop: 16,
-                                opacity: (reorderLoading === reorderModalOrder.id || Object.values(reorderItems).every(q => q === 0)) ? 0.5 : 1,
+                                opacity: (reorderLoading === reorderModalOrder.id || reorderValidation.invalid || !!noteError || Object.values(reorderItems).every(q => q === 0)) ? 0.5 : 1,
                             }}
                         >
                             {reorderLoading === reorderModalOrder.id ? 'Đang xử lý...' : 'Gửi Yêu Cầu Đặt Lại'}

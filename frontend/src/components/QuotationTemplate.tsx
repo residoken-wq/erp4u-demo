@@ -101,10 +101,11 @@ export function PrintButton(props: Props) {
   </>;
 }
 
-export function DefaultPrintCard({ type, branding }: { type: PrintDocType; branding: Record<string,string> }) {
+export function DefaultPrintCard({ type, branding, canUpdateSystem }: { canUpdateSystem: boolean; type: PrintDocType; branding: Record<string,string> }) {
   const { template, options, setId, loading } = useTemplates(type);
   const [saving, setSaving] = useState(false);
   async function save(template_id: string) {
+    if (!canUpdateSystem) return;
     setSaving(true);
     try {
       await api.patch('/print-templates/default', { doc_type: type, template_id });
@@ -123,7 +124,7 @@ export function DefaultPrintCard({ type, branding }: { type: PrintDocType; brand
   }, { ...context, ...branding });
   return <Col xs={24} lg={8}><Card size="small" title={labels[type]}>
     <Select aria-label={'Mẫu mặc định ' + labels[type]} style={{ width: '100%' }} value={template.id}
-      options={options} onChange={save} loading={loading || saving} disabled={loading || saving} />
+      options={options} onChange={save} loading={loading || saving} disabled={!canUpdateSystem || loading || saving} />
     <div style={{ height: 270, overflow: 'hidden', marginTop: 12, background: '#eee' }}>
       <iframe title={'Xem trước ' + labels[type]} srcDoc={html}
         style={{ width: '400%', height: 1080, transform: 'scale(.25)', transformOrigin: 'top left', border: 0 }} />

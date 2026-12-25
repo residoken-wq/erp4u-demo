@@ -1,3 +1,4 @@
+import { MAX_PORTAL_QUANTITY, portalLineError, portalNoteError, portalQuantityError } from '../../utils/portalOrder';
 import React, { useState, useMemo } from 'react';
 import { API_URL } from '../../config';
 import { WizardCategoryL1, WizardCategoryL2, WizardCustomizationStep, WizardOption } from './types';
@@ -74,9 +75,14 @@ export default function PortalB2BOrderModal({ requestId, onClose, onSuccess, slu
         };
     }, [quantity, steps, selections, subcategory.price_tiers]);
 
+    const quantityError = portalQuantityError(quantity, true);
+    const noteError = portalNoteError(formData.notes);
+    const selectionError = portalLineError(selectedOptions.length);
+    const invalid = !!(quantityError || noteError || selectionError);
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!requestId) return;
+        if (!requestId || invalid) return;
 
         setIsSubmitting(true);
         setServerQuote(null);
@@ -161,11 +167,15 @@ export default function PortalB2BOrderModal({ requestId, onClose, onSuccess, slu
                             />
                             <input
                                 type="number"
+                                min={1} max={MAX_PORTAL_QUANTITY} step={1}
+                                aria-invalid={!!quantityError}
                                 value={quantity}
-                                onChange={e => setQuantity(Math.max(1, Number(e.target.value)))}
+                                onChange={e => setQuantity(Number(e.target.value))}
                                 className="w-20 px-2 py-1 text-center font-bold border rounded-lg"
                             />
                         </div>
+                        {quantityError && <p role="alert" className="text-sm text-red-600">{quantityError}</p>}
+                        {selectionError && <p role="alert" className="text-sm text-red-600">{selectionError}</p>}
                     </div>
 
                     <div className="mt-8 bg-white p-4 rounded-xl border border-primary/20">
@@ -241,17 +251,19 @@ export default function PortalB2BOrderModal({ requestId, onClose, onSuccess, slu
                                     <label className="block text-sm font-medium text-gray-700 mb-1">Ghi chú bổ sung</label>
                                     <textarea
                                         rows={3}
+                                        aria-invalid={!!noteError}
                                         value={formData.notes}
                                         onChange={e => setFormData({ ...formData, notes: e.target.value })}
                                         className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/50 outline-none resize-none"
                                         placeholder="Yêu cầu riêng, ngày cần hàng, in logo..."
                                     />
+                                    {noteError && <p role="alert" className="text-sm text-red-600">{noteError}</p>}
                                 </div>
 
                                 <div className="pt-4 flex flex-col gap-3">
                                     <button
                                         type="submit"
-                                        disabled={isSubmitting}
+                                        disabled={isSubmitting || invalid}
                                         className="w-full py-3.5 bg-primary text-white rounded-xl font-bold shadow-md hover:bg-primary/90 transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-70"
                                     >
                                         {isSubmitting ? 'ĐANG GỬI...' : 'LƯU CẤU HÌNH & GỬI YÊU CẦU'}

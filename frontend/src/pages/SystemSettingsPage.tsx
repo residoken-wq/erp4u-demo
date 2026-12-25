@@ -145,7 +145,7 @@ const SystemSettingsPage: React.FC = () => {
             title: 'Doanh nghiệp & thương hiệu',
             sections: [
                 ...sec('company', 'Doanh nghiệp & ngân hàng', <ShopOutlined />, <CompanyConfigTab />),
-                ...sec('print_branding', 'Mẫu in & nhận diện portal', <PrinterOutlined />, <PrintBrandingTab />),
+                ...sec('print_branding', 'Mẫu in & nhận diện portal', <PrinterOutlined />, <PrintBrandingTab canUpdateSystem={canUpdateSystem} />),
                 ...sec('print_studio', 'Thiết kế mẫu in', <EditOutlined />, <PrintStudio />,
                     canUpdateSystem && !entitlementsLoading && isEnabled(PackageKey.STUDIO)),
             ],
