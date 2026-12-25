@@ -194,7 +194,14 @@ export class EmailService {
 
     async sendConfidentialMail(to: string, subject: string, text: string): Promise<void> {
         if (this.demoModeService.isDemoMode()) return;
-        const cfg = await this.getResolvedSmtpConfig();
+        // Never surface delivery errors here: callers (password reset) must not reveal whether the account exists.
+        let cfg: Awaited<ReturnType<EmailService['getResolvedSmtpConfig']>>;
+        try {
+            cfg = await this.getResolvedSmtpConfig();
+        } catch {
+            this.logger.warn('Confidential email skipped: SMTP configuration unavailable');
+            return;
+        }
         const transporter = await this.createTransporter(cfg, true);
         if (!transporter) {
             if (this.mailFallback) {
@@ -202,7 +209,6 @@ export class EmailService {
                     if (await this.mailFallback.isConfigured()) await this.mailFallback.send(to, subject, text);
                 } catch {
                     this.logger.warn('Confidential fallback email delivery failed');
-                    throw new BadRequestException(EmailService.SEND_FAILED_MSG);
                 }
             }
             return;
@@ -225,7 +231,12 @@ export class EmailService {
         if (this.demoModeService.guard('EMAIL', '[REDACTED]')) {
             return { success: true, message: '[DEMO_MODE] Đã giả lập gửi email test thành công!' };
         }
-        const cfg = await this.getResolvedSmtpConfig();
+        let cfg: Awaited<ReturnType<EmailService['getResolvedSmtpConfig']>>;
+        try {
+            cfg = await this.getResolvedSmtpConfig();
+        } catch {
+            return { success: false, message: 'Không đọc được cấu hình SMTP. Vui lòng thử lại.' };
+        }
         const from = `"${cfg.fromName}" <${cfg.fromEmail}>`;
 
         const transporter = await this.createTransporter(cfg);
@@ -264,7 +275,13 @@ export class EmailService {
             }
             return true;
         }
-        const cfg = await this.getResolvedSmtpConfig();
+        let cfg: Awaited<ReturnType<EmailService['getResolvedSmtpConfig']>>;
+        try {
+            cfg = await this.getResolvedSmtpConfig();
+        } catch {
+            this.logger.error('Cannot send email: SMTP configuration unavailable');
+            return false;
+        }
         const fromEmail = fromOverride || cfg.fromEmail;
         const from = `"${cfg.fromName}" <${fromEmail}>`;
 
