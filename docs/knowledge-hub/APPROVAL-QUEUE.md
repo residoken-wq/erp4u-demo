@@ -418,3 +418,16 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | FIN-006 | Ghi nhận đặt cọc và các đợt thu theo đơn | Tạo Credit hoặc hoàn tiền mặt khi thu vượt | `/orders` | [ ] |
 | FIN-020 | Xem chi phí dự kiến và lợi nhuận đơn bán | Trừ phiếu hoàn khỏi thực thu, tránh tính trùng vào thực chi | `/finance` | [ ] |
 | ADM-032 | Bật hoặc tắt kiểm tồn khi khách đặt đơn online | Bài mới về mặc định tắt, giữ chỗ 5 ngày và các ngoại lệ | `/system/settings?tab=operations` | [ ] |
+
+## Đợt v0.31.14 — Kho, Sản xuất, Nhân sự
+
+| ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
+| --- | --- | --- | --- | --- |
+| INV-021 | Lập và chốt phiếu kiểm kê kho | Bổ sung điều kiện tách người lập/người đếm và người chốt (#504, #511, #513); đảo phiếu bắt buộc lý do, hiển thị lý do trên banner và không đảo lần hai (#521). | `/inventory/stocktake` | `[ ]` |
+| INV-023 | Trả hàng nhà cung cấp và nhập hoàn NPL gia công | Bổ sung hướng dẫn huỷ phiếu trả NCC và thông báo chặn khi phiếu đã tất toán hoặc phiếu thu hoàn tiền NCC đã hoàn tất (#521). | `/inventory` | `[ ]` |
+| PRD-015 | Tạo lệnh sản xuất và theo dõi công đoạn | Làm rõ xác nhận phiếu xuất kho NPL không tự chuyển lệnh SX sang Đang sản xuất; người dùng bấm Bắt đầu (#531). | `/planning` | `[ ]` |
+| INV-015 | Xuất NPL cho sản xuất hoặc gia công | Bổ sung lưu ý xác nhận phiếu xuất kho NPL không tự chuyển lệnh SX sang Đang sản xuất, vẫn cần bấm Bắt đầu (#531). | `/purchasing` | `[ ]` |
+| FAQ-023 | Không tìm thấy lệnh kế hoạch sản xuất | Bổ sung quy tắc đóng PFO: lệnh SX đã huỷ (và WorkOrder thuộc lệnh đó) không chặn đóng PFO (#539). | `/planning` | `[ ]` |
+| HR-016 | Tạo phiếu và tính lương theo ngày hoặc giờ | Bổ sung công thức BHXH theo ca giờ trên lương thô trước làm tròn, trừ giờ nghỉ giữa ca, phiếu cũ hiển thị Chưa có dữ liệu (#520), và xác nhận/sửa công chuẩn mặc định 26 (#507, #509). | `/hr` | `[ ]` |
+| HR-019 | Xem chi tiết phiếu lương | Bổ sung chi tiết dòng Giờ nghỉ đã trừ (phiếu cũ hiển thị Chưa có dữ liệu), Nguồn số công, BHXH và cảnh báo công chuẩn 26 (#520, #507, #509). | `/hr` | `[ ]` |
+| FAQ-031 | Số công trên phiếu lương khác dự kiến | Bổ sung giải thích phiếu cũ để trống giờ nghỉ (Chưa có dữ liệu), BHXH ca giờ và cảnh báo công chuẩn 26 (#520, #507, #509). | `/hr` | `[ ]` |
