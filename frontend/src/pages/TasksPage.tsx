@@ -348,6 +348,7 @@ const TasksPage: React.FC = () => {
                             form.setFieldsValue({ ...r, due_date: r.due_date ? dayjs(r.due_date) : null });
                             setIsModalOpen(true);
                         }}
+                        onReload={() => fetchData()}
                         onStatusChanged={(id, status) => setTasks(list => list.map(t => (t.id === id ? { ...t, status } : t)))}
                     />
                 )}

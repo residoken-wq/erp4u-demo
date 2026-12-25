@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Avatar, Badge, Checkbox, Empty, Input, Segmented, Select, Space, Tag, Tooltip, Typography, message } from 'antd';
-import { ClockCircleOutlined, FlagOutlined, SearchOutlined } from '@ant-design/icons';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Avatar, Button, Badge, Checkbox, Empty, Input, Segmented, Select, Space, Tag, Tooltip, Typography, message } from 'antd';
+import { ClockCircleOutlined, LoadingOutlined, FlagOutlined, SearchOutlined } from '@ant-design/icons';
 import { DndContext, DragEndEvent, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
@@ -29,10 +29,14 @@ export interface TaskKanbanBoardProps {
     onOpenTask: (task: any) => void;
     /** Báo trang cha đồng bộ trạng thái mới sau khi API thành công. */
     onStatusChanged?: (taskId: number, status: BoardStatus) => void;
+    /** Tải lại dữ liệu từ server khi kết quả lưu không chắc chắn (lỗi mạng). */
+    onReload?: () => void;
 }
 
-const KanbanCard: React.FC<{ task: any; draggable: boolean; onOpen: () => void }> = ({ task, draggable, onOpen }) => {
-    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id, disabled: !draggable });
+const PAGE_SIZE = 100;
+
+const KanbanCard: React.FC<{ task: any; draggable: boolean; saving?: boolean; onOpen: () => void }> = ({ task, draggable, saving = false, onOpen }) => {
+    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: task.id, disabled: !draggable || saving });
     const level = dueLevel(task);
     const dueColor = level === 'overdue' ? '#cf1322' : level === 'soon' ? '#d46b08' : '#8c8c8c';
     return (
@@ -43,12 +47,12 @@ const KanbanCard: React.FC<{ task: any; draggable: boolean; onOpen: () => void }
             onClick={onOpen}
             style={{
                 background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, padding: 10, marginBottom: 8,
-                cursor: draggable ? 'grab' : 'pointer', opacity: isDragging ? 0.5 : 1,
+                cursor: saving ? 'progress' : draggable ? 'grab' : 'pointer', opacity: isDragging ? 0.5 : saving ? 0.6 : 1,
                 transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
                 boxShadow: '0 1px 2px rgba(0,0,0,0.04)', touchAction: 'manipulation',
             }}
         >
-            <div style={{ fontWeight: 600, marginBottom: 4, wordBreak: 'break-word' }}>{task.title}</div>
+            <div style={{ fontWeight: 600, marginBottom: 4, wordBreak: 'break-word' }}>{saving && <LoadingOutlined style={{ marginRight: 6 }} />}{task.title}</div>
             {(task.project?.title || task.milestone?.title) && (
                 <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 6 }}>
                     {task.project?.title}{task.milestone?.title ? ` / ${task.milestone.title}` : ''}
@@ -96,10 +100,17 @@ const KanbanColumn: React.FC<{ status: BoardStatus; items: any[]; children: Reac
 };
 
 const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
-    tasks, users = [], projects = [], currentUserId, canUpdate, canViewAll, fixedProjectId = null, onOpenTask, onStatusChanged,
+    tasks, users = [], projects = [], currentUserId, canUpdate, canViewAll, fixedProjectId = null, onOpenTask, onStatusChanged, onReload,
 }) => {
     const [items, setItems] = useState<any[]>(tasks);
-    useEffect(() => { setItems(tasks); }, [tasks]);
+    // Thay đổi đang chờ theo id (trạng thái đích). Ref để khoá đồng bộ, state để hiện "đang lưu".
+    const pendingRef = useRef<Map<number, BoardStatus>>(new Map());
+    const [savingIds, setSavingIds] = useState<number[]>([]);
+    useEffect(() => {
+        // Props mới về: giữ trạng thái tạm chỉ của các thẻ đang lưu, thẻ khác lấy theo server.
+        setItems(tasks.map(t => (pendingRef.current.has(t.id) ? { ...t, status: pendingRef.current.get(t.id) } : t)));
+    }, [tasks]);
+    const [limits, setLimits] = useState<Record<string, number>>({});
 
     const [scope, setScope] = useState<'MINE' | 'ALL'>(canViewAll ? 'ALL' : 'MINE');
     const [projectId, setProjectId] = useState<number | null>(null);
@@ -128,18 +139,33 @@ const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
         if (!e.over) return;
         const next = String(e.over.id) as BoardStatus;
         const id = Number(e.active.id);
+        if (pendingRef.current.has(id)) return; // đang lưu thẻ này — không cho kéo tiếp
         const task = items.find(t => t.id === id);
         if (!task || task.status === next || !BOARD_STATUSES.includes(next)) return;
         if (!canEditTask(task, currentUserId, canUpdate)) return;
         const prev = task.status;
+        pendingRef.current.set(id, next);
+        setSavingIds(ids => [...ids, id]);
         setItems(list => list.map(t => (t.id === id ? { ...t, status: next } : t)));
+        let uncertain = false;
         try {
             await api.put(`/tasks/${id}`, { status: next });
+            pendingRef.current.delete(id);
             onStatusChanged?.(id, next);
         } catch (err: any) {
-            setItems(list => list.map(t => (t.id === id ? { ...t, status: prev } : t)));
-            message.error(err?.response?.data?.message || 'Không thể đổi trạng thái công việc');
+            pendingRef.current.delete(id);
+            if (err?.response) {
+                setItems(list => list.map(t => (t.id === id ? { ...t, status: prev } : t)));
+                message.error(err.response?.data?.message || 'Không thể đổi trạng thái công việc');
+            } else {
+                // Lỗi mạng/timeout: server có thể đã lưu hoặc chưa — tải lại để biết chắc.
+                uncertain = true;
+                message.warning('Chưa xác nhận được kết quả lưu, đang tải lại dữ liệu');
+            }
+        } finally {
+            setSavingIds(ids => ids.filter(x => x !== id));
         }
+        if (uncertain) onReload?.();
     };
 
     return (
@@ -180,14 +206,20 @@ const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                 <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 8, alignItems: 'flex-start' }}>
                     {BOARD_STATUSES.map(status => (
                         <KanbanColumn key={status} status={status} items={grouped[status]}>
-                            {grouped[status].map(t => (
+                            {grouped[status].slice(0, limits[status] ?? PAGE_SIZE).map(t => (
                                 <KanbanCard
                                     key={t.id}
                                     task={t}
                                     draggable={canEditTask(t, currentUserId, canUpdate)}
+                                    saving={savingIds.includes(t.id)}
                                     onOpen={() => onOpenTask(t)}
                                 />
                             ))}
+                            {grouped[status].length > (limits[status] ?? PAGE_SIZE) && (
+                                <Button block size="small" onClick={() => setLimits(l => ({ ...l, [status]: (l[status] ?? PAGE_SIZE) + PAGE_SIZE }))}>
+                                    Xem thêm ({grouped[status].length - (limits[status] ?? PAGE_SIZE)})
+                                </Button>
+                            )}
                         </KanbanColumn>
                     ))}
                 </div>

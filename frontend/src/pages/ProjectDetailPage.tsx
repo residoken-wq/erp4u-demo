@@ -331,6 +331,7 @@ const ProjectDetailPage: React.FC = () => {
                                 });
                                 setIsTaskModalOpen(true);
                             }}
+                            onReload={() => fetchProject()}
                             onStatusChanged={() => fetchProject()}
                         />
                     ) : (

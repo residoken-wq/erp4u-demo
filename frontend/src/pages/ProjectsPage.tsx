@@ -33,6 +33,7 @@ const ProjectsPage: React.FC = () => {
     const isMobile = useMobile();
     const { canView, canCreate, canUpdate, canDelete, canViewCost } = usePermission('PROJECTS');
     const [allTasks, setAllTasks] = useState<any[]>([]);
+    const [tasksError, setTasksError] = useState(false);
 
     const fetchData = async () => {
         if (!canView) {
@@ -45,9 +46,10 @@ const ProjectsPage: React.FC = () => {
             const [resProjects, resUsers, resTasks] = await Promise.all([
                 api.get('/projects'),
                 api.get('/lookups/users').catch(() => ({ data: [] })),
-                api.get('/tasks').catch(() => ({ data: [] }))
+                api.get('/tasks').catch(() => null)
             ]);
-            setAllTasks(Array.isArray(resTasks.data) ? resTasks.data : []);
+            setTasksError(!resTasks || !Array.isArray(resTasks.data));
+            setAllTasks(resTasks && Array.isArray(resTasks.data) ? resTasks.data : []);
             setProjects(resProjects.data);
             setManagers(resUsers.data);
         } catch (e) { message.error(getApiErrorMessage(e, 'Không thể tải danh sách dự án')); }
@@ -215,7 +217,7 @@ const ProjectsPage: React.FC = () => {
                     <Text type="secondary">Cần quyền PROJECTS:view để xem danh sách dự án.</Text>
                 </Card>
             )}
-            <ProjectsDashboard projects={projects} tasks={allTasks} canViewCost={canViewCost} />
+            <ProjectsDashboard projects={projects} tasks={allTasks} canViewCost={canViewCost} tasksError={tasksError} />
 
             {/* Main Content Card */}
             <Card

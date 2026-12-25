@@ -1,9 +1,9 @@
-import React, { useMemo } from 'react';
-import { Card, Col, Empty, Progress, Row, Statistic, Table, Tag, Typography } from 'antd';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Card, Col, Empty, Progress, Row, Statistic, Table, Tag, Typography } from 'antd';
 import { CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined, ProjectOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import {
-    budgetVsActual, dashboardCounts, projectsNeedingAttention, workloadByAssignee,
+    budgetVsActual, dashboardCounts, projectsNeedingAttention, tasksOfOpenProjects, workloadByAssignee,
 } from '../../utils/taskBoard';
 
 const { Text } = Typography;
@@ -13,15 +13,25 @@ interface Props {
     tasks: any[];
     /** Có quyền xem chi phí (PROJECTS view_cost_price). */
     canViewCost: boolean;
+    /** Lỗi khi tải GET /tasks — hiện Alert thay vì số 0. */
+    tasksError?: boolean;
 }
 
 const fmt = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 
-const ProjectsDashboard: React.FC<Props> = ({ projects, tasks, canViewCost }) => {
+const ProjectsDashboard: React.FC<Props> = ({ projects, tasks, canViewCost, tasksError = false }) => {
     const navigate = useNavigate();
-    const counts = useMemo(() => dashboardCounts(projects, tasks), [projects, tasks]);
-    const workload = useMemo(() => workloadByAssignee(tasks), [tasks]);
-    const attention = useMemo(() => projectsNeedingAttention(projects), [projects]);
+    const [now, setNow] = useState(() => new Date());
+    useEffect(() => {
+        const tick = () => setNow(new Date());
+        const timer = setInterval(tick, 60000);
+        const onVisible = () => { if (document.visibilityState === 'visible') tick(); };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+    }, []);
+    const counts = useMemo(() => dashboardCounts(projects, tasks, now), [projects, tasks, now]);
+    const workload = useMemo(() => workloadByAssignee(tasksOfOpenProjects(projects, tasks), now), [projects, tasks, now]);
+    const attention = useMemo(() => projectsNeedingAttention(projects, now), [projects, now]);
     const budget = useMemo(() => (canViewCost ? budgetVsActual(projects) : null), [projects, canViewCost]);
     const maxOpen = Math.max(1, ...workload.map(w => w.open));
 
@@ -33,13 +43,21 @@ const ProjectsDashboard: React.FC<Props> = ({ projects, tasks, canViewCost }) =>
         </Col>
     );
 
+    if (tasksError) {
+        return (
+            <div style={{ marginBottom: 24 }}>
+                <Alert type="error" showIcon message="Không tải được danh sách công việc" description="Số liệu dashboard công việc tạm thời không hiển thị. Vui lòng tải lại trang." />
+            </div>
+        );
+    }
+
     return (
         <div style={{ marginBottom: 24 }}>
             <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
                 {tile('Dự án đang chạy', counts.activeProjects, <ProjectOutlined />)}
                 {tile('Việc quá hạn', counts.overdueTasks, <ExclamationCircleOutlined />, counts.overdueTasks ? '#cf1322' : undefined)}
                 {tile('Việc đến hạn 7 ngày', counts.dueIn7Days, <ClockCircleOutlined />, counts.dueIn7Days ? '#d46b08' : undefined)}
-                {tile('Hoàn thành 7 ngày qua', counts.doneLast7Days, <CheckCircleOutlined />, '#389e0d')}
+                {tile('Đang ở trạng thái Hoàn thành', counts.doneTasks, <CheckCircleOutlined />, '#389e0d')}
             </Row>
             <Row gutter={[16, 16]}>
                 <Col xs={24} lg={12}>
@@ -84,13 +102,14 @@ const ProjectsDashboard: React.FC<Props> = ({ projects, tasks, canViewCost }) =>
                 </Col>
                 {budget && budget.length > 0 && (
                     <Col xs={24}>
-                        <Card bordered={false} title="Ngân sách so với thực tế (theo tổng dự toán công việc)" style={{ borderRadius: 12 }}>
+                        <Card bordered={false} title="Dự toán và chi phí nhập tay theo công việc" style={{ borderRadius: 12 }}>
+                            <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>Chưa gồm phiếu chi, PO gắn dự án — xem tab Phân tích chi phí của dự án.</Text>
                             <Table
                                 size="small" pagination={false} rowKey="id" dataSource={budget} scroll={{ x: 500 }}
                                 columns={[
                                     { title: 'Dự án', dataIndex: 'title' },
                                     { title: 'Dự toán', dataIndex: 'estimated', align: 'right' as const, render: (v: number) => fmt(v) },
-                                    { title: 'Thực tế', dataIndex: 'actual', align: 'right' as const, render: (v: number, r: any) => <Text type={v > r.estimated && r.estimated > 0 ? 'danger' : undefined}>{fmt(v)}</Text> },
+                                    { title: 'Chi phí nhập tay', dataIndex: 'actual', align: 'right' as const, render: (v: number, r: any) => <Text type={v > r.estimated && r.estimated > 0 ? 'danger' : undefined}>{fmt(v)}</Text> },
                                     {
                                         title: 'Đã dùng', key: 'used', width: 160,
                                         render: (_: unknown, r: any) => r.estimated > 0

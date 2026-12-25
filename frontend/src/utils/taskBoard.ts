@@ -1,3 +1,5 @@
+import dayjs from 'dayjs';
+
 export type BoardStatus = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE';
 
 export const BOARD_STATUSES: BoardStatus[] = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'];
@@ -129,22 +131,25 @@ export interface DashboardCounts {
     activeProjects: number;
     overdueTasks: number;
     dueIn7Days: number;
-    doneLast7Days: number;
+    /** Số việc đang ở trạng thái Hoàn thành (Task không có completed_at nên không tính theo thời điểm). */
+    doneTasks: number;
+}
+
+const CLOSED_PROJECT_STATUSES = ['COMPLETED', 'ARCHIVED', 'CANCELLED'];
+
+/** Bỏ việc thuộc dự án đã đóng (CANCELLED/ARCHIVED/COMPLETED) — thống nhất với "dự án cần chú ý". */
+export function tasksOfOpenProjects(projects: any[], tasks: any[]): any[] {
+    const closed = new Set(projects.filter(p => CLOSED_PROJECT_STATUSES.includes(p.status)).map(p => Number(p.id)));
+    return tasks.filter(t => t.project_id == null || !closed.has(Number(t.project_id)));
 }
 
 export function dashboardCounts(projects: any[], tasks: any[], now: Date = new Date()): DashboardCounts {
-    const since = now.getTime() - 7 * DAY_MS;
+    const live = tasksOfOpenProjects(projects, tasks);
     return {
         activeProjects: projects.filter(p => p.status === 'ACTIVE').length,
-        overdueTasks: tasks.filter(t => isOverdue(t, now)).length,
-        dueIn7Days: tasks.filter(t => isDueWithinDays(t, 7, now)).length,
-        doneLast7Days: tasks.filter(t => {
-            if (!isDone(t)) return false;
-            const at = t.completed_at || t.updated_at;
-            if (!at) return false;
-            const ms = new Date(at).getTime();
-            return !Number.isNaN(ms) && ms >= since && ms <= now.getTime();
-        }).length,
+        overdueTasks: live.filter(t => isOverdue(t, now)).length,
+        dueIn7Days: live.filter(t => isDueWithinDays(t, 7, now)).length,
+        doneTasks: tasks.filter(t => isDone(t)).length,
     };
 }
 
@@ -168,7 +173,7 @@ export function projectsNeedingAttention(projects: any[], now: Date = new Date()
     for (const p of projects) {
         if (['COMPLETED', 'ARCHIVED', 'CANCELLED'].includes(p.status)) continue;
         const overdueTasks = (p.tasks || []).filter((t: BoardTask) => isOverdue(t, now)).length;
-        const end = p.end_date ? new Date(p.end_date).getTime() : NaN;
+        const end = p.end_date ? dayjs(p.end_date).endOf('day').valueOf() : NaN;
         const pastEndDate = !Number.isNaN(end) && end < now.getTime();
         if (overdueTasks > 0 || pastEndDate) {
             rows.push({ id: p.id, title: p.title || p.name || `#${p.id}`, progress: projectProgress(p), overdueTasks, pastEndDate });

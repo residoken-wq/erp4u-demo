@@ -2,7 +2,7 @@ import { deepStrictEqual, strictEqual } from 'node:assert';
 import { test } from 'node:test';
 import {
     budgetVsActual, canEditTask, dashboardCounts, dueLevel, filterTasks, groupByColumn,
-    projectsNeedingAttention, workloadByAssignee,
+    projectsNeedingAttention, tasksOfOpenProjects, workloadByAssignee,
 } from '../taskBoard.ts';
 
 const now = new Date('2026-12-25T08:00:00Z');
@@ -61,8 +61,19 @@ test('Khối lượng theo người', () => {
 test('Ô số dashboard', () => {
     const projects = [{ status: 'ACTIVE' }, { status: 'PLANNING' }, { status: 'ACTIVE' }];
     deepStrictEqual(dashboardCounts(projects, tasks, now), {
-        activeProjects: 2, overdueTasks: 2, dueIn7Days: 2, doneLast7Days: 1,
+        activeProjects: 2, overdueTasks: 2, dueIn7Days: 2, doneTasks: 1,
     });
+});
+
+test('Việc của dự án đã đóng không tính quá hạn; đếm việc ở trạng thái Hoàn thành', () => {
+    const projects = [{ id: 1, status: 'ACTIVE' }, { id: 2, status: 'CANCELLED' }];
+    const ts: any[] = [
+        { id: 1, status: 'TODO', due_date: h(-5), project_id: 1 },
+        { id: 2, status: 'TODO', due_date: h(-5), project_id: 2 },
+        { id: 3, status: 'DONE', updated_at: h(-1), project_id: 2 },
+    ];
+    deepStrictEqual(tasksOfOpenProjects(projects, ts).map(t => t.id), [1]);
+    deepStrictEqual(dashboardCounts(projects, ts, now), { activeProjects: 1, overdueTasks: 1, dueIn7Days: 0, doneTasks: 1 });
 });
 
 test('Dự án cần chú ý', () => {
@@ -76,6 +87,15 @@ test('Dự án cần chú ý', () => {
         { id: 1, title: 'Dự án Demo 1', progress: 50, overdueTasks: 1, pastEndDate: false },
         { id: 2, title: 'Dự án Demo 2', progress: 100, overdueTasks: 0, pastEndDate: true },
     ]);
+});
+
+test('end_date so theo ngày: trong ngày cuối chưa báo trễ', () => {
+    const endDay = new Date(2026, 11, 25, 0, 0, 0).toISOString();
+    const noon = new Date(2026, 11, 25, 12, 0, 0);
+    const nextDay = new Date(2026, 11, 26, 1, 0, 0);
+    const pr = [{ id: 1, status: 'ACTIVE', end_date: endDay, tasks: [] }];
+    deepStrictEqual(projectsNeedingAttention(pr, noon), []);
+    strictEqual(projectsNeedingAttention(pr, nextDay).length, 1);
 });
 
 test('Ngân sách vs thực tế: null khi chi phí bị ẩn', () => {
