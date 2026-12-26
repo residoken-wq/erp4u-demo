@@ -5,7 +5,7 @@ import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
 import { Controller, Get, Post, Delete, Body, Param, Query, NotFoundException, ConflictException, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Response } from 'express';
 import { isEmail } from 'class-validator';
 import { getRequestClientIp } from '../common/utils/client-ip.util';
@@ -23,8 +23,9 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { toSafePortalPaymentDto } from '../finance/order-payment';
 import { normalizeCustomerPhone } from '../customers/customer-phone-hash';
-import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
+import { toSafePortalCustomerDto } from '../customers/customer-profile.dto';
 import { stripCostFields } from '../auth/cost-visibility';
+import { decryptRawPii } from '../common/encryption/encryption.transformer';
 import {
     PortalAssessmentSubmitDto, PortalQuoteActionDto, PortalQuoteCommentDto, RecruitmentApplyDto,
     portalLenientPipe, portalWritePipe,
@@ -51,17 +52,20 @@ function publicJob(job: JobPost) {
     return { id, slug, title, department, location, description, salary_range, job_type, expires_at };
 }
 
-type DesignContact = { id?: number; phone?: string | null; email?: string | null };
-type DesignCustomer = DesignContact & { id: number; contacts?: DesignContact[] };
+const PORTAL_VERIFICATION_ERROR = 'Không xác thực được thông tin. Vui lòng kiểm tra lại số điện thoại hoặc email.';
 
-function matchesDesignContact(customer: DesignCustomer, input: string) {
+type PortalContact = { id?: number; phone?: string | null; email?: string | null };
+type PortalCustomer = PortalContact & { id?: number; contacts?: PortalContact[] };
+
+function matchesPortalContact(customer: PortalCustomer, input: string): boolean {
     const contacts = [customer, ...(customer.contacts ?? [])];
     if (input.includes('@')) {
-        return contacts.some(contact => contact.email?.trim().toLowerCase() === input.toLowerCase());
+        const normalizedInput = input.toLowerCase();
+        return contacts.some(contact => decryptRawPii(contact.email).trim().toLowerCase() === normalizedInput);
     }
     const phone = normalizeCustomerPhone(input);
     return !!phone && /^\+?\d+$/.test(phone)
-        && contacts.some(contact => normalizeCustomerPhone(contact.phone) === phone);
+        && contacts.some(contact => normalizeCustomerPhone(decryptRawPii(contact.phone)) === phone);
 }
 
 @Controller('public')
@@ -378,7 +382,7 @@ export class PublicController {
                 : null;
         }
         if (quote.customer !== undefined) {
-            safeQuote.customer = toSafeSalesCustomerDto(quote.customer);
+            safeQuote.customer = toSafePortalCustomerDto(quote.customer);
         }
         if (Array.isArray(quote.items)) {
             safeQuote.items = quote.items.map(({ internal_note, product, ...item }: any) => ({
@@ -418,6 +422,24 @@ export class PublicController {
         return stripCostFields(safeQuote, { canViewCost: false, canViewPurchaseCost: false });
     }
 
+    private async verifyPortalCustomerContact(
+        customerId: number | null | undefined,
+        verification: string | undefined,
+        manager?: EntityManager,
+    ) {
+        const input = typeof verification === 'string' ? verification.trim() : '';
+        const customer = customerId && input && typeof manager?.findOne === 'function'
+            ? await manager.findOne<PortalCustomer>('Customer', {
+                where: { id: customerId },
+                relations: ['contacts'],
+                select: { id: true, phone: true, email: true, contacts: { id: true, phone: true, email: true } },
+            })
+            : null;
+        if (!customer || !matchesPortalContact(customer, input)) {
+            throw new HttpException(PORTAL_VERIFICATION_ERROR, HttpStatus.BAD_REQUEST);
+        }
+    }
+
     @Public()
     @RequiresPackage(PackageKey.SALES)
     @UseGuards(RateLimitGuard)
@@ -441,17 +463,7 @@ export class PublicController {
                     assertPortalDesignRespondable(designOrder.status);
                     if (body.action === 'ACCEPT') {
                         const customerId = designOrder.customer_id ?? designOrder.customer?.id;
-                        const input = body.verification?.trim();
-                        const customer = customerId && input && manager
-                            ? await manager.findOne<DesignCustomer>('Customer', {
-                                where: { id: customerId },
-                                relations: ['contacts'],
-                                select: { id: true, phone: true, email: true, contacts: { id: true, phone: true, email: true } },
-                            })
-                            : null;
-                        if (!customer || !matchesDesignContact(customer, input)) {
-                            throw new HttpException('Không xác thực được thông tin. Vui lòng kiểm tra lại số điện thoại hoặc email.', HttpStatus.BAD_REQUEST);
-                        }
+                        await this.verifyPortalCustomerContact(customerId, body.verification, manager);
                     }
                     const status = portalDesignStatus(body.action);
                     if (manager) {
@@ -467,6 +479,31 @@ export class PublicController {
                     await this.designsService.updateDesignOrderStatus(designOrder.id, status, manager);
                     return { id: designOrder.id, status };
                 }
+            }
+            if (body.action === 'ACCEPT') {
+                const input = typeof body.verification === 'string' ? body.verification.trim() : '';
+                if (!input) {
+                    throw new HttpException(PORTAL_VERIFICATION_ERROR, HttpStatus.BAD_REQUEST);
+                }
+                let salesOrder: { id: number; customer_id?: number | null; customer?: PortalCustomer | null } | null = null;
+                if (typeof manager?.findOne === 'function') {
+                    try {
+                        salesOrder = await manager.findOne<any>('SalesOrder', {
+                            where: { uuid },
+                            select: { id: true, customer_id: true },
+                        });
+                    } catch (error: any) {
+                        if (error?.code === '22P02' && String(error.message).includes('uuid')) {
+                            throw new NotFoundException('Quote not found');
+                        }
+                        throw error;
+                    }
+                    if (!salesOrder) {
+                        throw new NotFoundException('Quote not found');
+                    }
+                }
+                const customerId = salesOrder?.customer_id ?? salesOrder?.customer?.id;
+                await this.verifyPortalCustomerContact(customerId, input, manager);
             }
             return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata, manager));
         }, response => this.toPublicQuote(response)); // Re-filter responses stored before staff contacts were removed.

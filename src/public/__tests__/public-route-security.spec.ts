@@ -70,8 +70,16 @@ describe('public route security', () => {
             portal_view_logs: [],
             items: [{ sku: 'DEMO', internal_note: 'internal', product: { name: 'Demo', cost_price: 15 } }],
         });
-        const controller = new PublicController(null, { customerAction } as any, null, null, undefined, null);
-        const result = await controller.portalQuoteAction('demo', { action: 'ACCEPT' }, { headers: {} });
+        const manager: any = {
+            transaction: jest.fn((cb: any) => cb(manager)),
+            findOne: jest.fn(async (entity: string) => {
+                if (entity === 'SalesOrder') return { id: 1, customer_id: 12 };
+                if (entity === 'Customer') return { id: 12, phone: '0900000001', contacts: [] };
+                return null;
+            }),
+        };
+        const controller = new PublicController({ manager } as any, { customerAction } as any, null, null, undefined, null);
+        const result = await controller.portalQuoteAction('demo', { action: 'ACCEPT', verification: '0900000001' }, { headers: {} });
         expect(result).toEqual({
             status: 'SO_PENDING',
             note: 'Ghi chú gửi khách',
@@ -102,5 +110,124 @@ describe('public route security', () => {
         expect(result.note).toBe('Ghi chú gửi khách');
         expect(result).not.toHaveProperty('internal_note');
         expect(result.items[0]).not.toHaveProperty('internal_note');
+    });
+
+    it('omits customer and contact phone/email from getPortalQuote and portalQuoteAction responses while keeping VAT display fields and order receiver_phone', async () => {
+        const customerPayload = {
+            id: 12,
+            code: 'KH-001',
+            name: 'Công ty Demo 01',
+            phone: '0900000001',
+            email: 'owner@example.com',
+            address: '123 Đường Demo',
+            legal_name: 'Công ty TNHH Demo 01',
+            legal_address: '456 Đường Pháp Lý',
+            tax_code: '0101234567',
+            einvoice_email: 'einvoice@example.com',
+            contacts: [
+                { id: 1, full_name: 'Người nhận Demo', job_title: 'Mua hàng', phone: '0900000002', email: 'buyer@example.com' },
+            ],
+        };
+        const getQuoteByUuid = jest.fn().mockResolvedValue({
+            id: 1,
+            uuid: 'demo',
+            order_code: 'BG-DEMO-01',
+            status: 'QUOTATION',
+            receiver_phone: '0900000099',
+            contact_phone: '0900000088',
+            customer: customerPayload,
+            items: [],
+        });
+        const customerAction = jest.fn().mockResolvedValue({
+            id: 1,
+            uuid: 'demo',
+            status: 'SO_PENDING',
+            receiver_phone: '0900000099',
+            customer: customerPayload,
+            items: [],
+        });
+        const manager: any = {
+            transaction: jest.fn((cb: any) => cb(manager)),
+            findOne: jest.fn(async (entity: string) => {
+                if (entity === 'SalesOrder') return { id: 1, customer_id: 12 };
+                if (entity === 'Customer') return { id: 12, phone: '0900000001', contacts: [] };
+                return null;
+            }),
+        };
+        const controller = new PublicController(
+            { findOne: jest.fn().mockResolvedValue(null), manager } as any,
+            { getQuoteByUuid, updateViewLogs: jest.fn(), customerAction } as any,
+            { getCompanyConfig: jest.fn().mockResolvedValue({}) } as any,
+            null,
+            undefined,
+            null,
+        );
+
+        const quoteRes: any = await controller.getPortalQuote('demo', { headers: {}, socket: {} });
+        expect(quoteRes.customer).toEqual({
+            name: 'Công ty Demo 01',
+            address: '123 Đường Demo',
+            legal_name: 'Công ty TNHH Demo 01',
+            legal_address: '456 Đường Pháp Lý',
+            tax_code: '0101234567',
+            einvoice_email: 'einvoice@example.com',
+            contacts: [{ full_name: 'Người nhận Demo' }],
+        });
+        expect(quoteRes.customer).not.toHaveProperty('phone');
+        expect(quoteRes.customer).not.toHaveProperty('email');
+        expect(quoteRes.customer).not.toHaveProperty('id');
+        expect(quoteRes.customer).not.toHaveProperty('code');
+        expect(quoteRes.customer.contacts[0]).not.toHaveProperty('phone');
+        expect(quoteRes.customer.contacts[0]).not.toHaveProperty('email');
+        expect(quoteRes.customer.contacts[0]).not.toHaveProperty('id');
+        expect(quoteRes.customer.contacts[0]).not.toHaveProperty('job_title');
+        expect(quoteRes.receiver_phone).toBe('0900000099');
+        expect(quoteRes.contact_phone).toBe('0900000088');
+
+        const actionRes: any = await controller.portalQuoteAction(
+            'demo',
+            { action: 'ACCEPT', verification: '0900000001' },
+            { headers: {} },
+        );
+        expect(actionRes.customer).toEqual(quoteRes.customer);
+        expect(actionRes.customer).not.toHaveProperty('phone');
+        expect(actionRes.customer).not.toHaveProperty('email');
+        expect(actionRes.customer.contacts[0]).not.toHaveProperty('phone');
+        expect(actionRes.customer.contacts[0]).not.toHaveProperty('email');
+    });
+
+    it('omits customer phone/email and contact_phone on design order getPortalQuote', async () => {
+        const controller = new PublicController(
+            { findOne: jest.fn().mockResolvedValue(null) } as any,
+            { getQuoteByUuid: jest.fn().mockResolvedValue(null), updateViewLogs: jest.fn() } as any,
+            { getCompanyConfig: jest.fn().mockResolvedValue({}) } as any,
+            null,
+            {
+                getDesignOrderByUuid: jest.fn().mockResolvedValue({
+                    id: 77,
+                    code: 'TK-001',
+                    school_name: 'Trường Demo 01',
+                    contact_phone: '0900000001',
+                    product_type: 'Áo lớp',
+                    quantity: 50,
+                    created_at: new Date('2026-12-01T00:00:00Z'),
+                    customer: {
+                        name: 'Trường Demo 01',
+                        phone: '0900000001',
+                        email: 'school@example.com',
+                        contacts: [{ full_name: 'Thầy Demo', phone: '0900000002', email: 'teacher@example.com' }],
+                    },
+                }),
+            } as any,
+            null,
+        );
+
+        const res: any = await controller.getPortalQuote('design-uuid', { headers: {}, socket: {} });
+        expect(res.is_design_order).toBe(true);
+        expect(res.customer).toEqual({ name: 'Trường Demo 01' });
+        expect(res).not.toHaveProperty('contact_phone');
+        expect(res.customer).not.toHaveProperty('phone');
+        expect(res.customer).not.toHaveProperty('email');
+        expect(res.customer).not.toHaveProperty('contacts');
     });
 });

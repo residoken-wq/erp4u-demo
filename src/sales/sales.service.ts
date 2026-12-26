@@ -72,16 +72,9 @@ import {
 import { SalesReturnService } from './sales-return.service';
 import { PosShift } from './pos-shifts/pos-shift.entity';
 import { assertCatalogActiveForNewDocument } from '../common/utils/catalog-delete.util';
-import { EncryptionTransformer } from '../common/encryption/encryption.transformer';
+import { decryptRawPii } from '../common/encryption/encryption.transformer';
 
-// Truy vấn thô (getRawMany) bỏ qua transformer của entity: giải mã PII tại đây, không trả chuỗi mã hoá ra giao diện.
-const rawPiiTransformer = new EncryptionTransformer();
-export function decryptRawPii(value: unknown): string {
-    if (typeof value !== 'string' || !value) return '';
-    const plain = rawPiiTransformer.from(value);
-    if (typeof plain !== 'string') return '';
-    return /^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/i.test(plain) ? '' : plain;
-}
+export { decryptRawPii };
 
 export const POS_SHIFT_REQUIRED_KEY = 'POS_SHIFT_REQUIRED';
 export const POS_SHIFT_REQUIRE_SAME_DAY_KEY = 'POS_SHIFT_REQUIRE_SAME_DAY';
