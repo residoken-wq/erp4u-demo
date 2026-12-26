@@ -1,7 +1,7 @@
 import { PrintButton } from '../components/QuotationTemplate';
 import React, { useEffect, useRef, useState } from 'react';
 import { portalHeader } from '../utils/portalOrder';
-import { portalProductName, portalStatus } from '../utils/portalQuote';
+import { isValidPortalContactFormat, portalProductName, portalStatus } from '../utils/portalQuote';
 import { formatCurrencyVND } from '../utils/alertsHelper';
 import './PortalQuotePage.css';
 import SafeHtml from '../components/common/SafeHtml';
@@ -191,23 +191,8 @@ const PortalQuote: React.FC = () => {
             message.error('Vui lòng nhập số điện thoại hoặc email');
             return false;
         }
-
-        if (data.is_design_order) return true; // The server checks the private customer record.
-        const input = verifyInput.trim().toLowerCase();
-
-        // Collect valid verification data
-        const validValues = [
-            data.customer?.phone,
-            data.customer?.email,
-            ...(data.customer?.contacts?.map((c: any) => c.phone) || []),
-            ...(data.customer?.contacts?.map((c: any) => c.email) || [])
-        ].filter(Boolean).map(v => String(v).toLowerCase().trim());
-
-
-        const isMatch = validValues.some(v => v === input);
-
-        if (!isMatch) {
-            message.error('Thông tin xác thực không chính xác. Vui lòng thử lại.');
+        if (!isValidPortalContactFormat(verifyInput)) {
+            message.error('Vui lòng nhập số điện thoại hoặc email hợp lệ');
             return false;
         }
         return true;

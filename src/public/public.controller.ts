@@ -23,7 +23,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { toSafePortalPaymentDto } from '../finance/order-payment';
 import { normalizeCustomerPhone } from '../customers/customer-phone-hash';
-import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
+import { toSafePortalCustomerDto } from '../customers/customer-profile.dto';
 import { stripCostFields } from '../auth/cost-visibility';
 import { decryptRawPii } from '../common/encryption/encryption.transformer';
 import {
@@ -385,7 +385,7 @@ export class PublicController {
                 : null;
         }
         if (quote.customer !== undefined) {
-            safeQuote.customer = toSafeSalesCustomerDto(quote.customer);
+            safeQuote.customer = toSafePortalCustomerDto(quote.customer);
         }
         if (Array.isArray(quote.items)) {
             safeQuote.items = quote.items.map(({ internal_note, product, ...item }: any) => ({
