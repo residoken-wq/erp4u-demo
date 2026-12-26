@@ -5748,7 +5748,7 @@ export class SalesService {
 
         // Check if promotion is active
         const toYmd = (d: Date | string) =>
-            d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
+            d instanceof Date ? toBusinessDate(d) : String(d).slice(0, 10);
         const today = todayVN();
         if (!promotion.is_active || toYmd(promotion.start_date) > today || toYmd(promotion.end_date) < today) {
             throw new NotFoundException('Promotion is no longer active');
