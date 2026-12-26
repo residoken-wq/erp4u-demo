@@ -1003,6 +1003,7 @@ export class SalesService {
     private async resolvePosShiftForCheckoutInTx(
         manager: EntityManager,
         dto: PosCheckoutDto,
+        currentDate: string,
         actor?: any,
     ): Promise<number | null> {
         const shiftRequired = await this.isSystemFlagEnabled(POS_SHIFT_REQUIRED_KEY, true);
@@ -1063,7 +1064,6 @@ export class SalesService {
         }
         if (requireSameDay) {
             const shiftDate = this.normalizeShiftBusinessDate(shift.business_date);
-            const currentDate = todayVN();
             if (shiftDate !== currentDate) {
                 throw new BadRequestException(
                     `Ca thu ngân ${shift.shift_code || '#' + shift.id} thuộc ngày ${shiftDate} khác ngày hiện tại (${currentDate}). Vui lòng đóng ca cũ trước khi bán`,
@@ -1251,9 +1251,9 @@ export class SalesService {
             }
 
             // Lock POS shift row (pessimistic_write) BEFORE Promotion -> Warehouse -> Product -> InventoryStock locks
-            const posShiftId = await this.resolvePosShiftForCheckoutInTx(manager, dto, actor);
+            const nowStr = todayVN();
+            const posShiftId = await this.resolvePosShiftForCheckoutInTx(manager, dto, nowStr, actor);
 
-            const nowStr = new Date().toISOString().split('T')[0];
             if (payments.some((p: any) => Number(p.amount) > 0) && this.financeService?.assertPeriodOpenForDate) {
                 await this.financeService.assertPeriodOpenForDate(nowStr, manager, {
                     contextLabel: 'thanh toán POS',
@@ -5649,7 +5649,7 @@ export class SalesService {
         // Check if promotion is active
         const toYmd = (d: Date | string) =>
             d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
-        const today = new Date().toISOString().split('T')[0];
+        const today = todayVN();
         if (!promotion.is_active || toYmd(promotion.start_date) > today || toYmd(promotion.end_date) < today) {
             throw new NotFoundException('Promotion is no longer active');
         }
