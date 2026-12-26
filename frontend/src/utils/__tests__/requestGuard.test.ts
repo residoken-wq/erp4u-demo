@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCurrentRequest, isCurrentOrderRequest, matchesOrderRoute, refreshOrder } from '../requestGuard.ts';
+import { isCurrentRequest, isCurrentOrderRequest, matchesOrderRoute, orderLoadFailure, refreshOrder } from '../requestGuard.ts';
 
 test('Bảng chỉ nhận lượt mới dù lượt trước hoàn tất sau', () => {
     let turn = 0;
@@ -21,6 +21,19 @@ test('đóng rồi mở lại cùng khách cũng vô hiệu hóa lượt lưu c�
 const a = { id: 1, version: 1 };
 const b = { id: 2, version: 1 };
 const updated = { id: 1, version: 2 };
+
+test('Lần đầu tải đơn thất bại hiện đúng màn lỗi', () => {
+    assert.equal(orderLoadFailure(null, 403), 'forbidden');
+    assert.equal(orderLoadFailure(null, 404), 'notfound');
+    assert.equal(orderLoadFailure(null, 500), 'error');
+    assert.equal(orderLoadFailure(null), 'error');
+});
+
+test('Khi đã có đơn, lỗi tải lại chỉ hiện thông báo', () => {
+    for (const status of [403, 404, 500, undefined]) {
+        assert.equal(orderLoadFailure(a, status), 'message');
+    }
+});
 
 test('Trang đơn khớp id hoặc mã theo URL, loại phản hồi sai đơn và rỗng', () => {
     const order = { ...a, order_code: 'DH-01' };

@@ -1,12 +1,62 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Result, Spin } from 'antd';
+import { Alert, Button, message, Result, Spin } from 'antd';
 import api from '../../utils/api';
-import { isCurrentRequest, matchesOrderRoute } from '../../utils/requestGuard';
+import { isCurrentRequest, matchesOrderRoute, orderLoadFailure } from '../../utils/requestGuard';
 import SalesOrderDetail from '../../components/SalesOrderDetail';
 import { resolveOrderWorkspaceBack } from '../../utils/orderWorkspaceNav';
 
 type LoadError = 'notfound' | 'forbidden' | 'error' | null;
+
+const catalogLabels = { products: 'sản phẩm', customers: 'khách hàng', users: 'nhân viên' };
+
+function useCatalog(name: keyof typeof catalogLabels) {
+    const [items, setItems] = useState<any[]>([]);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const options = { timeout: 15000, signal: controller.signal };
+        const request = name === 'products' ? api.get('/products', options)
+            : name === 'customers' ? api.get('/customers', options)
+            : api.get('/lookups/users', options);
+
+        request.then(({ data }) => {
+            if (controller.signal.aborted) return;
+            if (!Array.isArray(data)) {
+                setFailed(true);
+                return;
+            }
+            setItems(name === 'products' ? mapProducts(data) : data);
+        }).catch(() => {
+            if (!controller.signal.aborted) setFailed(true);
+        });
+        return () => controller.abort();
+    }, [name, attempt]);
+
+    const retry = () => {
+        setFailed(false);
+        setAttempt(value => value + 1);
+    };
+    return { items, failed, retry, label: catalogLabels[name] };
+}
+
+function mapProducts(data: any[]) {
+    return data.map((p: any) => ({
+        label: p.name,
+        value: p.sku,
+        price: Number(p.base_price) || 0,
+        unit: p.unit,
+        description: p.customer_description,
+        vat_description: p.vat_description,
+        type: p.product_type,
+        image_url: p.image_url,
+        quantity_in_stock: p.quantity_in_stock,
+        booking_stock: p.booking_stock,
+        approved_booking_stock: p.approved_booking_stock,
+    }));
+}
 
 const OrderWorkspacePage: React.FC = () => {
     const { id } = useParams<{ id: string }>();
@@ -20,9 +70,10 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
     const [order, setOrder] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<LoadError>(null);
-    const [products, setProducts] = useState<any[]>([]);
-    const [customers, setCustomers] = useState<any[]>([]);
-    const [users, setUsers] = useState<any[]>([]);
+    const products = useCatalog('products');
+    const customers = useCatalog('customers');
+    const users = useCatalog('users');
+    const failedCatalogs = [products, customers, users].filter(catalog => catalog.failed);
 
     const goBack = useCallback(() => {
         const target = resolveOrderWorkspaceBack((window.history.state as any)?.idx);
@@ -30,22 +81,29 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
         else navigate(target.path);
     }, [navigate]);
 
-    const loadOrder = useCallback(async () => {
+    const loadOrder = useCallback(async (currentOrder: { id: number | string } | null) => {
         if (!active.current) return;
         const turn = ++request.current;
+        const reportFailure = (status?: number) => {
+            const failure = orderLoadFailure(currentOrder, status);
+            if (failure === 'message') {
+                message.error('Không tải lại được đơn hàng, dữ liệu đang hiển thị có thể chưa mới nhất');
+            } else {
+                setError(failure);
+            }
+        };
         try {
             const res = await api.get(`/sales/${id}`);
             if (!isCurrentRequest(turn, request.current)) return;
             if (!matchesOrderRoute(id, res.data)) {
-                setError('notfound');
+                reportFailure(404);
                 return;
             }
             setOrder(res.data);
             setError(null);
         } catch (e: any) {
             if (!isCurrentRequest(turn, request.current)) return;
-            const status = e?.response?.status;
-            setError(status === 404 ? 'notfound' : status === 403 ? 'forbidden' : 'error');
+            reportFailure(e?.response?.status);
         } finally {
             if (isCurrentRequest(turn, request.current)) setLoading(false);
         }
@@ -53,38 +111,11 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
 
     React.useLayoutEffect(() => {
         active.current = true;
-        void loadOrder();
+        void loadOrder(null);
         return () => { active.current = false; ++request.current; };
     }, [loadOrder]);
 
-    useEffect(() => {
-        const controller = new AbortController();
-        const options = { timeout: 15000, signal: controller.signal };
-        api.get('/products', options).then(({ data }) => {
-            if (!controller.signal.aborted && Array.isArray(data)) {
-                setProducts(data.map((p: any) => ({
-                    label: p.name,
-                    value: p.sku,
-                    price: Number(p.base_price) || 0,
-                    unit: p.unit,
-                    description: p.customer_description,
-                    vat_description: p.vat_description,
-                    type: p.product_type,
-                    image_url: p.image_url,
-                    quantity_in_stock: p.quantity_in_stock,
-                    booking_stock: p.booking_stock,
-                    approved_booking_stock: p.approved_booking_stock,
-                })));
-            }
-        }).catch(() => {});
-        api.get('/customers', options).then(({ data }) => {
-            if (!controller.signal.aborted && Array.isArray(data)) setCustomers(data);
-        }).catch(() => {});
-        api.get('/lookups/users', options).then(({ data }) => {
-            if (!controller.signal.aborted && Array.isArray(data)) setUsers(data);
-        }).catch(() => {});
-        return () => controller.abort();
-    }, []);
+    const reloadOrder = useCallback(() => loadOrder(order), [loadOrder, order]);
 
     if (loading) return <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>;
 
@@ -104,17 +135,31 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
     }
 
     return (
-        <SalesOrderDetail
-            variant="page"
-            open
-            onClose={goBack}
-            onSuccess={loadOrder}
-            initialData={order}
-            customers={customers}
-            products={products}
-            users={users}
-            isQuotation={order.status === 'QUOTATION'}
-        />
+        <>
+            {failedCatalogs.length > 0 && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    message={`Không tải được danh sách ${failedCatalogs.map(c => c.label).join(', ')}, ô chọn tương ứng có thể trống.`}
+                    action={
+                        <Button size="small" onClick={() => failedCatalogs.forEach(c => c.retry())}>
+                            Thử lại
+                        </Button>
+                    }
+                />
+            )}
+            <SalesOrderDetail
+                variant="page"
+                open
+                onClose={goBack}
+                onSuccess={reloadOrder}
+                initialData={order}
+                customers={customers.items}
+                products={products.items}
+                users={users.items}
+                isQuotation={order.status === 'QUOTATION'}
+            />
+        </>
     );
 };
 
