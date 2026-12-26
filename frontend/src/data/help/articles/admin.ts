@@ -544,7 +544,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:624"
+            "frontend/src/App.tsx:624",
             "frontend/src/pages/SalesPage.tsx:150",
             "frontend/src/pages/SalesPage.tsx:528",
             "frontend/src/pages/SalesPage.tsx:603",
