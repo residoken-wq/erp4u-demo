@@ -504,7 +504,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "4. Lọc theo Việc của tôi, quá hạn và tiêu chí khác",
-                description: "Thanh lọc phía trên bảng gồm: nút chuyển “Việc của tôi” / “Tất cả” (chỉ hiển thị khi tài khoản có quyền PROJECTS:view; nếu không có quyền này, bảng luôn lọc theo “Việc của tôi”), bộ lọc “Dự án” (ẩn khi đang mở trong tab “Công việc” của một dự án cụ thể), “Người được giao”, “Mức độ”, ô tìm kiếm “Tìm theo tiêu đề” và ô đánh dấu “Chỉ quá hạn” (lọc các việc chưa “Hoàn thành” đã qua hạn chót).",
+                description: "Thanh lọc phía trên bảng gồm: nút chuyển “Việc của tôi” / “Tất cả” (chỉ hiển thị khi tài khoản có quyền PROJECTS:view; nếu không có quyền này, bảng luôn lọc theo “Việc của tôi”), bộ lọc “Dự án”, “Người được giao”, “Mức độ”, ô tìm kiếm “Tìm theo tiêu đề” và ô đánh dấu “Chỉ quá hạn” (lọc các việc chưa “Hoàn thành” đã qua hạn chót). Khi mở trong tab “Công việc” của một dự án, bộ lọc “Dự án”, “Người được giao” và ô tìm kiếm của bảng được ẩn; dùng ô “Tìm công việc...” và các ô lọc “Trạng thái”, “Người phụ trách” phía trên (áp cho cả “Danh sách” và “Kanban”).",
             },
             {
                 title: "5. Quyền xem và khi nào không kéo được thẻ",
