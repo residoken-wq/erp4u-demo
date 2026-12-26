@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { AnalyticsVisitor } from './analytics-visitor.entity';
 import { Repository, Between } from 'typeorm';
-import * as dayjs from 'dayjs';
+import { dayBoundsVN, todayVN } from '../common/business-date';
 
 @Injectable()
 export class AnalyticsService {
@@ -73,10 +73,10 @@ export class AnalyticsService {
 
     async getStats(query?: any) {
         try {
-            const todayStart = dayjs().startOf('day').toDate();
-            const todayEnd = dayjs().endOf('day').toDate();
+            const now = new Date();
+            const { start: todayStart, end: todayEnd } = dayBoundsVN(todayVN(now));
             // 3 minutes timeout for "online"
-            const onlineThreshold = dayjs().subtract(3, 'minute').toDate();
+            const onlineThreshold = new Date(now.getTime() - 3 * 60_000);
 
             const totalVisitors = await this.visitorRepo.count();
 
