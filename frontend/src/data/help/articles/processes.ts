@@ -346,7 +346,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/finance/cash-flow.service.ts:221',
             'src/finance/cash-flow.service.ts:239',
             'frontend/src/App.tsx:615',
-            'frontend/src/components/SalesOrderDetail.tsx:2251',
+            'frontend/src/components/SalesOrderDetail.tsx:2262',
             'frontend/src/components/sales/SalesPayments.tsx:154',
             'frontend/src/components/sales/SalesPayments.tsx:159',
             'frontend/src/components/sales/SalesPayments.tsx:480',

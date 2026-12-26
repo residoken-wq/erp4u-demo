@@ -535,7 +535,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'frontend/src/components/sales/SalesPayments.tsx:546',
             'frontend/src/components/sales/SalesPayments.tsx:771',
             'frontend/src/components/sales/SalesPayments.tsx:800',
-            'frontend/src/components/SalesOrderDetail.tsx:2250',
+            'frontend/src/components/SalesOrderDetail.tsx:2261',
             'frontend/src/App.tsx:624',
             'src/customers/customers.controller.ts:105',
             'src/customers/customers.service.ts:640',
