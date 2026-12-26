@@ -102,7 +102,7 @@ export class SalesOrder {
   // Source of order: ERP (manual), WEBSITE (from checkout), POS (point of sale)
   @Column({ nullable: true, default: 'ERP' }) order_source: string;
 
-  @Column('text', { nullable: true }) note: string; // Internal note
+  @Column('text', { nullable: true }) note: string; // Ghi chú gửi khách (hiển thị trên Portal & bản in)
 
   @Column('text', { nullable: true })
   cancel_reason: string;
@@ -232,4 +232,7 @@ export class SalesOrder {
 
   @Column({ type: 'jsonb', nullable: true })
   confirmed_estimate: { total: number | null; label: string } | null;
+
+  @Column('text', { nullable: true })
+  internal_note: string | null;
 }

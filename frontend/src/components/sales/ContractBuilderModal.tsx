@@ -1,9 +1,10 @@
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import SafeHtml from '../common/SafeHtml';
-import { Grid, Modal, Form, Select, Button, Checkbox, Row, Col, Input, Divider, Card, AutoComplete, message, Spin, Alert } from 'antd';
+import { Grid, Modal, Form, Select, Button, Checkbox, Row, Col, Input, DatePicker, Divider, Card, AutoComplete, message, Spin, Alert } from 'antd';
 import { PrinterOutlined, ReloadOutlined, SaveOutlined, FileSyncOutlined, EyeOutlined, EyeInvisibleOutlined, SyncOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { parseContractSignDate } from '../../utils/contractSignDate';
 import AttachmentUpload from '../common/AttachmentUpload';
 import api from '../../utils/api';
 import { numberToWords } from '../../utils/numberToWords';
@@ -125,9 +126,10 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             form.setFieldsValue({
                 template_id: templateId,
                 include_product_list: initialVars.include_product_list !== false,
-                sign_date: initialVars.sign_date ? dayjs(initialVars.sign_date) : dayjs(),
                 is_contract_visible: initialVars.is_contract_visible !== false,
-                ...initialVars
+                ...initialVars,
+                // Đặt sau ...initialVars: sign_date đã lưu là chuỗi DD/MM/YYYY, DatePicker cần dayjs.
+                sign_date: parseContractSignDate(initialVars.sign_date),
             });
 
             if (initialData.contract_html) {
@@ -612,7 +614,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 <Select options={templates.map(t => ({ label: t.name, value: t.id }))} />
                             </Form.Item>
                             <Form.Item name="sign_date" label="Ngày Ký (Hiển thị)">
-                                <Input type="date" />
+                                <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} placeholder="Chọn ngày ký" />
                             </Form.Item>
                             <Form.Item name="is_contract_visible" valuePropName="checked" style={{ marginBottom: 0 }}>
                                 <Checkbox>Hiển thị hợp đồng trên Portal Báo Giá / Khách Hàng</Checkbox>
