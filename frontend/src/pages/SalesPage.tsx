@@ -78,6 +78,7 @@ const SalesPage: React.FC = () => {
     const [taskModalOpen, setTaskModalOpen] = useState(false);
     const [taskInitialValues, setTaskInitialValues] = useState<any>({});
     const [detailModalOpen, setDetailModalOpen] = useState(false);
+    const listTurn = React.useRef(0);
     const refreshTurn = React.useRef(0);
     const activeSession = React.useRef(0);
     const [detailSession, setDetailSession] = useState(0);
@@ -165,6 +166,7 @@ const SalesPage: React.FC = () => {
     };
 
     const fetchData = async () => {
+        const turn = ++listTurn.current;
         setLoading(true);
         try {
             const [resSales, resProd, resCust, resUsers] = await Promise.all([
@@ -174,6 +176,7 @@ const SalesPage: React.FC = () => {
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
 
+            if (!isCurrentRequest(turn, listTurn.current)) return;
             setData(Array.isArray(resSales.data) ? resSales.data : []);
 
             if (Array.isArray(resProd.data)) {
@@ -194,10 +197,11 @@ const SalesPage: React.FC = () => {
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);
         } catch (e) {
+            if (!isCurrentRequest(turn, listTurn.current)) return;
             console.error("Error fetching data:", e);
             message.error('Lỗi tải dữ liệu');
         } finally {
-            setLoading(false);
+            if (isCurrentRequest(turn, listTurn.current)) setLoading(false);
         }
     };
 
