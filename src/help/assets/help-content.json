@@ -14310,20 +14310,32 @@
         "frontend/src/components/SalesOrderDetail.tsx:1904",
         "frontend/src/components/SalesOrderDetail.tsx:1905",
         "frontend/src/components/SalesOrderDetail.tsx:2296",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:460",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:511",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:522",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:527",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:594",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:616",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:653",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:671",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:432",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:507",
-        "frontend/src/components/sales/ContractBuilderModal.tsx:598",
         "frontend/src/components/SalesOrderDetail.tsx:2008",
         "src/sales/sales.service.ts:2673",
-        "src/sales/sales.service.ts:1302"
+        "src/sales/sales.service.ts:1302",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:101",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:118",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:128",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:130",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:152",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:209",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:347",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:526",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:555",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:561",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:567",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:624",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:634",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:636",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:638",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:645",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:658",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:667",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:671",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:704",
+        "frontend/src/components/sales/ContractBuilderModal.tsx:722",
+        "frontend/src/utils/contractStatus.ts:16",
+        "frontend/src/utils/contractStatus.ts:27"
       ],
       "related": [
         "SAL-007",
@@ -14339,7 +14351,7 @@
       ],
       "summary": "Dùng một SO đã lưu và một mẫu hợp đồng có sẵn để soạn bản nháp.",
       "estimatedReadTime": "3 phút",
-      "updatedAt": "30/11/2026",
+      "updatedAt": "26/12/2026",
       "deepLink": {
         "label": "Mở Đơn Hàng (SO)",
         "path": "/orders"
@@ -14358,21 +14370,21 @@
         {
           "image": "/help/screenshots/SAL-019-step-02-vi.png",
           "title": "2. Điền từ mẫu",
-          "description": "Chọn “Mẫu Hợp Đồng”, đối chiếu thông tin bên mua và bên bán, điền các biến còn thiếu và kiểm tra nội dung hiển thị."
+          "description": "Xem trạng thái ở đầu cửa sổ. Chọn “Mẫu Hợp Đồng” theo tên và mô tả. Nếu đổi mẫu, kiểm tra trước khi xác nhận vì có thể mất chỉnh sửa tay. Chọn ngày ký (dd/MM/yyyy), đối chiếu thông tin bên mua, bên bán và xem trước hợp đồng."
         },
         {
           "image": "/help/screenshots/SAL-019-step-03-vi.png",
           "title": "3. Lưu bản nháp",
-          "description": "Chọn “Lưu Bản Nháp”. Sau thông báo “Đã lưu bản nháp hợp đồng thành công!”, có thể mở lại hợp đồng từ SO. Số hợp đồng (dạng TLG/năm-mã đơn) được cố định ở lần lưu đầu tiên và không đổi khi mở lại. Nếu mẫu có {{items_table}}, bảng sản phẩm nằm đúng vị trí đó; nếu không, bảng được nối vào cuối hợp đồng.",
-          "warning": "Nếu gặp “Vui lòng chọn mẫu hợp đồng”, chọn mẫu trước khi lưu."
+          "description": "Kiểm tra “Cho khách xem hợp đồng trên Portal”. Khi bật, chọn “Xem trước” rồi “Bật hiển thị”. Nếu chỉ dùng nội bộ, tắt công tắc trước khi chọn “Lưu bản nháp”. Sau thông báo “Đã lưu bản nháp hợp đồng thành công!”, có thể mở lại hợp đồng từ SO. Số hợp đồng (dạng TLG/năm-mã đơn) được cố định ở lần lưu đầu tiên và không đổi khi mở lại. Nếu mẫu có {{items_table}}, bảng sản phẩm nằm đúng vị trí đó; nếu không, bảng được nối vào cuối hợp đồng.",
+          "warning": "Khi bật hiển thị, khách sẽ thấy cả bản nháp sau khi lưu. Nếu gặp “Vui lòng chọn mẫu hợp đồng”, chọn mẫu trước khi lưu."
         },
         {
           "title": "4. Khi đơn được sửa sau khi lưu hợp đồng",
           "description": "Nếu đơn thay đổi sản phẩm, số lượng, giá, VAT hoặc chiết khấu sau khi lưu, SO và màn hình soạn hợp đồng hiện cảnh báo “Hợp đồng lệch với đơn”. Chọn “Tạo lại hợp đồng” để dựng lại nội dung từ đơn hiện tại, kiểm tra rồi lưu lại."
         },
         {
-          "title": "5. Lưu & Tạo Version",
-          "description": "Cần thêm quyền SALES:create. Chọn “Lưu & Tạo Version”: hợp đồng chuyển sang chính thức và version mới được tạo cùng lúc; nếu có lỗi thì cả hai thao tác đều không được ghi."
+          "title": "5. Lưu & tạo phiên bản",
+          "description": "Cần thêm quyền SALES:create. Chọn “Lưu & tạo phiên bản” để phát hành hợp đồng và tạo bản lưu trữ không thể chỉnh sửa. Nếu có lỗi, hệ thống hủy cả hai thao tác. Khi mở lại, xem số phiên bản và thời gian lưu ở đầu cửa sổ nếu có dữ liệu lịch sử khớp với hợp đồng."
         }
       ]
     },
