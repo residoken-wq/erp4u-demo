@@ -51,6 +51,7 @@ import { formatInvoiceDate } from '../utils/dateUtils';
 import { confirmDraft } from './copilot/draftApi';
 import { mapDraftValidationErrors } from './copilot/draftRoutes';
 import { calculateOrderTotals } from '../utils/salesCalculation';
+import { FLOATING_ACTION_RIGHT, FLOATING_ACTION_SIZE } from '../config/layout';
 
 const { Option } = Select;
 
@@ -1768,8 +1769,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         minWidth: 0,
                         paddingTop: narrow ? (isMobile ? 8 : 16) : 0,
                         paddingLeft: narrow ? (isMobile ? 8 : 16) : 0,
-                        // 72px = right (24) + width (48) của nút Copilot nổi trong CopilotPanel.tsx (nhánh chưa có config/layout.ts).
-                        paddingRight: narrow ? (isMobile ? 8 : 72) : 0,
+                        // Chừa chỗ nút Copilot nổi (cách phải + rộng nút), cùng hằng với CopilotPanel.tsx.
+                        paddingRight: narrow ? (isMobile ? 8 : FLOATING_ACTION_RIGHT + FLOATING_ACTION_SIZE) : 0,
                         paddingBottom: narrow ? 8 : 0,
                     }
                     : { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: isMobile ? 8 : 24 }}
