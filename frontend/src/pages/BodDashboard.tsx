@@ -25,6 +25,7 @@ const BodDashboard: React.FC = () => {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState<any>(null);
+    const [fetchedAt, setFetchedAt] = useState<Date | null>(null);
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([
         dayjs().startOf('year'), dayjs()
     ]);
@@ -56,6 +57,7 @@ const BodDashboard: React.FC = () => {
             ]);
             setData({ ...analyticsRes.data, previousKpi: previousRes?.data?.kpi });
             setUsers(usersRes.data || []);
+            setFetchedAt(new Date());
         } catch (e) {
             console.error('Error fetching analytics:', e);
         }
@@ -68,7 +70,7 @@ const BodDashboard: React.FC = () => {
     const prevEnd = dateRange[0].startOf('day').subtract(1, 'day');
     const compare = compareLabel(prevStart.toDate(), prevEnd.toDate());
     const repName = users.find((u: any) => u.id === salesRepFilter);
-    const scope = scopeLine(new Date(), dateRange[0].toDate(), dateRange[1].toDate(), salesRepFilter ? (repName?.full_name || repName?.username) : null);
+    const scope = scopeLine(fetchedAt, dateRange[0].toDate(), dateRange[1].toDate(), salesRepFilter ? (repName?.full_name || repName?.username) : null);
 
     const fmtVND = (v: number) => {
         if (v >= 1000000000) return `${(v / 1000000000).toFixed(1)} tỷ`;
@@ -323,7 +325,7 @@ const BodDashboard: React.FC = () => {
                             items: [
                                 (d: any) => ({
                                     name: d.type,
-                                    value: fmtVND(Number(d.value) || 0),
+                                    value: fmtFullVND(Number(d.value) || 0),
                                 }),
                             ],
                         }}
@@ -424,7 +426,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Doanh thu', dataIndex: 'totalRevenue', key: 'totalRevenue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
                 sorter: (a: any, b: any) => a.totalRevenue - b.totalRevenue,
                 defaultSortOrder: 'descend' as const,
             },
@@ -480,7 +482,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Doanh thu', dataIndex: 'totalRevenue', key: 'totalRevenue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
             },
         ];
 
@@ -515,7 +517,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Doanh thu', dataIndex: 'totalRevenue', key: 'totalRevenue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
             },
         ];
 
@@ -555,7 +557,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Doanh thu', dataIndex: 'totalRevenue', key: 'totalRevenue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
             },
         ];
 
@@ -589,11 +591,11 @@ const BodDashboard: React.FC = () => {
         const columns = [
             { title: 'Đơn hàng', dataIndex: 'orderCode', key: 'orderCode', render: (v: string) => <b>{v}</b>, width: 120 },
             { title: 'Khách hàng', dataIndex: 'customerName', key: 'customerName' },
-            { title: 'Tổng đơn', dataIndex: 'totalAmount', key: 'totalAmount', align: 'right' as const, render: (v: number) => fmtVND(v) },
-            { title: 'Đã trả', dataIndex: 'paidAmount', key: 'paidAmount', align: 'right' as const, render: (v: number) => <span style={{ color: '#10b981' }}>{fmtVND(v)}</span> },
+            { title: 'Tổng đơn', dataIndex: 'totalAmount', key: 'totalAmount', align: 'right' as const, render: (v: number) => <span title={fmtFullVND(v)}>{fmtVND(v)}</span> },
+            { title: 'Đã trả', dataIndex: 'paidAmount', key: 'paidAmount', align: 'right' as const, render: (v: number) => <span title={fmtFullVND(v)} style={{ color: '#10b981' }}>{fmtVND(v)}</span> },
             {
                 title: 'Còn nợ', dataIndex: 'remainingAmount', key: 'remainingAmount', align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#ef4444' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#ef4444' }}>{fmtVND(v)}</span>,
             },
             {
                 title: 'Số ngày', dataIndex: 'daysPast', key: 'daysPast', align: 'center' as const, width: 80,
@@ -613,7 +615,7 @@ const BodDashboard: React.FC = () => {
                 extra={
                     <Statistic
                         value={totalAR}
-                        formatter={(v) => <span style={{ color: '#ef4444', fontWeight: 700, fontSize: 16 }}>{fmtVND(Number(v))}</span>}
+                        formatter={(v) => <span title={fmtFullVND(Number(v))} style={{ color: '#ef4444', fontWeight: 700, fontSize: 16 }}>{fmtVND(Number(v))}</span>}
                         prefix={<span style={{ fontSize: 12, color: '#888' }}>Tổng nợ: </span>}
                     />
                 }
@@ -626,7 +628,7 @@ const BodDashboard: React.FC = () => {
                             <Col xs={12} sm={6} key={key}>
                                 <Card bordered={false} size="small" style={{ background: cfg.bgColor, borderRadius: 12, textAlign: 'center', borderLeft: `4px solid ${cfg.color}` }}>
                                     <div style={{ fontSize: 12, color: '#666', fontWeight: 600 }}>{cfg.label}</div>
-                                    <div style={{ fontWeight: 700, color: cfg.color, fontSize: 18 }}>{fmtVND(bucket.total)}</div>
+                                    <div title={fmtFullVND(bucket.total)} style={{ fontWeight: 700, color: cfg.color, fontSize: 18 }}>{fmtVND(bucket.total)}</div>
                                     <div style={{ fontSize: 11, color: '#888' }}>{bucket.count} đơn</div>
                                 </Card>
                             </Col>

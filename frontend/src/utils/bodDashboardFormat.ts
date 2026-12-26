@@ -1,10 +1,10 @@
 // Hàm thuần cho BodDashboard: định nghĩa thẻ KPI, định dạng tiền/thời điểm/phạm vi.
 
 export const KPI_DEFINITIONS = {
-    paidRevenue: 'Doanh thu thực thu: tổng tiền đã thu từ đơn bán trong kỳ (phiếu thu đã hoàn tất, cộng bù trừ công nợ và đảo phiếu).',
+    paidRevenue: 'Tiền thực thu trong kỳ (theo ngày thu), gồm cả thu nợ đơn kỳ trước.',
     actualRevenue: 'Doanh số thực tế: doanh số bán ròng của các đơn hợp lệ trong kỳ; không tính báo giá và đơn hủy.',
     expectedRevenue: 'Doanh số dự kiến: tổng giá trị các báo giá (trạng thái Báo giá) có ngày đơn trong kỳ.',
-    conversionRate: 'Tỷ lệ chốt: phần trăm lead tạo trong kỳ có ít nhất một đơn hợp lệ cùng mã khách hàng. Không có lead thì hiện N/A.',
+    conversionRate: 'Tỷ lệ chốt: phần trăm lead tạo trong kỳ có ít nhất một đơn hợp lệ có ngày đơn trong cùng kỳ (cùng mã khách hàng). Không có lead thì hiện N/A.',
     totalLeads: 'Tổng lead: số lead được tạo trong kỳ, kể cả lead đã chuyển thành khách.',
     pipelineValue: 'Giá trị phễu: tổng giá trị tiềm năng của các lead tạo trong kỳ còn đang mở (chưa Thành công/Thất bại).',
 } as const;
@@ -64,11 +64,11 @@ export function buildKpiCard(input: KpiCardInput): KpiCardView {
 
 // "Dữ liệu đến HH:mm DD/MM/YYYY · Kỳ DD/MM/YYYY–DD/MM/YYYY · Nhân viên: ..."
 export function scopeLine(
-    now: Date, start: Date, end: Date, repName?: string | null,
+    now: Date | null, start: Date, end: Date, repName?: string | null,
 ): string {
     const p = (n: number) => String(n).padStart(2, '0');
     const d = (x: Date) => `${p(x.getDate())}/${p(x.getMonth() + 1)}/${x.getFullYear()}`;
-    const time = `${p(now.getHours())}:${p(now.getMinutes())} ${d(now)}`;
+    const time = now ? `${p(now.getHours())}:${p(now.getMinutes())} ${d(now)}` : '—';
     return `Dữ liệu đến ${time} · Kỳ ${d(start)}–${d(end)} · Nhân viên: ${repName || 'Tất cả'}`;
 }
 
