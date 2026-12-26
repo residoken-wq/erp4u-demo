@@ -1094,11 +1094,11 @@
         "frontend/src/App.tsx:326",
         "frontend/src/pages/CustomersPage.tsx:420",
         "frontend/src/pages/CrmPage.tsx:1030",
-        "frontend/src/pages/DashboardPage.tsx:388",
+        "frontend/src/dashboard/widgetComponents.tsx:154",
         "frontend/src/components/crm/LeadCareModal.tsx:91",
         "frontend/src/components/crm/LeadCarePanel.tsx:121",
         "frontend/src/utils/premiumGuards.ts:141",
-        "frontend/src/pages/DashboardPage.tsx:471",
+        "frontend/src/pages/DashboardPage.tsx:102",
         "frontend/src/components/crm/LeadCarePanel.tsx:111",
         "frontend/src/App.tsx:649",
         "frontend/src/App.tsx:656",
@@ -7433,8 +7433,8 @@
         "frontend/src/pages/PortalPurchasePage.tsx:264",
         "frontend/src/pages/PortalPurchasePage.tsx:266",
         "frontend/src/pages/PortalPurchasePage.tsx:269",
-        "frontend/src/pages/PortalPurchasePage.tsx:537",
-        "frontend/src/pages/PortalPurchasePage.tsx:542",
+        "frontend/src/pages/PortalPurchasePage.tsx:490",
+        "frontend/src/pages/PortalPurchasePage.tsx:495",
         "src/purchasing/purchasing.controller.ts:15",
         "src/purchasing/purchasing.controller.ts:47",
         "src/purchasing/purchasing.controller.ts:106",
@@ -11475,8 +11475,8 @@
         "Người quản trị hệ thống hoặc người dùng cần kiểm tra gói"
       ],
       "verifiedAt": {
-        "sha": "730bc11",
-        "date": "2026-12-07"
+        "sha": "3e4b4820",
+        "date": "2026-12-26"
       },
       "evidence": [
         "frontend/src/App.tsx:168",
@@ -11488,12 +11488,22 @@
         "frontend/src/App.tsx:690",
         "frontend/src/App.tsx:691",
         "frontend/src/config/packages.ts:58",
+        "frontend/src/pages/SubscriptionPage.tsx:38",
+        "frontend/src/pages/SubscriptionPage.tsx:39",
+        "frontend/src/pages/SubscriptionPage.tsx:40",
         "frontend/src/pages/SubscriptionPage.tsx:41",
+        "frontend/src/pages/SubscriptionPage.tsx:54",
         "frontend/src/pages/SubscriptionPage.tsx:86",
         "frontend/src/pages/SubscriptionPage.tsx:177",
         "frontend/src/pages/SubscriptionPage.tsx:183",
         "frontend/src/pages/SubscriptionPage.tsx:207",
         "frontend/src/pages/SubscriptionPage.tsx:220",
+        "frontend/src/pages/SubscriptionPage.tsx:240",
+        "frontend/src/pages/SubscriptionPage.tsx:246",
+        "frontend/src/pages/SubscriptionPage.tsx:259",
+        "frontend/src/pages/SubscriptionPage.tsx:286",
+        "frontend/src/utils/tenantInvoices.ts:13",
+        "frontend/src/utils/tenantInvoices.ts:29",
         "frontend/src/pages/PackageLockedPage.tsx:22",
         "frontend/src/pages/PackageLockedPage.tsx:23",
         "frontend/src/hooks/useSubscription.tsx:80",
@@ -11501,6 +11511,9 @@
         "src/system/system-subscription.controller.ts:36",
         "src/system/system-subscription.controller.ts:38",
         "src/system/system-subscription.controller.ts:40",
+        "src/system/system-subscription.controller.ts:60",
+        "src/system/system-subscription.controller.ts:62",
+        "src/system/system-subscription.controller.ts:64",
         "src/common/subscription/null-subscription-info.provider.ts:8"
       ],
       "related": [
@@ -11518,7 +11531,7 @@
       ],
       "summary": "Xem thông tin thuê bao khi môi trường có cung cấp, hoặc xác định gói cần yêu cầu quản trị viên kiểm tra.",
       "estimatedReadTime": "3 phút",
-      "updatedAt": "30/11/2026",
+      "updatedAt": "26/12/2026",
       "deepLink": {
         "label": "Gói dịch vụ",
         "path": "/subscription"
@@ -11540,6 +11553,11 @@
           "title": "4. Kiểm tra sau khi đổi gói",
           "description": "Trên Cloud, thao tác đổi hoặc nâng cấp gói cần quyền SYSTEM:update. Sau khi đổi gói, tải lại trang Gói dịch vụ để thấy gói thuê bao và danh sách tính năng mới ngay. Phiên đăng nhập hiện tại vẫn dùng được.",
           "tip": "Khi hết hạn dùng thử, hệ thống chuyển về Starter. Khi đã chạm hoặc vượt giới hạn người dùng của gói (max_users), hệ thống chặn tạo thêm người dùng."
+        },
+        {
+          "title": "5. Xem mục “Hoá Đơn”",
+          "description": "Trên bản SaaS, mục “Hoá Đơn” chỉ xuất hiện khi tổ chức đã có hoá đơn; bản tự triển khai hoặc Demo không có mục này. Người có quyền Hệ thống → Cập nhật (SYSTEM:update) hoặc Tài chính → Xem (FINANCE:view) xem được bảng gồm Số hoá đơn, Ngày phát hành, Hạn thanh toán, Số tiền, Trạng thái (Chờ thanh toán, Đã thanh toán, Đã huỷ) và Hướng dẫn thanh toán khi hoá đơn đang chờ thanh toán.",
+          "tip": "Kế toán chỉ có FINANCE:view không thấy mục “Gói dịch vụ” trong menu Hệ thống, có thể mở trực tiếp đường dẫn /subscription."
         }
       ]
     },
@@ -13556,7 +13574,7 @@
         "frontend/src/pages/PortalQuotePage.tsx:1117",
         "frontend/src/pages/PortalQuotePage.tsx:1128",
         "frontend/src/pages/PortalQuotePage.tsx:1135",
-        "frontend/src/pages/PortalQuotePage.tsx:1955",
+        "frontend/src/pages/PortalQuotePage.tsx:1515",
         "src/public/public.controller.ts:178",
         "src/public/public.controller.ts:180",
         "src/public/public.controller.ts:358",
@@ -13566,8 +13584,8 @@
         "src/sales/sales.service.ts:1512",
         "src/sales/sales.service.ts:1739",
         "frontend/src/pages/PortalQuotePage.tsx:24",
-        "frontend/src/pages/PortalQuotePage.tsx:1770",
-        "frontend/src/pages/PortalQuotePage.tsx:1879",
+        "frontend/src/pages/PortalQuotePage.tsx:1313",
+        "frontend/src/pages/PortalQuotePage.tsx:1435",
         "src/finance/order-payment.ts:98",
         "src/sales/sales.service.ts:1923"
       ],
