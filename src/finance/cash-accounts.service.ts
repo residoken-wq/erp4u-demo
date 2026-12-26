@@ -1,3 +1,4 @@
+import { monthBoundsVN, todayVN } from '../common/business-date';
 import { PeriodBalanceSummary } from './cash-account.utils';
 import {
   BadRequestException,
@@ -708,16 +709,20 @@ export class CashAccountsService {
       };
     }
 
-    const now = new Date();
     const monthStr =
       query.month && /^\d{4}-\d{2}$/.test(query.month)
         ? query.month
-        : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const [y, m] = monthStr.split('-').map(Number);
-    const lastDay = new Date(y, m, 0).getDate();
+        : todayVN().slice(0, 7);
+    let bounds: { startDate: string; endDate: string };
+    try {
+      bounds = monthBoundsVN(monthStr);
+    } catch {
+      throw new BadRequestException('Tháng không hợp lệ (YYYY-MM).');
+    }
+    const { startDate, endDate } = bounds;
     return {
-      dateFrom: `${y}-${String(m).padStart(2, '0')}-01`,
-      dateTo: `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+      dateFrom: startDate,
+      dateTo: endDate,
       month: monthStr,
     };
   }
