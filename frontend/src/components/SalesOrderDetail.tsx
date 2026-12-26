@@ -109,6 +109,8 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
 const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, products, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer' }) => {
     const navigate = useNavigate();
     const isPage = variant === 'page';
+    // Chế độ trang: lưu/chuyển trạng thái xong ở lại trang (onSuccess nạp lại đơn), chỉ ngăn kéo mới đóng.
+    const closeAfterAction = () => { if (!isPage) onClose(); };
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [activeTab, setActiveTab] = useState('1');
@@ -1232,7 +1234,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 message.success(isQuotation ? 'Tạo báo giá thành công' : 'Tạo đơn hàng thành công');
             }
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu đơn hàng'); }
         finally { setLoading(false); }
     };
@@ -1272,7 +1274,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             onOk: async () => {
                 try {
                     await api.post(`/sales/${initialData.id}/complete`);
-                    message.success('Đã hoàn tất đơn hàng'); onSuccess(); onClose();
+                    message.success('Đã hoàn tất đơn hàng'); onSuccess(); closeAfterAction();
                 } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
             },
         });
@@ -1288,7 +1290,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             else await api.post(`/sales/${id}/production-sample-approval`, { approved });
             message.success('Đã cập nhật trạng thái đơn hàng');
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
         }
@@ -1311,7 +1313,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             message.success('Đã chuyển đơn hàng về chờ xử lý');
             setRevertDepositOpen(false);
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
         } finally {
@@ -1326,7 +1328,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             await api.post(`/sales/${initialData.id}/approve-samples`);
             message.success('Đã duyệt mẫu thành công');
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e) {
             message.error('Lỗi khi duyệt mẫu');
         }
@@ -1341,7 +1343,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             setCancelModalOpen(false);
             setCancelReason('');
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch {
             message.error('Lỗi khi hủy đơn');
         }
@@ -1355,7 +1357,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             message.success('Đã tạo phiên bản mới');
             // Reload data
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e) {
             message.error('Lỗi tạo revision');
         }
@@ -1409,7 +1411,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     if (!canDeleteSales) return;
                     await api.delete(`/sales/${type === 'quote' ? 'quote/' : ''}${id}`);
                     message.success('Đã xóa thành công');
-                    onSuccess();
+                    if (!isPage) onSuccess();
                     onClose();
                 } catch (e: any) {
                     message.error(e?.response?.data?.message || 'Lỗi khi xóa');
