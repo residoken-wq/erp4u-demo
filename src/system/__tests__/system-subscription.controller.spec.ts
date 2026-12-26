@@ -139,4 +139,30 @@ describe('SystemSubscriptionController', () => {
       expect(await make(new NullSubscriptionInfoProvider()).listInvoices()).toEqual([]);
     });
   });
+  describe('listInvoices permission guard (enforced even in RBAC SHADOW)', () => {
+    const { Reflector } = require('@nestjs/core');
+    const { ForbiddenException } = require('@nestjs/common');
+    const { PermissionsGuard } = require('../../auth/permissions.guard');
+    const ctx = () => ({
+      getHandler: () => SystemSubscriptionController.prototype.listInvoices,
+      getClass: () => SystemSubscriptionController,
+      switchToHttp: () => ({ getRequest: () => ({ user: { groupId: 7 } }) }),
+    }) as any;
+    const guardWith = (perms: object[]) =>
+      new PermissionsGuard(new Reflector(), { find: jest.fn().mockResolvedValue(perms) } as any, {} as any);
+
+    it('rejects a user with neither SYSTEM:update nor FINANCE:view', async () => {
+      await expect(
+        guardWith([{ module_code: 'SYSTEM', can_view: true, can_update: false }, { module_code: 'SALES', can_view: true }])
+          .canActivate(ctx()),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it.each([
+      [[{ module_code: 'SYSTEM', can_update: true }]],
+      [[{ module_code: 'FINANCE', can_view: true }]],
+    ])('allows %j', async (perms) => {
+      await expect(guardWith(perms).canActivate(ctx())).resolves.toBe(true);
+    });
+  });
 });
