@@ -102,10 +102,9 @@ export function buildPortalQuotePrintHtml({
   const bankInfo = getCompanyBankInfo(data.company_info);
   const sellerName = bankInfo.companyName || 'CONIX ERP4U';
   const sellerAddress = data.company_info?.COMPANY_ADDRESS || 'Số 123 Đường Demo, Phường Demo, Quận 1, TP. HCM, VN';
-  const sellerPhone = data.company_info?.COMPANY_PHONE || '1900-0000 - 0900000001';
+  const sellerPhone = data.company_info?.COMPANY_PHONE || '-';
   const sellerTaxCode = bankInfo.taxCode || '';
-  const saleAgentEmail = (data.assigned_to?.email || data.sale_agent?.email || data.sale_email || data.created_by?.email)?.trim();
-  const sellerEmail = saleAgentEmail || data.company_info?.COMPANY_EMAIL || 'support@example.com';
+  const sellerEmail = data.company_info?.COMPANY_EMAIL || '-';
   const sellerBankName = bankInfo.bankName || '';
   const sellerBankAccount = bankInfo.bankAccount || '';
   const sellerBankHolder = bankInfo.bankHolder || '';
@@ -239,7 +238,6 @@ export function buildPortalQuotePrintHtml({
 
   const hasTerms = Boolean(data.terms_content && String(data.terms_content).trim());
   const saleAgentName = data.assigned_to?.full_name || data.assigned_to?.name || data.sale_agent?.name || data.sale_name || data.created_by?.full_name || data.created_by?.name || '...';
-  const saleAgentPhone = data.assigned_to?.phone || data.sale_agent?.phone || data.sale_phone || data.created_by?.phone || '...';
 
   return `<!DOCTYPE html>
 <html>
@@ -361,7 +359,7 @@ export function buildPortalQuotePrintHtml({
                 <div class="party-row">Điện thoại: ${escapeHtml(sellerPhone)}</div>
                 <div class="party-row">MST: <b>${escapeHtml(sellerTaxCode)}</b></div>
                 <div class="party-row">Email: <b>${escapeHtml(sellerEmail)}</b></div>
-                <div class="party-row">Sale Agent: <b>${escapeHtml(saleAgentName)}</b> - ${escapeHtml(saleAgentPhone)}</div>
+                <div class="party-row">Sale Agent: <b>${escapeHtml(saleAgentName)}</b></div>
             </div>
             <div class="party-box party-b">
                 <div class="party-label">Bên mua</div>
