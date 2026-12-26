@@ -28,7 +28,7 @@ import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { TenantContext } from '../common/tenancy/tenant-context';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { dayBoundsVN, monthBoundsVN, toBusinessDate } from '../common/business-date';
+import { dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -1336,7 +1336,7 @@ export class HrService {
         const txDate =
             typeof rawPaidDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawPaidDate.trim())
                 ? rawPaidDate.trim()
-                : paidDate.toISOString().split('T')[0];
+                : rawPaidDate ? toBusinessDate(paidDate) : todayVN(paidDate);
 
         return this.payslipRepo.manager.transaction(async (manager) => {
             // Finance also locks the accounting period before locking the payslip.

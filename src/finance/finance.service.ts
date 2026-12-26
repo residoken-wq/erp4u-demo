@@ -410,7 +410,7 @@ export class FinanceService {
             supplier.debt = debtAfter;
             await suppliers.save(supplier);
             return this.createTransaction({
-                date: new Date().toISOString().slice(0, 10),
+                date: todayVN(),
                 type: delta < 0 ? 'EXPENSE' : 'INCOME',
                 amount: Math.abs(amount),
                 status: 'COMPLETED',
