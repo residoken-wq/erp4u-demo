@@ -1048,6 +1048,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             form.setFieldsValue({
                 delivery_date: fullQuotation.delivery_date ? dayjs(fullQuotation.delivery_date) : null,
                 note: fullQuotation.note || '',
+                internal_note: fullQuotation.internal_note || '',
                 terms_content: fullQuotation.terms_content || form.getFieldValue('terms_content')
             });
             setCopyQuotationModalOpen(false);
@@ -1167,10 +1168,27 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const handleCompleteOrder = () => confirmUnsavedChanges(async () => {
         if (!canUpdateSales) return;
         if (!initialData?.id) return;
-        try {
-            await api.post(`/sales/${initialData.id}/complete`);
-            message.success('Đã hoàn tất đơn hàng'); onSuccess(); onClose();
-        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
+        const paidAmt = Number(initialData.paid_amount) || 0;
+        const netTotal = Number(initialData.net_order_amount ?? totalAmount ?? initialData.total_amount) || 0;
+        const remainingAmt = Math.max(0, netTotal - paidAmt);
+        Modal.confirm({
+            title: `Xác nhận hoàn tất đơn hàng ${initialData.order_code || ''}?`,
+            content: (
+                <div>
+                    <div>Mã đơn: <b>{initialData.order_code}</b></div>
+                    <div>Đã thu: <b>{paidAmt.toLocaleString('vi-VN')} ₫</b></div>
+                    <div>Còn phải thu: <b>{remainingAmt.toLocaleString('vi-VN')} ₫</b></div>
+                </div>
+            ),
+            okText: 'Hoàn tất đơn hàng',
+            cancelText: 'Hủy',
+            onOk: async () => {
+                try {
+                    await api.post(`/sales/${initialData.id}/complete`);
+                    message.success('Đã hoàn tất đơn hàng'); onSuccess(); onClose();
+                } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
+            },
+        });
     });
 
     const handleOrderTransition = (action: 'convert' | 'mark-deposited' | 'start-production' | 'production-sample-approval', approved?: boolean) => confirmUnsavedChanges(async () => {
@@ -1419,7 +1437,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         </Popconfirm>
                     )}
                     {!isMobile && canComplete && (
-                        <Button type="primary" danger icon={<CheckCircleOutlined />} onClick={handleCompleteOrder}>Hoàn tất đơn hàng</Button>
+                        <Button type="primary" icon={<CheckCircleOutlined />} onClick={handleCompleteOrder}>Hoàn tất đơn hàng</Button>
                     )}
                     {visible.map(({ key, label, ...props }) => (
                         <Button key={key} {...props}>{label}</Button>
@@ -1553,10 +1571,23 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 )}
                             </Col>
                         </Row>
-                        <Row>
-                            <Col span={24}>
-                                <Form.Item name="note" label="Ghi chú nội bộ (Hiển thị trên Portal)">
+                        <Row gutter={16}>
+                            <Col xs={24} md={12}>
+                                <Form.Item
+                                    name="note"
+                                    label="Ghi chú gửi khách"
+                                    extra="Hiển thị cho khách trên Portal và bản in. Không ghi thông tin nội bộ."
+                                >
                                     <Input.TextArea rows={2} placeholder="Nhập ghi chú cho khách hàng..." />
+                                </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                                <Form.Item
+                                    name="internal_note"
+                                    label="Ghi chú nội bộ"
+                                    extra="Chỉ nhân viên xem, không hiện trên Portal/bản in."
+                                >
+                                    <Input.TextArea rows={2} placeholder="Nhập ghi chú nội bộ..." />
                                 </Form.Item>
                             </Col>
                         </Row>
@@ -2351,7 +2382,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     />
                                     {detail.note && (
                                         <div style={{ marginTop: 8, fontSize: 12, color: '#666', background: '#fff', padding: '6px 10px', borderRadius: 4, border: '1px dashed #d9d9d9' }}>
-                                            <b>Ghi chú đơn hàng:</b> {detail.note}
+                                            <b>Ghi chú gửi khách:</b> {detail.note}
+                                        </div>
+                                    )}
+                                    {detail.internal_note && (
+                                        <div style={{ marginTop: 4, fontSize: 12, color: '#666', background: '#fff', padding: '6px 10px', borderRadius: 4, border: '1px dashed #d9d9d9' }}>
+                                            <b>Ghi chú nội bộ:</b> {detail.internal_note}
                                         </div>
                                     )}
                                     {detail.terms_content && (

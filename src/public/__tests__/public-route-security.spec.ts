@@ -64,12 +64,43 @@ describe('public route security', () => {
     it('omits internal quote fields from the action response', async () => {
         const customerAction = jest.fn().mockResolvedValue({
             status: 'SO_PENDING',
+            note: 'Ghi chú gửi khách',
+            internal_note: 'Ghi chú nội bộ',
             total_cost: 15,
             portal_view_logs: [],
             items: [{ sku: 'DEMO', internal_note: 'internal', product: { name: 'Demo', cost_price: 15 } }],
         });
         const controller = new PublicController(null, { customerAction } as any, null, null, undefined, null);
         const result = await controller.portalQuoteAction('demo', { action: 'ACCEPT' }, { headers: {} });
-        expect(result).toEqual({ status: 'SO_PENDING', items: [{ sku: 'DEMO', product: { name: 'Demo' } }] });
+        expect(result).toEqual({
+            status: 'SO_PENDING',
+            note: 'Ghi chú gửi khách',
+            items: [{ sku: 'DEMO', product: { name: 'Demo' } }],
+        });
+        expect(result).not.toHaveProperty('internal_note');
+    });
+
+    it('omits internal_note from getPortalQuote response while keeping customer note', async () => {
+        const getQuoteByUuid = jest.fn().mockResolvedValue({
+            id: 1,
+            uuid: 'demo',
+            order_code: 'BG-DEMO-01',
+            status: 'QUOTATION',
+            note: 'Ghi chú gửi khách',
+            internal_note: 'Ghi chú nội bộ',
+            items: [{ sku: 'DEMO', internal_note: 'internal', product: { name: 'Demo', cost_price: 15 } }],
+        });
+        const controller = new PublicController(
+            { findOne: jest.fn().mockResolvedValue(null) } as any,
+            { getQuoteByUuid, updateViewLogs: jest.fn() } as any,
+            { getCompanyConfig: jest.fn().mockResolvedValue({}) } as any,
+            null,
+            undefined,
+            null,
+        );
+        const result: any = await controller.getPortalQuote('demo', { headers: {}, socket: {} });
+        expect(result.note).toBe('Ghi chú gửi khách');
+        expect(result).not.toHaveProperty('internal_note');
+        expect(result.items[0]).not.toHaveProperty('internal_note');
     });
 });

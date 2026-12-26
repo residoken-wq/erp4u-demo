@@ -516,7 +516,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:605',
-            'frontend/src/components/SalesOrderDetail.tsx:2048',
+            'frontend/src/components/SalesOrderDetail.tsx:2079',
             'frontend/src/components/sales/SalesPayments.tsx:191',
             'frontend/src/components/sales/SalesPayments.tsx:203',
             'frontend/src/components/sales/SalesPayments.tsx:545',

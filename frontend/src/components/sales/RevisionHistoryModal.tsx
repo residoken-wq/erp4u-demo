@@ -55,7 +55,8 @@ const RevisionHistoryModal: React.FC<Props> = ({
                         <div><b>Ngày đặt:</b> {dayjs(snapshot.order_date).format('DD/MM/YYYY')}</div>
                         <div><b>Ngày giao:</b> {snapshot.delivery_date ? dayjs(snapshot.delivery_date).format('DD/MM/YYYY') : 'N/A'}</div>
                     </div>
-                    {snapshot.note && <div style={{ marginBottom: 10, fontStyle: 'italic' }}>Ghi chú: {snapshot.note}</div>}
+                    {snapshot.note && <div style={{ marginBottom: 6, fontStyle: 'italic' }}>Ghi chú gửi khách: {snapshot.note}</div>}
+                    {snapshot.internal_note && <div style={{ marginBottom: 10, fontStyle: 'italic', color: '#595959' }}>Ghi chú nội bộ: {snapshot.internal_note}</div>}
 
                     <Table
                         dataSource={snapItems}

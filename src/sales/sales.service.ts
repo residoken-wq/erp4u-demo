@@ -490,7 +490,7 @@ export class SalesService {
             discount_amount: discountAmount,
             deposit_percent: Number(data.deposit_percent) || 0,
             deposit_amount: Number(data.deposit_amount) || 0,
-            payment_note: data.payment_note, terms_content: data.terms_content, note: data.note,
+            payment_note: data.payment_note, terms_content: data.terms_content, note: data.note, internal_note: data.internal_note ?? null,
             assigned_to: data.assigned_to_id ? { id: data.assigned_to_id } as any : null,
             paid_amount: 0,
             payment_status: PaymentStatus.UNPAID,
@@ -2468,6 +2468,7 @@ export class SalesService {
             if (data.order_date) order.order_date = data.order_date;
             if (data.delivery_date) order.delivery_date = data.delivery_date;
             if (data.note !== undefined) order.note = data.note;
+            if (data.internal_note !== undefined) order.internal_note = data.internal_note;
             if (data.terms_content !== undefined) order.terms_content = data.terms_content;
             if (sampleApproval !== undefined) order.is_production_sample_approved = sampleApproval;
 
@@ -2712,7 +2713,7 @@ export class SalesService {
         const changes: any = {};
         // Simple comparison for key fields
         const fieldsToCheck = [
-            'status', 'delivery_date', 'customer_name', 'note', 'vat_company_name',
+            'status', 'delivery_date', 'customer_name', 'note', 'internal_note', 'vat_company_name',
             'shipping_fee', 'discount_amount', 'total_amount'
         ];
 
@@ -3544,8 +3545,13 @@ export class SalesService {
             Number(order.total_amount || 0),
             Number(order.paid_amount || 0),
         );
+        const { internal_note: _internalNote, ...publicOrder } = order as any;
+        const publicItems = Array.isArray(order.items)
+            ? order.items.map(({ internal_note: _itemInternalNote, ...item }: any) => item)
+            : order.items;
         return {
-            ...order,
+            ...publicOrder,
+            items: publicItems,
             paid_amount: info.paid_amount,
             payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
             payments,
