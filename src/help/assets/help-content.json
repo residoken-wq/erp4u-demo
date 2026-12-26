@@ -226,8 +226,8 @@
         "src/purchasing/purchasing.controller.ts:98",
         "src/inventory/inventory.controller.ts:130",
         "src/inventory/inventory.controller.ts:145",
-        "src/inventory/purchase-returns.service.ts:2814",
-        "src/inventory/purchase-returns.service.ts:2826",
+        "src/inventory/purchase-returns.service.ts:2837",
+        "src/inventory/purchase-returns.service.ts:2849",
         "frontend/src/components/purchasing/POPayments.tsx:211",
         "frontend/src/components/purchasing/POPayments.tsx:428",
         "src/finance/finance.controller.ts:120"
@@ -8347,11 +8347,11 @@
         "src/finance/finance.service.ts:203",
         "src/finance/finance.service.ts:653",
         "src/finance/finance.service.ts:714",
-        "src/inventory/purchase-returns.service.ts:2761",
-        "src/inventory/purchase-returns.service.ts:2814",
-        "src/inventory/purchase-returns.service.ts:2826",
-        "src/inventory/purchase-returns.service.ts:2836",
-        "src/inventory/purchase-returns.service.ts:3040"
+        "src/inventory/purchase-returns.service.ts:2784",
+        "src/inventory/purchase-returns.service.ts:2837",
+        "src/inventory/purchase-returns.service.ts:2849",
+        "src/inventory/purchase-returns.service.ts:2859",
+        "src/inventory/purchase-returns.service.ts:3063"
       ],
       "related": [
         "INV-022"
