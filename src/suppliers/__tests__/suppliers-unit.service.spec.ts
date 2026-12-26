@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { SuppliersService } from '../suppliers.service';
 import { ProductRouting } from '../../products/product-routing.entity';
 import { Product } from '../../products/product.entity';
-import { Process } from '../../processes/process.entity';
 import { Supplier } from '../supplier.entity';
 
 describe('SuppliersService unit tests (TEST-COV15)', () => {
@@ -47,7 +46,7 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
       getRepository: jest.fn((entity: any) => {
         if (entity === ProductRouting || entity === 'ProductRouting') return routingRepo;
         if (entity === Product || entity === 'Product') return productRepo;
-        if (entity === Process || entity === 'Process') return processRepo;
+        if (entity === 'Process') return processRepo;
         if (entity === Supplier || entity === 'Supplier') return supplierRepo;
         return null;
       }),
@@ -63,7 +62,6 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
       materialRepo,
       poRepo,
       undefined,
-      processRepo,
       productRepo,
       permCacheService,
     );

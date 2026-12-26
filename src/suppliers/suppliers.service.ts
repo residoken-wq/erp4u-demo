@@ -5,7 +5,6 @@ import { Supplier } from './supplier.entity';
 import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Product } from '../products/product.entity';
-import { Process } from '../processes/process.entity';
 import { Material } from '../materials/material.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { CatalogActor, removeCatalogRecord, setCatalogActive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
@@ -23,7 +22,6 @@ export class SuppliersService {
         @InjectRepository(Material) private materialRepo: Repository<Material>,
         @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
         @Optional() @Inject(forwardRef(() => CostFormulasService)) private costFormulasService?: CostFormulasService,
-        @InjectRepository(Process) private processRepo?: Repository<Process>,
         @InjectRepository(Product) private productRepo?: Repository<Product>,
         @Optional() private readonly permCacheService?: PermissionCacheService,
     ) { }
@@ -236,7 +234,7 @@ export class SuppliersService {
             return this.routingRepo.manager.transaction(async (manager) => {
                 const txRoutingRepo = manager.getRepository(ProductRouting);
                 const txProductRepo = manager.getRepository(Product);
-                const txProcessRepo = manager.getRepository(Process);
+                const txProcessRepo = manager.getRepository<{ id: number; name?: string }>('Process'); // theo tên entity: tránh import chéo gói PRODUCTION
                 const txSupplierRepo = manager.getRepository(Supplier);
 
                 const product = await txProductRepo.findOne({
