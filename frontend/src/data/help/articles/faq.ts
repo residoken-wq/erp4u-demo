@@ -1957,11 +1957,11 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ['Dự án', 'Công việc', 'Mốc dự án', 'Xoá công việc', 'Nhật ký công việc', 'Phân quyền'],
         summary: 'Các thao tác về chi tiết dự án lồng trong công việc, nút thêm/sửa mốc, gắn/đổi dự án, xoá công việc và xem nhật ký phụ thuộc vào quyền PROJECTS và phạm vi dự án.',
         estimatedReadTime: '2 phút',
-        updatedAt: '25/12/2026',
+        updatedAt: '26/12/2026',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ['Thành viên dùng gói PROJECTS', 'Người dùng tạo và theo dõi công việc'],
-        verifiedAt: { sha: 'd2d140cb', date: '2026-12-25' },
+        verifiedAt: { sha: '948cc77f', date: '2026-12-26' },
         evidence: [
             'frontend/src/App.tsx:670',
             'frontend/src/App.tsx:673',
@@ -1979,11 +1979,11 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: '1. Kiểm tra quyền trên mốc và chi tiết dự án lồng trong công việc',
-                description: 'Trong chi tiết dự án, nút “Thêm mốc” chỉ hiển thị khi bạn có quyền tạo dự án (PROJECTS:create) và nút sửa mốc chỉ hiển thị khi có quyền cập nhật (PROJECTS:update). Nếu bạn không có quyền xem dự án nhưng vẫn có quyền mở công việc liên quan, trong chi tiết công việc hệ thống chỉ hiển thị tên, trạng thái dự án và tên mốc liên kết, ẩn các thông tin chi tiết khác của dự án.',
+                description: 'Trong chi tiết dự án, mở tab “Mốc”. Nút “Thêm mốc” chỉ hiển thị khi bạn có quyền tạo dự án (PROJECTS:create), nút sửa trên từng mốc chỉ hiển thị khi có quyền cập nhật (PROJECTS:update). Nếu bạn không có quyền xem dự án nhưng vẫn mở được công việc liên quan, ở cột “Dự án / Milestone” của danh sách công việc và trong form “Cập nhật Công Việc”, hệ thống chỉ hiển thị tên, trạng thái dự án và tên mốc liên kết, ẩn các thông tin chi tiết khác của dự án.',
             },
             {
                 title: '2. Kiểm tra quyền gắn/đổi dự án, xoá công việc và xem nhật ký',
-                description: 'Khi gắn, đổi sang dự án khác hoặc gỡ liên kết dự án trên công việc, bạn phải có quyền truy cập trên cả dự án cũ lẫn dự án mới. Người tạo công việc có thể tự xoá công việc của mình; người khác cần quyền Dự án → Xoá (PROJECTS:delete) và phạm vi dự án tương ứng. Với nhật ký công việc, người xem được chi tiết dự án (có quyền xem Dự án và thuộc phạm vi dự án) xem được nhật ký các công việc trong dự án đó; ngoài phạm vi, hệ thống báo không có quyền.',
+                description: 'Khi gắn, đổi sang dự án khác hoặc gỡ liên kết dự án trên công việc, bạn phải có quyền truy cập trên cả dự án cũ lẫn dự án mới. Người tạo công việc có thể tự xoá công việc của mình; người khác cần quyền Dự án → Xoá (PROJECTS:delete) và phạm vi dự án tương ứng. Nhật ký công việc là thời gian đã ghi bằng bộ đếm giờ, nằm ở tab “Công việc” trong chi tiết dự án. Chỉ người xem được chi tiết dự án (có quyền xem Dự án và thuộc phạm vi dự án) xem được nhật ký các công việc trong dự án đó. Ngoài phạm vi, hệ thống từ chối và bộ đếm giờ không hiện dữ liệu, không có thông báo lỗi riêng.',
             },
         ],
     },
