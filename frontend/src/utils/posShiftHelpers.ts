@@ -131,12 +131,22 @@ export function getTodayVNDateString(now: Date = new Date()): string {
   }).format(now);
 }
 
+// Ngày ca theo giờ VN: chuỗi YYYY-MM-DD giữ nguyên; thời điểm có múi giờ (vd. 2026-02-28T17:30:00Z) quy về ngày VN.
+export function shiftBusinessDateVN(value: string | Date): string {
+  const text = value instanceof Date ? "" : String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const hasZone = value instanceof Date || /T.*(Z|[+-]\d{2}:?\d{2})$/.test(text);
+  const date = value instanceof Date ? value : new Date(text);
+  if (!hasZone || !Number.isFinite(date.getTime())) return text.slice(0, 10);
+  return getTodayVNDateString(date);
+}
+
 export function isShiftFromPreviousDay(
   shift?: Pick<PosShiftRecord, 'business_date' | 'status'> | null,
   todayDate: string = getTodayVNDateString(),
 ): boolean {
   if (!shift || shift.status !== 'OPEN' || !shift.business_date) return false;
-  return String(shift.business_date).slice(0, 10) !== todayDate;
+  return shiftBusinessDateVN(shift.business_date) !== todayDate;
 }
 
 export function calculateDenominationsTotal(

@@ -184,7 +184,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 poCode: po.po_code,
                 amount,
                 note: finalNote,
-                date: date ? date.format('YYYY-MM-DD') : new Date().toISOString().split('T')[0],
+                date: (date || dayjs()).format('YYYY-MM-DD'),
                 vatCode: vatCode || undefined,
                 attachments: attachments,
                 supplier_id: po.supplier?.id,

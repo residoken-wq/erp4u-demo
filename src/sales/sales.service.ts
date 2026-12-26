@@ -990,10 +990,17 @@ export class SalesService {
     }
 
     private normalizeShiftBusinessDate(value: string | Date | null | undefined): string {
-        if (value instanceof Date) {
-            return value.toISOString().slice(0, 10);
+        if (value === null || value === undefined) return '';
+        const normalized = typeof value === 'string' ? value.trim() : value;
+        if (normalized === '') return '';
+        if (normalized instanceof Date || typeof normalized === 'string') {
+            try {
+                return toBusinessDate(normalized);
+            } catch {
+                return typeof normalized === 'string' ? normalized.slice(0, 10) : '';
+            }
         }
-        return String(value || '').trim().slice(0, 10);
+        return String(normalized).trim().slice(0, 10);
     }
 
     /**
