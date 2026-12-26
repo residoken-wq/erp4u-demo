@@ -8,6 +8,7 @@ import api from '../utils/api';
 import dayjs from 'dayjs';
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
 import { countGroups, filterOrders, searchOrders, statusOptions, type SalesGroup } from '../utils/salesOrderFilters';
+import { parseSalesListState, serializeSalesListState } from '../utils/salesListState';
 import './SalesPage.css';
 import QuickTaskModal from '../components/QuickTaskModal';
 import SalesOrderDetail from '../components/SalesOrderDetail';
@@ -40,17 +41,26 @@ const getInvoiceSummary = (vatData: any) => {
     return { text, color, count: list.length };
 };
 
+const listStorageKey = 'erp4u.sales.list.v1';
+
 const SalesPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const isMobile = useMobile();
     const { canCreate, canUpdate } = usePermission('SALES');
-    const [group, setGroup] = useState<SalesGroup>('ALL');
-    const [statuses, setStatuses] = useState<string[]>([]);
-    const [source, setSource] = useState<'ALL' | 'WEBSITE'>('ALL');
-    const [showReturns, setShowReturns] = useState(false);
-    const [searchText, setSearchText] = useState('');
-    const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
+    const [saved] = useState(() => {
+        try {
+            return parseSalesListState(sessionStorage.getItem(listStorageKey));
+        } catch {
+            return null;
+        }
+    });
+    const [group, setGroup] = useState<SalesGroup>(saved?.group ?? 'ALL');
+    const [statuses, setStatuses] = useState<string[]>(saved?.statuses ?? []);
+    const [source, setSource] = useState<'ALL' | 'WEBSITE'>(saved?.source ?? 'ALL');
+    const [showReturns, setShowReturns] = useState(saved?.showReturns ?? false);
+    const [searchText, setSearchText] = useState(saved?.searchText ?? '');
+    const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>(saved?.dateRange ?? [null, null]);
 
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -69,8 +79,18 @@ const SalesPage: React.FC = () => {
     const [deepLinkHighlight, setDeepLinkHighlight] = useState<string | null>(null);
 
     // --- STATS FILTER STATE ---
-    const [selectedYear, setSelectedYear] = useState(dayjs().year());
-    const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+    const [selectedYear, setSelectedYear] = useState(saved?.selectedYear ?? dayjs().year());
+    const [selectedMonth, setSelectedMonth] = useState<number | null>(saved?.selectedMonth ?? null);
+
+    useEffect(() => {
+        try {
+            sessionStorage.setItem(listStorageKey, serializeSalesListState({
+                group, statuses, source, showReturns, searchText, dateRange, selectedYear, selectedMonth,
+            }));
+        } catch {
+            // Filters still work in memory when session storage is unavailable.
+        }
+    }, [group, statuses, source, showReturns, searchText, dateRange, selectedYear, selectedMonth]);
 
     // Handle URL params from notifications (deep linking)
     useEffect(() => {
@@ -79,6 +99,7 @@ const SalesPage: React.FC = () => {
         const highlight = searchParams.get('highlight');
 
         if (orderId) {
+            setShowReturns(false);
             // Store deep link params
             if (tab) setDeepLinkTab(tab);
             if (highlight) setDeepLinkHighlight(highlight);
