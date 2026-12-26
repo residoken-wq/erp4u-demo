@@ -112,8 +112,8 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/utils/premiumGuards.ts:83',
             'frontend/src/utils/premiumGuards.ts:96',
-            'frontend/src/config/packages.ts:107',
-            'frontend/src/config/packages.ts:161',
+            'frontend/src/config/packages.ts:109',
+            'frontend/src/config/packages.ts:163',
             'frontend/src/pages/MarketingPage.tsx:328',
             'frontend/src/pages/TikTokInboxPage.tsx:62',
             'frontend/src/pages/TikTokCommentsPage.tsx:64',

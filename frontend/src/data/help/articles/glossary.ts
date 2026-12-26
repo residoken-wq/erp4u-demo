@@ -269,6 +269,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "frontend/src/App.tsx:599",
             "frontend/src/App.tsx:598",
             "frontend/src/pages/inventory/WarehousesPage.tsx:155",
+            "frontend/src/App.tsx:593",
+            "frontend/src/App.tsx:592",
             "frontend/src/pages/InventoryPage.tsx:34",
             "frontend/src/pages/InventoryPage.tsx:35",
             "frontend/src/pages/InventoryPage.tsx:140",
