@@ -796,7 +796,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/SalesPage.tsx:201",
             "frontend/src/pages/SalesPage.tsx:357",
             "src/sales/sales.controller.ts:13",
-            "frontend/src/components/SalesOrderDetail.tsx:2069",
+            "frontend/src/components/SalesOrderDetail.tsx:2078",
             "frontend/src/components/SalesOrderDetail.tsx:2079",
             "frontend/src/components/sales/SalesPayments.tsx:100",
             "frontend/src/components/sales/SalesPayments.tsx:175",
