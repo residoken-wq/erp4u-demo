@@ -207,14 +207,14 @@ const ManufacturersPage: React.FC = () => {
                           try {
                               await submitSupplierPrice(true);
                           } catch (confirmErr: any) {
-                              message.error(extractSupplierPriceErrorMessage(confirmErr));
+                              if (confirmErr?.response?.status !== 403) message.error(extractSupplierPriceErrorMessage(confirmErr)); // 403 đã có thông báo từ api interceptor
                           }
                       },
                   });
                   return;
               }
           }
-          message.error(extractSupplierPriceErrorMessage(e));
+          if (e?.response?.status !== 403) message.error(extractSupplierPriceErrorMessage(e)); // 403 đã có thông báo từ api interceptor
       }
   };
 
