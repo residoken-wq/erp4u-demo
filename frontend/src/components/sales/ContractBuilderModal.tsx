@@ -13,6 +13,7 @@ import {
     type PortalContractState,
 } from '../../utils/contractPortalConfirm';
 import {
+    hasUnsavedContractEdits,
     shouldBumpRevisionSeq,
     shouldResetContractForm,
     waitWithTimeout,
@@ -194,7 +195,8 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
         return () => { active.current = false; };
     }, []);
     const saveLock = React.useRef(false);
-    const dirtySinceSave = React.useRef(false);
+    const editSeq = React.useRef<number>(0);
+    const lastSavedSeq = React.useRef<number>(0);
     const initializedOrderId = React.useRef<string | number | null>(null);
     const latestVersionRef = React.useRef(initialData?.version);
     latestVersionRef.current = initialData?.version;
@@ -262,12 +264,12 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             if (!shouldResetContractForm({
                 initializedOrderId: initializedOrderId.current,
                 nextOrderId: initialData.id,
-                dirtySinceSave: dirtySinceSave.current,
+                dirtySinceSave: hasUnsavedContractEdits(editSeq.current, lastSavedSeq.current),
             })) {
                 return;
             }
             initializedOrderId.current = initialData.id;
-            dirtySinceSave.current = false;
+            lastSavedSeq.current = editSeq.current;
 
             // Restore saved appendix images or from items
             let restoredImages: string[] = [];
@@ -363,25 +365,28 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
     const orderVars = useMemo(() => customVariables.filter(v => ['total', 'subtotal', 'vat', 'tien', 'gia_tri', 'word', 'discount', 'giam_gia', 'chi_phi'].some(k => v.toLowerCase().includes(k))), [customVariables]);
     const otherVars = useMemo(() => customVariables.filter(v => !customerVars.includes(v) && !erp4uVars.includes(v) && !orderVars.includes(v)), [customVariables, customerVars, erp4uVars, orderVars]);
 
-    // Format auto values when toggle changes or when variables loaded
-    useEffect(() => {
-        if (autoFillValues && orderVars.length > 0) {
-            const totals = resolveOrderDisplayTotals(initialData);
+    const applyOrderTotals = () => {
+        const totals = resolveOrderDisplayTotals(initialData);
 
-            const updates: any = {};
-            orderVars.forEach(v => {
-                const vl = v.toLowerCase();
-                if (vl.includes('subtotal') || vl.includes('sub_total') || vl.includes('tien_hang')) updates[v] = formatVndAmount(totals.itemsSubtotal);
-                else if (vl.includes('vat') || vl.includes('thue')) updates[v] = formatVndAmount(totals.vatAmount);
-                else if (vl.includes('word') || vl.includes('bang_chu') || vl.includes('chu')) updates[v] = numberToWords(totals.totalAmount);
-                else if (vl.includes('total') || vl.includes('tong_cong')) updates[v] = formatVndAmount(totals.totalAmount);
-            });
-            if (Object.keys(updates).length > 0) {
-                form.setFieldsValue(updates);
-                if (!isUsingSavedHtml) {
-                    handleGeneratePreview();
-                }
+        const updates: any = {};
+        orderVars.forEach(v => {
+            const vl = v.toLowerCase();
+            if (vl.includes('subtotal') || vl.includes('sub_total') || vl.includes('tien_hang')) updates[v] = formatVndAmount(totals.itemsSubtotal);
+            else if (vl.includes('vat') || vl.includes('thue')) updates[v] = formatVndAmount(totals.vatAmount);
+            else if (vl.includes('word') || vl.includes('bang_chu') || vl.includes('chu')) updates[v] = numberToWords(totals.totalAmount);
+            else if (vl.includes('total') || vl.includes('tong_cong')) updates[v] = formatVndAmount(totals.totalAmount);
+        });
+        if (Object.keys(updates).length > 0) {
+            form.setFieldsValue(updates);
+            if (!isUsingSavedHtml) {
+                handleGeneratePreview();
             }
+        }
+    };
+
+    useEffect(() => {
+        if (autoFillValues && orderVars.length > 0 && !hasUnsavedContractEdits(editSeq.current, lastSavedSeq.current)) {
+            applyOrderTotals();
         }
     }, [autoFillValues, orderVars, initialData, form, isUsingSavedHtml]);
 
@@ -631,6 +636,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                 if (!active.current || !proceed) return;
             }
             setSaving(true);
+            const savedSeq = editSeq.current;
             const values = form.getFieldsValue();
             
             if (!templates.some(t => t.id === values.template_id)) {
@@ -662,7 +668,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                 create_version: createVersion,
             }, { timeout: 60000 });
             if (!active.current) return;
-            dirtySinceSave.current = false;
+            lastSavedSeq.current = savedSeq;
             message.success(createVersion ? "Đã lưu hợp đồng và tạo phiên bản mới!" : "Đã lưu bản nháp hợp đồng thành công!");
 
             const r = await waitWithTimeout(Promise.resolve().then(() => onSuccess?.()), 15000);
@@ -723,7 +729,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
 
     const handleResetImages = () => {
         if (saving) return;
-        dirtySinceSave.current = true;
+        editSeq.current += 1;
         const itemImages = initialData.items?.filter((i: any) => i.image_url).map((i: any) => i.image_url) || [];
         const images = [...new Set(itemImages)] as string[];
         setAppendixImages(images);
@@ -768,13 +774,13 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                     style={{ marginBottom: 12 }}
                     message="Hợp đồng lệch với đơn"
                     description="Đơn đã được sửa (sản phẩm, số lượng, giá, VAT hoặc chiết khấu) sau khi lưu hợp đồng."
-                    action={<Button size="small" type="primary" icon={<SyncOutlined />} disabled={saving} onClick={() => { dirtySinceSave.current = true; handleGeneratePreview(); }}>Tạo lại hợp đồng</Button>}
+                    action={<Button size="small" type="primary" icon={<SyncOutlined />} disabled={saving} onClick={() => { editSeq.current += 1; handleGeneratePreview(); }}>Tạo lại hợp đồng</Button>}
                 />
             )}
             <Row gutter={isMobile ? 0 : 24} style={isMobile ? undefined : { height: '70vh' }}>
                 <Col xs={24} md={7} style={isMobile ? { marginBottom: 12 } : { borderRight: '1px solid #f0f0f0', height: '100%', overflowY: 'auto', overflowWrap: 'anywhere', paddingRight: 10 }}>
                     <Form form={form} layout="vertical" disabled={saving} onValuesChange={changed => {
-                        dirtySinceSave.current = true;
+                        editSeq.current += 1;
                         if ('is_contract_visible' in changed) portalConfirmedAction.current = nextPortalConfirmedOnToggle();
                         else handleGeneratePreview();
                     }}>
@@ -857,8 +863,9 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                                     </div>} size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
                                         <div style={{ marginBottom: 10 }}>
                                             <Checkbox checked={autoFillValues} onChange={(e) => {
-                                                dirtySinceSave.current = true;
+                                                editSeq.current += 1;
                                                 setAutoFillValues(e.target.checked);
+                                                if (e.target.checked) applyOrderTotals();
                                             }}>
                                                 Tự động lấy tiền từ hệ thống (SO)
                                             </Checkbox>
@@ -902,7 +909,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                                 isCurrent={() => active.current}
                                 onUploadingChange={setUploading}
                                 onChange={(newUrls) => {
-                                    dirtySinceSave.current = true;
+                                    editSeq.current += 1;
                                     setAppendixImages(newUrls);
                                     handleGeneratePreview(newUrls);
                                 }}
@@ -927,7 +934,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                                     Mẫu hợp đồng có thể đã được thay đổi. Nhấn cập nhật để áp dụng mẫu mới nhất (không mất dữ liệu đã nhập).
                                 </div>
                             </div>
-                            <Button type="primary" icon={<SyncOutlined />} disabled={saving} onClick={() => { dirtySinceSave.current = true; handleGeneratePreview(); }}>
+                            <Button type="primary" icon={<SyncOutlined />} disabled={saving} onClick={() => { editSeq.current += 1; handleGeneratePreview(); }}>
                                 Cập nhật từ Mẫu
                             </Button>
                         </div>

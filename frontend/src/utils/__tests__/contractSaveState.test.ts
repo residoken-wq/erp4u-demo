@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    hasUnsavedContractEdits,
     shouldBumpRevisionSeq,
     shouldResetContractForm,
     waitWithTimeout,
@@ -43,6 +44,27 @@ test('shouldResetContractForm: không reset form cùng đơn khi đã sửa sau 
         initializedOrderId: 101,
         nextOrderId: 101,
         dirtySinceSave: false,
+    }), true);
+});
+
+test('tải lại cùng đơn sau PUT: giữ nội dung gõ trong lúc lưu', () => {
+    let editSeq = 1;
+    const savedSeq = editSeq;
+    editSeq += 1;
+    assert.equal(shouldResetContractForm({
+        initializedOrderId: 101,
+        nextOrderId: 101,
+        dirtySinceSave: hasUnsavedContractEdits(editSeq, savedSeq),
+    }), false);
+});
+
+test('tải lại cùng đơn sau PUT: reset nếu không gõ thêm trong lúc lưu', () => {
+    const editSeq = 2;
+    const savedSeq = editSeq;
+    assert.equal(shouldResetContractForm({
+        initializedOrderId: 101,
+        nextOrderId: 101,
+        dirtySinceSave: hasUnsavedContractEdits(editSeq, savedSeq),
     }), true);
 });
 

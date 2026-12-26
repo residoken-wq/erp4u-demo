@@ -4,6 +4,10 @@ export interface ContractFormResetInput {
     dirtySinceSave: boolean;
 }
 
+export function hasUnsavedContractEdits(editSeq: number, savedSeq: number): boolean {
+    return editSeq !== savedSeq;
+}
+
 export interface RevisionSeqInput {
     createVersion: boolean;
     versionBeforeSave: number | string | null | undefined;
