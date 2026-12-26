@@ -497,10 +497,10 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: 'f0614d9c6e85a47025979bece91a77954e9c0ba9', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:699",
-            "frontend/src/pages/SystemSettingsPage.tsx:62",
-            "frontend/src/pages/SystemSettingsPage.tsx:185",
             "frontend/src/App.tsx:719",
             "frontend/src/App.tsx:466",
+            "frontend/src/pages/SystemSettingsPage.tsx:62",
+            "frontend/src/pages/SystemSettingsPage.tsx:185",
             "frontend/src/pages/SystemSettingsPage.tsx:185",
             "src/system/agent-api.controller.ts:6",
             "src/system/agent-api.controller.ts:12",
