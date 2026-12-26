@@ -173,6 +173,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const totalRefundedAndCredited = directRefundAmount + returnRefundAmount + creditedOrderAmount;
 
     const paymentDisplay = useMemo(() => summarizeOrderPayments({
+        orderStatus,
         totalAmount,
         paymentSummary,
         history,
@@ -181,7 +182,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         returnedOrderAmount,
         returnRefundAmount,
         creditedOrderAmount,
-    }), [totalAmount, paymentSummary, history, historyLoaded, financePermissions.canView, returnedOrderAmount, returnRefundAmount, creditedOrderAmount]);
+    }), [orderStatus, totalAmount, paymentSummary, history, historyLoaded, financePermissions.canView, returnedOrderAmount, returnRefundAmount, creditedOrderAmount]);
 
     const realTimePaidAmount = paymentDisplay.paidCompletedAmount ?? 0;
     const remainingAmount = paymentDisplay.remainingAmount ?? 0;
@@ -570,6 +571,11 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                 fontVariantNumeric: 'tabular-nums',
                             }}
                         />
+                        {paymentDisplay.remainingHint && (
+                            <div style={{ fontSize: 11, color: '#8c8c8c', marginTop: 2 }}>
+                                {paymentDisplay.remainingHint}
+                            </div>
+                        )}
                     </Col>
                 </Row>
                 {(returnedOrderAmount > 0 || totalRefundedAndCredited > 0) && (

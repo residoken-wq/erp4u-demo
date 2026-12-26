@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   buildOfficialExportSummary,
+  buildWarehouseStockBreakdown,
+  calculateAvailableStock,
   calculateDeliveryLineProgress,
   computePaymentTransactionPreview,
   getBookStockLockReason,
@@ -175,5 +177,117 @@ describe('salesPayStockHelpers', () => {
 
     const msg2 = sanitizePermissionMessage('Forbidden resource', 'Lỗi mặc định');
     assert.equal(msg2, 'Bạn không có quyền thực hiện thao tác này.');
+  });
+
+  it('returns null remainingAmount and cancelled hint for CANCELLED orders', () => {
+    const cancelled = summarizeOrderPayments({
+      orderStatus: 'CANCELLED',
+      totalAmount: 1_000_000,
+      paymentSummary: {
+        total_amount: 1_000_000,
+        paid_amount: 0,
+        remaining_amount: 1_000_000,
+      },
+      history: [],
+      historyLoaded: true,
+      financeCanView: true,
+    });
+
+    assert.equal(cancelled.totalOrderAmount, 1_000_000);
+    assert.equal(cancelled.paidCompletedAmount, 0);
+    assert.equal(cancelled.remainingAmount, null);
+    assert.equal(cancelled.isCancelled, true);
+    assert.equal(cancelled.remainingHint, 'Đơn đã huỷ');
+
+    const active = summarizeOrderPayments({
+      orderStatus: 'CONFIRMED',
+      totalAmount: 1_000_000,
+      paymentSummary: {
+        total_amount: 1_000_000,
+        paid_amount: 0,
+        remaining_amount: 1_000_000,
+      },
+      history: [],
+      historyLoaded: true,
+      financeCanView: true,
+    });
+
+    assert.equal(active.remainingAmount, 1_000_000);
+    assert.equal(active.isCancelled, false);
+    assert.equal(active.remainingHint, null);
+  });
+
+  it('computes available stock matching backend bookItems (subtracts temporary booking_stock) and locks Book button', () => {
+    // Review example: total 10, approved 0, temporary booking 8 => available 2
+    const available = calculateAvailableStock({
+      totalStock: 10,
+      approvedBookingStock: 0,
+      bookingStock: 8,
+    });
+    assert.equal(available, 2);
+
+    const lockReason = getBookStockLockReason({
+      canCreateSales: true,
+      orderStatus: 'CONFIRMED',
+      bookingStatus: 'NONE',
+      remaining: 5,
+      stockLoaded: true,
+      availableStock: available,
+    });
+    assert.match(lockReason || '', /có sẵn 2, cần giữ 5/);
+
+    // When approved exceeds temporary, uses Math.max(booking_stock, approved_booking_stock)
+    assert.equal(
+      calculateAvailableStock({
+        totalStock: 10,
+        approvedBookingStock: 6,
+        bookingStock: 4,
+      }),
+      4,
+    );
+  });
+
+  it('builds per-warehouse breakdown from inventory stocks excluding sample warehouses', () => {
+    const breakdown = buildWarehouseStockBreakdown({
+      productId: 42,
+      inventoryStocks: [
+        { item_type: 'PRODUCT', item_id: 42, warehouse_code: 'KHO_TP', quantity: 10 },
+        { item_type: 'PRODUCT', item_id: 42, warehouse_code: 'KHO_BTP', quantity: 3 },
+        { item_type: 'PRODUCT', item_id: 42, warehouse_code: 'KHO_MAU', quantity: 99 },
+        { item_type: 'PRODUCT', item_id: 42, warehouse_code: 'KHO_LOI', quantity: 0 },
+        { item_type: 'MATERIAL', item_id: 42, warehouse_code: 'KHO_NPL', quantity: 50 },
+      ],
+      warehouses: [
+        { code: 'KHO_TP', name: 'Kho Thành Phẩm', type: 'NORMAL' },
+        { code: 'KHO_BTP', name: 'Kho Bán Thành Phẩm', type: 'NORMAL' },
+        { code: 'KHO_MAU', name: 'Kho Mẫu', type: 'SAMPLE' },
+      ],
+    });
+
+    assert.deepEqual(breakdown, [
+      { warehouseCode: 'KHO_TP', warehouseName: 'Kho Thành Phẩm', quantity: 10 },
+      { warehouseCode: 'KHO_BTP', warehouseName: 'Kho Bán Thành Phẩm', quantity: 3 },
+    ]);
+
+    const comboBreakdown = buildWarehouseStockBreakdown({
+      isCombo: true,
+      comboComponents: [
+        { childProductId: 10, quantityPerCombo: 2 },
+        { childProductId: 11, quantityPerCombo: 1 },
+      ],
+      inventoryStocks: [
+        { item_type: 'PRODUCT', item_id: 10, warehouse_code: 'KHO_TP', quantity: 9 },
+        { item_type: 'PRODUCT', item_id: 11, warehouse_code: 'KHO_TP', quantity: 3 },
+        { item_type: 'PRODUCT', item_id: 10, warehouse_code: 'KHO_BTP', quantity: 4 },
+      ],
+      warehouses: [
+        { code: 'KHO_TP', name: 'Kho Thành Phẩm', type: 'NORMAL' },
+        { code: 'KHO_BTP', name: 'Kho Bán Thành Phẩm', type: 'NORMAL' },
+      ],
+    });
+
+    assert.deepEqual(comboBreakdown, [
+      { warehouseCode: 'KHO_TP', warehouseName: 'Kho Thành Phẩm', quantity: 3 },
+    ]);
   });
 });

@@ -11,6 +11,7 @@ export interface OrderPaymentSummaryApi {
 }
 
 export interface SummarizeOrderPaymentsInput {
+  orderStatus?: string | null;
   totalAmount?: number | string | null;
   paymentSummary?: OrderPaymentSummaryApi | null;
   history?: OrderPaymentHistoryItem[] | null;
@@ -27,6 +28,8 @@ export interface OrderPaymentsDisplaySummary {
   draftPendingAmount: number | null;
   draftCount: number;
   remainingAmount: number | null;
+  isCancelled: boolean;
+  remainingHint: string | null;
 }
 
 export interface PaymentTransactionPreview {
@@ -169,11 +172,15 @@ export function summarizeOrderPayments(input: SummarizeOrderPaymentsInput): Orde
     ),
   );
 
+  const isCancelled = input.orderStatus === 'CANCELLED';
+
   let remainingAmount: number | null = null;
-  if (summaryRemaining !== null) {
-    remainingAmount = Math.max(0, Math.round(summaryRemaining));
-  } else if (totalOrderAmount !== null && paidCompletedAmount !== null) {
-    remainingAmount = Math.max(0, Math.round(totalOrderAmount - returnedAmount - paidCompletedAmount));
+  if (!isCancelled) {
+    if (summaryRemaining !== null) {
+      remainingAmount = Math.max(0, Math.round(summaryRemaining));
+    } else if (totalOrderAmount !== null && paidCompletedAmount !== null) {
+      remainingAmount = Math.max(0, Math.round(totalOrderAmount - returnedAmount - paidCompletedAmount));
+    }
   }
 
   return {
@@ -182,6 +189,8 @@ export function summarizeOrderPayments(input: SummarizeOrderPaymentsInput): Orde
     draftPendingAmount,
     draftCount,
     remainingAmount,
+    isCancelled,
+    remainingHint: isCancelled ? 'Đơn đã huỷ' : null,
   };
 }
 
@@ -209,6 +218,131 @@ export function computePaymentTransactionPreview(input: {
     afterRemaining,
     overpayment,
   };
+}
+
+export interface AvailableStockInput {
+  totalStock?: number | string | null;
+  bookingStock?: number | string | null;
+  approvedBookingStock?: number | string | null;
+}
+
+export interface InventoryStockApiRow {
+  item_type?: string;
+  item_id?: number | string | null;
+  warehouse_code?: string | null;
+  quantity?: number | string | null;
+}
+
+export interface WarehouseInfoApiRow {
+  code?: string | null;
+  name?: string | null;
+  type?: string | null;
+}
+
+export interface BuildWarehouseStockInput {
+  productId?: number | string | null;
+  isCombo?: boolean;
+  comboComponents?: Array<{
+    childProductId?: number | string | null;
+    quantityPerCombo?: number | string | null;
+  }>;
+  inventoryStocks: InventoryStockApiRow[];
+  warehouses?: WarehouseInfoApiRow[];
+}
+
+/**
+ * Compute available stock matching backend `bookItems`:
+ * `totalStock - Math.max(booking_stock, approved_booking_stock)`, clamped at >= 0.
+ */
+export function calculateAvailableStock(input: AvailableStockInput): number {
+  const total = Math.max(0, Number(input.totalStock) || 0);
+  const tempBooking = Math.max(0, Number(input.bookingStock) || 0);
+  const approvedBooking = Math.max(0, Number(input.approvedBookingStock) || 0);
+  const effectiveBooking = Math.max(tempBooking, approvedBooking);
+  return Math.max(0, total - effectiveBooking);
+}
+
+/**
+ * Build per-warehouse stock breakdown for a product (or combo) from
+ * `/inventory/stocks` and `/inventory/warehouses`, excluding sample warehouses.
+ */
+export function buildWarehouseStockBreakdown(input: BuildWarehouseStockInput): WarehouseStockBreakdown[] {
+  const rows = Array.isArray(input.inventoryStocks) ? input.inventoryStocks : [];
+  if (rows.length === 0) return [];
+
+  const warehouseMap = new Map<string, WarehouseInfoApiRow>();
+  const sampleCodes = new Set<string>(['KHO_MAU']);
+  for (const wh of input.warehouses || []) {
+    const code = String(wh?.code || '').trim();
+    if (!code) continue;
+    if (wh?.type === 'SAMPLE' || code === 'KHO_MAU') {
+      sampleCodes.add(code);
+      continue;
+    }
+    warehouseMap.set(code, wh);
+  }
+
+  const productRows = rows.filter(
+    (s) =>
+      s?.item_type === 'PRODUCT' &&
+      s.warehouse_code &&
+      !sampleCodes.has(String(s.warehouse_code).trim()),
+  );
+
+  if (input.isCombo) {
+    const components = (input.comboComponents || []).filter(
+      (c) => Number(c.childProductId) > 0 && Number(c.quantityPerCombo) > 0,
+    );
+    if (components.length === 0) return [];
+
+    const candidateCodes = new Set<string>();
+    for (const wh of warehouseMap.keys()) candidateCodes.add(wh);
+    for (const r of productRows) {
+      const code = String(r.warehouse_code || '').trim();
+      if (code) candidateCodes.add(code);
+    }
+
+    const result: WarehouseStockBreakdown[] = [];
+    for (const whCode of candidateCodes) {
+      let minCombo = Infinity;
+      for (const comp of components) {
+        const cid = Number(comp.childProductId);
+        const reqQty = Number(comp.quantityPerCombo) || 1;
+        const found = productRows.find(
+          (r) => Number(r.item_id) === cid && String(r.warehouse_code).trim() === whCode,
+        );
+        const childQty = found ? Math.max(0, Number(found.quantity) || 0) : 0;
+        const possible = Math.floor(childQty / reqQty);
+        if (possible < minCombo) minCombo = possible;
+      }
+      if (minCombo > 0 && minCombo !== Infinity) {
+        result.push({
+          warehouseCode: whCode,
+          warehouseName: warehouseMap.get(whCode)?.name || whCode,
+          quantity: minCombo,
+        });
+      }
+    }
+    return result.sort((a, b) => b.quantity - a.quantity || a.warehouseCode.localeCompare(b.warehouseCode));
+  }
+
+  const pid = Number(input.productId);
+  if (!Number.isFinite(pid) || pid <= 0) return [];
+
+  const result: WarehouseStockBreakdown[] = [];
+  for (const r of productRows) {
+    if (Number(r.item_id) !== pid) continue;
+    const qty = Number(r.quantity) || 0;
+    if (qty <= 0) continue;
+    const whCode = String(r.warehouse_code || '').trim();
+    result.push({
+      warehouseCode: whCode,
+      warehouseName: warehouseMap.get(whCode)?.name || whCode,
+      quantity: qty,
+    });
+  }
+
+  return result.sort((a, b) => b.quantity - a.quantity || a.warehouseCode.localeCompare(b.warehouseCode));
 }
 
 /**

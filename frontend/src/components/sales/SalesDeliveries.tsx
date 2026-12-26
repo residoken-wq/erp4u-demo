@@ -44,6 +44,8 @@ import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { formatInvoiceDate } from '../../utils/dateUtils';
 import {
     buildOfficialExportSummary,
+    buildWarehouseStockBreakdown,
+    calculateAvailableStock,
     calculateDeliveryLineProgress,
     getBookStockLockReason,
     sanitizePermissionMessage,
@@ -146,7 +148,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
     const canUpdateSales = usePermission('SALES', 'update');
+    const canViewInventory = usePermission('INVENTORY', 'view');
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const isInventoryEnabled = isEnabled(PackageKey.INVENTORY);
+    const [inventoryStocks, setInventoryStocks] = useState<any[]>([]);
+    const [warehouses, setWarehouses] = useState<any[]>([]);
     const rawDeliveryZnsGuard = getDeliveryZnsActionState({
         entitlementsLoading,
         isMarketingEnabled: isEnabled(PackageKey.MARKETING),
@@ -1181,6 +1187,27 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }).catch(() => { });
     }, [order]);
 
+    // Tải tồn theo kho 1 lần khi mở tab Giao hàng & Kho (chỉ khi có quyền INV + module Inventory)
+    useEffect(() => {
+        if (!order?.id || entitlementsLoading || !canViewInventory || !isInventoryEnabled) {
+            setInventoryStocks([]);
+            setWarehouses([]);
+            return;
+        }
+        let active = true;
+        Promise.all([
+            api.get('/inventory/stocks').catch(() => ({ data: [] })),
+            api.get('/inventory/warehouses').catch(() => ({ data: [] })),
+        ]).then(([stocksRes, whRes]) => {
+            if (!active) return;
+            setInventoryStocks(Array.isArray(stocksRes.data) ? stocksRes.data : []);
+            setWarehouses(Array.isArray(whRes.data) ? whRes.data : []);
+        });
+        return () => {
+            active = false;
+        };
+    }, [order, entitlementsLoading, canViewInventory, isInventoryEnabled]);
+
     // Fetch combo components for COMBO products
     useEffect(() => {
         const comboItems = (order.items || []).filter((item: any) => {
@@ -1230,10 +1257,17 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         const totalStock = productInfo
             ? Number(productInfo.quantity_in_stock || 0)
             : Number(item.product?.quantity_in_stock || 0);
-        const bookingStock = productInfo
+        const tempBookingStock = productInfo
+            ? Number(productInfo.booking_stock || 0)
+            : Number(item.product?.booking_stock || 0);
+        const approvedBookingStock = productInfo
             ? Number(productInfo.approved_booking_stock || 0)
             : Number(item.product?.approved_booking_stock || 0);
-        let stock = Math.max(0, totalStock - bookingStock);
+        let stock = calculateAvailableStock({
+            totalStock,
+            bookingStock: tempBookingStock,
+            approvedBookingStock,
+        });
 
         // Build combo children with individual stock info
         let comboChildren: any[] = [];
@@ -1241,9 +1275,20 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             let minAvailableCombo = Infinity;
             comboChildren = comboComponentsMap[item.sku].map((comp: any) => {
                 const childProduct = products.find((p: any) => p.value === comp.child_product?.sku);
-                const childTotalStock = childProduct ? Number(childProduct.quantity_in_stock || 0) : 0;
-                const childBookingStock = childProduct ? Number(childProduct.approved_booking_stock || 0) : 0;
-                const childAvailable = Math.max(0, childTotalStock - childBookingStock);
+                const childTotalStock = childProduct
+                    ? Number(childProduct.quantity_in_stock || 0)
+                    : Number(comp.child_product?.quantity_in_stock || 0);
+                const childTempBooking = childProduct
+                    ? Number(childProduct.booking_stock || 0)
+                    : Number(comp.child_product?.booking_stock || 0);
+                const childApprovedBooking = childProduct
+                    ? Number(childProduct.approved_booking_stock || 0)
+                    : Number(comp.child_product?.approved_booking_stock || 0);
+                const childAvailable = calculateAvailableStock({
+                    totalStock: childTotalStock,
+                    bookingStock: childTempBooking,
+                    approvedBookingStock: childApprovedBooking,
+                });
                 const qtyPerCombo = Number(comp.quantity) || 1;
                 const totalNeeded = remaining * qtyPerCombo;
                 
@@ -1268,12 +1313,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }
 
         const unit = String(item.unit || item.product?.unit || productInfo?.unit || '').trim();
-        const rawWarehouseStocks =
-            productInfo?.warehouse_stocks ||
-            productInfo?.stocks ||
-            item.warehouse_stocks ||
-            item.product?.stocks ||
-            null;
+        const warehouseBreakdown = buildWarehouseStockBreakdown({
+            productId: item.product?.id ?? item.product_id ?? productInfo?.id,
+            isCombo,
+            comboComponents: (comboComponentsMap[item.sku] || []).map((comp: any) => ({
+                childProductId: comp.child_product?.id,
+                quantityPerCombo: comp.quantity,
+            })),
+            inventoryStocks,
+            warehouses,
+        });
 
         const progress = calculateDeliveryLineProgress({
             ordered,
@@ -1284,7 +1333,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             stockLoaded,
             unit,
             unitPrice: price,
-            warehouseStocks: Array.isArray(rawWarehouseStocks) ? rawWarehouseStocks : null,
+            warehouseStocks: warehouseBreakdown.map((ws) => ({
+                warehouse_code: ws.warehouseCode,
+                warehouse_name: ws.warehouseName,
+                quantity: ws.quantity,
+            })),
         });
 
         return {

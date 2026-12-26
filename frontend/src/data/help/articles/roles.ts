@@ -372,7 +372,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'src/finance/finance.service.ts:1135',
             'frontend/src/pages/FinancePage.tsx:1503',
             'frontend/src/pages/FinancePage.tsx:1527',
-            'frontend/src/components/sales/SalesPayments.tsx:543',
+            'frontend/src/components/sales/SalesPayments.tsx:544',
             'src/finance/accounting-periods.controller.ts:84',
         ],
         related: ['FAQ-035', 'FIN-008', 'BP-005', 'BP-006', 'FIN-021', 'FIN-017', 'FIN-006', 'FIN-002', 'FIN-010', 'FIN-022', 'GLO-013', 'GLO-014'],
