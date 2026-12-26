@@ -449,6 +449,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:600",
             "src/sales/sales.controller.ts:13",
+            "frontend/src/pages/CrmPage.tsx:967",
+            "frontend/src/pages/CrmPage.tsx:975",
+            "frontend/src/pages/CrmPage.tsx:485",
+            "frontend/src/pages/CrmPage.tsx:486",
+            "frontend/src/pages/CrmPage.tsx:704",
+            "frontend/src/pages/CrmPage.tsx:703",
             "frontend/src/App.tsx:605",
             "src/sales/sales.controller.ts:329",
             "src/sales/sales.controller.ts:330",

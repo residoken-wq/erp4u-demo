@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupLeads, leadIdleDays } from '../leadBoard.ts';
+import { groupLeads, leadIdleDays, leadSourceLabel } from '../leadBoard.ts';
 
 test('empty board retains the six CRM stages in order', () => {
     const { columns } = groupLeads([]);
@@ -30,4 +30,18 @@ test('Idle uses whole days from the last history entry or updated_at', () => {
     assert.equal(leadIdleDays({ history: [{ date: updated_at }, { date: '2026-12-07T11:00Z' }], updated_at }, now), 3);
     assert.equal(leadIdleDays({ history: [], updated_at }, now), 0);
     assert.equal(leadIdleDays({}, now), null);
+});
+
+test('leadSourceLabel returns consistent labels for known, OTHER, unknown and empty sources', () => {
+    assert.equal(leadSourceLabel(null), 'Chưa rõ nguồn');
+    assert.equal(leadSourceLabel(undefined), 'Chưa rõ nguồn');
+    assert.equal(leadSourceLabel(''), 'Chưa rõ nguồn');
+    assert.equal(leadSourceLabel('   '), 'Chưa rõ nguồn');
+    assert.equal(leadSourceLabel('OTHER'), 'Khác');
+    assert.equal(leadSourceLabel('OUTBOUND'), 'Đi thị trường (Outbound)');
+    assert.equal(leadSourceLabel('REFERRAL'), 'Khách cũ giới thiệu (Referral)');
+    assert.equal(leadSourceLabel('RETURNING_CUSTOMER'), 'Khách hàng cũ');
+    assert.equal(leadSourceLabel('FACEBOOK'), 'Facebook / Ads');
+    assert.equal(leadSourceLabel('WEBSITE'), 'Website');
+    assert.equal(leadSourceLabel('  PARTNER  '), 'PARTNER');
 });

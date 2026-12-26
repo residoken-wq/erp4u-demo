@@ -1,6 +1,21 @@
 export const leadStages = ['NEW', 'CONTACTED', 'QUALIFIED', 'NEGOTIATION', 'WON', 'LOST'] as const;
 export type LeadStage = typeof leadStages[number];
 
+export const leadSources: Record<string, string> = {
+    OUTBOUND: 'Đi thị trường (Outbound)',
+    REFERRAL: 'Khách cũ giới thiệu (Referral)',
+    RETURNING_CUSTOMER: 'Khách hàng cũ',
+    FACEBOOK: 'Facebook / Ads',
+    WEBSITE: 'Website',
+    OTHER: 'Khác',
+};
+
+export function leadSourceLabel(source?: string | null) {
+    const key = source?.trim();
+    if (!key) return 'Chưa rõ nguồn';
+    return leadSources[key] || key;
+}
+
 interface LeadValue {
     lead_status?: string | null;
     potential_value?: string | number | null;

@@ -19,7 +19,7 @@ import usePermission from '../hooks/usePermission';
 import { Segmented } from 'antd';
 import { AppstoreOutlined } from '@ant-design/icons';
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
-import { groupLeads, leadIdleDays, type LeadStage } from '../utils/leadBoard';
+import { groupLeads, leadIdleDays, leadSourceLabel, leadSources, type LeadStage } from '../utils/leadBoard';
 import { formatCurrencyVND } from '../utils/alertsHelper';
 
 dayjs.extend(isBetween);
@@ -32,10 +32,6 @@ const statusColors: Record<string, string> = {
 };
 const statusLabels: Record<string, string> = {
     NEW: 'Mới', CONTACTED: 'Đã liên hệ', QUALIFIED: 'Tiềm năng', NEGOTIATION: 'Đàm phán', WON: 'Thành công', LOST: 'Thất bại'
-};
-const leadSources: Record<string, string> = {
-    OUTBOUND: 'Đi thị trường (Outbound)', REFERRAL: 'Khách cũ giới thiệu (Referral)',
-    RETURNING_CUSTOMER: 'Khách hàng cũ', FACEBOOK: 'Facebook / Ads', WEBSITE: 'Website', OTHER: 'Khác',
 };
 
 const maskedPhone = (phone?: string) => phone && phone.length > 3 ? '*******' + phone.slice(-3) : phone;
@@ -57,7 +53,7 @@ function LeadCard({ lead, draggable, onOpen }: { lead: any; draggable: boolean; 
             <div style={{ color: '#272F72', fontWeight: 600, margin: '6px 0' }}>{formatCurrencyVND(Number(lead.potential_value))}</div>
             <div><UserOutlined /> {lead.assigned_to?.full_name || lead.assigned_to?.username || 'Chưa phân công'}</div>
             <div><ClockCircleOutlined /> {days === null ? 'Chưa có dữ liệu' : `${days} ngày chưa chăm sóc`}</div>
-            <div>Nguồn: {leadSources[lead.lead_source] || lead.lead_source || '—'}</div>
+            <div>Nguồn: {leadSourceLabel(lead.lead_source)}</div>
         </button>
     );
 }
@@ -572,7 +568,7 @@ const CrmPage: React.FC = () => {
             render: (t: any) => <span style={{ color: '#888' }}>{dayjs(t).format('DD/MM/YYYY')}</span>
         },
         {
-            title: 'Trạng Thái', dataIndex: 'lead_status', width: 150,
+            title: 'Trạng thái', dataIndex: 'lead_status', width: 145,
             render: (st: string, r: any) => (
                 <Select
                     value={st || 'NEW'}
@@ -591,23 +587,39 @@ const CrmPage: React.FC = () => {
             )
         },
         {
-            title: 'Giá Trị (Dự kiến)', dataIndex: 'potential_value', width: 140, align: 'right' as const,
+            title: 'Giá trị (dự kiến)', dataIndex: 'potential_value', width: 135, align: 'right' as const,
             render: (v: any) => v ? <span style={{ color: '#fa8c16', fontWeight: 600 }}>{Number(v).toLocaleString()}</span> : '-'
         },
         {
-            title: 'Phụ trách', dataIndex: 'assigned_to', width: 120,
-            render: (u: any) => u ? <Tag color="blue">{u.full_name || u.username}</Tag> : '-'
+            title: 'Phụ trách', dataIndex: 'assigned_to', width: 175,
+            render: (u: any) => u ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    <Tag
+                        color="blue"
+                        style={{
+                            maxWidth: '100%',
+                            whiteSpace: 'normal',
+                            wordBreak: 'break-word',
+                            height: 'auto',
+                            lineHeight: '20px',
+                            marginInlineEnd: 0,
+                        }}
+                    >
+                        {u.full_name || u.username}
+                    </Tag>
+                </div>
+            ) : '-'
         },
         {
-            title: 'Khách Hàng', dataIndex: 'name', width: 280,
+            title: 'Khách hàng', dataIndex: 'name', width: 250,
             render: (t: any, r: any) => (
-                <Space>
-                    <Avatar style={{ backgroundColor: '#272F72', verticalAlign: 'middle' }} size="small">
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                    <Avatar style={{ backgroundColor: '#272F72', flexShrink: 0 }} size="small">
                         {t ? t.charAt(0).toUpperCase() : 'U'}
                     </Avatar>
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <a onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true) }} style={{ fontWeight: 500 }}>{t}</a>
-                        <small style={{ color: '#888' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                        <a onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true) }} style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{t}</a>
+                        <small style={{ color: '#888', overflowWrap: 'anywhere' }}>
                             {r.code} -
                             <Tooltip title={r.phone}>
                                 <span style={{ cursor: 'pointer' }}>
@@ -616,11 +628,15 @@ const CrmPage: React.FC = () => {
                             </Tooltip>
                         </small>
                     </div>
-                </Space>
+                </div>
             )
         },
         {
-            title: 'Tiến Độ', key: 'progress', width: 180,
+            title: 'Nguồn', dataIndex: 'lead_source', width: 155,
+            render: (s: string) => leadSourceLabel(s)
+        },
+        {
+            title: 'Tiến độ', key: 'progress', width: 130,
             render: (_: any, r: any) => {
                 const leadId = r.id;
                 const myOrders = orders.filter((o: any) => o.customer?.id === leadId);
@@ -635,7 +651,7 @@ const CrmPage: React.FC = () => {
             }
         },
         {
-            title: 'Ghi chú gần nhất', dataIndex: 'history', ellipsis: true, width: 200,
+            title: 'Ghi chú gần nhất', dataIndex: 'history', ellipsis: true, width: 180,
             render: (h: any[]) => h && h.length > 0 ? (
                 <Tooltip title={h[0].note}>
                     <span><ClockCircleOutlined style={{ fontSize: 10, marginRight: 5 }} /> {h[0].note}</span>
@@ -647,7 +663,7 @@ const CrmPage: React.FC = () => {
             render: (_: any, r: any) => (
                 <Space size="small">
                     <Tooltip title="Chăm sóc"><Button size="small" icon={<ClockCircleOutlined />} onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true) }} /></Tooltip>
-                    <Tooltip title="Tạo Nhắc nhở"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'CRM')} /></Tooltip>
+                    <Tooltip title="Tạo nhắc nhở"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'CRM')} /></Tooltip>
                     {canUpdate && <Tooltip title="Sửa"><Button size="small" icon={<EditOutlined />} onClick={() => handleEditLead(r)} /></Tooltip>}
                     {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDeleteLead(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>}
                 </Space>
@@ -835,13 +851,13 @@ const CrmPage: React.FC = () => {
                                                 try { localStorage.setItem(viewStorageKey, String(value)); } catch { /* Chỉ nhớ trong phiên hiện tại. */ }
                                             }}
                                         />}
-                                        {canCreate && <Button type="primary" onClick={openCreateLead} icon={<PlusOutlined />}>{isMobile ? 'Tạo' : 'Tạo Lead Mới'}</Button>}
+                                        {canCreate && <Button type="primary" onClick={openCreateLead} icon={<PlusOutlined />}>{isMobile ? 'Tạo' : 'Tạo lead mới'}</Button>}
                                     </div>
                                     {isMobile ? (
                                         <List
                                             dataSource={getFilteredData(dateFilteredLeads)}
                                             pagination={{ pageSize: 8, size: 'small', align: 'center' }}
-                                            locale={{ emptyText: <Empty description="Không có dữ liệu Lead" /> }}
+                                            locale={{ emptyText: <Empty description="Không có dữ liệu lead" /> }}
                                             renderItem={(r: any) => {
                                                 const statusKey = r.lead_status || 'NEW';
                                                 const statusLabel = statusLabels[statusKey] || statusKey;
@@ -886,7 +902,7 @@ const CrmPage: React.FC = () => {
                                                             <Tag color={statusColor} style={{ margin: 0 }}>{statusLabel}</Tag>
                                                         </div>
 
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fafafa', padding: '6px 10px', borderRadius: 6, margin: '8px 0', fontSize: 12 }}>
+                                                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '4px 12px', background: '#fafafa', padding: '6px 10px', borderRadius: 6, margin: '8px 0', fontSize: 12 }}>
                                                             <div>
                                                                 <span style={{ color: '#8c8c8c' }}>Dự kiến: </span>
                                                                 <b style={{ color: potentialVal > 0 ? '#fa8c16' : '#bfbfbf' }}>
@@ -898,6 +914,10 @@ const CrmPage: React.FC = () => {
                                                                 <span style={{ color: '#595959', fontWeight: 500 }}>
                                                                     {r.assigned_to?.full_name || r.assigned_to?.username || 'Chưa gán'}
                                                                 </span>
+                                                            </div>
+                                                            <div>
+                                                                <span style={{ color: '#8c8c8c' }}>Nguồn: </span>
+                                                                <span style={{ color: '#595959' }}>{leadSourceLabel(r.lead_source)}</span>
                                                             </div>
                                                         </div>
 
@@ -918,7 +938,7 @@ const CrmPage: React.FC = () => {
                                                                     </Tooltip>
                                                                 )}
                                                                 {canDelete && (
-                                                                    <Popconfirm title="Xóa Lead này?" onConfirm={() => handleDeleteLead(r.id)} okText="Xóa" cancelText="Hủy">
+                                                                    <Popconfirm title="Xóa lead này?" onConfirm={() => handleDeleteLead(r.id)} okText="Xóa" cancelText="Hủy">
                                                                         <Button size="small" danger icon={<DeleteOutlined />} />
                                                                     </Popconfirm>
                                                                 )}
@@ -936,8 +956,8 @@ const CrmPage: React.FC = () => {
                                             dataSource={getFilteredData(dateFilteredLeads)}
                                             columns={leadColumns}
                                             rowKey="id"
-                                            scroll={{ x: 1300 }}
-                                            pagination={{ pageSize: 8, showTotal: (total) => `Tổng ${total} leads` }}
+                                            scroll={{ x: leadColumns.reduce((sum, c) => sum + (c.width || 0), 0) }}
+                                            pagination={{ pageSize: 8, showTotal: (total) => `Tổng ${total} lead` }}
                                         />
                                     )}
                                 </>

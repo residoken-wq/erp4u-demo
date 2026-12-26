@@ -351,6 +351,9 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:609',
             'frontend/src/App.tsx:615',
+            'frontend/src/pages/CrmPage.tsx:482',
+            'frontend/src/pages/CrmPage.tsx:485',
+            'frontend/src/pages/CrmPage.tsx:703',
             'src/sales/sales.controller.ts:329',
             'src/sales/sales.controller.ts:330',
             'src/sales/sales.service.ts:1715',
