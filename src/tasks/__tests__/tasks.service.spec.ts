@@ -1,4 +1,6 @@
 import { TasksController } from '../tasks.controller';
+import { PATH_METADATA } from '@nestjs/common/constants';
+import { RBAC_KEY } from '../../auth/permissions.decorator';
 import { COST_VISIBLE_METADATA, stripCostFields, sanitizeWritePayload } from '../../auth/cost-visibility';
 import { ProjectsService } from '../../projects/projects.service';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -109,7 +111,11 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
         );
         return found ? { ...found } : null;
       }),
-      find: jest.fn(async ({ where }: any) => timeLogs.filter((l) => l.task_id === where?.task_id)),
+      find: jest.fn(async ({ where }: any = {}) => timeLogs.filter((l) => {
+        if (where?.task_id !== undefined && l.task_id !== where.task_id) return false;
+        if (where?.user_id !== undefined && l.user_id !== where.user_id) return false;
+        return true;
+      })),
     };
 
     mockNotifications = {
@@ -471,6 +477,55 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
 
       // Missing task -> 404 NotFoundException
       await expect(service.getTaskLogs(999, projectCreator)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('getRunningTimers (service & controller)', () => {
+    it('returns only active logs for the current user and excludes finished or other users logs', async () => {
+      const service = await createService();
+      const t1 = new Date('2026-12-26T08:00:00.000Z');
+      const t2 = new Date('2026-12-26T09:00:00.000Z');
+      timeLogs.push(
+        { id: 1, task_id: 10, user_id: 20, start_time: t1, end_time: null, description: 'active mine' },
+        { id: 2, task_id: 11, user_id: 20, start_time: t2, end_time: new Date('2026-12-26T09:30:00.000Z') },
+        { id: 3, task_id: 12, user_id: 21, start_time: t2, end_time: null },
+      );
+
+      const running = await service.getRunningTimers({ id: 20 });
+
+      expect(mockTimeLogRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { user_id: 20, end_time: expect.anything() },
+          select: { task_id: true, start_time: true },
+        }),
+      );
+      expect(running).toEqual([{ task_id: 10, start_time: t1 }]);
+      expect(running[0]).not.toHaveProperty('user_id');
+      expect(running[0]).not.toHaveProperty('description');
+
+      mockTimeLogRepo.find.mockClear();
+      expect(await service.getRunningTimers({ id: 0 })).toEqual([]);
+      expect(await service.getRunningTimers(undefined)).toEqual([]);
+      expect(mockTimeLogRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('exposes GET /tasks/timers/running with AUTH tier before :id routes and delegates req.user', async () => {
+      const service = await createService();
+      const spy = jest.spyOn(service, 'getRunningTimers').mockResolvedValue([{ task_id: 10, start_time: new Date('2026-12-26T08:00:00.000Z') }]);
+      const controller = new TasksController(service);
+
+      const result = await controller.getRunningTimers({ user: { id: 20 } });
+      expect(spy).toHaveBeenCalledWith({ id: 20 });
+      expect(result).toHaveLength(1);
+
+      const rbac = Reflect.getMetadata(RBAC_KEY, TasksController.prototype.getRunningTimers);
+      expect(rbac).toEqual({ tier: 'AUTH' });
+      const routePath = Reflect.getMetadata(PATH_METADATA, TasksController.prototype.getRunningTimers);
+      expect(routePath).toBe('timers/running');
+
+      const methodNames = Object.getOwnPropertyNames(TasksController.prototype);
+      expect(methodNames.indexOf('getRunningTimers')).toBeLessThan(methodNames.indexOf('update'));
+      expect(methodNames.indexOf('getRunningTimers')).toBeLessThan(methodNames.indexOf('getLogs'));
     });
   });
 

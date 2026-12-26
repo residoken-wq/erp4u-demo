@@ -15,62 +15,129 @@ interface TaskTimerProps {
     compact?: boolean;
     /** Ẩn nút "Bắt đầu làm" khi không có đồng hồ đang chạy (vd. việc đã hoàn thành). */
     hideStartButton?: boolean;
+    /** Thời điểm bắt đầu (ISO string) đã tải sẵn từ cha; null nếu không có đồng hồ đang chạy. */
+    runningSince?: string | null;
+    /** Báo cho TaskTimer biết cha đã tải xong danh sách đồng hồ đang chạy để không gọi /tasks/:id/logs. */
+    runningLoaded?: boolean;
 }
 
-const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate, compact = false, hideStartButton = false }) => {
+const TaskTimer: React.FC<TaskTimerProps> = ({
+    taskId,
+    onUpdate,
+    compact = false,
+    hideStartButton = false,
+    runningSince,
+    runningLoaded,
+}) => {
     const [isRunning, setIsRunning] = useState(false);
     const [seconds, setSeconds] = useState(0);
-    const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [logDescription, setLogDescription] = useState('');
+    const mountedRef = useRef(true);
+    const taskSeqRef = useRef(0);
 
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const user = (() => {
+        try { return JSON.parse(localStorage.getItem('user') || '{}'); }
+        catch { return {}; }
+    })();
+
+    const hasControlledRunningState = runningLoaded !== undefined || runningSince !== undefined;
+
+    const applyRunningStart = (startTimeValue?: string | Date | null) => {
+        if (startTimeValue) {
+            setIsRunning(true);
+            const startTime = dayjs(startTimeValue);
+            const diff = Math.max(0, dayjs().diff(startTime, 'second'));
+            setSeconds(diff);
+        } else {
+            setIsRunning(false);
+            setSeconds(0);
+        }
+    };
 
     useEffect(() => {
-        checkRunningTimer();
+        mountedRef.current = true;
         return () => {
-            if (intervalRef.current) clearInterval(intervalRef.current);
+            mountedRef.current = false;
+            taskSeqRef.current += 1;
+        };
+    }, []);
+
+    useEffect(() => {
+        taskSeqRef.current += 1;
+        setIsModalOpen(false);
+        setLogDescription('');
+        return () => {
+            taskSeqRef.current += 1;
         };
     }, [taskId]);
 
-    const checkRunningTimer = async () => {
-        try {
-            // Check if user has an active timer for this task
-            // We need an endpoint to check active status specifically, or we check logs
-            const res = await api.get(`/tasks/${taskId}/logs`);
-            const logs = res.data;
-            const activeLog = logs.find((l: any) => l.user_id === user.id && !l.end_time);
-
-            if (activeLog) {
-                setIsRunning(true);
-                const startTime = dayjs(activeLog.start_time);
-                const now = dayjs();
-                const diff = now.diff(startTime, 'second');
-                setSeconds(diff);
-                startLocalTimer();
-            } else {
-                setIsRunning(false);
-                setSeconds(0);
-                if (intervalRef.current) clearInterval(intervalRef.current);
-            }
-        } catch (e) { console.error('Lỗi kiểm tra bộ đếm giờ', e); }
-    };
-
-    const startLocalTimer = () => {
-        if (intervalRef.current) clearInterval(intervalRef.current);
-        intervalRef.current = setInterval(() => {
+    useEffect(() => {
+        if (!isRunning) return;
+        const intervalId = setInterval(() => {
             setSeconds(prev => prev + 1);
         }, 1000);
-    };
+        return () => {
+            clearInterval(intervalId);
+        };
+    }, [isRunning]);
+
+    useEffect(() => {
+        let active = true;
+        const reqSeq = taskSeqRef.current;
+
+        if (hasControlledRunningState) {
+            if (runningLoaded === false) {
+                applyRunningStart(null);
+            } else {
+                applyRunningStart(runningSince);
+            }
+            return () => {
+                active = false;
+            };
+        }
+
+        setIsRunning(false);
+        setSeconds(0);
+        const checkRunningTimer = async () => {
+            try {
+                // Check if user has an active timer for this task
+                // We need an endpoint to check active status specifically, or we check logs
+                const res = await api.get(`/tasks/${taskId}/logs`);
+                if (!active || !mountedRef.current || taskSeqRef.current !== reqSeq) return;
+                const logs = res.data;
+                const activeLog = Array.isArray(logs)
+                    ? logs.find((l: any) => l.user_id === user.id && !l.end_time)
+                    : null;
+
+                applyRunningStart(activeLog ? activeLog.start_time : null);
+            } catch (e) {
+                if (!active || !mountedRef.current || taskSeqRef.current !== reqSeq) return;
+                console.error('Lỗi kiểm tra bộ đếm giờ', e);
+            }
+        };
+        void checkRunningTimer();
+
+        return () => {
+            active = false;
+        };
+    }, [taskId, runningSince, runningLoaded]);
 
     const handleStart = async () => {
+        const reqTaskId = taskId;
+        const reqSeq = taskSeqRef.current;
+        const isStale = () => !mountedRef.current || taskSeqRef.current !== reqSeq;
         try {
-            await api.post(`/tasks/${taskId}/start-timer`, { user_id: user.id });
+            await api.post(`/tasks/${reqTaskId}/start-timer`, { user_id: user.id });
+            if (isStale()) return;
             setIsRunning(true);
+            setSeconds(0);
             message.success('Đã bắt đầu tính giờ');
-            startLocalTimer();
             if (onUpdate) onUpdate();
-        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể bắt đầu tính giờ')); }
+        } catch (e) {
+            if (isStale()) return;
+            message.error(getApiErrorMessage(e, 'Không thể bắt đầu tính giờ'));
+        }
     };
 
     const handleStopClick = () => {
@@ -78,18 +145,25 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate, compact = false
     };
 
     const handleConfirmStop = async () => {
+        const reqTaskId = taskId;
+        const reqSeq = taskSeqRef.current;
+        const isStale = () => !mountedRef.current || taskSeqRef.current !== reqSeq;
         try {
-            await api.post(`/tasks/${taskId}/stop-timer`, {
+            await api.post(`/tasks/${reqTaskId}/stop-timer`, {
                 user_id: user.id,
                 description: logDescription
             });
+            if (isStale()) return;
             setIsRunning(false);
-            if (intervalRef.current) clearInterval(intervalRef.current);
+            setSeconds(0);
             setIsModalOpen(false);
             setLogDescription('');
             message.success('Đã dừng và ghi lại thời gian làm việc');
             if (onUpdate) onUpdate();
-        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể dừng tính giờ')); }
+        } catch (e) {
+            if (isStale()) return;
+            message.error(getApiErrorMessage(e, 'Không thể dừng tính giờ'));
+        }
     };
 
     const formatTime = (totalSeconds: number) => {
@@ -98,6 +172,9 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate, compact = false
         const s = totalSeconds % 60;
         return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
     };
+
+    // Khi danh sách đồng hồ ở cha chưa tải xong hoặc lỗi, không hiện nút "Bắt đầu làm" để tránh bấm sai.
+    if (hasControlledRunningState && runningLoaded === false && !isRunning && !isModalOpen) return null;
 
     // Việc đã hoàn thành: không mời bắt đầu tính giờ mới, nhưng vẫn hiện đồng hồ nếu đang chạy để người dùng dừng được.
     if (hideStartButton && !isRunning && !isModalOpen) return null;

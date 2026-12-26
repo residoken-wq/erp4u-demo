@@ -393,6 +393,22 @@ export class TasksService {
         return this.timeLogRepo.save(running);
     }
 
+    async getRunningTimers(user: any) {
+        const rawId = typeof user === 'number' ? user : (user?.id ?? user?.userId);
+        const userId = Number(rawId);
+        if (!Number.isInteger(userId) || userId <= 0 || userId > 2147483647) {
+            return [];
+        }
+        const logs = await this.timeLogRepo.find({
+            where: { user_id: userId, end_time: IsNull() },
+            select: { task_id: true, start_time: true },
+            order: { start_time: 'DESC' },
+        });
+        return logs
+            .filter((l: any) => l.end_time == null && (l.user_id == null || Number(l.user_id) === userId))
+            .map(({ task_id, start_time }) => ({ task_id, start_time }));
+    }
+
     async getTaskLogs(taskId: number, user?: any) {
         const query = this.taskRepo.createQueryBuilder('task')
             .leftJoin('task.project', 'project')
