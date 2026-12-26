@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Spin, Result, Button, message, Modal, Typography, Table, Tag, Input, Tabs, Card, Row, Col, Progress, Space, Divider, Form, InputNumber, Dropdown } from 'antd';
-import { LockOutlined, ShopOutlined, FileTextOutlined, UnorderedListOutlined, CheckCircleOutlined, SyncOutlined, SafetyCertificateOutlined, EyeOutlined, SendOutlined, PrinterOutlined } from '@ant-design/icons';
+import { ShopOutlined, FileTextOutlined, UnorderedListOutlined, CheckCircleOutlined, SyncOutlined, SafetyCertificateOutlined, EyeOutlined, SendOutlined, PrinterOutlined } from '@ant-design/icons';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
@@ -17,8 +17,6 @@ const PortalSupplierDashboard: React.FC = () => {
     const [data, setData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [lockedPackage, setLockedPackage] = useState<string | null>(null);
-    const [isPasswordCorrect, setIsPasswordCorrect] = useState(false);
-    const [passwordInput, setPasswordInput] = useState('');
     const isMobile = useMobile();
 
     // New states for Modals & Actions
@@ -56,47 +54,6 @@ const PortalSupplierDashboard: React.FC = () => {
     if (loading) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><Spin size="large" tip="Đang tải dữ liệu..." /></div>;
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
     if (!data) return <Result status="404" title="404" subTitle="Không tìm thấy dữ liệu hoặc đường dẫn không hợp lệ." />;
-
-    if (!isPasswordCorrect) {
-        return (
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#f4f7f6' }}>
-                <Modal
-                    title={<span style={{ fontWeight: 700 }}><LockOutlined /> Mật Khẩu Truy Cập NCC</span>}
-                    open={true}
-                    closable={false}
-                    maskClosable={false}
-                    footer={[
-                        <Button key="submit" type="primary" onClick={() => {
-                            if (['erp4u', 'ERP4U', 'ERP4U'].includes(passwordInput.trim())) {
-                                setIsPasswordCorrect(true);
-                            } else {
-                                message.error('Mật khẩu không chính xác!');
-                            }
-                        }}>
-                            Xác nhận truy cập
-                        </Button>
-                    ]}
-                >
-                    <div style={{ marginBottom: 16 }}>
-                        Để bảo mật thông tin, vui lòng nhập mật khẩu để xem Dashboard Nhà Cung Cấp.
-                    </div>
-                    <Input.Password
-                        placeholder="Nhập mật khẩu (erp4u)..."
-                        value={passwordInput}
-                        onChange={(e) => setPasswordInput(e.target.value)}
-                        onPressEnter={() => {
-                            if (['erp4u', 'ERP4U', 'ERP4U'].includes(passwordInput.trim())) {
-                                setIsPasswordCorrect(true);
-                            } else {
-                                message.error('Mật khẩu không chính xác!');
-                            }
-                        }}
-                        autoFocus
-                    />
-                </Modal>
-            </div>
-        );
-    }
 
     const { supplier, pos, qcLogs } = data;
 
