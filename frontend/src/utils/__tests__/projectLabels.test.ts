@@ -48,9 +48,10 @@ test('Màu trạng thái dự án và công việc', () => {
     strictEqual(projectStatusColor('UNKNOWN'), 'default');
 
     strictEqual(TASK_STATUS_COLORS.TODO, 'default');
-    strictEqual(TASK_STATUS_COLORS.IN_PROGRESS, 'processing');
+    strictEqual(TASK_STATUS_COLORS.IN_PROGRESS, 'blue');
     strictEqual(TASK_STATUS_COLORS.REVIEW, 'orange');
     strictEqual(TASK_STATUS_COLORS.DONE, 'green');
+    strictEqual(taskStatusColor('IN_PROGRESS'), 'blue');
     strictEqual(taskStatusColor('REVIEW'), 'orange');
 });
 

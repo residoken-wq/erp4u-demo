@@ -33,7 +33,7 @@ const ProjectDetailPage: React.FC = () => {
     })();
 
     const [project, setProject] = useState<any>(null);
-    const [taskView, setTaskView] = useState<'list' | 'kanban'>(() => (localStorage.getItem('tasks_view_mode') === 'kanban' ? 'kanban' : 'list'));
+    const [taskView, setTaskView] = useState<'list' | 'kanban'>(() => (localStorage.getItem('project_tasks_view_mode') === 'kanban' ? 'kanban' : 'list'));
     const { canView: canViewProjects, canUpdate: canUpdateProjects } = usePermission('PROJECTS');
     const [costSummary, setCostSummary] = useState<any>(null);
     const [milestones, setMilestones] = useState<any[]>([]);
@@ -398,9 +398,9 @@ const ProjectDetailPage: React.FC = () => {
             children: (
                 // Chừa chỗ dưới cùng để nút trợ lý nổi không che dòng cuối của bảng.
                 <div style={{ animation: 'fadeIn 0.3s', paddingBottom: 72 }}>
-                    <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                            <Segmented value={taskView} onChange={v => { setTaskView(v as 'list' | 'kanban'); localStorage.setItem('tasks_view_mode', String(v)); }} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
+                    <div className="task-toolbar">
+                        <div className="task-toolbar-filters">
+                            <Segmented value={taskView} onChange={v => { setTaskView(v as 'list' | 'kanban'); localStorage.setItem('project_tasks_view_mode', String(v)); }} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
                             <Input
                                 allowClear
                                 prefix={<SearchOutlined style={{ color: '#9CA3AF' }} />}
@@ -408,7 +408,8 @@ const ProjectDetailPage: React.FC = () => {
                                 aria-label="Tìm công việc"
                                 value={taskSearch}
                                 onChange={(e) => setTaskSearch(e.target.value)}
-                                style={{ width: isMobile ? '100%' : 220 }}
+                                className="task-toolbar-search"
+                                style={isMobile ? { width: '100%' } : undefined}
                             />
                             <Select
                                 allowClear
@@ -416,7 +417,7 @@ const ProjectDetailPage: React.FC = () => {
                                 aria-label="Lọc theo trạng thái"
                                 value={taskStatusFilter}
                                 onChange={(v) => setTaskStatusFilter(v)}
-                                style={{ width: 150 }}
+                                style={{ width: 145 }}
                                 options={(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map((st) => ({ value: st, label: projectStatusLabel(st) }))}
                             />
                             <Select
@@ -427,11 +428,11 @@ const ProjectDetailPage: React.FC = () => {
                                 aria-label="Lọc theo người phụ trách"
                                 value={taskAssigneeFilter}
                                 onChange={(v) => setTaskAssigneeFilter(v)}
-                                style={{ width: 180 }}
+                                style={{ width: 170 }}
                                 options={assigneeFilterOptions}
                             />
                         </div>
-                        {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); taskForm.resetFields(); setIsTaskModalOpen(true); }}>Thêm công việc</Button>}
+                        {canCreate && <Button type="primary" className="task-toolbar-cta" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); taskForm.resetFields(); setIsTaskModalOpen(true); }}>Thêm công việc</Button>}
                     </div>
                     {taskView === 'kanban' ? (
                         <TaskKanbanBoard

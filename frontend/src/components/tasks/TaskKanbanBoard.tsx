@@ -49,28 +49,28 @@ const KanbanCard: React.FC<{ task: any; draggable: boolean; saving?: boolean; on
                 background: '#fff', border: '1px solid #f0f0f0', borderRadius: 8, padding: 10, marginBottom: 8,
                 cursor: saving ? 'progress' : draggable ? 'grab' : 'pointer', opacity: isDragging ? 0.5 : saving ? 0.6 : 1,
                 transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
-                boxShadow: '0 1px 2px rgba(0,0,0,0.04)', touchAction: 'manipulation',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.04)', touchAction: 'manipulation', minWidth: 0, overflow: 'hidden',
             }}
         >
-            <div style={{ fontWeight: 600, marginBottom: 4, wordBreak: 'break-word' }}>{saving && <LoadingOutlined style={{ marginRight: 6 }} />}{task.title}</div>
+            <div style={{ fontWeight: 600, marginBottom: 4, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{saving && <LoadingOutlined style={{ marginRight: 6 }} />}{task.title}</div>
             {(task.project?.title || task.milestone?.title) && (
-                <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 6 }}>
+                <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 6, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                     {task.project?.title}{task.milestone?.title ? ` / ${task.milestone.title}` : ''}
                 </div>
             )}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                <Space size={6} wrap>
-                    <Tag color={PRIORITY_COLOR[task.priority] || 'default'} icon={<FlagOutlined />} style={{ marginInlineEnd: 0 }}>
+                <Space size={6} wrap style={{ minWidth: 0, flex: 1 }}>
+                    <Tag color={PRIORITY_COLOR[task.priority] || 'default'} icon={<FlagOutlined />} style={{ marginInlineEnd: 0, maxWidth: '100%' }}>
                         {projectPriorityLabel(task.priority || 'MEDIUM')}
                     </Tag>
                     {task.due_date && (
-                        <span style={{ fontSize: 12, color: dueColor }}>
+                        <span style={{ fontSize: 12, color: dueColor, whiteSpace: 'nowrap' }}>
                             <ClockCircleOutlined /> {dayjs(task.due_date).format('DD/MM HH:mm')}
                         </span>
                     )}
                 </Space>
                 <Tooltip title={task.assignee?.full_name || 'Chưa giao'}>
-                    <Avatar size={24} style={{ background: task.assignee ? '#272F72' : '#d9d9d9', fontSize: 11 }}>
+                    <Avatar size={24} style={{ background: task.assignee ? '#272F72' : '#d9d9d9', fontSize: 11, flexShrink: 0 }}>
                         {initials(task.assignee?.full_name)}
                     </Avatar>
                 </Tooltip>
@@ -85,7 +85,7 @@ const KanbanColumn: React.FC<{ status: BoardStatus; items: any[]; children: Reac
         <div
             ref={setNodeRef}
             style={{
-                flex: '0 0 280px', width: 280, background: isOver ? '#e6f4ff' : '#f5f6fa', borderRadius: 10,
+                flex: '1 1 0', minWidth: 220, background: isOver ? '#e6f4ff' : '#f5f6fa', borderRadius: 10,
                 padding: 10, minHeight: 200, transition: 'background 0.15s',
             }}
         >

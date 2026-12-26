@@ -386,8 +386,8 @@ const TasksPage: React.FC = () => {
                 bodyStyle={{ padding: isMobile ? '8px 12px' : undefined }}
                 title={<span style={{ fontSize: isMobile ? 14 : 16 }}>Công Việc</span>}
             >
-                <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <div className="task-toolbar">
+                    <div className="task-toolbar-filters">
                         <Segmented
                             value={viewMode}
                             onChange={v => changeViewMode(v as 'list' | 'kanban')}
@@ -402,7 +402,8 @@ const TasksPage: React.FC = () => {
                                     aria-label="Tìm công việc"
                                     value={searchText}
                                     onChange={e => setSearchText(e.target.value)}
-                                    style={{ width: isMobile ? '100%' : 220 }}
+                                    className="task-toolbar-search"
+                                    style={isMobile ? { width: '100%' } : undefined}
                                 />
                                 <Radio.Group value={filterStatus} onChange={e => setFilterStatus(e.target.value)} buttonStyle="solid" size={isMobile ? 'small' : 'middle'}>
                                     <Radio.Button value="ALL">Tất cả</Radio.Button>
@@ -415,9 +416,9 @@ const TasksPage: React.FC = () => {
                         )}
                     </div>
                     {isMobile ? (
-                        <Button type="primary" icon={<PlusOutlined />} aria-label="Thêm Công Việc" onClick={openCreateModal} />
+                        <Button type="primary" className="task-toolbar-cta" icon={<PlusOutlined />} aria-label="Thêm Công Việc" onClick={openCreateModal} />
                     ) : (
-                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>Thêm Công Việc</Button>
+                        <Button type="primary" className="task-toolbar-cta" icon={<PlusOutlined />} onClick={openCreateModal}>Thêm Công Việc</Button>
                     )}
                 </div>
                 {viewMode === 'kanban' && (

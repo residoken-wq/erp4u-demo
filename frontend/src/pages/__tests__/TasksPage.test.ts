@@ -230,6 +230,8 @@ test('TasksPage: toolbar search/filter, list/kanban toggle, compact columns and 
     await act(async () => { kanbanBtn.click(); });
     assert.equal(doc.querySelector('input[aria-label="Tìm công việc"]'), null);
     assert.ok(doc.querySelector('[data-kanban="true"]'));
+    assert.equal(dom.window.localStorage.getItem('tasks_view_mode'), 'kanban');
+    assert.equal(dom.window.localStorage.getItem('project_tasks_view_mode'), null);
 
     await act(async () => { root.unmount(); });
   } finally {
