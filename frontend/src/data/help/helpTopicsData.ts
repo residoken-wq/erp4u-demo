@@ -448,13 +448,13 @@ export const HELP_TOPICS: HelpTopic[] = [
         verifiedAt: {"sha":"730bc11","date":"2026-12-07"},
         evidence: [
             "frontend/src/App.tsx:600",
-            "frontend/src/pages/CrmPage.tsx:807",
-            "frontend/src/pages/CrmPage.tsx:874",
+            "frontend/src/pages/CrmPage.tsx:849",
+            "frontend/src/pages/CrmPage.tsx:857",
             "src/sales/sales.controller.ts:13",
-            "frontend/src/pages/CrmPage.tsx:389",
-            "frontend/src/pages/CrmPage.tsx:390",
-            "frontend/src/pages/CrmPage.tsx:575",
-            "frontend/src/pages/CrmPage.tsx:881",
+            "frontend/src/pages/CrmPage.tsx:402",
+            "frontend/src/pages/CrmPage.tsx:403",
+            "frontend/src/pages/CrmPage.tsx:603",
+            "frontend/src/pages/CrmPage.tsx:602",
             "frontend/src/App.tsx:605",
             "src/sales/sales.controller.ts:329",
             "src/sales/sales.controller.ts:330",
@@ -477,11 +477,11 @@ export const HELP_TOPICS: HelpTopic[] = [
             // TODO(KH-014 screenshot): SAL-005-step-01-vi.png — /sales, Nhân viên bán hàng (SALES:view, SALES:create, SALES:update)
             {
                 title: "1. Chọn báo giá để chốt",
-                description: "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn nút dấu tích trên dòng báo giá.",
+                description: "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn “Chốt đơn” trên dòng báo giá đang mở. Nếu chỉ thấy “Xem”, kiểm tra trạng thái báo giá và quyền tạo đơn.",
             },
             {
                 title: "2. Xác nhận",
-                description: "Trong “Xác nhận chốt đơn?”, chọn “Chốt” trên máy tính. Khi thấy “Đã chốt báo giá!”, mở “Đơn Hàng (SO)” và kiểm tra đơn mới ở trạng thái SO_PENDING.",
+                description: "Trong “Xác nhận chốt đơn?”, chọn “Chốt”. Khi thấy “Đã chốt báo giá!”, chọn “Đã chốt” rồi bấm vào mã để mở đơn và kiểm tra trạng thái SO_PENDING.",
                 warning: "Máy chủ chỉ chuyển báo giá ở trạng thái QUOTATION. Nếu báo giá vừa được duyệt trên Portal, kiểm tra danh sách SO trước khi thử lại.",
             },
         ],

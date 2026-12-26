@@ -163,8 +163,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:620",
             "frontend/src/App.tsx:334",
-            "frontend/src/pages/CrmPage.tsx:120",
-            "frontend/src/pages/CrmPage.tsx:129",
+            "frontend/src/pages/CrmPage.tsx:132",
+            "frontend/src/pages/CrmPage.tsx:141",
             "src/customers/customers.controller.ts:70",
         ],
         related: ["COR-010","COR-011","COR-012","BP-010"],

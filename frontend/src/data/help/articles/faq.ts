@@ -350,9 +350,9 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:609',
-            'frontend/src/pages/CrmPage.tsx:387',
-            'frontend/src/pages/CrmPage.tsx:392',
-            'frontend/src/pages/CrmPage.tsx:882',
+            'frontend/src/pages/CrmPage.tsx:399',
+            'frontend/src/pages/CrmPage.tsx:402',
+            'frontend/src/pages/CrmPage.tsx:602',
             'frontend/src/App.tsx:614',
             'src/sales/sales.controller.ts:329',
             'src/sales/sales.controller.ts:330',
@@ -369,7 +369,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FAQ-009-step-01-vi.webp',
                 title: '1. Khi gặp “Chỉ có thể chuyển đổi khi ở trạng thái Báo giá (QUOTATION)”',
-                description: 'Tải lại danh sách báo giá và mở đúng chứng từ. Chỉ chọn thao tác tại hộp “Xác nhận chốt đơn?” khi chứng từ còn là báo giá. Nếu đã chốt, tìm đơn tương ứng ở /orders.',
+                description: 'Tải lại danh sách báo giá và mở đúng chứng từ. Chỉ bấm “Chốt đơn” và xác nhận “Chốt” khi chứng từ còn là báo giá. Nếu đã chốt, tìm đơn tương ứng ở /orders.',
             },
         ],
     },
