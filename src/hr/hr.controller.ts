@@ -10,6 +10,7 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
+import { todayVN } from '../common/business-date';
 
 @Controller('hr')
 @UseInterceptors(HrSensitiveInterceptor)
@@ -219,7 +220,7 @@ export class HrController {
         @Param('employeeId') employeeId: string,
         @Query('year') year?: string,
     ) {
-        const y = year ? +year : new Date().getFullYear();
+        const y = year ? +year : Number(todayVN().slice(0, 4));
         return this.hrService.getLeaveBalance(+employeeId, y);
     }
 
