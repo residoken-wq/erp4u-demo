@@ -185,10 +185,16 @@ test('TasksPage: toolbar search/filter, list/kanban toggle, compact columns and 
     const { Page, getLastTableProps } = await loadTasksPage(sampleTasks);
     const root = createRoot(dom.window.document.getElementById('root')!);
 
+    dom.window.localStorage.setItem('tasks_view_mode', 'kanban');
+    dom.window.localStorage.setItem('project_tasks_view_mode', 'list');
     await act(async () => { root.render(h(Page)); });
     await act(async () => { await Promise.resolve(); });
 
     const doc = dom.window.document;
+    assert.ok(doc.querySelector('[data-kanban="true"]'));
+    const listBtn = doc.querySelector('button[data-mode="list"]') as HTMLButtonElement;
+    await act(async () => { listBtn.click(); });
+    assert.equal(dom.window.localStorage.getItem('tasks_view_mode'), 'list');
     const headers = [...doc.querySelectorAll('th')].map((x) => x.textContent || '');
     assert.ok(headers.includes('Hạn chót'));
     assert.ok(!headers.some((x) => x.includes('Reminder')));
@@ -231,7 +237,9 @@ test('TasksPage: toolbar search/filter, list/kanban toggle, compact columns and 
     assert.equal(doc.querySelector('input[aria-label="Tìm công việc"]'), null);
     assert.ok(doc.querySelector('[data-kanban="true"]'));
     assert.equal(dom.window.localStorage.getItem('tasks_view_mode'), 'kanban');
-    assert.equal(dom.window.localStorage.getItem('project_tasks_view_mode'), null);
+    assert.equal(dom.window.localStorage.getItem('project_tasks_view_mode'), 'list');
+    await act(async () => { root.render(h(Page, { key: 'reopened' })); });
+    assert.ok(doc.querySelector('[data-kanban="true"]'));
 
     await act(async () => { root.unmount(); });
   } finally {
