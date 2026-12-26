@@ -1,7 +1,7 @@
 import { Controller, Get, UseGuards, Inject } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { AnyPerm, AuthOnly } from '../auth/permissions.decorator';
+import { AnyPerm, AuthOnly, RequireAnyPermission } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import {
   SUBSCRIPTION_INFO_PROVIDER,
@@ -60,6 +60,8 @@ export class SystemSubscriptionController {
   @Get('subscription/invoices')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @AnyPerm(['SYSTEM', 'update'], ['FINANCE', 'view'])
+  // Kiểm quyền cả khi tenant đang ở RBAC SHADOW: hoá đơn là dữ liệu tài chính.
+  @RequireAnyPermission(['SYSTEM', 'can_update'], ['FINANCE', 'can_view'])
   async listInvoices(): Promise<TenantInvoiceSummary[]> {
     if (this.demoModeService.isDemoMode()) return [];
     if (typeof this.subscriptionInfoProvider.listInvoices !== 'function') return [];
