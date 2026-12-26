@@ -1,6 +1,6 @@
 import { PrintTemplatesService } from '../print-templates/print-templates.service';
 import { publicPrintOption } from '../common/print-template/public-option';
-import { filterPublicContractVariables } from '../sales/contract.helper';
+import { filterPublicContractVariables, isContractPublishable } from '../sales/contract.helper';
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
 import { Controller, Get, Post, Delete, Body, Param, Query, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
@@ -363,6 +363,12 @@ export class PublicController {
         }
         if (quote.contract_variables !== undefined) {
             safeQuote.contract_variables = filterPublicContractVariables(quote.contract_variables);
+        }
+        // Chỉ gửi nội dung hợp đồng khi portal được phép hiển thị (cùng điều kiện với PortalQuotePage):
+        // bản nháp hoặc đã tắt "Cho khách xem" thì không trả contract_html / biến hợp đồng trong JSON.
+        if (!isContractPublishable(quote)) {
+            delete safeQuote.contract_html;
+            if (safeQuote.contract_variables) safeQuote.contract_variables = { is_contract_visible: false };
         }
         if (quote.assigned_to !== undefined) {
             safeQuote.assigned_to = quote.assigned_to

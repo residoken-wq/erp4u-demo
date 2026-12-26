@@ -26,3 +26,29 @@ describe('Portal chỉ nhận biến hợp đồng trong danh sách cho phép', 
         expect(JSON.stringify(safe)).not.toMatch(/REQ-INTERNAL-1|promotion_|price_overridden/);
     });
 });
+
+describe('Portal không trả nội dung hợp đồng khi chưa được phép hiển thị', () => {
+    const controller = new PublicController(null as any, null as any, null as any, null as any, null as any, null as any);
+    const base = { id: 1, contract_html: '<p>Noi dung hop dong Test</p>', contract_variables: { is_contract_visible: true, sign_date: '01/01/2027', template_id: 3 } };
+
+    it('bản nháp: bỏ contract_html và biến hợp đồng', () => {
+        const safe = (controller as any).toPublicQuote({ ...base, contract_status: 'DRAFT' });
+        expect(safe).not.toHaveProperty('contract_html');
+        expect(safe.contract_variables).toEqual({ is_contract_visible: false });
+        expect(JSON.stringify(safe)).not.toMatch(/Noi dung hop dong Test|01\/01\/2027/);
+    });
+
+    it('chính thức nhưng tắt "Cho khách xem": bỏ nội dung', () => {
+        const safe = (controller as any).toPublicQuote({ ...base, contract_status: 'OFFICIAL', contract_variables: { ...base.contract_variables, is_contract_visible: false } });
+        expect(safe).not.toHaveProperty('contract_html');
+        expect(JSON.stringify(safe)).not.toMatch(/Noi dung hop dong Test/);
+    });
+
+    it('chính thức và cho khách xem (hoặc dữ liệu cũ chưa có cờ): giữ nội dung', () => {
+        const shown = (controller as any).toPublicQuote({ ...base, contract_status: 'OFFICIAL' });
+        expect(shown.contract_html).toBe(base.contract_html);
+        expect(shown.contract_variables.sign_date).toBe('01/01/2027');
+        const legacy = (controller as any).toPublicQuote({ ...base, contract_status: 'OFFICIAL', contract_variables: { sign_date: '01/01/2027' } });
+        expect(legacy.contract_html).toBe(base.contract_html);
+    });
+});

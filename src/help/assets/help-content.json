@@ -2294,7 +2294,7 @@
         "frontend/src/pages/PortalQuotePage.tsx:199",
         "frontend/src/pages/PortalQuotePage.tsx:210",
         "src/public/public.controller.ts:231",
-        "src/public/public.controller.ts:378"
+        "src/public/public.controller.ts:384"
       ],
       "related": [
         "SAL-005",
@@ -13581,8 +13581,8 @@
         "frontend/src/pages/PortalQuotePage.tsx:1235",
         "frontend/src/pages/PortalQuotePage.tsx:1333",
         "src/public/public.controller.ts:231",
-        "src/public/public.controller.ts:378",
-        "src/public/public.controller.ts:422",
+        "src/public/public.controller.ts:384",
+        "src/public/public.controller.ts:428",
         "frontend/src/pages/CrmPage.tsx:847",
         "frontend/src/pages/CrmPage.tsx:589",
         "src/sales/sales.service.ts:1518",
