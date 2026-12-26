@@ -38,7 +38,7 @@ describe('SalesService.findAll', () => {
         }));
     });
 
-    it('returns only safe owner name fields for order and customer assigned_to', async () => {
+    it('customer.assigned_to (join mới) chỉ trả id/tên; order.assigned_to giữ nguyên như trước (thông báo giao hàng cần SĐT nhân viên)', async () => {
         const orders = [
             {
                 total_amount: 100,
@@ -69,12 +69,10 @@ describe('SalesService.findAll', () => {
 
         const result = (await service.findAll()) as any[];
 
-        expect(result[0].assigned_to).toEqual({ id: 2, full_name: '', username: 'staff02' });
+        expect(result[0].assigned_to).toEqual(expect.objectContaining({ id: 2, username: 'staff02' }));
         expect(result[0].customer?.assigned_to).toEqual({ id: 3, full_name: 'Nhân viên Demo 03', username: 'staff03' });
         expect(result[1].assigned_to).toBeNull();
         expect(result[1].customer?.assigned_to).toEqual({ id: 4, full_name: 'Nhân viên Demo 04', username: 'staff04' });
-        expect(result[0].assigned_to).not.toHaveProperty('email');
-        expect(result[0].assigned_to).not.toHaveProperty('phone');
         expect(result[1].customer?.assigned_to).not.toHaveProperty('email');
         expect(result[1].customer?.assigned_to).not.toHaveProperty('password');
     });

@@ -2255,9 +2255,6 @@ export class SalesService {
 
             return {
                 ...order,
-                ...(order.assigned_to !== undefined
-                    ? { assigned_to: order.assigned_to ? this.toSafeOwnerSummary(order.assigned_to) : null }
-                    : {}),
                 ...this.scopedCustomerFields(order, scope ?? null),
                 customer_name: order.customer?.name || order.customer_name || null,
                 ...payInfo,
