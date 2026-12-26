@@ -17,7 +17,7 @@ export function contractStatus(order?: ContractData | null, revisions: ContractR
     if (!html?.trim() && !Object.keys(order?.contract_variables ?? {}).length) {
         return 'Chưa có hợp đồng';
     }
-    if (order?.contract_status === 'DRAFT') return 'Bản nháp (chưa tạo version)';
+    if (order?.contract_status === 'DRAFT') return 'Bản nháp (chưa tạo phiên bản)';
 
     // Lịch sử là của cả đơn. Chỉ lấy bản có cùng HTML và đã được phát hành.
     const match = html?.trim() && revisions
@@ -27,10 +27,10 @@ export function contractStatus(order?: ContractData | null, revisions: ContractR
         .sort((a, b) => b.version_number - a.version_number)[0];
     if (match) {
         const saved = match.created_at && dayjs(match.created_at);
-        return `Version ${match.version_number}` + (saved && saved.isValid()
+        return `Phiên bản ${match.version_number}` + (saved && saved.isValid()
             ? ` — lưu lúc ${saved.format('DD/MM/YYYY HH:mm')}` : '');
     }
     return order?.contract_status === 'OFFICIAL'
-        ? 'Đã phát hành (chưa có thông tin version)'
-        : 'Bản nháp (chưa tạo version)';
+        ? 'Đã phát hành (chưa có thông tin phiên bản)'
+        : 'Bản nháp (chưa tạo phiên bản)';
 }

@@ -80,6 +80,8 @@ function TemplatePicker({ templates, value, onChange, hasContent }: {
 }) {
     return <Select
         value={value}
+        placeholder="Chọn mẫu hợp đồng"
+        notFoundContent="Chưa có mẫu hợp đồng nào. Hãy nhờ quản trị viên tạo mẫu hợp đồng trước."
         optionLabelProp="label"
         virtual={false}
         options={templates.map(t => ({
@@ -562,7 +564,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                 contract_variables: { ...values, sign_date, appendixImages },
                 create_version: createVersion,
             });
-            message.success(createVersion ? "Đã lưu hợp đồng và tạo Version mới!" : "Đã lưu bản nháp hợp đồng thành công!");
+            message.success(createVersion ? "Đã lưu hợp đồng và tạo phiên bản mới!" : "Đã lưu bản nháp hợp đồng thành công!");
 
             if (onSuccess) onSuccess();
         } catch(e) {
@@ -633,7 +635,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                         </Button>}
                         {canUpdate && canCreate && <Tooltip title="Tạo bản lưu trữ không thể chỉnh sửa.">
                             <Button icon={<FileSyncOutlined />} onClick={() => handleSave(true)} disabled={saving}>
-                                Lưu &amp; tạo version
+                                Lưu &amp; tạo phiên bản
                             </Button>
                         </Tooltip>}
                     </div>
@@ -774,7 +776,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
                             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                                 <span style={{ fontWeight: 500 }}>Hình Ảnh Phụ Lục:</span>
-                                <Button size="small" icon={<ReloadOutlined />} onClick={handleResetImages}>Reset</Button>
+                                <Button size="small" icon={<ReloadOutlined />} onClick={handleResetImages}>Đặt lại</Button>
                             </div>
 
                             <AttachmentUpload module="SALES"
