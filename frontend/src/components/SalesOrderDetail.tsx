@@ -1,7 +1,15 @@
 import { PrintButton } from './QuotationTemplate';
 import { splitSalesFooter } from '../utils/salesFooter';
+import {
+    buildSalesOrderSummary,
+    shouldShowProductionSampleTab,
+    hasOrderReturnsOrAllowed,
+    normalizeSalesOrderTabKey,
+    shouldShowOrderDetailFooter,
+    type OrderHistorySegment,
+} from '../utils/salesOrderDetailHelpers';
 import React, { useEffect, useState } from 'react';
-import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, Alert, Card, Space, Spin, Image } from 'antd';
+import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, Alert, Card, Space, Spin, Image, Segmented } from 'antd';
 import { Drawer } from 'antd';
 import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined, RollbackOutlined } from '@ant-design/icons';
 import ExcelJS from 'exceljs';
@@ -55,6 +63,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [activeTab, setActiveTab] = useState('1');
+    const [historySegment, setHistorySegment] = useState<OrderHistorySegment>('quotation');
+    // Giữ "Lịch sử hoạt động" đã mount sau lần xem đầu để đổi Segmented không gọi API lại.
+    const [activityLogsMounted, setActivityLogsMounted] = useState(false);
+    // Phiếu giao cho dải tóm tắt: undefined = đang tải/chưa áp dụng, null = không tải được.
+    const [summaryDeliveries, setSummaryDeliveries] = useState<any[] | null | undefined>(undefined);
     const [orderItems, setOrderItems] = useState<any[]>([]);
     const [totalAmount, setTotalAmount] = useState(0);
     const isMobile = useMobile();
@@ -200,6 +213,25 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             });
         return () => request.abort();
     }, [open, activeTab, orderId, canViewSales]);
+
+    // Tiến độ giao trên dải tóm tắt: dòng đơn không có trường "đã giao", nên tải danh sách
+    // phiếu giao một lần khi mở đơn (tải lại chỉ khi trạng thái đơn đổi, ví dụ sau xuất kho).
+    const orderStatusForSummary = initialData?.status;
+    useEffect(() => {
+        if (!open || isQuotation || !orderId || !canViewSales) {
+            setSummaryDeliveries(undefined);
+            return;
+        }
+        const request = new AbortController();
+        api.get(`/sales/${orderId}/deliveries`, { signal: request.signal })
+            .then(({ data }) => {
+                if (!request.signal.aborted) setSummaryDeliveries(Array.isArray(data) ? data : null);
+            })
+            .catch(() => {
+                if (!request.signal.aborted) setSummaryDeliveries(null);
+            });
+        return () => request.abort();
+    }, [open, isQuotation, orderId, canViewSales, orderStatusForSummary]);
 
     const getAlreadyInvoicedQuantityMap = (invoices: any[], currentItems: any[]) => {
         const qtyMap: Record<string, number> = {};
@@ -850,8 +882,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 setTotalAmount(0);
             }
             setActiveTab('1');
+            setHistorySegment('quotation');
+            setActivityLogsMounted(false);
         }
     }, [open, initialData, isQuotation]);
+
+    useEffect(() => {
+        if (historySegment === 'activity') setActivityLogsMounted(true);
+    }, [historySegment]);
 
     useEffect(() => {
         if (!canFetchZnsLog || !initialData?.id) {
@@ -1381,6 +1419,26 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const primaryCount = 1 + Number(canSave) + Number(showConfirm) + Number(!isMobile && canComplete);
     const { visible, menu } = splitSalesFooter(actions, primaryCount, Boolean(isMobile));
     const footerSize = isMobile ? 'small' : 'middle';
+    const showFooter = shouldShowOrderDetailFooter(activeTab);
+    const showSampleTab = shouldShowProductionSampleTab(initialData, isQuotation);
+    const showReturnsTab = hasOrderReturnsOrAllowed(initialData, canReturnThisOrder, returnsRefreshKey > 0);
+    const orderSummary = buildSalesOrderSummary({
+        order: initialData,
+        items: orderItems,
+        deliveries: Array.isArray(summaryDeliveries) ? summaryDeliveries : undefined,
+        liveTotalAmount: totalAmount,
+        isQuotation,
+    });
+    // Ẩn ô Tiến độ giao khi không có nguồn dữ liệu (báo giá, đơn chưa lưu, tải phiếu giao lỗi).
+    const showDeliveryProgress = !isQuotation && Boolean(initialData?.id) && summaryDeliveries !== null;
+    const summaryColumns = showDeliveryProgress ? 4 : 3;
+    const handleTabChange = (key: string) => {
+        const normalized = normalizeSalesOrderTabKey(key);
+        setActiveTab(normalized.tabKey);
+        if (normalized.historySegment) {
+            setHistorySegment(normalized.historySegment);
+        }
+    };
 
     return (
         <Drawer
@@ -1393,9 +1451,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         {returnProgressTag && <Tag color={returnProgressTag.color} style={{ marginLeft: 5 }}>{returnProgressTag.label}</Tag>}
                     </span>
                     {!isQuotation && confirmedOrder?.confirmed_at && (
-                        <Tag color="green">
-                            Đã xác nhận · {confirmedOrder.confirmed_by_name} · {dayjs(confirmedOrder.confirmed_at).format('HH:mm DD/MM/YYYY')}
-                        </Tag>
+                        <Tooltip title="Dấu xác nhận nội bộ và chốt ước tính chi phí ban đầu; không tự chuyển trạng thái vòng đời đơn hàng.">
+                            <Tag color="cyan" icon={<CheckCircleOutlined />}>
+                                Xác nhận nội bộ · {confirmedOrder.confirmed_by_name} · {dayjs(confirmedOrder.confirmed_at).format('HH:mm DD/MM/YYYY')}
+                            </Tag>
+                        </Tooltip>
                     )}
                     {isMarketingEnabled && latestZnsLog && (
                         latestZnsLog.status === 'SUCCESS' ? (
@@ -1419,11 +1479,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             width={isMobile ? '100%' : '85vw'}
             placement="right"
             styles={{ 
-                body: { padding: isMobile ? 8 : 24, background: 'rgba(255, 255, 255, 0.4)' },
+                body: { padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'rgba(255, 255, 255, 0.4)' },
                 header: { background: 'rgba(255, 255, 255, 0.6)', backdropFilter: 'blur(10px)' },
                 mask: { backdropFilter: 'blur(4px)', backgroundColor: 'rgba(0,0,0,0.2)' }
             }}
-            footer={
+            footer={showFooter ? (
                 <Space wrap size={6} style={{ width: '100%', justifyContent: 'flex-end' }}>
                     <Button size={footerSize} onClick={onClose}>Đóng</Button>
                     {canSave && (
@@ -1448,8 +1508,68 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         </Dropdown>
                     )}
                 </Space>
-            }
+            ) : null}
         >
+            <div
+                style={{
+                    flexShrink: 0,
+                    padding: isMobile ? '8px 12px' : '10px 24px',
+                    background: 'rgba(255, 255, 255, 0.92)',
+                    borderBottom: '1px solid #f0f0f0',
+                    backdropFilter: 'blur(8px)',
+                }}
+            >
+                <div
+                    style={{
+                        display: 'grid',
+                        gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : `repeat(${summaryColumns}, minmax(0, 1fr)) auto`,
+                        gap: isMobile ? '6px 10px' : '8px 16px',
+                        alignItems: 'center',
+                    }}
+                >
+                    <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 11, color: '#8c8c8c', lineHeight: '16px' }}>Giá trị đơn</div>
+                        <div style={{ fontSize: isMobile ? 13 : 14, fontWeight: 600, color: '#1f1f1f', whiteSpace: 'nowrap' }}>
+                            {orderSummary.orderValueText}
+                        </div>
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 11, color: '#8c8c8c', lineHeight: '16px' }}>Đã thu</div>
+                        <div style={{ fontSize: isMobile ? 13 : 14, fontWeight: 600, color: '#389e0d', whiteSpace: 'nowrap' }}>
+                            {orderSummary.paidAmountText}
+                        </div>
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 11, color: '#8c8c8c', lineHeight: '16px' }}>Còn phải thu</div>
+                        <div style={{ fontSize: isMobile ? 13 : 14, fontWeight: 600, color: orderSummary.remainingAmount && orderSummary.remainingAmount > 0 ? '#cf1322' : '#595959', whiteSpace: 'nowrap' }}>
+                            {orderSummary.remainingAmountText}
+                        </div>
+                    </div>
+                    {showDeliveryProgress && (
+                        <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 11, color: '#8c8c8c', lineHeight: '16px' }}>Tiến độ giao</div>
+                            <div style={{ fontSize: isMobile ? 13 : 14, fontWeight: 600, color: '#1677ff', whiteSpace: 'nowrap' }}>
+                                {orderSummary.deliveryProgressText}
+                            </div>
+                        </div>
+                    )}
+                    <div
+                        style={{
+                            gridColumn: isMobile ? '1 / -1' : undefined,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: isMobile ? 'flex-start' : 'flex-end',
+                            gap: 6,
+                            flexWrap: 'wrap',
+                        }}
+                    >
+                        <Tag color={orderSummary.statusMeta.color} style={{ margin: 0 }}>
+                            {orderSummary.statusMeta.label}
+                        </Tag>
+                    </div>
+                </div>
+            </div>
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: isMobile ? 8 : 24 }}>
             {aiDraftId && (
                 <Alert
                     type="warning"
@@ -1459,8 +1579,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     style={{ marginBottom: 16, borderRadius: 6 }}
                 />
             )}
-            <Tabs activeKey={activeTab} onChange={setActiveTab} size={isMobile ? 'small' : 'middle'}>
-                <Tabs.TabPane tab={isMobile ? '1. SP' : '1. Thông tin & Sản phẩm'} key="1">
+            <Tabs activeKey={activeTab} onChange={handleTabChange} size={isMobile ? 'small' : 'middle'}>
+                <Tabs.TabPane tab={isMobile ? 'SP' : 'Thông tin & Sản phẩm'} key="1">
                     <Form form={form} layout="vertical" onValuesChange={handleFormValuesChange}>
                         <Row gutter={[16, isMobile ? 0 : 16]}>
                             <Col xs={24} sm={8}><Form.Item name="order_code" label="Mã đơn"><Input disabled placeholder="Tự động" /></Form.Item></Col>
@@ -1823,7 +1943,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         </Row>
                     </Form>
                 </Tabs.TabPane>
-                <Tabs.TabPane tab={isMobile ? '2. HĐ' : '2. Hợp đồng & Hóa đơn'} key="invoice">
+                <Tabs.TabPane tab={isMobile ? 'HĐ' : 'Hợp đồng & Hóa đơn'} key="invoice">
                     <Form form={form} layout="vertical">
                         <div style={{ padding: 10, background: '#fff', border: '1px solid #d9d9d9', borderRadius: 4, marginBottom: 15 }}>
                             <div style={{ fontWeight: 600, marginBottom: 10, color: '#272F72' }}><FileTextOutlined /> TẠO HỢP ĐỒNG</div>
@@ -2145,7 +2265,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 {initialData?.id && !isQuotation && (
                     <>
                         {canViewFinance && (
-                            <Tabs.TabPane tab={isMobile ? '3. TT' : '3. Thanh toán'} key="2">
+                            <Tabs.TabPane tab={isMobile ? 'TT' : 'Thanh toán'} key="2">
                                 <SalesPayments
                                     orderId={initialData.id}
                                     orderCode={initialData.order_code}
@@ -2159,7 +2279,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 />
                             </Tabs.TabPane>
                         )}
-                        <Tabs.TabPane tab={isMobile ? '4. GH' : '4. Giao hàng'} key="3">
+                        <Tabs.TabPane tab={isMobile ? 'GH' : 'Giao hàng & Kho'} key="3">
                             <div style={{ padding: isMobile ? 6 : 10, background: '#f5f5f5', borderRadius: 4, marginBottom: 15 }}>
                                 <div style={{ fontStyle: 'italic', color: '#666', marginBottom: 10, fontSize: 12 }}>
                                     <InfoCircleOutlined /> Lấy từ "Danh sách chi nhánh" của Khách hàng
@@ -2185,43 +2305,77 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             </div>
                             <SalesDeliveries order={initialData} products={products} customers={customers} onSuccess={onSuccess} />
                         </Tabs.TabPane>
-                        <Tabs.TabPane tab={isMobile ? '5. Chat' : '5. Trao đổi'} key="4">
-                            <SalesComments
-                                orderId={initialData.id}
-                                defaultTab={defaultCommentTab}
-                                highlightCommentId={highlightCommentId}
-                            />
+                        <Tabs.TabPane tab={isMobile ? 'Việc' : 'Công việc & Trao đổi'} key="4">
+                            <Row gutter={[16, 16]}>
+                                <Col xs={24} xl={14}>
+                                    <Card size="small" title="Trao đổi" bodyStyle={{ padding: isMobile ? 8 : 12 }}>
+                                        <SalesComments
+                                            orderId={initialData.id}
+                                            defaultTab={defaultCommentTab}
+                                            highlightCommentId={highlightCommentId}
+                                        />
+                                    </Card>
+                                </Col>
+                                <Col xs={24} xl={10}>
+                                    <Card size="small" title="Checklist công việc" bodyStyle={{ padding: isMobile ? 8 : 12 }}>
+                                        <SalesChecklistPanel
+                                            orderId={initialData.id}
+                                            orderStatus={initialData.status}
+                                            assigneeName={initialData?.assigned_to?.full_name || initialData?.assigned_to?.username}
+                                            onRefresh={onSuccess}
+                                        />
+                                    </Card>
+                                </Col>
+                            </Row>
                         </Tabs.TabPane>
-                        <Tabs.TabPane tab={isMobile ? '6. CL' : '6. Checklist'} key="5">
-                            <SalesChecklistPanel orderId={initialData.id} orderStatus={initialData.status} onRefresh={onSuccess} />
+                        {showSampleTab && (
+                            <Tabs.TabPane tab={isMobile ? 'Mẫu' : 'Mẫu SX'} key="sample_images">
+                                <SampleImagesTab
+                                    orderId={initialData.id}
+                                    initialImages={initialData.approved_sample_images || []}
+                                    isApproved={initialData.is_production_sample_approved}
+                                    onApprove={canUpdateSales ? handleApproveSamples : undefined}
+                                    onSave={(images) => { initialData.approved_sample_images = images; }}
+                                    isQuotation={isQuotation}
+                                />
+                            </Tabs.TabPane>
+                        )}
+                        <Tabs.TabPane tab={isMobile ? 'LS' : 'Lịch sử'} key="quotation_history">
+                            <div>
+                                <div style={{ marginBottom: 16 }}>
+                                    <Segmented
+                                        value={historySegment}
+                                        onChange={(val) => setHistorySegment(val as OrderHistorySegment)}
+                                        options={[
+                                            { label: 'Lịch sử báo giá', value: 'quotation' },
+                                            { label: 'Lịch sử hoạt động', value: 'activity' },
+                                        ]}
+                                    />
+                                </div>
+                                <div style={{ display: historySegment === 'quotation' ? undefined : 'none' }}>
+                                    <QuotationHistoryTab revisions={revisions} products={products} customers={customers} />
+                                </div>
+                                {(activityLogsMounted || historySegment === 'activity') && (
+                                    <div style={{ display: historySegment === 'activity' ? undefined : 'none' }}>
+                                        <SalesActivityLogsTab key={confirmedOrder?.confirmed_at || 'pending'} orderId={initialData.id} />
+                                    </div>
+                                )}
+                            </div>
                         </Tabs.TabPane>
-                        <Tabs.TabPane tab={isMobile ? '7. Mẫu' : '7. Mẫu SX'} key="sample_images">
-                            <SampleImagesTab
-                                orderId={initialData.id}
-                                initialImages={initialData.approved_sample_images || []}
-                                isApproved={initialData.is_production_sample_approved}
-                                onApprove={canUpdateSales ? handleApproveSamples : undefined}
-                                onSave={(images) => { initialData.approved_sample_images = images; }}
-                                isQuotation={isQuotation}
-                            />
-                        </Tabs.TabPane>
-                        <Tabs.TabPane tab={isMobile ? '8. BG' : '8. Lịch sử Báo giá'} key="quotation_history">
-                            <QuotationHistoryTab revisions={revisions} products={products} customers={customers} />
-                        </Tabs.TabPane>
-                        <Tabs.TabPane tab={isMobile ? '9. LS' : '9. Lịch sử hoạt động'} key="activity_logs">
-                            <SalesActivityLogsTab key={confirmedOrder?.confirmed_at || 'pending'} orderId={initialData.id} />
-                        </Tabs.TabPane>
-                        <Tabs.TabPane tab={isMobile ? '10. Trả' : '10. Trả hàng'} key="returns">
-                            <SalesReturnListPanel
-                                salesOrderId={initialData.id}
-                                onCreateReturn={canReturnThisOrder ? () => setReturnModalOpen(true) : undefined}
-                                onChanged={onSuccess}
-                                refreshTrigger={returnsRefreshKey}
-                            />
-                        </Tabs.TabPane>
+                        {showReturnsTab && (
+                            <Tabs.TabPane tab={isMobile ? 'Trả' : 'Trả hàng'} key="returns">
+                                <SalesReturnListPanel
+                                    salesOrderId={initialData.id}
+                                    onCreateReturn={canReturnThisOrder ? () => setReturnModalOpen(true) : undefined}
+                                    onChanged={onSuccess}
+                                    refreshTrigger={returnsRefreshKey}
+                                />
+                            </Tabs.TabPane>
+                        )}
                     </>
                 )}
             </Tabs>
+            </div>
 
             {/* CANCEL REASON MODAL */}
             <CancelOrderModal
@@ -2740,7 +2894,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 onClose={() => setReturnModalOpen(false)}
                 onSuccess={() => {
                     setReturnsRefreshKey((k) => k + 1);
-                    setActiveTab('returns');
+                    handleTabChange('returns');
                     onSuccess();
                 }}
             />
