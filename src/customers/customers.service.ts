@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import { todayVN } from '../common/business-date';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, In } from 'typeorm';
@@ -156,10 +157,8 @@ export class CustomersService {
 
     // --- AUTO-GENERATE CUSTOMER CODE ---
     private async generateCustomerCode(): Promise<string> {
-        const now = new Date();
-        const yy = now.getFullYear().toString().slice(-2);
-        const mm = (now.getMonth() + 1).toString().padStart(2, '0');
-        const prefix = `KH-${yy}${mm}-`;
+        const yymm = todayVN().slice(2, 7).replace('-', '');
+        const prefix = `KH-${yymm}-`;
 
         // Find the latest customer code with this prefix
         const latest = await this.customerRepo
