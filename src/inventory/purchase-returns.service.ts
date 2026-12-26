@@ -163,21 +163,21 @@ interface ValidatedReturnDraft {
 
 /**
  * Ngày nghiệp vụ VN cho chứng từ trả NCC từ ngày người dùng gửi (trống ⇒ hôm nay theo giờ VN).
- * Chuỗi giờ không kèm múi giờ vẫn chấp nhận như trước; ngày không hợp lệ ⇒ 400 thay vì lỗi 500.
+ * Nhận YYYY-MM-DD, thời điểm ISO có múi giờ, hoặc giờ không kèm múi giờ (hiểu là giờ VN); dạng khác hoặc ngày sai ⇒ 400.
  */
 export function toPurchaseReturnTxDate(raw: unknown): string {
   const value = typeof raw === 'string' ? raw.trim() : raw;
   if (!value) return todayVN();
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) throw new BadRequestException('Ngày chứng từ không hợp lệ');
-    return toBusinessDate(value);
-  }
   try {
-    return toBusinessDate(String(value));
+    if (value instanceof Date) return toBusinessDate(value);
+    const text = String(value);
+    // Giờ không kèm múi giờ được hiểu là giờ VN (người nhập ở VN) ⇒ lấy phần ngày, không phụ thuộc múi giờ máy chủ.
+    const naive = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/.exec(text);
+    return toBusinessDate(naive ? naive[1] : text);
   } catch {
-    const parsed = new Date(String(value));
-    if (Number.isNaN(parsed.getTime())) throw new BadRequestException('Ngày chứng từ không hợp lệ');
-    return toBusinessDate(parsed);
+    throw new BadRequestException(
+      'Ngày chứng từ không hợp lệ (dùng YYYY-MM-DD hoặc thời điểm ISO có múi giờ)',
+    );
   }
 }
 /**
@@ -197,10 +197,9 @@ export function settleRequestFingerprint(dto: SettlePurchaseReturnDto = {}): str
     const raw = text(value);
     if (!raw) return null;
     try {
-      return toBusinessDate(raw);
+      return toPurchaseReturnTxDate(raw);
     } catch {
-      const parsed = new Date(raw);
-      return Number.isNaN(parsed.getTime()) ? raw : toBusinessDate(parsed);
+      return raw;
     }
   };
   const prices = Array.isArray(dto?.document_prices)

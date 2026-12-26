@@ -549,8 +549,21 @@ describe('toPurchaseReturnTxDate', () => {
         expect(toPurchaseReturnTxDate('2026-04-01T00:30:00+07:00')).toBe('2026-04-01');
     });
 
-    it('chấp nhận chuỗi giờ không kèm múi giờ như trước, ngày sai trả 400', () => {
-        expect(toPurchaseReturnTxDate('2026-04-01T10:00')).toMatch(/^2026-04-0[12]$/);
-        expect(() => toPurchaseReturnTxDate('không phải ngày')).toThrow(BadRequestException);
+    it('giờ không kèm múi giờ hiểu là giờ VN, không phụ thuộc máy chủ', () => {
+        expect(toPurchaseReturnTxDate('2026-03-31T20:00')).toBe('2026-03-31');
+        expect(toPurchaseReturnTxDate('2026-04-01T00:30:00')).toBe('2026-04-01');
+    });
+
+    it.each(['không phải ngày', '2026-02-30', '04/05/2026', '9999-12-31T18:00:00Z', new Date('invalid')])(
+        'ngày sai, mơ hồ hoặc vượt miền trả 400: %s',
+        (bad) => {
+            expect(() => toPurchaseReturnTxDate(bad)).toThrow(BadRequestException);
+        },
+    );
+
+    it('dấu vân tay tất toán không ném lỗi với ngày sai (settle tự trả 400)', () => {
+        expect(() => settleRequestFingerprint({ date: '9999-12-31T18:00:00Z' } as any)).not.toThrow();
+        expect(settleRequestFingerprint({ date: '2026-04-01T00:30:00+07:00' } as any))
+            .toBe(settleRequestFingerprint({ date: '2026-04-01' } as any));
     });
 });
