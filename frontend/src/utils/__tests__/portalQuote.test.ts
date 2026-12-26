@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { portalProductName, portalStatus } from '../portalQuote.ts';
+import { isValidPortalContactFormat, portalProductName, portalStatus } from '../portalQuote.ts';
 
 test('Tên sản phẩm ưu tiên tên trên báo giá rồi đến danh mục khi thiếu nội dung VAT', () => {
     const item = { product: { name: 'Sản phẩm Demo' }, sku: 'DEMO' };
@@ -19,4 +19,20 @@ test('Phân biệt phản hồi vừa gửi với trạng thái đơn khi mở l
     assert.equal(portalStatus('CANCELLED', 'REJECT'), 'Đã từ chối');
     assert.equal(portalStatus('CANCELLED'), 'Đã hủy');
     assert.equal(portalStatus('DELIVERED', 'ACCEPT'), 'Đã giao hàng');
+});
+
+test('Kiểm tra định dạng SĐT hoặc email ở client không cần dữ liệu khách', () => {
+    assert.equal(isValidPortalContactFormat('0900000001'), true);
+    assert.equal(isValidPortalContactFormat('+84 900-000-001'), true);
+    assert.equal(isValidPortalContactFormat('0900.000.001'), true);
+    assert.equal(isValidPortalContactFormat('buyer@example.com'), true);
+    assert.equal(isValidPortalContactFormat('  Buyer@Example.COM '), true);
+
+    assert.equal(isValidPortalContactFormat(''), false);
+    assert.equal(isValidPortalContactFormat('   '), false);
+    assert.equal(isValidPortalContactFormat('---'), false);
+    assert.equal(isValidPortalContactFormat('12345'), false);
+    assert.equal(isValidPortalContactFormat('khong-hop-le'), false);
+    assert.equal(isValidPortalContactFormat('buyer@'), false);
+    assert.equal(isValidPortalContactFormat('@example.com'), false);
 });
