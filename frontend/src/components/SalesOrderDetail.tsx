@@ -11,7 +11,9 @@ import {
 import React, { useEffect, useState } from 'react';
 import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, Alert, Card, Space, Spin, Image, Segmented } from 'antd';
 import { Drawer } from 'antd';
-import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined, RollbackOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
+import { buildOrderWorkspacePath } from '../utils/orderWorkspaceNav';
+import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined, RollbackOutlined, ExpandOutlined } from '@ant-design/icons';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import api from '../utils/api';
@@ -57,9 +59,58 @@ interface Props {
     defaultCommentTab?: string;  // For deep linking from notifications
     highlightCommentId?: string; // Comment to highlight/scroll to
     aiDraftId?: string;
+    variant?: 'drawer' | 'page';
 }
 
-const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, products, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId }) => {
+interface ShellProps {
+    isPage: boolean; open?: boolean; onClose: () => void; isMobile?: boolean;
+    orderCode?: string; title: React.ReactNode; expandButton: React.ReactNode; footer: React.ReactNode;
+    children: React.ReactNode;
+}
+
+const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, orderCode, title, expandButton, footer, children }) => {
+    if (!isPage) {
+        return (
+            <Drawer
+                title={<div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{title}{expandButton}</div>}
+                open={open}
+                onClose={onClose}
+                width={isMobile ? '100%' : '85vw'}
+                placement="right"
+                styles={{
+                    body: { padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'rgba(255, 255, 255, 0.4)' },
+                    header: { background: 'rgba(255, 255, 255, 0.6)', backdropFilter: 'blur(10px)' },
+                    mask: { backdropFilter: 'blur(4px)', backgroundColor: 'rgba(0,0,0,0.2)' }
+                }}
+                footer={footer}
+            >
+                {children}
+            </Drawer>
+        );
+    }
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 120px)', maxWidth: '100%', overflowX: 'hidden', background: '#fff', borderRadius: 8 }}>
+            <div style={{ padding: isMobile ? '8px 12px' : '12px 24px', borderBottom: '1px solid #f0f0f0' }}>
+                <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>
+                    <a onClick={onClose}>Đơn hàng</a> / {orderCode}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Button size="small" icon={<RollbackOutlined />} onClick={onClose}>Quay lại danh sách</Button>
+                    {title}
+                </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>{children}</div>
+            {footer ? <div style={{ padding: '10px 16px', borderTop: '1px solid #f0f0f0', position: 'sticky', bottom: 0, background: '#fff' }}>{footer}</div> : null}
+        </div>
+    );
+};
+
+
+const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, products, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer' }) => {
+    const navigate = useNavigate();
+    const isPage = variant === 'page';
+    // Chế độ trang: lưu/chuyển trạng thái xong ở lại trang (onSuccess nạp lại đơn), chỉ ngăn kéo mới đóng.
+    const closeAfterAction = () => { if (!isPage) onClose(); };
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [activeTab, setActiveTab] = useState('1');
@@ -1183,7 +1234,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 message.success(isQuotation ? 'Tạo báo giá thành công' : 'Tạo đơn hàng thành công');
             }
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu đơn hàng'); }
         finally { setLoading(false); }
     };
@@ -1223,7 +1274,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             onOk: async () => {
                 try {
                     await api.post(`/sales/${initialData.id}/complete`);
-                    message.success('Đã hoàn tất đơn hàng'); onSuccess(); onClose();
+                    message.success('Đã hoàn tất đơn hàng'); onSuccess(); closeAfterAction();
                 } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
             },
         });
@@ -1239,7 +1290,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             else await api.post(`/sales/${id}/production-sample-approval`, { approved });
             message.success('Đã cập nhật trạng thái đơn hàng');
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
         }
@@ -1262,7 +1313,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             message.success('Đã chuyển đơn hàng về chờ xử lý');
             setRevertDepositOpen(false);
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
         } finally {
@@ -1277,7 +1328,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             await api.post(`/sales/${initialData.id}/approve-samples`);
             message.success('Đã duyệt mẫu thành công');
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e) {
             message.error('Lỗi khi duyệt mẫu');
         }
@@ -1292,7 +1343,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             setCancelModalOpen(false);
             setCancelReason('');
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch {
             message.error('Lỗi khi hủy đơn');
         }
@@ -1306,7 +1357,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             message.success('Đã tạo phiên bản mới');
             // Reload data
             onSuccess();
-            onClose();
+            closeAfterAction();
         } catch (e) {
             message.error('Lỗi tạo revision');
         }
@@ -1360,7 +1411,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     if (!canDeleteSales) return;
                     await api.delete(`/sales/${type === 'quote' ? 'quote/' : ''}${id}`);
                     message.success('Đã xóa thành công');
-                    onSuccess();
+                    if (!isPage) onSuccess();
                     onClose();
                 } catch (e: any) {
                     message.error(e?.response?.data?.message || 'Lỗi khi xóa');
@@ -1441,7 +1492,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     return (
-        <Drawer
+        <DetailShell
+            isPage={isPage}
+            open={open}
+            onClose={onClose}
+            isMobile={isMobile}
+            orderCode={initialData?.order_code}
             title={
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: isMobile ? 14 : 16 }}>
@@ -1474,15 +1530,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     )}
                 </div>
             }
-            open={open}
-            onClose={onClose}
-            width={isMobile ? '100%' : '85vw'}
-            placement="right"
-            styles={{ 
-                body: { padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'rgba(255, 255, 255, 0.4)' },
-                header: { background: 'rgba(255, 255, 255, 0.6)', backdropFilter: 'blur(10px)' },
-                mask: { backdropFilter: 'blur(4px)', backgroundColor: 'rgba(0,0,0,0.2)' }
-            }}
+            expandButton={!isPage && initialData?.id && !isQuotation && buildOrderWorkspacePath(initialData.id) ? (
+                <Button size="small" icon={<ExpandOutlined />} onClick={() => { onClose(); navigate(buildOrderWorkspacePath(initialData.id)!); }}>Mở trang đầy đủ</Button>
+            ) : null}
             footer={showFooter ? (
                 <Space wrap size={6} style={{ width: '100%', justifyContent: 'flex-end' }}>
                     <Button size={footerSize} onClick={onClose}>Đóng</Button>
@@ -2899,7 +2949,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 }}
             />
 
-        </Drawer>
+        </DetailShell>
     );
 };
 

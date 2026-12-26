@@ -67,6 +67,7 @@ export const ROUTE_PACKAGES: Record<string, PackageKey> = {
   '/sales/bod': PackageKey.SALES,
   '/sales/bod-follow-up': PackageKey.SALES,
   '/orders': PackageKey.SALES,
+  '/orders/:id': PackageKey.SALES,
   '/sales/pricelist': PackageKey.SALES,
   '/sales/promotions': PackageKey.SALES,
 
