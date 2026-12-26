@@ -27,6 +27,7 @@ import {
 } from './portal-write.dto';
 import { runPortalWrite } from './portal-write-request';
 import { getPortalSessionTtlMs } from '../common/security/session-ttl.util';
+import { toBusinessDate, todayVN } from '../common/business-date';
 
 @Controller('public/portal')
 @UseGuards(RateLimitGuard)
@@ -683,8 +684,8 @@ export class PortalController {
             );
 
             const toYmd = (d: Date | string) =>
-                d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
-            const today = new Date().toISOString().split('T')[0];
+                d instanceof Date ? toBusinessDate(d) : String(d).slice(0, 10);
+            const today = todayVN();
             if (!promotion.is_active || toYmd(promotion.start_date) > today || toYmd(promotion.end_date) < today) {
                 throw new BadRequestException('Chương trình khuyến mãi đã hết hạn hoặc không còn hiệu lực');
             }

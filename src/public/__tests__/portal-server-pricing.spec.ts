@@ -1,4 +1,4 @@
-import { BadRequestException, HttpStatus } from '@nestjs/common';
+import { BadRequestException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { PortalController } from '../portal.controller';
 import { SalesService } from '../../sales/sales.service';
 import { Promotion, DiscountType } from '../../sales/promotion.entity';
@@ -252,6 +252,68 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
 
       expect(salesService.createOrderFromPromotion).not.toHaveBeenCalled();
     });
+
+    describe('VN business date boundary at 2027-01-04T18:30:00Z (= 2027-01-05 01:30 VN)', () => {
+      beforeEach(() => {
+        jest.useFakeTimers().setSystemTime(new Date('2027-01-04T18:30:00Z'));
+      });
+      afterEach(() => jest.useRealTimers());
+
+      it('accepts promotion starting 2027-01-05 on portal order', async () => {
+        const salesService = {
+          getPromotionWithProducts: jest.fn().mockResolvedValue({
+            promotion: {
+              ...activePromo,
+              start_date: '2027-01-05',
+              end_date: '2027-01-31',
+            },
+            products: promoProducts,
+          }),
+          createOrderFromPromotion: jest.fn(async (_id, dto) => ({
+            id: 201,
+            order_code: 'BG-PROMO-VN-01',
+            ...dto,
+          })),
+        };
+        const { controller } = makePortalController({ salesService });
+
+        const res = await controller.orderFromPromotion(
+          'khach-hang-demo-1',
+          '7',
+          'Bearer demo-portal-token',
+          { items: [{ sku: 'SKU-PROMO-01', quantity: 5 }] },
+        );
+
+        expect(res.success).toBe(true);
+        expect(salesService.createOrderFromPromotion).toHaveBeenCalledTimes(1);
+      });
+
+      it('rejects promotion ending 2027-01-04 on portal order', async () => {
+        const salesService = {
+          getPromotionWithProducts: jest.fn().mockResolvedValue({
+            promotion: {
+              ...activePromo,
+              start_date: '2027-01-01',
+              end_date: '2027-01-04',
+            },
+            products: promoProducts,
+          }),
+          createOrderFromPromotion: jest.fn(),
+        };
+        const { controller } = makePortalController({ salesService });
+
+        await expect(
+          controller.orderFromPromotion(
+            'khach-hang-demo-1',
+            '7',
+            'Bearer demo-portal-token',
+            { items: [{ sku: 'SKU-PROMO-01', quantity: 5 }] },
+          ),
+        ).rejects.toMatchObject({ status: HttpStatus.BAD_REQUEST });
+
+        expect(salesService.createOrderFromPromotion).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('PortalController.createCustomOrder', () => {
@@ -474,6 +536,48 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
       });
 
       await expect(service.getPromotionWithProducts(7, 1)).rejects.toThrow(BadRequestException);
+    });
+
+    describe('getPromotionWithProducts VN date boundary at 2027-01-04T18:30:00Z (= 2027-01-05 01:30 VN)', () => {
+      beforeEach(() => {
+        jest.useFakeTimers().setSystemTime(new Date('2027-01-04T18:30:00Z'));
+      });
+      afterEach(() => jest.useRealTimers());
+
+      it('accepts promotion starting 2027-01-05', async () => {
+        const { service, promoRepo } = makeSalesService({ affected: 1 });
+        promoRepo.findOne.mockResolvedValue({
+          id: 7,
+          name: 'KM 05/01',
+          is_active: true,
+          start_date: '2027-01-05',
+          end_date: '2027-01-31',
+          applicable_customer_ids: [],
+          applicable_product_ids: [],
+          max_uses: null,
+          used_count: 0,
+        });
+
+        const res = await service.getPromotionWithProducts(7, 1);
+        expect(res.promotion.id).toBe(7);
+      });
+
+      it('rejects promotion ending 2027-01-04 as expired', async () => {
+        const { service, promoRepo } = makeSalesService({ affected: 1 });
+        promoRepo.findOne.mockResolvedValue({
+          id: 8,
+          name: 'KM hết hạn 04/01',
+          is_active: true,
+          start_date: '2027-01-01',
+          end_date: '2027-01-04',
+          applicable_customer_ids: [],
+          applicable_product_ids: [],
+          max_uses: null,
+          used_count: 0,
+        });
+
+        await expect(service.getPromotionWithProducts(8, 1)).rejects.toThrow(NotFoundException);
+      });
     });
 
     it('blocks negative numbers in calculateOrderTotals', () => {
