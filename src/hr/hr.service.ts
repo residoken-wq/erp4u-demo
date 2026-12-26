@@ -28,7 +28,7 @@ import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { TenantContext } from '../common/tenancy/tenant-context';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { dayBoundsVN, monthBoundsVN, toBusinessDate } from '../common/business-date';
+import { dayBoundsVN, monthBoundsVN, shiftBusinessDate, toBusinessDate, todayVN } from '../common/business-date';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -220,15 +220,16 @@ export class HrService {
             throw new BadRequestException('Nhân viên chấm công không hợp lệ.');
         }
         const now = new Date();
-        const today = new Date(now);
-        today.setHours(0, 0, 0, 0);
-        const period = { employee_id: employeeId, month: today.getMonth() + 1, year: today.getFullYear() };
+        const today = todayVN(now);
+        const [year, month] = today.split('-').map(Number);
+        const period = { employee_id: employeeId, month, year };
+        const attendanceDate = today as unknown as Date;
 
         return this.attendanceRepo.manager.transaction(async (manager) => {
             await this.lockPayrollPeriod(manager, period);
             const repo = manager.getRepository(Attendance);
             const attendance = await repo.findOne({
-                where: { employee_id: employeeId, date: today },
+                where: { employee_id: employeeId, date: attendanceDate },
                 order: { check_in: 'DESC' },
             });
 
@@ -241,19 +242,19 @@ export class HrService {
                 where: { id: employeeId },
                 relations: ['work_shift'],
             });
-            let isLate = now.getHours() >= 9;
+            const dayStartMs = dayBoundsVN(today).start.getTime();
+            let isLate = now.getTime() >= dayStartMs + 9 * 60 * 60_000;
 
             if (employee?.work_shift?.start_time) {
                 const [hours, minutes] = employee.work_shift.start_time.split(':').map(Number);
                 const tolerance = employee.work_shift.late_tolerance_minutes || 0;
-                const shiftStart = new Date(today);
-                shiftStart.setHours(hours, minutes + tolerance, 0, 0);
-                isLate = now.getTime() > shiftStart.getTime();
+                const shiftStartMs = dayStartMs + (hours * 60 + minutes + tolerance) * 60_000;
+                isLate = now.getTime() > shiftStartMs;
             }
 
             return repo.save(repo.create({
                 employee_id: employeeId,
-                date: today,
+                date: attendanceDate,
                 check_in: now,
                 status: isLate ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
             }));
@@ -353,8 +354,7 @@ export class HrService {
     }
 
     async checkOut(employeeId: number) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        const today = todayVN() as unknown as Date;
 
         const attendance = await this.attendanceRepo.findOne({
             where: { employee_id: employeeId, date: today },
@@ -1786,12 +1786,9 @@ You MUST return ONLY a valid JSON object in this structure:
             throw new ConflictException(`Ứng viên không ở trạng thái chờ duyệt đánh giá (ASSESSED) (hiện tại: ${assessment.candidate.status})`);
         }
 
-        const scheduledDate = scheduleData?.scheduled_at ? new Date(scheduleData.scheduled_at) : (() => {
-            const d = new Date();
-            d.setDate(d.getDate() + 3);
-            d.setHours(14, 0, 0, 0); // Default to 2:00 PM 3 days later
-            return d;
-        })();
+        const scheduledDate = scheduleData?.scheduled_at
+            ? new Date(scheduleData.scheduled_at)
+            : new Date(`${shiftBusinessDate(todayVN(), 3)}T14:00:00+07:00`);
 
         const interview = this.interviewRepo.create({
             candidate_id: assessment.candidate_id,

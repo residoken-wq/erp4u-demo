@@ -160,13 +160,13 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
         work_shift: { start_time: '08:00', late_tolerance_minutes: 15 },
       });
 
-      // 08:10 local time => within 08:15 => PRESENT
-      jest.setSystemTime(new Date(2026, 5, 10, 8, 10, 0));
+      // 08:10 VN time => within 08:15 => PRESENT
+      jest.setSystemTime(new Date('2026-06-10T08:10:00+07:00'));
       const onTime = await service.checkIn(1);
       expect((onTime as any).status).toBe(AttendanceStatus.PRESENT);
 
-      // 08:20 local time => past 08:15 => LATE
-      jest.setSystemTime(new Date(2026, 5, 10, 8, 20, 0));
+      // 08:20 VN time => past 08:15 => LATE
+      jest.setSystemTime(new Date('2026-06-10T08:20:00+07:00'));
       const late = await service.checkIn(1);
       expect((late as any).status).toBe(AttendanceStatus.LATE);
     });
@@ -176,7 +176,7 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
       mockAttendanceRepo.findOne.mockResolvedValue(null);
       mockEmployeeRepo.findOne.mockResolvedValue({ id: 2, work_shift: null });
 
-      jest.setSystemTime(new Date(2026, 5, 10, 9, 5, 0));
+      jest.setSystemTime(new Date('2026-06-10T09:05:00+07:00'));
       const res = await service.checkIn(2);
       expect((res as any).status).toBe(AttendanceStatus.LATE);
     });
