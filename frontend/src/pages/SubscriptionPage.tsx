@@ -35,7 +35,9 @@ const STATUS_LABELS: Record<string, { text: string; color: string }> = {
 export const SubscriptionPage: React.FC = () => {
   const { subscription, users, packages, loading, refetch } = useSubscription();
 
-  const canViewInvoices = !!usePermission('SYSTEM', 'update');
+  const canManageSystem = !!usePermission('SYSTEM', 'update');
+  const canViewFinance = !!usePermission('FINANCE', 'view');
+  const canViewInvoices = canManageSystem || canViewFinance;
   const [invoices, setInvoices] = useState<TenantInvoiceSummary[]>([]);
 
   useEffect(() => {

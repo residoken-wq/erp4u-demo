@@ -1,7 +1,7 @@
 import { Controller, Get, UseGuards, Inject } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { AuthOnly, Perm } from '../auth/permissions.decorator';
+import { AnyPerm, AuthOnly } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import {
   SUBSCRIPTION_INFO_PROVIDER,
@@ -54,12 +54,12 @@ export class SystemSubscriptionController {
   }
 
   /**
-   * Hoá đơn của tenant (chỉ xem). Quyền: SYSTEM.update (quản trị hệ thống) —
+   * Hoá đơn của tenant (chỉ xem). Quyền: SYSTEM.update (quản trị) hoặc FINANCE.view (kế toán) —
    * hoá đơn là thông tin tài chính, không mở cho mọi user.
    */
   @Get('subscription/invoices')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @Perm('SYSTEM', 'update')
+  @AnyPerm(['SYSTEM', 'update'], ['FINANCE', 'view'])
   async listInvoices(): Promise<TenantInvoiceSummary[]> {
     if (this.demoModeService.isDemoMode()) return [];
     if (typeof this.subscriptionInfoProvider.listInvoices !== 'function') return [];

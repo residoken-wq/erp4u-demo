@@ -112,12 +112,12 @@ describe('SystemSubscriptionController', () => {
     const make = (provider: SubscriptionInfoProvider) =>
       new SystemSubscriptionController(provider, mockQuotaService, mockEntitlementProvider, mockDemoModeService);
 
-    it('requires SYSTEM.update permission', () => {
+    it('requires SYSTEM.update or FINANCE.view permission', () => {
       const keys = Reflect.getMetadataKeys(SystemSubscriptionController.prototype.listInvoices);
       const metas = keys.map((k) => Reflect.getMetadata(k, SystemSubscriptionController.prototype.listInvoices));
       expect(metas).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ tier: 'PERM', any: [{ module: 'SYSTEM', action: 'update' }] }),
+          expect.objectContaining({ tier: 'PERM', any: [{ module: 'SYSTEM', action: 'update' }, { module: 'FINANCE', action: 'view' }] }),
         ]),
       );
     });
