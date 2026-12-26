@@ -2289,7 +2289,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:511",
+        "frontend/src/App.tsx:513",
         "frontend/src/pages/PortalQuotePage.tsx:191",
         "frontend/src/pages/PortalQuotePage.tsx:199",
         "frontend/src/pages/PortalQuotePage.tsx:210",
@@ -13559,7 +13559,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:511",
+        "frontend/src/App.tsx:513",
         "frontend/src/pages/PortalQuotePage.tsx:168",
         "frontend/src/pages/PortalQuotePage.tsx:199",
         "frontend/src/pages/PortalQuotePage.tsx:207",
@@ -15022,6 +15022,84 @@
         {
           "title": "Xử lý khi bị chặn",
           "description": "Nếu thấy “Nhập năm có 4 chữ số.” hoặc “Giá trị chỉ tiêu không hợp lệ”, sửa kỳ hoặc các giá trị được báo lỗi. Nếu máy chủ báo “Nhân viên không tồn tại” hoặc “Nhân viên hoặc kỳ chỉ tiêu không hợp lệ”, kiểm tra lại nhân viên và kỳ trước khi lưu."
+        }
+      ]
+    },
+    {
+      "id": "SAL-028",
+      "type": "howto",
+      "status": "review",
+      "packages": [
+        "SALES"
+      ],
+      "permissions": [
+        {
+          "module": "SALES",
+          "action": "view"
+        }
+      ],
+      "audience": [
+        "Nhân viên bán hàng",
+        "Quản lý bán hàng"
+      ],
+      "verifiedAt": {
+        "sha": "0a87e572",
+        "date": "2026-12-26"
+      },
+      "evidence": [
+        "frontend/src/App.tsx:307",
+        "frontend/src/App.tsx:630",
+        "frontend/src/config/packages.ts:63",
+        "frontend/src/pages/sales/SalesInboxPage.tsx:192",
+        "frontend/src/pages/sales/SalesInboxPage.tsx:194",
+        "frontend/src/pages/sales/SalesInboxPage.tsx:195",
+        "frontend/src/pages/sales/SalesInboxPage.tsx:326",
+        "frontend/src/pages/sales/SalesInboxPage.tsx:359",
+        "frontend/src/pages/sales/SalesInboxPage.tsx:405",
+        "frontend/src/pages/sales/SalesInboxPage.tsx:453",
+        "frontend/src/pages/sales/SalesInboxPage.tsx:505",
+        "frontend/src/utils/salesInbox.ts:3",
+        "frontend/src/utils/salesInbox.ts:193",
+        "frontend/src/utils/salesInbox.ts:235",
+        "frontend/src/utils/salesInbox.ts:273",
+        "src/sales/sales.controller.ts:69",
+        "src/sales/sales.controller.ts:364",
+        "src/customers/customers.controller.ts:38"
+      ],
+      "related": [
+        "SAL-001",
+        "SAL-008",
+        "SAL-027"
+      ],
+      "title": "Theo dõi việc cần xử lý hằng ngày trên Bán hàng",
+      "category": "SALES",
+      "categoryName": "Bán Hàng & CRM",
+      "tags": [
+        "Việc cần xử lý",
+        "Lead idle",
+        "Báo giá",
+        "Đơn quá hạn giao"
+      ],
+      "summary": "Rà soát nhanh các hàng đợi lead lâu chưa chăm sóc, báo giá đang mở, đơn quá hạn giao và đơn lỗi sau tạo.",
+      "estimatedReadTime": "2 phút",
+      "updatedAt": "26/12/2026",
+      "deepLink": {
+        "label": "Mở Việc cần xử lý",
+        "path": "/sales/inbox"
+      },
+      "steps": [
+        {
+          "title": "1. Mở màn hình và chọn phạm vi",
+          "description": "Vào “Bán hàng (CRM)” → “Việc cần xử lý” (cần quyền SALES:view). Nếu tài khoản có quyền SALES_SCOPE_ALL:view, dùng công tắc “Của tôi” / “Cả nhóm” ở góc phải để chuyển đổi phạm vi hiển thị."
+        },
+        {
+          "title": "2. Xử lý từng hàng đợi ưu tiên",
+          "description": "Mỗi thẻ hiển thị tối đa 5 mục ưu tiên cùng tổng số lượng: “Lead cần chăm sóc” (chưa tương tác từ 3 ngày trở lên, chọn “Chăm sóc” để mở hồ sơ lead trên CRM), “Báo giá đang mở” (xếp cũ nhất trước, chọn “Mở báo giá”), “Đơn quá hạn giao” (ngày hẹn giao trước hôm nay, chọn “Xem đơn”) và “Đơn lỗi sau tạo” (chọn “Xem đơn”).",
+          "tip": "Chọn “Xem tất cả” trên từng thẻ để chuyển sang trang Leads & Báo giá hoặc Đơn Hàng (SO) khi cần xử lý danh sách đầy đủ."
+        },
+        {
+          "title": "3. Làm mới dữ liệu khi có lỗi tải",
+          "description": "Mỗi hàng đợi tải độc lập. Nếu thiếu quyền hoặc chưa bật gói, thẻ sẽ hiển thị cảnh báo tương ứng; nếu lỗi kết nối, chọn “Thử lại” trên thẻ hoặc nút “Làm mới” ở đầu trang."
         }
       ]
     },
