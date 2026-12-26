@@ -87,6 +87,7 @@ const TasksPage = React.lazy(() => import('./pages/TasksPage'));
 const PurchasingPage = React.lazy(() => import('./pages/PurchasingPage'));
 const SalesPage = React.lazy(() => import('./pages/SalesPage'));
 const SalesInboxPage = React.lazy(() => import('./pages/sales/SalesInboxPage'));
+const OrderWorkspacePage = React.lazy(() => import('./pages/sales/OrderWorkspacePage'));
 const PosPage = React.lazy(() => import('./pages/PosPage')); // <--- MỚI
 const BodFollowUpPage = React.lazy(() => import('./pages/sales/BodFollowUpPage'));
 const HelpPage = React.lazy(() => import('./pages/HelpPage'));
@@ -633,7 +634,8 @@ const AppShell: React.FC<AppShellProps> = ({
                                                         <Route path="/sales/strategy" element={renderRoute('/sales/strategy', <SalesStrategyDashboard />)} />
                                                         <Route path="/sales/bod" element={renderRoute('/sales/bod', <BodDashboard />)} />
                                                         <Route path="/sales/bod-follow-up" element={renderRoute('/sales/bod-follow-up', <BodFollowUpPage />)} />
-                                                        <Route path="/orders" element={renderRoute('/orders', <SalesPage />)} /> {/* <--- MỚI: Route cho trang Đơn hàng */}
+                                                        <Route path="/orders" element={renderRoute('/orders', <SalesPage />)} />
+                                                        <Route path="/orders/:id" element={renderRoute('/orders/:id', <OrderWorkspacePage />)} /> {/* <--- MỚI: Route cho trang Đơn hàng */}
                                                         <Route path="/customers" element={renderRoute('/customers', <CustomersPage />)} />
                                                         <Route path="/sales/pricelist" element={renderRoute('/sales/pricelist', <PriceListsPage />)} />
                                                         <Route path="/sales/promotions" element={renderRoute('/sales/promotions', <PromotionPage />)} />
