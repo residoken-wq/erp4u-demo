@@ -1200,12 +1200,17 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }).catch(() => { });
     }, [order]);
 
+    const stocksOrderId = useRef<unknown>(undefined);
     useEffect(() => {
         let active = true;
         const items = order?.items || [];
         const canLoadStocks = order?.id && !entitlementsLoading && canViewInventory && isInventoryEnabled;
-        setInventoryStocks([]);
-        if (!canLoadStocks) setWarehouses([]);
+        // Chỉ xoá tồn khi đổi sang đơn khác hoặc không được tải; tải lại cùng đơn giữ số cũ đến khi có dữ liệu mới (tránh nhấp nháy về 0).
+        if (!canLoadStocks || stocksOrderId.current !== order?.id) {
+            setInventoryStocks([]);
+            if (!canLoadStocks) setWarehouses([]);
+        }
+        stocksOrderId.current = order?.id;
 
         const loadStocks = async () => {
             const map: Record<string, any[]> = {};
@@ -1224,18 +1229,19 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             const queries = buildWarehouseStockQueries(items.map((item: any) =>
                 warehouseStockLine(item, products.find(p => p.value === item.sku), map),
             ));
-            const [batches, whRes] = await Promise.all([
-                Promise.all(queries.map(params => api.get('/inventory/stocks', { params })))
-                    .catch(() => []),
+            const [settled, whRes] = await Promise.all([
+                Promise.allSettled(queries.map(params => api.get('/inventory/stocks', { params }))),
                 api.get('/inventory/warehouses').catch(() => ({ data: [] })),
             ]);
             if (!active) return;
-            setInventoryStocks(batches.flatMap(res => Array.isArray(res.data) ? res.data : []));
+            setInventoryStocks(settled.flatMap(r =>
+                r.status === 'fulfilled' && Array.isArray(r.value.data) ? r.value.data : [],
+            ));
             setWarehouses(Array.isArray(whRes.data) ? whRes.data : []);
         };
         loadStocks();
         return () => { active = false; };
-    }, [order, products, entitlementsLoading, canViewInventory, isInventoryEnabled]);
+    }, [order?.id, order?.items, products, entitlementsLoading, canViewInventory, isInventoryEnabled]);
 
     // Use order.items for ordered quantities
     const summaryData = (order.items || []).map((item: any) => {
