@@ -216,6 +216,45 @@ describe('AnalyticsService (Unit Tests / TEST-COV5)', () => {
         uniqueIpsToday: 0,
       });
     });
+
+    it('uses VN day bounds for today queries and keeps 3-minute online window across midnight UTC', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-03-31T23:00:00Z')); // 06:00 01/04 VN
+
+      const onlineAllQb = makeQb({ getCount: jest.fn().mockResolvedValue(2) });
+      const onlineRealQb = makeQb({ getCount: jest.fn().mockResolvedValue(1) });
+      const uniqueIpQb = makeQb({ getRawOne: jest.fn().mockResolvedValue({ cnt: '4' }) });
+      qbQueue.push(onlineAllQb, onlineRealQb, uniqueIpQb);
+
+      await service.getStats();
+
+      const expectedStart = new Date('2026-03-31T17:00:00.000Z');
+      const expectedEnd = new Date('2026-04-01T16:59:59.999Z');
+      const expectedOnline = new Date('2026-03-31T22:57:00.000Z');
+
+      expect(mockVisitorRepo.count).toHaveBeenNthCalledWith(2, {
+        where: { created_at: expect.objectContaining({ _value: [expectedStart, expectedEnd] }) },
+      });
+      expect(mockVisitorRepo.count).toHaveBeenNthCalledWith(3, {
+        where: {
+          created_at: expect.objectContaining({ _value: [expectedStart, expectedEnd] }),
+          is_bot: false,
+        },
+      });
+      expect(uniqueIpQb.where).toHaveBeenCalledWith(
+        'visitor.created_at BETWEEN :start AND :end',
+        { start: expectedStart, end: expectedEnd },
+      );
+      expect(onlineAllQb.where).toHaveBeenCalledWith(
+        'visitor.last_active >= :threshold',
+        { threshold: expectedOnline },
+      );
+      expect(onlineRealQb.where).toHaveBeenCalledWith(
+        'visitor.last_active >= :threshold',
+        { threshold: expectedOnline },
+      );
+
+      jest.useRealTimers();
+    });
   });
 
   describe('getVisitors', () => {
