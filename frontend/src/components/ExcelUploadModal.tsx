@@ -1,7 +1,19 @@
-import React, { useState } from 'react';
-import { Modal, Upload, Button, message, Alert, List, Typography, Progress } from 'antd';
-import { InboxOutlined, DownloadOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
+import React, { useRef, useState } from 'react';
+import { Modal, Upload, Button, message, Alert, List, Typography, Progress, Table, Space } from 'antd';
+import { InboxOutlined, DownloadOutlined, CheckCircleOutlined, CloseCircleOutlined, WarningOutlined, FileExcelOutlined, ReloadOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { formatCurrencyVND } from '../utils/alertsHelper';
+import {
+    buildImportErrorCsv,
+    countImportErrorRows,
+    formatImportErrorLocation,
+    importErrorCsvFileName,
+    summarizeSalesImportPreview,
+    type ImportErrorItem,
+    type ImportWarningItem,
+    type SalesImportPreview,
+    type SalesImportPreviewOrder,
+} from '../utils/salesImportPreview';
 
 const { Dragger } = Upload;
 const { Text } = Typography;
@@ -12,17 +24,59 @@ interface ExcelUploadModalProps {
     onSuccess?: () => void;
     type: 'sales' | 'customers' | 'products' | 'materials' | 'boms' | 'combos' | 'suppliers' | 'customer-opening-balances';
     title?: string;
+    /** P16: bật bước kiểm tra + xem trước (dryRun) trước khi ghi. Hiện chỉ backend `sales` hỗ trợ. */
+    supportsPreview?: boolean;
 }
 
 interface UploadResult {
     count: number;
-    errors?: { row?: number; key?: string; error: string }[];
-    warnings?: { row: number; code: string; warning: string }[];
+    errors?: ImportErrorItem[];
+    warnings?: Array<{ row?: number; code?: string; warning?: string } & ImportWarningItem>;
+    errorRowCount?: number;
 }
 
-const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSuccess, type, title }) => {
+/** Endpoint có chế độ `?dryRun=1` (đường dẫn cố định, không ghép từ tên loại). */
+const PREVIEW_ENDPOINTS: Partial<Record<ExcelUploadModalProps['type'], string>> = {
+    sales: '/upload/sales',
+};
+
+function downloadErrorCsv(errors: ImportErrorItem[]) {
+    const blob = new Blob([buildImportErrorCsv(errors)], { type: 'text/csv;charset=utf-8' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', importErrorCsvFileName());
+    document.body.appendChild(link);
+    link.click();
+    link.parentNode?.removeChild(link);
+    window.URL.revokeObjectURL(url);
+}
+
+const ErrorList: React.FC<{ errors: ImportErrorItem[] }> = ({ errors }) => (
+    <List
+        size="small"
+        bordered
+        dataSource={errors}
+        style={{ maxHeight: 240, overflow: 'auto', marginTop: 8 }}
+        renderItem={(item) => {
+            const location = formatImportErrorLocation(item);
+            return (
+                <List.Item>
+                    <Text type="danger">{location ? `[${location}] ` : ''}{item.error}</Text>
+                </List.Item>
+            );
+        }}
+    />
+);
+
+const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSuccess, type, title, supportsPreview }) => {
     const [uploading, setUploading] = useState(false);
     const [result, setResult] = useState<UploadResult | null>(null);
+    const previewEndpoint = supportsPreview ? PREVIEW_ENDPOINTS[type] : undefined;
+    const [preview, setPreview] = useState<SalesImportPreview | null>(null);
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const submittingRef = useRef(false);
     const countUnit = type === 'sales' ? 'đơn' : 'dòng';
     const errorCount = result?.errors?.length ?? 0;
     const warningCount = result?.warnings?.length ?? 0;
@@ -68,10 +122,204 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
         }
     };
 
+    // Bước 1 → 2: kiểm tra file (dryRun), không ghi dữ liệu.
+    const handlePreview = async (file: File) => {
+        if (!previewEndpoint) return;
+        setUploading(true);
+        setResult(null);
+        setPreview(null);
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+            const res = await api.post<SalesImportPreview>(previewEndpoint, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+                params: { dryRun: 1 },
+            });
+            setSelectedFile(file);
+            setPreview(res.data);
+        } catch (error: any) {
+            console.error(error);
+            message.error(error.response?.data?.message || 'Không kiểm tra được file');
+        } finally {
+            setUploading(false);
+        }
+    };
+
+    // Bước 2 → 3: ghi các đơn hợp lệ (server kiểm tra lại cùng quy tắc).
+    const handleConfirmImport = async () => {
+        if (!previewEndpoint || !selectedFile || submittingRef.current) return;
+        submittingRef.current = true;
+        setSubmitting(true);
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        try {
+            const res = await api.post<UploadResult>(previewEndpoint, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+            setResult(res.data);
+            if (res.data.count > 0) {
+                message.success(`Đã tạo ${res.data.count} ${countUnit} hàng`);
+                if (onSuccess) onSuccess();
+            } else {
+                message.warning('Không có đơn hàng nào được tạo.');
+            }
+        } catch (error: any) {
+            console.error(error);
+            message.error(error.response?.data?.message || 'Lỗi nhập file');
+        } finally {
+            submittingRef.current = false;
+            setSubmitting(false);
+        }
+    };
+
     const reset = () => {
         setResult(null);
         setUploading(false);
+        setPreview(null);
+        setSelectedFile(null);
     }
+
+    const previewSummary = summarizeSalesImportPreview(preview);
+    const previewColumns = [
+        {
+            title: 'Khách hàng',
+            key: 'customer',
+            render: (_: unknown, order: SalesImportPreviewOrder) => (
+                <span>{order.customer_code}{order.customer_name ? ` - ${order.customer_name}` : ''}</span>
+            ),
+        },
+        { title: 'Ngày đặt', dataIndex: 'order_date', key: 'order_date', width: 110 },
+        { title: 'Dòng Excel', key: 'rows', width: 100, render: (_: unknown, order: SalesImportPreviewOrder) => order.rows.join(', ') },
+        { title: 'Số mặt hàng', dataIndex: 'line_count', key: 'line_count', width: 100, align: 'right' as const },
+        {
+            title: 'Tổng tạm tính',
+            key: 'estimated_total',
+            width: 140,
+            align: 'right' as const,
+            render: (_: unknown, order: SalesImportPreviewOrder) => formatCurrencyVND(order.estimated_total),
+        },
+        {
+            title: 'Cảnh báo',
+            key: 'existing',
+            render: (_: unknown, order: SalesImportPreviewOrder) => (order.existing_order_codes?.length
+                ? <Text type="warning"><WarningOutlined /> Đã có đơn {order.existing_order_codes.join(', ')}</Text>
+                : null),
+        },
+    ];
+
+    const renderPreview = (data: SalesImportPreview) => {
+        const errors = data.errors || [];
+        const warnings = data.warnings || [];
+        return (
+            <div>
+                <Alert
+                    type={previewSummary.errorRowCount > 0 || warnings.length > 0 ? 'warning' : 'success'}
+                    showIcon
+                    message={`Kiểm tra file${selectedFile ? ` ${selectedFile.name}` : ''}: chưa ghi dữ liệu`}
+                    description={
+                        <div>
+                            <p><CheckCircleOutlined /> Đơn hợp lệ sẽ tạo: <b>{previewSummary.validOrderCount}</b> (tổng tạm tính {formatCurrencyVND(previewSummary.estimatedTotal)})</p>
+                            <p><CloseCircleOutlined /> Dòng lỗi: <b>{previewSummary.errorRowCount}</b></p>
+                            <p><WarningOutlined /> Cảnh báo trùng: <b>{previewSummary.duplicateWarningCount + previewSummary.existingOrderWarningCount}</b></p>
+                            {previewSummary.unknownSkuWarningCount > 0 && (
+                                <p><WarningOutlined /> SKU chưa có trong danh mục (vẫn nhập, dòng không gắn sản phẩm): <b>{previewSummary.unknownSkuWarningCount}</b></p>
+                            )}
+                            {previewSummary.errorRowCount > 0 && (
+                                <Text type="secondary">Dòng lỗi và cả đơn chứa dòng lỗi sẽ không được tạo. Sửa file rồi chọn lại nếu cần.</Text>
+                            )}
+                        </div>
+                    }
+                />
+
+                {(data.orders || []).length > 0 && (
+                    <div style={{ marginTop: 16 }}>
+                        <Text strong>Đơn sẽ tạo:</Text>
+                        <Table
+                            size="small"
+                            rowKey="key"
+                            columns={previewColumns}
+                            dataSource={data.orders}
+                            pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                            style={{ marginTop: 8 }}
+                            scroll={{ x: 'max-content' }}
+                        />
+                    </div>
+                )}
+
+                {errors.length > 0 && (
+                    <div style={{ marginTop: 16 }}>
+                        <Text strong>Lỗi cần sửa:</Text>
+                        <ErrorList errors={errors} />
+                    </div>
+                )}
+
+                {warnings.length > 0 && (
+                    <div style={{ marginTop: 16 }}>
+                        <Text strong>Cảnh báo:</Text>
+                        <List
+                            size="small"
+                            bordered
+                            dataSource={warnings}
+                            style={{ maxHeight: 200, overflow: 'auto', marginTop: 8 }}
+                            renderItem={(item) => (
+                                <List.Item>
+                                    <Text type="warning">{item.message}</Text>
+                                </List.Item>
+                            )}
+                        />
+                    </div>
+                )}
+
+                <Space style={{ marginTop: 16 }} wrap>
+                    <Button
+                        type="primary"
+                        icon={<CheckCircleOutlined />}
+                        disabled={!previewSummary.canImport || submitting}
+                        loading={submitting}
+                        onClick={handleConfirmImport}
+                    >
+                        Nhập {previewSummary.validOrderCount} đơn hợp lệ
+                    </Button>
+                    <Button icon={<ReloadOutlined />} disabled={submitting} onClick={reset}>Chọn file khác</Button>
+                    {errors.length > 0 && (
+                        <Button icon={<DownloadOutlined />} onClick={() => downloadErrorCsv(errors)}>Tải danh sách lỗi (CSV)</Button>
+                    )}
+                </Space>
+            </div>
+        );
+    };
+
+    const renderReceipt = (data: UploadResult) => {
+        const errors = data.errors || [];
+        const errorRows = typeof data.errorRowCount === 'number' ? data.errorRowCount : countImportErrorRows(errors);
+        return (
+            <div>
+                <Alert
+                    type={errors.length > 0 ? 'warning' : 'success'}
+                    showIcon
+                    message="Biên nhận nhập đơn hàng"
+                    description={
+                        <div>
+                            <p><CheckCircleOutlined /> Đã tạo: <b>{data.count}</b> {countUnit} hàng</p>
+                            <p><CloseCircleOutlined /> Dòng lỗi (không nhập): <b>{errorRows}</b></p>
+                        </div>
+                    }
+                />
+                {errors.length > 0 && (
+                    <div style={{ marginTop: 16 }}>
+                        <Text strong>Chi tiết lỗi:</Text>
+                        <ErrorList errors={errors} />
+                    </div>
+                )}
+                <Space style={{ marginTop: 16 }} wrap>
+                    {errors.length > 0 && (
+                        <Button icon={<DownloadOutlined />} onClick={() => downloadErrorCsv(errors)}>Tải danh sách lỗi (CSV)</Button>
+                    )}
+                    <Button type="primary" icon={<FileExcelOutlined />} onClick={reset}>Nhập file khác</Button>
+                </Space>
+            </div>
+        );
+    };
 
     return (
         <Modal
@@ -88,11 +336,11 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
                 <Button icon={<DownloadOutlined />} onClick={handleDownloadTemplate} type="link">Tải File Mẫu</Button>
             </div>
 
-            {!result ? (
+            {previewEndpoint && result ? renderReceipt(result) : previewEndpoint && preview ? renderPreview(preview) : !result ? (
                 <Dragger
                     accept=".xlsx"
                     showUploadList={false}
-                    beforeUpload={(file) => { handleUpload(file); return false; }}
+                    beforeUpload={(file) => { if (previewEndpoint) handlePreview(file); else handleUpload(file); return false; }}
                     disabled={uploading}
                     style={{ padding: 20 }}
                 >

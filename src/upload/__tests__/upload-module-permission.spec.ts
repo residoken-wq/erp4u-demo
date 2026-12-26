@@ -1,6 +1,6 @@
 import { BadRequestException, HttpStatus } from '@nestjs/common';
 import { PermissionCacheService } from '../../auth/permission-cache.service';
-import { UploadController, parseUploadModules } from '../upload.controller';
+import { UploadController, isDryRunFlag, parseUploadModules } from '../upload.controller';
 
 function makeController(grants: string[]) {
     const permCache = {
@@ -49,5 +49,37 @@ describe('upload module permission', () => {
     it('rejects view-only access', async () => {
         const { check } = makeController(['SALES:view']);
         await expect(check(user, 'SALES')).rejects.toMatchObject({ status: HttpStatus.FORBIDDEN });
+    });
+});
+
+describe('POST /upload/sales ?dryRun (P16)', () => {
+    const file = { buffer: Buffer.from('PK') } as any;
+
+    function makeSalesController() {
+        const uploadService = {
+            previewSalesOrders: jest.fn().mockResolvedValue({ dryRun: true }),
+            importSalesOrders: jest.fn().mockResolvedValue({ count: 0 }),
+        };
+        const controller = new UploadController(uploadService as any, {} as any, {} as any, {} as any);
+        return { controller, uploadService };
+    }
+
+    it('isDryRunFlag chỉ bật với 1/true/yes', () => {
+        expect(['1', 'true', 'TRUE', 'yes', ['1']].map(isDryRunFlag)).toEqual([true, true, true, true, true]);
+        expect([undefined, '', '0', 'false', 'no'].map(isDryRunFlag)).toEqual([false, false, false, false, false]);
+    });
+
+    it('dryRun=1 gọi xem trước, không gọi nhập thật', async () => {
+        const { controller, uploadService } = makeSalesController();
+        await controller.uploadSales(file, '1');
+        expect(uploadService.previewSalesOrders).toHaveBeenCalledWith(file.buffer);
+        expect(uploadService.importSalesOrders).not.toHaveBeenCalled();
+    });
+
+    it('không có dryRun giữ hành vi nhập thật', async () => {
+        const { controller, uploadService } = makeSalesController();
+        await controller.uploadSales(file, undefined);
+        expect(uploadService.importSalesOrders).toHaveBeenCalledWith(file.buffer);
+        expect(uploadService.previewSalesOrders).not.toHaveBeenCalled();
     });
 });
