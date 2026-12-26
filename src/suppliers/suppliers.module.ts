@@ -8,6 +8,7 @@ import { SupplierMaterial } from './supplier-material.entity';
 import { SuppliersService } from './suppliers.service';
 import { SuppliersController } from './suppliers.controller';
 import { ProductRouting } from '../products/product-routing.entity';
+import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { Process } from '../processes/process.entity'; // <-- MỚI: Thêm Process
 
@@ -16,7 +17,7 @@ import { Process } from '../processes/process.entity'; // <-- MỚI: Thêm Proce
     AuthModule,
     TypeOrmModule.forFeature([
         Supplier, SupplierContact, SupplierMaterial, 
-        ProductRouting, Material,
+        ProductRouting, Product, Material,
         Process
     ]),
     forwardRef(() => InventoryModule),
