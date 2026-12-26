@@ -2293,8 +2293,8 @@
         "frontend/src/pages/PortalQuotePage.tsx:191",
         "frontend/src/pages/PortalQuotePage.tsx:199",
         "frontend/src/pages/PortalQuotePage.tsx:210",
-        "src/public/public.controller.ts:230",
-        "src/public/public.controller.ts:377"
+        "src/public/public.controller.ts:231",
+        "src/public/public.controller.ts:378"
       ],
       "related": [
         "SAL-005",
@@ -13502,7 +13502,7 @@
         "frontend/src/pages/CrmPage.tsx:572",
         "frontend/src/pages/CrmPage.tsx:869",
         "frontend/src/App.tsx:489",
-        "src/public/public.controller.ts:194",
+        "src/public/public.controller.ts:195",
         "src/sales/sales.controller.ts:299"
       ],
       "related": [
@@ -13580,12 +13580,12 @@
         "frontend/src/pages/PortalQuotePage.tsx:28",
         "frontend/src/pages/PortalQuotePage.tsx:1235",
         "frontend/src/pages/PortalQuotePage.tsx:1333",
-        "src/public/public.controller.ts:230",
-        "src/public/public.controller.ts:377",
-        "src/public/public.controller.ts:420",
-        "src/sales/sales.service.ts:3289",
-        "src/sales/sales.service.ts:3535",
-        "src/sales/sales.service.ts:3555"
+        "src/public/public.controller.ts:231",
+        "src/public/public.controller.ts:378",
+        "src/public/public.controller.ts:422",
+        "src/sales/sales.service.ts:3290",
+        "src/sales/sales.service.ts:3536",
+        "src/sales/sales.service.ts:3561"
       ],
       "related": [
         "SAL-003",
@@ -19227,7 +19227,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/public/public.controller.ts:183",
+        "src/public/public.controller.ts:184",
         "src/hr/hr.service.ts:654",
         "src/hr/hr.controller.ts:397",
         "src/hr/hr.controller.ts:403",
