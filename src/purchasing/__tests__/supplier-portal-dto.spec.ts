@@ -1,0 +1,430 @@
+import { PurchasingService } from '../purchasing.service';
+import { POType } from '../entities/purchase-order.entity';
+import {
+  toSupplierPortalMaterial,
+  toSupplierPortalOutsourcingMaterial,
+  toSupplierPortalPo,
+  toSupplierPortalProduct,
+} from '../supplier-portal.dto';
+
+const SENSITIVE_PRICE_FIELDS = [
+  'base_price',
+  'website_price',
+  'website_sale_price',
+  'cost_price',
+  'cost_per_unit',
+  'profit_margin',
+  'total_cost',
+] as const;
+
+function expectNoSensitivePriceFields(obj: unknown) {
+  const serialized = JSON.stringify(obj);
+  for (const field of SENSITIVE_PRICE_FIELDS) {
+    expect(serialized).not.toContain(`"${field}"`);
+  }
+}
+
+describe('Supplier Portal Product/Material DTO whitelist', () => {
+  let service: PurchasingService;
+  let mockPoRepo: any;
+  let mockPoItemRepo: any;
+  let mockGrRepo: any;
+  let mockPlanRepo: any;
+  let mockProductsService: any;
+  let mockManager: any;
+
+  const fullProduct = {
+    id: 101,
+    name: 'Áo Demo 01',
+    sku: 'SP-DEMO-01',
+    unit: 'Cái',
+    image_url: 'https://example.com/sp-01.png',
+    attributes: { size: 'L', front_color: 'Trắng', back_color: 'Đen', Logo: 'Thêu ngực' },
+    variant_attributes: { size: 'L' },
+    category_link: {
+      id: 5,
+      name: 'Áo thun',
+      outsourcing_category_name: 'May mặc',
+      profit_margin: 35,
+    },
+    processing_description: 'May 2 kim viền cổ',
+    base_price: 150000,
+    website_price: 220000,
+    website_sale_price: 199000,
+    cost_price: 95000,
+    profit_margin: 36,
+    quantity_in_stock: 500,
+    customer_description: 'Mô tả khách lẻ',
+  };
+
+  const fullMaterial = {
+    id: 201,
+    code: 'MAT-DEMO-01',
+    sku: 'MAT-DEMO-01',
+    name: 'Vải Cotton Demo',
+    unit: 'm',
+    image_url: 'https://example.com/mat-01.png',
+    cost_per_unit: 45000,
+    cost_price: 45000,
+    base_price: 55000,
+    website_price: 70000,
+    website_sale_price: 65000,
+    quantity_in_stock: 1200,
+  };
+
+  beforeEach(() => {
+    mockPoItemRepo = {
+      findBy: jest.fn().mockResolvedValue([]),
+      save: jest.fn(async (items) => items),
+    };
+    mockGrRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      find: jest.fn().mockResolvedValue([]),
+    };
+    mockPlanRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+    };
+    mockManager = {
+      connection: { options: { type: 'postgres' } },
+      query: jest.fn(),
+      findOne: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
+      getRepository: jest.fn().mockReturnValue({}),
+    };
+    mockPoRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      find: jest.fn().mockResolvedValue([]),
+      manager: {
+        ...mockManager,
+        transaction: jest.fn(async (cb: any) => cb(mockManager)),
+      },
+    };
+    mockProductsService = {
+      getBomByProductSku: jest.fn().mockResolvedValue([]),
+    };
+
+    service = new PurchasingService(
+      mockPoRepo,
+      mockPoItemRepo,
+      mockGrRepo,
+      {} as any,
+      mockProductsService,
+      {} as any,
+      {} as any,
+      mockPlanRepo,
+      {} as any,
+      {} as any,
+    );
+  });
+
+  it('pure DTO mappers whitelist only display fields and drop price/internal fields', () => {
+    const productDto = toSupplierPortalProduct(fullProduct);
+    expect(productDto).toEqual({
+      id: 101,
+      name: 'Áo Demo 01',
+      sku: 'SP-DEMO-01',
+      unit: 'Cái',
+      image_url: 'https://example.com/sp-01.png',
+      attributes: fullProduct.attributes,
+      variant_attributes: fullProduct.variant_attributes,
+      category_link: {
+        id: 5,
+        name: 'Áo thun',
+        outsourcing_category_name: 'May mặc',
+      },
+      processing_description: 'May 2 kim viền cổ',
+    });
+    expectNoSensitivePriceFields(productDto);
+    expect(productDto).not.toHaveProperty('quantity_in_stock');
+    expect(productDto).not.toHaveProperty('customer_description');
+
+    const materialDto = toSupplierPortalMaterial(fullMaterial);
+    expect(materialDto).toEqual({
+      id: 201,
+      name: 'Vải Cotton Demo',
+      sku: 'MAT-DEMO-01',
+      unit: 'm',
+      image_url: 'https://example.com/mat-01.png',
+    });
+    expectNoSensitivePriceFields(materialDto);
+
+    // Real Material entity uses `code` instead of `sku`
+    const materialFromCode = toSupplierPortalMaterial({
+      id: 202,
+      code: 'MAT-CODE-02',
+      name: 'Chỉ May Demo',
+      unit: 'Cuộn',
+      cost_price: 12000,
+    });
+    expect(materialFromCode).toEqual({
+      id: 202,
+      name: 'Chỉ May Demo',
+      sku: 'MAT-CODE-02',
+      unit: 'Cuộn',
+    });
+    expectNoSensitivePriceFields(materialFromCode);
+
+    const poWithChildDto = toSupplierPortalPo({
+      id: 1,
+      items: [{ id: 10, product: fullProduct, material: fullMaterial }],
+      child_pos: [{ id: 2, items: [{ id: 11, product: fullProduct }] }],
+    });
+    expectNoSensitivePriceFields(poWithChildDto);
+    expect(poWithChildDto.child_pos[0].items[0].product.sku).toBe('SP-DEMO-01');
+  });
+
+  it('getByUuid strips sensitive price fields while preserving name/sku/unit on items', async () => {
+    mockPoRepo.findOne.mockResolvedValueOnce({
+      id: 10,
+      uuid: 'po-uuid-10',
+      po_code: 'PO-DEMO-10',
+      type: POType.OUTSOURCING,
+      supplier: { id: 1, name: 'NCC Demo 01' },
+      items: [
+        {
+          id: 1001,
+          quantity: 50,
+          description: 'May thân áo',
+          product: { ...fullProduct },
+          material: { ...fullMaterial },
+        },
+      ],
+    });
+
+    const result = await service.getByUuid('po-uuid-10');
+
+    expectNoSensitivePriceFields(result);
+    expect(result.items[0].product.name).toBe('Áo Demo 01');
+    expect(result.items[0].product.sku).toBe('SP-DEMO-01');
+    expect(result.items[0].product.unit).toBe('Cái');
+    expect(result.items[0].product.processing_description).toBe('May 2 kim viền cổ');
+    expect(result.items[0].product.category_link.outsourcing_category_name).toBe('May mặc');
+    expect(result.items[0].material.name).toBe('Vải Cotton Demo');
+    expect(result.items[0].material.sku).toBe('MAT-DEMO-01');
+    expect(result.items[0].material.unit).toBe('m');
+  });
+
+  it('getSupplierPortalData strips sensitive price fields on normal and POOLED aggregated items', async () => {
+    mockManager.findOne.mockResolvedValueOnce({ id: 7, uuid: 'sup-uuid-7', name: 'NCC Demo 01', code: 'NCC01' });
+    mockPoRepo.find.mockResolvedValueOnce([
+      {
+        id: 21,
+        po_code: 'PO-MAT-21',
+        type: POType.MATERIAL,
+        items: [
+          {
+            id: 2101,
+            product_id: 101,
+            material_id: 201,
+            quantity: 10,
+            product: { ...fullProduct },
+            material: { ...fullMaterial },
+          },
+        ],
+        child_pos: [],
+      },
+      {
+        id: 22,
+        po_code: 'PO-POOL-22',
+        type: POType.POOLED,
+        items: [],
+        child_pos: [
+          {
+            id: 221,
+            items: [
+              {
+                id: 2211,
+                product_id: 101,
+                quantity: 15,
+                description: 'Gia công: May',
+                product: { ...fullProduct },
+              },
+            ],
+          },
+          {
+            id: 222,
+            items: [
+              {
+                id: 2221,
+                product_id: 101,
+                quantity: 25,
+                description: 'Gia công: May',
+                product: { ...fullProduct },
+              },
+              {
+                id: 2222,
+                material_id: 201,
+                quantity: 40,
+                description: 'Vải gộp',
+                material: { ...fullMaterial },
+              },
+              {
+                id: 2223,
+                product_id: 102,
+                quantity: 7,
+                description: 'Gia công: May',
+                product: { ...fullProduct, id: 102 },
+              },
+              {
+                id: 2224,
+                material_id: 202,
+                quantity: 8,
+                description: 'Vải gộp',
+                material: { ...fullMaterial, id: 202 },
+              },
+              {
+                id: 2225,
+                product_id: 101,
+                quantity: 9,
+                description: 'Gia công: Thêu',
+                product: { ...fullProduct },
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    mockManager.find.mockResolvedValueOnce([]); // qcLogs
+
+    const result = await service.getSupplierPortalData('sup-uuid-7');
+
+    expectNoSensitivePriceFields(result);
+    const stdItem = result.pos[0].items[0];
+    expect(stdItem.product.name).toBe('Áo Demo 01');
+    expect(stdItem.product.sku).toBe('SP-DEMO-01');
+    expect(stdItem.product.unit).toBe('Cái');
+    expect(stdItem.material.name).toBe('Vải Cotton Demo');
+    expect(stdItem.material.sku).toBe('MAT-DEMO-01');
+    expect(stdItem.material.unit).toBe('m');
+
+    const pooledItems = result.pos[1].items;
+    expect(pooledItems).toMatchObject([
+      { product_id: 101, description: 'Gia công: May', quantity: 40 },
+      { material_id: 201, description: 'Vải gộp', quantity: 40 },
+      { product_id: 102, description: 'Gia công: May', quantity: 7 },
+      { material_id: 202, description: 'Vải gộp', quantity: 8 },
+      { product_id: 101, description: 'Gia công: Thêu', quantity: 9 },
+    ]);
+    expect(pooledItems[0].product.name).toBe('Áo Demo 01');
+    expect(pooledItems[0].product.sku).toBe('SP-DEMO-01');
+    expect(pooledItems[0].product.unit).toBe('Cái');
+    expect(pooledItems[1].material.name).toBe('Vải Cotton Demo');
+    expect(pooledItems[1].material.sku).toBe('MAT-DEMO-01');
+    expect(pooledItems[1].material.unit).toBe('m');
+    expect(result.pos[1].child_pos).toBeUndefined();
+  });
+
+  it('getSupplierPortalOutsourcingMaterials strips sensitive fields and preserves name/sku/unit without altering internal getOutsourcingMaterials', async () => {
+    mockManager.findOne.mockResolvedValueOnce({ id: 7, uuid: 'sup-uuid-7', name: 'NCC Demo 01' });
+    // 1st findOne: ownership check in getSupplierPortalOutsourcingMaterials
+    // 2nd findOne: PO load inside getOutsourcingMaterials
+    mockPoRepo.findOne
+      .mockResolvedValueOnce({ id: 30, supplier_id: 7, type: POType.OUTSOURCING })
+      .mockResolvedValueOnce({
+        id: 30,
+        supplier_id: 7,
+        type: POType.OUTSOURCING,
+        pfo_id: null,
+        items: [
+          {
+            id: 3001,
+            product_id: 101,
+            quantity: 10,
+            actual_quantity: 2,
+            product: { ...fullProduct },
+          },
+        ],
+      });
+
+    mockProductsService.getBomByProductSku.mockResolvedValueOnce([
+      {
+        quantity: 2,
+        waste_percent: 0,
+        material: { ...fullMaterial },
+      },
+    ]);
+
+    mockManager.find
+      .mockResolvedValueOnce([
+        {
+          code: 'PXK-DEMO-01',
+          issue_date: '2026-12-01',
+          status: 'CONFIRMED',
+          items: [
+            { material_id: 201, quantity: 16 },
+            { product_id: 102, quantity: 6 },
+          ],
+        },
+      ]) // GoodsIssue
+      .mockResolvedValueOnce([
+        {
+          quantity: 1,
+          child_product: {
+            ...fullProduct,
+            id: 102,
+            sku: 'BTP-DEMO-02',
+            name: 'Thân trước BTP',
+            unit: 'Cái',
+            product_type: 'SEMI_FINISHED',
+          },
+        },
+      ]); // ProductComponent
+
+    const portalResult = await service.getSupplierPortalOutsourcingMaterials('sup-uuid-7', 30);
+
+    expectNoSensitivePriceFields(portalResult);
+    expect(portalResult).toMatchObject([
+      {
+        quantity: 20,
+        delivered_quantity: 16,
+        used_quantity: 4,
+        pxks: [{ code: 'PXK-DEMO-01', date: '2026-12-01', qty: 16 }],
+      },
+      {
+        quantity: 10,
+        delivered_quantity: 6,
+        used_quantity: 2,
+        pxks: [{ code: 'PXK-DEMO-01', date: '2026-12-01', qty: 6 }],
+      },
+    ]);
+    expect(portalResult[0].name).toBe('Vải Cotton Demo');
+    expect(portalResult[0].sku).toBe('MAT-DEMO-01');
+    expect(portalResult[0].unit).toBe('m');
+    expect(portalResult[0].stock).toBeUndefined();
+    expect(portalResult[1].name).toBe('Thân trước BTP');
+    expect(portalResult[1].sku).toBe('BTP-DEMO-02');
+    expect(portalResult[1].unit).toBe('Cái');
+
+    // Internal method keeps its existing shape (including stock)
+    mockPoRepo.findOne.mockResolvedValueOnce({
+      id: 30,
+      supplier_id: 7,
+      type: POType.OUTSOURCING,
+      pfo_id: null,
+      items: [{ id: 3001, product_id: 101, quantity: 10, actual_quantity: 2, product: { ...fullProduct } }],
+    });
+    mockProductsService.getBomByProductSku.mockResolvedValueOnce([
+      { quantity: 2, waste_percent: 0, material: { ...fullMaterial } },
+    ]);
+    mockManager.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const internalResult = await service.getOutsourcingMaterials(30);
+    expect(internalResult[0].stock).toBe(1200);
+
+    // Also verify outsourcing material DTO strips nested product/material prices if present
+    const sanitizedNested = toSupplierPortalOutsourcingMaterial({
+      name: 'NPL Nested',
+      code: 'NPL-1',
+      unit: 'Kg',
+      base_price: 999,
+      website_price: 1999,
+      website_sale_price: 1599,
+      cost_price: 500,
+      product: fullProduct,
+      material: fullMaterial,
+    });
+    expectNoSensitivePriceFields(sanitizedNested);
+    expect(sanitizedNested.name).toBe('NPL Nested');
+    expect(sanitizedNested.sku).toBe('NPL-1');
+    expect(sanitizedNested.unit).toBe('Kg');
+  });
+});

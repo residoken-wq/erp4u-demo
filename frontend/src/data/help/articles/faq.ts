@@ -733,7 +733,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/PurchasingPage.tsx:581',
             'src/purchasing/purchasing.controller.ts:47',
             'src/purchasing/purchasing.controller.ts:48',
-            'src/purchasing/purchasing.service.ts:276',
+            'src/purchasing/purchasing.service.ts:281',
         ],
         related: ['BP-002', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },

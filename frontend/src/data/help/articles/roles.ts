@@ -156,7 +156,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'src/auth/permission-catalog.ts:25',
             'src/auth/permission-catalog.ts:27',
             'src/auth/default-group-templates.ts:61',
-            'src/purchasing/purchasing.service.ts:288',
+            'src/purchasing/purchasing.service.ts:293',
             'frontend/src/pages/PurchasingPage.tsx:1208',
             'src/inventory/inventory.service.ts:532',
             'src/inventory/inventory.service.ts:1068',
