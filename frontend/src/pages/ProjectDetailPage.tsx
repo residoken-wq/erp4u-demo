@@ -398,8 +398,8 @@ const ProjectDetailPage: React.FC = () => {
             children: (
                 // Chừa chỗ dưới cùng để nút trợ lý nổi không che dòng cuối của bảng.
                 <div style={{ animation: 'fadeIn 0.3s', paddingBottom: 72 }}>
-                    <div className="task-toolbar">
-                        <div className="task-toolbar-filters">
+                    <div className={isMobile ? 'task-toolbar task-toolbar-mobile' : 'task-toolbar'}>
+                        <div className="task-toolbar-left">
                             <Segmented value={taskView} onChange={v => { setTaskView(v as 'list' | 'kanban'); localStorage.setItem('project_tasks_view_mode', String(v)); }} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
                             <Input
                                 allowClear

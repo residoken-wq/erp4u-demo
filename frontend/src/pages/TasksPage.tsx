@@ -386,8 +386,8 @@ const TasksPage: React.FC = () => {
                 bodyStyle={{ padding: isMobile ? '8px 12px' : undefined }}
                 title={<span style={{ fontSize: isMobile ? 14 : 16 }}>Công Việc</span>}
             >
-                <div className="task-toolbar">
-                    <div className="task-toolbar-filters">
+                <div className={isMobile ? 'task-toolbar task-toolbar-mobile' : 'task-toolbar'}>
+                    <div className="task-toolbar-left">
                         <Segmented
                             value={viewMode}
                             onChange={v => changeViewMode(v as 'list' | 'kanban')}
