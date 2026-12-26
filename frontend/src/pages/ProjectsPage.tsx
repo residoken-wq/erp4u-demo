@@ -116,17 +116,62 @@ const ProjectsPage: React.FC = () => {
         };
     }, [projects]);
 
-    const attentionCounts = useMemo(() => countProjectAttention(projects), [projects]);
+    // Mốc đầu ngày địa phương dùng chung cho đếm, lọc và tô màu trễ hạn
+    const [todayStartMs, setTodayStartMs] = useState<number>(() => dayjs().startOf('day').valueOf());
 
-    // Filter projects
-    const filteredProjects = useMemo(() => {
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        const scheduleMidnightRefresh = () => {
+            if (timer) clearTimeout(timer);
+            const now = dayjs();
+            const currentDayStart = now.startOf('day').valueOf();
+            setTodayStartMs((prev) => (prev === currentDayStart ? prev : currentDayStart));
+            const msUntilMidnight = now.add(1, 'day').startOf('day').diff(now) + 100;
+            timer = setTimeout(scheduleMidnightRefresh, Math.max(1000, msUntilMidnight));
+        };
+
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                scheduleMidnightRefresh();
+            }
+        };
+
+        scheduleMidnightRefresh();
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => {
+            if (timer) clearTimeout(timer);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
+    }, []);
+
+    const attentionNow = useMemo(() => new Date(todayStartMs), [todayStartMs]);
+
+    const baseFilteredProjects = useMemo(() => {
         return filterProjectList(projects, {
             searchText,
             filterStatus,
             filterType,
-            attentionFilter,
+            attentionFilter: 'ALL',
+            now: attentionNow,
         });
-    }, [projects, searchText, filterStatus, filterType, attentionFilter]);
+    }, [projects, searchText, filterStatus, filterType, attentionNow]);
+
+    const attentionCounts = useMemo(
+        () => countProjectAttention(baseFilteredProjects, attentionNow),
+        [baseFilteredProjects, attentionNow],
+    );
+
+    // Filter projects
+    const filteredProjects = useMemo(() => {
+        return filterProjectList(baseFilteredProjects, {
+            searchText: '',
+            filterStatus: 'ALL',
+            filterType: 'ALL',
+            attentionFilter,
+            now: attentionNow,
+        });
+    }, [baseFilteredProjects, attentionFilter, attentionNow]);
 
     const hasActiveFilter = Boolean(
         searchText.trim() || filterStatus !== 'ALL' || filterType !== 'ALL' || attentionFilter !== 'ALL'
@@ -197,7 +242,7 @@ const ProjectsPage: React.FC = () => {
             width: 165,
             render: (r: any) => {
                 if (!r.start_date && !r.end_date) return emptyCell;
-                const overdue = getProjectAttentionKind(r) === 'overdue';
+                const overdue = getProjectAttentionKind(r, attentionNow) === 'overdue';
                 return (
                     <span style={{ fontSize: 13, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: mutedColor }}>
                         {r.start_date ? dayjs(r.start_date).format('DD/MM/YY') : '—'} →{' '}

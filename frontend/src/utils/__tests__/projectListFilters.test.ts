@@ -83,3 +83,15 @@ test('filterProjectList kết hợp tìm kiếm, loại, trạng thái và lối
         [2],
     );
 });
+
+test('getProjectAttentionKind chuyển từ sắp đến hạn sang trễ hạn khi qua nửa đêm địa phương', () => {
+    const project = {
+        status: 'ACTIVE',
+        end_date: new Date(2026, 11, 26, 23, 59, 0, 0).toISOString(),
+    };
+    const beforeMidnight = new Date(2026, 11, 26, 23, 59, 59, 999);
+    const atMidnight = new Date(2026, 11, 27, 0, 0, 0, 0);
+
+    assert.equal(getProjectAttentionKind(project, beforeMidnight), 'dueSoon');
+    assert.equal(getProjectAttentionKind(project, atMidnight), 'overdue');
+});

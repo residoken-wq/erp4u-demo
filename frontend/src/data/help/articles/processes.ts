@@ -871,7 +871,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:635',
             'frontend/src/App.tsx:636',
             'frontend/src/pages/ProjectsPage.tsx:65',
-            'frontend/src/pages/ProjectsPage.tsx:415',
+            'frontend/src/pages/ProjectsPage.tsx:460',
             'frontend/src/pages/ProjectDetailPage.tsx:767',
             'frontend/src/pages/ProjectDetailPage.tsx:193',
             'src/projects/projects.controller.ts:25',
