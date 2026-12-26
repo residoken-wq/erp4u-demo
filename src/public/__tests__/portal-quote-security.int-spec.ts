@@ -62,8 +62,6 @@ async function runMigrationsForSchema(schema: string): Promise<void> {
 /**
  * Open-core chỉ định nghĩa giao diện DESIGN_ORDER_HOOKS (module triển khai nằm ở gói ngoài).
  * Adapter test đọc/ghi trực tiếp bảng design_orders trên PostgreSQL trong transaction hiện tại.
- * Lưu ý: design_orders_status_enum trong Baseline không có giá trị DEMO_APPROVED/DEMO_REJECTED,
- * nên adapter ánh xạ về CUSTOMER_APPROVED / INFO_COLLECTED khi ghi DB để kiểm chứng thay đổi trạng thái.
  */
 @Global()
 @Module({
@@ -90,13 +88,7 @@ async function runMigrationsForSchema(schema: string): Promise<void> {
           manager?: EntityManager,
         ) {
           const m = manager ?? dataSource.manager;
-          const dbStatus =
-            status === 'DEMO_APPROVED'
-              ? 'CUSTOMER_APPROVED'
-              : status === 'DEMO_REJECTED'
-                ? 'INFO_COLLECTED'
-                : status;
-          await m.update('DesignOrder', { id }, { status: dbStatus });
+          await m.update('DesignOrder', { id }, { status });
           return m.findOneBy('DesignOrder', { id });
         },
       }),
@@ -426,7 +418,20 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
     expect(leakedKeys).toEqual([]);
   });
 
-  it('Đơn thiết kế ACCEPT: thiếu verification hoặc sai SĐT => 400 và giữ nguyên trạng thái DB; đúng SĐT 0xxxxxxxxx khi DB lưu +84xxxxxxxxx => DEMO_APPROVED', async () => {
+  it('GET đơn thiết kế theo UUID trả 200 và không lộ SĐT/email khách hàng', async () => {
+    if (!dbAvailable) return;
+
+    const res = await publicGet(`/api/public/portal/quote/${designOrderPhoneUuid}`).expect(HttpStatus.OK);
+    expect(res.body).toMatchObject({
+      id: designOrderPhoneId,
+      is_design_order: true,
+      order_code: 'TK-PORTAL-01',
+      status: 'DEMO_SENT',
+    });
+    assertActionResponseHasNoContactInfo(res.body);
+  });
+
+  it('Đơn thiết kế ACCEPT: thiếu verification hoặc sai SĐT => 400 và giữ nguyên trạng thái DB; đúng SĐT 0xxxxxxxxx khi DB lưu +84xxxxxxxxx => CUSTOMER_APPROVED', async () => {
     if (!dbAvailable) return;
 
     await publicPost(`/api/public/portal/quote/${designOrderPhoneUuid}/action`)
@@ -451,7 +456,7 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
 
     expect(okRes.body).toEqual({
       id: designOrderPhoneId,
-      status: 'DEMO_APPROVED',
+      status: 'CUSTOMER_APPROVED',
     });
     assertActionResponseHasNoContactInfo(okRes.body);
 
@@ -462,7 +467,7 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
     expect(statusAfterOk).toBe('CUSTOMER_APPROVED');
   });
 
-  it('Đơn thiết kế ACCEPT: đúng SĐT +84xxxxxxxxx khi DB lưu 0xxxxxxxxx => DEMO_APPROVED và không lộ SĐT/email', async () => {
+  it('Đơn thiết kế ACCEPT: đúng SĐT +84xxxxxxxxx khi DB lưu 0xxxxxxxxx => CUSTOMER_APPROVED và không lộ SĐT/email', async () => {
     if (!dbAvailable) return;
 
     const res = await publicPost(
@@ -473,7 +478,7 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
 
     expect(res.body).toEqual({
       id: designOrderReversePhoneId,
-      status: 'DEMO_APPROVED',
+      status: 'CUSTOMER_APPROVED',
     });
     assertActionResponseHasNoContactInfo(res.body);
 
@@ -484,7 +489,7 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
     expect(status).toBe('CUSTOMER_APPROVED');
   });
 
-  it('Đơn thiết kế ACCEPT: đúng email khác hoa/thường => DEMO_APPROVED và không lộ SĐT/email', async () => {
+  it('Đơn thiết kế ACCEPT: đúng email khác hoa/thường => CUSTOMER_APPROVED và không lộ SĐT/email', async () => {
     if (!dbAvailable) return;
 
     const res = await publicPost(
@@ -495,7 +500,7 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
 
     expect(res.body).toEqual({
       id: designOrderEmailId,
-      status: 'DEMO_APPROVED',
+      status: 'CUSTOMER_APPROVED',
     });
     assertActionResponseHasNoContactInfo(res.body);
 
@@ -506,7 +511,7 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
     expect(status).toBe('CUSTOMER_APPROVED');
   });
 
-  it('Đơn thiết kế ACCEPT: khớp SĐT người liên hệ => DEMO_APPROVED và không lộ SĐT/email', async () => {
+  it('Đơn thiết kế ACCEPT: khớp SĐT người liên hệ => CUSTOMER_APPROVED và không lộ SĐT/email', async () => {
     if (!dbAvailable) return;
 
     const res = await publicPost(
@@ -517,7 +522,7 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
 
     expect(res.body).toEqual({
       id: designOrderContactPhoneId,
-      status: 'DEMO_APPROVED',
+      status: 'CUSTOMER_APPROVED',
     });
     assertActionResponseHasNoContactInfo(res.body);
 
@@ -539,7 +544,7 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
 
     expect(res.body).toEqual({
       id: designOrderRejectId,
-      status: 'DEMO_REJECTED',
+      status: 'DESIGNING',
     });
     assertActionResponseHasNoContactInfo(res.body);
 
@@ -547,6 +552,6 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
       `SELECT "status" FROM "${TENANT_SCHEMA}"."design_orders" WHERE "id" = $1`,
       [designOrderRejectId],
     );
-    expect(status).not.toBe('DEMO_SENT');
+    expect(status).toBe('DESIGNING');
   });
 });

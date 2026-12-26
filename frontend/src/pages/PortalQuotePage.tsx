@@ -228,6 +228,10 @@ const PortalQuote: React.FC = () => {
             setPending(null);
             setDecision(pending);
             if (data.is_design_order) {
+                setData({ ...data, status: result.status });
+                message.success(pending === 'ACCEPT'
+                    ? 'Bạn đã duyệt bản thiết kế.'
+                    : 'Đã gửi yêu cầu chỉnh sửa bản thiết kế.');
                 await fetchQuote();
                 return;
             }
@@ -314,7 +318,9 @@ const PortalQuote: React.FC = () => {
     const totals = resolveOrderDisplayTotals(data);
     const version = data.version != null ? `v${data.version}` : '';
     const header = portalHeader(data.status, data.is_design_order, !!receipt);
-    const canRespond = !decision && (data.status === 'QUOTATION' || (data.is_design_order && data.status === 'DEMO_SENT'));
+    const canRespond = !decision && (data.is_design_order
+        ? ['DEMO_SENT', 'CUSTOMER_REVIEWING'].includes(data.status)
+        : data.status === 'QUOTATION');
     const subject = data.is_design_order ? 'bản thiết kế' : `báo giá ${version} với tổng tiền ${formatCurrencyVND(totals.totalAmount)}`;
 
     if (!isPasswordCorrect) {
@@ -362,25 +368,20 @@ const PortalQuote: React.FC = () => {
     let stepsItems: any[] = [];
     
     if (data.is_design_order) {
-        const designStatuses = ['DRAFT', 'INFO_COLLECTED', 'DESIGNING', 'DEMO_SENT', 'DEMO_APPROVED', 'DEMO_REJECTED', 'PRINTING', 'DONE'];
-        currentStep = designStatuses.indexOf(data.status);
-        if (currentStep < 0) currentStep = 0;
-        
+        const designSteps: Record<string, number> = {
+            INFO_COLLECTED: 0, DESIGN_ASSIGNED: 0, DESIGNING: 1,
+            DEMO_SENT: 2, CUSTOMER_REVIEWING: 2, CUSTOMER_APPROVED: 3,
+            SENT_TO_PRINT: 4, PRINTING: 4, PRINT_DONE: 5, DELIVERED: 5,
+        };
+        currentStep = designSteps[data.status] ?? 0;
         stepsItems = [
             { title: 'Tiếp nhận', icon: <SolutionOutlined /> },
             { title: 'Đang thiết kế', icon: <FileTextOutlined /> },
-            { title: 'Gửi Demo', icon: <SendOutlined /> },
-            { title: 'Duyệt Demo', icon: <CheckCircleOutlined /> },
+            { title: 'Gửi bản thiết kế', icon: <SendOutlined /> },
+            { title: 'Duyệt thiết kế', icon: <CheckCircleOutlined /> },
             { title: 'In ấn', icon: <PrinterOutlined /> },
             { title: 'Hoàn tất', icon: <CheckCircleOutlined /> }
         ];
-        
-        if (data.status === 'DRAFT' || data.status === 'INFO_COLLECTED') currentStep = 0;
-        else if (data.status === 'DESIGNING') currentStep = 1;
-        else if (data.status === 'DEMO_SENT') currentStep = 2;
-        else if (data.status === 'DEMO_APPROVED' || data.status === 'DEMO_REJECTED') currentStep = 3;
-        else if (data.status === 'PRINTING') currentStep = 4;
-        else if (data.status === 'DONE') currentStep = 5;
     } else {
         const statusList = ['QUOTATION', 'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'DELIVERED', 'COMPLETED'];
         currentStep = statusList.indexOf(data.status);

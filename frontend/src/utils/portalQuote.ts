@@ -24,8 +24,14 @@ const labels: Record<string, string> = {
     DELIVERED: 'Đã giao hàng',
     COMPLETED: 'Đã hoàn tất',
     DEMO_SENT: 'Chờ bạn duyệt thiết kế',
-    DEMO_APPROVED: 'Đã duyệt thiết kế',
-    DEMO_REJECTED: 'Đã từ chối thiết kế',
+    INFO_COLLECTED: 'Đã tiếp nhận thông tin',
+    DESIGN_ASSIGNED: 'Đã phân công thiết kế',
+    DESIGNING: 'Đang thiết kế',
+    CUSTOMER_REVIEWING: 'Chờ bạn duyệt thiết kế',
+    CUSTOMER_APPROVED: 'Đã duyệt thiết kế',
+    SENT_TO_PRINT: 'Đã chuyển đi in',
+    PRINTING: 'Đang in',
+    PRINT_DONE: 'Đã in xong',
 };
 
 export function portalStatus(status: string, decision?: 'ACCEPT' | 'REJECT') {

@@ -3,7 +3,7 @@ import { publicPrintOption } from '../common/print-template/public-option';
 import { filterPublicContractVariables, isContractPublishable } from '../sales/contract.helper';
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Delete, Body, Param, Query, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, Query, NotFoundException, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Response } from 'express';
@@ -29,6 +29,7 @@ import {
     PortalAssessmentSubmitDto, PortalQuoteActionDto, PortalQuoteCommentDto, RecruitmentApplyDto,
     portalLenientPipe, portalWritePipe,
 } from './portal-write.dto';
+import { portalDesignStatus } from './portal-design-status';
 import { runPortalWrite } from './portal-write-request';
 
 // Khoá idempotency của route công khai phải là UUID do client sinh ngẫu nhiên (crypto.randomUUID()).
@@ -230,14 +231,17 @@ export class PublicController {
     @RequiresPackage(PackageKey.SALES)
     @Get('portal/quote/:uuid')
     async getPortalQuote(@Param('uuid') uuid: string, @Req() req: any) {
-        let quote: any = await this.salesService.getQuoteByUuid(uuid);
+        let quote: any;
+        try {
+            quote = await this.salesService.getQuoteByUuid(uuid);
+        } catch (error) {
+            if (!(error instanceof NotFoundException)) throw error;
+        }
 
         let isDesignOrder = false;
         if (!quote) {
-            if (!this.designsService) return null;
-            // Check if it's a design order
-            quote = await this.designsService.getDesignOrderByUuid(uuid);
-            if (!quote) return null;
+            quote = await this.designsService?.getDesignOrderByUuid(uuid);
+            if (!quote) throw new NotFoundException();
             isDesignOrder = true;
 
             // Format design order to match quote structure roughly for portal
@@ -305,7 +309,7 @@ export class PublicController {
         const lastLog = currentLogs[currentLogs.length - 1];
         const isRecentDuplicate = lastLog && lastLog.ip === ip && (new Date().getTime() - new Date(lastLog.viewed_at).getTime() < 5 * 60 * 1000);
 
-        if (!isRecentDuplicate) {
+        if (!isDesignOrder && !isRecentDuplicate) {
             const updatedLogs = [...currentLogs, newLog].slice(-50); // Keep last 50 views
             await this.salesService.updateViewLogs(quote.id, updatedLogs);
         }
@@ -455,7 +459,7 @@ export class PublicController {
                             throw new HttpException('Không xác thực được thông tin. Vui lòng kiểm tra lại số điện thoại hoặc email.', HttpStatus.BAD_REQUEST);
                         }
                     }
-                    const status = body.action === 'ACCEPT' ? 'DEMO_APPROVED' : 'DEMO_REJECTED';
+                    const status = portalDesignStatus(body.action);
                     await this.designsService.updateDesignOrderStatus(designOrder.id, status, manager);
                     return { id: designOrder.id, status };
                 }
