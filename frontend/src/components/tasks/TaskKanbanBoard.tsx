@@ -99,12 +99,15 @@ const KanbanColumn: React.FC<{ status: BoardStatus; items: any[]; children: Reac
     );
 };
 
+// Khoá lưu dùng chung cho mọi board trong tab: đổi List/Kanban rồi quay lại vẫn không kéo được thẻ đang lưu.
+const pendingSaves = new Map<number, BoardStatus>();
+
 const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
     tasks, users = [], projects = [], currentUserId, canUpdate, canViewAll, fixedProjectId = null, onOpenTask, onStatusChanged, onReload,
 }) => {
     const [items, setItems] = useState<any[]>(tasks);
     // Thay đổi đang chờ theo id (trạng thái đích). Ref để khoá đồng bộ, state để hiện "đang lưu".
-    const pendingRef = useRef<Map<number, BoardStatus>>(new Map());
+    const pendingRef = useRef(pendingSaves);
     const [savingIds, setSavingIds] = useState<number[]>([]);
     useEffect(() => {
         // Props mới về: giữ trạng thái tạm chỉ của các thẻ đang lưu, thẻ khác lấy theo server.

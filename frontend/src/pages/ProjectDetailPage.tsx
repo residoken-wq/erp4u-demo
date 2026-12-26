@@ -62,6 +62,8 @@ const ProjectDetailPage: React.FC = () => {
     currentIdRef.current = id;
 
     const fetchProject = async () => {
+        // Callback trễ của dự án cũ (vd. lưu Kanban xong sau khi đã chuyển dự án) không được huỷ lượt tải của dự án mới.
+        if (id !== currentIdRef.current) return;
         const seq = ++fetchSeq.current;
         const pid = id;
         const stale = () => seq !== fetchSeq.current || pid !== currentIdRef.current;
@@ -318,7 +320,7 @@ const ProjectDetailPage: React.FC = () => {
                         <TaskKanbanBoard
                             tasks={project.tasks || []}
                             users={users}
-                            currentUserId={JSON.parse(localStorage.getItem('user') || '{}')?.id}
+                            currentUserId={currentUser?.id}
                             canUpdate={canUpdateProjects}
                             canViewAll={canViewProjects}
                             fixedProjectId={project.id}
