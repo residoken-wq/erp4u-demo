@@ -3,7 +3,7 @@ import { publicPrintOption } from '../common/print-template/public-option';
 import { filterPublicContractVariables, isContractPublishable } from '../sales/contract.helper';
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Delete, Body, Param, Query, NotFoundException, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, Query, NotFoundException, ConflictException, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Response } from 'express';
@@ -29,7 +29,7 @@ import {
     PortalAssessmentSubmitDto, PortalQuoteActionDto, PortalQuoteCommentDto, RecruitmentApplyDto,
     portalLenientPipe, portalWritePipe,
 } from './portal-write.dto';
-import { portalDesignStatus } from './portal-design-status';
+import { assertPortalDesignRespondable, portalDesignStatus, PORTAL_DESIGN_NOT_PENDING_MESSAGE, PORTAL_DESIGN_RESPONDABLE_STATUSES } from './portal-design-status';
 import { runPortalWrite } from './portal-write-request';
 
 // Khoá idempotency của route công khai phải là UUID do client sinh ngẫu nhiên (crypto.randomUUID()).
@@ -248,6 +248,10 @@ export class PublicController {
             quote.order_code = quote.code;
             quote.order_date = quote.created_at;
             delete quote.contact_phone;
+            // `notes` là ghi chú nội bộ (designer/sales): không đưa ra portal (đã ngoài whitelist, xoá tường minh).
+            delete quote.notes;
+            delete quote.note;
+            delete quote.sample_note;
             quote.customer = { name: quote.school_name };
             quote.customer_name = quote.school_name;
             quote.type = 'DESIGN_ORDER';
@@ -445,6 +449,7 @@ export class PublicController {
             if (this.designsService) {
                 const designOrder = await this.designsService.getDesignOrderByUuid(uuid, manager);
                 if (designOrder) {
+                    assertPortalDesignRespondable(designOrder.status);
                     if (body.action === 'ACCEPT') {
                         const customerId = designOrder.customer_id ?? designOrder.customer?.id;
                         const input = body.verification?.trim();
@@ -460,6 +465,16 @@ export class PublicController {
                         }
                     }
                     const status = portalDesignStatus(body.action);
+                    if (manager) {
+                        // Khoá dòng + kiểm trạng thái nguyên tử (UPDATE có điều kiện): gửi đồng thời/lặp thì request sau
+                        // chờ khoá, đánh giá lại WHERE và nhận affected=0 -> 409. Hook bên dưới vẫn chạy để giữ log/side-effect.
+                        const claim = await manager.createQueryBuilder()
+                            .update('DesignOrder')
+                            .set({ status: () => 'status' } as any)
+                            .where('id = :id AND status IN (:...allowed)', { id: designOrder.id, allowed: [...PORTAL_DESIGN_RESPONDABLE_STATUSES] })
+                            .execute();
+                        if (!claim.affected) throw new ConflictException(PORTAL_DESIGN_NOT_PENDING_MESSAGE);
+                    }
                     await this.designsService.updateDesignOrderStatus(designOrder.id, status, manager);
                     return { id: designOrder.id, status };
                 }

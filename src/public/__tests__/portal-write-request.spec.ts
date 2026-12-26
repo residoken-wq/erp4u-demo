@@ -101,9 +101,10 @@ describe('Portal write idempotency', () => {
 
     it('checks design contact on the server and allows retry after an incorrect answer', async () => {
         const { host, manager } = makeTransactionHost();
+        (manager as any).createQueryBuilder = () => { const q: any = {}; q.update = () => q; q.set = () => q; q.where = () => q; q.execute = async () => ({ affected: 1 }); return q; };
         manager.findOne = jest.fn().mockResolvedValue({ contacts: [{ email: 'demo@example.com' }] });
         const designs = {
-            getDesignOrderByUuid: jest.fn().mockResolvedValue({ id: 77, customer_id: 12 }),
+            getDesignOrderByUuid: jest.fn().mockResolvedValue({ id: 77, customer_id: 12, status: 'DEMO_SENT' }),
             updateDesignOrderStatus: jest.fn(),
         };
         const controller = new PublicController({ manager: host } as any, null, null, null, designs as any, null);
@@ -121,7 +122,8 @@ describe('Portal write idempotency', () => {
     it('runs portalQuoteAction inside transaction and passes manager to design hooks even without idempotency key', async () => {
         const { host, manager } = makeTransactionHost();
         const txSpy = jest.spyOn(host, 'transaction');
-        const getDesignOrderByUuid = jest.fn().mockResolvedValue({ id: 77, customer_id: 12 });
+        const getDesignOrderByUuid = jest.fn().mockResolvedValue({ id: 77, customer_id: 12, status: 'CUSTOMER_REVIEWING' });
+        (manager as any).createQueryBuilder = () => { const q: any = {}; q.update = () => q; q.set = () => q; q.where = () => q; q.execute = async () => ({ affected: 1 }); return q; };
         manager.findOne = jest.fn().mockResolvedValue({ id: 12, phone: '0900000001' });
         const updateDesignOrderStatus = jest.fn().mockResolvedValue({ id: 77, status: 'CUSTOMER_APPROVED', contact_phone: '0900000001' });
         const controller = new PublicController(

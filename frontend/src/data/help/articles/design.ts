@@ -239,9 +239,9 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên thiết kế', 'Nhân viên sản xuất'],
         verifiedAt: { sha: 'fb9cf46864b08869ed1592ceab335e10b659bb95', date: '2026-12-07' },
         evidence: [
-            'frontend/src/pages/PortalQuotePage.tsx:321',
-            'src/public/public.controller.ts:456',
-            'src/public/portal-design-status.ts:2',
+            'frontend/src/pages/PortalQuotePage.tsx:324',
+            'src/public/public.controller.ts:461',
+            'src/public/portal-design-status.ts:9',
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderDetail.tsx:36',
             'frontend/src/App.tsx:359',
@@ -261,7 +261,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-010-step-01-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Kiểm tra phản hồi của khách hàng",
-                description: "Khi đơn ở trạng thái DEMO_SENT hoặc CUSTOMER_REVIEWING, khách có thể chọn “Duyệt thiết kế” trên Portal và xác thực bằng số điện thoại hoặc email. Nếu khách chọn “Từ chối” và xác nhận, đơn trở về DESIGNING để nhóm thiết kế chỉnh sửa và gửi lại mẫu.",
+                description: "Khi đơn ở trạng thái DEMO_SENT hoặc CUSTOMER_REVIEWING, khách có thể chọn “Duyệt thiết kế” trên Portal và xác thực bằng số điện thoại hoặc email. Nếu khách chọn “Từ chối” và xác nhận, đơn trở về DESIGNING để nhóm thiết kế chỉnh sửa và gửi lại mẫu. Khách chỉ duyệt/từ chối được khi bản thiết kế đang chờ khách; nếu đơn đã sang trạng thái khác (ví dụ đã duyệt), Portal báo cần tải lại trang và không đổi trạng thái.",
             },
             // TODO(KH-014 screenshot): DES-010-step-02-vi.png — /designs, Nhân viên thiết kế
             {

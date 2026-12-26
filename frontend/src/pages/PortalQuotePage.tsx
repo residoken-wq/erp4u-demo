@@ -249,7 +249,10 @@ const PortalQuote: React.FC = () => {
         } catch (error) {
             if (axios.isAxiosError(error) && error.response?.status === 409) {
                 setPending(null);
-                message.error('Báo giá đã thay đổi. Vui lòng kiểm tra lại trạng thái.');
+                const serverMessage = data.is_design_order ? (error.response?.data as any)?.message : undefined;
+                message.error(typeof serverMessage === 'string' && serverMessage
+                    ? serverMessage
+                    : 'Báo giá đã thay đổi. Vui lòng kiểm tra lại trạng thái.');
                 await fetchQuote();
             } else if (data.is_design_order && pending === 'ACCEPT' && axios.isAxiosError(error) && error.response?.status === 400) {
                 message.error('Không xác thực được thông tin. Vui lòng kiểm tra lại số điện thoại hoặc email.');
@@ -371,7 +374,7 @@ const PortalQuote: React.FC = () => {
         const designSteps: Record<string, number> = {
             INFO_COLLECTED: 0, DESIGN_ASSIGNED: 0, DESIGNING: 1,
             DEMO_SENT: 2, CUSTOMER_REVIEWING: 2, CUSTOMER_APPROVED: 3,
-            SENT_TO_PRINT: 4, PRINTING: 4, PRINT_DONE: 5, DELIVERED: 5,
+            SENT_TO_PRINT: 4, PRINTING: 4, PRINT_DONE: 4, DELIVERED: 5,
         };
         currentStep = designSteps[data.status] ?? 0;
         stepsItems = [

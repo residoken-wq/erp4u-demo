@@ -431,6 +431,13 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
     assertActionResponseHasNoContactInfo(res.body);
   });
 
+  it('GET đơn thiết kế không rò khoá nội bộ/giá vốn ở mọi cấp JSON', async () => {
+    if (!dbAvailable) return;
+
+    const res = await publicGet(`/api/public/portal/quote/${designOrderPhoneUuid}`).expect(HttpStatus.OK);
+    expect(collectKeyPaths(res.body, [...FORBIDDEN_QUOTE_KEYS, 'notes', 'sample_note'])).toEqual([]);
+  });
+
   it('Đơn thiết kế ACCEPT: thiếu verification hoặc sai SĐT => 400 và giữ nguyên trạng thái DB; đúng SĐT 0xxxxxxxxx khi DB lưu +84xxxxxxxxx => CUSTOMER_APPROVED', async () => {
     if (!dbAvailable) return;
 
@@ -465,6 +472,21 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
       [designOrderPhoneId],
     );
     expect(statusAfterOk).toBe('CUSTOMER_APPROVED');
+
+    // Đã duyệt: ACCEPT lần 2 và REJECT đều bị từ chối 409, trạng thái DB giữ nguyên.
+    for (const body of [
+      { action: 'ACCEPT', verification: '0900000001' },
+      { action: 'REJECT' },
+    ]) {
+      await publicPost(`/api/public/portal/quote/${designOrderPhoneUuid}/action`)
+        .send(body)
+        .expect(HttpStatus.CONFLICT);
+    }
+    const [{ status: statusAfterConflict }] = await adminDs.query(
+      `SELECT "status" FROM "${TENANT_SCHEMA}"."design_orders" WHERE "id" = $1`,
+      [designOrderPhoneId],
+    );
+    expect(statusAfterConflict).toBe('CUSTOMER_APPROVED');
   });
 
   it('Đơn thiết kế ACCEPT: đúng SĐT +84xxxxxxxxx khi DB lưu 0xxxxxxxxx => CUSTOMER_APPROVED và không lộ SĐT/email', async () => {
@@ -553,5 +575,10 @@ describe('Portal Quote & Design Order Security (Integration - P16-PORTAL-INT)', 
       [designOrderRejectId],
     );
     expect(status).toBe('DESIGNING');
+
+    // Đang DESIGNING (không còn chờ khách): REJECT lặp lại => 409, giữ nguyên.
+    await publicPost(`/api/public/portal/quote/${designOrderRejectUuid}/action`)
+      .send({ action: 'REJECT' })
+      .expect(HttpStatus.CONFLICT);
   });
 });
