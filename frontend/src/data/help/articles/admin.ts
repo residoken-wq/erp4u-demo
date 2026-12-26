@@ -563,9 +563,9 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:616",
             "frontend/src/App.tsx:624",
-            "frontend/src/pages/SalesPage.tsx:152",
-            "frontend/src/pages/SalesPage.tsx:530",
-            "frontend/src/pages/SalesPage.tsx:605",
+            "frontend/src/pages/SalesPage.tsx:153",
+            "frontend/src/pages/SalesPage.tsx:531",
+            "frontend/src/pages/SalesPage.tsx:606",
             "src/sales/sales.controller.ts:299",
             "frontend/src/App.tsx:604",
             "src/auth/api-key.guard.ts:38",

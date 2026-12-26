@@ -7,6 +7,7 @@ import { PlusOutlined, ReloadOutlined, DollarOutlined, SearchOutlined, BellOutli
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
+import { formatVnDate } from '../utils/dateUtils';
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
 import { countGroups, filterOrders, searchOrders, statusOptions, type SalesGroup } from '../utils/salesOrderFilters';
 import { parseSalesListState, serializeSalesListState } from '../utils/salesListState';
@@ -269,7 +270,7 @@ const SalesPage: React.FC = () => {
         },
         {
             title: 'Ngày Đặt', key: 'order_date', dataIndex: 'order_date', width: 110,
-            render: (t: any) => <span style={{ color: '#666' }}>{dayjs(t).format('DD/MM/YYYY')}</span>
+            render: (t: any) => <span style={{ color: '#666' }}>{formatVnDate(t)}</span>
         },
         {
             title: 'Ngày Giao', key: 'delivery_date', dataIndex: 'delivery_date', width: 110,
@@ -567,7 +568,7 @@ const SalesPage: React.FC = () => {
                                                 <Progress percent={pct} size="small" strokeColor={pct >= 100 ? '#52c41a' : '#272F72'} showInfo={false} />
                                             </div>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, fontSize: 11, color: '#999' }}>
-                                                <span>{r.order_date ? dayjs(r.order_date).format('DD/MM/YYYY') : '-'}</span>
+                                                <span>{formatVnDate(r.order_date)}</span>
                                                 <span>{r.assigned_to?.full_name || '-'}</span>
                                                 {r.require_invoice && (() => {
                                                     const inv = getInvoiceSummary(r.vat_invoice_data);
