@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { toVnDateString } from './dateUtils.ts';
+import { formatVnDate, toVnDateString } from './dateUtils.ts';
 
 export const bodViews = {
     attention: 'Cần chú ý',
@@ -159,4 +159,89 @@ export function isWithinBodDateRange(
     const start = range[0].format('YYYY-MM-DD');
     const end = range[1].format('YYYY-MM-DD');
     return vnDate >= start && vnDate <= end;
+}
+
+export type FollowUpColumnKey =
+    | 'care'
+    | 'design'
+    | 'npl'
+    | 'production'
+    | 'debt'
+    | 'photo'
+    | 'delivery'
+    | 'other'
+    | 'other2';
+
+const FOLLOW_UP_COLUMN_FIELDS: Record<FollowUpColumnKey, readonly string[]> = {
+    care: ['care_note', 'next_action', 'due_date', 'blocker'],
+    design: ['design_note', 'design_checkboxes'],
+    npl: ['npl_note', 'npl_checkboxes'],
+    production: ['prod_note', 'prod_checkboxes'],
+    debt: ['debt_note'],
+    photo: ['photo_note'],
+    delivery: ['delivery_note'],
+    other: ['other_note'],
+    other2: ['other2_note'],
+};
+
+/**
+ * Parses a stored BOD due_date value into a valid Dayjs instance or null.
+ */
+export function parseValidBodDueDate(value: unknown): dayjs.Dayjs | null {
+    if (!value) return null;
+    if (dayjs.isDayjs(value)) {
+        return value.isValid() ? value : null;
+    }
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed) return null;
+        if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+            const validDate = toVnDateString(trimmed);
+            if (!validDate) return null;
+            const parsed = dayjs(validDate);
+            return parsed.isValid() ? parsed : null;
+        }
+    }
+    const parsed = dayjs(value as dayjs.ConfigType);
+    return parsed.isValid() ? parsed : null;
+}
+
+/**
+ * Formats a stored BOD due_date value to DD/MM/YYYY only when valid.
+ */
+export function formatBodDueDate(value: unknown, fallback = '—'): string {
+    if (!value) return fallback;
+    if (dayjs.isDayjs(value)) {
+        return value.isValid() ? formatVnDate(value.toDate(), fallback) : fallback;
+    }
+    const parsed = dayjs(value as dayjs.ConfigType);
+    if (!parsed.isValid()) return fallback;
+    return formatVnDate(value, fallback);
+}
+
+/**
+ * Builds a minimal bod_follow_up patch containing only fields belonging to the edited column.
+ */
+export function buildBodFollowUpPatch(
+    column: FollowUpColumnKey | null,
+    values: Record<string, any> | null | undefined,
+): Record<string, any> {
+    if (!column || !values || typeof values !== 'object') return {};
+    const allowedFields = FOLLOW_UP_COLUMN_FIELDS[column] || [];
+    const patch: Record<string, any> = {};
+
+    for (const key of allowedFields) {
+        if (values[key] !== undefined) {
+            patch[key] = values[key];
+        }
+    }
+
+    if (column === 'care') {
+        const parsedDue = parseValidBodDueDate(values.due_date);
+        patch.due_date = parsedDue ? parsedDue.format('YYYY-MM-DD') : null;
+        patch.next_action = typeof values.next_action === 'string' ? values.next_action.trim() : '';
+        patch.blocker = typeof values.blocker === 'string' ? values.blocker.trim() : '';
+    }
+
+    return patch;
 }

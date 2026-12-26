@@ -6,18 +6,22 @@ import {
     BOD_ALL_TIME_TOOLTIP,
     bodYearPeriodLabel,
     bodYearPeriodTooltip,
+    buildBodFollowUpPatch,
     changeBodYear,
     classifyFollowUp,
     createInitialBodPeriod,
+    formatBodDueDate,
     goodsIssueStatus,
     isWithinBodDateRange,
     ownerName,
+    parseValidBodDueDate,
     purchaseOrderStatus,
     selectBodAllTime,
     selectBodMonth,
     selectBodYearScope,
     setBodCustomRange,
 } from '../bodFollowUpViews.ts';
+import { calculateOrderDebt, calculateOrderNetAmount } from '../orderMoneyDisplay.ts';
 import { salesOrderStatus } from '../salesOrderStatus.ts';
 
 function classify(due_date?: string, next_action = 'Gọi lại', blocker = '', status = 'DEPOSITED') {
@@ -154,4 +158,73 @@ test('lọc kỳ BOD Follow Up dùng ngày lịch Việt Nam (UTC+7), giữ nguy
             }
         }
     }
+});
+
+test('buildBodFollowUpPatch chỉ gửi các trường thuộc cột đang sửa và chuẩn hóa cột care', () => {
+    const debtPatch = buildBodFollowUpPatch('debt', {
+        debt_note: 'Đã nhắc nợ',
+        next_action: 'Không được gửi kèm',
+        design_note: 'Dữ liệu cũ',
+    });
+    assert.deepEqual(debtPatch, { debt_note: 'Đã nhắc nợ' });
+
+    const carePatch = buildBodFollowUpPatch('care', {
+        care_note: 'Đã trao đổi',
+        next_action: '  Gọi lại chiều nay  ',
+        due_date: dayjs('2026-12-30'),
+        blocker: '  Chờ khách duyệt  ',
+        debt_note: 'Không thuộc cột care',
+    });
+    assert.deepEqual(carePatch, {
+        care_note: 'Đã trao đổi',
+        next_action: 'Gọi lại chiều nay',
+        due_date: '2026-12-30',
+        blocker: 'Chờ khách duyệt',
+    });
+
+    const clearedDue = buildBodFollowUpPatch('care', {
+        care_note: '',
+        next_action: '',
+        due_date: dayjs('invalid'),
+        blocker: '',
+    });
+    assert.deepEqual(clearedDue, {
+        care_note: '',
+        next_action: '',
+        due_date: null,
+        blocker: '',
+    });
+});
+
+test('parseValidBodDueDate và formatBodDueDate bỏ qua ngày không hợp lệ', () => {
+    assert.equal(parseValidBodDueDate(null), null);
+    assert.equal(parseValidBodDueDate(''), null);
+    assert.equal(parseValidBodDueDate('invalid-date'), null);
+    assert.equal(parseValidBodDueDate('2026-02-30'), null);
+    assert.equal(parseValidBodDueDate(dayjs('invalid')), null);
+
+    const parsed = parseValidBodDueDate('2026-12-30');
+    assert.ok(parsed && parsed.isValid());
+    assert.equal(parsed.format('YYYY-MM-DD'), '2026-12-30');
+
+    assert.equal(formatBodDueDate('2026-12-30'), '30/12/2026');
+    assert.equal(formatBodDueDate('invalid-date', '—'), '—');
+    assert.equal(formatBodDueDate('2026-02-30', ''), '');
+    assert.equal(formatBodDueDate(dayjs('invalid'), '—'), '—');
+});
+
+test('calculateOrderNetAmount trừ returned_amount khớp với calculateOrderDebt', () => {
+    const orders = [
+        { total_amount: 1_000_000, returned_amount: 250_000, paid_amount: 300_000 },
+        { total_amount: 500_000, net_order_amount: 400_000, returned_amount: 100_000, paid_amount: 150_000 },
+        { total_amount: 200_000, returned_amount: 0, paid_amount: 200_000 },
+    ];
+    const totalRevenue = orders.reduce((acc, o) => acc + calculateOrderNetAmount(o), 0);
+    const totalPaid = orders.reduce((acc, o) => acc + (Number(o.paid_amount) || 0), 0);
+    const totalDebt = orders.reduce((acc, o) => acc + calculateOrderDebt(o), 0);
+
+    assert.equal(totalRevenue, 1_350_000);
+    assert.equal(totalPaid, 650_000);
+    assert.equal(totalDebt, 700_000);
+    assert.equal(totalRevenue - totalPaid, totalDebt);
 });

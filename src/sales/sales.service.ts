@@ -3413,11 +3413,41 @@ export class SalesService {
 
     // --- BOD FOLLOW UP ---
     async updateBodFollowUp(id: number, bodFollowUpData: any) {
-        const order = await this.orderRepo.findOne({ where: { id } });
-        if (!order) throw new NotFoundException('Order not found');
-        
-        order.bod_follow_up = bodFollowUpData;
-        return this.orderRepo.save(order);
+        const patch: Record<string, any> = {};
+        if (bodFollowUpData && typeof bodFollowUpData === 'object' && !Array.isArray(bodFollowUpData)) {
+            for (const [key, value] of Object.entries(bodFollowUpData)) {
+                if (value !== undefined) {
+                    patch[key] = value;
+                }
+            }
+        }
+
+        const applyMerge = async (repo: Repository<SalesOrder>, useLock: boolean) => {
+            const order = await repo.findOne({
+                where: { id },
+                ...(useLock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+            });
+            if (!order) throw new NotFoundException('Order not found');
+
+            const existing =
+                order.bod_follow_up && typeof order.bod_follow_up === 'object' && !Array.isArray(order.bod_follow_up)
+                    ? order.bod_follow_up
+                    : {};
+            order.bod_follow_up = { ...existing, ...patch };
+            return repo.save(order);
+        };
+
+        const transactionHost = this.dataSource ?? this.orderRepo?.manager;
+        if (transactionHost && typeof transactionHost.transaction === 'function') {
+            return transactionHost.transaction(async manager => {
+                const orders = typeof manager?.getRepository === 'function'
+                    ? manager.getRepository(SalesOrder)
+                    : this.orderRepo;
+                return applyMerge(orders, true);
+            });
+        }
+
+        return applyMerge(this.orderRepo, false);
     }
 
     // --- DELETE ORDER (Only SO_PENDING status allowed) ---
