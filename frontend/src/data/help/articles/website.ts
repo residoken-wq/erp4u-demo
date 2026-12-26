@@ -210,8 +210,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             "src/upload/upload.controller.ts:89",
             "src/upload/upload.controller.ts:30",
             "src/upload/upload.controller.ts:37",
-            "src/upload/upload.service.ts:188",
-            "src/upload/upload.service.ts:194",
+            "src/upload/upload.service.ts:190",
+            "src/upload/upload.service.ts:196",
         ],
         related: ["WEB-002", "WEB-005"],
         steps: [

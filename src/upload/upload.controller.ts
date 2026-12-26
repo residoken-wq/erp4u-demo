@@ -281,11 +281,11 @@ export class UploadController {
   @Perm('SALES', 'create')
   @Post('sales')
   @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
-  async uploadSales(@UploadedFile() file: Express.Multer.File, @Query('dryRun') dryRun?: string) {
+  async uploadSales(@UploadedFile() file: Express.Multer.File, @Query('dryRun') dryRun: string | undefined, @Req() req: any) {
     if (!file) throw new BadRequestException('Chưa chọn file!');
     // P16: ?dryRun=1 ⇒ chỉ đọc + kiểm tra + xem trước, không ghi DB (cùng quyền với nhập thật).
-    if (isDryRunFlag(dryRun)) return this.uploadService.previewSalesOrders(file.buffer);
-    return this.uploadService.importSalesOrders(file.buffer);
+    if (isDryRunFlag(dryRun)) return this.uploadService.previewSalesOrders(file.buffer, req?.user ?? null);
+    return this.uploadService.importSalesOrders(file.buffer, req?.user ?? null);
   }
   // ----------------------------------
 

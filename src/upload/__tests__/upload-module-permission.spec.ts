@@ -55,6 +55,7 @@ describe('upload module permission', () => {
 describe('POST /upload/sales ?dryRun (P16)', () => {
     const file = { buffer: Buffer.from('PK') } as any;
 
+    const user = { id: 11, groupId: 2 };
     function makeSalesController() {
         const uploadService = {
             previewSalesOrders: jest.fn().mockResolvedValue({ dryRun: true }),
@@ -72,15 +73,15 @@ describe('POST /upload/sales ?dryRun (P16)', () => {
 
     it('dryRun=1 gọi xem trước, không gọi nhập thật', async () => {
         const { controller, uploadService } = makeSalesController();
-        await controller.uploadSales(file, '1');
-        expect(uploadService.previewSalesOrders).toHaveBeenCalledWith(file.buffer);
+        await controller.uploadSales(file, '1', { user });
+        expect(uploadService.previewSalesOrders).toHaveBeenCalledWith(file.buffer, user);
         expect(uploadService.importSalesOrders).not.toHaveBeenCalled();
     });
 
     it('không có dryRun giữ hành vi nhập thật', async () => {
         const { controller, uploadService } = makeSalesController();
-        await controller.uploadSales(file, undefined);
-        expect(uploadService.importSalesOrders).toHaveBeenCalledWith(file.buffer);
+        await controller.uploadSales(file, undefined, { user });
+        expect(uploadService.importSalesOrders).toHaveBeenCalledWith(file.buffer, user);
         expect(uploadService.previewSalesOrders).not.toHaveBeenCalled();
     });
 });

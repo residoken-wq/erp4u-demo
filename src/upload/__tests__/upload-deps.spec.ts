@@ -96,6 +96,7 @@ describe('DEPS2 - Dependency Verification Tests', () => {
         mockSupplierRepo,
         mockConfigRepo,
         mockFileStorage,
+        {} as any, // ownerScope
       );
     });
 

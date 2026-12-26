@@ -9,6 +9,7 @@ import type { Readable } from 'stream';
 import * as ExcelJS from 'exceljs';
 import { MaterialsService } from '../materials/materials.service';
 import { ProductsService } from '../products/products.service';
+import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { SalesService } from '../sales/sales.service';
 import { calculateOrderTotals } from '../sales/sales-calculation.util';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -125,6 +126,7 @@ export class UploadService {
     @InjectRepository(Supplier) private supplierRepo: Repository<Supplier>,
     @InjectRepository(SystemConfig) private configRepo: Repository<SystemConfig>,
     @Inject(FILE_STORAGE) private readonly fileStorage: FileStorage,
+    private readonly ownerScope: SalesOwnerScopeService,
     @Optional() @Inject(forwardRef(() => InventoryService)) private readonly inventoryService?: InventoryService,
     @Optional() @Inject(forwardRef(() => WarehousesService)) private readonly warehousesService?: WarehousesService,
     @Optional() private readonly customerOpeningBalancesService?: CustomerOpeningBalancesService,
@@ -1366,7 +1368,7 @@ export class UploadService {
    * - Đơn có bất kỳ dòng lỗi nào thì KHÔNG tạo (tránh đơn thiếu hàng một phần).
    * - Cảnh báo: SKU chưa có trong danh mục; dòng lặp y hệt trong file; đơn đã có cùng khách + ngày + cùng tổng tiền.
    */
-  private async analyzeSalesOrderImport(buffer: Buffer): Promise<SalesImportAnalysis> {
+  private async analyzeSalesOrderImport(buffer: Buffer, actor: ScopeActor | null): Promise<SalesImportAnalysis> {
     const { date1904, rows } = await this.readExcelSheet(buffer);
     const groups = new Map<string, SalesImportGroup>();
     const errors: SalesImportError[] = [];
@@ -1497,6 +1499,10 @@ export class UploadService {
       }
     }
 
+    // Khách và đơn đều dùng assigned_to_id. Scope không có actor hợp lệ không được tra cứu.
+    const scope = await this.ownerScope.predicate(actor, 'customer');
+    const ownerId = scope?.parameters.salesOwnerScopeActorId;
+    const ownerFilter = ownerId ? { assigned_to_id: ownerId } : {};
     const orders: SalesImportOrder[] = [];
     const customerCache = new Map<string, any>();
     for (const group of groups.values()) {
@@ -1512,11 +1518,15 @@ export class UploadService {
       }
       try {
         if (!customerCache.has(group.customerCode)) {
-          customerCache.set(group.customerCode, await this.customerRepo.findOne({ where: { code: group.customerCode } }));
+          customerCache.set(group.customerCode, scope && !ownerId ? null : await this.customerRepo.findOne({
+            where: { code: group.customerCode, ...ownerFilter },
+          }));
         }
         const customer = customerCache.get(group.customerCode);
         if (!customer) {
-          errors.push({ key: group.key, rows: group.validRows, error: `Không tìm thấy khách hàng với mã: ${group.customerCode}` });
+          errors.push({ key: group.key, rows: group.validRows, error: scope
+            ? "Không tìm thấy khách hàng hoặc bạn không phụ trách khách hàng này"
+            : `Không tìm thấy khách hàng với mã: ${group.customerCode}` });
           continue;
         }
         if (customer.is_active === false) {
@@ -1532,7 +1542,7 @@ export class UploadService {
           shipping_fee: 0,
         });
         const orderDate = group.orderDate as Date;
-        const existingOrderCodes = await this.findExistingImportDuplicates(customer.id, orderDate, totals.totalAmount);
+        const existingOrderCodes = await this.findExistingImportDuplicates(customer.id, orderDate, totals.totalAmount, ownerFilter);
         if (existingOrderCodes.length > 0) {
           warnings.push({
             type: 'existing_order',
@@ -1607,7 +1617,9 @@ export class UploadService {
    * Đơn đã có cùng khách + cùng ngày (theo ngày nghiệp vụ VN) + cùng tổng tiền, chưa huỷ.
    * Chỉ là cảnh báo; nếu không truy vấn được thì bỏ qua (không chặn nhập).
    */
-  private async findExistingImportDuplicates(customerId: number, orderDate: Date, totalAmount: number): Promise<string[]> {
+  private async findExistingImportDuplicates(
+    customerId: number, orderDate: Date, totalAmount: number, ownerFilter: { assigned_to_id?: number },
+  ): Promise<string[]> {
     const orderRepo: any = (this.salesService as any)?.orderRepo;
     if (!orderRepo || typeof orderRepo.find !== 'function') return [];
     try {
@@ -1615,6 +1627,7 @@ export class UploadService {
       const found = await orderRepo.find({
         select: { id: true, order_code: true },
         where: {
+          ...ownerFilter,
           customer: { id: customerId },
           order_date: Between(bounds.start, bounds.end),
           total_amount: totalAmount,
@@ -1629,8 +1642,8 @@ export class UploadService {
   }
 
   /** Xem trước nhập đơn hàng (dryRun): chạy đủ phần đọc + kiểm tra, không ghi DB. */
-  async previewSalesOrders(buffer: Buffer) {
-    const analysis = await this.analyzeSalesOrderImport(buffer);
+  async previewSalesOrders(buffer: Buffer, actor: ScopeActor | null = null) {
+    const analysis = await this.analyzeSalesOrderImport(buffer, actor);
     return {
       dryRun: true,
       totalRows: analysis.totalRows,
@@ -1642,8 +1655,8 @@ export class UploadService {
     };
   }
 
-  async importSalesOrders(buffer: Buffer) {
-    const analysis = await this.analyzeSalesOrderImport(buffer);
+  async importSalesOrders(buffer: Buffer, actor: ScopeActor | null = null) {
+    const analysis = await this.analyzeSalesOrderImport(buffer, actor);
     const errors: SalesImportError[] = [...analysis.errors];
     const created: Array<{ id: number | null; order_code: string | null; rows: number[] }> = [];
     let count = 0;
@@ -1651,7 +1664,7 @@ export class UploadService {
     for (const order of analysis.orders) {
       try {
         // Create Order via SalesService
-        const newOrder = await this.salesService.createOrder(order.payload);
+        const newOrder = await this.salesService.createOrder(order.payload, actor);
         if (newOrder) {
           count++;
           created.push({ id: (newOrder as any).id ?? null, order_code: (newOrder as any).order_code ?? null, rows: order.rows });

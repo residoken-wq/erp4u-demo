@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 import { Readable } from 'stream';
+import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 import { UploadService, getImportMaxRows, DEFAULT_IMPORT_MAX_ROWS } from '../upload.service';
 import { SupplierType } from '../../suppliers/supplier.entity';
 import { TenantContext } from '../../common/tenancy/tenant-context';
@@ -19,7 +20,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     }
   });
 
-  function createHarness(openingBalances?: any) {
+  function createHarness(openingBalances?: any, enabled = false) {
     const materialsService: any = {
       findOneByCode: jest.fn().mockResolvedValue(null),
       materialRepo: {
@@ -76,6 +77,10 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       supplierRepo,
       configRepo,
       fileStorage,
+      new SalesOwnerScopeService(
+        { getValue: async () => String(enabled) } as any,
+        { hasAny: async (groupId: number) => groupId === 3 } as any,
+      ),
       undefined,
       undefined,
       openingBalances,
@@ -489,6 +494,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
         {} as any,
         {} as any,
         {} as any,
+        {} as any, // ownerScope
         inventoryService,
         warehousesService,
       );
@@ -819,6 +825,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
           expect.objectContaining({ sku: 'SP-2', quantity: 3 }),
         ]),
       }),
+      null,
     );
   });
 
@@ -839,8 +846,8 @@ describe('UploadService unit tests (TEST-COV15)', () => {
   describe('P16 nhập đơn hàng có xem trước (dryRun)', () => {
     const SALES_HEADERS = ['CustomerCode', 'OrderDate', 'DeliveryDate', 'ProductSKU', 'Quantity', 'UnitPrice', 'OrderNote'];
 
-    function salesHarness() {
-      const h = createHarness();
+    function salesHarness(enabled = false) {
+      const h = createHarness(undefined, enabled);
       h.productsService.findOneBySku.mockImplementation(async (sku: string) =>
         sku.startsWith('TEST-') ? { id: 1, sku, is_active: sku !== 'TEST-OFF' } : null,
       );
@@ -851,6 +858,62 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       h.salesService.orderRepo = orderRepo;
       return { ...h, orderRepo };
     }
+
+    const actorA = { id: 11, groupId: 2 };
+    const actorB = { id: 12, groupId: 2 };
+
+    async function scopedSales(enabled = true) {
+      const h = salesHarness(enabled);
+      const customer = { id: 10, name: 'Khách hàng Demo 01', assigned_to_id: actorA.id };
+      const orders = [
+        { order_code: 'SO-DEMO-B', assigned_to_id: actorB.id },
+        { order_code: 'SO-DEMO-A', assigned_to_id: actorA.id },
+      ];
+      h.customerRepo.findOne.mockImplementation(async ({ where }: any) =>
+        where.code === 'KH-X' && (where.assigned_to_id === undefined || where.assigned_to_id === customer.assigned_to_id)
+          ? customer : null,
+      );
+      h.orderRepo.find.mockImplementation(async ({ where, take }: any) =>
+        orders.filter(o => where.assigned_to_id === undefined || where.assigned_to_id === o.assigned_to_id).slice(0, take),
+      );
+      const buf = await buildWorkbookBuffer(SALES_HEADERS, [['KH-X', '2026-08-25', '', 'TEST-001', 1, 1000, '']]);
+      return { ...h, buf, customer };
+    }
+
+    it('B không thấy tên khách hoặc mã đơn của khách A phụ trách khi xem trước và nhập', async () => {
+      const { service, buf, salesService, orderRepo, customer } = await scopedSales();
+      for (const result of [await service.previewSalesOrders(buf, actorB), await service.importSalesOrders(buf, actorB)]) {
+        expect(result.errors).toEqual([expect.objectContaining({
+          rows: [2], error: 'Không tìm thấy khách hàng hoặc bạn không phụ trách khách hàng này',
+        })]);
+        expect(JSON.stringify(result)).not.toContain(customer.name);
+        expect(JSON.stringify(result)).not.toContain('SO-DEMO');
+      }
+      expect(orderRepo.find).not.toHaveBeenCalled();
+      expect(salesService.createOrder).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['A', true, actorA, ['SO-DEMO-A']],
+      ['tắt phạm vi', false, actorB, ['SO-DEMO-B', 'SO-DEMO-A']],
+      ['xem toàn bộ', true, { ...actorB, groupId: 3 }, ['SO-DEMO-B', 'SO-DEMO-A']],
+    ] as const)('%s thấy đúng đơn trùng và truyền actor khi ghi', async (_, enabled, actor, codes) => {
+      const { service, buf, salesService, customer } = await scopedSales(enabled);
+      const preview = await service.previewSalesOrders(buf, actor);
+      expect(preview.orders[0]).toMatchObject({ customer_name: customer.name, existing_order_codes: codes });
+      const result = await service.importSalesOrders(buf, actor);
+      expect(result.warnings).toEqual([expect.objectContaining({ order_codes: codes })]);
+      expect(result.warnings).toEqual(preview.warnings);
+      expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({ customer_id: 10 }), actor);
+    });
+
+    it('kiểm tra lại khách đổi phụ trách sau khi xem trước', async () => {
+      const { service, buf, customer, salesService } = await scopedSales();
+      expect((await service.previewSalesOrders(buf, actorA)).validOrderCount).toBe(1);
+      customer.assigned_to_id = actorB.id;
+      expect((await service.importSalesOrders(buf, actorA)).errorRowCount).toBe(1);
+      expect(salesService.createOrder).not.toHaveBeenCalled();
+    });
 
     it('dryRun không gọi createOrder/save và trả danh sách đơn + tổng tạm tính', async () => {
       const { service, salesService, productRepo, supplierRepo, configRepo } = salesHarness();
@@ -912,7 +975,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       expect(salesService.createOrder).toHaveBeenCalledTimes(1);
       expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({
         items: [expect.objectContaining({ sku: 'TEST-001' }), expect.objectContaining({ sku: 'KHONG-CO' })],
-      }));
+      }), null);
       expect(res.count).toBe(1);
       expect(res.errors).toEqual(preview.errors);
       expect(res.warnings).toEqual(preview.warnings);
@@ -952,7 +1015,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       expect(res.errors).toEqual([expect.objectContaining({ rows: [3], error: expect.stringContaining('KH-KHONG-CO') })]);
       expect(res.created).toEqual([{ id: 55, order_code: 'SO-TEST-0055', rows: [2] }]);
       expect(res.warnings).toEqual([expect.objectContaining({ type: 'skipped_row', rows: [4] })]);
-      expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({ customer_id: 10, items: [expect.objectContaining({ sku: 'TEST-001' })] }));
+      expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({ customer_id: 10, items: [expect.objectContaining({ sku: 'TEST-001' })] }), null);
     });
   });
 
