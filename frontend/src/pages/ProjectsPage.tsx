@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Card, Table, Button, Tag, Modal, Form, Input, InputNumber, Select, DatePicker, message, Row, Col, Progress, List, Avatar, Tooltip, Space, Radio, Typography, Dropdown, Menu } from 'antd';
-import { PlusOutlined, DeleteOutlined, EditOutlined, FolderOutlined, ProjectOutlined, CheckCircleOutlined, ClockCircleOutlined, AppstoreOutlined, BarsOutlined, UserOutlined, EllipsisOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, EditOutlined, FolderOutlined, ProjectOutlined, CheckCircleOutlined, ClockCircleOutlined, AppstoreOutlined, BarsOutlined, UserOutlined, EllipsisOutlined, SearchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { PROJECT_STATUS_COLORS, getApiErrorMessage, projectStatusLabel } from '../utils/projectLabels';
+import { countProjectAttention, filterProjectList, getProjectAttentionKind, ProjectAttentionFilter } from '../utils/projectListFilters';
+import { brandColors } from '../theme/brand';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
@@ -11,7 +13,6 @@ import ProjectsDashboard from '../components/projects/ProjectsDashboard';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
-const { Search } = Input;
 
 const ProjectsPage: React.FC = () => {
     const [projects, setProjects] = useState<any[]>([]);
@@ -28,6 +29,11 @@ const ProjectsPage: React.FC = () => {
     const [searchText, setSearchText] = useState('');
     const [filterStatus, setFilterStatus] = useState<string>('ALL');
     const [filterType, setFilterType] = useState<string>('ALL'); // Add Type Filter
+    const [attentionFilter, setAttentionFilter] = useState<ProjectAttentionFilter>('ALL');
+
+    // #64748B đạt 4.5:1 trên nền trắng.
+    const mutedColor = '#64748B';
+    const emptyCell = <span style={{ color: mutedColor }}>—</span>;
 
     const navigate = useNavigate();
     const isMobile = useMobile();
@@ -110,16 +116,66 @@ const ProjectsPage: React.FC = () => {
         };
     }, [projects]);
 
+    // Mốc đầu ngày địa phương dùng chung cho đếm, lọc và tô màu trễ hạn
+    const [todayStartMs, setTodayStartMs] = useState<number>(() => dayjs().startOf('day').valueOf());
+
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        const scheduleMidnightRefresh = () => {
+            if (timer) clearTimeout(timer);
+            const now = dayjs();
+            const currentDayStart = now.startOf('day').valueOf();
+            setTodayStartMs((prev) => (prev === currentDayStart ? prev : currentDayStart));
+            const msUntilMidnight = now.add(1, 'day').startOf('day').diff(now) + 100;
+            timer = setTimeout(scheduleMidnightRefresh, Math.max(1000, msUntilMidnight));
+        };
+
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                scheduleMidnightRefresh();
+            }
+        };
+
+        scheduleMidnightRefresh();
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => {
+            if (timer) clearTimeout(timer);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
+    }, []);
+
+    const attentionNow = useMemo(() => new Date(todayStartMs), [todayStartMs]);
+
+    const baseFilteredProjects = useMemo(() => {
+        return filterProjectList(projects, {
+            searchText,
+            filterStatus,
+            filterType,
+            attentionFilter: 'ALL',
+            now: attentionNow,
+        });
+    }, [projects, searchText, filterStatus, filterType, attentionNow]);
+
+    const attentionCounts = useMemo(
+        () => countProjectAttention(baseFilteredProjects, attentionNow),
+        [baseFilteredProjects, attentionNow],
+    );
+
     // Filter projects
     const filteredProjects = useMemo(() => {
-        return projects.filter(p => {
-            const matchSearch = p.title?.toLowerCase().includes(searchText.toLowerCase()) ||
-                p.manager?.full_name?.toLowerCase().includes(searchText.toLowerCase());
-            const matchStatus = filterStatus === 'ALL' || p.status === filterStatus;
-            const matchType = filterType === 'ALL' || p.project_type === filterType;
-            return matchSearch && matchStatus && matchType;
+        return filterProjectList(baseFilteredProjects, {
+            searchText: '',
+            filterStatus: 'ALL',
+            filterType: 'ALL',
+            attentionFilter,
+            now: attentionNow,
         });
-    }, [projects, searchText, filterStatus, filterType]);
+    }, [baseFilteredProjects, attentionFilter, attentionNow]);
+
+    const hasActiveFilter = Boolean(
+        searchText.trim() || filterStatus !== 'ALL' || filterType !== 'ALL' || attentionFilter !== 'ALL'
+    );
 
     // Generate Avatar initial
     const getInitials = (name?: string) => {
@@ -141,39 +197,83 @@ const ProjectsPage: React.FC = () => {
 
     const columns = [
         {
-            title: 'Tên dự án', dataIndex: 'title',
+            title: 'Tên dự án',
+            dataIndex: 'title',
+            ellipsis: { showTitle: false },
             render: (t: string, r: any) => (
-                <div style={{ cursor: 'pointer', color: '#272F72', fontWeight: 500 }} onClick={() => navigate(`/projects/${r.id}`)}>
-                    <FolderOutlined style={{ marginRight: 8 }} />
-                    {r.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ border: 'none', background: '#fff0f6', color: '#eb2f96' }}>Đơn hàng</Tag>}
-                    {t}
+                <div
+                    style={{ cursor: 'pointer', color: brandColors.navy, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}
+                    onClick={() => navigate(`/projects/${r.id}`)}
+                >
+                    <FolderOutlined style={{ flexShrink: 0 }} />
+                    {r.project_type === 'SO_PROJECT' && (
+                        <Tag color="magenta" style={{ border: 'none', background: '#fff0f6', color: '#eb2f96', marginRight: 0, flexShrink: 0 }}>Đơn hàng</Tag>
+                    )}
+                    <Tooltip title={t} placement="topLeft">
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                            {t || '—'}
+                        </span>
+                    </Tooltip>
                 </div>
             )
         },
         {
-            title: 'Người quản lý', dataIndex: 'manager',
-            render: (u: any) => u ? (
-                <Space>
-                    <Avatar size="small" style={{ backgroundColor: '#272F72' }}>{getInitials(u.full_name)}</Avatar>
-                    <Text>{u.full_name}</Text>
-                </Space>
-            ) : <Tag>Chưa phân công</Tag>
+            title: 'Người quản lý',
+            dataIndex: 'manager',
+            width: 190,
+            ellipsis: { showTitle: false },
+            render: (u: any) => u?.full_name ? (
+                <Tooltip title={u.full_name} placement="topLeft">
+                    <Space size={6} style={{ minWidth: 0 }}>
+                        <Avatar size="small" style={{ backgroundColor: brandColors.navy, flexShrink: 0 }}>{getInitials(u.full_name)}</Avatar>
+                        <Text ellipsis>{u.full_name}</Text>
+                    </Space>
+                </Tooltip>
+            ) : emptyCell
         },
         {
-            title: 'Trạng thái', dataIndex: 'status',
+            title: 'Trạng thái',
+            dataIndex: 'status',
+            width: 130,
             render: (s: string) => <Tag color={PROJECT_STATUS_COLORS[s] || 'default'}>{projectStatusLabel(s)}</Tag>
         },
         {
             title: 'Thời gian thực hiện',
-            render: (r: any) => (
-                <div style={{ fontSize: 13, color: '#666' }}>
-                    {r.start_date ? dayjs(r.start_date).format('DD/MM/YY') : 'Chưa xác định'} &rarr; {r.end_date ? dayjs(r.end_date).format('DD/MM/YY') : 'Chưa xác định'}
-                </div>
-            )
+            width: 165,
+            render: (r: any) => {
+                if (!r.start_date && !r.end_date) return emptyCell;
+                const overdue = getProjectAttentionKind(r, attentionNow) === 'overdue';
+                return (
+                    <span style={{ fontSize: 13, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: mutedColor }}>
+                        {r.start_date ? dayjs(r.start_date).format('DD/MM/YY') : '—'} →{' '}
+                        <span style={{ color: overdue ? '#DC2626' : mutedColor, fontWeight: overdue ? 500 : 400 }}>
+                            {r.end_date ? dayjs(r.end_date).format('DD/MM/YY') : '—'}
+                        </span>
+                    </span>
+                );
+            }
         },
         {
             title: 'Tiến độ',
-            render: (r: any) => <Progress percent={getProgress(r)} size="small" strokeColor={{ '0%': '#108ee9', '100%': '#87d068' }} status={r.status === 'ACTIVE' ? 'active' : 'normal'} />
+            width: 160,
+            render: (r: any) => {
+                const percent = getProgress(r);
+                return (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Progress
+                            percent={percent}
+                            size="small"
+                            showInfo={false}
+                            strokeColor={percent === 100 ? '#52c41a' : brandColors.navy}
+                            status={r.status === 'ACTIVE' && percent < 100 ? 'active' : 'normal'}
+                            style={{ flex: 1, margin: 0, minWidth: 64 }}
+                        />
+                        <Text style={{ fontSize: 13, fontWeight: 500, fontVariantNumeric: 'tabular-nums', minWidth: 36, textAlign: 'right', color: percent === 100 ? '#15803D' : '#1E293B' }}>
+                            {percent}%
+                        </Text>
+                    </div>
+                );
+            }
         },
         {
             title: '', key: 'action', width: 60, align: 'right' as const,
@@ -226,17 +326,21 @@ const ProjectsPage: React.FC = () => {
                 bodyStyle={{ padding: isMobile ? '16px' : '20px 24px' }}
             >
                 {/* Toolbar */}
-                <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
-                    <Col xs={24} md={12} style={{ display: 'flex', gap: 12, marginBottom: isMobile ? 16 : 0, flexWrap: 'wrap' }}>
-                        <Search
-                            placeholder="Tìm dự án..."
+                <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', flex: '1 1 auto' }}>
+                        <Input
                             allowClear
+                            prefix={<SearchOutlined style={{ color: mutedColor }} />}
+                            placeholder="Tìm dự án..."
+                            aria-label="Tìm dự án"
+                            value={searchText}
                             onChange={(e) => setSearchText(e.target.value)}
                             style={{ width: isMobile ? '100%' : 220 }}
                         />
                         <Select
-                            defaultValue="ALL"
-                            style={{ width: isMobile ? 'calc(50% - 6px)' : 130 }}
+                            value={filterType}
+                            aria-label="Lọc theo loại dự án"
+                            style={{ width: isMobile ? 'calc(50% - 4px)' : 140 }}
                             onChange={(val) => setFilterType(val)}
                         >
                             <Option value="ALL">Tất cả loại</Option>
@@ -244,8 +348,9 @@ const ProjectsPage: React.FC = () => {
                             <Option value="GENERAL">Dự án chung</Option>
                         </Select>
                         <Select
-                            defaultValue="ALL"
-                            style={{ width: isMobile ? 'calc(50% - 6px)' : 150 }}
+                            value={filterStatus}
+                            aria-label="Lọc theo trạng thái"
+                            style={{ width: isMobile ? 'calc(50% - 4px)' : 155 }}
                             onChange={(val) => setFilterStatus(val)}
                         >
                             <Option value="ALL">Mọi trạng thái</Option>
@@ -256,11 +361,11 @@ const ProjectsPage: React.FC = () => {
                             <Option value="CANCELLED">{projectStatusLabel('CANCELLED')}</Option>
                             <Option value="ARCHIVED">{projectStatusLabel('ARCHIVED')}</Option>
                         </Select>
-                    </Col>
-                    <Col xs={24} md={12} style={{ textAlign: isMobile ? 'left' : 'right', display: 'flex', justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 12 }}>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginLeft: 'auto' }}>
                         <Radio.Group value={viewMode} onChange={(e) => setViewMode(e.target.value)} buttonStyle="solid">
-                            <Radio.Button value="grid"><AppstoreOutlined /></Radio.Button>
-                            <Radio.Button value="list"><BarsOutlined /></Radio.Button>
+                            <Radio.Button value="grid" aria-label="Chế độ thẻ"><AppstoreOutlined /></Radio.Button>
+                            <Radio.Button value="list" aria-label="Chế độ bảng"><BarsOutlined /></Radio.Button>
                         </Radio.Group>
                         {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => {
                             setEditingProject(null);
@@ -269,8 +374,57 @@ const ProjectsPage: React.FC = () => {
                         }}>
                             Tạo dự án
                         </Button>}
-                    </Col>
-                </Row>
+                    </div>
+                </div>
+
+                {/* Dải lối tắt cần chú ý */}
+                <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }} role="group" aria-label="Lối tắt theo hạn dự án">
+                    {([
+                        { key: 'ALL', label: 'Tất cả', count: attentionCounts.all },
+                        { key: 'OVERDUE', label: 'Trễ hạn', count: attentionCounts.overdue, accent: '#DC2626' },
+                        { key: 'DUE_SOON', label: 'Sắp đến hạn', count: attentionCounts.dueSoon, accent: brandColors.orangeDark },
+                    ] as Array<{ key: ProjectAttentionFilter; label: string; count: number; accent?: string }>).map((item) => {
+                        const active = attentionFilter === item.key;
+                        return (
+                            <Button
+                                key={item.key}
+                                size="small"
+                                aria-pressed={active}
+                                onClick={() => {
+                                    if (item.key === 'ALL') {
+                                        setAttentionFilter('ALL');
+                                    } else {
+                                        setAttentionFilter((prev) => (prev === item.key ? 'ALL' : item.key));
+                                    }
+                                }}
+                                style={{
+                                    borderRadius: 999,
+                                    background: '#FFFFFF',
+                                    borderColor: active ? brandColors.navy : '#E2E8F0',
+                                    color: active ? brandColors.navy : '#334155',
+                                    fontWeight: active ? 600 : 400,
+                                    boxShadow: active ? `inset 0 0 0 1px ${brandColors.navy}` : 'none',
+                                    fontVariantNumeric: 'tabular-nums',
+                                }}
+                            >
+                                <span>{item.label}</span>
+                                <span
+                                    style={{
+                                        marginLeft: 6,
+                                        color: active
+                                            ? brandColors.navy
+                                            : item.accent && item.count > 0
+                                                ? item.accent
+                                                : mutedColor,
+                                        fontWeight: 600,
+                                    }}
+                                >
+                                    ({item.count})
+                                </span>
+                            </Button>
+                        );
+                    })}
+                </div>
 
                 {/* Content View */}
                 {viewMode === 'list' ? (
@@ -280,17 +434,19 @@ const ProjectsPage: React.FC = () => {
                         rowKey="id"
                         loading={loading}
                         pagination={{ pageSize: 15 }}
+                        locale={{ emptyText: hasActiveFilter ? 'Không có dự án khớp bộ lọc' : 'Chưa có dự án nào' }}
                         onRow={(record) => ({
                             onClick: () => navigate(`/projects/${record.id}`)
                         })}
                         style={{ cursor: 'pointer' }}
-                        scroll={{ x: 800 }}
+                        scroll={{ x: 860 }}
                     />
                 ) : (
                     <List
                         grid={{ gutter: 20, xs: 1, sm: 2, md: 3, lg: 3, xl: 4, xxl: 4 }}
                         dataSource={filteredProjects}
                         loading={loading}
+                        locale={{ emptyText: hasActiveFilter ? 'Không có dự án khớp bộ lọc' : 'Chưa có dự án nào' }}
                         renderItem={r => (
                             <List.Item>
                                 <Card
@@ -316,8 +472,10 @@ const ProjectsPage: React.FC = () => {
                                                 </Title>
                                                 <Space size={4} wrap>
                                                     {r.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ border: 'none', background: '#fff0f6', color: '#eb2f96', margin: 0, fontSize: 11 }}>Đơn hàng</Tag>}
-                                                    <Text type="secondary" style={{ fontSize: 12 }}>
-                                                        {r.start_date ? dayjs(r.start_date).format('DD/MM') : 'Chưa xác định'} &rarr; {r.end_date ? dayjs(r.end_date).format('DD/MM') : 'Chưa xác định'}
+                                                    <Text style={{ fontSize: 12, color: mutedColor, fontVariantNumeric: 'tabular-nums' }}>
+                                                        {r.start_date || r.end_date
+                                                            ? `${r.start_date ? dayjs(r.start_date).format('DD/MM') : '—'} → ${r.end_date ? dayjs(r.end_date).format('DD/MM') : '—'}`
+                                                            : '—'}
                                                     </Text>
                                                 </Space>
                                             </div>
@@ -326,15 +484,15 @@ const ProjectsPage: React.FC = () => {
 
                                     <div style={{ marginBottom: 16, marginTop: 'auto' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                                            <Text type="secondary" style={{ fontSize: 13, fontWeight: 500 }}>Tiến độ</Text>
-                                            <Text strong style={{ fontSize: 13, color: getProgress(r) === 100 ? '#52c41a' : '#272F72' }}>{getProgress(r)}%</Text>
+                                            <Text style={{ fontSize: 13, fontWeight: 500, color: mutedColor }}>Tiến độ</Text>
+                                            <Text strong style={{ fontSize: 13, color: getProgress(r) === 100 ? '#15803D' : brandColors.navy }}>{getProgress(r)}%</Text>
                                         </div>
                                         <Progress 
                                             percent={getProgress(r)} 
                                             showInfo={false} 
                                             size="small" 
-                                            status={r.status === 'ACTIVE' ? 'active' : 'normal'} 
-                                            strokeColor={getProgress(r) === 100 ? '#52c41a' : { '0%': '#108ee9', '100%': '#87d068' }}
+                                            status={r.status === 'ACTIVE' && getProgress(r) < 100 ? 'active' : 'normal'} 
+                                            strokeColor={getProgress(r) === 100 ? '#52c41a' : brandColors.navy}
                                         />
                                     </div>
 
