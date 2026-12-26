@@ -8,6 +8,7 @@ import {
 } from '../supplier-portal.dto';
 
 const SENSITIVE_PRICE_FIELDS = [
+  'internal_note', 'supplier_score', 'defect_items', 'inspector', 'private_data', 'bank_account',
   'base_price',
   'website_price',
   'website_sale_price',
@@ -170,7 +171,7 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
       child_pos: [{ id: 2, items: [{ id: 11, product: fullProduct }] }],
     });
     expectNoSensitivePriceFields(poWithChildDto);
-    expect(poWithChildDto.child_pos[0].items[0].product.sku).toBe('SP-DEMO-01');
+    expect(poWithChildDto).not.toHaveProperty('child_pos');
   });
 
   it('getByUuid strips sensitive price fields while preserving name/sku/unit on items', async () => {
@@ -179,10 +180,16 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
       uuid: 'po-uuid-10',
       po_code: 'PO-DEMO-10',
       type: POType.OUTSOURCING,
-      supplier: { id: 1, name: 'NCC Demo 01' },
+      internal_note: 'demo',
+      supplier: { id: 1, name: 'NCC Demo 01', po_template: 'demo', bank_account: 'demo' },
+      outsourcing_delivery_info: {
+        private_data: 'demo',
+        progress_updates: [{ completed_qty: 2, items: [{ item_id: 1001, completed_qty: 2, private_data: 'demo' }] }],
+      },
       items: [
         {
-          id: 1001,
+          id: 1001, unit_price: 5, subtotal: 250, internal_note: 'demo',
+          print_design: { name: 'Demo', type: 'PRINT', layout_image_url: 'demo', private_data: 'demo' },
           quantity: 50,
           description: 'May thân áo',
           product: { ...fullProduct },
@@ -198,7 +205,13 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     expect(result.items[0].product.sku).toBe('SP-DEMO-01');
     expect(result.items[0].product.unit).toBe('Cái');
     expect(result.items[0].product.processing_description).toBe('May 2 kim viền cổ');
-    expect(result.items[0].product.category_link.outsourcing_category_name).toBe('May mặc');
+    expect(result.supplier).toEqual({ name: 'NCC Demo 01', po_template: 'demo' });
+    expect(result).not.toHaveProperty('uuid');
+    expect(result.items[0]).toMatchObject({
+      id: 1001, quantity: 50, unit_price: 5, subtotal: 250,
+      print_design: { name: 'Demo', type: 'PRINT', layout_image_url: 'demo' },
+    });
+    expect(result.outsourcing_delivery_info.progress_updates[0].items).toEqual([{ item_id: 1001, completed_qty: 2 }]);
     expect(result.items[0].material.name).toBe('Vải Cotton Demo');
     expect(result.items[0].material.sku).toBe('MAT-DEMO-01');
     expect(result.items[0].material.unit).toBe('m');
@@ -208,12 +221,12 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     mockManager.findOne.mockResolvedValueOnce({ id: 7, uuid: 'sup-uuid-7', name: 'NCC Demo 01', code: 'NCC01' });
     mockPoRepo.find.mockResolvedValueOnce([
       {
-        id: 21,
+        id: 21, uuid: 'demo', internal_note: 'demo', note: 'demo',
         po_code: 'PO-MAT-21',
         type: POType.MATERIAL,
         items: [
           {
-            id: 2101,
+            id: 2101, internal_note: 'demo', unit_price: 5, subtotal: 50,
             product_id: 101,
             material_id: 201,
             quantity: 10,
@@ -284,12 +297,21 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
         ],
       },
     ]);
-    mockManager.find.mockResolvedValueOnce([]); // qcLogs
+    const summary = { id: 1, code: 'QC01', inspection_date: '2026-01-01', status: 'PASSED',
+      total_quantity: 10, inspected_quantity: 10, passed_quantity: 10, defect_quantity: 0 };
+    mockManager.find.mockResolvedValueOnce([{ ...summary, inspector: 'demo', note: 'demo', defect_items: [], supplier_score: 90 }]);
 
     const result = await service.getSupplierPortalData('sup-uuid-7');
 
     expectNoSensitivePriceFields(result);
     const stdItem = result.pos[0].items[0];
+    expect(result.supplier).toEqual({ name: 'NCC Demo 01', code: 'NCC01' });
+    expect(result.qcLogs).toEqual([summary]);
+    expect(result.pos[0]).toMatchObject({ id: 21, uuid: 'demo', po_code: 'PO-MAT-21' });
+    expect(result.pos[0]).not.toHaveProperty('note');
+    expect(stdItem).toMatchObject({ id: 2101, unit_price: 5, subtotal: 50, quantity: 10 });
+    expect(stdItem.product.category_link.outsourcing_category_name).toBeTruthy();
+    expect(stdItem.product.attributes).toEqual({ size: 'L' });
     expect(stdItem.product.name).toBe('Áo Demo 01');
     expect(stdItem.product.sku).toBe('SP-DEMO-01');
     expect(stdItem.product.unit).toBe('Cái');
@@ -299,11 +321,11 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
 
     const pooledItems = result.pos[1].items;
     expect(pooledItems).toMatchObject([
-      { product_id: 101, description: 'Gia công: May', quantity: 40 },
-      { material_id: 201, description: 'Vải gộp', quantity: 40 },
-      { product_id: 102, description: 'Gia công: May', quantity: 7 },
-      { material_id: 202, description: 'Vải gộp', quantity: 8 },
-      { product_id: 101, description: 'Gia công: Thêu', quantity: 9 },
+      { description: 'Gia công: May', quantity: 40 },
+      { description: 'Vải gộp', quantity: 40 },
+      { description: 'Gia công: May', quantity: 7 },
+      { description: 'Vải gộp', quantity: 8 },
+      { description: 'Gia công: Thêu', quantity: 9 },
     ]);
     expect(pooledItems[0].product.name).toBe('Áo Demo 01');
     expect(pooledItems[0].product.sku).toBe('SP-DEMO-01');

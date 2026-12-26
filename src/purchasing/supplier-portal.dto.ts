@@ -45,25 +45,76 @@ export function toSupplierPortalMaterial(m: any) {
   return dto;
 }
 
-/** Sanitizes nested product and material entities on a supplier portal PO item. */
-export function toSupplierPortalPoItem(item: any) {
-  if (!item || typeof item !== 'object') return item;
-  return {
-    ...item,
-    ...(item.product !== undefined ? { product: toSupplierPortalProduct(item.product) } : {}),
-    ...(item.material !== undefined ? { material: toSupplierPortalMaterial(item.material) } : {}),
-  };
+// Never pass through an object stored under a display field in JSON columns.
+function fields(source: any, keys: string[]) {
+  const dto: Record<string, any> = {};
+  for (const key of keys) {
+    const value = source?.[key];
+    if (value === null || value instanceof Date || ['string', 'number', 'boolean'].includes(typeof value)) {
+      dto[key] = value;
+    }
+  }
+  return dto;
 }
 
-/** Sanitizes items (and any nested child_pos items) on a supplier portal PO. */
-export function toSupplierPortalPo(po: any) {
-  if (!po || typeof po !== 'object') return po;
+function portalItem(item: any, dashboard: boolean) {
+  const dto = fields(item, ['id', 'description', 'quantity', 'unit_price', 'subtotal']);
+  if (!dashboard) {
+    Object.assign(dto, fields(item, ['actual_quantity', 'actual_subtotal', 'note']));
+    if (item.print_design) dto.print_design = fields(item.print_design, ['name', 'type', 'layout_image_url']);
+  }
+  const display = ['name', 'sku', 'unit'];
+  if (dashboard) display.push('image_url');
+  if (item.material) dto.material = fields(toSupplierPortalMaterial(item.material), display);
+  const product = item.product;
+  if (product) {
+    dto.product = fields(product, [...display, 'processing_description']);
+    dto.product.attributes = fields(product.attributes, dashboard
+      ? ['size'] : ['size', 'front_color', 'back_color', 'Logo', 'logo']);
+    dto.product.variant_attributes = fields(product.variant_attributes, ['size']);
+    if (dashboard && product.category_link) {
+      dto.product.category_link = fields(product.category_link, ['outsourcing_category_name']);
+    }
+  }
+  return dto;
+}
+
+function deliveryInfo(info: any, dashboard: boolean) {
+  const dto = dashboard ? {} as Record<string, any> : fields(info, ['completed_at', 'completion_note']);
+  if (!dashboard && info.rejection) dto.rejection = fields(info.rejection, ['reason', 'rejected_at']);
+  if (Array.isArray(info.progress_updates)) {
+    dto.progress_updates = info.progress_updates.map((update: any) => {
+      const progress = fields(update, ['timestamp', 'note', 'completed_qty']);
+      if (!dashboard && Array.isArray(update?.items)) {
+        progress.items = update.items.map((row: any) => fields(row, ['item_id', 'completed_qty']));
+      }
+      return progress;
+    });
+  }
+  return dto;
+}
+
+export function toSupplierPortalPo(po: any, dashboard = false) {
+  const dto = fields(po, ['po_code', 'status', 'type', 'created_at', 'expected_delivery_date', 'total_amount']);
+  if (dashboard) {
+    Object.assign(dto, fields(po, ['id', 'uuid']));
+  } else {
+    Object.assign(dto, fields(po, ['note']));
+    if (po.supplier) dto.supplier = fields(po.supplier, ['name', 'legal_name', 'po_template']);
+  }
+  dto.items = Array.isArray(po.items) ? po.items.map((item: any) => portalItem(item, dashboard)) : [];
+  if (po.outsourcing_delivery_info) dto.outsourcing_delivery_info = deliveryInfo(po.outsourcing_delivery_info, dashboard);
+  return dto;
+}
+
+export function toSupplierPortalDashboard(supplier: any, pos: any[], inspections: unknown[]) {
   return {
-    ...po,
-    ...(Array.isArray(po.items) ? { items: po.items.map(toSupplierPortalPoItem) } : {}),
-    ...(Array.isArray(po.child_pos)
-      ? { child_pos: po.child_pos.map((child: any) => toSupplierPortalPo(child)) }
-      : {}),
+    supplier: fields(supplier, ['name', 'code']),
+    pos: pos.map(po => toSupplierPortalPo(po, true)),
+    qcLogs: inspections.map(row => fields(row, [
+      'id', 'code', 'inspection_date', 'status', 'inspected_quantity', 'total_quantity',
+      'passed_quantity', 'defect_quantity',
+    ])),
   };
 }
 

@@ -2,7 +2,7 @@ import { lockFinanceRow } from '../finance/finance-locks';
 import { SupplierAction } from './supplier-action.dto';
 import {
     toSupplierPortalPo,
-    toSupplierPortalPoItem,
+    toSupplierPortalDashboard,
     toSupplierPortalOutsourcingMaterial,
 } from './supplier-portal.dto';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Logger, Optional, forwardRef } from '@nestjs/common';
@@ -2070,12 +2070,11 @@ export class PurchasingService {
         });
 
         // Xử lý POOLED items
-        const sanitizedPos = pos.map((po) => {
+        const portalOrders = pos.map((po) => {
             if (po.type === 'POOLED' && po.child_pos && po.child_pos.length > 0) {
                 const aggregatedItems = new Map<string, any>();
                 for (const child of po.child_pos) {
                     if (child.items) {
-                        child.items = child.items.map(toSupplierPortalPoItem);
                         for (const item of child.items) {
                             const key = `${item.product_id || ''}-${item.material_id || ''}-${item.description || ''}`;
                             if (aggregatedItems.has(key)) {
@@ -2087,25 +2086,18 @@ export class PurchasingService {
                         }
                     }
                 }
-                po.items = Array.from(aggregatedItems.values());
+                return { ...po, items: Array.from(aggregatedItems.values()) };
             }
-            // Remove child_pos to keep payload small and avoid circular issues
-            delete po.child_pos;
-            return toSupplierPortalPo(po);
+            return po;
         });
 
         // Lấy thông tin QC (Module Kiểm tra chất lượng) liên quan đến Supplier này
         const qcLogs = await this.poRepo.manager.find('QualityInspection', {
             where: { supplier_id: supplier.id },
-            relations: ['defect_items'],
             order: { created_at: 'DESC' } as any
         });
 
-        return {
-            supplier,
-            pos: sanitizedPos,
-            qcLogs
-        };
+        return toSupplierPortalDashboard(supplier, portalOrders, qcLogs);
     }
 
     async getSupplierPortalOutsourcingMaterials(uuid: string, poId: number) {

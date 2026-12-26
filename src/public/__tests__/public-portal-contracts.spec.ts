@@ -55,13 +55,18 @@ describe('Public portal contracts', () => {
             id: 1, title: 'Demo role', slug: 'demo', job_type: 'FULL_TIME',
             status: JobPostStatus.PUBLISHED, show_on_website: true, assessment_template: [],
         };
-        const candidate = { id: 2, name: 'Demo candidate', email: 'demo@example.com', job_post: job, portal_token: 'demo' };
+        const candidate = { id: 2, status: 'INTERVIEW_SCHEDULED', phone: '0900000001', applied_at: '2026-01-01', name: 'Demo candidate', email: 'demo@example.com', job_post: job, portal_token: 'demo' };
         const controller = new PublicController(null, null, null, {
             findAllJobs: async () => [job, { ...job, status: JobPostStatus.DRAFT }],
             findJobBySlug: async () => job,
             getCandidateByToken: async () => candidate,
-            getAssessmentByCandidate: async () => ({ status: AssessmentStatus.PENDING, questions_json: [{ question: 'Why?', intent: 'demo' }] }),
-            findInterviews: async () => [{ id: 3, location: 'Online', note: 'demo' }],
+            getAssessmentByCandidate: async () => ({ candidate_id: 2, status: AssessmentStatus.PENDING, questions_json: [{ question: 'Why?', intent: 'demo' }] }),
+            findInterviews: async () => [2, 9, 2, 2, 2].map((candidate_id, index) => ({
+                id: index + 3, candidate_id, location: 'Online', scheduled_at: '2027-01-10',
+                result_status: ['PENDING', 'PENDING', 'CANCELED', 'PASS', 'FAIL'][index],
+                meeting_link: 'https://example.com/demo', hr_interviewer: 'demo@example.com',
+                interviewer_phone: '0900000001', notes: 'demo', candidate,
+            })),
         } as any, undefined, null);
         const jobs = await controller.getPublicJobs();
         expect(jobs).toHaveLength(1);
@@ -72,7 +77,23 @@ describe('Public portal contracts', () => {
         expect(portal.candidate.job_post).toEqual({ title: 'Demo role', job_type: 'FULL_TIME' });
         expect(portal.candidate).not.toHaveProperty('portal_token');
         expect(portal.assessment.questions_json).toEqual([{ question: 'Why?' }]);
-        expect(portal.interviews[0]).not.toHaveProperty('note');
+        expect(portal).not.toHaveProperty('job_post');
+        expect(portal.candidate).toMatchObject({
+            name: candidate.name, phone: candidate.phone, email: candidate.email,
+            status: candidate.status, applied_at: candidate.applied_at,
+        });
+        expect(portal.interviews.map(row => row.id)).toEqual([3, 5, 6, 7]);
+        expect(portal.interviews[0]).toEqual({
+            id: 3, location: 'Online', scheduled_at: '2027-01-10', result_status: 'PENDING',
+            meeting_link: 'https://example.com/demo',
+        });
+        for (const row of portal.interviews.slice(1)) expect(row).not.toHaveProperty('meeting_link');
+        for (const key of ['hr_interviewer', 'interviewer_phone', 'notes', 'candidate_id', 'portal_token', 'intent']) {
+            expect(JSON.stringify(portal)).not.toContain(JSON.stringify(key));
+        }
+        candidate.status = 'REJECTED';
+        const closed = await controller.getCandidatePortal('demo');
+        expect(JSON.stringify(closed)).not.toContain('meeting_link');
     });
 
     it('accepts bounded assessment answers with the expected fields', async () => {
