@@ -9,6 +9,7 @@ interface Props {
     module?: string;
     value?: string[]; // Array of file URLs
     onChange?: (urls: string[]) => void;
+    isCurrent?: () => boolean;
     onUploadingChange?: (uploading: boolean) => void;
     maxFiles?: number;
     title?: string;
@@ -20,6 +21,7 @@ const AttachmentUpload: React.FC<Props> = ({
     module = 'CMS',
     value = [],
     onChange,
+    isCurrent,
     onUploadingChange,
     maxFiles = 5,
     title = "Đính kèm chứng từ",
@@ -65,17 +67,19 @@ const AttachmentUpload: React.FC<Props> = ({
             const res = await api.post('/upload/file', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
+            if (isCurrent && !isCurrent()) return;
             const newUrl = res.data.url;
             const newFileList = [...value, newUrl];
             if (onChange) onChange(newFileList);
             onSuccess("Ok");
             message.success('Tải lên thành công');
         } catch (err) {
+            if (isCurrent && !isCurrent()) return;
             message.error('Lỗi tải lên file');
             onError(err);
         } finally {
             setUploading(false);
-            onUploadingChange?.(false);
+            if (!isCurrent || isCurrent()) onUploadingChange?.(false);
         }
     };
 
