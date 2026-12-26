@@ -90,6 +90,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:661',
+            'frontend/src/App.tsx:669',
             'frontend/src/pages/ProfilePage.tsx:54',
             'frontend/src/pages/ProfilePage.tsx:140',
             'frontend/src/pages/ProfilePage.tsx:171',
@@ -198,6 +199,9 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:434',
             'frontend/src/App.tsx:463',
             'frontend/src/App.tsx:721',
+            'frontend/src/App.tsx:435',
+            'frontend/src/App.tsx:464',
+            'frontend/src/App.tsx:719',
             'frontend/src/pages/UserGroupsPage.tsx:37',
             'frontend/src/pages/UserGroupsPage.tsx:120',
             'frontend/src/pages/UserGroupsPage.tsx:152',
@@ -243,6 +247,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:694',
+            'frontend/src/App.tsx:702',
             'frontend/src/pages/RbacLogPage.tsx:133',
             'frontend/src/pages/RbacLogPage.tsx:152',
             'frontend/src/pages/RbacLogPage.tsx:170',
@@ -285,6 +290,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:691',
+            'frontend/src/App.tsx:699',
             'frontend/src/pages/ActivityLogPage.tsx:22',
             'frontend/src/pages/ActivityLogPage.tsx:188',
             'frontend/src/pages/ActivityLogPage.tsx:197',
@@ -326,6 +332,9 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:712',
             'frontend/src/App.tsx:438',
             'frontend/src/App.tsx:700',
+            'frontend/src/App.tsx:715',
+            'frontend/src/App.tsx:439',
+            'frontend/src/App.tsx:708',
             'frontend/src/pages/SystemSettingsPage.tsx:185',
             'frontend/src/pages/settings/ApiKeysTab.tsx:75',
             'frontend/src/pages/settings/ApiKeysTab.tsx:104',
@@ -380,6 +389,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/CrmPage.tsx:479',
             'frontend/src/pages/CrmPage.tsx:873',
             'frontend/src/App.tsx:631',
+            'frontend/src/App.tsx:625',
             'frontend/src/utils/salesKpiDefinitions.ts:7',
             'frontend/src/pages/CrmPage.tsx:873',
             'frontend/src/pages/CrmPage.tsx:906',
@@ -489,6 +499,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'frontend/src/components/crm/CustomerPortrait360Tab.tsx:70',
             'frontend/src/components/crm/CustomerPortrait360Tab.tsx:533',
             'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:655',
             'frontend/src/pages/CustomersPage.tsx:219',
             'frontend/src/pages/CustomersPage.tsx:430',
             'frontend/src/components/crm/CustomerPortrait360Tab.tsx:90',
@@ -537,6 +548,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'frontend/src/components/sales/SalesPayments.tsx:800',
             'frontend/src/components/SalesOrderDetail.tsx:2246',
             'frontend/src/App.tsx:616',
+            'frontend/src/components/SalesOrderDetail.tsx:2247',
+            'frontend/src/App.tsx:624',
             'src/customers/customers.controller.ts:105',
             'src/customers/customers.service.ts:639',
             'src/finance/finance.controller.ts:94',
@@ -579,6 +592,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/pages/SuppliersPage.tsx:276',
             'frontend/src/App.tsx:598',
+            'frontend/src/App.tsx:606',
             'frontend/src/pages/SuppliersPage.tsx:64',
             'frontend/src/pages/SuppliersPage.tsx:110',
             'frontend/src/pages/SuppliersPage.tsx:486',
@@ -621,6 +635,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:598',
+            'frontend/src/App.tsx:606',
             'frontend/src/pages/SuppliersPage.tsx:91',
             'frontend/src/pages/SuppliersPage.tsx:169',
             'frontend/src/pages/SuppliersPage.tsx:176',
@@ -819,6 +834,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:599',
+            'frontend/src/App.tsx:605',
             'frontend/src/pages/ManufacturersPage.tsx:64',
             'frontend/src/pages/ManufacturersPage.tsx:115',
             'frontend/src/pages/ManufacturersPage.tsx:345',
@@ -1092,6 +1108,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: 'd2d140cb', date: '2026-12-25' },
         evidence: [
             'frontend/src/App.tsx:650',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/WorkSpacePage.tsx:35',
             'frontend/src/pages/TasksPage.tsx:421',
             'frontend/src/pages/TasksPage.tsx:485',
@@ -1148,6 +1165,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:650',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/WorkSpacePage.tsx:17',
             'frontend/src/pages/WorkSpacePage.tsx:40',
             'frontend/src/pages/DiscussionsPage.tsx:120',
@@ -1191,6 +1209,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:690',
+            'frontend/src/App.tsx:698',
             'frontend/src/pages/AnnouncementsPage.tsx:57',
             'frontend/src/pages/AnnouncementsPage.tsx:117',
             'frontend/src/pages/AnnouncementsPage.tsx:246',
@@ -1277,6 +1296,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:652',
+            'frontend/src/App.tsx:660',
             'frontend/src/pages/DiscussionsPage.tsx:181',
             'frontend/src/pages/DiscussionDetailPage.tsx:73',
             'frontend/src/pages/DiscussionDetailPage.tsx:340',

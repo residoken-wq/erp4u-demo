@@ -9,6 +9,9 @@ import { getGoogleDriveImageUrl } from '../../utils/googleDrive';
 import { cleanComboDescription } from '../../utils/productDescription';
 import { withCurrentCatalogOption } from '../../utils/catalogLifecycle';
 import ImageLinkCell from './ImageLinkCell';
+import { formatCurrencyVND } from '../../utils/alertsHelper';
+import { vndInputProps } from './vndInputProps';
+import './SalesOrderItemsTable.css';
 import SafeHtml from '../common/SafeHtml';
 
 interface RowProps extends React.HTMLAttributes<HTMLTableRowElement> {
@@ -90,13 +93,13 @@ const PriceRangesEditor = ({ ranges, onChange }: { ranges?: { quantity: number; 
             <div style={{ marginBottom: 8, fontWeight: 600 }}>Tùy chọn giá theo số lượng</div>
             {list.map((r, i) => (
                 <div key={i} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, alignItems: 'center', fontSize: 13 }}>
-                    <span>{r.quantity} cái - {r.unit_price.toLocaleString()}đ/cái</span>
+                    <span>{r.quantity} cái - {formatCurrencyVND(r.unit_price)}/cái</span>
                     <DeleteOutlined style={{ color: 'red', cursor: 'pointer' }} onClick={() => handleRemove(i)} />
                 </div>
             ))}
             <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
                 <InputNumber placeholder="SL" min={1} style={{ width: '40%' }} value={qty} onChange={(v) => setQty(Number(v))} />
-                <InputNumber placeholder="Giá" min={0} style={{ width: '60%' }} value={price} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={(v) => v!.replace(/\$\s?|(,*)/g, '') as any} onChange={(v) => setPrice(Number(v))} />
+                <InputNumber<number | string> placeholder="Giá" min={0} style={{ width: '60%' }} value={price} {...vndInputProps} onChange={(v) => setPrice(Number(v))} />
             </div>
             <Button type="dashed" block size="small" style={{ marginTop: 8 }} onClick={handleAdd}>Thêm mốc giá</Button>
         </div>
@@ -194,11 +197,11 @@ const SalesOrderItemsTable: React.FC<Props> = ({
         {
             title: '#',
             dataIndex: 'position',
-            width: 50,
+            width: 36,
             render: (_: any, __: any, index: number) => index + 1,
         },
         {
-            title: 'Sản phẩm', width: 350,
+            title: 'Sản phẩm', minWidth: 182,
             render: (_: any, record: any, index: number) => {
                 const prodInfo = products.find(p => p.value === record.sku);
                 const isCombo = prodInfo?.type === 'COMBO' || record.product?.product_type === 'COMBO';
@@ -242,7 +245,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                                 </div>
                             </div>
                         )}
-                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                             {finalLink && (
                                 <div style={{ position: 'relative' }}>
                                     <img
@@ -280,20 +283,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
             }
         },
         {
-            title: 'Mô tả VAT',
-            dataIndex: 'vat_content',
-            width: 200,
-            render: (text: any, _: any, index: number) => (
-                <Input.TextArea
-                    rows={2}
-                    placeholder="Mô tả HĐ..."
-                    value={text}
-                    onChange={(e) => onItemChange(index, 'vat_content', e.target.value)}
-                />
-            )
-        },
-        {
-            title: 'Đơn giá', dataIndex: 'unit_price', width: 140,
+            title: 'Đơn giá', dataIndex: 'unit_price', width: 138,
             render: (text: any, record: any, index: number) => {
                 const prod = products.find(p => p.value === record.sku);
                 const basePrice = prod ? prod.price : 0;
@@ -301,15 +291,14 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                     <div>
                         {prod && (
                             <div style={{ fontSize: 10, color: '#999', marginBottom: 2, textAlign: 'right' }}>
-                                Gốc: {basePrice.toLocaleString()}
+                                Gốc: {formatCurrencyVND(basePrice)}
                             </div>
                         )}
                         <InputNumber
                             min={0}
                             style={{ width: '100%' }}
                             value={text}
-                            formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                            parser={(displayVal) => displayVal!.replace(/\$\s?|(,*)/g, '') as any}
+                            {...vndInputProps}
                             onChange={(val) => onItemChange(index, 'unit_price', val)}
                         />
                         <div style={{ marginTop: 4, textAlign: 'right' }}>
@@ -329,13 +318,27 @@ const SalesOrderItemsTable: React.FC<Props> = ({
             }
         },
         {
-            title: 'SL', dataIndex: 'quantity', width: 80,
+            title: 'SL', dataIndex: 'quantity', width: 98, minWidth: 98,
             render: (text: any, _: any, index: number) => (
-                <InputNumber min={1} value={text} onChange={(val) => onItemChange(index, 'quantity', val)} style={{ width: '100%' }} />
+                <InputNumber min={1} value={text} onChange={(val) => onItemChange(index, 'quantity', val)} style={{ width: '100%', minWidth: 80 }} />
             )
         },
         {
-            title: 'Booking', width: 100, align: 'center' as const,
+            title: 'Mô tả VAT',
+            dataIndex: 'vat_content',
+            width: 126,
+            ellipsis: true,
+            render: (text: any, _: any, index: number) => (
+                <Input.TextArea
+                    rows={2}
+                    placeholder="Mô tả HĐ..."
+                    value={text}
+                    onChange={(e) => onItemChange(index, 'vat_content', e.target.value)}
+                />
+            )
+        },
+        {
+            title: 'Booking', width: 78, align: 'center' as const,
             render: (_: any, record: any) => {
                 const status = record.booking_status;
                 const qty = record.booked_quantity || 0;
@@ -347,11 +350,11 @@ const SalesOrderItemsTable: React.FC<Props> = ({
             }
         },
         {
-            title: 'Tiền', dataIndex: 'total_price', align: 'right' as const, width: 140,
-            render: (val: any) => <b>{Number(val).toLocaleString()}</b>
+            title: 'Tiền', dataIndex: 'total_price', align: 'right' as const, width: 134, fixed: 'right' as const,
+            render: (val: any) => <b style={{ whiteSpace: 'nowrap' }}>{formatCurrencyVND(val)}</b>
         },
         {
-            title: '', width: 50, align: 'center' as const,
+            title: '', width: 36, fixed: 'right' as const, align: 'center' as const,
             render: (_: any, __: any, index: number) => <DeleteOutlined onClick={() => onRemoveItem(index)} style={{ color: 'red', cursor: 'pointer' }} />
         }
     ];
@@ -419,26 +422,25 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                                 </div>
                             </div>
 
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
                                 <div style={{ flex: 2 }}>
-                                    <div style={{ fontSize: 11, color: '#666', marginBottom: 2 }}>Đơn giá {basePrice ? `(Gốc: ${(basePrice/1000).toFixed(0)}k)` : ''}</div>
-                                    <InputNumber
+                                    <div style={{ fontSize: 11, color: '#666', marginBottom: 2 }}>Đơn giá {basePrice ? `(Gốc: ${formatCurrencyVND(basePrice)})` : ''}</div>
+                                    <InputNumber<number | string>
                                         min={0}
                                         style={{ width: '100%' }}
                                         value={record.unit_price}
-                                        formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                                        parser={(displayVal) => displayVal!.replace(/\$\s?|(,*)/g, '') as any}
+                                        {...vndInputProps}
                                         onChange={(val) => onItemChange(index, 'unit_price', val)}
                                     />
                                 </div>
-                                <div style={{ flex: 1 }}>
+                                <div style={{ flex: 1, minWidth: 80 }}>
                                     <div style={{ fontSize: 11, color: '#666', marginBottom: 2 }}>SL</div>
-                                    <InputNumber min={1} value={record.quantity} onChange={(val) => onItemChange(index, 'quantity', val)} style={{ width: '100%' }} />
+                                    <InputNumber min={1} value={record.quantity} onChange={(val) => onItemChange(index, 'quantity', val)} style={{ width: '100%', minWidth: 80 }} />
                                 </div>
                                 <div style={{ flex: 2, textAlign: 'right' }}>
                                     <div style={{ fontSize: 11, color: '#666', marginBottom: 2 }}>Thành tiền</div>
                                     <div style={{ fontWeight: 600, fontSize: 14, color: '#272F72', lineHeight: '32px' }}>
-                                        {Number(record.total_price).toLocaleString()}
+                                        {formatCurrencyVND(record.total_price)}
                                     </div>
                                 </div>
                             </div>
@@ -482,21 +484,22 @@ const SalesOrderItemsTable: React.FC<Props> = ({
     return (
         <DndContext sensors={sensors} modifiers={[restrictToVerticalAxis]} onDragEnd={onDragEnd}>
             <SortableContext items={items.map((i) => i.key)} strategy={verticalListSortingStrategy}>
-                <div style={{ overflowX: 'visible' }}>
-                    <Table
-                        components={{
-                            body: {
-                                row: DraggableRow,
-                            },
-                        }}
-                        dataSource={items}
-                        columns={itemColumns}
-                        pagination={false}
-                        rowKey="key"
-                        size="small"
-                        bordered
-                    />
-                </div>
+                <Table
+                    components={{
+                        body: {
+                            row: DraggableRow,
+                        },
+                    }}
+                    dataSource={items}
+                    columns={itemColumns}
+                    pagination={false}
+                    rowKey="key"
+                    size="small"
+                    bordered
+                    className="sales-order-items"
+                    tableLayout="fixed"
+                    scroll={{ x: 858 }}
+                />
             </SortableContext>
         </DndContext>
     );

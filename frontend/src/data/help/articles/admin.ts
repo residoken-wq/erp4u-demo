@@ -53,6 +53,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:700",
             "frontend/src/App.tsx:438",
+            "frontend/src/App.tsx:708",
+            "frontend/src/App.tsx:439",
             "frontend/src/pages/SystemSettingsPage.tsx:146",
             "frontend/src/pages/settings/PrintBrandingTab.tsx:131",
             "frontend/src/pages/settings/PrintBrandingTab.tsx:223",
@@ -96,6 +98,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:700",
             "frontend/src/App.tsx:438",
+            "frontend/src/App.tsx:708",
+            "frontend/src/App.tsx:439",
             "frontend/src/pages/SystemSettingsPage.tsx:153",
             "frontend/src/pages/settings/ContractTemplatesTab.tsx:72",
             "frontend/src/pages/settings/ContractTemplatesTab.tsx:101",
@@ -140,6 +144,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:700",
             "frontend/src/App.tsx:438",
+            "frontend/src/App.tsx:708",
+            "frontend/src/App.tsx:439",
             "frontend/src/pages/SystemSettingsPage.tsx:170",
             "frontend/src/pages/settings/EmailSettingsTab.tsx:109",
             "frontend/src/pages/settings/EmailSettingsTab.tsx:211",
@@ -186,6 +192,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:700",
             "frontend/src/App.tsx:438",
+            "frontend/src/App.tsx:708",
+            "frontend/src/App.tsx:439",
             "frontend/src/pages/SystemSettingsPage.tsx:170",
             "frontend/src/pages/settings/EmailSettingsTab.tsx:104",
             "frontend/src/pages/settings/EmailSettingsTab.tsx:128",
@@ -230,6 +238,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:647",
+            "frontend/src/App.tsx:655",
             "frontend/src/pages/FinancePage.tsx:176",
             "frontend/src/pages/FinancePage.tsx:1058",
             "frontend/src/pages/FinancePage.tsx:1077",
@@ -309,6 +318,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:700",
             "frontend/src/App.tsx:438",
+            "frontend/src/App.tsx:708",
+            "frontend/src/App.tsx:439",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:74",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:89",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:598",
@@ -349,6 +360,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:700",
             "frontend/src/App.tsx:438",
+            "frontend/src/App.tsx:708",
+            "frontend/src/App.tsx:439",
             "frontend/src/pages/SystemSettingsPage.tsx:156",
             "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:52",
             "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:68",
@@ -396,6 +409,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:700",
             "frontend/src/App.tsx:438",
+            "frontend/src/App.tsx:708",
+            "frontend/src/App.tsx:439",
             "frontend/src/pages/SystemSettingsPage.tsx:164",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:160",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:281",
@@ -453,6 +468,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:700",
             "frontend/src/App.tsx:438",
+            "frontend/src/App.tsx:708",
+            "frontend/src/App.tsx:439",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:135",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:149",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:285",
@@ -545,10 +562,12 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:616",
+            "frontend/src/App.tsx:624",
             "frontend/src/pages/SalesPage.tsx:152",
             "frontend/src/pages/SalesPage.tsx:530",
             "frontend/src/pages/SalesPage.tsx:605",
             "src/sales/sales.controller.ts:299",
+            "frontend/src/App.tsx:604",
             "src/auth/api-key.guard.ts:38",
             "src/auth/api-key.guard.ts:45",
         ],
@@ -586,6 +605,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:438',
             'frontend/src/App.tsx:700',
+            'frontend/src/App.tsx:439',
+            'frontend/src/App.tsx:708',
             'frontend/src/pages/SystemSettingsPage.tsx:155',
             'frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:62',
             'frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:80',
@@ -840,6 +861,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '6d7a80c', date: '2026-12-24' },
         evidence: [
             'frontend/src/App.tsx:725',
+            'frontend/src/App.tsx:729',
             'frontend/src/config/packages.ts:59',
             'frontend/src/pages/SystemSettingsPage.tsx:166',
             'frontend/src/pages/settings/OperationsConfigTab.tsx:86',
