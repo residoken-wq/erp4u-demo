@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography, Tooltip } from 'antd';
-import { PlusOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined } from '@ant-design/icons';
+import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography, Tooltip, Alert } from 'antd';
+import { PlusOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined, ExperimentOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
 import usePermission from '../hooks/usePermission';
@@ -8,6 +8,8 @@ import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
 import { getAiActionState } from '../utils/premiumGuards';
 import AiPricingModal from '../components/AiPricingModal';
+import { formatCurrencyVND } from '../utils/alertsHelper';
+import { getRuleTiers, selectPriceTier } from '../utils/pricingPromo';
 import dayjs from 'dayjs';
 // API_URL is handled by api client baseURL
 
@@ -33,6 +35,28 @@ const PriceListsPage: React.FC = () => {
     const [formRule] = Form.useForm();
 
     const [loadingRules, setLoadingRules] = useState(false);
+
+    // Thử giá
+    const [trialSku, setTrialSku] = useState<string | undefined>();
+    const [trialQty, setTrialQty] = useState<number>(30);
+    const [trialDate, setTrialDate] = useState<any>(dayjs());
+    const [trialRows, setTrialRows] = useState<any[] | null>(null);
+    const [trialLoading, setTrialLoading] = useState(false);
+
+    const runTrial = async () => {
+        if (!trialSku || !trialQty || !trialDate) return message.warning('Chọn sản phẩm, số lượng và ngày');
+        setTrialLoading(true);
+        try {
+            const date = trialDate.format('YYYY-MM-DD');
+            const rows = await Promise.all(priceLists.map(async (pl: any) => {
+                let rules: any[] = [];
+                try { rules = (await api.get(`/sales/price-lists/${pl.id}/rules`)).data || []; } catch { /* bỏ qua bảng giá lỗi */ }
+                const rule = rules.find((r: any) => r.product_sku === trialSku);
+                return { list: pl, result: selectPriceTier(pl, rule, trialQty, date) };
+            }));
+            setTrialRows(rows);
+        } finally { setTrialLoading(false); }
+    };
 
     // AI States
     const [isAiModalOpen, setIsAiModalOpen] = useState(false);
@@ -161,7 +185,7 @@ const PriceListsPage: React.FC = () => {
             render: (t: any) => <span style={{ fontWeight: 600, fontSize: 15, color: '#272F72' }}>{t}</span>
         },
         {
-            title: 'Áp dụng cho Nhóm', dataIndex: 'group_id',
+            title: 'Nhóm nhân viên dùng bảng giá này', dataIndex: 'group_id',
             render: (gid: number) => {
                 const g = groups.find((x: any) => x.id === gid);
                 return g ? <Tag color="purple" icon={<TeamOutlined />}>{g.name}</Tag> : <Tag>ID: {gid}</Tag>;
@@ -180,7 +204,7 @@ const PriceListsPage: React.FC = () => {
         },
         {
             title: 'Trạng thái', dataIndex: 'is_active',
-            render: (act: boolean) => act ? <Tag color="success">Đang chạy</Tag> : <Tag>Dừng</Tag>
+            render: (act: boolean) => act ? <Tag color="success">Đang chạy</Tag> : <Tag>Tạm dừng</Tag>
         },
         {
             title: '', key: 'action', align: 'right' as const,
@@ -195,21 +219,25 @@ const PriceListsPage: React.FC = () => {
     const ruleColumns = [
         { title: 'Sản phẩm (SKU)', dataIndex: 'product_sku', width: 200, render: (t: any) => <b>{t}</b> },
         {
-            title: 'Giá Sỉ (Tham khảo)',
-            render: (_: any, r: any) => (
-                <div style={{ fontSize: 13 }}>
-                    <div>100 bộ: <b style={{ color: '#fa541c' }}>{Number(r.price_100).toLocaleString()} ₫</b></div>
-                    <div>50 bộ: <b>{Number(r.price_50).toLocaleString()} ₫</b></div>
-                    <div>30 bộ: <b>{Number(r.price_30).toLocaleString()} ₫</b></div>
-                </div>
-            )
+            title: 'Bậc giá (SL tối thiểu tăng dần)',
+            render: (_: any, r: any) => {
+                const tiers = getRuleTiers(r);
+                if (tiers.length === 0) return <span style={{ color: '#888' }}>Chưa có bậc giá</span>;
+                return (
+                    <div style={{ fontSize: 13 }}>
+                        {tiers.map(t => (
+                            <div key={t.minQty}>Từ SL {t.minQty} → Giá <b>{formatCurrencyVND(t.price)}</b></div>
+                        ))}
+                    </div>
+                );
+            }
         },
         {
             title: 'Giới hạn (Nếu có)',
             render: (_: any, r: any) => (
                 <div style={{ fontSize: 12, color: '#888' }}>
-                    {r.min_margin && <div>Lãi Min: {r.min_margin}%</div>}
-                    {r.min_price && <div>Giá Min: {Number(r.min_price).toLocaleString()}</div>}
+                    {r.min_margin && <div>Margin Min: {r.min_margin}%</div>}
+                    {r.min_price && <div>Giá Min: {formatCurrencyVND(Number(r.min_price))}</div>}
                 </div>
             )
         }
@@ -224,7 +252,43 @@ const PriceListsPage: React.FC = () => {
                 style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
             >
                 {groupError && <p>{groupError}</p>}
+                <Alert type="info" showIcon style={{ marginBottom: 12 }}
+                    message="Nhóm nhân viên chỉ dùng để phân loại bảng giá; không ảnh hưởng quyền sửa bảng giá. Hiện hệ thống chưa tự lấy giá từ bảng giá khi lập đơn." />
                 <Table dataSource={priceLists} columns={listColumns} rowKey="id" loading={loading} pagination={{ pageSize: 10 }} />
+            </Card>
+
+            <Card
+                title={<span><ExperimentOutlined /> Thử giá</span>}
+                size="small" bordered={false} style={{ marginTop: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
+            >
+                <Space wrap align="end">
+                    <div>
+                        <div style={{ fontSize: 12, color: '#888' }}>Sản phẩm</div>
+                        <Select showSearch style={{ width: 300 }} options={products} value={trialSku} onChange={setTrialSku}
+                            placeholder="Chọn sản phẩm" optionFilterProp="label" />
+                    </div>
+                    <div>
+                        <div style={{ fontSize: 12, color: '#888' }}>Số lượng</div>
+                        <InputNumber min={1} value={trialQty} onChange={(v: any) => setTrialQty(Number(v) || 0)} />
+                    </div>
+                    <div>
+                        <div style={{ fontSize: 12, color: '#888' }}>Ngày</div>
+                        <DatePicker value={trialDate} onChange={setTrialDate} format="DD/MM/YYYY" allowClear={false} />
+                    </div>
+                    <Button type="primary" loading={trialLoading} onClick={runTrial}>Thử giá</Button>
+                </Space>
+                {trialRows && (
+                    <Table size="small" style={{ marginTop: 12 }} pagination={false} rowKey={(r: any) => r.list.id} dataSource={trialRows}
+                        columns={[
+                            { title: 'Bảng giá', render: (_: any, r: any) => r.list.name },
+                            { title: 'Kết quả', render: (_: any, r: any) => r.result.applied
+                                ? <Tag color="success">Áp dụng bậc từ SL {r.result.tier.minQty}</Tag>
+                                : <Tag>Không áp dụng</Tag> },
+                            { title: 'Đơn giá', align: 'right' as const, render: (_: any, r: any) => r.result.applied ? formatCurrencyVND(r.result.unitPrice) : '-' },
+                            { title: 'Thành tiền', align: 'right' as const, render: (_: any, r: any) => r.result.applied ? formatCurrencyVND(r.result.lineTotal) : '-' },
+                            { title: 'Lý do', render: (_: any, r: any) => <span>{r.result.message}{r.result.belowMinPrice ? ' Lưu ý: thấp hơn Giá Min.' : ''}</span> },
+                        ]} />
+                )}
             </Card>
 
             {/* MODAL TẠO */}
@@ -233,7 +297,7 @@ const PriceListsPage: React.FC = () => {
                     <Form.Item name="name" label="Tên Bảng Giá" rules={[{ required: true }]}><Input placeholder="VD: Giá bán lẻ - Nhóm Sale HN" /></Form.Item>
                     <Row gutter={16}>
                         <Col span={12}>
-                            <Form.Item name="group_id" label="Áp dụng cho Nhóm Quyền" rules={[{ required: true }]}>
+                            <Form.Item name="group_id" label="Nhóm nhân viên dùng bảng giá này" extra="Chỉ để phân loại; không ảnh hưởng quyền sửa bảng giá." rules={[{ required: true }]}>
                                 <Select placeholder="Chọn nhóm áp dụng">
                                     {groups.map((g: any) => <Select.Option key={g.id} value={g.id}>{g.name}</Select.Option>)}
                                 </Select>
@@ -284,18 +348,18 @@ const PriceListsPage: React.FC = () => {
                         <Divider orientation="left" style={{ margin: '5px 0 15px 0', fontSize: 13, color: '#fa541c' }}>Bảng Giá Sỉ (Đề xuất)</Divider>
                         <Row gutter={16}>
                             <Col span={8}>
-                                <Form.Item name="price_100" label="Giá (SL 100) - Giá Gốc" rules={[{ required: true }]}>
+                                <Form.Item name="price_100" label="Từ SL 100 → Giá (giá gốc)" rules={[{ required: true }]}>
                                     <InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="0" />
                                 </Form.Item>
                                 <div style={{ fontSize: 11, color: '#888', marginTop: -5 }}>Đây là giá tham chiếu gốc</div>
                             </Col>
                             <Col span={8}>
-                                <Form.Item name="price_50" label="Giá (SL 50)">
+                                <Form.Item name="price_50" label="Từ SL 50 → Giá">
                                     <InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="0" />
                                 </Form.Item>
                             </Col>
                             <Col span={8}>
-                                <Form.Item name="price_30" label="Giá (SL 30)">
+                                <Form.Item name="price_30" label="Từ SL 30 → Giá">
                                     <InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="0" />
                                 </Form.Item>
                             </Col>
