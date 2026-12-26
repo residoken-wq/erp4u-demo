@@ -28,6 +28,14 @@ export function shouldShowOrderDetailFooter(activeTab: string): boolean {
   return EDITABLE_FOOTER_TABS.has(activeTab);
 }
 
+export interface DetailTabKey { id: number | string | null; open: boolean }
+
+/** Đặt lại tab về 1 chỉ khi mở mới: ngăn kéo (luôn), trang chỉ khi lần đầu hoặc đổi id đơn. */
+export function shouldResetDetailTab(prev: DetailTabKey | null, next: DetailTabKey, isPage: boolean): boolean {
+  if (!isPage) return true;
+  return prev === null || prev.id !== next.id;
+}
+
 /**
  * Giữ nguyên key tab cũ sau khi gộp nhóm:
  * - '5' (Checklist cũ) -> '4' (Công việc & Trao đổi)

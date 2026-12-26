@@ -1,7 +1,7 @@
 import usePendingActions from '../../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
 import usePermission from '../../hooks/usePermission';
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { Table, Button, Statistic, Row, Col, Divider, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Space, Tooltip, Popconfirm, Dropdown, Alert } from 'antd';
 import { DollarOutlined, QrcodeOutlined, CheckCircleOutlined, EditOutlined, DeleteOutlined, FilePdfOutlined, PrinterOutlined, SwapOutlined, RollbackOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
@@ -22,6 +22,19 @@ import {
     summarizeOrderPayments,
     type OrderPaymentSummaryApi,
 } from '../../utils/salesPayStockHelpers';
+import { fetchOrderPaymentSummaryGuarded } from '../../utils/paymentSummaryGuard';
+import {
+    createEmptyScopedCreditSummary,
+    EMPTY_CREDIT_SUMMARY,
+    fetchCreditSummaryGuarded,
+    isActiveAttachmentRequest,
+    revertTransactionAttachments,
+    selectActiveCreditSummary,
+    type CreditScope,
+    type ScopedCreditSummary,
+} from '../../utils/paymentCreditGuard';
+
+import type { useOrderPaymentHistory } from '../../hooks/useOrderPaymentHistory';
 
 interface Props {
     orderId: number;
@@ -32,10 +45,11 @@ interface Props {
     customerId?: number;
     orderStatus?: string; // NEW: order status to control delete/upload
     order?: any;
+    payments: ReturnType<typeof useOrderPaymentHistory>;
     onSuccess: () => void;
 }
 
-const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidAmount, customerName, customerId, orderStatus, order, onSuccess }) => {
+const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidAmount, customerName, customerId, orderStatus, order, payments, onSuccess }) => {
     const financePermissions = usePermission('FINANCE');
     const canCreateCredit = financePermissions.canCreate;
     const isCancelled = orderStatus === 'CANCELLED';
@@ -43,9 +57,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const canCreate = financePermissions.canCreate && !isCancelled;
     const canUpdate = financePermissions.canUpdate && !isCancelled;
     const canDelete = financePermissions.canDelete && !isCancelled && !isCompleted;
-    const [history, setHistory] = useState<any[]>([]);
-    const [historyLoaded, setHistoryLoaded] = useState(false);
-    const [refundHistory, setRefundHistory] = useState<any[]>([]);
+    const { history, refundHistory, setHistory, fetchHistory, loaded: historyLoaded } = payments;
     const [paymentSummary, setPaymentSummary] = useState<OrderPaymentSummaryApi | null>(null);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -60,7 +72,11 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
     const [paymentRequestId, setPaymentRequestId] = useState('');
     const [qrModalData, setQrModalData] = useState<any>(null);
-    const [creditSummary, setCreditSummary] = useState<{ credit_balance: number; order_offsets: any[] }>({ credit_balance: 0, order_offsets: [] });
+    const [creditSummaryState, setCreditSummaryState] = useState<ScopedCreditSummary>(() => createEmptyScopedCreditSummary());
+    const creditSummary = useMemo(
+        () => (financePermissions.canView ? selectActiveCreditSummary(creditSummaryState, customerId, orderCode) : EMPTY_CREDIT_SUMMARY),
+        [creditSummaryState, customerId, orderCode, financePermissions.canView],
+    );
     const [isCreditModalOpen, setIsCreditModalOpen] = useState(false);
     const [creditAmount, setCreditAmount] = useState<number>(0);
     const [creditDate, setCreditDate] = useState(dayjs());
@@ -72,6 +88,13 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const paymentAction = pending.get(paymentKey);
     const paymentSubmitLockRef = useRef(false);
     const approveLockRef = useRef<Set<number>>(new Set());
+    const paymentSummaryRequestRef = useRef(0);
+    const activePaymentSummaryCodeRef = useRef<string | undefined>(undefined);
+    const creditSummaryRequestRef = useRef(0);
+    const activeCreditScopeRef = useRef<CreditScope | undefined>(undefined);
+    const activeAttachmentOrderRef = useRef<string | undefined>(undefined);
+    const attachmentSessionRef = useRef(0);
+    const attachmentTxSeqRef = useRef<Map<number, number>>(new Map());
     const [reversingTx, setReversingTx] = useState<any>(null);
     const [reverseDate, setReverseDate] = useState(dayjs());
     const [reverseReason, setReverseReason] = useState('');
@@ -79,57 +102,27 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const [submittingReverse, setSubmittingReverse] = useState(false);
     const isMobile = useMobile();
 
-    const fetchCreditSummary = async () => {
-        if (!customerId || !financePermissions.canView) {
-            setCreditSummary({ credit_balance: 0, order_offsets: [] });
-            return;
-        }
-        try {
-            const res = await api.get(`/finance/credit-offsets/customer/${customerId}?orderCode=${encodeURIComponent(orderCode)}`);
-            setCreditSummary({
-                credit_balance: Number(res.data?.credit_balance || 0),
-                order_offsets: Array.isArray(res.data?.order_offsets) ? res.data.order_offsets : [],
-            });
-        } catch {
-            setCreditSummary({ credit_balance: 0, order_offsets: [] });
-        }
-    };
+    const fetchCreditSummary = useCallback(async () => {
+        await fetchCreditSummaryGuarded({
+            customerId,
+            orderCode,
+            canView: financePermissions.canView,
+            requestRef: creditSummaryRequestRef,
+            activeScopeRef: activeCreditScopeRef,
+            fetcher: (cid, code) => api.get(`/finance/credit-offsets/customer/${cid}?orderCode=${encodeURIComponent(code)}`),
+            onUpdate: setCreditSummaryState,
+        });
+    }, [customerId, orderCode, financePermissions.canView]);
 
-    const fetchPaymentSummary = async () => {
-        try {
-            const res = await api.get(`/sales/${orderCode}/payment-summary`);
-            if (res.data && typeof res.data === 'object') {
-                setPaymentSummary(res.data);
-            } else {
-                setPaymentSummary(null);
-            }
-        } catch {
-            setPaymentSummary(null);
-        }
-    };
-
-    const fetchHistory = async () => {
-        if (!financePermissions.canView) {
-            setHistory([]);
-            setRefundHistory([]);
-            setHistoryLoaded(false);
-            return;
-        }
-        try {
-            const res = await api.get(`/sales/${orderCode}/payment-history`);
-            const allRows = Array.isArray(res.data) ? res.data : [];
-            setHistory(allRows.filter((item: any) =>
-                (item.type === 'INCOME' && item.reference_type !== 'SALES_RETURN_COGS_REVERSAL') || isOrderRefundItem(item),
-            ));
-            setRefundHistory(allRows.filter((item: any) =>
-                item.type === 'EXPENSE' && item.reference_type === 'SALES_RETURN_REFUND',
-            ));
-            setHistoryLoaded(true);
-        } catch (e) {
-            console.error(e);
-            setHistoryLoaded(false);
-        }
-    };
+    const fetchPaymentSummary = useCallback(async () => {
+        await fetchOrderPaymentSummaryGuarded({
+            orderCode,
+            requestRef: paymentSummaryRequestRef,
+            activeCodeRef: activePaymentSummaryCodeRef,
+            fetcher: () => api.get(`/sales/${orderCode}/payment-summary`),
+            onUpdate: setPaymentSummary,
+        });
+    }, [orderCode]);
 
     const fetchCompanyConfig = async () => {
         try {
@@ -143,18 +136,56 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     useEffect(() => {
-        fetchHistory();
-        fetchPaymentSummary();
+        let active = true;
         fetchCompanyConfig();
-        fetchCreditSummary();
         if (!financePermissions.canView) {
             setCashAccounts([]);
             return;
         }
         api.get('/lookups/cash-accounts')
-            .then((res) => setCashAccounts(Array.isArray(res.data) ? res.data : []))
-            .catch(() => setCashAccounts([]));
-    }, [orderCode, customerId, financePermissions.canView]);
+            .then((res) => {
+                if (active) setCashAccounts(Array.isArray(res.data) ? res.data : []);
+            })
+            .catch(() => {
+                if (active) setCashAccounts([]);
+            });
+        return () => {
+            active = false;
+        };
+    }, [financePermissions.canView]);
+
+    useEffect(() => {
+        setCreditSummaryState(createEmptyScopedCreditSummary(customerId, orderCode));
+        activeCreditScopeRef.current = customerId && orderCode && financePermissions.canView
+            ? { customerId, orderCode }
+            : undefined;
+        void fetchCreditSummary();
+        return () => {
+            activeCreditScopeRef.current = undefined;
+            creditSummaryRequestRef.current += 1;
+        };
+    }, [fetchCreditSummary, customerId, orderCode, financePermissions.canView]);
+
+    useEffect(() => {
+        activeAttachmentOrderRef.current = orderCode;
+        attachmentSessionRef.current += 1;
+        attachmentTxSeqRef.current.clear();
+        return () => {
+            activeAttachmentOrderRef.current = undefined;
+            attachmentSessionRef.current += 1;
+            attachmentTxSeqRef.current.clear();
+        };
+    }, [orderCode]);
+
+    useEffect(() => {
+        setPaymentSummary(null);
+        activePaymentSummaryCodeRef.current = orderCode;
+        void fetchPaymentSummary();
+        return () => {
+            activePaymentSummaryCodeRef.current = undefined;
+            paymentSummaryRequestRef.current += 1;
+        };
+    }, [fetchPaymentSummary, orderCode]);
 
     const grossPaidAmount = financePermissions.canView
         ? summarizeOrderPaymentHistory(history.filter(item => item.type === 'INCOME'))
@@ -446,9 +477,17 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     const handleUpdateAttachments = async (transactionId: number, newAttachments: string[]) => {
-        if (!canUpdate) return;
-        // 1. Optimistic Update
-        const oldHistory = [...history];
+        if (!canUpdate || !orderCode) return;
+        const targetOrderCode = orderCode;
+        const sessionId = attachmentSessionRef.current;
+        const txSeq = (attachmentTxSeqRef.current.get(transactionId) ?? 0) + 1;
+        attachmentTxSeqRef.current.set(transactionId, txSeq);
+        const currentItem = history.find(item => item.id === transactionId);
+        const previousAttachments = Array.isArray(currentItem?.attachments)
+            ? [...currentItem.attachments]
+            : currentItem?.attachments;
+
+        // 1. Optimistic Update (only targeted transaction)
         setHistory(prev => prev.map(item =>
             item.id === transactionId ? { ...item, attachments: newAttachments } : item
         ));
@@ -458,12 +497,32 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             await api.put(`/finance/transactions/${transactionId}`, {
                 attachments: newAttachments
             });
-            message.success('Đã cập nhật chứng từ');
+            if (isActiveAttachmentRequest({
+                orderCode: targetOrderCode,
+                sessionId,
+                txSeq,
+                transactionId,
+                activeOrderRef: activeAttachmentOrderRef,
+                sessionRef: attachmentSessionRef,
+                txSeqMapRef: attachmentTxSeqRef,
+            })) {
+                message.success('Đã cập nhật chứng từ');
+            }
         } catch (e) {
             console.error(e);
             message.error('Lỗi lưu chứng từ');
-            // Revert on error
-            setHistory(oldHistory);
+            // Revert only this transaction if still on the same order session & latest edit
+            if (isActiveAttachmentRequest({
+                orderCode: targetOrderCode,
+                sessionId,
+                txSeq,
+                transactionId,
+                activeOrderRef: activeAttachmentOrderRef,
+                sessionRef: attachmentSessionRef,
+                txSeqMapRef: attachmentTxSeqRef,
+            })) {
+                setHistory(prev => revertTransactionAttachments(prev, transactionId, previousAttachments));
+            }
         }
     };
 

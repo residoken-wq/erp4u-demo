@@ -7,9 +7,21 @@ import {
   getSalesOrderStatusMeta,
   hasOrderReturnsOrAllowed,
   normalizeSalesOrderTabKey,
+  shouldResetDetailTab,
   shouldShowOrderDetailFooter,
   shouldShowProductionSampleTab,
 } from '../salesOrderDetailHelpers.ts';
+
+describe('shouldResetDetailTab', () => {
+  it('page: giữ tab khi tải lại cùng id, reset khi mở mới hoặc đổi id', () => {
+    assert.equal(shouldResetDetailTab(null, { id: 1, open: true }, true), true);
+    assert.equal(shouldResetDetailTab({ id: 1, open: true }, { id: 1, open: true }, true), false);
+    assert.equal(shouldResetDetailTab({ id: 1, open: true }, { id: 2, open: true }, true), true);
+  });
+  it('ngăn kéo: luôn reset', () => {
+    assert.equal(shouldResetDetailTab({ id: 1, open: true }, { id: 1, open: true }, false), true);
+  });
+});
 
 describe('buildSalesOrderSummary', () => {
   it('computes summary for an unpaid order (đơn chưa thu)', () => {

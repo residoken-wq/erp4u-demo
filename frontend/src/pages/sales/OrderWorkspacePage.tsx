@@ -26,10 +26,13 @@ const OrderWorkspacePage: React.FC = () => {
     const loadOrder = useCallback(async () => {
         try {
             const res = await api.get(`/sales/${id}`);
-            if (res.data) { setOrder(res.data); setError(null); } else setError('notfound');
+            if (res.data) { setOrder(res.data); setError(null); return true; }
+            setError('notfound');
+            return false;
         } catch (e: any) {
             const status = e?.response?.status;
             setError(status === 404 ? 'notfound' : status === 403 ? 'forbidden' : 'error');
+            return false;
         }
     }, [id]);
 
@@ -37,8 +40,10 @@ const OrderWorkspacePage: React.FC = () => {
         let alive = true;
         setLoading(true);
         (async () => {
-            const [, resProd, resCust, resUsers] = await Promise.all([
-                loadOrder(),
+            const ok = await loadOrder();
+            if (!alive) return;
+            if (!ok) { setLoading(false); return; }
+            const [resProd, resCust, resUsers] = await Promise.all([
                 api.get('/products').catch(() => ({ data: [] })),
                 api.get('/customers').catch(() => ({ data: [] })),
                 api.get('/lookups/users').catch(() => ({ data: [] })),

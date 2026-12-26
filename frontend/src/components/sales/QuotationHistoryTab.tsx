@@ -104,7 +104,7 @@ const QuotationHistoryTab: React.FC<Props> = ({ revisions, products, customers }
 
             {revisions.length === 0 && (
                 <div style={{ textAlign: 'center', padding: 30, color: '#999' }}>
-                    Chưa có lịch sử phiên bản. Nhấn "Tạo Version mới" để lưu snapshot đơn hàng hiện tại.
+                    Chưa có lịch sử phiên bản. Chọn "Tạo phiên bản mới" để lưu lại bản chụp đơn hàng hiện tại.
                 </div>
             )}
         </div>
