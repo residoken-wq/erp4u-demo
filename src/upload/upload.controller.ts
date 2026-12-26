@@ -352,12 +352,6 @@ export class UploadController {
   }
 
   @Public()
-  @Get('files/original/:filename')
-  async serveOriginalFile(@Param('filename') filename: string, @Res() res: Response) {
-    return this.uploadService.serveOriginalFile(filename, res);
-  }
-
-  @Public()
   @Get('files/b2b/:filename')
   async serveB2BFile(@Param('filename') filename: string, @Res() res: Response) {
     return this.uploadService.serveB2BFile(filename, res);

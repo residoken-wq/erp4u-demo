@@ -85,6 +85,12 @@ export class SystemController {
     @Public()
     @Get('company')
     getCompanyConfig() {
+        return this.s.getPublicCompanyConfig();
+    }
+
+    @AuthOnly()
+    @Get('company/internal')
+    getInternalCompanyConfig() {
         return this.s.getCompanyConfig();
     }
 

@@ -36,7 +36,7 @@ export default function WebsiteProductsPage() {
 
     useEffect(() => {
         loadProducts();
-        api.get('/system/company')
+        api.get('/system/company/internal')
             .then(({ data }) => setWebsiteLink(buildWebsiteLink(data?.COMPANY_WEBSITE, '/san-pham')))
             .catch(() => setWebsiteLink(null));
     }, []);

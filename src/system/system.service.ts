@@ -236,11 +236,19 @@ export class SystemService {
     }
 
     // --- COMPANY CONFIG HELPER ---
+    getPublicCompanyConfig() {
+        return this.readCompanyKeys(['COMPANY_NAME', 'COMPANY_ADDRESS']);
+    }
+
     async getCompanyConfig() {
         const keys = ['COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_PHONE', 'COMPANY_EMAIL', 'COMPANY_WEBSITE',
             'COMPANY_TAX_CODE', 'COMPANY_REPRESENTATIVE',
             'COMPANY_BANK_NAME', 'COMPANY_BANK_ACCOUNT', 'COMPANY_BANK_HOLDER',
             'COMPANY_STAMP_IMAGE', 'PRINT_HEADER_BANNER', 'PRINT_PRIMARY_COLOR', 'PRINT_CUSTOM_NOTE_FOOTER'];
+        return this.readCompanyKeys(keys);
+    }
+
+    private async readCompanyKeys(keys: string[]) {
         const configs = await this.configRepo.findByIds(keys);
         const result: any = {};
         keys.forEach(k => {

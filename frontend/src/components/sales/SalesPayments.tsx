@@ -126,7 +126,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
     const fetchCompanyConfig = async () => {
         try {
-            const res = await api.get('/system/company');
+            const res = await api.get('/system/company/internal');
             setCompanyConfig(res.data);
             return res.data;
         } catch (e) {

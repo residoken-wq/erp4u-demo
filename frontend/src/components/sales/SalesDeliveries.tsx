@@ -1187,7 +1187,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         fetchGhtkConfig();
         fetchGhtkPickAddresses();
         fetchPackingSpecs();
-        api.get(`/system/company`).then(res => setCompanyConfig(res.data)).catch(() => { });
+        api.get(`/system/company/internal`).then(res => setCompanyConfig(res.data)).catch(() => { });
         api.get(`/system/config/DELIVERY_NOTICE_TEMPLATES`).then(res => {
             if (res.data?.value) {
                 try {

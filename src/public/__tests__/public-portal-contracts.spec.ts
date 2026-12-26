@@ -109,7 +109,7 @@ describe('Public portal contracts', () => {
         const service = Object.assign(Object.create(UploadService.prototype), {
             fileStorage: { get: async () => ({ stream: { pipe } }) },
         }) as UploadService;
-        for (const serve of [service.serveFile, service.serveOriginalFile, service.serveB2BFile]) {
+        for (const serve of [service.serveFile, service.serveB2BFile]) {
             const response = { set: jest.fn() };
             await serve.call(service, 'demo.png', response);
             expect(response.set).toHaveBeenCalledWith('X-Content-Type-Options', 'nosniff');

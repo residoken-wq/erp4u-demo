@@ -15,13 +15,6 @@ const resolveImageUrl = (url?: string): string => {
     return resolveGoogleDriveUrl(url);
 };
 
-// Dùng hình gốc (không watermark) cho các frame layer
-const resolveOriginalImageUrl = (url?: string): string => {
-    if (!url) return '';
-    if (typeof url === 'string' && url.startsWith('/uploads/')) return `${getApiBaseUrl()}/api/upload/files/original/${url.replace('/uploads/', '')}`;
-    return resolveGoogleDriveUrl(url);
-};
-
 // Guard: chỉ coi là có color_code khi giá trị thực sự hợp lệ (loại trừ #000000 do HTML color picker mặc định)
 const hasValidColor = (opt?: WizardOption): boolean => {
     if (!opt?.color_code) return false;
@@ -130,8 +123,8 @@ export default function ProductVisualizer({ subcategory, selectedOptions, stepSe
     };
 
     const displayLegacyUrl = globalImageSwap
-        ? resolveOriginalImageUrl(resolveOptionImage(globalImageSwap))
-        : legacyBaseImage ? resolveOriginalImageUrl(legacyBaseImage) : '';
+        ? resolveImageUrl(resolveOptionImage(globalImageSwap))
+        : legacyBaseImage ? resolveImageUrl(legacyBaseImage) : '';
 
     return (
         <div ref={visualizerRef} className="relative w-full aspect-square bg-gray-50 rounded-2xl flex items-center justify-center overflow-hidden border border-gray-100 p-4">
@@ -173,10 +166,9 @@ export default function ProductVisualizer({ subcategory, selectedOptions, stepSe
 
                         // Hình hiển thị: nếu option có image_urls hoặc image_url thì thay thế ảnh gốc frame
                         const swapImageUrl = swapOption ? resolveOptionImage(swapOption) : undefined;
-                        // Dùng hình gốc (original) cho frame layers — watermark sẽ phủ lên toàn bộ
                         const displayImageUrl = swapImageUrl
-                            ? resolveOriginalImageUrl(swapImageUrl)
-                            : resolveOriginalImageUrl(frame.url);
+                            ? resolveImageUrl(swapImageUrl)
+                            : resolveImageUrl(frame.url);
 
                         return (
                             <div

@@ -437,7 +437,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
         };
       }
       if (url === '/customers') return { data: [] };
-      if (url === '/system/company') return { data: {} };
+      if (url === '/system/company/internal') return { data: {} };
       if (url === '/system/config/ALLOW_NEGATIVE_STOCK_POS') return { data: { value: 'false' } };
       if (url === '/system/config/POS_SHIFT_REQUIRED') return { data: { value: 'true' } };
       if (url === '/lookups/cash-accounts') {

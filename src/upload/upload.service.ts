@@ -330,11 +330,15 @@ export class UploadService {
     return { url: putResult.url, key: putResult.key };
   }
 
-  // Helper to serve file
+  private isPublicFilename(name: string): boolean {
+    return !!name && !/[\\/:\x00]|%[0-9a-f]{2}/i.test(name)
+      && !/^[. ]+$/.test(name) && !/^_originals[. ]*$/i.test(name);
+  }
+
   async serveFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
-    // Security: Prevent path traversal
-    const safeName = path.basename(filename);
+    if (!this.isPublicFilename(filename)) return res.status(404).send('File not found');
+    const safeName = filename;
 
     const stored = await this.fileStorage.get(safeName);
     if (stored) {
@@ -504,28 +508,10 @@ export class UploadService {
     return result;
   }
 
-  async serveOriginalFile(filename: string, res: any) {
-    res.set('X-Content-Type-Options', 'nosniff');
-    const safeName = path.basename(filename);
-    const stored = await this.fileStorage.get(`_originals/${safeName}`);
-
-    if (stored) {
-      res.set('Content-Type', stored.contentType || 'application/octet-stream');
-      if (stored.size !== undefined) {
-        res.set('Content-Length', stored.size);
-      }
-      res.set('Cache-Control', 'public, max-age=86400');
-      res.set('Access-Control-Allow-Origin', '*');
-      return stored.stream.pipe(res);
-    }
-
-    // Fallback to regular file if no original
-    return this.serveFile(filename, res);
-  }
-
   async serveB2BFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
-    const safeName = path.basename(filename);
+    if (!this.isPublicFilename(filename)) return res.status(404).send('File not found');
+    const safeName = filename;
     const stored = await this.fileStorage.get(`_b2b/${safeName}`);
 
     if (stored) {
