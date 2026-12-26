@@ -93,7 +93,7 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
             }
         };
         try {
-            const res = await api.get(`/sales/${id}`);
+            const res = await api.get(`/sales/${id}`, { timeout: 15000 });
             if (!isCurrentRequest(turn, request.current)) return;
             if (!matchesOrderRoute(id, res.data)) {
                 reportFailure(404);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     shouldBumpRevisionSeq,
     shouldResetContractForm,
+    waitWithTimeout,
 } from '../contractSaveState.ts';
 
 test('shouldResetContractForm: khởi tạo khi mở lần đầu hoặc đổi sang đơn khác', () => {
@@ -75,4 +76,29 @@ test('shouldBumpRevisionSeq: chỉ tăng dự phòng khi phát hành mà version
         versionBeforeSave: undefined,
         versionAfterReload: undefined,
     }), true);
+});
+
+test('waitWithTimeout: trả done khi promise hoàn thành trước hạn chờ', async () => {
+    const result = await waitWithTimeout(Promise.resolve('ok'), 500);
+    assert.equal(result, 'done');
+});
+
+test('waitWithTimeout: trả timeout khi promise quá hạn chờ', async () => {
+    const slow = new Promise((resolve) => setTimeout(resolve, 60));
+    const result = await waitWithTimeout(slow, 10);
+    assert.equal(result, 'timeout');
+    await slow;
+});
+
+test('waitWithTimeout: trả error và không ném khi promise reject', async () => {
+    const failing = Promise.reject(new Error('network fail'));
+    const result = await waitWithTimeout(failing, 500);
+    assert.equal(result, 'error');
+});
+
+test('waitWithTimeout: không gây unhandled rejection nếu promise reject sau khi timeout', async () => {
+    const lateReject = new Promise((_, reject) => setTimeout(() => reject(new Error('late')), 40));
+    const result = await waitWithTimeout(lateReject, 10);
+    assert.equal(result, 'timeout');
+    await new Promise((resolve) => setTimeout(resolve, 50));
 });

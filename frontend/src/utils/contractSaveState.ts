@@ -38,3 +38,41 @@ export function shouldBumpRevisionSeq({
     if (versionBeforeSave == null && versionAfterReload == null) return true;
     return versionAfterReload === versionBeforeSave;
 }
+
+export type WaitWithTimeoutResult = 'done' | 'timeout' | 'error';
+
+/**
+ * Chờ `promise` tối đa `ms` ms và luôn trả về `'done' | 'timeout' | 'error'` (không ném),
+ * tránh kẹt khóa UI khi callback tải lại bị treo hoặc lỗi.
+ */
+export function waitWithTimeout(
+    promise: Promise<unknown>,
+    ms: number,
+): Promise<WaitWithTimeoutResult> {
+    return new Promise((resolve) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (!settled) {
+                settled = true;
+                resolve('timeout');
+            }
+        }, ms);
+
+        Promise.resolve(promise).then(
+            () => {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timer);
+                    resolve('done');
+                }
+            },
+            () => {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timer);
+                    resolve('error');
+                }
+            },
+        );
+    });
+}

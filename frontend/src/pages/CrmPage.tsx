@@ -1114,7 +1114,7 @@ const CrmPage: React.FC = () => {
                     fetchData();
                     if (editingOrder && editingOrder.order_code) {
                         const turn = ++refreshTurn.current;
-                        return api.get(`/sales/${editingOrder.order_code}`).then(res => {
+                        return api.get(`/sales/${editingOrder.order_code}`, { timeout: 15000 }).then(res => {
                             if (isCurrentRequest(turn, refreshTurn.current)) {
                                 setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
                             }

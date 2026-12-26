@@ -15,6 +15,7 @@ import {
 import {
     shouldBumpRevisionSeq,
     shouldResetContractForm,
+    waitWithTimeout,
 } from '../../utils/contractSaveState';
 import { formatVndAmount } from '../../utils/manufacturerPriceHelper';
 import dayjs from 'dayjs';
@@ -664,12 +665,11 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             dirtySinceSave.current = false;
             message.success(createVersion ? "Đã lưu hợp đồng và tạo phiên bản mới!" : "Đã lưu bản nháp hợp đồng thành công!");
 
-            try {
-                await onSuccess?.();
-            } catch {
-                // Giữ thông báo lưu thành công nếu lượt tải lại đơn gặp lỗi.
-            }
+            const r = await waitWithTimeout(Promise.resolve(onSuccess?.()), 15000);
             if (!active.current) return;
+            if (r === 'timeout' || r === 'error') {
+                message.warning('Đã lưu hợp đồng nhưng chưa tải lại được đơn. Đóng và mở lại hợp đồng để xem bản mới nhất.');
+            }
             if (createVersion) {
                 pendingRevisionCheckRef.current = { versionBeforeSave };
                 setPostSaveCheckTick(tick => tick + 1);

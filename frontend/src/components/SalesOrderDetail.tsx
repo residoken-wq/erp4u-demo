@@ -55,6 +55,7 @@ import { mapDraftValidationErrors } from './copilot/draftRoutes';
 import { calculateOrderTotals } from '../utils/salesCalculation';
 import { contractStatus } from '../utils/contractStatus';
 import { isCurrentRequest } from '../utils/requestGuard';
+import { waitWithTimeout } from '../utils/contractSaveState';
 import { FLOATING_ACTION_RIGHT, FLOATING_ACTION_SIZE } from '../config/layout';
 
 const { Option } = Select;
@@ -1461,10 +1462,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 message.success('Đã tạo phiên bản mới');
             } catch {
                 message.error('Lỗi tạo phiên bản');
-                if (dirty) await onSuccess();
+                if (dirty) {
+                    const r = await waitWithTimeout(Promise.resolve(onSuccess()), 15000);
+                    if (r === 'timeout' || r === 'error') {
+                        message.warning('Đã lưu thay đổi nhưng chưa tải lại được đơn. Đóng và mở lại để xem bản mới nhất.');
+                    }
+                }
                 return;
             }
-            await onSuccess();
+            const r = await waitWithTimeout(Promise.resolve(onSuccess()), 15000);
+            if (r === 'timeout' || r === 'error') {
+                message.warning('Đã tạo phiên bản mới nhưng chưa tải lại được đơn. Đóng và mở lại để xem bản mới nhất.');
+            }
             closeAfterAction();
         });
         if (!quoteDirty.current) return create();

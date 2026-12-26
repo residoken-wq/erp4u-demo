@@ -47,7 +47,7 @@ const QuoteEditor: React.FC<{ id?: string }> = ({ id }) => {
         }
         try {
             if (id) {
-                const res = await api.get(`/sales/${id}`);
+                const res = await api.get(`/sales/${id}`, { timeout: 15000 });
                 if (!current()) return false;
                 if (!res.data) {
                     setError('notfound');
