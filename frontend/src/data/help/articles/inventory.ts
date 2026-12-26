@@ -905,7 +905,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:325',
             'frontend/src/App.tsx:614',
-            'frontend/src/components/SalesOrderDetail.tsx:2066',
+            'frontend/src/components/SalesOrderDetail.tsx:2093',
             'frontend/src/components/SalesOrderDetail.tsx:2117',
             'frontend/src/components/sales/SalesDeliveries.tsx:659',
             'frontend/src/components/sales/SalesDeliveries.tsx:691',
@@ -957,7 +957,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:325',
             'frontend/src/App.tsx:614',
-            'frontend/src/components/SalesOrderDetail.tsx:2066',
+            'frontend/src/components/SalesOrderDetail.tsx:2093',
             'frontend/src/components/SalesOrderDetail.tsx:2117',
             'frontend/src/components/sales/SalesDeliveries.tsx:1039',
             'frontend/src/components/sales/SalesDeliveries.tsx:1058',
@@ -1378,7 +1378,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'frontend/src/config/packages.ts:73',
             'frontend/src/config/packages.ts:93',
             'frontend/src/components/SalesOrderDetail.tsx:1347',
-            'frontend/src/components/SalesOrderDetail.tsx:2066',
+            'frontend/src/components/SalesOrderDetail.tsx:2093',
             'frontend/src/components/SalesOrderDetail.tsx:2145',
             'frontend/src/components/sales/SalesDeliveries.tsx:2750',
             'frontend/src/pages/PosPage.tsx:323',

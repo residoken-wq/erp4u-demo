@@ -1026,7 +1026,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/finance/finance.controller.ts:44',
             'src/finance/finance.controller.ts:102',
             'src/finance/finance.controller.ts:104',
-            'frontend/src/components/SalesOrderDetail.tsx:2029',
+            'frontend/src/components/SalesOrderDetail.tsx:2045',
             'frontend/src/components/sales/SalesPayments.tsx:529',
             'frontend/src/components/sales/SalesPayments.tsx:546',
             'frontend/src/components/sales/SalesPayments.tsx:674',
