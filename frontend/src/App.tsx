@@ -588,7 +588,8 @@ const AppShell: React.FC<AppShellProps> = ({
                                 <Content
                                     style={{
                                         margin: isMobile ? '16px 8px' : '0 16px',
-                                        paddingBottom: isMobile ? FLOATING_ACTION_SIZE : FLOATING_ACTION_SAFE_BOTTOM,
+                                        // Chỉ chừa chỗ cho nút Copilot nổi khi gói AI bật (cùng điều kiện dựng CopilotPanel bên dưới).
+                                        paddingBottom: isEnabled(PackageKey.AI) ? (isMobile ? FLOATING_ACTION_SIZE : FLOATING_ACTION_SAFE_BOTTOM) : undefined,
                                         background: brandColors.creamLayout,
                                     }}
                                 > {/* Less margin on mobile */}

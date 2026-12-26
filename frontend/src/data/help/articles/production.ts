@@ -53,7 +53,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên kế hoạch"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:635',
+            'frontend/src/App.tsx:642',
             'frontend/src/pages/PlanningPage.tsx:157',
             'frontend/src/pages/PlanningPage.tsx:187',
             'frontend/src/pages/PlanningPage.tsx:211',
@@ -113,7 +113,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên quản lý dữ liệu sản phẩm"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:582',
+            'frontend/src/App.tsx:583',
             'src/products/products.controller.ts:123',
             'src/products/products.controller.ts:142',
             'src/products/products.controller.ts:246',
@@ -172,7 +172,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên quản lý dữ liệu sản phẩm"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:582',
+            'frontend/src/App.tsx:583',
             'src/products/products.controller.ts:293',
             'frontend/src/pages/ProductsPage.tsx:764',
             'frontend/src/pages/ProductsPage.tsx:1409',
@@ -222,7 +222,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên quản lý giá vốn sản phẩm"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:582',
+            'frontend/src/App.tsx:583',
             'src/products/products.controller.ts:321',
             'frontend/src/pages/ProductsPage.tsx:117',
             'frontend/src/pages/ProductsPage.tsx:360',
@@ -265,7 +265,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên quản lý dữ liệu sản phẩm"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:582',
+            'frontend/src/App.tsx:583',
             'src/products/products.controller.ts:193',
             'frontend/src/pages/ProductsPage.tsx:187',
             'frontend/src/pages/ProductsPage.tsx:764',
@@ -316,7 +316,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên quản trị danh mục sản xuất"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:637',
+            'frontend/src/App.tsx:644',
             'frontend/src/pages/ProcessesPage.tsx:16',
             'frontend/src/pages/ProcessesPage.tsx:32',
             'frontend/src/pages/ProcessesPage.tsx:65',
@@ -361,7 +361,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên kế hoạch gia công"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:622',
+            'frontend/src/App.tsx:625',
             'frontend/src/pages/PurchasingPage.tsx:710',
             'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:313',
             'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:568',
@@ -409,7 +409,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên kế hoạch gia công"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:635',
+            'frontend/src/App.tsx:642',
             'frontend/src/pages/PlanningPage.tsx:233',
             'frontend/src/pages/PlanningPage.tsx:429',
             'frontend/src/components/planning/PfoDetailTabs.tsx:572',
@@ -466,7 +466,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'src/purchasing/purchasing.service.ts:536',
             'src/inventory/inventory.service.ts:2372',
             'src/inventory/inventory.service.ts:2380',
-            'frontend/src/App.tsx:622',
+            'frontend/src/App.tsx:625',
             'frontend/src/pages/PurchasingPage.tsx:710',
             'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:170',
             'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:204',
@@ -522,7 +522,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên kế hoạch gia công"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:635',
+            'frontend/src/App.tsx:642',
             'frontend/src/pages/PlanningPage.tsx:265',
             'frontend/src/pages/PlanningPage.tsx:267',
             'frontend/src/pages/PlanningPage.tsx:571',
@@ -577,9 +577,9 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên mua hàng và nhân viên kho"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:622',
+            'frontend/src/App.tsx:625',
+            'frontend/src/App.tsx:606',
             'frontend/src/App.tsx:599',
-            'frontend/src/App.tsx:596',
             'frontend/src/App.tsx:573',
             'frontend/src/pages/PurchasingPage.tsx:699',
             'frontend/src/pages/PurchasingPage.tsx:872',
@@ -654,7 +654,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên kiểm tra chất lượng"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:637',
+            'frontend/src/App.tsx:645',
             'frontend/src/pages/QCPage.tsx:125',
             'frontend/src/pages/QCPage.tsx:441',
             'frontend/src/pages/QCPage.tsx:523',
@@ -706,7 +706,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/pages/ProductionDashboardPage.tsx:158',
             'frontend/src/pages/ProductionDashboardPage.tsx:257',
-            'frontend/src/App.tsx:638',
+            'frontend/src/App.tsx:646',
             'frontend/src/pages/ProductionDashboardPage.tsx:25',
             'frontend/src/pages/ProductionDashboardPage.tsx:88',
             'frontend/src/pages/ProductionDashboardPage.tsx:140',
@@ -749,7 +749,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên sản xuất"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:635',
+            'frontend/src/App.tsx:639',
             'src/products/products.controller.ts:63',
             'src/products/products.controller.ts:191',
             'src/products/products.controller.ts:193',
@@ -912,7 +912,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'src/production/production.service.ts:340',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:893',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:562',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:655',
             'frontend/src/pages/PlanningPage.tsx:365',
             'frontend/src/pages/PlanningPage.tsx:457',
             'frontend/src/pages/PlanningPage.tsx:519',
@@ -1111,7 +1111,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ['Điều độ sản xuất', 'Nhân viên kế hoạch', 'Kế toán'],
         verifiedAt: { sha: '0d2aff2c', date: '2026-12-25' },
         evidence: [
-            'frontend/src/App.tsx:655',
+            'frontend/src/App.tsx:659',
             'frontend/src/pages/PlanningPage.tsx:419',
             'frontend/src/pages/PlanningPage.tsx:521',
             'frontend/src/pages/PlanningPage.tsx:525',
@@ -1170,7 +1170,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ['Điều độ sản xuất', 'Nhân viên kế hoạch', 'Kế toán'],
         verifiedAt: { sha: '0d2aff2c', date: '2026-12-25' },
         evidence: [
-            'frontend/src/App.tsx:655',
+            'frontend/src/App.tsx:659',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:103',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:673',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:1012',
