@@ -70,8 +70,16 @@ describe('public route security', () => {
             portal_view_logs: [],
             items: [{ sku: 'DEMO', internal_note: 'internal', product: { name: 'Demo', cost_price: 15 } }],
         });
-        const controller = new PublicController(null, { customerAction } as any, null, null, undefined, null);
-        const result = await controller.portalQuoteAction('demo', { action: 'ACCEPT' }, { headers: {} });
+        const manager: any = {
+            transaction: jest.fn((cb: any) => cb(manager)),
+            findOne: jest.fn(async (entity: string) => {
+                if (entity === 'SalesOrder') return { id: 1, customer_id: 12 };
+                if (entity === 'Customer') return { id: 12, phone: '0900000001', contacts: [] };
+                return null;
+            }),
+        };
+        const controller = new PublicController({ manager } as any, { customerAction } as any, null, null, undefined, null);
+        const result = await controller.portalQuoteAction('demo', { action: 'ACCEPT', verification: '0900000001' }, { headers: {} });
         expect(result).toEqual({
             status: 'SO_PENDING',
             note: 'Ghi chú gửi khách',

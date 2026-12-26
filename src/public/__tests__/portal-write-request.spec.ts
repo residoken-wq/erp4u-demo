@@ -1,5 +1,6 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpStatus } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { EncryptionTransformer } from '../../common/encryption/encryption.transformer';
 import { PublicController } from '../public.controller';
 import { PortalWriteRequest } from '../entities/portal-write-request.entity';
 import { runPortalWrite } from '../portal-write-request';
@@ -88,15 +89,85 @@ describe('Portal write idempotency', () => {
 
     it('replays the public quote action response without rerunning the sales transition', async () => {
         const { host, manager } = makeTransactionHost();
+        manager.findOne = jest.fn(async (entity: unknown) => {
+            if (entity === 'SalesOrder') return { id: 1, customer_id: 12 };
+            if (entity === 'Customer') return { id: 12, phone: '0900000001', contacts: [] };
+            return null;
+        }) as any;
         const customerAction = jest.fn().mockResolvedValue({ status: 'SO_PENDING', total_cost: 100 });
         const controller = new PublicController({ manager: host } as any, { customerAction } as any, null, null, undefined, null);
         const req = { headers: {} };
-        const result = await controller.portalQuoteAction('demo', { action: 'ACCEPT' }, req, 'demo-key');
-        await expect(controller.portalQuoteAction('demo', { action: 'ACCEPT', client_request_id: 'demo-key' }, req))
+        const result = await controller.portalQuoteAction('demo', { action: 'ACCEPT', verification: '0900000001' }, req, 'demo-key');
+        await expect(controller.portalQuoteAction('demo', { action: 'ACCEPT', verification: '0900000001', client_request_id: 'demo-key' }, req))
             .resolves.toEqual(result);
         expect(result).toEqual({ status: 'SO_PENDING' });
         expect(customerAction).toHaveBeenCalledTimes(1);
         expect(customerAction).toHaveBeenCalledWith('demo', 'ACCEPT', expect.any(Object), manager);
+    });
+
+    it('rejects sales quote ACCEPT with missing or wrong verification without calling customerAction, and allows retry', async () => {
+        const { host, manager } = makeTransactionHost();
+        manager.findOne = jest.fn(async (entity: unknown) => {
+            if (entity === 'SalesOrder') return { id: 1, customer_id: 12 };
+            if (entity === 'Customer') {
+                return {
+                    id: 12,
+                    phone: '0900000001',
+                    email: 'sales@example.com',
+                    contacts: [{ id: 1, phone: '0900000002', email: 'contact@example.com' }],
+                };
+            }
+            return null;
+        }) as any;
+        const customerAction = jest.fn().mockResolvedValue({ status: 'SO_PENDING' });
+        const controller = new PublicController({ manager: host } as any, { customerAction } as any, null, null, undefined, null);
+        const accept = (verification?: string) => controller.portalQuoteAction(
+            'demo', { action: 'ACCEPT', verification }, { headers: {} }, 'sales-retry',
+        );
+
+        for (const value of [undefined, '', '   ', '---', '0900000009', 'other@example.com']) {
+            await expect(accept(value)).rejects.toMatchObject({
+                status: HttpStatus.BAD_REQUEST,
+                message: expect.stringContaining('Không xác thực được thông tin'),
+            });
+        }
+        expect(customerAction).not.toHaveBeenCalled();
+
+        await expect(accept(' +84 900-000-001 ')).resolves.toEqual({ status: 'SO_PENDING' });
+        expect(customerAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts sales quote across phone formats, email case, customer contacts, and encrypted PII; REJECT skips verification', async () => {
+        const transformer = new EncryptionTransformer();
+        const { host, manager } = makeTransactionHost();
+        manager.findOne = jest.fn(async (entity: unknown) => {
+            if (entity === 'SalesOrder') return { id: 2, customer_id: 22 };
+            if (entity === 'Customer') {
+                return {
+                    id: 22,
+                    phone: transformer.to('0900000001'),
+                    email: transformer.to('Owner@Example.com'),
+                    contacts: [
+                        { id: 3, phone: transformer.to('+84 900 000 003'), email: transformer.to('Buyer@Example.com') },
+                    ],
+                };
+            }
+            return null;
+        }) as any;
+        const customerAction = jest.fn().mockImplementation((_uuid, action) =>
+            Promise.resolve({ status: action === 'ACCEPT' ? 'SO_PENDING' : 'CANCELLED' }),
+        );
+        const controller = new PublicController({ manager: host } as any, { customerAction } as any, null, null, undefined, null);
+
+        for (const verification of ['0900000001', '+84 900-000-001', '0900.000.001', '84900000001', '0900000003', '  buyer@EXAMPLE.com ']) {
+            await expect(controller.portalQuoteAction('demo-2', { action: 'ACCEPT', verification }, { headers: {} }))
+                .resolves.toEqual({ status: 'SO_PENDING' });
+        }
+        expect(customerAction).toHaveBeenCalledTimes(6);
+
+        await expect(controller.portalQuoteAction('demo-2', { action: 'REJECT' }, { headers: {} }))
+            .resolves.toEqual({ status: 'CANCELLED' });
+        expect(customerAction).toHaveBeenLastCalledWith('demo-2', 'REJECT', expect.any(Object), manager);
     });
 
     it('checks design contact on the server and allows retry after an incorrect answer', async () => {
