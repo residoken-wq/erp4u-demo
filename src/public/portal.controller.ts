@@ -28,6 +28,22 @@ import {
 import { runPortalWrite } from './portal-write-request';
 import { getPortalSessionTtlMs } from '../common/security/session-ttl.util';
 
+type PortalPromotion = Awaited<ReturnType<SalesService['getPromotionWithProducts']>>['promotion'];
+
+function publicPromotion(p: PortalPromotion) {
+    return {
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        discount_type: p.discount_type,
+        discount_value: p.discount_value,
+        start_date: p.start_date,
+        end_date: p.end_date,
+        min_quantity: p.min_quantity,
+        min_order_value: p.min_order_value,
+    };
+}
+
 @Controller('public/portal')
 @UseGuards(RateLimitGuard)
 export class PortalController {
@@ -348,7 +364,7 @@ export class PortalController {
         try {
             const customer = await this.customerRepo.findOne({
                 where: { id: session.customer_id },
-                relations: ['contacts']
+                select: ['id', 'name', 'code', 'email', 'phone', 'address'],
             });
 
             if (!customer) {
@@ -364,7 +380,7 @@ export class PortalController {
             });
 
             // Fetch active promotions for this customer
-            let promotions: any[] = [];
+            let promotions: PortalPromotion[] = [];
             try {
                 promotions = await this.salesService.getActivePromotionsForCustomer(customer.id);
             } catch (e) {
@@ -391,7 +407,6 @@ export class PortalController {
                     email: customer.email,
                     phone: customer.phone,
                     address: customer.address,
-                    contacts: customer.contacts,
                 },
                 stats: {
                     total_orders: totalOrders,
@@ -429,7 +444,7 @@ export class PortalController {
                         vat_content: i.vat_content || '',
                     })),
                 })),
-                promotions,
+                promotions: promotions.map(publicPromotion),
                 watermark_image: watermarkConfig?.value || '',
             };
         } catch (error) {
@@ -616,11 +631,11 @@ export class PortalController {
         }
 
         try {
-            const result = await this.salesService.getPromotionWithProducts(
+            const { promotion, products } = await this.salesService.getPromotionWithProducts(
                 Number(id),
                 session.customer_id,
             );
-            return result;
+            return { promotion: publicPromotion(promotion), products };
         } catch (error) {
             if (error instanceof HttpException) throw error;
             throw new HttpException('Lỗi tải chi tiết khuyến mãi', HttpStatus.INTERNAL_SERVER_ERROR);
