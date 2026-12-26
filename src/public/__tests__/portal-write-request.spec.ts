@@ -87,14 +87,17 @@ describe('Portal write idempotency', () => {
     });
 
     it('replays the public quote action response without rerunning the sales transition', async () => {
-        const { host, manager } = makeTransactionHost();
-        const customerAction = jest.fn().mockResolvedValue({ status: 'SO_PENDING', total_cost: 100 });
+        const { host, manager, requests } = makeTransactionHost();
+        const assigned_to = { full_name: 'Nhân viên Test 01', phone: '0900000000', email: 'nv.test@example.com' };
+        const customerAction = jest.fn().mockResolvedValue({ status: 'SO_PENDING', total_cost: 100, assigned_to });
         const controller = new PublicController({ manager: host } as any, { customerAction } as any, null, null, undefined, null);
         const req = { headers: {} };
         const result = await controller.portalQuoteAction('demo', { action: 'ACCEPT' }, req, 'demo-key');
+        // Simulate a response cached before the public contact fields were restricted.
+        requests.insert.mock.calls[0][0].response = { ...result, assigned_to };
         await expect(controller.portalQuoteAction('demo', { action: 'ACCEPT', client_request_id: 'demo-key' }, req))
             .resolves.toEqual(result);
-        expect(result).toEqual({ status: 'SO_PENDING' });
+        expect(result).toEqual({ status: 'SO_PENDING', assigned_to: { full_name: assigned_to.full_name } });
         expect(customerAction).toHaveBeenCalledTimes(1);
         expect(customerAction).toHaveBeenCalledWith('demo', 'ACCEPT', expect.any(Object), manager);
     });

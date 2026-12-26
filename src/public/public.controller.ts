@@ -271,29 +271,8 @@ export class PublicController {
             }
         }
 
-        // --- SANITIZE ASSIGNED_TO FOR PORTAL ({ id, full_name, phone, email } only) ---
         if (isDesignOrder && !quote.assigned_to) {
             quote.assigned_to = quote.sales_order?.assigned_to || quote.designer;
-        }
-
-        if (quote.assigned_to?.id) {
-            let phone: string | null = (quote.assigned_to as any).phone || null;
-            let email: string | null = (quote.assigned_to as any).email || null;
-            try {
-                const employee = await this.hrService.findEmployeeByUserId(quote.assigned_to.id);
-                if (employee) {
-                    if (employee.phone) phone = employee.phone;
-                    if (employee.user?.email) email = employee.user.email;
-                }
-            } catch (e) {
-                // Ignore if HR module fails
-            }
-            quote.assigned_to = {
-                id: quote.assigned_to.id,
-                full_name: quote.assigned_to.full_name,
-                phone: phone || null,
-                email: email || null,
-            };
         }
 
         // --- LOG VIEW PORTAL ---
@@ -322,7 +301,6 @@ export class PublicController {
 
         const watermarkConfig = await this.configRepo.findOne({ where: { key: 'PORTAL_WATERMARK_IMAGE' } });
         const bannerConfig = await this.configRepo.findOne({ where: { key: 'PRINT_HEADER_BANNER' } });
-        const stampConfig = await this.configRepo.findOne({ where: { key: 'COMPANY_STAMP_IMAGE' } });
         const colorConfig = await this.configRepo.findOne({ where: { key: 'PRINT_PRIMARY_COLOR' } });
         const footerConfig = await this.configRepo.findOne({ where: { key: 'PRINT_CUSTOM_NOTE_FOOTER' } });
         const printOptionsConfig = await this.configRepo.findOne({ where: { key: 'PORTAL_PRINT_OPTIONS' } });
@@ -332,7 +310,17 @@ export class PublicController {
             try { printOptions = JSON.parse(printOptionsConfig.value); } catch (e) { }
         }
 
-        const companyInfo = await this.systemService.getCompanyConfig();
+        const company = (await this.systemService.getCompanyConfig()) ?? {};
+        const companyInfo: Record<string, string> = {};
+        for (const key of [
+            'COMPANY_NAME', 'COMPANY_ADDRESS', 'COMPANY_TAX_CODE', 'COMPANY_PHONE', 'COMPANY_EMAIL',
+            'COMPANY_BANK_NAME', 'COMPANY_BANK_ACCOUNT', 'COMPANY_BANK_HOLDER',
+        ]) {
+            if (typeof company[key] === 'string') companyInfo[key] = company[key];
+        }
+        // Both portal print layouts draw any supplied stamp, even on ordinary quotes.
+        const showStamp = !isDesignOrder && quote.status !== 'CANCELLED'
+            && quote.contract_status === 'OFFICIAL' && isContractPublishable(quote);
 
         return {
             ...this.toPublicQuote(quote),
@@ -340,7 +328,7 @@ export class PublicController {
             company_info: companyInfo,
             watermark_image: watermarkConfig?.value || '',
             print_header_banner: bannerConfig?.value || '',
-            company_stamp_image: stampConfig?.value || '',
+            ...(showStamp && company.COMPANY_STAMP_IMAGE ? { company_stamp_image: company.COMPANY_STAMP_IMAGE } : {}),
             print_primary_color: colorConfig?.value || '#0050b3',
             print_footer_note: footerConfig?.value || '',
             print_options: printOptions,
@@ -382,12 +370,7 @@ export class PublicController {
         }
         if (quote.assigned_to !== undefined) {
             safeQuote.assigned_to = quote.assigned_to
-                ? {
-                    id: quote.assigned_to.id,
-                    full_name: quote.assigned_to.full_name,
-                    phone: quote.assigned_to.phone ?? null,
-                    email: quote.assigned_to.email ?? null,
-                }
+                ? { full_name: quote.assigned_to.full_name }
                 : null;
         }
         if (quote.customer !== undefined) {
@@ -482,7 +465,7 @@ export class PublicController {
                 }
             }
             return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata, manager));
-        });
+        }, response => this.toPublicQuote(response)); // Re-filter responses stored before staff contacts were removed.
     }
 
     @Public()

@@ -79,6 +79,20 @@ describe('portalPrintHtml & print template escaping', () => {
     assert.equal(sanitizeCssColor('red;}</style><script>alert(1)</script>'), '#0050b3');
   });
 
+  it('B2B chỉ in liên hệ công ty kể cả khi nhận dữ liệu nhân viên cũ', () => {
+    const html = buildPortalQuotePrintHtml({
+      apiUrl: 'https://api.example.com', origin: 'https://app.example.com', mode: 'b2b_no_total',
+      data: {
+        status: 'QUOTATION', items: [],
+        assigned_to: { full_name: 'Nhân viên Test 01', phone: '0900000000', email: 'nv.test@example.com' },
+        company_info: { COMPANY_PHONE: '0900000001', COMPANY_EMAIL: 'demo@example.com' },
+      },
+    });
+    assert.ok(html.includes('Nhân viên Test 01'));
+    assert.ok(html.includes('0900000001') && html.includes('demo@example.com'));
+    assert.ok(!html.includes('0900000000') && !html.includes('nv.test@example.com'));
+  });
+
   it('Portal Quote A4 vô hiệu hoá XSS trong thông tin khách, sản phẩm, điều khoản và URL ảnh', () => {
     const html = buildPortalQuotePrintHtml({
       apiUrl: 'https://api.example.com',
