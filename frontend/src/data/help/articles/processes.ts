@@ -47,7 +47,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/sales/sales.service.ts:2207',
             'frontend/src/components/sales/SalesDeliveries.tsx:1952',
             'frontend/src/components/sales/SalesDeliveries.tsx:2374',
-            'frontend/src/components/sales/SalesDeliveries.tsx:2801',
+            'frontend/src/components/sales/SalesDeliveries.tsx:2791',
             'src/inventory/inventory.controller.ts:170',
             'src/inventory/inventory.controller.ts:171',
             'src/inventory/inventory.service.ts:1443',

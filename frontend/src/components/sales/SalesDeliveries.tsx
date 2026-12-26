@@ -2550,16 +2550,6 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, alignItems: 'center' }}>
                 <b>Lịch sử phiếu giao ({history.length} phiếu):</b>
-                {order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
-                    <Space size={6}>
-                        {canCreateSales && <Button size="small" icon={<CarOutlined style={{ color: '#0284c7' }} />} onClick={() => openCreateModal('chanh_xe')}>
-                            Mẫu Chành xe
-                        </Button>}
-                        {canCreateSales && <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openCreateModal('none')}>
-                            Tạo Phiếu Xuất Kho
-                        </Button>}
-                    </Space>
-                )}
             </div>
             <Table dataSource={history} rowKey="id" pagination={false} size="small" bordered scroll={{ x: 1080 }} columns={[
                 { title: 'Mã phiếu', dataIndex: 'code', render: (t: any) => <b>{t}</b> },
