@@ -45,6 +45,7 @@ import { formatInvoiceDate } from '../utils/dateUtils';
 import { confirmDraft } from './copilot/draftApi';
 import { mapDraftValidationErrors } from './copilot/draftRoutes';
 import { calculateOrderTotals } from '../utils/salesCalculation';
+import { contractStatus } from '../utils/contractStatus';
 
 const { Option } = Select;
 
@@ -2000,9 +2001,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             action={<Button size="small" onClick={() => setContractBuilderOpen(true)}>Mở để tạo lại</Button>}
                                         />
                                     )}
-                                    {initialData?.contract_html && (
+                                    {initialData?.contract_html?.trim() && (
                                         <div style={{ color: '#52c41a', marginTop: 5, fontSize: 13 }}>
-                                            <CheckCircleOutlined /> Đã có {initialData.contract_status !== 'DRAFT' ? 'hợp đồng chính thức' : 'bản nháp hợp đồng'} lưu trên hệ thống
+                                            <CheckCircleOutlined /> Đã lưu hợp đồng trên hệ thống: {contractStatus(initialData, revisions)}
                                         </div>
                                     )}
                                 </Col>
