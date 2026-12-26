@@ -135,10 +135,13 @@ function PortalSwitch({ value, onChange, html }: {
     </>;
 }
 
-function confirmPortalSave() {
+function confirmPortalSave(publishNow: boolean) {
     return new Promise<boolean | null>(resolve => {
         const dialog = Modal.confirm({
-            title: 'Khách sẽ xem được hợp đồng này trên Portal. Tiếp tục lưu?',
+            // Bản nháp không hiện trên portal; khách chỉ thấy khi phát hành phiên bản (Lưu & tạo phiên bản).
+            title: publishNow
+                ? 'Khách sẽ xem được hợp đồng này trên Portal ngay sau khi lưu. Tiếp tục?'
+                : 'Bản nháp chưa hiện cho khách. Khi phát hành phiên bản, khách sẽ xem được hợp đồng trên Portal. Giữ cho khách xem?',
             width: 580,
             okText: 'Lưu và cho khách xem',
             cancelText: 'Huỷ',
@@ -581,7 +584,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             }
             let visible = values.is_contract_visible;
             if (visible && !portalConfirmed.current && !hasSavedContract(initialData)) {
-                const choice = await confirmPortalSave();
+                const choice = await confirmPortalSave(createVersion);
                 if (choice === null) return;
                 visible = choice;
                 portalConfirmed.current = true; // đã chọn trong hộp thoại: lần lưu sau (khi lỗi API, chưa nạp lại) không hỏi lại
