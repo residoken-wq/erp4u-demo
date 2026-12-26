@@ -101,7 +101,7 @@
         "src/inventory/inventory.service.ts:1443",
         "src/inventory/inventory.service.ts:1454",
         "src/inventory/inventory.service.ts:1748",
-        "src/sales/sales.service.ts:2220",
+        "src/sales/sales.service.ts:2222",
         "frontend/src/pages/InventoryPage.tsx:1075",
         "frontend/src/components/sales/SalesPayments.tsx:560",
         "frontend/src/components/sales/SalesPayments.tsx:670",
@@ -1112,7 +1112,7 @@
         "frontend/src/pages/CrmPage.tsx:722",
         "src/customers/customers.controller.ts:70",
         "src/customers/customers.service.ts:40",
-        "src/sales/sales.service.ts:1403"
+        "src/sales/sales.service.ts:1405"
       ],
       "related": [
         "COR-003",
@@ -2435,7 +2435,7 @@
         "frontend/src/App.tsx:618",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
-        "src/sales/sales.service.ts:2087",
+        "src/sales/sales.service.ts:2089",
         "frontend/src/components/sales/SalesDeliveries.tsx:1958",
         "frontend/src/components/sales/SalesDeliveries.tsx:2380",
         "frontend/src/components/sales/SalesDeliveries.tsx:2797"
@@ -6450,7 +6450,7 @@
         "frontend/src/App.tsx:328",
         "src/sales/sales.controller.ts:282",
         "src/sales/sales.controller.ts:299",
-        "src/sales/sales.service.ts:1468"
+        "src/sales/sales.service.ts:1470"
       ],
       "related": [
         "SAL-002",
@@ -6728,7 +6728,7 @@
         "frontend/src/pages/PlanningPage.tsx:531",
         "src/planning/planning.controller.ts:37",
         "src/planning/planning.controller.ts:39",
-        "src/sales/sales.service.ts:1681"
+        "src/sales/sales.service.ts:1683"
       ],
       "related": [
         "FAQ-014",
@@ -7902,7 +7902,7 @@
         "src/inventory/inventory.controller.ts:170",
         "src/inventory/inventory.service.ts:1203",
         "src/inventory/inventory.service.ts:1223",
-        "src/sales/sales.service.ts:2187",
+        "src/sales/sales.service.ts:2189",
         "src/inventory/inventory.service.ts:1328",
         "src/inventory/inventory.service.ts:1284",
         "src/inventory/inventory.service.ts:1217",
@@ -12308,12 +12308,11 @@
         "frontend/src/components/sales/SalesOrderItemsTable.tsx:214",
         "frontend/src/components/sales/SalesOrderItemsTable.tsx:295",
         "frontend/src/components/sales/SalesOrderItemsTable.tsx:331",
-        "src/sales/sales.service.ts:288",
         "src/sales/sales.service.ts:290",
-        "src/sales/sales.service.ts:912",
-        "src/sales/sales.service.ts:1718",
-        "src/sales/sales.service.ts:1754",
-        "src/sales/sales.service.ts:2109"
+        "src/sales/sales.service.ts:914",
+        "src/sales/sales.service.ts:1716",
+        "src/sales/sales.service.ts:1756",
+        "src/sales/sales.service.ts:2111"
       ],
       "related": [
         "GS-001",
@@ -12427,7 +12426,7 @@
         "src/sales/sales.service.ts:1113",
         "src/sales/sales.service.ts:1191",
         "src/sales/sales.service.ts:1489",
-        "src/sales/sales.service.ts:332",
+        "src/sales/sales.service.ts:334",
         "src/sales/sales.service.ts:425",
         "src/sales/sales.service.ts:500",
         "frontend/src/pages/PosPage.tsx:1196",
@@ -12529,9 +12528,9 @@
         "src/finance/finance.service.ts:2159",
         "src/finance/finance.service.ts:2160",
         "src/finance/finance.service.ts:2165",
-        "src/sales/sales.service.ts:1500",
-        "src/sales/sales.service.ts:2678",
-        "src/sales/sales.service.ts:2845",
+        "src/sales/sales.service.ts:1502",
+        "src/sales/sales.service.ts:2680",
+        "src/sales/sales.service.ts:2843",
         "src/common/cost-snapshot/settlement.ts:89",
         "src/auth/cost-visibility/cost-visibility.constants.ts:44",
         "frontend/src/config/packages.ts:97",
@@ -14963,8 +14962,8 @@
         "frontend/src/components/SalesOrderDetail.tsx:1451",
         "frontend/src/components/SalesOrderDetail.tsx:2275",
         "src/sales/sales.controller.ts:322",
-        "src/sales/sales.service.ts:1528",
-        "src/sales/sales.service.ts:1535",
+        "src/sales/sales.service.ts:1530",
+        "src/sales/sales.service.ts:1537",
         "frontend/src/components/sales/SendZnsModal.tsx:144",
         "frontend/src/components/SalesOrderDetail.tsx:143",
         "frontend/src/components/sales/SendZnsModal.tsx:38",
@@ -15056,8 +15055,8 @@
         "frontend/src/components/sales/SalesTargetEditor.tsx:47",
         "frontend/src/components/sales/SalesTargetEditor.tsx:70",
         "frontend/src/components/sales/SalesTargetEditor.tsx:82",
-        "src/sales/sales.service.ts:3884",
-        "src/sales/sales.service.ts:3897"
+        "src/sales/sales.service.ts:3886",
+        "src/sales/sales.service.ts:3899"
       ],
       "status": "approved",
       "deepLink": {
@@ -18249,7 +18248,7 @@
         "src/upload/upload.controller.ts:199",
         "src/customers/customer-opening-balance.util.ts:46",
         "src/finance/cash-flow.service.ts:149",
-        "src/sales/sales.service.ts:3864"
+        "src/sales/sales.service.ts:3866"
       ],
       "related": [
         "FIN-008",

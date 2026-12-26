@@ -267,6 +267,8 @@ export function agingBucketForDays(daysPast: number): '0-30' | '31-60' | '61-90'
 const SERVER_PROMOTION_VAR_KEYS = ['promotion_id', 'promotion_name', 'promotion_discount_amount', 'promotion_usage_released', 'promotion_usage_released_at'] as const;
 
 export const ONLINE_ORDER_REQUIRE_STOCK_KEY = 'ONLINE_ORDER_REQUIRE_STOCK';
+// Nhóm NULL, chuỗi rỗng và chỉ khoảng trắng làm một dòng "Chưa phân loại" (dùng cho cả SELECT và GROUP BY).
+export const TOP_CATEGORY_EXPR = "COALESCE(NULLIF(TRIM(p.category), ''), 'Chưa phân loại')";
 
 @Injectable()
 export class SalesService {
@@ -4974,7 +4976,7 @@ export class SalesService {
                 potentialValue: Number(lead.potential_value),
                 daysSinceLastAction,
                 lastActionDate: lastActionDate.toISOString(),
-                assignedTo: lead.assigned_to?.full_name || lead.assigned_to?.username || 'N/A',
+                assignedTo: lead.assigned_to?.full_name || lead.assigned_to?.username || 'Chưa phân công',
                 assignedToId: lead.assigned_to_id,
                 alertLevel,
             };
@@ -5173,8 +5175,9 @@ export class SalesService {
             const results = await query.getRawMany();
             return results.map(r => ({
                 sku: r.sku,
-                productName: r.productName || 'N/A',
-                category: r.category || 'N/A',
+                productName: r.productName || r.sku || 'Sản phẩm không xác định',
+                // Sản phẩm chưa có danh mục: để trống (giao diện ẩn dòng phụ) thay vì chữ 'N/A'.
+                category: r.category || '',
                 totalQuantity: Number(r.totalQuantity || 0),
                 totalRevenue: Math.round(Number(r.totalRevenue || 0) * 100) / 100,
                 orderCount: Number(r.orderCount || 0),
@@ -5189,7 +5192,7 @@ export class SalesService {
     private async calculateTopCategoriesData(start: Date, end: Date, assignedToId?: number, productType?: string) {
         try {
             const query = this.itemRepo.createQueryBuilder('i')
-                .select("COALESCE(p.category, 'Chưa phân loại')", 'category')
+                .select(TOP_CATEGORY_EXPR, 'category')
                 .innerJoin('i.order', 'o')
                 .leftJoin('i.product', 'p');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
@@ -5200,12 +5203,12 @@ export class SalesService {
             query.addSelect(`SUM(CASE WHEN ${salesInPeriod} THEN i.quantity ELSE 0 END)`, 'totalQuantity')
                 .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
 
-            query.groupBy('p.category')
+            query.groupBy(TOP_CATEGORY_EXPR)
                 .orderBy('"totalRevenue"', 'DESC')
                 .limit(10);
             const results = await query.getRawMany();
             return results.map(r => ({
-                category: r.category || 'N/A',
+                category: r.category || 'Chưa phân loại',
                 totalQuantity: Number(r.totalQuantity || 0),
                 totalRevenue: Math.round(Number(r.totalRevenue || 0) * 100) / 100,
                 orderCount: Number(r.orderCount || 0),
