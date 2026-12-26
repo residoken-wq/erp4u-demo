@@ -1463,14 +1463,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             } catch {
                 message.error('Lỗi tạo phiên bản');
                 if (dirty) {
-                    const r = await waitWithTimeout(Promise.resolve(onSuccess()), 15000);
+                    const r = await waitWithTimeout(Promise.resolve().then(() => onSuccess()), 15000);
                     if (r === 'timeout' || r === 'error') {
                         message.warning('Đã lưu thay đổi nhưng chưa tải lại được đơn. Đóng và mở lại để xem bản mới nhất.');
                     }
                 }
                 return;
             }
-            const r = await waitWithTimeout(Promise.resolve(onSuccess()), 15000);
+            const r = await waitWithTimeout(Promise.resolve().then(() => onSuccess()), 15000);
             if (r === 'timeout' || r === 'error') {
                 message.warning('Đã tạo phiên bản mới nhưng chưa tải lại được đơn. Đóng và mở lại để xem bản mới nhất.');
             }
