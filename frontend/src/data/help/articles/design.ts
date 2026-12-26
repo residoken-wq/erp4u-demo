@@ -226,7 +226,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         category: 'DESIGN',
         categoryName: 'Thiết Kế & In Thêu',
         tags: ["Chốt mẫu", "Duyệt mẫu", "CUSTOMER_APPROVED", "Thiết kế", "DESIGN"],
-        summary: "Khi khách hàng đồng ý với mẫu thiết kế gửi qua Portal, cập nhật trạng thái đơn thành “Khách Đã Chốt Mẫu” (CUSTOMER_APPROVED) để ghi nhận mẫu đã được duyệt trước khi chuyển sang khâu sản xuất. Cần quyền xem (PRODUCT:view hoặc PRODUCTION:view), sửa (PRODUCT:update hoặc PRODUCTION:update).",
+        summary: "Portal tự cập nhật đơn thành CUSTOMER_APPROVED khi khách duyệt mẫu hoặc DESIGNING khi khách yêu cầu sửa. Nhân viên có thể kiểm tra kết quả trong chi tiết đơn. Cần quyền xem (PRODUCT:view hoặc PRODUCTION:view), sửa (PRODUCT:update hoặc PRODUCTION:update).",
         estimatedReadTime: '2 phút',
         updatedAt: '07/12/2026',
         type: 'howto',
@@ -239,6 +239,9 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên thiết kế', 'Nhân viên sản xuất'],
         verifiedAt: { sha: 'fb9cf46864b08869ed1592ceab335e10b659bb95', date: '2026-12-07' },
         evidence: [
+            'frontend/src/pages/PortalQuotePage.tsx:324',
+            'src/public/public.controller.ts:467',
+            'src/public/portal-design-status.ts:9',
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderDetail.tsx:36',
             'frontend/src/App.tsx:359',
@@ -258,12 +261,12 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-010-step-01-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Kiểm tra phản hồi của khách hàng",
-                description: "Khi đã nhận phản hồi của khách, mở “Chi tiết” và dùng nút “Khách đang phản hồi” để ghi nhận trạng thái CUSTOMER_REVIEWING khi phù hợp.",
+                description: "Khi đơn ở trạng thái DEMO_SENT hoặc CUSTOMER_REVIEWING, khách có thể chọn “Duyệt thiết kế” trên Portal và xác thực bằng số điện thoại hoặc email. Nếu khách chọn “Từ chối” và xác nhận, đơn trở về DESIGNING để nhóm thiết kế chỉnh sửa và gửi lại mẫu. Khách chỉ duyệt/từ chối được khi bản thiết kế đang chờ khách; nếu đơn đã sang trạng thái khác (ví dụ đã duyệt), Portal báo cần tải lại trang và không đổi trạng thái.",
             },
             // TODO(KH-014 screenshot): DES-010-step-02-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Xác nhận chốt mẫu",
-                description: "Khi khách hàng đồng ý duyệt mẫu Mẫu thêu Test 01, bấm nút màu xanh “Khách Đã Chốt Mẫu”. Hệ thống cập nhật trạng thái đơn thành CUSTOMER_APPROVED, thanh tiến độ đánh dấu bước “Đã Chốt” và sẵn sàng chuyển tiếp sang xưởng in.",
+                description: "Mở “Chi tiết” và kiểm tra trạng thái CUSTOMER_APPROVED trước khi chuyển mẫu sang xưởng in. Nếu khách đã duyệt trên Portal, bạn không cần bấm “Khách Đã Chốt Mẫu” lần nữa.",
             },
         ],
     },

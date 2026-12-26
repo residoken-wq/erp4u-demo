@@ -2301,8 +2301,8 @@
         "frontend/src/pages/PortalQuotePage.tsx:191",
         "frontend/src/pages/PortalQuotePage.tsx:199",
         "frontend/src/pages/PortalQuotePage.tsx:210",
-        "src/public/public.controller.ts:231",
-        "src/public/public.controller.ts:384"
+        "src/public/public.controller.ts:232",
+        "src/public/public.controller.ts:392"
       ],
       "related": [
         "SAL-005",
@@ -5818,7 +5818,7 @@
         "frontend/src/pages/settings/PrintBrandingTab.tsx:410",
         "frontend/src/pages/PosPage.tsx:1196",
         "frontend/src/pages/PosPage.tsx:1231",
-        "frontend/src/pages/PortalQuotePage.tsx:680",
+        "frontend/src/pages/PortalQuotePage.tsx:684",
         "frontend/src/components/QuotationTemplate.tsx:79",
         "frontend/src/components/QuotationTemplate.tsx:124",
         "frontend/src/utils/print/renderPrintHtml.ts:12",
@@ -13523,6 +13523,7 @@
         "frontend/src/pages/CrmPage.tsx:992",
         "frontend/src/App.tsx:609",
         "frontend/src/App.tsx:492",
+        "src/public/public.controller.ts:196",
         "src/sales/sales.controller.ts:299",
         "frontend/src/pages/CrmPage.tsx:986",
         "frontend/src/pages/CrmPage.tsx:726",
@@ -13592,30 +13593,30 @@
         "frontend/src/pages/PortalQuotePage.tsx:207",
         "frontend/src/pages/PortalQuotePage.tsx:210",
         "frontend/src/pages/PortalQuotePage.tsx:222",
-        "frontend/src/pages/PortalQuotePage.tsx:500",
-        "frontend/src/pages/PortalQuotePage.tsx:642",
+        "frontend/src/pages/PortalQuotePage.tsx:504",
         "frontend/src/pages/PortalQuotePage.tsx:646",
-        "frontend/src/pages/PortalQuotePage.tsx:649",
-        "frontend/src/pages/PortalQuotePage.tsx:661",
-        "frontend/src/pages/PortalQuotePage.tsx:668",
-        "frontend/src/pages/PortalQuotePage.tsx:761",
-        "frontend/src/pages/PortalQuotePage.tsx:839",
+        "frontend/src/pages/PortalQuotePage.tsx:650",
+        "frontend/src/pages/PortalQuotePage.tsx:653",
+        "frontend/src/pages/PortalQuotePage.tsx:665",
+        "frontend/src/pages/PortalQuotePage.tsx:672",
+        "frontend/src/pages/PortalQuotePage.tsx:765",
         "frontend/src/pages/PortalQuotePage.tsx:843",
-        "frontend/src/pages/PortalQuotePage.tsx:1080",
-        "frontend/src/pages/PortalQuotePage.tsx:1148",
-        "frontend/src/pages/PortalQuotePage.tsx:1433",
+        "frontend/src/pages/PortalQuotePage.tsx:847",
+        "frontend/src/pages/PortalQuotePage.tsx:1084",
+        "frontend/src/pages/PortalQuotePage.tsx:1152",
+        "frontend/src/pages/PortalQuotePage.tsx:1437",
         "frontend/src/pages/PortalQuotePage.tsx:28",
-        "frontend/src/pages/PortalQuotePage.tsx:1235",
-        "frontend/src/pages/PortalQuotePage.tsx:1333",
-        "src/public/public.controller.ts:231",
-        "src/public/public.controller.ts:384",
-        "src/public/public.controller.ts:428",
         "src/sales/sales.service.ts:1518",
         "src/sales/sales.service.ts:1522",
         "src/sales/sales.service.ts:1749",
         "src/sales/sales.service.ts:1933",
         "frontend/src/pages/CrmPage.tsx:984",
-        "frontend/src/pages/CrmPage.tsx:708"
+        "frontend/src/pages/CrmPage.tsx:708",
+        "frontend/src/pages/PortalQuotePage.tsx:1239",
+        "frontend/src/pages/PortalQuotePage.tsx:1337",
+        "src/public/public.controller.ts:232",
+        "src/public/public.controller.ts:392",
+        "src/public/public.controller.ts:436"
       ],
       "related": [
         "SAL-003",
@@ -19382,7 +19383,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/public/public.controller.ts:184",
+        "src/public/public.controller.ts:185",
         "src/hr/hr.service.ts:654",
         "src/hr/hr.controller.ts:397",
         "src/hr/hr.controller.ts:403",
@@ -19753,7 +19754,7 @@
         "Thiết kế",
         "DESIGN"
       ],
-      "summary": "Khi khách hàng đồng ý với mẫu thiết kế gửi qua Portal, cập nhật trạng thái đơn thành “Khách Đã Chốt Mẫu” (CUSTOMER_APPROVED) để ghi nhận mẫu đã được duyệt trước khi chuyển sang khâu sản xuất. Cần quyền xem (PRODUCT:view hoặc PRODUCTION:view), sửa (PRODUCT:update hoặc PRODUCTION:update).",
+      "summary": "Portal tự cập nhật đơn thành CUSTOMER_APPROVED khi khách duyệt mẫu hoặc DESIGNING khi khách yêu cầu sửa. Nhân viên có thể kiểm tra kết quả trong chi tiết đơn. Cần quyền xem (PRODUCT:view hoặc PRODUCTION:view), sửa (PRODUCT:update hoặc PRODUCTION:update).",
       "estimatedReadTime": "2 phút",
       "updatedAt": "07/12/2026",
       "type": "howto",
@@ -19782,6 +19783,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
+        "frontend/src/pages/PortalQuotePage.tsx:324",
+        "src/public/public.controller.ts:467",
+        "src/public/portal-design-status.ts:9",
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/designs/DesignOrderDetail.tsx:36",
         "frontend/src/App.tsx:359",
@@ -19806,11 +19810,11 @@
       "steps": [
         {
           "title": "Kiểm tra phản hồi của khách hàng",
-          "description": "Khi đã nhận phản hồi của khách, mở “Chi tiết” và dùng nút “Khách đang phản hồi” để ghi nhận trạng thái CUSTOMER_REVIEWING khi phù hợp."
+          "description": "Khi đơn ở trạng thái DEMO_SENT hoặc CUSTOMER_REVIEWING, khách có thể chọn “Duyệt thiết kế” trên Portal và xác thực bằng số điện thoại hoặc email. Nếu khách chọn “Từ chối” và xác nhận, đơn trở về DESIGNING để nhóm thiết kế chỉnh sửa và gửi lại mẫu. Khách chỉ duyệt/từ chối được khi bản thiết kế đang chờ khách; nếu đơn đã sang trạng thái khác (ví dụ đã duyệt), Portal báo cần tải lại trang và không đổi trạng thái."
         },
         {
           "title": "Xác nhận chốt mẫu",
-          "description": "Khi khách hàng đồng ý duyệt mẫu Mẫu thêu Test 01, bấm nút màu xanh “Khách Đã Chốt Mẫu”. Hệ thống cập nhật trạng thái đơn thành CUSTOMER_APPROVED, thanh tiến độ đánh dấu bước “Đã Chốt” và sẵn sàng chuyển tiếp sang xưởng in."
+          "description": "Mở “Chi tiết” và kiểm tra trạng thái CUSTOMER_APPROVED trước khi chuyển mẫu sang xưởng in. Nếu khách đã duyệt trên Portal, bạn không cần bấm “Khách Đã Chốt Mẫu” lần nữa."
         }
       ]
     },

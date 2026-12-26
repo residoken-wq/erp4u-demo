@@ -3,7 +3,7 @@ import { publicPrintOption } from '../common/print-template/public-option';
 import { filterPublicContractVariables, isContractPublishable } from '../sales/contract.helper';
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Delete, Body, Param, Query, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, Query, NotFoundException, ConflictException, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Response } from 'express';
@@ -29,6 +29,7 @@ import {
     PortalAssessmentSubmitDto, PortalQuoteActionDto, PortalQuoteCommentDto, RecruitmentApplyDto,
     portalLenientPipe, portalWritePipe,
 } from './portal-write.dto';
+import { assertPortalDesignRespondable, portalDesignStatus, PORTAL_DESIGN_NOT_PENDING_MESSAGE, PORTAL_DESIGN_RESPONDABLE_STATUSES } from './portal-design-status';
 import { runPortalWrite } from './portal-write-request';
 
 // Khoá idempotency của route công khai phải là UUID do client sinh ngẫu nhiên (crypto.randomUUID()).
@@ -230,20 +231,27 @@ export class PublicController {
     @RequiresPackage(PackageKey.SALES)
     @Get('portal/quote/:uuid')
     async getPortalQuote(@Param('uuid') uuid: string, @Req() req: any) {
-        let quote: any = await this.salesService.getQuoteByUuid(uuid);
+        let quote: any;
+        try {
+            quote = await this.salesService.getQuoteByUuid(uuid);
+        } catch (error) {
+            if (!(error instanceof NotFoundException)) throw error;
+        }
 
         let isDesignOrder = false;
         if (!quote) {
-            if (!this.designsService) return null;
-            // Check if it's a design order
-            quote = await this.designsService.getDesignOrderByUuid(uuid);
-            if (!quote) return null;
+            quote = await this.designsService?.getDesignOrderByUuid(uuid);
+            if (!quote) throw new NotFoundException();
             isDesignOrder = true;
 
             // Format design order to match quote structure roughly for portal
             quote.order_code = quote.code;
             quote.order_date = quote.created_at;
             delete quote.contact_phone;
+            // `notes` là ghi chú nội bộ (designer/sales): không đưa ra portal (đã ngoài whitelist, xoá tường minh).
+            delete quote.notes;
+            delete quote.note;
+            delete quote.sample_note;
             quote.customer = { name: quote.school_name };
             quote.customer_name = quote.school_name;
             quote.type = 'DESIGN_ORDER';
@@ -305,7 +313,7 @@ export class PublicController {
         const lastLog = currentLogs[currentLogs.length - 1];
         const isRecentDuplicate = lastLog && lastLog.ip === ip && (new Date().getTime() - new Date(lastLog.viewed_at).getTime() < 5 * 60 * 1000);
 
-        if (!isRecentDuplicate) {
+        if (!isDesignOrder && !isRecentDuplicate) {
             const updatedLogs = [...currentLogs, newLog].slice(-50); // Keep last 50 views
             await this.salesService.updateViewLogs(quote.id, updatedLogs);
         }
@@ -441,6 +449,7 @@ export class PublicController {
             if (this.designsService) {
                 const designOrder = await this.designsService.getDesignOrderByUuid(uuid, manager);
                 if (designOrder) {
+                    assertPortalDesignRespondable(designOrder.status);
                     if (body.action === 'ACCEPT') {
                         const customerId = designOrder.customer_id ?? designOrder.customer?.id;
                         const input = body.verification?.trim();
@@ -455,7 +464,17 @@ export class PublicController {
                             throw new HttpException('Không xác thực được thông tin. Vui lòng kiểm tra lại số điện thoại hoặc email.', HttpStatus.BAD_REQUEST);
                         }
                     }
-                    const status = body.action === 'ACCEPT' ? 'DEMO_APPROVED' : 'DEMO_REJECTED';
+                    const status = portalDesignStatus(body.action);
+                    if (manager) {
+                        // Khoá dòng + kiểm trạng thái nguyên tử (UPDATE có điều kiện): gửi đồng thời/lặp thì request sau
+                        // chờ khoá, đánh giá lại WHERE và nhận affected=0 -> 409. Hook bên dưới vẫn chạy để giữ log/side-effect.
+                        const claim = await manager.createQueryBuilder()
+                            .update('DesignOrder')
+                            .set({ status: () => 'status' } as any)
+                            .where('id = :id AND status IN (:...allowed)', { id: designOrder.id, allowed: [...PORTAL_DESIGN_RESPONDABLE_STATUSES] })
+                            .execute();
+                        if (!claim.affected) throw new ConflictException(PORTAL_DESIGN_NOT_PENDING_MESSAGE);
+                    }
                     await this.designsService.updateDesignOrderStatus(designOrder.id, status, manager);
                     return { id: designOrder.id, status };
                 }

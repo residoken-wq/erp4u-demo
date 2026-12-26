@@ -101,9 +101,10 @@ describe('Portal write idempotency', () => {
 
     it('checks design contact on the server and allows retry after an incorrect answer', async () => {
         const { host, manager } = makeTransactionHost();
+        (manager as any).createQueryBuilder = () => { const q: any = {}; q.update = () => q; q.set = () => q; q.where = () => q; q.execute = async () => ({ affected: 1 }); return q; };
         manager.findOne = jest.fn().mockResolvedValue({ contacts: [{ email: 'demo@example.com' }] });
         const designs = {
-            getDesignOrderByUuid: jest.fn().mockResolvedValue({ id: 77, customer_id: 12 }),
+            getDesignOrderByUuid: jest.fn().mockResolvedValue({ id: 77, customer_id: 12, status: 'DEMO_SENT' }),
             updateDesignOrderStatus: jest.fn(),
         };
         const controller = new PublicController({ manager: host } as any, null, null, null, designs as any, null);
@@ -114,16 +115,17 @@ describe('Portal write idempotency', () => {
             await expect(accept(value)).rejects.toThrow('Không xác thực được thông tin');
         }
         expect(designs.updateDesignOrderStatus).not.toHaveBeenCalled();
-        await expect(accept('  DEMO@Example.com ')).resolves.toEqual({ id: 77, status: 'DEMO_APPROVED' });
+        await expect(accept('  DEMO@Example.com ')).resolves.toEqual({ id: 77, status: 'CUSTOMER_APPROVED' });
         expect(designs.updateDesignOrderStatus).toHaveBeenCalledTimes(1);
     });
 
     it('runs portalQuoteAction inside transaction and passes manager to design hooks even without idempotency key', async () => {
         const { host, manager } = makeTransactionHost();
         const txSpy = jest.spyOn(host, 'transaction');
-        const getDesignOrderByUuid = jest.fn().mockResolvedValue({ id: 77, customer_id: 12 });
+        const getDesignOrderByUuid = jest.fn().mockResolvedValue({ id: 77, customer_id: 12, status: 'CUSTOMER_REVIEWING' });
+        (manager as any).createQueryBuilder = () => { const q: any = {}; q.update = () => q; q.set = () => q; q.where = () => q; q.execute = async () => ({ affected: 1 }); return q; };
         manager.findOne = jest.fn().mockResolvedValue({ id: 12, phone: '0900000001' });
-        const updateDesignOrderStatus = jest.fn().mockResolvedValue({ id: 77, status: 'DEMO_APPROVED', contact_phone: '0900000001' });
+        const updateDesignOrderStatus = jest.fn().mockResolvedValue({ id: 77, status: 'CUSTOMER_APPROVED', contact_phone: '0900000001' });
         const controller = new PublicController(
             { manager: host } as any,
             {} as any,
@@ -135,10 +137,10 @@ describe('Portal write idempotency', () => {
 
         const res = await controller.portalQuoteAction('demo-uuid', { action: 'ACCEPT', verification: '+84 900-000-001' }, { headers: {} });
 
-        expect(res).toEqual({ id: 77, status: 'DEMO_APPROVED' });
+        expect(res).toEqual({ id: 77, status: 'CUSTOMER_APPROVED' });
         expect(txSpy).toHaveBeenCalledTimes(1);
         expect(manager.findOne).toHaveBeenCalledWith('Customer', expect.objectContaining({ where: { id: 12 } }));
         expect(getDesignOrderByUuid).toHaveBeenCalledWith('demo-uuid', manager);
-        expect(updateDesignOrderStatus).toHaveBeenCalledWith(77, 'DEMO_APPROVED', manager);
+        expect(updateDesignOrderStatus).toHaveBeenCalledWith(77, 'CUSTOMER_APPROVED', manager);
     });
 });

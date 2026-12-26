@@ -20,3 +20,10 @@ test('Phân biệt phản hồi vừa gửi với trạng thái đơn khi mở l
     assert.equal(portalStatus('CANCELLED'), 'Đã hủy');
     assert.equal(portalStatus('DELIVERED', 'ACCEPT'), 'Đã giao hàng');
 });
+
+test('Trạng thái đơn thiết kế sau khi phản hồi và mở lại Portal', () => {
+    assert.equal(portalStatus('CUSTOMER_REVIEWING'), 'Chờ bạn duyệt thiết kế');
+    assert.equal(portalStatus('CUSTOMER_APPROVED'), 'Đã duyệt thiết kế');
+    assert.equal(portalStatus('DESIGNING', 'REJECT'), 'Đang thiết kế');
+    assert.equal(portalStatus('DESIGNING'), 'Đang thiết kế');
+});

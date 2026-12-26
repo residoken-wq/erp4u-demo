@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { HrService } from '../../../hr/hr.service';
 import { PfoSourcingService } from '../../../planning/pfo-sourcing.service';
 import { PublicController } from '../../../public/public.controller';
@@ -102,8 +103,8 @@ describe('Task P7c4d: Extension points fallback in pure core (no premium plugins
         { guard: jest.fn().mockReturnValue(false) } as any, // demoModeService
       );
 
-      const quote = await publicController.getPortalQuote('unknown-uuid', {});
-      expect(quote).toBeNull();
+      // Link không tồn tại (không có báo giá, không có gói DESIGN) trả 404 thay vì 200 rỗng; portal hiện trang 404.
+      await expect(publicController.getPortalQuote('unknown-uuid', {})).rejects.toBeInstanceOf(NotFoundException);
 
       const actionRes = await publicController.portalQuoteAction(
         'uuid-123',
