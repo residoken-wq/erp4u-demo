@@ -1,3 +1,5 @@
+import dayjs from 'dayjs';
+
 export const bodViews = {
     attention: 'Cần chú ý',
     all: 'Tất cả',
@@ -83,4 +85,61 @@ const GOODS_ISSUE_STATUS: Record<string, { color: string; label: string }> = {
 
 export function goodsIssueStatus(status?: string | null) {
     return GOODS_ISSUE_STATUS[status || ''] ?? { color: 'default', label: 'Chưa xác định' };
+}
+
+export type BodPeriodMode = 'all' | 'year' | 'month' | 'custom';
+
+export interface BodPeriodState {
+    mode: BodPeriodMode;
+    year: number;
+    month: number | null;
+    range: [dayjs.Dayjs | null, dayjs.Dayjs | null];
+}
+
+export const BOD_ALL_TIME_LABEL = 'Mọi thời gian';
+export const BOD_ALL_TIME_TOOLTIP = 'Hiển thị toàn bộ dữ liệu, không lọc theo ngày';
+
+export function bodYearPeriodLabel(year: number): string {
+    return `Năm ${year}`;
+}
+
+export function bodYearPeriodTooltip(year: number): string {
+    return `Lọc dữ liệu trong cả năm ${year} (01/01/${year} – 31/12/${year})`;
+}
+
+export function createInitialBodPeriod(year: number = dayjs().year()): BodPeriodState {
+    return { mode: 'all', year, month: null, range: [null, null] };
+}
+
+export function selectBodMonth(state: BodPeriodState, month: number): BodPeriodState {
+    const start = dayjs().year(state.year).month(month - 1).startOf('month');
+    const end = dayjs().year(state.year).month(month - 1).endOf('month');
+    return { mode: 'month', year: state.year, month, range: [start, end] };
+}
+
+export function selectBodYearScope(state: BodPeriodState, year: number = state.year): BodPeriodState {
+    const start = dayjs().year(year).startOf('year');
+    const end = dayjs().year(year).endOf('year');
+    return { mode: 'year', year, month: null, range: [start, end] };
+}
+
+export function selectBodAllTime(state: BodPeriodState): BodPeriodState {
+    return { mode: 'all', year: state.year, month: null, range: [null, null] };
+}
+
+export function changeBodYear(state: BodPeriodState, year: number): BodPeriodState {
+    if (state.mode === 'month' && state.month != null) {
+        return selectBodMonth({ ...state, year }, state.month);
+    }
+    return selectBodYearScope(state, year);
+}
+
+export function setBodCustomRange(
+    state: BodPeriodState,
+    dates: [dayjs.Dayjs | null, dayjs.Dayjs | null] | null,
+): BodPeriodState {
+    if (!dates || (!dates[0] && !dates[1])) {
+        return selectBodAllTime(state);
+    }
+    return { mode: 'custom', year: state.year, month: null, range: dates };
 }

@@ -1,6 +1,6 @@
 import { salesOrderStatus } from '../../utils/salesOrderStatus';
 import React, { useEffect, useState, useRef } from 'react';
-import { Alert, Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic, Segmented } from 'antd';
+import { Alert, Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic, Segmented, Radio } from 'antd';
 import { EditOutlined, SearchOutlined, CalendarOutlined, DownloadOutlined, ProfileOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import { classifyListError } from '../../utils/fetchFallback';
@@ -14,7 +14,24 @@ import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { calculateOrderDebt } from '../../utils/orderMoneyDisplay';
 
-import { bodViews, classifyFollowUp, goodsIssueStatus, ownerName, purchaseOrderStatus, type BodView } from '../../utils/bodFollowUpViews';
+import {
+    BOD_ALL_TIME_LABEL,
+    BOD_ALL_TIME_TOOLTIP,
+    bodViews,
+    bodYearPeriodLabel,
+    bodYearPeriodTooltip,
+    changeBodYear,
+    classifyFollowUp,
+    createInitialBodPeriod,
+    goodsIssueStatus,
+    ownerName,
+    purchaseOrderStatus,
+    selectBodAllTime,
+    selectBodMonth,
+    selectBodYearScope,
+    setBodCustomRange,
+    type BodView,
+} from '../../utils/bodFollowUpViews';
 
 dayjs.extend(isBetween);
 
@@ -57,9 +74,8 @@ export default function BodFollowUpPage() {
     const [activeTab, setActiveTab] = useState('ORDERS');
 
     // Date Filter State
-    const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
-    const [selectedYear, setSelectedYear] = useState(dayjs().year());
-    const [selectedMonth, setSelectedMonth] = useState<number | null>();
+    const [period, setPeriod] = useState(() => createInitialBodPeriod(dayjs().year()));
+    const dateRange = period.range;
 
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [currentOrder, setCurrentOrder] = useState<any>(null);
@@ -68,39 +84,6 @@ export default function BodFollowUpPage() {
     const [form] = Form.useForm();
 
     const years = Array.from({ length: 5 }, (_, i) => dayjs().year() - 2 + i);
-
-    const handleMonthClick = (month: number) => {
-        setSelectedMonth(month);
-        const start = dayjs().year(selectedYear).month(month - 1).startOf('month');
-        const end = dayjs().year(selectedYear).month(month - 1).endOf('month');
-        setDateRange([start, end]);
-    };
-
-    const handleAllMonthClick = () => {
-        setSelectedMonth(null);
-        const start = dayjs().year(selectedYear).startOf('year');
-        const end = dayjs().year(selectedYear).endOf('year');
-        setDateRange([start, end]);
-    };
-
-    const handleAllTimeClick = () => {
-        setSelectedMonth(undefined);
-        setDateRange([null, null]);
-    };
-
-    const handleYearChange = (val: number) => {
-        setSelectedYear(val);
-        if (selectedMonth != null) {
-            const start = dayjs().year(val).month(selectedMonth - 1).startOf('month');
-            const end = dayjs().year(val).month(selectedMonth - 1).endOf('month');
-            setDateRange([start, end]);
-        } else {
-            setSelectedMonth(null);
-            const start = dayjs().year(val).startOf('year');
-            const end = dayjs().year(val).endOf('year');
-            setDateRange([start, end]);
-        }
-    };
 
     const fetchData = async () => {
         setLoading(true);
@@ -742,8 +725,8 @@ export default function BodFollowUpPage() {
 
                         {/* Year Select */}
                         <Select
-                            value={selectedYear}
-                            onChange={handleYearChange}
+                            value={period.year}
+                            onChange={(val) => setPeriod(prev => changeBodYear(prev, val))}
                             style={{ width: isMobile ? 100 : 120 }}
                             options={years.map(y => ({ label: `${y}`, value: y }))}
                         />
@@ -752,69 +735,57 @@ export default function BodFollowUpPage() {
                         {!isMobile && (
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                                 {Array.from({ length: 12 }, (_, i) => i + 1).map(m => {
-                                    const isActive = selectedMonth === m;
+                                    const isActive = period.mode === 'month' && period.month === m;
                                     return (
-                                        <div
-                                            key={m}
-                                            onClick={() => handleMonthClick(m)}
-                                            style={{
-                                                padding: '4px 12px',
-                                                borderRadius: 4,
-                                                cursor: 'pointer',
-                                                border: isActive ? '1px solid #272F72' : '1px solid #d9d9d9',
-                                                background: isActive ? '#e6f7ff' : '#fff',
-                                                color: isActive ? '#272F72' : '#666',
-                                                fontSize: 13,
-                                                transition: 'all 0.2s',
-                                                fontWeight: isActive ? 500 : 400
-                                            }}
-                                            onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.borderColor = '#40a9ff'; }}
-                                            onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.borderColor = '#d9d9d9'; }}
-                                        >
-                                            T{m}
-                                        </div>
-                                    )
+                                        <Tooltip key={m} title={`Lọc tháng ${m}/${period.year}`}>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPeriod(prev => selectBodMonth(prev, m))}
+                                                aria-pressed={isActive}
+                                                style={{
+                                                    padding: '4px 12px',
+                                                    borderRadius: 4,
+                                                    cursor: 'pointer',
+                                                    border: isActive ? '1px solid #272F72' : '1px solid #d9d9d9',
+                                                    background: isActive ? '#e6f7ff' : '#fff',
+                                                    color: isActive ? '#272F72' : '#666',
+                                                    fontSize: 13,
+                                                    lineHeight: '22px',
+                                                    transition: 'all 0.2s',
+                                                    fontWeight: isActive ? 500 : 400
+                                                }}
+                                                onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.borderColor = '#40a9ff'; }}
+                                                onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.borderColor = '#d9d9d9'; }}
+                                            >
+                                                T{m}
+                                            </button>
+                                        </Tooltip>
+                                    );
                                 })}
-                                {/* ALL YEAR BLOCK */}
-                                <div
-                                    onClick={handleAllMonthClick}
-                                    style={{
-                                        padding: '4px 12px',
-                                        borderRadius: 4,
-                                        cursor: 'pointer',
-                                        border: selectedMonth === null ? '1px solid #722ed1' : '1px solid #d9d9d9',
-                                        background: selectedMonth === null ? '#f9f0ff' : '#fff',
-                                        color: selectedMonth === null ? '#722ed1' : '#666',
-                                        fontSize: 13,
-                                        transition: 'all 0.2s',
-                                        fontWeight: selectedMonth === null ? 500 : 400
-                                    }}
-                                    onMouseEnter={(e) => { if (selectedMonth !== null) e.currentTarget.style.borderColor = '#b37feb'; }}
-                                    onMouseLeave={(e) => { if (selectedMonth !== null) e.currentTarget.style.borderColor = '#d9d9d9'; }}
-                                >
-                                    Cả năm
-                                </div>
-                                {/* ALL TIME (UNFILTERED) BLOCK */}
-                                <div
-                                    onClick={handleAllTimeClick}
-                                    style={{
-                                        padding: '4px 12px',
-                                        borderRadius: 4,
-                                        cursor: 'pointer',
-                                        border: selectedMonth === undefined && !dateRange[0] && !dateRange[1] ? '1px solid #272F72' : '1px solid #d9d9d9',
-                                        background: selectedMonth === undefined && !dateRange[0] && !dateRange[1] ? '#e6f7ff' : '#fff',
-                                        color: selectedMonth === undefined && !dateRange[0] && !dateRange[1] ? '#272F72' : '#666',
-                                        fontSize: 13,
-                                        transition: 'all 0.2s',
-                                        fontWeight: selectedMonth === undefined && !dateRange[0] && !dateRange[1] ? 500 : 400
-                                    }}
-                                    onMouseEnter={(e) => { if (!(selectedMonth === undefined && !dateRange[0] && !dateRange[1])) e.currentTarget.style.borderColor = '#40a9ff'; }}
-                                    onMouseLeave={(e) => { if (!(selectedMonth === undefined && !dateRange[0] && !dateRange[1])) e.currentTarget.style.borderColor = '#d9d9d9'; }}
-                                >
-                                    Tất cả
-                                </div>
                             </div>
                         )}
+
+                        {/* Period Scope Group: Năm {năm} | Mọi thời gian */}
+                        <Radio.Group
+                            optionType="button"
+                            value={period.mode === 'year' || period.mode === 'all' ? period.mode : undefined}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === 'year') setPeriod(prev => selectBodYearScope(prev));
+                                else if (val === 'all') setPeriod(prev => selectBodAllTime(prev));
+                            }}
+                        >
+                            <Radio.Button value="year">
+                                <Tooltip title={bodYearPeriodTooltip(period.year)}>
+                                    <span>{bodYearPeriodLabel(period.year)}</span>
+                                </Tooltip>
+                            </Radio.Button>
+                            <Radio.Button value="all">
+                                <Tooltip title={BOD_ALL_TIME_TOOLTIP}>
+                                    <span>{BOD_ALL_TIME_LABEL}</span>
+                                </Tooltip>
+                            </Radio.Button>
+                        </Radio.Group>
                     </div>
 
                     <RangePicker
@@ -822,10 +793,7 @@ export default function BodFollowUpPage() {
                         style={{ width: isMobile ? '100%' : 260 }}
                         placeholder={['Từ ngày', 'Đến ngày']}
                         value={dateRange as any}
-                        onChange={(dates) => {
-                            setDateRange(dates ?? [null, null]);
-                            setSelectedMonth(undefined);
-                        }}
+                        onChange={(dates) => setPeriod(prev => setBodCustomRange(prev, dates))}
                     />
                 </div>
             </div>
