@@ -1,5 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { getRuleTiers, selectPriceTier, calcPromoExample, findOverlappingPromotions } from '../pricingPromo.ts';
 
 const list = { id: 1, name: 'BG Demo', valid_from: '2026-12-01', valid_to: '2026-12-31', is_active: true };
@@ -77,5 +79,16 @@ describe('findOverlappingPromotions', () => {
         assert.deepStrictEqual(findOverlappingPromotions(base, [inactive, later]).length, 0);
         assert.deepStrictEqual(findOverlappingPromotions(c1, [c2]).length, 0);
         assert.deepStrictEqual(findOverlappingPromotions(c1, [base]).length, 1);
+    });
+});
+
+describe('PriceListPage Vietnamese sentence case', () => {
+    test('uses Vietnamese sentence case title without English Price Lists / Min labels', () => {
+        const src = readFileSync(resolve(import.meta.dirname, '../../pages/PriceListPage.tsx'), 'utf8');
+        assert.ok(src.includes('Bảng giá theo nhóm khách hàng'));
+        assert.strictEqual(src.includes('Quản Lý Bảng Giá Theo Nhóm'), false);
+        assert.strictEqual(src.includes('Price Lists'), false);
+        assert.strictEqual(src.includes('Margin Min'), false);
+        assert.strictEqual(src.includes('Giá Min'), false);
     });
 });

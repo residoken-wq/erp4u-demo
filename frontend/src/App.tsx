@@ -17,6 +17,7 @@ import useMobile from './hooks/useMobile'; // <--- Import Hook
 import useDemoMode from './hooks/useDemoMode';
 import api from './utils/api';
 import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/packages';
+import { FLOATING_ACTION_SAFE_BOTTOM, FLOATING_ACTION_SIZE } from './config/layout';
 import { clearStoredSession, isPublicAppRoute, readAppSession } from './utils/authSession';
 import { EntitlementsProvider, useEntitlements, resetEntitlementsCache } from './hooks/useEntitlements';
 import { SubscriptionProvider, useSubscription, resetSubscriptionCache } from './hooks/useSubscription';
@@ -584,7 +585,13 @@ const AppShell: React.FC<AppShellProps> = ({
                                         </Dropdown>
                                     </div>
                                 </Header>
-                                <Content style={{ margin: isMobile ? '16px 8px' : '0 16px', background: brandColors.creamLayout }}> {/* Less margin on mobile */}
+                                <Content
+                                    style={{
+                                        margin: isMobile ? '16px 8px' : '0 16px',
+                                        paddingBottom: isMobile ? FLOATING_ACTION_SIZE : FLOATING_ACTION_SAFE_BOTTOM,
+                                        background: brandColors.creamLayout,
+                                    }}
+                                > {/* Less margin on mobile */}
                                     <div style={{ padding: isMobile ? 12 : 24, minHeight: 360, background: colorBgContainer, borderRadius: borderRadiusLG, marginTop: 16, border: '1px solid rgba(39, 47, 114, 0.06)' }}>
                                         <AnnouncementBanner />
                                         <React.Suspense fallback={<LoadingDisplay />}>
