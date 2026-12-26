@@ -12,9 +12,13 @@ export interface ContractRevision {
     data_snapshot?: ContractData | null;
 }
 
+export function hasSavedContract(order?: ContractData | null) {
+    return Boolean(order?.contract_html?.trim() || Object.keys(order?.contract_variables ?? {}).length);
+}
+
 export function contractStatus(order?: ContractData | null, revisions: ContractRevision[] = []) {
     const html = order?.contract_html;
-    if (!html?.trim() && !Object.keys(order?.contract_variables ?? {}).length) {
+    if (!hasSavedContract(order)) {
         return 'Chưa có hợp đồng';
     }
     if (order?.contract_status === 'DRAFT') return 'Bản nháp (chưa tạo phiên bản)';
@@ -27,8 +31,8 @@ export function contractStatus(order?: ContractData | null, revisions: ContractR
         .sort((a, b) => b.version_number - a.version_number)[0];
     if (match) {
         const saved = match.created_at && dayjs(match.created_at);
-        return `Phiên bản ${match.version_number}` + (saved && saved.isValid()
-            ? ` — lưu lúc ${saved.format('DD/MM/YYYY HH:mm')}` : '');
+        return `Lưu cùng phiên bản đơn ${match.version_number}` + (saved && saved.isValid()
+            ? ` · ${saved.format('HH:mm DD/MM/YYYY')}` : '');
     }
     return order?.contract_status === 'OFFICIAL'
         ? 'Đã phát hành (chưa có thông tin phiên bản)'

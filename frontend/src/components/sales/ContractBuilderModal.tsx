@@ -3,10 +3,10 @@ import React, { useEffect, useState, useMemo } from 'react';
 import SafeHtml from '../common/SafeHtml';
 import { Grid, Switch, Tag, Tooltip, Modal, Form, Select, Button, Checkbox, Row, Col, Input, DatePicker, Divider, Card, AutoComplete, message, Spin, Alert } from 'antd';
 import { PrinterOutlined, ReloadOutlined, SaveOutlined, FileSyncOutlined, EyeOutlined, SyncOutlined } from '@ant-design/icons';
-import { contractStatus, type ContractRevision } from '../../utils/contractStatus';
+import { contractStatus, hasSavedContract, type ContractRevision } from '../../utils/contractStatus';
 import { formatVndAmount } from '../../utils/manufacturerPriceHelper';
 import dayjs from 'dayjs';
-import { parseContractSignDate } from '../../utils/contractSignDate';
+import { parseContractSignDate, serializeContractSignDate } from '../../utils/contractSignDate';
 import AttachmentUpload from '../common/AttachmentUpload';
 import api from '../../utils/api';
 import { numberToWords } from '../../utils/numberToWords';
@@ -135,6 +135,28 @@ function PortalSwitch({ value, onChange, html }: {
     </>;
 }
 
+function confirmPortalSave() {
+    return new Promise<boolean | null>(resolve => {
+        const dialog = Modal.confirm({
+            title: 'Khách sẽ xem được hợp đồng này trên Portal. Tiếp tục lưu?',
+            width: 580,
+            okText: 'Lưu và cho khách xem',
+            cancelText: 'Huỷ',
+            onOk: () => resolve(true),
+            onCancel: () => resolve(null),
+            footer: (_, { OkBtn, CancelBtn }) => (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+                    <CancelBtn />
+                    <Button onClick={() => { resolve(false); dialog.destroy(); }}>
+                        Lưu, chưa cho khách xem
+                    </Button>
+                    <OkBtn />
+                </div>
+            ),
+        });
+    });
+}
+
 const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, initialData, templates }) => {
     const [form] = Form.useForm();
     const screens = Grid.useBreakpoint();
@@ -144,6 +166,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     const [customVariables, setCustomVariables] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
     const saveLock = React.useRef(false);
+    const portalConfirmed = React.useRef(false);
     const [revisions, setRevisions] = useState<ContractRevision[]>([]);
     useEffect(() => {
         setRevisions([]);
@@ -201,6 +224,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
             const initialVars = initialData.contract_variables || {};
             
+            portalConfirmed.current = false;
             form.resetFields();
             const templateId = initialData.contract_template_id || (templates.length > 0 ? templates[0].id : undefined);
             form.setFieldsValue({
@@ -555,13 +579,20 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                 message.error("Vui lòng chọn mẫu hợp đồng");
                 return;
             }
-            const sign_date = values.sign_date?.format('DD/MM/YYYY') ?? '';
+            let visible = values.is_contract_visible;
+            if (visible && !portalConfirmed.current && !hasSavedContract(initialData)) {
+                const choice = await confirmPortalSave();
+                if (choice === null) return;
+                visible = choice;
+                form.setFieldValue('is_contract_visible', visible);
+            }
+            const sign_date = serializeContractSignDate(values.sign_date);
 
             // Một lệnh duy nhất: server lưu hợp đồng và (nếu cần) tạo version trong cùng giao dịch.
             await api.put(`/sales/${initialData.id}/contract`, {
                 contract_template_id: values.template_id,
                 contract_html: finalHtmlToSave,
-                contract_variables: { ...values, sign_date, appendixImages },
+                contract_variables: { ...values, is_contract_visible: visible, sign_date, appendixImages },
                 create_version: createVersion,
             });
             message.success(createVersion ? "Đã lưu hợp đồng và tạo phiên bản mới!" : "Đã lưu bản nháp hợp đồng thành công!");
@@ -661,7 +692,8 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             <Row gutter={isMobile ? 0 : 24} style={isMobile ? undefined : { height: '70vh' }}>
                 <Col xs={24} md={7} style={isMobile ? { marginBottom: 12 } : { borderRight: '1px solid #f0f0f0', height: '100%', overflowY: 'auto', overflowWrap: 'anywhere', paddingRight: 10 }}>
                     <Form form={form} layout="vertical" disabled={saving} onValuesChange={changed => {
-                        if (!('is_contract_visible' in changed)) handleGeneratePreview();
+                        if ('is_contract_visible' in changed) portalConfirmed.current = changed.is_contract_visible;
+                        else handleGeneratePreview();
                     }}>
                         <Card title="Thông Tin Chung" size="small" bordered={false}>
                             <Form.Item name="template_id" label="Mẫu Hợp Đồng">
