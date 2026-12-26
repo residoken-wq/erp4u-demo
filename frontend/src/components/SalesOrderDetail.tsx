@@ -2,7 +2,7 @@ import { PrintButton } from './QuotationTemplate';
 import { splitSalesFooter } from '../utils/salesFooter';
 import {
     buildSalesOrderSummary,
-    hasOrderProductionSample,
+    shouldShowProductionSampleTab,
     hasOrderReturnsOrAllowed,
     normalizeSalesOrderTabKey,
     shouldShowOrderDetailFooter,
@@ -64,6 +64,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [loading, setLoading] = useState(false);
     const [activeTab, setActiveTab] = useState('1');
     const [historySegment, setHistorySegment] = useState<OrderHistorySegment>('quotation');
+    // Giữ "Lịch sử hoạt động" đã mount sau lần xem đầu để đổi Segmented không gọi API lại.
+    const [activityLogsMounted, setActivityLogsMounted] = useState(false);
+    // Phiếu giao cho dải tóm tắt: undefined = đang tải/chưa áp dụng, null = không tải được.
+    const [summaryDeliveries, setSummaryDeliveries] = useState<any[] | null | undefined>(undefined);
     const [orderItems, setOrderItems] = useState<any[]>([]);
     const [totalAmount, setTotalAmount] = useState(0);
     const isMobile = useMobile();
@@ -209,6 +213,25 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             });
         return () => request.abort();
     }, [open, activeTab, orderId, canViewSales]);
+
+    // Tiến độ giao trên dải tóm tắt: dòng đơn không có trường "đã giao", nên tải danh sách
+    // phiếu giao một lần khi mở đơn (tải lại chỉ khi trạng thái đơn đổi, ví dụ sau xuất kho).
+    const orderStatusForSummary = initialData?.status;
+    useEffect(() => {
+        if (!open || isQuotation || !orderId || !canViewSales) {
+            setSummaryDeliveries(undefined);
+            return;
+        }
+        const request = new AbortController();
+        api.get(`/sales/${orderId}/deliveries`, { signal: request.signal })
+            .then(({ data }) => {
+                if (!request.signal.aborted) setSummaryDeliveries(Array.isArray(data) ? data : null);
+            })
+            .catch(() => {
+                if (!request.signal.aborted) setSummaryDeliveries(null);
+            });
+        return () => request.abort();
+    }, [open, isQuotation, orderId, canViewSales, orderStatusForSummary]);
 
     const getAlreadyInvoicedQuantityMap = (invoices: any[], currentItems: any[]) => {
         const qtyMap: Record<string, number> = {};
@@ -860,8 +883,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             }
             setActiveTab('1');
             setHistorySegment('quotation');
+            setActivityLogsMounted(false);
         }
     }, [open, initialData, isQuotation]);
+
+    useEffect(() => {
+        if (historySegment === 'activity') setActivityLogsMounted(true);
+    }, [historySegment]);
 
     useEffect(() => {
         if (!canFetchZnsLog || !initialData?.id) {
@@ -1392,14 +1420,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const { visible, menu } = splitSalesFooter(actions, primaryCount, Boolean(isMobile));
     const footerSize = isMobile ? 'small' : 'middle';
     const showFooter = shouldShowOrderDetailFooter(activeTab);
-    const showSampleTab = hasOrderProductionSample(initialData);
+    const showSampleTab = shouldShowProductionSampleTab(initialData, isQuotation);
     const showReturnsTab = hasOrderReturnsOrAllowed(initialData, canReturnThisOrder, returnsRefreshKey > 0);
     const orderSummary = buildSalesOrderSummary({
         order: initialData,
         items: orderItems,
+        deliveries: Array.isArray(summaryDeliveries) ? summaryDeliveries : undefined,
         liveTotalAmount: totalAmount,
         isQuotation,
     });
+    // Ẩn ô Tiến độ giao khi không có nguồn dữ liệu (báo giá, đơn chưa lưu, tải phiếu giao lỗi).
+    const showDeliveryProgress = !isQuotation && Boolean(initialData?.id) && summaryDeliveries !== null;
+    const summaryColumns = showDeliveryProgress ? 4 : 3;
     const handleTabChange = (key: string) => {
         const normalized = normalizeSalesOrderTabKey(key);
         setActiveTab(normalized.tabKey);
@@ -1490,7 +1522,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 <div
                     style={{
                         display: 'grid',
-                        gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr)) auto',
+                        gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : `repeat(${summaryColumns}, minmax(0, 1fr)) auto`,
                         gap: isMobile ? '6px 10px' : '8px 16px',
                         alignItems: 'center',
                     }}
@@ -1513,12 +1545,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             {orderSummary.remainingAmountText}
                         </div>
                     </div>
-                    <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 11, color: '#8c8c8c', lineHeight: '16px' }}>Tiến độ giao</div>
-                        <div style={{ fontSize: isMobile ? 13 : 14, fontWeight: 600, color: '#1677ff', whiteSpace: 'nowrap' }}>
-                            {orderSummary.deliveryProgressText}
+                    {showDeliveryProgress && (
+                        <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 11, color: '#8c8c8c', lineHeight: '16px' }}>Tiến độ giao</div>
+                            <div style={{ fontSize: isMobile ? 13 : 14, fontWeight: 600, color: '#1677ff', whiteSpace: 'nowrap' }}>
+                                {orderSummary.deliveryProgressText}
+                            </div>
                         </div>
-                    </div>
+                    )}
                     <div
                         style={{
                             gridColumn: isMobile ? '1 / -1' : undefined,
@@ -2318,10 +2352,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         ]}
                                     />
                                 </div>
-                                {historySegment === 'quotation' ? (
+                                <div style={{ display: historySegment === 'quotation' ? undefined : 'none' }}>
                                     <QuotationHistoryTab revisions={revisions} products={products} customers={customers} />
-                                ) : (
-                                    <SalesActivityLogsTab key={confirmedOrder?.confirmed_at || 'pending'} orderId={initialData.id} />
+                                </div>
+                                {(activityLogsMounted || historySegment === 'activity') && (
+                                    <div style={{ display: historySegment === 'activity' ? undefined : 'none' }}>
+                                        <SalesActivityLogsTab key={confirmedOrder?.confirmed_at || 'pending'} orderId={initialData.id} />
+                                    </div>
                                 )}
                             </div>
                         </Tabs.TabPane>

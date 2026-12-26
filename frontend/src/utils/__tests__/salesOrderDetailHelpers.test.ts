@@ -5,10 +5,10 @@ import { salesOrderStatus } from '../salesOrderStatus.ts';
 import {
   buildSalesOrderSummary,
   getSalesOrderStatusMeta,
-  hasOrderProductionSample,
   hasOrderReturnsOrAllowed,
   normalizeSalesOrderTabKey,
   shouldShowOrderDetailFooter,
+  shouldShowProductionSampleTab,
 } from '../salesOrderDetailHelpers.ts';
 
 describe('buildSalesOrderSummary', () => {
@@ -19,12 +19,12 @@ describe('buildSalesOrderSummary', () => {
         status: 'SO_PENDING',
         total_amount: 1_500_000,
         paid_amount: 0,
-        issued_quantity: 0,
       },
       items: [
         { sku: 'SP-01', quantity: 4 },
         { sku: 'SP-02', quantity: 6 },
       ],
+      deliveries: [],
     });
 
     assert.equal(summary.orderValue, 1_500_000);
@@ -78,9 +78,9 @@ describe('buildSalesOrderSummary', () => {
         total_amount: 3_000_000,
         returned_amount: 200_000,
         paid_amount: 2_900_000,
-        issued_quantity: 5,
       },
       items: [{ sku: 'SP-01', quantity: 5 }],
+      deliveries: [{ status: 'DELIVERED', items: [{ sku: 'SP-01', quantity: 5 }] }],
     });
 
     assert.equal(summary.orderValue, 3_000_000);
@@ -110,20 +110,50 @@ describe('buildSalesOrderSummary', () => {
     assert.equal(summary.deliveryProgressText, '—');
   });
 
-  it('renders em-dash when items are missing even if issued_quantity is present', () => {
+  it('renders em-dash when items are missing even if deliveries are loaded', () => {
     const summary = buildSalesOrderSummary({
       order: {
         id: 5,
         status: 'IN_PRODUCTION',
         total_amount: 500_000,
         paid_amount: 0,
-        issued_quantity: 0,
       },
       items: [],
+      deliveries: [],
     });
 
     assert.equal(summary.totalQuantity, null);
     assert.equal(summary.deliveryProgressText, '—');
+  });
+
+  it('matches delivered quantity by order SKU and caps it at the ordered quantity', () => {
+    const summary = buildSalesOrderSummary({
+      order: { id: 7, status: 'PARTIAL_DELIVERY', total_amount: 1_000_000, paid_amount: 0 },
+      items: [
+        { sku: 'SP-01', quantity: 4 },
+        { sku: 'SP-02', quantity: 6 },
+      ],
+      deliveries: [
+        { status: 'SHIPPED', items: [{ sku: 'SP-01', quantity: 5 }, { sku: 'KHAC-99', quantity: 3 }] },
+        { status: 'DELIVERING', items: [{ sku: 'SP-02', quantity: 2 }] },
+        { status: 'CANCELLED', items: [{ sku: 'SP-02', quantity: 4 }] },
+      ],
+    });
+
+    assert.equal(summary.deliveredQuantity, 6);
+    assert.equal(summary.deliveryProgressText, '6/10');
+  });
+
+  it('shows em-dash for remaining amount on cancelled orders (đơn đã huỷ)', () => {
+    const summary = buildSalesOrderSummary({
+      order: { id: 8, status: 'CANCELLED', total_amount: 10_000_000, paid_amount: 0 },
+      items: [{ sku: 'SP-01', quantity: 2 }],
+    });
+
+    assert.equal(summary.remainingAmount, null);
+    assert.equal(summary.remainingAmountText, '—');
+    assert.equal(summary.paidAmountText, formatCurrencyVND(0));
+    assert.equal(summary.statusMeta.label, 'Đã hủy');
   });
 
   it('keeps full digits without abbreviation and shows dashes for quotations', () => {
@@ -173,12 +203,15 @@ describe('salesOrderDetailHelpers tab, footer, and visibility rules', () => {
   });
 
   it('gates Mẫu SX and Trả hàng tabs by order data/permissions', () => {
-    assert.equal(hasOrderProductionSample({ status: 'SO_PENDING' }), false);
-    assert.equal(hasOrderProductionSample({ approved_sample_images: ['https://example.com/1.png'] }), true);
-    assert.equal(hasOrderProductionSample({ is_production_sample_approved: true }), true);
-    assert.equal(hasOrderProductionSample({ items: [{ sample_image: 'https://example.com/2.png' }] }), true);
+    // Mẫu SX luôn hiện cho đơn đã lưu (kể cả chưa có ảnh mẫu) để thêm/duyệt mẫu.
+    assert.equal(shouldShowProductionSampleTab({ id: 1, status: 'SO_PENDING' }), true);
+    assert.equal(shouldShowProductionSampleTab({ id: 1, status: 'SO_PENDING' }, false), true);
+    assert.equal(shouldShowProductionSampleTab({ id: 2, status: 'QUOTATION' }, true), false);
+    assert.equal(shouldShowProductionSampleTab(null), false);
+    assert.equal(shouldShowProductionSampleTab({ status: 'SO_PENDING' }), false);
 
     assert.equal(hasOrderReturnsOrAllowed({ return_progress_status: 'NONE' }, false), false);
+    assert.equal(hasOrderReturnsOrAllowed({ return_progress_status: 'NONE', reserved_quantity: 5 }, false), false);
     assert.equal(hasOrderReturnsOrAllowed({ return_progress_status: 'PARTIAL_RETURNED' }, false), true);
     assert.equal(hasOrderReturnsOrAllowed({ returned_amount: 1000 }, false), true);
     assert.equal(hasOrderReturnsOrAllowed({ status: 'DELIVERED' }, true), true);
