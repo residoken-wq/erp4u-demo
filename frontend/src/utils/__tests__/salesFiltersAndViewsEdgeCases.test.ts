@@ -50,6 +50,8 @@ describe('P16 sales filters, column visibility, quote views, inbox & BOD edge ca
             { status: 'SO_PENDING', order_code: 'BG-02', assigned_to_id: null, assigned_to: { id: 5 } },
         ];
         assert.deepEqual(quoteViews([], 5), { all: [], mine: [], won: [], cancelled: [] });
+        const mfg = { id: 9, code: 'BG-TEST-09', status: 'MANUFACTURING_COMPLETED' };
+        assert.deepEqual(quoteViews([mfg], 5).won.map((r) => r.id), [9]);
         assert.deepEqual(quoteViews(rows, 0).mine, []);
         assert.deepEqual(quoteViews(rows, -1).mine, []);
         assert.deepEqual(quoteViews(rows, 5).mine, [rows[1]]);

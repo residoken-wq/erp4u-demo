@@ -224,6 +224,7 @@ describe('salesPayStockHelpers & salesOrderDetailHelpers edge cases', () => {
 
         assert.equal(sanitizePermissionMessage(null, 'Lỗi mặc định'), 'Lỗi mặc định');
         assert.equal(sanitizePermissionMessage([], 'Lỗi mặc định'), 'Lỗi mặc định');
+        assert.equal(sanitizePermissionMessage(['', '   '], 'Lỗi mặc định'), 'Lỗi mặc định');
         assert.equal(
             sanitizePermissionMessage(['Thiếu SALES:create', 'và CUSTOM:approve'], 'Lỗi'),
             'Thiếu tạo đơn bán / giao hàng, và thao tác tương ứng',

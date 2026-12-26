@@ -549,7 +549,7 @@ const PERMISSION_LABELS: Record<string, string> = {
  */
 export function sanitizePermissionMessage(rawMessage: unknown, fallback: string): string {
   const text = Array.isArray(rawMessage)
-    ? rawMessage.filter((x) => typeof x === 'string').join(', ').trim()
+    ? rawMessage.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()).join(', ')
     : typeof rawMessage === 'string'
       ? rawMessage.trim()
       : '';
