@@ -14,7 +14,8 @@ import { PurchaseReturnItem } from '../entities/purchase-return-item.entity';
 import { PurchaseReturn } from '../entities/purchase-return.entity';
 import { SupplierStock } from '../entities/supplier-stock.entity';
 import { InventoryStock } from '../inventory-stock.entity';
-import { PurchaseReturnsService, settleRequestFingerprint } from '../purchase-returns.service';
+import { PurchaseReturnsService, settleRequestFingerprint, toPurchaseReturnTxDate } from '../purchase-returns.service';
+import { BadRequestException } from '@nestjs/common';
 import { StockHistory } from '../stock-history.entity';
 
 const VN_AFTER_MIDNIGHT_UTC = new Date('2026-03-31T17:30:00Z'); // 2026-04-01 00:30:00 +07:00
@@ -530,4 +531,26 @@ describe('PurchaseReturnsService VN business date (UTC-FIX-2)', () => {
     expect(fpApr01Ts).not.toBe(fpMar31Ts);
     expect(fpEmpty).not.toBe(fpApr01Date);
   });
+});
+
+describe('toPurchaseReturnTxDate', () => {
+
+    afterEach(() => jest.useRealTimers());
+
+    it('trống ⇒ hôm nay theo giờ VN (00:30 ngày 01/04)', () => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-03-31T17:30:00Z'));
+        expect(toPurchaseReturnTxDate(undefined)).toBe('2026-04-01');
+        expect(toPurchaseReturnTxDate('  ')).toBe('2026-04-01');
+    });
+
+    it('giữ ngày thuần, quy thời điểm có múi giờ về ngày VN', () => {
+        expect(toPurchaseReturnTxDate('2026-03-31')).toBe('2026-03-31');
+        expect(toPurchaseReturnTxDate('2026-03-31T17:30:00Z')).toBe('2026-04-01');
+        expect(toPurchaseReturnTxDate('2026-04-01T00:30:00+07:00')).toBe('2026-04-01');
+    });
+
+    it('chấp nhận chuỗi giờ không kèm múi giờ như trước, ngày sai trả 400', () => {
+        expect(toPurchaseReturnTxDate('2026-04-01T10:00')).toMatch(/^2026-04-0[12]$/);
+        expect(() => toPurchaseReturnTxDate('không phải ngày')).toThrow(BadRequestException);
+    });
 });
