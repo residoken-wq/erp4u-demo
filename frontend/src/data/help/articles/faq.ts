@@ -390,7 +390,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên bán hàng'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:511',
+            'frontend/src/App.tsx:513',
             'frontend/src/pages/PortalQuotePage.tsx:191',
             'frontend/src/pages/PortalQuotePage.tsx:199',
             'frontend/src/pages/PortalQuotePage.tsx:210',

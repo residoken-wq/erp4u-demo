@@ -178,7 +178,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         audience: ["Khách hàng có liên kết Portal"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:511",
+            "frontend/src/App.tsx:513",
             "frontend/src/pages/PortalQuotePage.tsx:168",
             "frontend/src/pages/PortalQuotePage.tsx:199",
             "frontend/src/pages/PortalQuotePage.tsx:207",
