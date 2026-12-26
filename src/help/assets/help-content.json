@@ -20196,8 +20196,8 @@
         "Thành viên dùng gói PROJECTS"
       ],
       "verifiedAt": {
-        "sha": "0d2aff2c",
-        "date": "2026-12-25"
+        "sha": "0a87e572",
+        "date": "2026-12-26"
       },
       "evidence": [
         "frontend/src/App.tsx:428",
@@ -20208,9 +20208,15 @@
         "src/projects/projects.controller.ts:43",
         "frontend/src/pages/ProjectDetailPage.tsx:101",
         "frontend/src/pages/ProjectDetailPage.tsx:114",
-        "frontend/src/pages/ProjectDetailPage.tsx:288",
+        "frontend/src/pages/ProjectDetailPage.tsx:314",
+        "frontend/src/pages/ProjectDetailPage.tsx:318",
         "frontend/src/pages/ProjectDetailPage.tsx:341",
         "frontend/src/pages/ProjectDetailPage.tsx:551",
+        "frontend/src/pages/TasksPage.tsx:335",
+        "frontend/src/pages/TasksPage.tsx:338",
+        "frontend/src/components/tasks/TaskKanbanBoard.tsx:34",
+        "frontend/src/components/tasks/TaskKanbanBoard.tsx:133",
+        "frontend/src/utils/taskBoard.ts:93",
         "frontend/src/utils/projectLabels.ts:7",
         "frontend/src/utils/projectLabels.ts:96",
         "src/tasks/tasks.controller.ts:19",
@@ -20232,7 +20238,7 @@
       ],
       "summary": "Cập nhật trạng thái của một công việc trong dự án bằng danh sách hoặc kéo thẻ Kanban.",
       "estimatedReadTime": "2 phút",
-      "updatedAt": "25/12/2026",
+      "updatedAt": "26/12/2026",
       "deepLink": {
         "label": "Quản lý Dự án",
         "path": "/projects"
@@ -20248,6 +20254,10 @@
           "title": "2. Đổi trạng thái và kiểm tra",
           "description": "Trong “Trạng thái”, chọn “Cần làm”, “Đang làm”, “Chờ duyệt” hoặc “Hoàn thành”. Nếu mở hộp thoại thì bấm “Lưu”. Kiểm tra thông báo “Đã cập nhật trạng thái” (hoặc “Đã cập nhật công việc”) và nhãn mới trong cột “Trạng thái”, ví dụ “Hoàn thành”.",
           "warning": "Nếu thấy “Không thể cập nhật trạng thái”, “Không thể lưu công việc” hoặc “Bạn chỉ có thể chỉnh sửa công việc do mình tạo hoặc được giao”, kiểm tra lại vai trò với công việc hoặc quyền PROJECTS:update trước khi thử lại."
+        },
+        {
+          "title": "3. Đổi nhanh bằng bảng Kanban",
+          "description": "Tại trang Công việc (/workspace, tab “Công việc & Nhắc nhở”) hoặc tab “Công việc” của dự án, chuyển ô chọn “Danh sách” / “Kanban” sang “Kanban”, rồi kéo thẻ Công việc Test 01 sang cột trạng thái mong muốn (“Cần làm”, “Đang làm”, “Chờ duyệt”, “Hoàn thành”). Chỉ người tạo công việc, người được giao hoặc tài khoản có quyền PROJECTS:update mới kéo được thẻ; thẻ đang lưu sẽ tạm khoá (hiện biểu tượng tải) cho đến khi lưu xong. Mỗi cột hiển thị tối đa 100 thẻ mỗi lượt (bấm “Xem thêm” ở cuối cột nếu nhiều hơn 100 thẻ)."
         }
       ]
     },
@@ -20269,8 +20279,8 @@
         "Thành viên dùng gói PROJECTS"
       ],
       "verifiedAt": {
-        "sha": "ee0dcbfe",
-        "date": "2026-12-25"
+        "sha": "0a87e572",
+        "date": "2026-12-26"
       },
       "evidence": [
         "frontend/src/App.tsx:428",
@@ -20279,12 +20289,15 @@
         "src/projects/projects.controller.ts:25",
         "src/projects/projects.controller.ts:36",
         "src/projects/projects.controller.ts:43",
+        "frontend/src/pages/ProjectsPage.tsx:35",
         "frontend/src/pages/ProjectsPage.tsx:133",
         "frontend/src/pages/ProjectsPage.tsx:176",
         "frontend/src/pages/ProjectsPage.tsx:218",
         "frontend/src/pages/ProjectsPage.tsx:368",
-        "frontend/src/components/projects/ProjectsDashboard.tsx:36",
-        "frontend/src/components/projects/ProjectsDashboard.tsx:63",
+        "frontend/src/components/projects/ProjectsDashboard.tsx:54",
+        "frontend/src/components/projects/ProjectsDashboard.tsx:62",
+        "frontend/src/components/projects/ProjectsDashboard.tsx:81",
+        "frontend/src/components/projects/ProjectsDashboard.tsx:104",
         "frontend/src/pages/ProjectDetailPage.tsx:280",
         "src/projects/projects.service.ts:60",
         "src/projects/projects.service.ts:68"
@@ -20302,8 +20315,8 @@
         "Dashboard"
       ],
       "summary": "Đối chiếu số liệu trên dashboard, tỷ lệ công việc hoàn tất và lịch dự án.",
-      "estimatedReadTime": "2 phút",
-      "updatedAt": "25/12/2026",
+      "estimatedReadTime": "3 phút",
+      "updatedAt": "26/12/2026",
       "deepLink": {
         "label": "Quản lý Dự án",
         "path": "/projects"
@@ -20312,7 +20325,7 @@
         {
           "image": "/help/screenshots/PJT-011-step-01-vi.webp",
           "title": "1. Đọc tiến độ trên dashboard và danh sách",
-          "description": "Mở “Quản lý Dự án”, xem tổng quan số liệu và bảng “Dự án cần chú ý” trên dashboard ở đầu trang, rồi xem “Tiến độ” ở hàng hoặc thẻ Dự án Test 01. Tỷ lệ là số việc “Hoàn thành” chia tổng số việc, làm tròn đến phần trăm. Dự án chưa có việc hiển thị 0% và dự án “Hoàn thành” hiển thị 100%."
+          "description": "Mở “Quản lý Dự án”, xem dashboard ở đầu trang gồm 4 ô chỉ số (“Dự án đang chạy”, “Việc quá hạn”, “Việc đến hạn 7 ngày”, “Đang ở trạng thái Hoàn thành”), khối “Khối lượng theo người”, bảng “Dự án cần chú ý” và khối “Dự toán và chi phí nhập tay theo công việc” (chỉ hiện với tài khoản có quyền xem giá vốn PROJECTS:view_cost_price và có dữ liệu chi phí trên công việc; tài khoản không có quyền này sẽ bị ẩn các số tiền chi phí). Sau đó xem “Tiến độ” ở hàng hoặc thẻ Dự án Test 01. Tỷ lệ là số việc “Hoàn thành” chia tổng số việc, làm tròn đến phần trăm. Dự án chưa có việc hiển thị 0% và dự án “Hoàn thành” hiển thị 100%."
         },
         {
           "image": "/help/screenshots/PJT-011-step-02-vi.png",
@@ -20406,8 +20419,8 @@
         "Thành viên dùng gói PROJECTS"
       ],
       "verifiedAt": {
-        "sha": "ee0dcbfe",
-        "date": "2026-12-25"
+        "sha": "0a87e572",
+        "date": "2026-12-26"
       },
       "evidence": [
         "frontend/src/App.tsx:426",
@@ -20415,26 +20428,26 @@
         "frontend/src/App.tsx:670",
         "frontend/src/App.tsx:673",
         "frontend/src/App.tsx:674",
-        "frontend/src/pages/WorkSpacePage.tsx:35",
-        "frontend/src/pages/TasksPage.tsx:39",
-        "frontend/src/pages/TasksPage.tsx:323",
-        "frontend/src/pages/TasksPage.tsx:326",
-        "frontend/src/pages/TasksPage.tsx:378",
-        "frontend/src/pages/ProjectDetailPage.tsx:37",
-        "frontend/src/pages/ProjectDetailPage.tsx:285",
-        "frontend/src/pages/ProjectDetailPage.tsx:289",
-        "frontend/src/pages/ProjectDetailPage.tsx:555",
+        "frontend/src/pages/WorkSpacePage.tsx:36",
+        "frontend/src/pages/TasksPage.tsx:40",
+        "frontend/src/pages/TasksPage.tsx:335",
+        "frontend/src/pages/TasksPage.tsx:338",
+        "frontend/src/pages/TasksPage.tsx:391",
+        "frontend/src/pages/ProjectDetailPage.tsx:36",
+        "frontend/src/pages/ProjectDetailPage.tsx:314",
+        "frontend/src/pages/ProjectDetailPage.tsx:318",
+        "frontend/src/pages/ProjectDetailPage.tsx:585",
         "frontend/src/components/tasks/TaskKanbanBoard.tsx:34",
-        "frontend/src/components/tasks/TaskKanbanBoard.tsx:72",
-        "frontend/src/components/tasks/TaskKanbanBoard.tsx:93",
-        "frontend/src/components/tasks/TaskKanbanBoard.tsx:121",
-        "frontend/src/components/tasks/TaskKanbanBoard.tsx:140",
+        "frontend/src/components/tasks/TaskKanbanBoard.tsx:78",
+        "frontend/src/components/tasks/TaskKanbanBoard.tsx:99",
+        "frontend/src/components/tasks/TaskKanbanBoard.tsx:125",
+        "frontend/src/components/tasks/TaskKanbanBoard.tsx:133",
         "frontend/src/utils/taskBoard.ts:3",
         "frontend/src/utils/taskBoard.ts:72",
         "frontend/src/utils/taskBoard.ts:93",
-        "frontend/src/utils/projectLabels.ts:87",
-        "src/tasks/tasks.service.ts:80",
-        "src/tasks/tasks.service.ts:140"
+        "frontend/src/utils/projectLabels.ts:96",
+        "src/tasks/tasks.service.ts:62",
+        "src/tasks/tasks.service.ts:148"
       ],
       "related": [
         "PJT-007",
@@ -20453,7 +20466,7 @@
       ],
       "summary": "Chuyển sang chế độ Kanban, đọc thông tin thẻ, lọc việc và kéo thả để đổi trạng thái công việc.",
       "estimatedReadTime": "3 phút",
-      "updatedAt": "25/12/2026",
+      "updatedAt": "26/12/2026",
       "isNew": true,
       "deepLink": {
         "label": "Công Việc",
@@ -20466,12 +20479,12 @@
         },
         {
           "title": "2. Đọc thông tin trên cột và thẻ",
-          "description": "Bảng Kanban chia 4 cột: “Cần làm”, “Đang làm”, “Chờ duyệt” và “Hoàn thành”, kèm số lượng thẻ đang hiển thị ở đầu mỗi cột. Mỗi thẻ hiển thị tên công việc (ví dụ Công việc Test 01), dòng phụ tên dự án và mốc nếu có (ví dụ Dự án Test 01 / Mốc Test 01), nhãn mức độ ưu tiên (“Thấp”, “Trung bình”, “Cao”, “Khẩn”), hạn chót (DD/MM HH:mm; tô đỏ khi đã quá hạn chưa hoàn thành, tô cam khi sắp đến hạn trong 24 giờ, màu xám khi còn hạn xa) và chữ cái viết tắt người được giao (di chuột để xem tên đầy đủ hoặc “Chưa giao”).",
+          "description": "Bảng Kanban chia 4 cột: “Cần làm”, “Đang làm”, “Chờ duyệt” và “Hoàn thành”, kèm số lượng thẻ ở đầu mỗi cột (mỗi cột hiển thị tối đa 100 thẻ mỗi lượt, bấm “Xem thêm” ở cuối cột nếu vượt quá). Mỗi thẻ hiển thị tên công việc (ví dụ Công việc Test 01), dòng phụ tên dự án và mốc nếu có (ví dụ Dự án Test 01 / Mốc Test 01), nhãn mức độ ưu tiên (“Thấp”, “Trung bình”, “Cao”, “Khẩn”), hạn chót (DD/MM HH:mm; tô đỏ khi đã quá hạn chưa hoàn thành, tô cam khi sắp đến hạn trong 24 giờ, màu xám khi còn hạn xa) và chữ cái viết tắt người được giao (di chuột để xem tên đầy đủ hoặc “Chưa giao”).",
           "tip": "Bấm trực tiếp vào thẻ (không kéo) để mở biểu mẫu chi tiết công việc."
         },
         {
           "title": "3. Kéo thả để đổi trạng thái",
-          "description": "Kéo thẻ từ cột hiện tại sang một trong 3 cột còn lại (trên màn hình cảm ứng nhấn giữ khoảng 200ms rồi kéo) để cập nhật trạng thái ngay. Nếu máy chủ từ chối cập nhật, thẻ tự quay về cột cũ và hiển thị thông báo “Không thể đổi trạng thái công việc”."
+          "description": "Kéo thẻ từ cột hiện tại sang một trong 3 cột còn lại (trên màn hình cảm ứng nhấn giữ khoảng 200ms rồi kéo) để cập nhật trạng thái ngay; trong lúc đang lưu, thẻ tạm khoá để tránh kéo trùng. Nếu máy chủ từ chối cập nhật, thẻ tự quay về cột cũ và hiển thị thông báo “Không thể đổi trạng thái công việc”."
         },
         {
           "title": "4. Lọc theo Việc của tôi, quá hạn và tiêu chí khác",
@@ -20479,7 +20492,7 @@
         },
         {
           "title": "5. Quyền xem và khi nào không kéo được thẻ",
-          "description": "Bạn chỉ kéo thả đổi trạng thái được những thẻ mà mình là người tạo, người được giao hoặc có quyền PROJECTS:update; với các thẻ khác, thao tác kéo bị vô hiệu hóa nhưng vẫn bấm vào thẻ để xem được. Về phạm vi dữ liệu: tài khoản có quyền PROJECTS:update thấy mọi công việc; tài khoản khác chỉ thấy việc mình tạo, được giao hoặc thuộc dự án mình tham gia. Ngoài ra, nếu bạn chỉ là người được giao (không phải người tạo và không có PROJECTS:update), biểu mẫu mở từ thẻ chỉ cho phép đổi “Trạng thái” và “Mô tả”.",
+          "description": "Bạn chỉ kéo thả đổi trạng thái được những thẻ mà mình là người tạo, người được giao hoặc có quyền PROJECTS:update; với các thẻ khác, thao tác kéo bị vô hiệu hóa (ở trang Công việc vẫn bấm thẻ để xem được, còn trong tab Công việc của dự án chỉ người tạo, người được giao hoặc có PROJECTS:update mới mở được biểu mẫu sửa). Về phạm vi dữ liệu: tài khoản có quyền PROJECTS:update thấy mọi công việc; tài khoản khác chỉ thấy việc mình tạo, được giao hoặc thuộc dự án mình tham gia. Ngoài ra, nếu bạn chỉ là người được giao (không phải người tạo và không có PROJECTS:update), biểu mẫu mở từ thẻ chỉ cho phép đổi “Trạng thái” và “Mô tả”.",
           "warning": "Nếu không kéo được thẻ Công việc Test 01, kiểm tra bạn có phải người tạo, người được giao hoặc có quyền PROJECTS:update hay không."
         }
       ]
@@ -20503,20 +20516,20 @@
         "Người quản lý dự án"
       ],
       "verifiedAt": {
-        "sha": "ee0dcbfe",
-        "date": "2026-12-25"
+        "sha": "0a87e572",
+        "date": "2026-12-26"
       },
       "evidence": [
         "frontend/src/App.tsx:428",
         "frontend/src/App.tsx:673",
-        "frontend/src/pages/ProjectsPage.tsx:34",
+        "frontend/src/pages/ProjectsPage.tsx:35",
         "frontend/src/pages/ProjectsPage.tsx:218",
-        "frontend/src/components/projects/ProjectsDashboard.tsx:36",
-        "frontend/src/components/projects/ProjectsDashboard.tsx:44",
-        "frontend/src/components/projects/ProjectsDashboard.tsx:63",
-        "frontend/src/components/projects/ProjectsDashboard.tsx:84",
-        "frontend/src/utils/taskBoard.ts:115",
-        "frontend/src/utils/taskBoard.ts:139",
+        "frontend/src/components/projects/ProjectsDashboard.tsx:54",
+        "frontend/src/components/projects/ProjectsDashboard.tsx:62",
+        "frontend/src/components/projects/ProjectsDashboard.tsx:81",
+        "frontend/src/components/projects/ProjectsDashboard.tsx:104",
+        "frontend/src/utils/taskBoard.ts:112",
+        "frontend/src/utils/taskBoard.ts:148",
         "frontend/src/utils/taskBoard.ts:169",
         "frontend/src/utils/taskBoard.ts:190",
         "src/projects/projects.controller.ts:25",
@@ -20538,7 +20551,7 @@
       ],
       "summary": "Đọc 4 chỉ số tổng hợp, khối lượng theo người, danh sách dự án cần chú ý và khối chi phí trên trang Quản lý Dự án.",
       "estimatedReadTime": "3 phút",
-      "updatedAt": "25/12/2026",
+      "updatedAt": "26/12/2026",
       "isNew": true,
       "deepLink": {
         "label": "Quản lý Dự án",
@@ -20547,11 +20560,11 @@
       "steps": [
         {
           "title": "1. Đọc 4 ô chỉ số đầu trang",
-          "description": "Mở “Quản lý Dự án” (/projects) bằng tài khoản có quyền PROJECTS:view. Ngay đầu trang hiển thị 4 thẻ số liệu tổng hợp theo phạm vi dự án và công việc bạn được xem: “Dự án đang chạy” (trạng thái Đang chạy), “Việc quá hạn” (chưa Hoàn thành và đã qua hạn chót, tô đỏ khi lớn hơn 0), “Việc đến hạn 7 ngày” (chưa Hoàn thành, chưa quá hạn và có hạn chót trong 7 ngày tới, tô cam khi lớn hơn 0) và “Hoàn thành 7 ngày qua” (đã Hoàn thành trong 7 ngày gần nhất)."
+          "description": "Mở “Quản lý Dự án” (/projects) bằng tài khoản có quyền PROJECTS:view. Ngay đầu trang hiển thị 4 thẻ số liệu tổng hợp theo phạm vi dự án và công việc bạn được xem: “Dự án đang chạy” (trạng thái Đang chạy), “Việc quá hạn” (việc thuộc dự án chưa đóng, chưa Hoàn thành và đã qua hạn chót, tô đỏ khi lớn hơn 0), “Việc đến hạn 7 ngày” (việc thuộc dự án chưa đóng, chưa Hoàn thành, chưa quá hạn và có hạn chót trong 7 ngày tới, tô cam khi lớn hơn 0) và “Đang ở trạng thái Hoàn thành” (tổng số việc đang ở trạng thái Hoàn thành)."
         },
         {
           "title": "2. Theo dõi khối lượng theo người",
-          "description": "Khối “Khối lượng theo người” liệt kê từng nhân viên (ví dụ Nhân viên Test 01) và nhóm “Chưa giao”, sắp xếp giảm dần theo số việc đang mở (chưa Hoàn thành). Mỗi dòng ghi số việc đang mở kèm số việc quá hạn (nếu có); thanh tiến trình thể hiện phần việc đúng hạn bằng màu xanh dương và phần quá hạn bằng màu đỏ so với người có nhiều việc nhất. Nếu không có việc nào đang mở, khối hiển thị “Không có việc đang mở”."
+          "description": "Khối “Khối lượng theo người” liệt kê từng nhân viên (ví dụ Nhân viên Test 01) và nhóm “Chưa giao” theo các công việc thuộc dự án chưa đóng, sắp xếp giảm dần theo số việc đang mở (chưa Hoàn thành). Mỗi dòng ghi số việc đang mở kèm số việc quá hạn (nếu có); thanh tiến trình thể hiện phần việc đúng hạn bằng màu xanh dương và phần quá hạn bằng màu đỏ so với người có nhiều việc nhất. Nếu không có việc nào đang mở, khối hiển thị “Không có việc đang mở”."
         },
         {
           "title": "3. Kiểm tra bảng Dự án cần chú ý",
@@ -20559,8 +20572,8 @@
         },
         {
           "title": "4. Xem khối chi phí theo quyền",
-          "description": "Khối “Ngân sách so với thực tế (theo tổng dự toán công việc)” chỉ hiển thị khi tài khoản có quyền xem giá vốn dự án (PROJECTS:view_cost_price) và có ít nhất một dự án ghi nhận dự toán hoặc chi phí thực tế lớn hơn 0. Bảng gồm các cột “Dự án”, “Dự toán”, “Thực tế” (tô đỏ khi vượt dự toán và dự toán > 0) và “Đã dùng” (% Thực tế / Dự toán, chuyển trạng thái cảnh báo đỏ khi vượt 100%).",
-          "warning": "Nếu không thấy khối “Ngân sách so với thực tế”, kiểm tra tài khoản đã được cấp quyền PROJECTS:view_cost_price và dự án đã nhập dự toán/thực tế cho công việc hay chưa."
+          "description": "Khối “Dự toán và chi phí nhập tay theo công việc” (kèm chú thích “Chưa gồm phiếu chi, PO gắn dự án — xem tab Phân tích chi phí của dự án.”) chỉ hiển thị khi tài khoản có quyền xem giá vốn dự án (PROJECTS:view_cost_price) và có ít nhất một dự án ghi nhận dự toán hoặc chi phí thực tế trên công việc lớn hơn 0. Bảng gồm các cột “Dự án”, “Dự toán”, “Chi phí nhập tay” (tô đỏ khi vượt dự toán và dự toán > 0) và “Đã dùng” (% Chi phí nhập tay / Dự toán, chuyển trạng thái cảnh báo đỏ khi vượt 100%).",
+          "warning": "Nếu không thấy khối “Dự toán và chi phí nhập tay theo công việc”, kiểm tra tài khoản đã được cấp quyền PROJECTS:view_cost_price và dự án đã nhập dự toán/chi phí cho công việc hay chưa."
         }
       ]
     },
