@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented } from 'antd';
-import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined } from '@ant-design/icons';
+import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined, SearchOutlined } from '@ant-design/icons';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     PROJECT_STATUS_COLORS,
@@ -40,6 +40,9 @@ const ProjectDetailPage: React.FC = () => {
     const [users, setUsers] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [updatingTaskId, setUpdatingTaskId] = useState<number | null>(null);
+    const [taskSearch, setTaskSearch] = useState('');
+    const [taskStatusFilter, setTaskStatusFilter] = useState<string | undefined>(undefined);
+    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<number | 'none' | undefined>(undefined);
 
     // Task Modal
     const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -96,6 +99,9 @@ const ProjectDetailPage: React.FC = () => {
         setIsMembersModalOpen(false);
         membersForm.resetFields();
         setUpdatingTaskId(null);
+        setTaskSearch('');
+        setTaskStatusFilter(undefined);
+        setTaskAssigneeFilter(undefined);
         fetchProject();
         return () => { fetchSeq.current++; };
     }, [id]);
@@ -198,6 +204,36 @@ const ProjectDetailPage: React.FC = () => {
     };
 
     if (!project) return <div style={{ padding: 40, textAlign: 'center' }}>Đang tải chi tiết dự án...</div>;
+
+    const allTasks: any[] = project.tasks || [];
+    const taskQuery = taskSearch.trim().toLowerCase();
+    const taskAssigneeId = (t: any) => t.assignee_id ?? t.assignee?.id ?? null;
+    const filteredTasks = allTasks.filter((t) =>
+        (!taskQuery || String(t.title || '').toLowerCase().includes(taskQuery))
+        && (!taskStatusFilter || t.status === taskStatusFilter)
+        && (taskAssigneeFilter === undefined
+            || (taskAssigneeFilter === 'none' ? taskAssigneeId(t) == null : taskAssigneeId(t) === taskAssigneeFilter)),
+    );
+    const taskFilterActive = Boolean(taskQuery || taskStatusFilter || taskAssigneeFilter !== undefined);
+    const assigneeFilterOptions = [
+        ...Array.from(new Map(allTasks.filter((t) => t.assignee?.id != null).map((t) => [t.assignee.id, t.assignee.full_name || `#${t.assignee.id}`])).entries())
+            .map(([value, label]) => ({ value, label: String(label) })),
+        { value: 'none' as const, label: 'Chưa giao' },
+    ];
+    const doneTaskCount = allTasks.filter((t) => t.status === 'DONE').length;
+    const taskProgress = allTasks.length ? Math.round((doneTaskCount * 100) / allTasks.length) : 0;
+    // #64748B đạt 4.5:1 trên nền trắng (màu secondary mặc định của antd thì không).
+    const mutedColor = '#64748B';
+    const emptyCell = <span style={{ color: mutedColor }}>—</span>;
+    const openTaskModal = (r: any) => {
+        setEditingTask(r);
+        taskForm.setFieldsValue({
+            ...r,
+            start_date: r.start_date ? dayjs(r.start_date) : null,
+            due_date: r.due_date ? dayjs(r.due_date) : null
+        });
+        setIsTaskModalOpen(true);
+    };
 
     const items = [
         {
@@ -309,40 +345,70 @@ const ProjectDetailPage: React.FC = () => {
             )
         },
         {
-            key: 'tasks', label: `Công việc (${project.tasks?.length || 0})`,
+            key: 'tasks', label: `Công việc (${allTasks.length})`,
             children: (
-                <div style={{ animation: 'fadeIn 0.3s' }}>
-                    <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between' }}>
-                        <Segmented value={taskView} onChange={v => { setTaskView(v as 'list' | 'kanban'); localStorage.setItem('tasks_view_mode', String(v)); }} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
+                // Chừa chỗ dưới cùng để nút trợ lý nổi không che dòng cuối của bảng.
+                <div style={{ animation: 'fadeIn 0.3s', paddingBottom: 72 }}>
+                    <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                            <Segmented value={taskView} onChange={v => { setTaskView(v as 'list' | 'kanban'); localStorage.setItem('tasks_view_mode', String(v)); }} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
+                            <Input
+                                allowClear
+                                prefix={<SearchOutlined style={{ color: '#9CA3AF' }} />}
+                                placeholder="Tìm công việc..."
+                                aria-label="Tìm công việc"
+                                value={taskSearch}
+                                onChange={(e) => setTaskSearch(e.target.value)}
+                                style={{ width: isMobile ? '100%' : 220 }}
+                            />
+                            <Select
+                                allowClear
+                                placeholder="Trạng thái"
+                                aria-label="Lọc theo trạng thái"
+                                value={taskStatusFilter}
+                                onChange={(v) => setTaskStatusFilter(v)}
+                                style={{ width: 150 }}
+                                options={(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map((st) => ({ value: st, label: projectStatusLabel(st) }))}
+                            />
+                            <Select
+                                allowClear
+                                showSearch
+                                optionFilterProp="label"
+                                placeholder="Người phụ trách"
+                                aria-label="Lọc theo người phụ trách"
+                                value={taskAssigneeFilter}
+                                onChange={(v) => setTaskAssigneeFilter(v)}
+                                style={{ width: 180 }}
+                                options={assigneeFilterOptions}
+                            />
+                        </div>
                         {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); taskForm.resetFields(); setIsTaskModalOpen(true); }}>Thêm công việc</Button>}
                     </div>
                     {taskView === 'kanban' ? (
                         <TaskKanbanBoard
-                            tasks={project.tasks || []}
+                            tasks={filteredTasks}
                             users={users}
                             currentUserId={currentUser?.id}
                             canUpdate={canUpdateProjects}
                             canViewAll={canViewProjects}
                             fixedProjectId={project.id}
-                            onOpenTask={(r) => {
-                                setEditingTask(r);
-                                taskForm.setFieldsValue({
-                                    ...r,
-                                    start_date: r.start_date ? dayjs(r.start_date) : null,
-                                    due_date: r.due_date ? dayjs(r.due_date) : null
-                                });
-                                setIsTaskModalOpen(true);
-                            }}
+                            onOpenTask={openTaskModal}
                             onReload={() => fetchProject()}
                             onStatusChanged={() => fetchProject()}
                         />
                     ) : (
                     <Table
-                        dataSource={project.tasks || []}
+                        dataSource={filteredTasks}
                         rowKey="id"
-                        scroll={{ x: 1000 }}
+                        size="middle"
+                        scroll={{ x: 860 }}
+                        locale={{ emptyText: taskFilterActive ? 'Không có công việc khớp bộ lọc' : 'Dự án chưa có công việc' }}
                         columns={[
-                            { title: 'Công việc', dataIndex: 'title', render: (t) => <Text strong>{t}</Text> },
+                            {
+                                title: 'Công việc', dataIndex: 'title', ellipsis: { showTitle: false },
+                                sorter: (a: any, b: any) => String(a.title || '').localeCompare(String(b.title || ''), 'vi'),
+                                render: (t: string) => <Tooltip title={t} placement="topLeft"><Text strong>{t}</Text></Tooltip>,
+                            },
                             {
                                 title: 'Trạng thái', dataIndex: 'status', width: 150,
                                 render: (s: string, r: any) => {
@@ -351,9 +417,12 @@ const ProjectDetailPage: React.FC = () => {
                                         return (
                                             <Select
                                                 size="small"
+                                                variant="borderless"
+                                                aria-label="Đổi trạng thái công việc"
                                                 value={s}
                                                 loading={updatingTaskId === r.id}
-                                                style={{ width: 132 }}
+                                                style={{ width: 136, marginLeft: -7 }}
+                                                popupMatchSelectWidth={false}
                                                 onChange={(val) => handleQuickTaskStatusChange(r.id, val)}
                                             >
                                                 {(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map(st => (
@@ -367,50 +436,54 @@ const ProjectDetailPage: React.FC = () => {
                                     return <Tag color={taskStatusColor(s)}>{projectStatusLabel(s)}</Tag>;
                                 }
                             },
-                            { title: 'Người phụ trách', dataIndex: 'assignee', render: (u: any) => u?.full_name ? <Space><Avatar size="small" icon={<UserOutlined />} />{u.full_name}</Space> : '-' },
                             {
-                                title: 'Chi phí dự toán', dataIndex: 'estimated_cost',
-                                render: (c: any) => {
-                                    const formatted = formatProjectCost(c);
-                                    return formatted === '-' ? '-' : <Text type="secondary">{formatted}</Text>;
+                                title: 'Người phụ trách', dataIndex: 'assignee', width: 180, ellipsis: { showTitle: false },
+                                render: (u: any) => u?.full_name
+                                    ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
+                                    : <span style={{ color: mutedColor }}>Chưa giao</span>
+                            },
+                            {
+                                title: 'Chi phí', key: 'cost', width: 170, align: 'right' as const,
+                                render: (r: any) => {
+                                    const actual = formatProjectCost(r.actual_cost);
+                                    const estimated = formatProjectCost(r.estimated_cost);
+                                    if (actual === '-' && estimated === '-') return emptyCell;
+                                    return (
+                                        <div style={{ lineHeight: 1.35, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                                            <div><Text type="secondary" style={{ fontSize: 12 }}>Thực tế </Text>{actual === '-' ? '—' : <Text type="danger">{actual}</Text>}</div>
+                                            <div><Text type="secondary" style={{ fontSize: 12 }}>Dự toán {estimated === '-' ? '—' : estimated}</Text></div>
+                                        </div>
+                                    );
                                 }
                             },
                             {
-                                title: 'Chi phí thực tế', dataIndex: 'actual_cost',
-                                render: (c: any) => {
-                                    const formatted = formatProjectCost(c);
-                                    return formatted === '-' ? '-' : <Text type="danger">{formatted}</Text>;
+                                title: 'Thời hạn', key: 'schedule', width: 150,
+                                sorter: (a: any, b: any) => (a.due_date ? dayjs(a.due_date).valueOf() : Infinity) - (b.due_date ? dayjs(b.due_date).valueOf() : Infinity),
+                                render: (r: any) => {
+                                    if (!r.start_date && !r.due_date) return emptyCell;
+                                    const overdue = r.due_date && isTaskOverdue(r.due_date, r.status);
+                                    return (
+                                        <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                                            <Text type="secondary">{r.start_date ? dayjs(r.start_date).format('DD/MM') : '—'} → </Text>
+                                            <Text type={overdue ? 'danger' : undefined} strong={Boolean(overdue)}>{r.due_date ? dayjs(r.due_date).format('DD/MM/YY') : '—'}</Text>
+                                        </span>
+                                    );
                                 }
-                            },
-                            { title: 'Ngày bắt đầu', dataIndex: 'start_date', render: (d: string) => d ? dayjs(d).format('DD/MM/YY') : '-' },
-                            {
-                                title: 'Hạn hoàn thành', dataIndex: 'due_date',
-                                render: (d: string, r: any) => d ? (
-                                    <span style={{ color: isTaskOverdue(d, r.status) ? 'red' : 'inherit' }}>
-                                        {dayjs(d).format('DD/MM/YY')}
-                                    </span>
-                                ) : '-'
                             },
                             {
                                 title: 'Thao tác',
                                 key: 'timer',
-                                width: 140,
+                                width: 170,
                                 align: 'right' as const,
                                 render: (r: any) => {
                                     const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
                                     return (
-                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
-                                            <TaskTimer taskId={r.id} />
+                                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
+                                            <TaskTimer taskId={r.id} compact hideStartButton={r.status === 'DONE'} />
                                             {access.canChangeStatus && (
-                                                <Button type="text" size="small" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => {
-                                                    setEditingTask(r);
-                                                    taskForm.setFieldsValue({
-                                                        ...r,
-                                                        start_date: r.start_date ? dayjs(r.start_date) : null,
-                                                        due_date: r.due_date ? dayjs(r.due_date) : null
-                                                    });
-                                                    setIsTaskModalOpen(true);
-                                                }} />
+                                                <Tooltip title="Sửa công việc">
+                                                    <Button type="text" size="small" aria-label="Sửa công việc" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => openTaskModal(r)} />
+                                                </Tooltip>
                                             )}
                                         </div>
                                     );
@@ -525,12 +598,29 @@ const ProjectDetailPage: React.FC = () => {
                 bodyStyle={{ padding: isMobile ? '16px' : '24px' }}
             >
                 <div style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 48, height: 48, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: 'linear-gradient(135deg, #272F72 0%, #0050b3 100%)', color: '#fff', boxShadow: '0 4px 12px rgba(24,144,255,0.3)' }}>
-                        <ProjectOutlined style={{ fontSize: 24 }} />
+                    <div style={{ width: 44, height: 44, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: '#272F72', color: '#fff' }}>
+                        <ProjectOutlined style={{ fontSize: 22 }} />
                     </div>
-                    <div>
-                        <Title level={4} style={{ margin: 0 }}>{project.title}</Title>
-                        {project.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ marginTop: 4, border: 'none', background: '#fff0f6', color: '#eb2f96' }}>Đơn hàng</Tag>}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <Title level={4} style={{ margin: 0 }}>{project.title}</Title>
+                            {project.status && <Tag color={PROJECT_STATUS_COLORS[project.status] || 'default'} style={{ marginRight: 0 }}>{projectStatusLabel(project.status)}</Tag>}
+                            {project.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ marginRight: 0, border: 'none', background: '#fff0f6', color: '#eb2f96' }}>Đơn hàng</Tag>}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginTop: 6, fontVariantNumeric: 'tabular-nums' }}>
+                            {allTasks.length > 0 && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} title="Tỷ lệ công việc Hoàn thành trên tổng số công việc của dự án">
+                                    <Progress percent={taskProgress} size="small" showInfo={false} strokeColor="#272F72" style={{ width: 120, margin: 0 }} aria-label={`Tiến độ ${taskProgress}%`} />
+                                    <Text style={{ color: '#111827', fontWeight: 500 }}>{taskProgress}%</Text>
+                                </span>
+                            )}
+                            <Text style={{ color: mutedColor }}>{allTasks.length ? `${doneTaskCount}/${allTasks.length} công việc hoàn thành` : 'Chưa có công việc'}</Text>
+                            {project.end_date && (
+                                <Text type={dayjs(project.end_date).isBefore(dayjs(), 'day') && !['COMPLETED', 'CANCELLED'].includes(project.status) ? 'danger' : 'secondary'}>
+                                    Hạn dự án {dayjs(project.end_date).format('DD/MM/YYYY')}
+                                </Text>
+                            )}
+                        </div>
                     </div>
                 </div>
 
