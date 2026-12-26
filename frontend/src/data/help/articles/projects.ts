@@ -251,9 +251,9 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:637',
             'frontend/src/pages/WorkSpacePage.tsx:35',
-            'frontend/src/pages/TasksPage.tsx:243',
-            'frontend/src/pages/TasksPage.tsx:364',
-            'frontend/src/pages/TasksPage.tsx:455',
+            'frontend/src/pages/TasksPage.tsx:260',
+            'frontend/src/pages/TasksPage.tsx:469',
+            'frontend/src/pages/TasksPage.tsx:489',
             'frontend/src/utils/projectLabels.ts:14',
             'src/tasks/tasks.controller.ts:19',
             'src/tasks/tasks.controller.ts:42',
