@@ -45,7 +45,7 @@ const OpenPosShiftModal: React.FC<Props> = ({
 
   const handleSubmit = async () => {
     if (!canCreate) {
-      message.error('Bạn không có quyền mở ca thu ngân (POS_SHIFT:create)');
+      message.error('Bạn không có quyền mở ca thu ngân');
       return;
     }
     try {
@@ -101,7 +101,7 @@ const OpenPosShiftModal: React.FC<Props> = ({
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message="Bạn chưa có quyền mở ca thu ngân (POS_SHIFT:create)"
+          message="Bạn chưa có quyền mở ca thu ngân"
         />
       )}
       {errorMsg && (

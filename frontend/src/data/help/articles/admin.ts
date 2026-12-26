@@ -545,9 +545,9 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:605",
-            "frontend/src/pages/SalesPage.tsx:131",
-            "frontend/src/pages/SalesPage.tsx:527",
-            "frontend/src/pages/SalesPage.tsx:613",
+            "frontend/src/pages/SalesPage.tsx:129",
+            "frontend/src/pages/SalesPage.tsx:507",
+            "frontend/src/pages/SalesPage.tsx:582",
             "src/sales/sales.controller.ts:299",
             "src/auth/api-key.guard.ts:38",
             "src/auth/api-key.guard.ts:45",

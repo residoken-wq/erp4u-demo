@@ -168,7 +168,7 @@ export function getDeliveryZnsActionState(params: ZnsOrderSendGuardParams): Guar
     return { allowed: false, reason: 'Tính năng yêu cầu kích hoạt gói Marketing (ZNS).' };
   }
   if (!params.canUpdateSales) {
-    return { allowed: false, reason: 'Cần quyền SALES:update để gửi ZNS Thông báo giao hàng.' };
+    return { allowed: false, reason: 'Cần quyền cập nhật Bán hàng để gửi ZNS Thông báo giao hàng.' };
   }
   return { allowed: true };
 }

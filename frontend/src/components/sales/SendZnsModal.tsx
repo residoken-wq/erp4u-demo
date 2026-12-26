@@ -82,7 +82,7 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
       return;
     }
     if (!canUpdateSales) {
-      message.error('Cần quyền SALES:update để gửi ZNS');
+      message.error('Cần quyền cập nhật Bán hàng để gửi ZNS');
       return;
     }
     if (!phone) {
@@ -161,7 +161,7 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
           title={
             !isMarketingEnabled
               ? 'Gói Marketing & Omnichannel chưa được kích hoạt.'
-              : (!canUpdateSales ? 'Cần quyền SALES:update để gửi tin ZNS.' : undefined)
+              : (!canUpdateSales ? 'Cần quyền cập nhật Bán hàng để gửi tin ZNS.' : undefined)
           }
           onClick={handleSend}
           style={canSendZns ? { background: '#0068ff', borderColor: '#0068ff' } : undefined}
@@ -185,7 +185,7 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
           type="warning"
           showIcon
           message="Chế độ chỉ xem"
-          description="Bạn không có quyền gửi tin ZNS (yêu cầu quyền SALES:update). Chỉ có thể xem thông tin và lịch sử gửi tin."
+          description="Bạn không có quyền gửi tin ZNS (yêu cầu quyền cập nhật Bán hàng). Chỉ có thể xem thông tin và lịch sử gửi tin."
         />
       )}
       <Alert

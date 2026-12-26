@@ -4716,25 +4716,31 @@ export class SalesService {
         return saleInPeriod;
     }
 
+    private leadCohort(start: Date, end: Date, assignedToId?: number) {
+        const query = this.customerRepo.createQueryBuilder('c')
+            .where("(c.type = 'LEAD' OR c.lead_status IS NOT NULL)")
+            .andWhere('c.created_at BETWEEN :start AND :end', { start, end });
+        if (assignedToId) query.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
+        return query;
+    }
+
+    private leadConversionQuery(start: Date, end: Date, assignedToId?: number) {
+        // Keep leads without matching orders in the denominator. Owner filters the lead only; any order owner counts.
+        const match = 'o.customer_id = c.id AND o.order_date BETWEEN :start AND :end'
+            + " AND o.status NOT IN ('QUOTATION', 'CANCELLED')";
+        return this.leadCohort(start, end, assignedToId)
+            .leftJoin(SalesOrder, 'o', match)
+            .select('COUNT(DISTINCT c.id)', 'total')
+            .addSelect('COUNT(DISTINCT o.customer_id)', 'won');
+    }
+
     private async calculateKPIs(
         start: Date, end: Date, prevStart: Date, prevEnd: Date, assignedToId?: number
     ) {
-        // Current period leads
-        const leadsQuery = this.customerRepo.createQueryBuilder('c')
-            .where('c.type = :type', { type: 'LEAD' })
-            .andWhere('c.created_at BETWEEN :start AND :end', { start, end });
-        if (assignedToId) leadsQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
-        const totalLeads = await leadsQuery.getCount();
-
-        // WON leads
-        const wonQuery = this.customerRepo.createQueryBuilder('c')
-            .where('c.type = :type', { type: 'LEAD' })
-            .andWhere('c.lead_status = :s', { s: 'WON' })
-            .andWhere('c.created_at BETWEEN :start AND :end', { start, end });
-        if (assignedToId) wonQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
-        const wonLeads = await wonQuery.getCount();
-
-        const conversionRate = totalLeads > 0 ? Math.round((wonLeads / totalLeads) * 100) : 0;
+        const counts = await this.leadConversionQuery(start, end, assignedToId).getRawOne();
+        const totalLeads = Number(counts.total);
+        const wonLeads = Number(counts.won);
+        const conversionRate = totalLeads > 0 ? Math.round((wonLeads / totalLeads) * 100) : null;
 
         // Pipeline Value (open leads)
         const pipelineQuery = this.customerRepo.createQueryBuilder('c')
@@ -4760,11 +4766,7 @@ export class SalesService {
         const paidRevenue = await this.sumOrderPaidRevenueInRange(start, end, assignedToId);
 
         // Previous period for trends
-        const prevLeadsQuery = this.customerRepo.createQueryBuilder('c')
-            .where('c.type = :type', { type: 'LEAD' })
-            .andWhere('c.created_at BETWEEN :start AND :end', { start: prevStart, end: prevEnd });
-        if (assignedToId) prevLeadsQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
-        const prevLeads = await prevLeadsQuery.getCount();
+        const prevLeads = await this.leadCohort(prevStart, prevEnd, assignedToId).getCount();
         
         const prevPipelineQuery = this.customerRepo.createQueryBuilder('c')
             .select('COALESCE(SUM(c.potential_value), 0)', 'total')
@@ -4863,15 +4865,10 @@ export class SalesService {
         const result = [];
 
         // 1. Fetch leads info grouped by source
-        const leadsQuery = this.customerRepo.createQueryBuilder('c')
-            .select('c.lead_source', 'source')
-            .addSelect('COUNT(*)', 'total')
-            .addSelect(`SUM(CASE WHEN c.lead_status IN ('QUALIFIED', 'NEGOTIATION', 'WON', 'SAMPLE_APPROVED') THEN 1 ELSE 0 END)`, 'qualified')
-            .addSelect(`SUM(CASE WHEN c.lead_status = 'WON' THEN 1 ELSE 0 END)`, 'won')
-            .where('c.type = :type', { type: 'LEAD' })
-            .andWhere('c.created_at BETWEEN :start AND :end', { start, end });
-        if (assignedToId) leadsQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
-        
+        const leadsQuery = this.leadConversionQuery(start, end, assignedToId)
+            .addSelect('c.lead_source', 'source')
+            .addSelect("COUNT(DISTINCT CASE WHEN c.lead_status IN ('QUALIFIED', 'NEGOTIATION', 'WON', 'SAMPLE_APPROVED') THEN c.id END)", 'qualified');
+
         const leadsResult = await leadsQuery.groupBy('c.lead_source').getRawMany();
         
         // 2. Fetch avg order value grouped by source

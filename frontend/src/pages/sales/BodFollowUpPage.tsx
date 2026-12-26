@@ -1,3 +1,20 @@
+import { salesOrderStatus as baseOrderStatus } from '../../utils/salesOrderStatus';
+
+const LEGACY_STATUS: Record<string, { color: string; label: string }> = {
+    LEAD: { color: 'geekblue', label: 'Lead' },
+    QUOTATION: { color: 'orange', label: 'Báo Giá' },
+    SO_PENDING: { color: 'processing', label: 'Mới/Chưa cọc' },
+    SAMPLE_APPROVED: { color: 'cyan', label: 'Đã Duyệt' },
+    DEPOSITED: { color: 'purple', label: 'Đã Cọc' },
+    IN_PRODUCTION: { color: 'blue', label: 'Đang SX' },
+    MANUFACTURING_COMPLETED: { color: 'gold', label: 'Xong SX' },
+    DELIVERED: { color: 'geekblue', label: 'Đã Giao' },
+};
+const salesOrderStatus = (status: string) => {
+    if (LEGACY_STATUS[status]) return LEGACY_STATUS[status];
+    const known = baseOrderStatus(status);
+    return known.label === 'Chưa xác định' ? { ...known, label: `Chưa xác định (${status ?? ''})` } : known;
+};
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Alert, Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic } from 'antd';
 import { EditOutlined, SearchOutlined, CalendarOutlined, DownloadOutlined, ProfileOutlined } from '@ant-design/icons';
@@ -116,7 +133,7 @@ export default function BodFollowUpPage() {
         api.get('/planning').then(({ data }) => {
             if (active) setPfos(Array.isArray(data) ? data : []);
         }).catch(error => {
-            if (active) setPlanningError(error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để xem lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.');
+            if (active) setPlanningError(error.response?.status === 403 ? 'Cần quyền xem Sản xuất để xem lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.');
         });
         return () => { active = false; };
     }, [canViewPlanning]);
@@ -390,16 +407,7 @@ export default function BodFollowUpPage() {
         {
             title: 'Trạng Thái', dataIndex: 'status', align: 'center' as const, width: 120,
             render: (t: any) => {
-                let color = 'default';
-                let label = t;
-                if (t === 'LEAD') { color = 'geekblue'; label = 'Lead'; }
-                if (t === 'QUOTATION') { color = 'orange'; label = 'Báo Giá'; }
-                if (t === 'SO_PENDING') { color = 'processing'; label = 'Mới/Chưa cọc'; }
-                if (t === 'SAMPLE_APPROVED') { color = 'cyan'; label = 'Đã Duyệt'; }
-                if (t === 'DEPOSITED') { color = 'purple'; label = 'Đã Cọc'; }
-                if (t === 'IN_PRODUCTION') { color = 'blue'; label = 'Đang SX'; }
-                if (t === 'MANUFACTURING_COMPLETED') { color = 'gold'; label = 'Xong SX'; }
-                if (t === 'DELIVERED') { color = 'geekblue'; label = 'Đã Giao'; }
+                const { color, label } = salesOrderStatus(t);
                 return <Tag color={color}>{label}</Tag>
             }
         },
@@ -486,18 +494,6 @@ export default function BodFollowUpPage() {
         sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1890FF' } };
         sheet.getRow(1).alignment = { vertical: 'middle', horizontal: 'center' };
 
-        const getStatusLabel = (t: string) => {
-            if (t === 'LEAD') return 'Lead';
-            if (t === 'QUOTATION') return 'Báo Giá';
-            if (t === 'SO_PENDING') return 'Mới/Chưa cọc';
-            if (t === 'SAMPLE_APPROVED') return 'Đã Duyệt';
-            if (t === 'DEPOSITED') return 'Đã Cọc';
-            if (t === 'IN_PRODUCTION') return 'Đang SX';
-            if (t === 'MANUFACTURING_COMPLETED') return 'Xong SX';
-            if (t === 'DELIVERED') return 'Đã Giao';
-            return t || '';
-        };
-
         const getPlainText = (htmlStr: string) => htmlStr ? htmlStr.replace(/<[^>]*>?/gm, '') : '';
 
         // Đổ dữ liệu
@@ -529,7 +525,7 @@ export default function BodFollowUpPage() {
                 revenue: total,
                 paid: paid,
                 remain: remain,
-                status: getStatusLabel(r.status),
+                status: salesOrderStatus(r.status).label,
                 payment_pct: `${pct}%`,
                 debt: getPlainText(fup.debt_note),
                 care: getPlainText(fup.care_note),
@@ -587,16 +583,7 @@ export default function BodFollowUpPage() {
                     const remain = total - paid;
                     const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
                     
-                    let statusColor = 'default';
-                    let statusLabel = r.status;
-                    if (r.status === 'LEAD') { statusColor = 'geekblue'; statusLabel = 'Lead'; }
-                    if (r.status === 'QUOTATION') { statusColor = 'orange'; statusLabel = 'Báo Giá'; }
-                    if (r.status === 'SO_PENDING') { statusColor = 'processing'; statusLabel = 'Mới/Chưa cọc'; }
-                    if (r.status === 'SAMPLE_APPROVED') { statusColor = 'cyan'; statusLabel = 'Đã Duyệt'; }
-                    if (r.status === 'DEPOSITED') { statusColor = 'purple'; statusLabel = 'Đã Cọc'; }
-                    if (r.status === 'IN_PRODUCTION') { statusColor = 'blue'; statusLabel = 'Đang SX'; }
-                    if (r.status === 'MANUFACTURING_COMPLETED') { statusColor = 'gold'; statusLabel = 'Xong SX'; }
-                    if (r.status === 'DELIVERED') { statusColor = 'geekblue'; statusLabel = 'Đã Giao'; }
+                    const { color: statusColor, label: statusLabel } = salesOrderStatus(r.status);
 
                     const followUpItems = [
                         { key: 'debt', label: 'Công Nợ' },
