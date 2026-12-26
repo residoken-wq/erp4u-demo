@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { toVnDateString } from './dateUtils.ts';
 
 export const bodViews = {
     attention: 'Cần chú ý',
@@ -142,4 +143,20 @@ export function setBodCustomRange(
         return selectBodAllTime(state);
     }
     return { mode: 'custom', year: state.year, month: null, range: dates };
+}
+
+/**
+ * Check whether an order timestamp or YYYY-MM-DD date string falls inside the selected
+ * inclusive calendar range [start, end] using Asia/Ho_Chi_Minh calendar dates.
+ */
+export function isWithinBodDateRange(
+    value: unknown,
+    range: [dayjs.Dayjs | null, dayjs.Dayjs | null],
+): boolean {
+    if (!range[0] || !range[1]) return true;
+    const vnDate = toVnDateString(value);
+    if (!vnDate) return false;
+    const start = range[0].format('YYYY-MM-DD');
+    const end = range[1].format('YYYY-MM-DD');
+    return vnDate >= start && vnDate <= end;
 }

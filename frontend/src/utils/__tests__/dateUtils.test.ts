@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatInvoiceDate } from '../dateUtils.ts';
+import { formatInvoiceDate, formatVnDate, toVnDateString } from '../dateUtils.ts';
 
 const originalTz = process.env.TZ;
 
@@ -103,5 +103,49 @@ describe('dateUtils - formatInvoiceDate', () => {
   it('does not reformat invalid YYYY-MM-DD calendar dates', () => {
     assert.equal(formatInvoiceDate('2025-02-29'), '2025-02-29');
     assert.equal(formatInvoiceDate('2026-99-99'), '2026-99-99');
+  });
+});
+
+describe('dateUtils - toVnDateString & formatVnDate', () => {
+  afterEach(() => {
+    if (originalTz === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = originalTz;
+    }
+  });
+
+  it('converts UTC timestamps to Asia/Ho_Chi_Minh YYYY-MM-DD in both UTC and VN timezones', () => {
+    for (const tz of ['UTC', 'Asia/Ho_Chi_Minh']) {
+      withTimezone(tz, () => {
+        assert.equal(toVnDateString('2025-12-31T17:30:00Z'), '2026-01-01');
+        assert.equal(toVnDateString('2026-12-31T16:59:59Z'), '2026-12-31');
+        assert.equal(toVnDateString('2026-12-31T17:00:00Z'), '2027-01-01');
+        assert.equal(toVnDateString('2026-01-01'), '2026-01-01');
+      });
+    }
+  });
+
+  it('returns null for falsy or invalid dates in toVnDateString', () => {
+    assert.equal(toVnDateString(null), null);
+    assert.equal(toVnDateString(undefined), null);
+    assert.equal(toVnDateString(''), null);
+    assert.equal(toVnDateString('   '), null);
+    assert.equal(toVnDateString('2026-02-30'), null);
+    assert.equal(toVnDateString('invalid'), null);
+  });
+
+  it('formats timestamps and date-only strings to DD/MM/YYYY in VN timezone', () => {
+    for (const tz of ['UTC', 'Asia/Ho_Chi_Minh']) {
+      withTimezone(tz, () => {
+        assert.equal(formatVnDate('2025-12-31T17:30:00Z'), '01/01/2026');
+        assert.equal(formatVnDate('2026-12-31T16:59:59Z'), '31/12/2026');
+        assert.equal(formatVnDate('2026-12-31T17:00:00Z'), '01/01/2027');
+        assert.equal(formatVnDate('2026-01-01'), '01/01/2026');
+        assert.equal(formatVnDate(null), '-');
+        assert.equal(formatVnDate(null, ''), '');
+        assert.equal(formatVnDate('2026-02-30', ''), '');
+      });
+    }
   });
 });

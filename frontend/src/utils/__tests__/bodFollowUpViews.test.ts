@@ -10,6 +10,7 @@ import {
     classifyFollowUp,
     createInitialBodPeriod,
     goodsIssueStatus,
+    isWithinBodDateRange,
     ownerName,
     purchaseOrderStatus,
     selectBodAllTime,
@@ -111,4 +112,46 @@ test('bộ lọc kỳ BOD Follow Up phân biệt rõ Năm và Mọi thời gian'
     const backAll = selectBodAllTime(yearScoped);
     assert.equal(backAll.mode, 'all');
     assert.deepEqual(backAll.range, [null, null]);
+});
+
+test('lọc kỳ BOD Follow Up dùng ngày lịch Việt Nam (UTC+7), giữ nguyên chuỗi YYYY-MM-DD', () => {
+    const originalTz = process.env.TZ;
+    for (const tz of ['UTC', 'Asia/Ho_Chi_Minh']) {
+        process.env.TZ = tz;
+        try {
+            const range2025 = selectBodYearScope(createInitialBodPeriod(2025)).range;
+            const range2026 = selectBodYearScope(createInitialBodPeriod(2026)).range;
+            const range2027 = selectBodYearScope(createInitialBodPeriod(2027)).range;
+
+            assert.equal(isWithinBodDateRange('2025-12-31T17:30:00Z', range2026), true);
+            assert.equal(isWithinBodDateRange('2025-12-31T17:30:00Z', range2025), false);
+
+            assert.equal(isWithinBodDateRange('2026-12-31T16:59:59Z', range2026), true);
+            assert.equal(isWithinBodDateRange('2026-12-31T16:59:59Z', range2027), false);
+
+            assert.equal(isWithinBodDateRange('2026-12-31T17:00:00Z', range2026), false);
+            assert.equal(isWithinBodDateRange('2026-12-31T17:00:00Z', range2027), true);
+
+            assert.equal(isWithinBodDateRange('2026-01-01', range2026), true);
+            assert.equal(isWithinBodDateRange('2026-01-01', range2025), false);
+            assert.equal(isWithinBodDateRange('2026-12-31', range2026), true);
+            assert.equal(isWithinBodDateRange('2026-12-31', range2027), false);
+
+            const jan1Only: [dayjs.Dayjs, dayjs.Dayjs] = [dayjs('2026-01-01'), dayjs('2026-01-01')];
+            assert.equal(isWithinBodDateRange('2025-12-31T17:30:00Z', jan1Only), true);
+            assert.equal(isWithinBodDateRange('2026-01-01', jan1Only), true);
+            assert.equal(isWithinBodDateRange('2026-01-01T16:59:59Z', jan1Only), true);
+            assert.equal(isWithinBodDateRange('2026-01-01T17:00:00Z', jan1Only), false);
+
+            assert.equal(isWithinBodDateRange(null, range2026), false);
+            assert.equal(isWithinBodDateRange('invalid', range2026), false);
+            assert.equal(isWithinBodDateRange('2025-12-31T17:30:00Z', [null, null]), true);
+        } finally {
+            if (originalTz === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = originalTz;
+            }
+        }
+    }
 });

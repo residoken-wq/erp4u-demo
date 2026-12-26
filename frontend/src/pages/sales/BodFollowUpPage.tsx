@@ -7,12 +7,12 @@ import { classifyListError } from '../../utils/fetchFallback';
 import OrderReferenceLookup from '../../components/common/OrderReferenceLookup';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
-import isBetween from 'dayjs/plugin/isBetween';
 import RichTextEditor from '../../components/common/RichTextEditor';
 import useMobile from '../../hooks/useMobile';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { calculateOrderDebt } from '../../utils/orderMoneyDisplay';
+import { formatVnDate, toVnDateString } from '../../utils/dateUtils';
 
 import {
     BOD_ALL_TIME_LABEL,
@@ -24,6 +24,7 @@ import {
     classifyFollowUp,
     createInitialBodPeriod,
     goodsIssueStatus,
+    isWithinBodDateRange,
     ownerName,
     purchaseOrderStatus,
     selectBodAllTime,
@@ -32,8 +33,6 @@ import {
     setBodCustomRange,
     type BodView,
 } from '../../utils/bodFollowUpViews';
-
-dayjs.extend(isBetween);
 
 const viewStorage = 'sales.bodFollowUp.view';
 const viewKeys = Object.keys(bodViews) as BodView[];
@@ -139,17 +138,13 @@ export default function BodFollowUpPage() {
         }
 
         if (dateRange[0] && dateRange[1]) {
-            filtered = filtered.filter(x => {
-                const date = dayjs(x.order_date || x.created_at || null);
-                if (!date.isValid()) return false;
-                return date.isBetween(dateRange[0], dateRange[1], 'day', '[]');
-            });
+            filtered = filtered.filter(x => isWithinBodDateRange(x.order_date || x.created_at, dateRange));
         }
         return filtered;
     };
 
     const currentData = activeTab === 'ORDERS' ? ordersData : leadsData;
-    const today = dayjs().format('YYYY-MM-DD');
+    const today = toVnDateString(new Date()) || dayjs().format('YYYY-MM-DD');
     const rows = filterByDateAndSearch(currentData).map(row => ({
         row, groups: classifyFollowUp(row, today),
     }));
@@ -370,7 +365,7 @@ export default function BodFollowUpPage() {
         const due = row.bod_follow_up?.due_date;
         if (!due) return '—';
         const { overdue, soon } = classifyFollowUp(row, today);
-        return <Tag color={overdue ? 'red' : soon ? 'orange' : undefined}>{dayjs(due).format('DD/MM/YYYY')}</Tag>;
+        return <Tag color={overdue ? 'red' : soon ? 'orange' : undefined}>{formatVnDate(due, '—')}</Tag>;
     };
 
     const columns = [
@@ -400,11 +395,11 @@ export default function BodFollowUpPage() {
             render: (r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <Tooltip title="Ngày tạo đơn">
-                        <span style={{ color: '#666', fontSize: 13 }}>{r.order_date || r.created_at ? dayjs(r.order_date || r.created_at).format('DD/MM/YYYY') : '-'}</span>
+                        <span style={{ color: '#666', fontSize: 13 }}>{formatVnDate(r.order_date || r.created_at)}</span>
                     </Tooltip>
                     {r.deposit_date && (
                         <Tooltip title="Ngày đặt cọc (Thanh toán lần đầu)">
-                            <Tag color="purple" style={{ margin: 0, fontSize: 11, padding: '0 4px', alignSelf: 'flex-start' }}>Cọc: {dayjs(r.deposit_date).format('DD/MM/YYYY')}</Tag>
+                            <Tag color="purple" style={{ margin: 0, fontSize: 11, padding: '0 4px', alignSelf: 'flex-start' }}>Cọc: {formatVnDate(r.deposit_date)}</Tag>
                         </Tooltip>
                     )}
                 </div>
@@ -412,7 +407,7 @@ export default function BodFollowUpPage() {
         },
         {
             title: 'Ngày Giao', dataIndex: 'delivery_date', width: 110,
-            render: (t: any) => t ? <span style={{ color: '#272F72' }}>{dayjs(t).format('DD/MM/YYYY')}</span> : '-'
+            render: (t: any) => t ? <span style={{ color: '#272F72' }}>{formatVnDate(t)}</span> : '-'
         },
         {
             title: 'Doanh Thu', dataIndex: 'total_amount', align: 'right' as const, width: 110,
@@ -550,11 +545,11 @@ export default function BodFollowUpPage() {
                 customer: r.customer?.name || r.customer_name || 'Khách lẻ',
                 owner: ownerName(r),
                 next_action: fup.next_action || '',
-                due_date: fup.due_date ? dayjs(fup.due_date).format('DD/MM/YYYY') : '',
+                due_date: formatVnDate(fup.due_date, ''),
                 blocker: fup.blocker || '',
-                created_date: r.order_date || r.created_at ? dayjs(r.order_date || r.created_at).format('DD/MM/YYYY') : '',
-                deposit_date: r.deposit_date ? dayjs(r.deposit_date).format('DD/MM/YYYY') : '',
-                delivery_date: r.delivery_date ? dayjs(r.delivery_date).format('DD/MM/YYYY') : '',
+                created_date: formatVnDate(r.order_date || r.created_at, ''),
+                deposit_date: formatVnDate(r.deposit_date, ''),
+                delivery_date: formatVnDate(r.delivery_date, ''),
                 revenue: total,
                 paid: paid,
                 remain: remain,
@@ -684,7 +679,7 @@ export default function BodFollowUpPage() {
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 2 }}>Ngày giao</div>
-                                    <div style={{ fontWeight: 600, color: '#272F72' }}>{r.delivery_date ? dayjs(r.delivery_date).format('DD/MM/YYYY') : '-'}</div>
+                                    <div style={{ fontWeight: 600, color: '#272F72' }}>{formatVnDate(r.delivery_date)}</div>
                                 </div>
                             </div>
 
@@ -980,7 +975,7 @@ export default function BodFollowUpPage() {
                                         columns={[
                                             { title: 'Mã PXK', dataIndex: 'code', key: 'code', render: (val: any, record: any) => record.pxk_code || record.code || val || '—' },
                                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (val: string) => { const st = goodsIssueStatus(val); return <Tag color={st.color}>{st.label}</Tag>; } },
-                                            { title: 'Ngày xuất', dataIndex: 'issue_date', key: 'issue_date', render: (val: any, record: any) => val ? dayjs(val).format('DD/MM/YYYY') : (record?.created_at ? dayjs(record.created_at).format('DD/MM/YYYY') : '-') },
+                                            { title: 'Ngày xuất', dataIndex: 'issue_date', key: 'issue_date', render: (val: any, record: any) => formatVnDate(val || record?.created_at) },
                                             { title: 'Nguồn', key: 'source', render: (_: any, record: any) => record.from_inventory ? <Tag color="green">Từ Tồn Kho</Tag> : (record.supplier?.name || <Tag>Khác</Tag>) }
                                         ]}
                                         dataSource={pfoBodDetails.pxks?.pxk_npl || []} 
@@ -1034,7 +1029,7 @@ export default function BodFollowUpPage() {
                                         columns={[
                                             { title: 'Mã PXK', dataIndex: 'code', key: 'code', render: (val: any, record: any) => record.pxk_code || record.code || val || '—' },
                                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (val: string) => { const st = goodsIssueStatus(val); return <Tag color={st.color}>{st.label}</Tag>; } },
-                                            { title: 'Ngày xuất', dataIndex: 'issue_date', key: 'issue_date', render: (val: any, record: any) => val ? dayjs(val).format('DD/MM/YYYY') : (record?.created_at ? dayjs(record.created_at).format('DD/MM/YYYY') : '-') },
+                                            { title: 'Ngày xuất', dataIndex: 'issue_date', key: 'issue_date', render: (val: any, record: any) => formatVnDate(val || record?.created_at) },
                                             { title: 'Nguồn', key: 'source', render: (_: any, record: any) => record.from_inventory ? <Tag color="green">Từ Tồn Kho</Tag> : (record.supplier?.name || <Tag>Khác</Tag>) }
                                         ]}
                                         dataSource={pfoBodDetails.pxks?.pxk_gc || []} 
