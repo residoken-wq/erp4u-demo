@@ -168,8 +168,8 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
 
   describe('posCheckout default accounting date at VN midnight/morning boundary', () => {
     it.each([
-      { label: '00:30 giờ VN', utcIso: '2026-11-30T17:30:00.000Z', expectedTxDate: '2026-11-30', expectedVnDate: '2026-12-01' },
-      { label: '06:59 giờ VN', utcIso: '2026-11-30T23:59:00.000Z', expectedTxDate: '2026-11-30', expectedVnDate: '2026-12-01' },
+      { label: '00:30 giờ VN', utcIso: '2026-11-30T17:30:00.000Z', expectedTxDate: '2026-12-01', expectedVnDate: '2026-12-01' },
+      { label: '06:59 giờ VN', utcIso: '2026-11-30T23:59:00.000Z', expectedTxDate: '2026-12-01', expectedVnDate: '2026-12-01' },
       { label: '07:00 giờ VN', utcIso: '2026-12-01T00:00:00.000Z', expectedTxDate: '2026-12-01', expectedVnDate: '2026-12-01' },
     ])(
       'POS lúc $label ghi ngày $expectedTxDate (so với ngày VN $expectedVnDate)',

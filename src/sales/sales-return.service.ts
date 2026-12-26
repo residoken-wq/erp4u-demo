@@ -119,6 +119,18 @@ export interface ReturnableOrderWithPolicy extends ReturnableOrderSummary {
   policy: ReturnPolicyEvaluation;
 }
 
+
+/** Ngày nghiệp vụ của hoá đơn VAT nháp: DD/MM/YYYY ⇒ YYYY-MM-DD; dạng khác giữ cách cũ (cắt phần giờ). */
+export function vatDraftBusinessDate(raw: unknown): string {
+  const text = String(raw).trim();
+  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  try {
+    return toBusinessDate(raw instanceof Date ? raw : text);
+  } catch {
+    return text.split('T')[0];
+  }
+}
 @Injectable()
 export class SalesReturnService {
   private readonly logger = new Logger(SalesReturnService.name);
@@ -2093,7 +2105,7 @@ export class SalesReturnService {
     actor: any,
     manager: EntityManager,
     receiveKey: string | null = null,
-    cogsReversalDate = new Date().toISOString().split('T')[0],
+    cogsReversalDate = todayVN(),
   ): Promise<SalesReturn> {
     const orderRepo = this.getRepo(SalesOrder, this.orderRepo, manager);
     const allocRepo = this.getRepo(
@@ -3102,7 +3114,7 @@ export class SalesReturnService {
     actor: any,
     manager: EntityManager,
     requestKey: string | null = null,
-    refundDate = new Date().toISOString().split('T')[0],
+    refundDate = todayVN(),
     posRefund?: { shift: PosShift; receiptIds: Set<number> },
   ) {
     const orderRepo = this.getRepo(SalesOrder, this.orderRepo, manager);
@@ -3438,6 +3450,8 @@ export class SalesReturnService {
         throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
       }
 
+      const now = new Date();
+      const opDate = toBusinessDate(now);
       if (
         (dto.action_type === 'DELETE_DRAFT' || dto.action_type === 'RECREATE_DRAFT') &&
         this.financeService?.assertPeriodOpenForDate
@@ -3460,10 +3474,11 @@ export class SalesReturnService {
         const initialTargetInv = initialTargetLink
           ? initialInvoices.find((i) => i.ikey === initialTargetLink.original_ikey)
           : undefined;
-        const datesToCheck = new Set<string>([new Date().toISOString().split('T')[0]]);
+        const datesToCheck = new Set<string>([opDate]);
         const draftDateRaw = initialTargetInv?.issueDate || initialTargetInv?.issuedAt;
         if (draftDateRaw) {
-          datesToCheck.add(String(draftDateRaw).split('T')[0]);
+          // issueDate lưu dạng DD/MM/YYYY (formatVatDate); thời điểm có múi giờ quy về ngày VN.
+          datesToCheck.add(vatDraftBusinessDate(draftDateRaw));
         }
         const contextLabel =
           dto.action_type === 'RECREATE_DRAFT'
@@ -3521,7 +3536,6 @@ export class SalesReturnService {
 
       const actorName = actor?.full_name || actor?.username || 'Kế toán';
       const actorId = actor?.id ?? actor?.userId ?? null;
-      const now = new Date();
       const actionType = dto.action_type;
 
       if (actionType === 'DELETE_DRAFT' || actionType === 'RECREATE_DRAFT') {
@@ -3620,7 +3634,7 @@ export class SalesReturnService {
               invoiceNo: '',
               lookupCode: '',
               linkView: '',
-              issueDate: issuedAt.split('T')[0],
+              issueDate: opDate,
               invoiceStatus: 0,
               pattern: draftRes.apiResult?.Pattern || '',
               serial: draftRes.apiResult?.Serial || '',

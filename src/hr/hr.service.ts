@@ -107,6 +107,26 @@ function rethrowPayslipPeriodConflict(error: unknown): never {
     throw error;
 }
 
+function normalizePayslipPaymentDate(raw: unknown) {
+    try {
+        // Không gửi ngày (undefined/null/chuỗi rỗng) thì lấy thời điểm hiện tại như trước.
+        const value = raw == null || (typeof raw === 'string' && raw.trim() === '')
+            ? new Date()
+            : typeof raw === 'string' ? raw.trim() : raw;
+        // Interpret an unzoned wall time in Vietnam, independent of the server timezone.
+        const input = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value)
+            ? `${value}+07:00`
+            : value;
+        if (typeof input !== 'string' && !(input instanceof Date)) throw new RangeError();
+        const txDate = toBusinessDate(input);
+        const paidDate = input instanceof Date ? input : new Date(input);
+        if (!Number.isFinite(paidDate.getTime())) throw new RangeError();
+        return { txDate, paidDate };
+    } catch {
+        throw new BadRequestException('Ngày chi trả không hợp lệ (dùng YYYY-MM-DD hoặc thời điểm ISO có múi giờ)');
+    }
+}
+
 @Injectable()
 export class HrService {
     private readonly logger = new Logger(HrService.name);
@@ -1328,15 +1348,7 @@ export class HrService {
             throw new BadRequestException('Dịch vụ tài chính chưa sẵn sàng để chi lương.');
         }
 
-        const rawPaidDate = data?.paid_date ?? data?.date;
-        const paidDate = rawPaidDate ? new Date(rawPaidDate) : new Date();
-        if (Number.isNaN(paidDate.getTime())) {
-            throw new BadRequestException('Ngày chi lương không hợp lệ.');
-        }
-        const txDate =
-            typeof rawPaidDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawPaidDate.trim())
-                ? rawPaidDate.trim()
-                : paidDate.toISOString().split('T')[0];
+        const { txDate, paidDate } = normalizePayslipPaymentDate(data?.paid_date ?? data?.date);
 
         return this.payslipRepo.manager.transaction(async (manager) => {
             // Finance also locks the accounting period before locking the payslip.
