@@ -5591,9 +5591,9 @@
       },
       "evidence": [
         "frontend/src/App.tsx:605",
-        "frontend/src/pages/SalesPage.tsx:128",
-        "frontend/src/pages/SalesPage.tsx:518",
-        "frontend/src/pages/SalesPage.tsx:602",
+        "frontend/src/pages/SalesPage.tsx:131",
+        "frontend/src/pages/SalesPage.tsx:527",
+        "frontend/src/pages/SalesPage.tsx:613",
         "src/sales/sales.controller.ts:299",
         "src/auth/api-key.guard.ts:38",
         "src/auth/api-key.guard.ts:45"
@@ -8873,8 +8873,8 @@
         "frontend/src/pages/PosPage.tsx:323",
         "frontend/src/pages/PosPage.tsx:483",
         "frontend/src/pages/PosPage.tsx:510",
-        "frontend/src/pages/SalesPage.tsx:507",
-        "frontend/src/pages/SalesPage.tsx:547",
+        "frontend/src/pages/SalesPage.tsx:515",
+        "frontend/src/pages/SalesPage.tsx:556",
         "frontend/src/components/sales/CreateSalesReturnModal.tsx:95",
         "frontend/src/components/sales/CreateSalesReturnModal.tsx:220",
         "frontend/src/components/sales/CreateSalesReturnModal.tsx:281",
@@ -8958,7 +8958,7 @@
         {
           "image": "/help/screenshots/INV-024-step-02-vi.png",
           "title": "2. Chọn nguồn xuất, nhập số lượng và gửi duyệt",
-          "description": "Nhập “Lý do trả hàng”, chọn đúng dòng trong “Sản phẩm & Nguồn xuất” và đối chiếu “Đã xuất”, “Đã trả / Giữ” và “Còn trả”. Đặt “SL trả” bằng số khách đề nghị trả. Kiểm tra “Tình trạng dự kiến” và “Kho dự kiến” trước khi bấm “Gửi duyệt” để chuyển sang Chờ duyệt (PENDING_APPROVAL). Nếu cần bổ sung thông tin, bấm “Lưu nháp” (DRAFT) và gửi duyệt sau trong tab “Phiếu trả hàng” hoặc “10. Trả hàng” (“10. Trả” trên điện thoại) của đơn.",
+          "description": "Nhập “Lý do trả hàng”, chọn đúng dòng trong “Sản phẩm & Nguồn xuất” và đối chiếu “Đã xuất”, “Đã trả / Giữ” và “Còn trả”. Đặt “SL trả” bằng số khách đề nghị trả. Kiểm tra “Tình trạng dự kiến” và “Kho dự kiến” trước khi bấm “Gửi duyệt” để chuyển sang Chờ duyệt (PENDING_APPROVAL). Nếu cần bổ sung thông tin, bấm “Lưu nháp” (DRAFT) và gửi duyệt sau bằng cách bấm nút “Phiếu trả hàng” trên danh sách đơn hoặc mở “10. Trả hàng” (“10. Trả” trên điện thoại) của đơn.",
           "tip": "Bắt buộc có lý do dạng văn bản và ít nhất một dòng có SL trả dương. SL trả điền sẵn bằng số còn trả, tối đa bằng “Còn trả”, đến hai chữ số thập phân với hàng thường và theo số bộ nguyên với combo. Mặc định tình trạng là hàng đạt và kho là KHO_TP. “Ghi chú thêm” là tùy chọn."
         },
         {
@@ -13379,7 +13379,7 @@
         {
           "image": "/help/screenshots/SAL-001-step-03-vi.png",
           "title": "3. Lưu và kiểm tra",
-          "description": "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Tạo báo giá thành công”, tìm lại báo giá trong tab “Báo Giá”. Báo giá mới có trạng thái QUOTATION.",
+          "description": "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Tạo báo giá thành công”, chọn nhóm “Báo giá” để tìm lại báo giá. Báo giá mới có trạng thái QUOTATION.",
           "warning": "Nếu lưu thất bại, kiểm tra quyền tạo và các trường bắt buộc."
         }
       ]
@@ -13659,8 +13659,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:605",
-        "frontend/src/pages/SalesPage.tsx:177",
-        "frontend/src/pages/SalesPage.tsx:358",
+        "frontend/src/pages/SalesPage.tsx:180",
+        "frontend/src/pages/SalesPage.tsx:336",
         "src/sales/sales.controller.ts:13",
         "frontend/src/components/SalesOrderDetail.tsx:1166",
         "frontend/src/components/SalesOrderDetail.tsx:1173",
@@ -13745,13 +13745,13 @@
       "evidence": [
         "frontend/src/components/SalesOrderDetail.tsx:1481",
         "src/inventory/inventory.service.ts:1480",
-        "frontend/src/pages/SalesPage.tsx:301",
+        "frontend/src/pages/SalesPage.tsx:279",
         "frontend/src/App.tsx:605",
-        "frontend/src/pages/SalesPage.tsx:177",
-        "frontend/src/pages/SalesPage.tsx:358",
+        "frontend/src/pages/SalesPage.tsx:180",
+        "frontend/src/pages/SalesPage.tsx:336",
         "src/sales/sales.controller.ts:13",
-        "frontend/src/pages/SalesPage.tsx:306",
-        "frontend/src/pages/SalesPage.tsx:333",
+        "frontend/src/pages/SalesPage.tsx:284",
+        "frontend/src/pages/SalesPage.tsx:311",
         "frontend/src/components/SalesOrderDetail.tsx:1463",
         "frontend/src/components/SalesOrderDetail.tsx:1472",
         "frontend/src/components/SalesOrderDetail.tsx:1444",
@@ -13857,8 +13857,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:605",
-        "frontend/src/pages/SalesPage.tsx:177",
-        "frontend/src/pages/SalesPage.tsx:358",
+        "frontend/src/pages/SalesPage.tsx:180",
+        "frontend/src/pages/SalesPage.tsx:336",
         "src/sales/sales.controller.ts:13",
         "frontend/src/components/SalesOrderDetail.tsx:2095",
         "frontend/src/components/SalesOrderDetail.tsx:2096",
@@ -13933,8 +13933,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:625",
-        "frontend/src/pages/SalesPage.tsx:177",
-        "frontend/src/pages/SalesPage.tsx:358",
+        "frontend/src/pages/SalesPage.tsx:180",
+        "frontend/src/pages/SalesPage.tsx:336",
         "src/sales/sales.controller.ts:13",
         "frontend/src/components/SalesOrderDetail.tsx:2159",
         "frontend/src/components/SalesOrderDetail.tsx:2160",
@@ -14268,8 +14268,8 @@
         "src/system/system.controller.ts:57",
         "src/system/system.controller.ts:128",
         "frontend/src/App.tsx:605",
-        "frontend/src/pages/SalesPage.tsx:177",
-        "frontend/src/pages/SalesPage.tsx:358",
+        "frontend/src/pages/SalesPage.tsx:180",
+        "frontend/src/pages/SalesPage.tsx:336",
         "src/sales/sales.controller.ts:13",
         "frontend/src/components/SalesOrderDetail.tsx:1739",
         "frontend/src/components/SalesOrderDetail.tsx:1753",
@@ -14376,8 +14376,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:605",
-        "frontend/src/pages/SalesPage.tsx:177",
-        "frontend/src/pages/SalesPage.tsx:358",
+        "frontend/src/pages/SalesPage.tsx:180",
+        "frontend/src/pages/SalesPage.tsx:336",
         "src/sales/sales.controller.ts:13",
         "frontend/src/components/SalesOrderDetail.tsx:2047",
         "frontend/src/components/SalesOrderDetail.tsx:2048",
@@ -14464,8 +14464,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:605",
-        "frontend/src/pages/SalesPage.tsx:177",
-        "frontend/src/pages/SalesPage.tsx:358",
+        "frontend/src/pages/SalesPage.tsx:180",
+        "frontend/src/pages/SalesPage.tsx:336",
         "src/sales/sales.controller.ts:13",
         "frontend/src/components/SalesOrderDetail.tsx:1211",
         "frontend/src/components/SalesOrderDetail.tsx:1213",
@@ -14554,8 +14554,8 @@
         "src/inventory/inventory.service.ts:1336",
         "src/sales/sales.service.ts:1987",
         "frontend/src/App.tsx:612",
-        "frontend/src/pages/SalesPage.tsx:177",
-        "frontend/src/pages/SalesPage.tsx:358",
+        "frontend/src/pages/SalesPage.tsx:180",
+        "frontend/src/pages/SalesPage.tsx:336",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:190",
         "frontend/src/components/SalesOrderDetail.tsx:2141",
@@ -17064,7 +17064,7 @@
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
         "src/finance/finance.controller.ts:13",
-        "frontend/src/pages/SalesPage.tsx:259",
+        "frontend/src/pages/SalesPage.tsx:238",
         "frontend/src/components/SalesOrderDetail.tsx:2045",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
@@ -17167,7 +17167,7 @@
         "frontend/src/App.tsx:325",
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
-        "frontend/src/pages/SalesPage.tsx:259",
+        "frontend/src/pages/SalesPage.tsx:238",
         "frontend/src/components/SalesOrderDetail.tsx:2045",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
@@ -17334,7 +17334,7 @@
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
         "src/finance/finance.controller.ts:13",
-        "frontend/src/pages/SalesPage.tsx:259",
+        "frontend/src/pages/SalesPage.tsx:238",
         "frontend/src/components/SalesOrderDetail.tsx:2045",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
@@ -17497,7 +17497,7 @@
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
         "src/finance/finance.controller.ts:13",
-        "frontend/src/pages/SalesPage.tsx:259",
+        "frontend/src/pages/SalesPage.tsx:238",
         "frontend/src/components/SalesOrderDetail.tsx:2045",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
@@ -21696,12 +21696,12 @@
       },
       "evidence": [
         "frontend/src/App.tsx:609",
-        "frontend/src/pages/SalesPage.tsx:212",
-        "frontend/src/pages/SalesPage.tsx:498",
+        "frontend/src/pages/SalesPage.tsx:217",
+        "frontend/src/pages/SalesPage.tsx:500",
         "src/sales/sales.controller.ts:13",
         "frontend/src/App.tsx:612",
         "src/sales/sales.controller.ts:306",
-        "frontend/src/pages/SalesPage.tsx:128"
+        "frontend/src/pages/SalesPage.tsx:131"
       ],
       "related": [
         "SAL-006",
@@ -21719,8 +21719,8 @@
           "description": "Dùng tài khoản có quyền xem đơn bán để mở /orders. Cần có đơn demo đã nhận từ website."
         },
         {
-          "title": "2. Chọn “Đơn hàng lẻ”",
-          "description": "Màn hình lọc đơn có nguồn WEBSITE. Đối chiếu mã đơn của Khách hàng Test 01 trong danh sách."
+          "title": "2. Chọn “Website” trong bộ lọc “Nguồn”",
+          "description": "Chọn nhóm “Tất cả” và xóa lựa chọn ở “Trạng thái chi tiết” để xem đơn Website ở mọi trạng thái. Đối chiếu mã đơn của Khách hàng Test 01 trong danh sách."
         }
       ]
     },

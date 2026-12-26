@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Table, Tag, Button, message, Card, Input, Space, Row, Col, Tabs, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
+import { Table, Tag, Button, message, Card, Input, Space, Row, Col, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
 // --- FIX: Thêm PlusOutlined đã bị thiếu trước đó ---
-import { PlusOutlined, ReloadOutlined, DollarOutlined, SearchOutlined, BellOutlined, EditOutlined, LinkOutlined, ShoppingCartOutlined, FileTextOutlined, CalendarOutlined, WalletOutlined, AuditOutlined, AppstoreAddOutlined, ShopOutlined, RightOutlined, MoreOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, DollarOutlined, SearchOutlined, BellOutlined, EditOutlined, LinkOutlined, FileTextOutlined, CalendarOutlined, WalletOutlined, AuditOutlined, AppstoreAddOutlined, ShopOutlined, RightOutlined, MoreOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
-import isBetween from 'dayjs/plugin/isBetween';
+import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
+import { countGroups, filterOrders, searchOrders, statusOptions, type SalesGroup } from '../utils/salesOrderFilters';
+import './SalesPage.css';
 import QuickTaskModal from '../components/QuickTaskModal';
 import SalesOrderDetail from '../components/SalesOrderDetail';
 import { SalesKpiDashboard } from '../components/sales/SalesKpiDashboard';
@@ -15,8 +17,6 @@ import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 import { calculateSalesKpiMetrics } from '../utils/salesKpi';
-
-dayjs.extend(isBetween);
 
 const { RangePicker } = DatePicker;
 
@@ -44,7 +44,10 @@ const SalesPage: React.FC = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const isMobile = useMobile();
     const { canCreate, canUpdate } = usePermission('SALES');
-    const [activeTab, setActiveTab] = useState('ALL');
+    const [group, setGroup] = useState<SalesGroup>('ALL');
+    const [statuses, setStatuses] = useState<string[]>([]);
+    const [source, setSource] = useState<'ALL' | 'WEBSITE'>('ALL');
+    const [showReturns, setShowReturns] = useState(false);
     const [searchText, setSearchText] = useState('');
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
 
@@ -209,35 +212,10 @@ const SalesPage: React.FC = () => {
     };
 
     // --- FILTERING LOGIC ---
-    const filteredData = useMemo(() => {
-        return data.filter((x: any) => {
-            // Handle special WEB_ORDER tab (filter by order_source)
-            let matchTab = true;
-            if (activeTab === 'ALL') {
-                matchTab = true;
-            } else if (activeTab === 'WEB_ORDER') {
-                matchTab = x.order_source === 'WEBSITE';
-            } else if (activeTab === 'DELIVERED') {
-                matchTab = (x.status === 'DELIVERED' || x.status === 'PARTIAL_DELIVERY');
-            } else if (activeTab === 'IN_PRODUCTION') {
-                matchTab = (x.status === 'IN_PRODUCTION' || x.status === 'PLANNED');
-            } else {
-                matchTab = x.status === activeTab;
-            }
-
-            const matchSearch = x.order_code?.toLowerCase().includes(searchText.toLowerCase())
-                || x.customer_name?.toLowerCase().includes(searchText.toLowerCase())
-                || x.customer?.name?.toLowerCase().includes(searchText.toLowerCase());
-
-            let matchDate = true;
-            if (dateRange[0] && dateRange[1]) {
-                const orderDate = dayjs(x.order_date);
-                matchDate = orderDate.isBetween(dateRange[0], dateRange[1], 'day', '[]');
-            }
-
-            return matchTab && matchSearch && matchDate;
-        });
-    }, [data, activeTab, searchText, dateRange]);
+    const matches = useMemo(() => searchOrders(data, searchText, dateRange), [data, searchText, dateRange]);
+    const groups = useMemo(() => countGroups(matches), [matches]);
+    const filteredData = useMemo(() => filterOrders(matches, group, statuses, source),
+        [matches, group, statuses, source]);
 
     // --- METRICS ---
     const metrics = useMemo(() => calculateSalesKpiMetrics(filteredData), [filteredData]);
@@ -245,27 +223,27 @@ const SalesPage: React.FC = () => {
     // --- COLUMNS ---
     const columns = [
         {
-            title: 'Mã Đơn', dataIndex: 'order_code', width: 140,
+            title: 'Mã Đơn', key: 'order_code', locked: true, dataIndex: 'order_code', width: 140,
             render: (t: any, r: any) => <a onClick={() => openDetailModal(r)}><b>{t}</b></a>
         },
         {
-            title: 'Khách Hàng',
+            title: 'Khách Hàng', key: 'customer',
             render: (r: any) => <span style={{ fontWeight: 500 }}>{r.customer?.name || r.customer_name || 'Khách lẻ'}</span>
         },
         {
-            title: 'Ngày Đặt', dataIndex: 'order_date', width: 110,
+            title: 'Ngày Đặt', key: 'order_date', dataIndex: 'order_date', width: 110,
             render: (t: any) => <span style={{ color: '#666' }}>{dayjs(t).format('DD/MM/YYYY')}</span>
         },
         {
-            title: 'Ngày Giao', dataIndex: 'delivery_date', width: 110,
+            title: 'Ngày Giao', key: 'delivery_date', dataIndex: 'delivery_date', width: 110,
             render: (t: any) => t ? <span style={{ color: '#272F72' }}>{dayjs(t).format('DD/MM/YYYY')}</span> : '-'
         },
         {
-            title: 'Doanh Thu', dataIndex: 'total_amount', align: 'right' as const, width: 130,
+            title: 'Doanh Thu', key: 'total_amount', dataIndex: 'total_amount', align: 'right' as const, width: 130,
             render: (v: any) => <b style={{ color: '#cf1322' }}>{Number(v).toLocaleString()}</b>
         },
         {
-            title: 'Đã Thu', dataIndex: 'paid_amount', align: 'right' as const, width: 130,
+            title: 'Đã Thu', key: 'paid_amount', dataIndex: 'paid_amount', align: 'right' as const, width: 130,
             render: (v: any) => <span style={{ color: '#389e0d' }}>{Number(v).toLocaleString()}</span>
         },
         {
@@ -278,7 +256,7 @@ const SalesPage: React.FC = () => {
             }
         },
         {
-            title: 'Nhân sự', dataIndex: 'assigned_to', width: 120, align: 'center' as const,
+            title: 'Nhân sự', key: 'assigned_to', dataIndex: 'assigned_to', width: 120, align: 'center' as const,
             render: (u: any) => u ? (
                 <Tooltip title={u.full_name || u.username}>
                     <Avatar src={u.avatar} style={{ backgroundColor: '#272F72', cursor: 'pointer' }} size="small">
@@ -288,7 +266,7 @@ const SalesPage: React.FC = () => {
             ) : '-'
         },
         {
-            title: 'Trạng Thái', dataIndex: 'status', align: 'center' as const, width: 150,
+            title: 'Trạng Thái', key: 'status', dataIndex: 'status', align: 'center' as const, width: 150,
             render: (t: any, r: any) => {
                 let color = 'default';
                 let label = t;
@@ -313,7 +291,7 @@ const SalesPage: React.FC = () => {
             }
         },
         {
-            title: 'Thanh Toán', dataIndex: 'payment_status', width: 140,
+            title: 'Thanh Toán', key: 'payment_status', dataIndex: 'payment_status', width: 140,
             render: (t: any, r: any) => {
                 const total = Number(r.total_amount) || 0;
                 const paid = Number(r.paid_amount) || 0;
@@ -342,7 +320,7 @@ const SalesPage: React.FC = () => {
             }
         },
         {
-            title: '', key: 'act', width: 120, align: 'right' as const,
+            title: '', key: 'act', locked: true, pickerLabel: 'Thao tác', width: 120, align: 'right' as const,
             render: (r: any) => (
                 <Space size={2}>
                     <Tooltip title="Xem/Sửa">
@@ -358,6 +336,18 @@ const SalesPage: React.FC = () => {
             )
         }
     ];
+    const { visibleColumns, pickerProps } = useColumnVisibility('sales_orders_visible_columns', columns);
+
+    const searchInput = (
+        <Input
+            prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
+            placeholder={isMobile ? 'Tìm kiếm...' : 'Tìm mã đơn, khách hàng...'}
+            value={searchText}
+            onChange={e => setSearchText(e.target.value)}
+            style={isMobile ? { width: '100%' } : { flex: '1 1 220px', maxWidth: 260 }}
+            allowClear
+        />
+    );
 
     return (
         <div>
@@ -435,7 +425,7 @@ const SalesPage: React.FC = () => {
                         placeholder={['Từ ngày', 'Đến ngày']}
                         value={dateRange as any}
                         onChange={(dates) => {
-                            setDateRange(dates as any);
+                            setDateRange(dates ?? [null, null]);
                             if (dates) setSelectedMonth(null);
                         }}
                     />
@@ -448,10 +438,11 @@ const SalesPage: React.FC = () => {
             <PostCreateAttentionAlert canRetry={canUpdate} onRetried={fetchData} />
 
             <Card
+                className={isMobile ? undefined : 'sales-order-desktop'}
                 title={
-                    <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', gap: isMobile ? 8 : 12 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <span style={{ fontSize: isMobile ? 16 : 18, fontWeight: 600 }}>Quản Lý Đơn Hàng</span>
-                        <Input prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />} placeholder="Tìm kiếm..." value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: isMobile ? '100%' : 250 }} allowClear />
+                        {isMobile && searchInput}
                     </div>
                 }
                 extra={
@@ -472,7 +463,7 @@ const SalesPage: React.FC = () => {
                             </Dropdown>
                         </Space>
                     ) : (
-                        <Space>
+                        <Space wrap>
                             {canCreate && <Button type="dashed" icon={<AppstoreAddOutlined />} onClick={() => openDetailModal({ isInternal: true })} style={{ borderColor: '#722ed1', color: '#722ed1' }}>Tạo Đơn Nhập Kho (Nội Bộ)</Button>}
                             <Button type="default" icon={<ShopOutlined />} onClick={() => navigate('/sales/pos')} style={{ borderColor: '#52c41a', color: '#52c41a' }}>Bán Lẻ (POS)</Button>
                             {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => openDetailModal(null)}>Tạo Đơn Mới</Button>}
@@ -482,30 +473,48 @@ const SalesPage: React.FC = () => {
                 }
                 bodyStyle={{ padding: isMobile ? '0 12px 12px' : '0 24px 24px' }}
             >
-                <Tabs
-                    activeKey={activeTab}
-                    onChange={setActiveTab}
-                    items={[
-                        { key: 'ALL', label: 'Tất cả' },
-                        { key: 'WEB_ORDER', label: <><ShoppingCartOutlined /> Đơn hàng lẻ</> },
-                        { key: 'SO_PENDING', label: 'Chờ Duyệt' },
-                        { key: 'DEPOSITED', label: 'Đã Đặt Cọc' },
-                        { key: 'SAMPLE_APPROVED', label: 'Đã Duyệt Mẫu SX' },
-                        { key: 'IN_PRODUCTION', label: 'Đang Sản Xuất' },
-                        { key: 'MANUFACTURING_COMPLETED', label: 'Hoàn Thành SX' },
-                        { key: 'DELIVERED', label: 'Đã Giao' },
-                        { key: 'COMPLETED', label: 'Hoàn Thành' },
-                        { key: 'QUOTATION', label: 'Báo Giá (Draft)' },
-                        { key: 'SALES_RETURNS', label: <><RollbackOutlined /> Phiếu trả hàng</> },
-                    ]}
-                    style={{ marginBottom: 16 }}
-                />
+                <div className="sales-order-toolbar">
+                    {showReturns ? (
+                        <Button icon={<RollbackOutlined />} onClick={() => setShowReturns(false)}>Quay lại danh sách đơn</Button>
+                    ) : (
+                        <>
+                            <div className="sales-order-filters">
+                                {!isMobile && searchInput}
+                                <Segmented<SalesGroup>
+                                    className="sales-order-groups"
+                                    value={group}
+                                    options={groups.map(({ value, label, count }) => ({
+                                        value, label: label + ' (' + count + ')',
+                                    }))}
+                                    onChange={value => { setGroup(value); setStatuses([]); }}
+                                />
+                                <Select
+                                    mode="multiple" allowClear maxTagCount="responsive"
+                                    aria-label="Trạng thái chi tiết" placeholder="Trạng thái chi tiết"
+                                    optionFilterProp="label" options={statusOptions(group)}
+                                    value={statuses} onChange={setStatuses}
+                                    className="sales-order-status"
+                                />
+                                <Select
+                                    aria-label="Nguồn" prefix={<span style={{ color: '#64748B' }}>Nguồn</span>}
+                                    options={[{ value: 'ALL', label: 'Tất cả' }, { value: 'WEBSITE', label: 'Website' }]}
+                                    value={source} onChange={setSource} className="sales-order-source"
+                                />
+                            </div>
+                            <div className="sales-order-actions">
+                                <Button icon={<RollbackOutlined />} onClick={() => setShowReturns(true)}>Phiếu trả hàng</Button>
+                                {!isMobile && <ColumnVisibilityPicker {...pickerProps} />}
+                            </div>
+                        </>
+                    )}
+                </div>
 
-                {activeTab === 'SALES_RETURNS' ? (
+                {showReturns ? (
                     <SalesReturnListPanel onChanged={fetchData} />
                 ) : isMobile ? (
                     <List
                         dataSource={filteredData}
+                        locale={{ emptyText: 'Không có đơn hàng khớp bộ lọc' }}
                         loading={loading}
                         pagination={{ pageSize: 10, showTotal: (total: number) => `Tổng ${total} đơn` }}
                         renderItem={(r: any) => {
@@ -588,7 +597,8 @@ const SalesPage: React.FC = () => {
                 ) : (
                     <Table
                         dataSource={filteredData}
-                        columns={columns}
+                        locale={{ emptyText: 'Không có đơn hàng khớp bộ lọc' }}
+                        columns={visibleColumns}
                         rowKey="id"
                         loading={loading}
                         pagination={{ pageSize: 10, showSizeChanger: true, showTotal: (total) => `Tổng ${total} đơn hàng` }}
