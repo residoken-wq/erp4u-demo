@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm } from 'antd';
+import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented } from 'antd';
 import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined } from '@ant-design/icons';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -17,6 +17,7 @@ import TaskTimer from '../components/TaskTimer';
 import ProjectGantt from '../components/ProjectGantt';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import TaskKanbanBoard from '../components/tasks/TaskKanbanBoard';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
@@ -32,6 +33,8 @@ const ProjectDetailPage: React.FC = () => {
     })();
 
     const [project, setProject] = useState<any>(null);
+    const [taskView, setTaskView] = useState<'list' | 'kanban'>(() => (localStorage.getItem('tasks_view_mode') === 'kanban' ? 'kanban' : 'list'));
+    const { canView: canViewProjects, canUpdate: canUpdateProjects } = usePermission('PROJECTS');
     const [costSummary, setCostSummary] = useState<any>(null);
     const [milestones, setMilestones] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
@@ -59,6 +62,8 @@ const ProjectDetailPage: React.FC = () => {
     currentIdRef.current = id;
 
     const fetchProject = async () => {
+        // Callback trễ của dự án cũ (vd. lưu Kanban xong sau khi đã chuyển dự án) không được huỷ lượt tải của dự án mới.
+        if (id !== currentIdRef.current) return;
         const seq = ++fetchSeq.current;
         const pid = id;
         const stale = () => seq !== fetchSeq.current || pid !== currentIdRef.current;
@@ -307,11 +312,31 @@ const ProjectDetailPage: React.FC = () => {
             key: 'tasks', label: `Công việc (${project.tasks?.length || 0})`,
             children: (
                 <div style={{ animation: 'fadeIn 0.3s' }}>
-                    {canCreate && (
-                        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
-                            <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); taskForm.resetFields(); setIsTaskModalOpen(true); }}>Thêm công việc</Button>
-                        </div>
-                    )}
+                    <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between' }}>
+                        <Segmented value={taskView} onChange={v => { setTaskView(v as 'list' | 'kanban'); localStorage.setItem('tasks_view_mode', String(v)); }} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
+                        {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); taskForm.resetFields(); setIsTaskModalOpen(true); }}>Thêm công việc</Button>}
+                    </div>
+                    {taskView === 'kanban' ? (
+                        <TaskKanbanBoard
+                            tasks={project.tasks || []}
+                            users={users}
+                            currentUserId={currentUser?.id}
+                            canUpdate={canUpdateProjects}
+                            canViewAll={canViewProjects}
+                            fixedProjectId={project.id}
+                            onOpenTask={(r) => {
+                                setEditingTask(r);
+                                taskForm.setFieldsValue({
+                                    ...r,
+                                    start_date: r.start_date ? dayjs(r.start_date) : null,
+                                    due_date: r.due_date ? dayjs(r.due_date) : null
+                                });
+                                setIsTaskModalOpen(true);
+                            }}
+                            onReload={() => fetchProject()}
+                            onStatusChanged={() => fetchProject()}
+                        />
+                    ) : (
                     <Table
                         dataSource={project.tasks || []}
                         rowKey="id"
@@ -393,6 +418,7 @@ const ProjectDetailPage: React.FC = () => {
                             }
                         ]}
                     />
+                    )}
                 </div>
             )
         },

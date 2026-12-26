@@ -7,6 +7,7 @@ import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import ProjectsDashboard from '../components/projects/ProjectsDashboard';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
@@ -30,7 +31,9 @@ const ProjectsPage: React.FC = () => {
 
     const navigate = useNavigate();
     const isMobile = useMobile();
-    const { canView, canCreate, canUpdate, canDelete } = usePermission('PROJECTS');
+    const { canView, canCreate, canUpdate, canDelete, canViewCost } = usePermission('PROJECTS');
+    const [allTasks, setAllTasks] = useState<any[]>([]);
+    const [tasksError, setTasksError] = useState(false);
 
     const fetchData = async () => {
         if (!canView) {
@@ -40,10 +43,13 @@ const ProjectsPage: React.FC = () => {
         }
         setLoading(true);
         try {
-            const [resProjects, resUsers] = await Promise.all([
+            const [resProjects, resUsers, resTasks] = await Promise.all([
                 api.get('/projects'),
-                api.get('/lookups/users').catch(() => ({ data: [] }))
+                api.get('/lookups/users').catch(() => ({ data: [] })),
+                api.get('/tasks').catch(() => null)
             ]);
+            setTasksError(!resTasks || !Array.isArray(resTasks.data));
+            setAllTasks(resTasks && Array.isArray(resTasks.data) ? resTasks.data : []);
             setProjects(resProjects.data);
             setManagers(resUsers.data);
         } catch (e) { message.error(getApiErrorMessage(e, 'Không thể tải danh sách dự án')); }
@@ -211,53 +217,7 @@ const ProjectsPage: React.FC = () => {
                     <Text type="secondary">Cần quyền PROJECTS:view để xem danh sách dự án.</Text>
                 </Card>
             )}
-            {/* Top Statistics Row */}
-            <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
-                <Col xs={12} sm={12} md={6}>
-                    <Card bordered={false} className="stat-card stat-total" style={{ borderRadius: 16, overflow: 'hidden', position: 'relative' }}>
-                        <div style={{ position: 'relative', zIndex: 2 }}>
-                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Tổng số dự án</div>
-                            <div style={{ color: '#fff', fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <ProjectOutlined style={{ opacity: 0.8 }} /> {stats.total}
-                            </div>
-                        </div>
-                        <div className="stat-bg-blob blob-blue"></div>
-                    </Card>
-                </Col>
-                <Col xs={12} sm={12} md={6}>
-                    <Card bordered={false} className="stat-card stat-active" style={{ borderRadius: 16, overflow: 'hidden', position: 'relative' }}>
-                        <div style={{ position: 'relative', zIndex: 2 }}>
-                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Đang chạy</div>
-                            <div style={{ color: '#fff', fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <CheckCircleOutlined style={{ opacity: 0.8 }} /> {stats.active}
-                            </div>
-                        </div>
-                        <div className="stat-bg-blob blob-green"></div>
-                    </Card>
-                </Col>
-                <Col xs={12} sm={12} md={6}>
-                    <Card bordered={false} className="stat-card stat-planning" style={{ borderRadius: 16, overflow: 'hidden', position: 'relative' }}>
-                        <div style={{ position: 'relative', zIndex: 2 }}>
-                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Lập kế hoạch</div>
-                            <div style={{ color: '#fff', fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <ClockCircleOutlined style={{ opacity: 0.8 }} /> {stats.planning}
-                            </div>
-                        </div>
-                        <div className="stat-bg-blob blob-orange"></div>
-                    </Card>
-                </Col>
-                <Col xs={12} sm={12} md={6}>
-                    <Card bordered={false} className="stat-card stat-completed" style={{ borderRadius: 16, overflow: 'hidden', position: 'relative' }}>
-                        <div style={{ position: 'relative', zIndex: 2 }}>
-                            <div style={{ color: '#fff', fontSize: 14, opacity: 0.85, marginBottom: 8 }}>Hoàn thành</div>
-                            <div style={{ color: '#fff', fontSize: 32, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <CheckCircleOutlined style={{ opacity: 0.8 }} /> {stats.completed}
-                            </div>
-                        </div>
-                        <div className="stat-bg-blob blob-purple"></div>
-                    </Card>
-                </Col>
-            </Row>
+            <ProjectsDashboard projects={projects} tasks={allTasks} canViewCost={canViewCost} tasksError={tasksError} />
 
             {/* Main Content Card */}
             <Card

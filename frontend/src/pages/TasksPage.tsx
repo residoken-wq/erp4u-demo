@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Tag, Modal, Form, Input, Select, DatePicker, Row, Col, message, Radio, Popconfirm } from 'antd';
+import { Card, Table, Button, Tag, Modal, Form, Input, Select, DatePicker, Row, Col, message, Radio, Popconfirm, Segmented } from 'antd';
 import { PlusOutlined, EditOutlined, ClockCircleOutlined, FlagOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
@@ -17,6 +17,7 @@ import {
     projectStatusLabel,
     taskStatusColor,
 } from '../utils/projectLabels';
+import TaskKanbanBoard from '../components/tasks/TaskKanbanBoard';
 
 const { Option } = Select;
 
@@ -37,6 +38,8 @@ const TasksPage: React.FC = () => {
     const isMobile = useMobile();
     const { canView, canUpdate, canDelete } = usePermission('PROJECTS');
     const [milestoneError, setMilestoneError] = useState<string | null>(null);
+    const [viewMode, setViewMode] = useState<'list' | 'kanban'>(() => (localStorage.getItem('tasks_view_mode') === 'kanban' ? 'kanban' : 'list'));
+    const changeViewMode = (m: 'list' | 'kanban') => { setViewMode(m); localStorage.setItem('tasks_view_mode', m); };
 
     const { isAiDraft, warningBanner, confirm: confirmAiDraft } = useAiDraft({
         expectedKind: 'task',
@@ -328,6 +331,28 @@ const TasksPage: React.FC = () => {
                     )
                 }
             >
+                <div style={{ marginBottom: 12 }}>
+                    <Segmented value={viewMode} onChange={v => changeViewMode(v as 'list' | 'kanban')} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
+                </div>
+                {viewMode === 'kanban' && (
+                    <TaskKanbanBoard
+                        tasks={tasks}
+                        users={users}
+                        projects={projects}
+                        currentUserId={currentUser?.id}
+                        canUpdate={canUpdate}
+                        canViewAll={canView}
+                        onOpenTask={(r) => {
+                            setEditingTask(r);
+                            setSelectedProject(r.project_id || null);
+                            form.setFieldsValue({ ...r, due_date: r.due_date ? dayjs(r.due_date) : null });
+                            setIsModalOpen(true);
+                        }}
+                        onReload={() => fetchData()}
+                        onStatusChanged={(id, status) => setTasks(list => list.map(t => (t.id === id ? { ...t, status } : t)))}
+                    />
+                )}
+                {viewMode === 'list' && (<>
                 <div style={{ marginBottom: 16, overflowX: isMobile ? 'auto' : 'visible' }}>
                     <Radio.Group value={filterStatus} onChange={e => setFilterStatus(e.target.value)} buttonStyle="solid" size={isMobile ? 'small' : 'middle'}>
                         <Radio.Button value="ALL">Tất cả</Radio.Button>
@@ -350,6 +375,7 @@ const TasksPage: React.FC = () => {
                         highlightTaskId === record.id ? 'highlight-row' : ''
                     }
                 />
+                </>)}
             </Card>
 
             <Modal
