@@ -1314,7 +1314,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             quoteDirty.current = false;
             if (beforeRevision) return true;
             if (composer) {
-                if (initialData?.id) await onSuccess();
+                if (initialData?.id) {
+                    const r = await waitWithTimeout(Promise.resolve().then(() => onSuccess()), 15000);
+                    if (r === 'timeout' || r === 'error') {
+                        message.warning('Đã lưu thay đổi nhưng chưa tải lại được báo giá. Tải lại trang để xem bản mới nhất.');
+                    }
+                }
                 else if (createdPath) navigate(createdPath, { replace: true });
                 else message.warning('Đã lưu nhưng không nhận được mã báo giá. Vui lòng kiểm tra danh sách.');
                 return;
