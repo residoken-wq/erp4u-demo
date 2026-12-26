@@ -1639,7 +1639,7 @@
         "frontend/src/App.tsx:615",
         "src/sales/sales.controller.ts:315",
         "frontend/src/pages/CrmPage.tsx:252",
-        "src/system/system.controller.ts:149"
+        "src/system/system.controller.ts:155"
       ],
       "related": [
         "WEB-001",
@@ -2046,9 +2046,9 @@
         "frontend/src/pages/UploadPage.tsx:202",
         "frontend/src/pages/UploadPage.tsx:216",
         "src/upload/upload.controller.ts:287",
-        "src/upload/upload.service.ts:1815",
+        "src/upload/upload.service.ts:1801",
         "frontend/src/components/ExcelUploadModal.tsx:342",
-        "src/upload/upload.service.ts:615"
+        "src/upload/upload.service.ts:601"
       ],
       "related": [
         "GS-001",
@@ -2100,9 +2100,9 @@
         "frontend/src/components/ExcelUploadModal.tsx:361",
         "frontend/src/components/ExcelUploadModal.tsx:367",
         "src/upload/upload.controller.ts:173",
-        "src/upload/upload.service.ts:1007",
-        "src/upload/upload.service.ts:1013",
-        "src/upload/upload.service.ts:1019",
+        "src/upload/upload.service.ts:993",
+        "src/upload/upload.service.ts:999",
+        "src/upload/upload.service.ts:1005",
         "src/upload/upload.controller.ts:172"
       ],
       "related": [
@@ -2159,8 +2159,8 @@
         "frontend/src/components/ExcelUploadModal.tsx:367",
         "src/upload/upload.controller.ts:189",
         "src/upload/upload.controller.ts:190",
-        "src/upload/upload.service.ts:1145",
-        "src/upload/upload.service.ts:1148"
+        "src/upload/upload.service.ts:1131",
+        "src/upload/upload.service.ts:1134"
       ],
       "related": [
         "COR-024",
@@ -2219,13 +2219,13 @@
         "frontend/src/components/ExcelUploadModal.tsx:367",
         "src/upload/upload.controller.ts:154",
         "src/upload/upload.controller.ts:155",
-        "src/upload/upload.service.ts:983",
+        "src/upload/upload.service.ts:969",
         "frontend/src/components/ExcelUploadModal.tsx:332",
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:34",
-        "src/upload/upload.service.ts:615",
-        "src/upload/upload.service.ts:631"
+        "src/upload/upload.service.ts:601",
+        "src/upload/upload.service.ts:617"
       ],
       "related": [
         "FAQ-005",
@@ -4955,7 +4955,7 @@
         "Quản trị viên"
       ],
       "evidence": [
-        "src/system/system.controller.ts:121",
+        "src/system/system.controller.ts:127",
         "frontend/src/components/settings/SalesOwnerScopeSettingsTab.tsx:1"
       ],
       "deepLink": {
@@ -5017,8 +5017,8 @@
         "frontend/src/pages/settings/PrintBrandingTab.tsx:223",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:276",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:404",
-        "src/system/system.controller.ts:112",
-        "src/system/system.controller.ts:121",
+        "src/system/system.controller.ts:118",
+        "src/system/system.controller.ts:127",
         "src/upload/upload.controller.ts:147"
       ],
       "related": [
@@ -5086,8 +5086,8 @@
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:147",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:158",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:161",
-        "src/system/system.controller.ts:128",
-        "src/system/system.controller.ts:132"
+        "src/system/system.controller.ts:134",
+        "src/system/system.controller.ts:138"
       ],
       "related": [
         "SAL-019",
@@ -5157,8 +5157,8 @@
         "frontend/src/pages/settings/EmailSettingsTab.tsx:274",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:277",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:280",
-        "src/system/system.controller.ts:141",
-        "src/system/system.controller.ts:145"
+        "src/system/system.controller.ts:147",
+        "src/system/system.controller.ts:151"
       ],
       "related": [
         "ADM-005",
@@ -5705,7 +5705,7 @@
         "src/system/agent-api.controller.ts:46",
         "src/auth/api-key.guard.ts:25",
         "src/auth/api-key.guard.ts:37",
-        "src/system/system.controller.ts:88"
+        "src/system/system.controller.ts:94"
       ],
       "related": [
         "COR-009",
@@ -5838,7 +5838,7 @@
         "frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:227",
         "frontend/src/utils/deliveryNoticeHelper.ts:55",
         "frontend/src/utils/deliveryNoticeHelper.ts:157",
-        "src/system/system.controller.ts:121"
+        "src/system/system.controller.ts:127"
       ],
       "related": [
         "SAL-022"
@@ -6259,7 +6259,7 @@
         "frontend/src/pages/SystemSettingsPage.tsx:166",
         "frontend/src/pages/settings/OperationsConfigTab.tsx:86",
         "frontend/src/pages/settings/configItems.tsx:222",
-        "src/system/system.controller.ts:176"
+        "src/system/system.controller.ts:182"
       ],
       "related": [
         "WEB-014",
@@ -11566,19 +11566,19 @@
         "src/upload/upload.controller.ts:154",
         "src/upload/upload.controller.ts:155",
         "src/upload/upload.controller.ts:287",
-        "src/upload/upload.service.ts:885",
-        "src/upload/upload.service.ts:896",
-        "src/upload/upload.service.ts:920",
-        "src/upload/upload.service.ts:948",
-        "src/upload/upload.service.ts:986",
-        "src/upload/upload.service.ts:1508",
+        "src/upload/upload.service.ts:871",
+        "src/upload/upload.service.ts:882",
+        "src/upload/upload.service.ts:906",
+        "src/upload/upload.service.ts:934",
+        "src/upload/upload.service.ts:972",
+        "src/upload/upload.service.ts:1494",
         "src/categories/categories.controller.ts:13",
         "frontend/src/components/ExcelUploadModal.tsx:332",
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:34",
-        "src/upload/upload.service.ts:615",
-        "src/upload/upload.service.ts:631"
+        "src/upload/upload.service.ts:601",
+        "src/upload/upload.service.ts:617"
       ],
       "related": [
         "GS-009",
@@ -14869,8 +14869,8 @@
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:34",
-        "src/upload/upload.service.ts:615",
-        "src/upload/upload.service.ts:631",
+        "src/upload/upload.service.ts:601",
+        "src/upload/upload.service.ts:617",
         "frontend/src/pages/UploadPage.tsx:250",
         "frontend/src/components/ExcelUploadModal.tsx:40",
         "frontend/src/components/ExcelUploadModal.tsx:136",
@@ -14887,14 +14887,14 @@
         "frontend/src/components/ExcelUploadModal.tsx:350",
         "frontend/src/utils/salesImportPreview.ts:117",
         "src/upload/upload.controller.ts:283",
-        "src/upload/upload.service.ts:1371",
-        "src/upload/upload.service.ts:1465",
-        "src/upload/upload.service.ts:1468",
-        "src/upload/upload.service.ts:1495",
-        "src/upload/upload.service.ts:1515",
-        "src/upload/upload.service.ts:1548",
-        "src/upload/upload.service.ts:1645",
-        "src/upload/upload.service.ts:1658"
+        "src/upload/upload.service.ts:1357",
+        "src/upload/upload.service.ts:1451",
+        "src/upload/upload.service.ts:1454",
+        "src/upload/upload.service.ts:1481",
+        "src/upload/upload.service.ts:1501",
+        "src/upload/upload.service.ts:1534",
+        "src/upload/upload.service.ts:1631",
+        "src/upload/upload.service.ts:1644"
       ],
       "related": [
         "SAL-006",
@@ -14970,7 +14970,7 @@
       "evidence": [
         "frontend/src/components/SalesOrderDetail.tsx:776",
         "src/system/system.controller.ts:57",
-        "src/system/system.controller.ts:128",
+        "src/system/system.controller.ts:134",
         "frontend/src/App.tsx:609",
         "frontend/src/App.tsx:607",
         "frontend/src/pages/SalesPage.tsx:203",
@@ -16384,9 +16384,9 @@
         "frontend/src/pages/settings/ApiKeysTab.tsx:114",
         "frontend/src/pages/settings/ApiKeysTab.tsx:137",
         "frontend/src/pages/settings/ApiKeysTab.tsx:140",
-        "src/system/system.controller.ts:88",
-        "src/system/system.controller.ts:96",
-        "src/system/system.controller.ts:104",
+        "src/system/system.controller.ts:94",
+        "src/system/system.controller.ts:102",
+        "src/system/system.controller.ts:110",
         "src/system/agent-api.controller.ts:13",
         "src/system/agent-api.controller.ts:29",
         "src/system/agent-api.controller.ts:38",
@@ -17372,8 +17372,8 @@
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:34",
-        "src/upload/upload.service.ts:615",
-        "src/upload/upload.service.ts:631"
+        "src/upload/upload.service.ts:601",
+        "src/upload/upload.service.ts:617"
       ],
       "related": [
         "COR-015",
@@ -17449,8 +17449,8 @@
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:34",
-        "src/upload/upload.service.ts:615",
-        "src/upload/upload.service.ts:631"
+        "src/upload/upload.service.ts:601",
+        "src/upload/upload.service.ts:617"
       ],
       "related": [
         "COR-017",
@@ -17523,8 +17523,8 @@
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:34",
-        "src/upload/upload.service.ts:615",
-        "src/upload/upload.service.ts:631"
+        "src/upload/upload.service.ts:601",
+        "src/upload/upload.service.ts:617"
       ],
       "related": [
         "COR-025",
@@ -22086,9 +22086,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/system/system.controller.ts:159",
-        "src/system/system.controller.ts:163",
-        "src/system/system.service.ts:556"
+        "src/system/system.controller.ts:165",
+        "src/system/system.controller.ts:169",
+        "src/system/system.service.ts:564"
       ],
       "related": [
         "WEB-003"
@@ -22134,7 +22134,7 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "src/system/system.controller.ts:126"
+        "src/system/system.controller.ts:132"
       ],
       "related": [
         "WEB-001"
@@ -22326,7 +22326,7 @@
       },
       "evidence": [
         "src/website/entities/blog-post.entity.ts:40",
-        "src/system/system.controller.ts:121",
+        "src/system/system.controller.ts:127",
         "src/auth/permission-catalog.ts:31"
       ],
       "related": [

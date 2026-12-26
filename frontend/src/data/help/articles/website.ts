@@ -18,9 +18,9 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         audience: ["Người tích hợp website Cloud có quyền nhóm CMS:view, SYSTEM:update"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "src/system/system.controller.ts:159",
-            "src/system/system.controller.ts:163",
-            "src/system/system.service.ts:556",
+            "src/system/system.controller.ts:165",
+            "src/system/system.controller.ts:169",
+            "src/system/system.service.ts:564",
         ],
         related: ["WEB-003"],
         steps: [
@@ -50,7 +50,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         audience: ["Người tích hợp website Cloud có quyền nhóm SYSTEM:update"],
         verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
-            "src/system/system.controller.ts:126",
+            "src/system/system.controller.ts:132",
         ],
         related: ["WEB-001"],
         steps: [
@@ -174,7 +174,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'src/website/entities/blog-post.entity.ts:40',
-            "src/system/system.controller.ts:121",
+            "src/system/system.controller.ts:127",
             "src/auth/permission-catalog.ts:31",
         ],
         related: ["WEB-005"],
