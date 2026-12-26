@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Table, Button, Input, Modal, message, InputNumber, Tooltip, Select, DatePicker, Tag, Alert, Checkbox, Radio, Divider, Spin, Dropdown, Space, Badge } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Table, Button, Input, Modal, message, InputNumber, Tooltip, Select, DatePicker, Tag, Alert, Checkbox, Radio, Divider, Spin, Dropdown, Space, Badge, Collapse } from 'antd';
 import { 
     CarOutlined, CheckCircleOutlined, PrinterOutlined, MailOutlined, EditOutlined, 
     UploadOutlined, DeleteOutlined, AppstoreOutlined, ThunderboltOutlined, 
@@ -40,6 +40,15 @@ import {
 import CreateSalesReturnModal from './CreateSalesReturnModal';
 import { canOrderCreateReturn } from '../../utils/salesReturnHelper';
 import { geocodeAndQuoteLalamove, initializeLalamoveDropoff } from './lalamoveBooking';
+import { formatCurrencyVND } from '../../utils/alertsHelper';
+import { formatInvoiceDate } from '../../utils/dateUtils';
+import {
+    buildOfficialExportSummary,
+    calculateDeliveryLineProgress,
+    getBookStockLockReason,
+    sanitizePermissionMessage,
+    summarizeDeliveryLines,
+} from '../../utils/salesPayStockHelpers';
 
 const extractAddressString = (val: any, fallback = ''): string => {
     if (!val) return fallback;
@@ -84,12 +93,12 @@ interface Props {
 const shippingModules = ['SALES', 'INVENTORY'];
 
 const deliveryStatusLabels: Record<string, string> = {
-    DRAFT: 'Phiếu nháp',
-    PENDING_EXPORT: 'Chờ xuất kho',
-    SHIPPED: 'Đã xuất kho',
-    DELIVERING: 'Đang giao',
-    DELIVERED: 'Đã giao hàng',
-    COMPLETED: 'Hoàn tất',
+    DRAFT: 'Nháp — chưa trừ kho',
+    PENDING_EXPORT: 'Chính thức — chờ xuất kho',
+    SHIPPED: 'Chính thức — đã trừ kho',
+    DELIVERING: 'Đang giao (đã trừ kho)',
+    DELIVERED: 'Đã giao hàng (đã trừ kho)',
+    COMPLETED: 'Hoàn tất (đã trừ kho)',
 };
 
 const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess }) => {
@@ -97,6 +106,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [isModalOpen, setIsModalOpen] = useState(false);
     const { pending, start, finish } = usePendingActions<number | 'save-delivery'>();
     const savingDelivery = pending.has('save-delivery');
+    const savingDeliveryRef = useRef(false);
+    const [expandedOptionalPanels, setExpandedOptionalPanels] = useState<string[]>([]);
     const [shipNote, setShipNote] = useState('');
     const [shipItems, setShipItems] = useState<any[]>([]);
     const [editingDeliveryId, setEditingDeliveryId] = useState<number | null>(null);
@@ -136,11 +147,17 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const canDeleteSales = usePermission('SALES', 'delete');
     const canUpdateSales = usePermission('SALES', 'update');
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
-    const deliveryZnsGuard = getDeliveryZnsActionState({
+    const rawDeliveryZnsGuard = getDeliveryZnsActionState({
         entitlementsLoading,
         isMarketingEnabled: isEnabled(PackageKey.MARKETING),
         canUpdateSales,
     });
+    const deliveryZnsGuard = {
+        ...rawDeliveryZnsGuard,
+        reason: rawDeliveryZnsGuard.reason
+            ? sanitizePermissionMessage(rawDeliveryZnsGuard.reason, 'Bạn không có quyền gửi ZNS thông báo giao hàng.')
+            : undefined,
+    };
     const canViewPackingSpecs = usePermission('PRODUCT', 'view');
     const [packingError, setPackingError] = useState('');
     const [shippingConfigDenied, setShippingConfigDenied] = useState(false);
@@ -550,10 +567,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 const feeVal = Number(res.data.fee.fee) || 0;
                 setShippingCost(feeVal);
                 setEstimatedFeeInfo(res.data.fee);
-                message.success(`Cước GHTK ước tính: ${feeVal.toLocaleString()}đ (${dist ? dist + ', ' : ''}${prov})`);
+                message.success(`Cước GHTK ước tính: ${formatCurrencyVND(feeVal)} (${dist ? dist + ', ' : ''}${prov})`);
             }
         } catch (e: any) {
-            message.error(e.response?.data?.message || 'Lỗi khi tính cước GHTK');
+            message.error(sanitizePermissionMessage(e.response?.data?.message, 'Lỗi khi tính cước GHTK'));
         } finally {
             setGhtkEstimateLoading(false);
         }
@@ -744,7 +761,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <b>Hình thức gửi:</b> {isPostDelivery ? 'Giao tại bưu cục / cửa hàng GHTK (Shop tự mang gửi)' : 'Shipper GHTK đến lấy tại kho'}
                     </div>
                     <div style={{ gridColumn: 'span 2' }}>
-                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal.toLocaleString('vi-VN')} đ</span>
+                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{formatCurrencyVND(totalVal)}</span>
                     </div>
                     {(delivery.packing_spec_name || packingSpecName) && (
                         <div style={{ gridColumn: 'span 2' }}><b>Quy cách:</b> {delivery.packing_spec_name || packingSpecName}</div>
@@ -1011,12 +1028,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 const feeVal = Number(res.data.estimatedFee) || 0;
                 setLalamoveEstimatedFeeInfo(res.data);
                 setShippingCost(feeVal);
-                message.success(`Cước Lalamove ước tính (${res.data.vehicleName}): ${feeVal.toLocaleString()}đ (~${res.data.distanceKm} km)`);
+                message.success(`Cước Lalamove ước tính (${res.data.vehicleName}): ${formatCurrencyVND(feeVal)} (~${res.data.distanceKm} km)`);
             } else {
                 message.warning(res.data?.message || 'Không nhận được báo giá từ Lalamove');
             }
         } catch (e: any) {
-            message.error(e.response?.data?.message || 'Lỗi khi tra cước Lalamove');
+            message.error(sanitizePermissionMessage(e.response?.data?.message, 'Lỗi khi tra cước Lalamove'));
         } finally {
             setLalamoveEstimateLoading(false);
         }
@@ -1026,7 +1043,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         if (lalamoveEstimatedFeeInfo?.estimatedFee !== undefined) {
             const feeVal = Number(lalamoveEstimatedFeeInfo.estimatedFee) || 0;
             setShippingCost(feeVal);
-            message.success(`Đã áp dụng cước Lalamove: ${feeVal.toLocaleString()}đ vào Chi phí VC`);
+            message.success(`Đã áp dụng cước Lalamove: ${formatCurrencyVND(feeVal)} vào Chi phí VC`);
         }
     };
 
@@ -1209,8 +1226,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         // Lookup stock from products list
         const productInfo = products.find((p: any) => p.value === item.sku);
         const isCombo = productInfo?.type === 'COMBO';
-        const totalStock = productInfo ? Number(productInfo.quantity_in_stock || 0) : 0;
-        const bookingStock = productInfo ? Number(productInfo.approved_booking_stock || 0) : 0;
+        const stockLoaded = Boolean(productInfo || item.product?.quantity_in_stock != null);
+        const totalStock = productInfo
+            ? Number(productInfo.quantity_in_stock || 0)
+            : Number(item.product?.quantity_in_stock || 0);
+        const bookingStock = productInfo
+            ? Number(productInfo.approved_booking_stock || 0)
+            : Number(item.product?.approved_booking_stock || 0);
         let stock = Math.max(0, totalStock - bookingStock);
 
         // Build combo children with individual stock info
@@ -1245,6 +1267,25 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             }
         }
 
+        const unit = String(item.unit || item.product?.unit || productInfo?.unit || '').trim();
+        const rawWarehouseStocks =
+            productInfo?.warehouse_stocks ||
+            productInfo?.stocks ||
+            item.warehouse_stocks ||
+            item.product?.stocks ||
+            null;
+
+        const progress = calculateDeliveryLineProgress({
+            ordered,
+            booked: item.booked_quantity || 0,
+            pending,
+            delivered,
+            stock,
+            stockLoaded,
+            unit,
+            unitPrice: price,
+            warehouseStocks: Array.isArray(rawWarehouseStocks) ? rawWarehouseStocks : null,
+        });
 
         return {
             id: item.id,
@@ -1252,20 +1293,27 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             name: item.product?.name || productInfo?.label || item.sku,
             unitPrice: price,
             stock,
-            ordered,
-            delivered,
-            pending,
-            remaining,
-            totalVal: calculateDeliveryLineValue(ordered, price),
-            deliveredVal: calculateDeliveryLineValue(delivered, price),
-            pendingVal: calculateDeliveryLineValue(pending, price),
-            remainingVal: calculateDeliveryLineValue(remaining, price),
+            stockLoaded,
+            availableStock: progress.availableStock,
+            unit: progress.unit,
+            ordered: progress.ordered,
+            booked: progress.booked,
+            delivered: progress.delivered,
+            pending: progress.pending,
+            remaining: progress.remaining,
+            totalVal: progress.totalVal,
+            deliveredVal: progress.deliveredVal,
+            pendingVal: progress.pendingVal,
+            remainingVal: progress.remainingVal,
+            warehouseStocks: progress.warehouseStocks,
             bookingStatus: item.booking_status || 'NONE',
-            bookedQuantity: item.booked_quantity || 0,
+            bookedQuantity: progress.booked,
             isCombo,
             comboChildren
         };
     });
+
+    const deliveryTotalsSummary = useMemo(() => summarizeDeliveryLines(summaryData), [summaryData]);
 
     const [bookingLoadingId, setBookingLoadingId] = useState<number | null>(null);
 
@@ -1278,13 +1326,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 items: [{ itemId: item.id, quantity: item.remaining }]
             });
             if (res.data?.success === false) {
-                message.error(res.data.errors?.join(', ') || 'Không thể giữ kho');
+                message.error(sanitizePermissionMessage(res.data.errors?.join(', '), 'Không thể giữ kho'));
             } else {
                 message.success(res.data?.message || 'Đã giữ kho thành công');
                 onSuccess();
             }
         } catch (e: any) {
-            message.error(e.response?.data?.message || 'Lỗi khi giữ kho');
+            message.error(sanitizePermissionMessage(e.response?.data?.message, 'Lỗi khi giữ kho'));
         } finally {
             setBookingLoadingId(null);
         }
@@ -1577,6 +1625,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
     const openCreateModal = (preset: 'none' | 'chanh_xe' | 'direct' = 'none') => {
         if (!canCreateSales) return;
+        setExpandedOptionalPanels([]);
         setEditingDeliveryId(null);
         setIsDraft(false);
         setShipStatus('PENDING_EXPORT');
@@ -1585,6 +1634,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             return {
                 sku: d.sku, 
                 name: d.name || d.sku,
+                unit: d.unit || '',
                 unitPrice: d.unitPrice || 0,
                 max: d.remaining, 
                 stock: d.stock || 0,
@@ -1762,6 +1812,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
     const openEditModal = (delivery: any) => {
         if (!canUpdateSales) return;
+        setExpandedOptionalPanels([]);
         setEditingDeliveryId(delivery.id);
         setIsDraft(delivery.status === 'DRAFT');
         setShipStatus(delivery.status || 'PENDING_EXPORT');
@@ -1825,6 +1876,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             return {
                 sku: d.sku, 
                 name: d.name || d.sku,
+                unit: d.unit || '',
                 unitPrice: d.unitPrice || 0,
                 max: max, 
                 stock: d.stock || 0,
@@ -1883,8 +1935,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }
     };
 
-    const handleShip = async () => {
-        if (!(editingDeliveryId ? canUpdateSales : canCreateSales) || !start('save-delivery')) return;
+    const executeShip = async () => {
+        if (!(editingDeliveryId ? canUpdateSales : canCreateSales) || savingDeliveryRef.current || !start('save-delivery')) return;
+        savingDeliveryRef.current = true;
         try {
             const isGhtk = (shippingCarrier || '').toUpperCase().includes('GHTK');
             const payload = {
@@ -1979,7 +2032,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         });
                     } catch (pushErr: any) {
                         message.warning({
-                            content: `Đã tạo phiếu xuất kho nhưng chưa tạo được vận đơn GHTK: ${pushErr.response?.data?.message || pushErr.message}. Bạn có thể bấm "Đẩy GHTK" sau.`,
+                            content: `Đã tạo phiếu xuất kho nhưng chưa tạo được vận đơn GHTK: ${sanitizePermissionMessage(pushErr.response?.data?.message || pushErr.message, 'Không thể đẩy GHTK')}. Bạn có thể bấm "Đẩy GHTK" sau.`,
                             key: 'ghtk_push',
                             duration: 6
                         });
@@ -2005,12 +2058,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         });
                     } catch (pushErr: any) {
                         message.warning({
-                            content: `Đã tạo phiếu xuất kho nhưng chưa đặt được cuốc xe Lalamove: ${pushErr.response?.data?.message || pushErr.message}. Bạn có thể bấm "Đặt xe Lalamove" sau.`,
+                            content: `Đã tạo phiếu xuất kho nhưng chưa đặt được cuốc xe Lalamove: ${sanitizePermissionMessage(pushErr.response?.data?.message || pushErr.message, 'Không thể đặt xe')}. Bạn có thể bấm "Đặt xe Lalamove" sau.`,
                             duration: 6
                         });
                     }
                 } else {
-                    message.success('Đã tạo yêu cầu xuất kho');
+                    message.success(isDraft ? 'Đã tạo phiếu xuất nháp (chưa trừ kho)' : 'Đã tạo phiếu xuất kho chính thức');
                 }
             }
 
@@ -2018,10 +2071,46 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             fetchHistory(); 
             onSuccess();
         } catch (e: any) { 
-            message.error(e.response?.data?.message || 'Lỗi lưu phiếu xuất kho'); 
+            message.error(sanitizePermissionMessage(e.response?.data?.message, 'Lỗi lưu phiếu xuất kho')); 
         } finally {
+            savingDeliveryRef.current = false;
             finish('save-delivery');
         }
+    };
+
+    const handleShip = () => {
+        if (!(editingDeliveryId ? canUpdateSales : canCreateSales) || savingDelivery || savingDeliveryRef.current) return;
+        if (isDraft || editingDeliveryId) {
+            void executeShip();
+            return;
+        }
+        const confirmSummary = buildOfficialExportSummary({
+            warehouseName: order?.warehouse_name || order?.warehouse_code || 'Kho Thành Phẩm (Trung tâm)',
+            items: shipItems,
+        });
+        Modal.confirm({
+            title: 'Xác nhận tạo phiếu xuất chính thức?',
+            okText: 'Xác nhận tạo phiếu chính thức',
+            cancelText: 'Kiểm tra lại',
+            content: (
+                <div style={{ marginTop: 8, fontSize: 13, background: '#f8fafc', padding: 10, borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                    <div style={{ marginBottom: 4 }}>
+                        <Tag color="orange">Chính thức — chờ xuất kho</Tag>
+                        <span style={{ fontSize: 12, color: '#64748b' }}>Phiếu sẽ gửi bộ phận Kho xác nhận xuất và trừ tồn kho.</span>
+                    </div>
+                    <div><b>Kho ảnh hưởng:</b> {confirmSummary.warehouseName}</div>
+                    <div><b>Số dòng sản phẩm:</b> {confirmSummary.lineCount} dòng</div>
+                    <div>
+                        <b>Tổng số lượng xuất:</b>{' '}
+                        <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: '#272F72' }}>
+                            {confirmSummary.totalQuantity.toLocaleString('vi-VN')}
+                            {confirmSummary.unit ? ` ${confirmSummary.unit}` : ''}
+                        </span>
+                    </div>
+                </div>
+            ),
+            onOk: () => executeShip(),
+        });
     };
 
     const handlePrint = (delivery: any) => {
@@ -2251,67 +2340,120 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 {r.isCombo && <Tag color="purple" style={{ margin: '0 0 0 6px', fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>COMBO</Tag>}
                             </span>
                         )},
-                        { title: 'Trạng thái', width: 100, align: 'center', render: (r: any) => {
+                        { title: 'Trạng thái', width: 115, align: 'center', render: (r: any) => {
                             if (r.remaining <= 0) return <Tag color="blue" style={{ margin: 0 }}>Đã giao đủ</Tag>;
-                            if (r.bookingStatus === 'CONFIRMED') return <Tag color="green" style={{ margin: 0 }}>Sẵn sàng</Tag>;
-                            if (r.bookingStatus === 'TEMPORARY') return <Tag color="orange" style={{ margin: 0 }}>Chưa duyệt</Tag>;
-                            
+                            if (r.bookingStatus === 'CONFIRMED') return <Tag color="green" style={{ margin: 0 }}>Đã giữ kho</Tag>;
+                            if (r.bookingStatus === 'TEMPORARY') return <Tag color="orange" style={{ margin: 0 }}>Chờ duyệt giữ</Tag>;
+
+                            const lockReason = getBookStockLockReason({
+                                canCreateSales,
+                                orderStatus: order?.status,
+                                bookingStatus: r.bookingStatus,
+                                remaining: r.remaining,
+                                stockLoaded: r.stockLoaded,
+                                availableStock: r.availableStock,
+                            });
+
                             return (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
                                     <Tag style={{ margin: 0 }}>Chưa giữ kho</Tag>
-                                    {canCreateSales && r.remaining > 0 && (
-                                        <Button 
-                                            size="small" 
-                                            type="primary" 
-                                            ghost 
-                                            loading={bookingLoadingId === r.id}
-                                            onClick={() => handleBookSingleItem(r)}
-                                            style={{ fontSize: 10, padding: '0 8px', height: 22 }}
-                                        >
-                                            Book kho
-                                        </Button>
-                                    )}
+                                    <Tooltip title={lockReason || 'Giữ tồn kho khả dụng cho mặt hàng này'}>
+                                        <span>
+                                            <Button
+                                                size="small"
+                                                type="primary"
+                                                ghost
+                                                disabled={Boolean(lockReason)}
+                                                loading={bookingLoadingId === r.id}
+                                                onClick={() => !lockReason && handleBookSingleItem(r)}
+                                                style={{ fontSize: 10, padding: '0 8px', height: 22 }}
+                                            >
+                                                Giữ kho
+                                            </Button>
+                                        </span>
+                                    </Tooltip>
                                 </div>
                             );
                         }},
-                        { title: 'TK khả dụng', dataIndex: 'stock', align: 'center', width: 90, render: (v: any, r: any) => (
-                            <span style={{ color: v > 0 ? '#52c41a' : '#f5222d', fontWeight: 'bold' }}>
-                                {v}
-                                {r.isCombo && <Tooltip title="Expand để xem tồn kho từng SP con"><AppstoreOutlined style={{ marginLeft: 4, color: '#722ed1', fontSize: 11 }} /></Tooltip>}
+                        { title: 'Có sẵn', dataIndex: 'availableStock', align: 'right', width: 120, render: (v: number | null, r: any) => (
+                            <div style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                {v !== null ? (
+                                    <span style={{ color: v > 0 ? '#52c41a' : '#f5222d', fontWeight: 700 }}>
+                                        {v.toLocaleString('vi-VN')}{r.unit ? ` ${r.unit}` : ''}
+                                    </span>
+                                ) : (
+                                    <span style={{ color: '#8c8c8c' }}>—</span>
+                                )}
+                                {r.isCombo && <Tooltip title="Mở rộng để xem tồn kho từng SP con"><AppstoreOutlined style={{ marginLeft: 4, color: '#722ed1', fontSize: 11 }} /></Tooltip>}
+                                {Array.isArray(r.warehouseStocks) && r.warehouseStocks.length > 0 && (
+                                    <div style={{ marginTop: 2, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+                                        {r.warehouseStocks.map((ws: any, idx: number) => (
+                                            <span key={idx} style={{ fontSize: 10, color: '#475569' }}>
+                                                {ws.warehouseName || ws.warehouseCode}: {Number(ws.quantity).toLocaleString('vi-VN')}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )},
+                        { title: 'Đặt', dataIndex: 'ordered', align: 'right', width: 85, render: (v: number, r: any) => (
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{v.toLocaleString('vi-VN')}{r.unit ? ` ${r.unit}` : ''}</span>
+                        )},
+                        { title: 'Đã giữ', dataIndex: 'booked', align: 'right', width: 85, render: (v: number, r: any) => (
+                            <span style={{ fontVariantNumeric: 'tabular-nums', color: v > 0 ? '#0958d9' : '#8c8c8c', fontWeight: v > 0 ? 600 : 400 }}>
+                                {v.toLocaleString('vi-VN')}{r.unit ? ` ${r.unit}` : ''}
                             </span>
                         )},
-                        { title: 'SL Đặt', dataIndex: 'ordered', align: 'center', width: 70 },
-                        { title: 'Chờ xuất', dataIndex: 'pending', align: 'center', width: 70, render: (v: any) => v > 0 ? <b style={{ color: '#faad14' }}>{v}</b> : <span style={{ color: '#ccc' }}>0</span> },
-                        { title: 'Đã giao', dataIndex: 'delivered', align: 'center', width: 70, render: (v: any) => <b style={{ color: 'green' }}>{v}</b> },
-                        { title: 'Còn lại', dataIndex: 'remaining', align: 'center', width: 70, render: (v: any) => v > 0 ? <b style={{ color: 'red' }}>{v}</b> : <CheckCircleOutlined style={{ color: 'green' }} /> },
-
-                        { title: 'Tổng tiền hàng', dataIndex: 'totalVal', align: 'right', render: (v: number) => v.toLocaleString() },
-                        { title: 'Đã giao (đ)', dataIndex: 'deliveredVal', align: 'right', render: (v: number) => <span style={{ color: 'green' }}>{v.toLocaleString()}</span> },
-                        { title: 'Còn lại (đ)', dataIndex: 'remainingVal', align: 'right', render: (v: number) => <span style={{ color: 'red', fontWeight: 'bold' }}>{v.toLocaleString()}</span> },
+                        { title: 'Chờ xuất', dataIndex: 'pending', align: 'right', width: 85, render: (v: number, r: any) => (
+                            <span style={{ fontVariantNumeric: 'tabular-nums', color: v > 0 ? '#d48806' : '#8c8c8c', fontWeight: v > 0 ? 600 : 400 }}>
+                                {v.toLocaleString('vi-VN')}{r.unit ? ` ${r.unit}` : ''}
+                            </span>
+                        )},
+                        { title: 'Đã giao', dataIndex: 'delivered', align: 'right', width: 85, render: (v: number, r: any) => (
+                            <span style={{ fontVariantNumeric: 'tabular-nums', color: 'green', fontWeight: 600 }}>
+                                {v.toLocaleString('vi-VN')}{r.unit ? ` ${r.unit}` : ''}
+                            </span>
+                        )},
+                        { title: 'Còn lại', dataIndex: 'remaining', align: 'right', width: 90, render: (v: number, r: any) => (
+                            v > 0 ? (
+                                <span style={{ fontVariantNumeric: 'tabular-nums', color: '#cf1322', fontWeight: 700 }}>
+                                    {v.toLocaleString('vi-VN')}{r.unit ? ` ${r.unit}` : ''}
+                                </span>
+                            ) : (
+                                <span style={{ fontVariantNumeric: 'tabular-nums', color: 'green' }}>
+                                    <CheckCircleOutlined /> 0{r.unit ? ` ${r.unit}` : ''}
+                                </span>
+                            )
+                        )},
+                        { title: 'Tổng tiền hàng', dataIndex: 'totalVal', align: 'right', width: 120, render: (v: number) => <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCurrencyVND(v)}</span> },
+                        { title: 'Đã giao (đ)', dataIndex: 'deliveredVal', align: 'right', width: 115, render: (v: number) => <span style={{ color: 'green', fontVariantNumeric: 'tabular-nums' }}>{formatCurrencyVND(v)}</span> },
+                        { title: 'Còn lại (đ)', dataIndex: 'remainingVal', align: 'right', width: 115, render: (v: number) => <span style={{ color: '#cf1322', fontWeight: 'bold', fontVariantNumeric: 'tabular-nums' }}>{formatCurrencyVND(v)}</span> },
                     ]}
-                    summary={(pageData: readonly any[]) => {
-                        let totalAmount = 0;
-                        let totalDelivered = 0;
-                        let totalPending = 0;
-                        let totalRemaining = 0;
-
-                        pageData.forEach((item) => {
-                            totalAmount += (item.totalVal || 0);
-                            totalDelivered += (item.deliveredVal || 0);
-                            totalPending += (item.pendingVal || 0);
-                            totalRemaining += (item.remainingVal || 0);
-                        });
-
-                        return (
-                            <Table.Summary.Row style={{ background: '#fafafa', fontWeight: 'bold' }}>
-                                <Table.Summary.Cell index={0} colSpan={6} align="right">Tổng cộng:</Table.Summary.Cell>
-                                <Table.Summary.Cell index={1} align="right">{totalAmount.toLocaleString()}</Table.Summary.Cell>
-                                <Table.Summary.Cell index={2} align="right"><span style={{ color: 'green' }}>{totalDelivered.toLocaleString()}</span></Table.Summary.Cell>
-                                <Table.Summary.Cell index={3} align="right"><span style={{ color: 'red' }}>{totalRemaining.toLocaleString()}</span></Table.Summary.Cell>
-                            </Table.Summary.Row>
-                        );
-                    }}
                 />
+                <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                    <div style={{ flex: '1 1 320px', background: '#ffffff', border: '1px solid #d6e4ff', borderRadius: 6, padding: '8px 12px', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ fontWeight: 700, color: '#1d39c4', marginBottom: 4 }}>
+                            Tổng số lượng{deliveryTotalsSummary.commonUnit ? ` (${deliveryTotalsSummary.commonUnit})` : ''}:
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', color: '#334155' }}>
+                            <span>Đặt: <b>{deliveryTotalsSummary.totalOrdered.toLocaleString('vi-VN')}</b></span>
+                            <span>Đã giữ: <b style={{ color: '#0958d9' }}>{deliveryTotalsSummary.totalBooked.toLocaleString('vi-VN')}</b></span>
+                            <span>Chờ xuất: <b style={{ color: '#d48806' }}>{deliveryTotalsSummary.totalPending.toLocaleString('vi-VN')}</b></span>
+                            <span>Đã giao: <b style={{ color: 'green' }}>{deliveryTotalsSummary.totalDelivered.toLocaleString('vi-VN')}</b></span>
+                            <span>Còn lại: <b style={{ color: '#cf1322' }}>{deliveryTotalsSummary.totalRemaining.toLocaleString('vi-VN')}</b></span>
+                        </div>
+                    </div>
+                    <div style={{ flex: '1 1 320px', background: '#ffffff', border: '1px solid #b7eb8f', borderRadius: 6, padding: '8px 12px', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ fontWeight: 700, color: '#237804', marginBottom: 4 }}>
+                            Tổng tiền hàng:
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', color: '#334155' }}>
+                            <span>Tổng đơn: <b>{formatCurrencyVND(deliveryTotalsSummary.totalAmount)}</b></span>
+                            <span>Đã giao: <b style={{ color: 'green' }}>{formatCurrencyVND(deliveryTotalsSummary.deliveredAmount)}</b></span>
+                            <span>Còn lại: <b style={{ color: '#cf1322' }}>{formatCurrencyVND(deliveryTotalsSummary.remainingAmount)}</b></span>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             {/* MULTI-LEG SHIPPING HIGHLIGHT BANNER */}
@@ -2365,16 +2507,25 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             </div>
             <Table dataSource={history} rowKey="id" pagination={false} size="small" bordered scroll={{ x: 1080 }} columns={[
                 { title: 'Mã phiếu', dataIndex: 'code', render: (t: any) => <b>{t}</b> },
-                { title: 'Ngày giao', render: (r: any) => dayjs(r.delivery_date).format('DD/MM/YYYY') },
+                { title: 'Ngày giao', render: (r: any) => formatInvoiceDate(r.delivery_date) },
                 {
-                    title: 'Trạng thái', align: 'center', render: (r: any) => (
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                            <Tag color={r.status === 'SHIPPED' ? 'green' : r.status === 'DRAFT' ? 'default' : 'orange'}>
-                                {deliveryStatusLabels[r.status] ?? r.status}
-                            </Tag>
-                            {r.email_sent && <span style={{ fontSize: 10, color: 'green' }}><CheckCircleOutlined /> Email: Sent</span>}
-                        </div>
-                    )
+                    title: 'Trạng thái', align: 'center', render: (r: any) => {
+                        const tagColor = r.status === 'DRAFT'
+                            ? 'default'
+                            : r.status === 'PENDING_EXPORT'
+                                ? 'orange'
+                                : r.status === 'DELIVERING'
+                                    ? 'blue'
+                                    : 'green';
+                        return (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                                <Tag color={tagColor}>
+                                    {deliveryStatusLabels[r.status] ?? r.status}
+                                </Tag>
+                                {r.email_sent && <span style={{ fontSize: 10, color: 'green' }}><CheckCircleOutlined /> Email: Sent</span>}
+                            </div>
+                        );
+                    }
                 },
                 { title: 'Người công trình', render: (r) => (r.contact_name ? <span>{r.contact_name} <br /><small>{r.contact_phone}</small></span> : '-') },
                 {
@@ -2581,15 +2732,46 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 icon: <CheckCircleOutlined style={{ color: editBlockReason ? '#bfbfbf' : '#52c41a' }} />,
                                 label: editBlockReason ? <Tooltip title={editBlockReason}><span>Duyệt phiếu chính thức</span></Tooltip> : 'Duyệt phiếu chính thức',
                                 disabled: Boolean(editBlockReason),
-                                onClick: async () => {
+                                onClick: () => {
                                     if (!canUpdateSales || editBlockReason) return;
-                                    try {
-                                        await api.post(`/sales/delivery/${r.id}/approve`);
-                                        message.success('Đã chuyển thành phiếu chính thức');
-                                        fetchHistory();
-                                    } catch (e: any) {
-                                        message.error(e.response?.data?.message || 'Không thể cập nhật trạng thái');
-                                    }
+                                    const confirmSummary = buildOfficialExportSummary({
+                                        warehouseName: r.warehouse_name || r.warehouse_code || order?.warehouse_name || 'Kho Thành Phẩm (Trung tâm)',
+                                        items: (r.items || []).map((it: any) => ({
+                                            ...it,
+                                            unit: summaryData.find((s: any) => s.sku === it.sku)?.unit,
+                                        })),
+                                    });
+                                    Modal.confirm({
+                                        title: `Duyệt phiếu ${r.code} thành chính thức?`,
+                                        okText: 'Xác nhận xuất chính thức',
+                                        cancelText: 'Hủy',
+                                        content: (
+                                            <div style={{ marginTop: 8, fontSize: 13, background: '#f8fafc', padding: 10, borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                                                <div style={{ marginBottom: 4 }}>
+                                                    <Tag color="orange">Chính thức — chờ xuất kho</Tag>
+                                                    <span style={{ fontSize: 12, color: '#64748b' }}>Chuyển từ Nháp sang Chính thức để Kho xác nhận xuất và trừ tồn.</span>
+                                                </div>
+                                                <div><b>Kho ảnh hưởng:</b> {confirmSummary.warehouseName}</div>
+                                                <div><b>Số dòng sản phẩm:</b> {confirmSummary.lineCount} dòng</div>
+                                                <div>
+                                                    <b>Tổng số lượng:</b>{' '}
+                                                    <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: '#272F72' }}>
+                                                        {confirmSummary.totalQuantity.toLocaleString('vi-VN')}
+                                                        {confirmSummary.unit ? ` ${confirmSummary.unit}` : ''}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ),
+                                        onOk: async () => {
+                                            try {
+                                                await api.post(`/sales/delivery/${r.id}/approve`);
+                                                message.success('Đã chuyển thành phiếu chính thức');
+                                                fetchHistory();
+                                            } catch (e: any) {
+                                                message.error(sanitizePermissionMessage(e.response?.data?.message, 'Không thể cập nhật trạng thái'));
+                                            }
+                                        },
+                                    });
                                 }
                             });
                         }
@@ -2810,7 +2992,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 {/* DATE SELECTION */}
                 <div style={{ display: 'flex', gap: 15, marginBottom: 10 }}>
                     <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 500 }}>Loại phiếu:</div>
+                        <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                            <span>Loại phiếu:</span>
+                            <Tag color={isDraft ? 'default' : 'orange'} style={{ margin: 0 }}>
+                                {isDraft ? 'Nháp — chưa trừ kho' : 'Chính thức — chờ xuất kho'}
+                            </Tag>
+                        </div>
                         <Select
                             style={{ width: '100%' }}
                             value={isDraft}
@@ -2822,6 +3009,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         return {
                                             sku: d.sku, 
                                             name: d.name || d.sku,
+                                            unit: d.unit || '',
                                             unitPrice: d.unitPrice || 0,
                                             max: d.remaining, 
                                             stock: d.stock || 0,
@@ -2832,13 +3020,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 }
                             }}
                             options={[
-                                { value: false, label: 'Chính thức (Xuất kho)' },
-                                { value: true, label: 'Bản nháp (Chỉ in/gửi khách)' }
+                                { value: false, label: 'Chính thức — xuất kho (gửi Kho trừ tồn)' },
+                                { value: true, label: 'Nháp — chưa trừ kho (chỉ in/gửi khách)' }
                             ]}
                         />
                     </div>
                     <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 500 }}>Ngày xuất kho:</div>
+                        <div style={{ fontWeight: 500, marginBottom: 2 }}>Ngày xuất kho:</div>
                         <DatePicker format="DD/MM/YYYY" value={shipDate} onChange={setShipDate} style={{ width: '100%' }} />
                     </div>
                 </div>
@@ -2917,7 +3105,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 {editingDeliveryId && (
                     <div style={{ marginBottom: 10 }}>
                         <div style={{ fontWeight: 500 }}>Trạng thái phiếu:</div>
-                        <Tag>{deliveryStatusLabels[shipStatus] ?? shipStatus}</Tag>
+                        <Tag color={shipStatus === 'DRAFT' ? 'default' : shipStatus === 'PENDING_EXPORT' ? 'orange' : 'green'}>
+                            {deliveryStatusLabels[shipStatus] ?? shipStatus}
+                        </Tag>
                     </div>
                 )}
 
@@ -3000,335 +3190,363 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         </div>
                     </div>
 
-                    {/* TUYẾN VẬN CHUYỂN ĐA CHẶNG (MULTI-LEG SHIPPING) */}
-                    <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 8, border: '1px solid #cbd5e1', marginTop: 12, marginBottom: 12 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <CarOutlined style={{ color: '#272F72', fontSize: 16 }} />
-                                <span style={{ fontWeight: 700, color: '#1e293b', fontSize: 13 }}>
-                                    Tuyến Vận Chuyển Đa Chặng (Kho ➔ Chành xe ➔ Địa phương ➔ Khách):
-                                </span>
-                                <Tag color={shippingLegs.length > 0 ? "blue" : "default"}>{shippingLegs.length} chặng</Tag>
-                            </div>
-                            <Space size={6} wrap>
-                                <Button size="small" type="primary" ghost icon={<PlusOutlined />} onClick={handleAddLeg}>
-                                    Thêm chặng
-                                </Button>
-                                <Button size="small" onClick={handleApplyChanhXePreset} style={{ color: '#0958d9', borderColor: '#91caff' }}>
-                                    Mẫu 3 Chặng Chành Xe
-                                </Button>
-                                <Button size="small" onClick={handleApplyDirectPreset}>
-                                    Mẫu 1 Chặng Giao Thẳng
-                                </Button>
-                            </Space>
-                        </div>
-
-                        {shippingLegs.length === 0 ? (
-                            <div style={{ textAlign: 'center', padding: '12px', background: '#ffffff', borderRadius: 6, border: '1px dashed #d9d9d9', color: '#64748b', fontSize: 12 }}>
-                                Chưa cấu hình đa chặng. Bạn có thể sử dụng thông tin ĐVVC đơn giản ở trên, hoặc bấm <b>"Mẫu 3 Chặng Chành Xe"</b> để tự động tạo tuyến: Kho ➔ Chành xe ➔ Tỉnh ➔ Khách nhận.
-                            </div>
-                        ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                {shippingLegs.map((leg, idx) => {
-                                    const legFee = Number(leg.shipping_fee !== undefined ? leg.shipping_fee : leg.shipping_cost) || 0;
-                                    const isShopPayer = String(leg.payer || '').toLowerCase() === 'shop';
-                                    return (
-                                        <div key={leg.id || idx} style={{ background: '#ffffff', padding: '10px 12px', borderRadius: 6, border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 260 }}>
-                                                    <Tag color="blue" style={{ fontWeight: 600, margin: 0 }}>Chặng {idx + 1}</Tag>
-                                                    <Input
-                                                        size="small"
-                                                        style={{ fontWeight: 600, maxWidth: 280 }}
-                                                        placeholder="Tên chặng (VD: Kho ra Chành xe)"
-                                                        value={leg.leg_name}
-                                                        onChange={e => handleUpdateLeg(idx, 'leg_name', e.target.value)}
-                                                    />
-                                                    <Select
-                                                        size="small"
-                                                        style={{ width: 140 }}
-                                                        value={leg.status || 'pending'}
-                                                        onChange={val => handleUpdateLeg(idx, 'status', val)}
-                                                        options={[
-                                                            { value: 'pending', label: 'Chờ gửi' },
-                                                            { value: 'delivering', label: 'Đang chuyển' },
-                                                            { value: 'delivered', label: 'Đã đến nơi' }
-                                                        ]}
-                                                    />
-                                                    {idx === 0 && (
-                                                        <Button 
-                                                            size="small" 
-                                                            style={{ color: '#eb6100', borderColor: '#ffbb96', background: '#fff7e6', fontSize: 11 }}
-                                                            onClick={() => {
-                                                                handleUpdateLeg(0, 'carrier_name', 'Lalamove (Xe bán tải 500kg)');
-                                                                handleUpdateLeg(0, 'leg_name', 'Chặng 1: Kho ERP4U ➔ Bến xe / Chành xe');
-                                                                message.info('Đã chọn Lalamove làm đơn vị vận chuyển Chặng 1');
-                                                            }}
-                                                        >
-                                                            Gợi ý Lalamove
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                                <Button
-                                                    size="small"
-                                                    type="text"
-                                                    danger
-                                                    icon={<DeleteOutlined />}
-                                                    onClick={() => handleRemoveLeg(idx)}
-                                                >
-                                                    Xóa chặng
+                    {/* KHỐI TÙY CHỌN: ĐA CHẶNG & ĐÓNG GÓI (THU GỌN MẶC ĐỊNH) */}
+                    <Collapse
+                        size="small"
+                        activeKey={expandedOptionalPanels}
+                        onChange={(keys) => setExpandedOptionalPanels(Array.isArray(keys) ? keys.map(String) : [String(keys)])}
+                        style={{ marginTop: 12, marginBottom: 10, background: '#ffffff' }}
+                        items={[
+                            {
+                                key: 'multi_leg',
+                                label: (
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                                        <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 13 }}>
+                                            <CarOutlined style={{ color: '#272F72', marginRight: 6 }} />
+                                            Tuyến vận chuyển đa chặng (Kho ➔ Chành xe ➔ Địa phương ➔ Khách)
+                                        </span>
+                                        <Tag color={shippingLegs.length > 0 ? 'blue' : 'default'} style={{ margin: 0 }}>
+                                            {shippingLegs.length} chặng
+                                        </Tag>
+                                    </div>
+                                ),
+                                children: (
+                                    <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: 6, border: '1px solid #cbd5e1' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                                            <Space size={6} wrap>
+                                                <Button size="small" type="primary" ghost icon={<PlusOutlined />} onClick={handleAddLeg}>
+                                                    Thêm chặng
                                                 </Button>
-                                            </div>
+                                                <Button size="small" onClick={handleApplyChanhXePreset} style={{ color: '#0958d9', borderColor: '#91caff' }}>
+                                                    Mẫu 3 Chặng Chành Xe
+                                                </Button>
+                                                <Button size="small" onClick={handleApplyDirectPreset}>
+                                                    Mẫu 1 Chặng Giao Thẳng
+                                                </Button>
+                                            </Space>
+                                        </div>
 
-                                            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr 1.2fr', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-                                                <div>
-                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Đơn vị / Tài xế / Chành xe:</div>
-                                                    <Input
-                                                        size="small"
-                                                        placeholder="VD: Chành xe Tô Châu"
-                                                        value={leg.carrier_name}
-                                                        onChange={e => handleUpdateLeg(idx, 'carrier_name', e.target.value)}
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>SĐT liên hệ:</div>
-                                                    <Input
-                                                        size="small"
-                                                        placeholder="090..."
-                                                        value={leg.contact_phone || leg.carrier_phone || ''}
-                                                        onChange={e => {
-                                                            handleUpdateLeg(idx, 'carrier_phone', e.target.value);
-                                                            handleUpdateLeg(idx, 'contact_phone', e.target.value);
-                                                        }}
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Mã VĐ / Biên nhận:</div>
-                                                    <Input
-                                                        size="small"
-                                                        placeholder="VD: TC-88912"
-                                                        value={leg.tracking_code || ''}
-                                                        onChange={e => handleUpdateLeg(idx, 'tracking_code', e.target.value)}
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Cước chặng này:</div>
-                                                    <InputNumber
-                                                        size="small"
-                                                        style={{ width: '100%' }}
-                                                        placeholder="0"
-                                                        value={legFee}
-                                                        onChange={v => {
-                                                            handleUpdateLeg(idx, 'shipping_fee', v || 0);
-                                                            handleUpdateLeg(idx, 'shipping_cost', v || 0);
-                                                        }}
-                                                        formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                                                        addonAfter="đ"
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Người trả cước:</div>
-                                                    <Radio.Group
-                                                        size="small"
-                                                        value={isShopPayer ? 'shop' : 'customer'}
-                                                        onChange={e => handleUpdateLeg(idx, 'payer', e.target.value)}
-                                                    >
-                                                        <Radio.Button value="shop">Shop trả</Radio.Button>
-                                                        <Radio.Button value="customer">Khách trả</Radio.Button>
-                                                    </Radio.Group>
+                                        {shippingLegs.length === 0 ? (
+                                            <div style={{ textAlign: 'center', padding: '12px', background: '#ffffff', borderRadius: 6, border: '1px dashed #d9d9d9', color: '#64748b', fontSize: 12 }}>
+                                                Chưa cấu hình đa chặng. Bạn có thể sử dụng thông tin ĐVVC đơn giản ở trên, hoặc bấm <b>"Mẫu 3 Chặng Chành Xe"</b> để tự động tạo tuyến: Kho ➔ Chành xe ➔ Tỉnh ➔ Khách nhận.
+                                            </div>
+                                        ) : (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                                {shippingLegs.map((leg, idx) => {
+                                                    const legFee = Number(leg.shipping_fee !== undefined ? leg.shipping_fee : leg.shipping_cost) || 0;
+                                                    const isShopPayer = String(leg.payer || '').toLowerCase() === 'shop';
+                                                    return (
+                                                        <div key={leg.id || idx} style={{ background: '#ffffff', padding: '10px 12px', borderRadius: 6, border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 260 }}>
+                                                                    <Tag color="blue" style={{ fontWeight: 600, margin: 0 }}>Chặng {idx + 1}</Tag>
+                                                                    <Input
+                                                                        size="small"
+                                                                        style={{ fontWeight: 600, maxWidth: 280 }}
+                                                                        placeholder="Tên chặng (VD: Kho ra Chành xe)"
+                                                                        value={leg.leg_name}
+                                                                        onChange={e => handleUpdateLeg(idx, 'leg_name', e.target.value)}
+                                                                    />
+                                                                    <Select
+                                                                        size="small"
+                                                                        style={{ width: 140 }}
+                                                                        value={leg.status || 'pending'}
+                                                                        onChange={val => handleUpdateLeg(idx, 'status', val)}
+                                                                        options={[
+                                                                            { value: 'pending', label: 'Chờ gửi' },
+                                                                            { value: 'delivering', label: 'Đang chuyển' },
+                                                                            { value: 'delivered', label: 'Đã đến nơi' }
+                                                                        ]}
+                                                                    />
+                                                                    {idx === 0 && (
+                                                                        <Button 
+                                                                            size="small" 
+                                                                            style={{ color: '#eb6100', borderColor: '#ffbb96', background: '#fff7e6', fontSize: 11 }}
+                                                                            onClick={() => {
+                                                                                handleUpdateLeg(0, 'carrier_name', 'Lalamove (Xe bán tải 500kg)');
+                                                                                handleUpdateLeg(0, 'leg_name', 'Chặng 1: Kho ERP4U ➔ Bến xe / Chành xe');
+                                                                                message.info('Đã chọn Lalamove làm đơn vị vận chuyển Chặng 1');
+                                                                            }}
+                                                                        >
+                                                                            Gợi ý Lalamove
+                                                                        </Button>
+                                                                    )}
+                                                                </div>
+                                                                <Button
+                                                                    size="small"
+                                                                    type="text"
+                                                                    danger
+                                                                    icon={<DeleteOutlined />}
+                                                                    onClick={() => handleRemoveLeg(idx)}
+                                                                >
+                                                                    Xóa chặng
+                                                                </Button>
+                                                            </div>
+
+                                                            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr 1.2fr', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                                                                <div>
+                                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Đơn vị / Tài xế / Chành xe:</div>
+                                                                    <Input
+                                                                        size="small"
+                                                                        placeholder="VD: Chành xe Tô Châu"
+                                                                        value={leg.carrier_name}
+                                                                        onChange={e => handleUpdateLeg(idx, 'carrier_name', e.target.value)}
+                                                                    />
+                                                                </div>
+                                                                <div>
+                                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>SĐT liên hệ:</div>
+                                                                    <Input
+                                                                        size="small"
+                                                                        placeholder="090..."
+                                                                        value={leg.contact_phone || leg.carrier_phone || ''}
+                                                                        onChange={e => {
+                                                                            handleUpdateLeg(idx, 'carrier_phone', e.target.value);
+                                                                            handleUpdateLeg(idx, 'contact_phone', e.target.value);
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <div>
+                                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Mã VĐ / Biên nhận:</div>
+                                                                    <Input
+                                                                        size="small"
+                                                                        placeholder="VD: TC-88912"
+                                                                        value={leg.tracking_code || ''}
+                                                                        onChange={e => handleUpdateLeg(idx, 'tracking_code', e.target.value)}
+                                                                    />
+                                                                </div>
+                                                                <div>
+                                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Cước chặng này:</div>
+                                                                    <InputNumber
+                                                                        size="small"
+                                                                        style={{ width: '100%' }}
+                                                                        placeholder="0"
+                                                                        value={legFee}
+                                                                        onChange={v => {
+                                                                            handleUpdateLeg(idx, 'shipping_fee', v || 0);
+                                                                            handleUpdateLeg(idx, 'shipping_cost', v || 0);
+                                                                        }}
+                                                                        formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                                                                        addonAfter="đ"
+                                                                    />
+                                                                </div>
+                                                                <div>
+                                                                    <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Người trả cước:</div>
+                                                                    <Radio.Group
+                                                                        size="small"
+                                                                        value={isShopPayer ? 'shop' : 'customer'}
+                                                                        onChange={e => handleUpdateLeg(idx, 'payer', e.target.value)}
+                                                                    >
+                                                                        <Radio.Button value="shop">Shop trả</Radio.Button>
+                                                                        <Radio.Button value="customer">Khách trả</Radio.Button>
+                                                                    </Radio.Group>
+                                                                </div>
+                                                            </div>
+
+                                                            <div>
+                                                                <Input
+                                                                    size="small"
+                                                                    placeholder="Ghi chú chặng (VD: Bến xe Miền Đông cổng 3, giao trước 14h, người nhận trả cước...)"
+                                                                    value={leg.notes || leg.note || ''}
+                                                                    onChange={e => {
+                                                                        handleUpdateLeg(idx, 'notes', e.target.value);
+                                                                        handleUpdateLeg(idx, 'note', e.target.value);
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+
+                                                {/* Total legs bar */}
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: '#f1f5f9', borderRadius: 6, flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                                                    <div style={{ fontSize: 12 }}>
+                                                        <b>Tổng cước các chặng:</b>{' '}
+                                                        <span style={{ fontWeight: 600, color: '#1e293b' }}>
+                                                            {formatCurrencyVND(shippingLegs.reduce((sum, l) => sum + (Number(l.shipping_fee !== undefined ? l.shipping_fee : l.shipping_cost) || 0), 0))}
+                                                        </span>
+                                                        {' '}(<span style={{ color: '#272F72' }}>Shop trả: {formatCurrencyVND(shippingLegs.filter(l => String(l.payer || '').toLowerCase() === 'shop').reduce((sum, l) => sum + (Number(l.shipping_fee !== undefined ? l.shipping_fee : l.shipping_cost) || 0), 0))}</span>
+                                                        {' • '}<span style={{ color: '#d4380d' }}>Khách trả: {formatCurrencyVND(shippingLegs.filter(l => String(l.payer || '').toLowerCase() === 'customer').reduce((sum, l) => sum + (Number(l.shipping_fee !== undefined ? l.shipping_fee : l.shipping_cost) || 0), 0))}</span>)
+                                                    </div>
+                                                    <Space size={6}>
+                                                        <Button size="small" icon={<SyncOutlined />} onClick={handleSyncLegsToShippingCost}>
+                                                            Đồng bộ cước Shop trả vào chi phí phiếu
+                                                        </Button>
+                                                        <Button size="small" type="dashed" icon={<MessageOutlined />} onClick={handleSyncLegsToNotice}>
+                                                            Đồng bộ vào mẫu Thông báo
+                                                        </Button>
+                                                    </Space>
                                                 </div>
                                             </div>
+                                        )}
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'packing_spec',
+                                label: (
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                                        <span style={{ fontWeight: 600, color: '#531dab', fontSize: 13 }}>
+                                            <InboxOutlined style={{ marginRight: 6 }} />
+                                            Quy cách đóng gói &amp; Kích thước kiện hàng
+                                        </span>
+                                        <Tag color="purple" style={{ margin: 0 }}>
+                                            {packageCount || 1} kiện • {packageWeight || 500}g{packingSpecName ? ` • ${packingSpecName}` : ''}
+                                        </Tag>
+                                    </div>
+                                ),
+                                children: (
+                                    <div style={{ background: '#f9f0ff', padding: '10px 12px', borderRadius: 6, border: '1px solid #d3adf7' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 8 }}>
+                                            <span style={{ fontSize: 11, color: '#722ed1' }}>
+                                                Nhập kích thước ➜ Tự gợi ý TL quy đổi (có thể sửa tay)
+                                            </span>
+                                        </div>
 
+                                        {/* Row 1: Mẫu quy cách có sẵn - Full width to prevent crushing */}
+                                        <div style={{ marginBottom: 8 }}>
+                                            <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Mẫu quy cách có sẵn:</div>
+                                            <Select
+                                                style={{ width: '100%' }}
+                                                size="small"
+                                                allowClear
+                                                placeholder={!canViewPackingSpecs ? 'Cần quyền xem Sản phẩm để chọn mẫu đóng gói.' : packingError || '-- Chọn mẫu quy cách đóng gói --'}
+                                                disabled={!canViewPackingSpecs || !!packingError}
+                                                value={selectedPackingSpecId || undefined}
+                                                onChange={(val) => handleSelectPackingSpec(val || null)}
+                                                options={packingSpecs.map((spec: any) => {
+                                                    const relevantCategoryIds = (order.items || []).map((it: any) => {
+                                                        const p = products.find((prod: any) => prod.value === it.sku);
+                                                        return p?.category_id;
+                                                    }).filter(Boolean);
+                                                    const relevantProductIds = (order.items || []).map((it: any) => {
+                                                        const p = products.find((prod: any) => prod.value === it.sku);
+                                                        return p?.id;
+                                                    }).filter(Boolean);
+
+                                                    const specCatIds = Array.isArray(spec.category_ids) && spec.category_ids.length > 0
+                                                        ? spec.category_ids
+                                                        : (spec.category_id ? [spec.category_id] : []);
+                                                    const specProdIds = Array.isArray(spec.product_ids) && spec.product_ids.length > 0
+                                                        ? spec.product_ids
+                                                        : (spec.product_id ? [spec.product_id] : []);
+
+                                                    const isMatched = specCatIds.some((id: number) => relevantCategoryIds.includes(id)) ||
+                                                                      specProdIds.some((id: number) => relevantProductIds.includes(id));
+                                                    const isGlobal = specCatIds.length === 0 && specProdIds.length === 0;
+                                                    const catNames = (spec.categories || []).map((c: any) => c.name).join(', ') || spec.category?.name || '';
+                                                    return {
+                                                        value: spec.id,
+                                                        label: (
+                                                            <>
+                                                                {isMatched ? <StarOutlined /> : isGlobal ? <GlobalOutlined /> : null}
+                                                                {(isMatched || isGlobal) && ' '}
+                                                                {`${spec.name}${catNames ? ` [${catNames}]` : ''} (${spec.quantity_per_package} SP/k - ${spec.length_cm}x${spec.width_cm}x${spec.height_cm}cm)`}
+                                                            </>
+                                                        )
+                                                    };
+                                                })}
+                                            />
+                                        </div>
+
+                                        {/* Row 2: Tên quy cách hiển thị & Số kiện hàng */}
+                                        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, marginBottom: 8 }}>
                                             <div>
+                                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Tên quy cách hiển thị:</div>
                                                 <Input
                                                     size="small"
-                                                    placeholder="Ghi chú chặng (VD: Bến xe Miền Đông cổng 3, giao trước 14h, người nhận trả cước...)"
-                                                    value={leg.notes || leg.note || ''}
-                                                    onChange={e => {
-                                                        handleUpdateLeg(idx, 'notes', e.target.value);
-                                                        handleUpdateLeg(idx, 'note', e.target.value);
-                                                    }}
+                                                    placeholder="VD: 5 bộ/kiện"
+                                                    value={packingSpecName}
+                                                    onChange={e => setPackingSpecName(e.target.value)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Số kiện hàng:</div>
+                                                <InputNumber
+                                                    size="small"
+                                                    style={{ width: '100%' }}
+                                                    min={1}
+                                                    value={packageCount}
+                                                    onChange={(v) => handleDimensionOrCountChange(undefined, undefined, undefined, v || 1)}
+                                                    addonAfter="kiện"
                                                 />
                                             </div>
                                         </div>
-                                    );
-                                })}
 
-                                {/* Total legs bar */}
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: '#f1f5f9', borderRadius: 6, flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                                    <div style={{ fontSize: 12 }}>
-                                        <b>Tổng cước các chặng:</b>{' '}
-                                        <span style={{ fontWeight: 600, color: '#1e293b' }}>
-                                            {shippingLegs.reduce((sum, l) => sum + (Number(l.shipping_fee !== undefined ? l.shipping_fee : l.shipping_cost) || 0), 0).toLocaleString()}đ
-                                        </span>
-                                        {' '}(<span style={{ color: '#272F72' }}>Shop trả: {shippingLegs.filter(l => String(l.payer || '').toLowerCase() === 'shop').reduce((sum, l) => sum + (Number(l.shipping_fee !== undefined ? l.shipping_fee : l.shipping_cost) || 0), 0).toLocaleString()}đ</span>
-                                        {' • '}<span style={{ color: '#d4380d' }}>Khách trả: {shippingLegs.filter(l => String(l.payer || '').toLowerCase() === 'customer').reduce((sum, l) => sum + (Number(l.shipping_fee !== undefined ? l.shipping_fee : l.shipping_cost) || 0), 0).toLocaleString()}đ</span>)
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1.3fr', gap: 8, marginBottom: 4 }}>
+                                            <div>
+                                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Dài (Length):</div>
+                                                <InputNumber
+                                                    size="small"
+                                                    style={{ width: '100%' }}
+                                                    min={0}
+                                                    placeholder="Dài"
+                                                    addonAfter="cm"
+                                                    value={packageLength}
+                                                    onChange={(v) => handleDimensionOrCountChange(v, undefined, undefined, undefined)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Rộng (Width):</div>
+                                                <InputNumber
+                                                    size="small"
+                                                    style={{ width: '100%' }}
+                                                    min={0}
+                                                    placeholder="Rộng"
+                                                    addonAfter="cm"
+                                                    value={packageWidth}
+                                                    onChange={(v) => handleDimensionOrCountChange(undefined, v, undefined, undefined)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Cao (Height):</div>
+                                                <InputNumber
+                                                    size="small"
+                                                    style={{ width: '100%' }}
+                                                    min={0}
+                                                    placeholder="Cao"
+                                                    addonAfter="cm"
+                                                    value={packageHeight}
+                                                    onChange={(v) => handleDimensionOrCountChange(undefined, undefined, v, undefined)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2, display: 'flex', justifyContent: 'space-between' }}>
+                                                    <span>TL tính cước:</span>
+                                                    {packageLength && packageWidth && packageHeight ? (
+                                                        <span style={{ fontSize: 10, color: '#722ed1', fontWeight: 500 }}>
+                                                            Thể tích: {Math.round((Number(packageLength) * Number(packageWidth) * Number(packageHeight)) / 6000 * 10) / 10}kg/k
+                                                        </span>
+                                                    ) : null}
+                                                </div>
+                                                <InputNumber
+                                                    style={{ width: '100%' }}
+                                                    size="small"
+                                                    addonAfter="gram"
+                                                    value={packageWeight}
+                                                    onChange={(v: any) => setPackageWeight(v || 500)}
+                                                    placeholder="Gram"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* Bulky Warning Alert */}
+                                        {((Number(packageLength) > 100 || Number(packageWidth) > 100 || Number(packageHeight) > 100 || (Number(packageWeight) / Math.max(1, packageCount || 1)) > 20000)) && (
+                                            <Alert
+                                                style={{ marginTop: 6, fontSize: 11, padding: '4px 8px' }}
+                                                type="warning"
+                                                showIcon
+                                                message={
+                                                    <span>
+                                                        <b>Cảnh báo hàng cồng kềnh:</b> Kiện hàng có kích thước &gt; 100cm hoặc nặng &gt; 20kg. Vận chuyển GHTK Express có thể tính phụ phí cồng kềnh BBS hoặc hạn chế lấy bằng xe máy. Vui lòng tự điều phối phương thức giao nhận phù hợp!
+                                                    </span>
+                                                }
+                                            />
+                                        )}
                                     </div>
-                                    <Space size={6}>
-                                        <Button size="small" icon={<SyncOutlined />} onClick={handleSyncLegsToShippingCost}>
-                                            Đồng bộ cước Shop trả vào chi phí phiếu
-                                        </Button>
-                                        <Button size="small" type="dashed" icon={<MessageOutlined />} onClick={handleSyncLegsToNotice}>
-                                            Đồng bộ vào mẫu Thông báo
-                                        </Button>
-                                    </Space>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* PACKING SPEC & PACKAGE DIMENSIONS */}
-                    <div style={{ background: '#f9f0ff', padding: '10px 12px', borderRadius: 6, border: '1px solid #d3adf7', marginTop: 10, marginBottom: 8 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                            <span style={{ fontSize: 12, fontWeight: 600, color: '#531dab', display: 'flex', alignItems: 'center', gap: 4 }}>
-                                <InboxOutlined /> Quy cách đóng gói & Kích thước kiện hàng (Packing Specs):
-                            </span>
-                            <span style={{ fontSize: 11, color: '#722ed1' }}>
-                                Nhập kích thước ➜ Tự gợi ý TL quy đổi (có thể sửa tay)
-                            </span>
-                        </div>
-
-                        {/* Row 1: Mẫu quy cách có sẵn - Full width to prevent crushing */}
-                        <div style={{ marginBottom: 8 }}>
-                            <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Mẫu quy cách có sẵn:</div>
-                            <Select
-                                style={{ width: '100%' }}
-                                size="small"
-                                allowClear
-                                placeholder={!canViewPackingSpecs ? "Cần quyền xem Sản phẩm để chọn mẫu đóng gói." : packingError || "-- Chọn mẫu quy cách đóng gói --"}
-                                disabled={!canViewPackingSpecs || !!packingError}
-                                value={selectedPackingSpecId || undefined}
-                                onChange={(val) => handleSelectPackingSpec(val || null)}
-                                options={packingSpecs.map((spec: any) => {
-                                    const relevantCategoryIds = (order.items || []).map((it: any) => {
-                                        const p = products.find((prod: any) => prod.value === it.sku);
-                                        return p?.category_id;
-                                    }).filter(Boolean);
-                                    const relevantProductIds = (order.items || []).map((it: any) => {
-                                        const p = products.find((prod: any) => prod.value === it.sku);
-                                        return p?.id;
-                                    }).filter(Boolean);
-
-                                    const specCatIds = Array.isArray(spec.category_ids) && spec.category_ids.length > 0
-                                        ? spec.category_ids
-                                        : (spec.category_id ? [spec.category_id] : []);
-                                    const specProdIds = Array.isArray(spec.product_ids) && spec.product_ids.length > 0
-                                        ? spec.product_ids
-                                        : (spec.product_id ? [spec.product_id] : []);
-
-                                    const isMatched = specCatIds.some((id: number) => relevantCategoryIds.includes(id)) ||
-                                                      specProdIds.some((id: number) => relevantProductIds.includes(id));
-                                    const isGlobal = specCatIds.length === 0 && specProdIds.length === 0;
-                                    const catNames = (spec.categories || []).map((c: any) => c.name).join(', ') || spec.category?.name || '';
-                                    return {
-                                        value: spec.id,
-                                        label: (
-                                            <>
-                                                {isMatched ? <StarOutlined /> : isGlobal ? <GlobalOutlined /> : null}
-                                                {(isMatched || isGlobal) && " "}
-                                                {`${spec.name}${catNames ? ` [${catNames}]` : ''} (${spec.quantity_per_package} SP/k - ${spec.length_cm}x${spec.width_cm}x${spec.height_cm}cm)`}
-                                            </>
-                                        )
-                                    };
-                                })}
-                            />
-                        </div>
-
-                        {/* Row 2: Tên quy cách hiển thị & Số kiện hàng */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, marginBottom: 8 }}>
-                            <div>
-                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Tên quy cách hiển thị:</div>
-                                <Input
-                                    size="small"
-                                    placeholder="VD: 5 bộ/kiện"
-                                    value={packingSpecName}
-                                    onChange={e => setPackingSpecName(e.target.value)}
-                                />
-                            </div>
-                            <div>
-                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Số kiện hàng:</div>
-                                <InputNumber
-                                    size="small"
-                                    style={{ width: '100%' }}
-                                    min={1}
-                                    value={packageCount}
-                                    onChange={(v) => handleDimensionOrCountChange(undefined, undefined, undefined, v || 1)}
-                                    addonAfter="kiện"
-                                />
-                            </div>
-                        </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1.3fr', gap: 8, marginBottom: 4 }}>
-                            <div>
-                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Dài (Length):</div>
-                                <InputNumber
-                                    size="small"
-                                    style={{ width: '100%' }}
-                                    min={0}
-                                    placeholder="Dài"
-                                    addonAfter="cm"
-                                    value={packageLength}
-                                    onChange={(v) => handleDimensionOrCountChange(v, undefined, undefined, undefined)}
-                                />
-                            </div>
-                            <div>
-                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Rộng (Width):</div>
-                                <InputNumber
-                                    size="small"
-                                    style={{ width: '100%' }}
-                                    min={0}
-                                    placeholder="Rộng"
-                                    addonAfter="cm"
-                                    value={packageWidth}
-                                    onChange={(v) => handleDimensionOrCountChange(undefined, v, undefined, undefined)}
-                                />
-                            </div>
-                            <div>
-                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2 }}>Cao (Height):</div>
-                                <InputNumber
-                                    size="small"
-                                    style={{ width: '100%' }}
-                                    min={0}
-                                    placeholder="Cao"
-                                    addonAfter="cm"
-                                    value={packageHeight}
-                                    onChange={(v) => handleDimensionOrCountChange(undefined, undefined, v, undefined)}
-                                />
-                            </div>
-                            <div>
-                                <div style={{ fontSize: 11, color: '#555', marginBottom: 2, display: 'flex', justifyContent: 'space-between' }}>
-                                    <span>TL tính cước:</span>
-                                    {packageLength && packageWidth && packageHeight ? (
-                                        <span style={{ fontSize: 10, color: '#722ed1', fontWeight: 500 }}>
-                                            Thể tích: {Math.round((Number(packageLength) * Number(packageWidth) * Number(packageHeight)) / 6000 * 10) / 10}kg/k
-                                        </span>
-                                    ) : null}
-                                </div>
-                                <InputNumber
-                                    style={{ width: '100%' }}
-                                    size="small"
-                                    addonAfter="gram"
-                                    value={packageWeight}
-                                    onChange={(v: any) => setPackageWeight(v || 500)}
-                                    placeholder="Gram"
-                                />
-                            </div>
-                        </div>
-
-                        {/* Bulky Warning Alert */}
-                        {((Number(packageLength) > 100 || Number(packageWidth) > 100 || Number(packageHeight) > 100 || (Number(packageWeight) / Math.max(1, packageCount || 1)) > 20000)) && (
-                            <Alert
-                                style={{ marginTop: 6, fontSize: 11, padding: '4px 8px' }}
-                                type="warning"
-                                showIcon
-                                message={
-                                    <span>
-                                        <b>Cảnh báo hàng cồng kềnh:</b> Kiện hàng có kích thước &gt; 100cm hoặc nặng &gt; 20kg. Vận chuyển GHTK Express có thể tính phụ phí cồng kềnh BBS hoặc hạn chế lấy bằng xe máy. Vui lòng tự điều phối phương thức giao nhận phù hợp!
-                                    </span>
-                                }
-                            />
-                        )}
-                    </div>
+                                ),
+                            },
+                        ]}
+                    />
 
                     {/* GHTK ENHANCED PANEL */}
                     {shippingCarrier === 'GHTK' && (
@@ -3756,11 +3974,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 return <Tag style={{ margin: 0 }}>Chưa giữ kho</Tag>;
                             }
                         },
-                        { title: 'SL Cần giao', dataIndex: 'max', width: 90, align: 'right' },
+                        { title: 'SL Cần giao', dataIndex: 'max', width: 100, align: 'right', render: (v: number, r: any) => (
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{Number(v || 0).toLocaleString('vi-VN')}{r.unit ? ` ${r.unit}` : ''}</span>
+                        )},
                         { 
                             title: 'Giao lần này', 
                             width: 130,
-                            align: 'center',
+                            align: 'right',
                             render: (_: any, r: any, idx: number) => {
                                 const isRestricted = !isDraft && r.bookingStatus !== 'CONFIRMED' && (r.stock || 0) <= 0;
                                 const isItemsLocked = Boolean(editingDeliveryId) && isDeliveryItemsEditLocked(order?.status, shipStatus);
@@ -3771,7 +3991,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             min={0} 
                                             value={r.quantity} 
                                             disabled={isRestricted || isItemsLocked}
-                                            style={{ width: '100%' }}
+                                            style={{ width: '100%', fontVariantNumeric: 'tabular-nums' }}
                                             onChange={(v: any) => { 
                                                 const newItems = [...shipItems]; 
                                                 newItems[idx].quantity = v || 0; 
@@ -3784,11 +4004,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         },
                         {
                             title: 'Thành tiền',
-                            width: 130,
+                            width: 135,
                             align: 'right',
                             render: (_: any, r: any) => {
                                 const lineTotal = calculateDeliveryLineValue(r.quantity, r.unitPrice);
-                                return <span style={{ fontWeight: 500 }}>{lineTotal.toLocaleString('vi-VN')} đ</span>;
+                                return <span style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{formatCurrencyVND(lineTotal)}</span>;
                             }
                         }
                     ]} 
@@ -3799,16 +4019,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         );
                         return (
                             <Table.Summary fixed>
-                                <Table.Summary.Row style={{ background: '#f8fafc', fontWeight: 600 }}>
-                                    <Table.Summary.Cell index={0} colSpan={2}>
-                                        Tổng cộng đợt xuất này ({pageData.filter(r => Number(r.quantity) > 0).length} sản phẩm):
+                                <Table.Summary.Row style={{ background: '#f8fafc', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                                    <Table.Summary.Cell index={0} colSpan={3}>
+                                        Tổng số lượng đợt xuất ({pageData.filter(r => Number(r.quantity) > 0).length} dòng):
                                     </Table.Summary.Cell>
-                                    <Table.Summary.Cell index={2} />
-                                    <Table.Summary.Cell index={3} align="center">
-                                        <span style={{ color: '#272F72' }}>{totalQty}</span>
+                                    <Table.Summary.Cell index={3} align="right">
+                                        <span style={{ color: '#272F72' }}>{totalQty.toLocaleString('vi-VN')}</span>
                                     </Table.Summary.Cell>
                                     <Table.Summary.Cell index={4} align="right">
-                                        <span style={{ color: '#008444' }}>{totalAmt.toLocaleString('vi-VN')} đ</span>
+                                        <span style={{ color: '#008444' }}>Tiền hàng: {formatCurrencyVND(totalAmt)}</span>
                                     </Table.Summary.Cell>
                                 </Table.Summary.Row>
                             </Table.Summary>
@@ -4095,7 +4314,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             >
                 <div style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                     <span style={{ fontSize: 12, color: '#64748b' }}>
-                        Khách hàng: <b>{order?.customer?.name || order?.customer_name}</b> | Ngày: <b>{dayjs(selectedDeliveryForNotice?.delivery_date).format('DD/MM/YYYY')}</b>
+                        Khách hàng: <b>{order?.customer?.name || order?.customer_name}</b> | Ngày: <b>{formatInvoiceDate(selectedDeliveryForNotice?.delivery_date)}</b>
                     </span>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         <span style={{ fontSize: 12 }}>Đổi mẫu:</span>
@@ -4250,8 +4469,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <div>Mã đơn hàng: <b>{order?.order_code || 'Chưa có'}</b></div>
                         <div>ĐV Vận chuyển: <b>{selectedDeliveryForZns?.shipping_legs?.length ? `${selectedDeliveryForZns.shipping_legs.length} chặng` : (selectedDeliveryForZns?.shipping_carrier || 'Chành xe / Nội bộ')}</b></div>
                         <div>Mã vận đơn: <b>{selectedDeliveryForZns?.tracking_code || 'Chưa có'}</b></div>
-                        <div>Thu COD: <b>{Number(selectedDeliveryForZns?.pick_money || 0).toLocaleString()}đ</b></div>
-                        <div>Ngày giao: <b>{dayjs(selectedDeliveryForZns?.delivery_date).format('DD/MM/YYYY')}</b></div>
+                        <div>Thu COD: <b>{formatCurrencyVND(Number(selectedDeliveryForZns?.pick_money || 0))}</b></div>
+                        <div>Ngày giao: <b>{formatInvoiceDate(selectedDeliveryForZns?.delivery_date)}</b></div>
                         <div style={{ gridColumn: 'span 2' }}>Địa chỉ nhận: <b>{selectedDeliveryForZns?.delivery_address || 'Theo thỏa thuận'}</b></div>
                     </div>
                 </div>

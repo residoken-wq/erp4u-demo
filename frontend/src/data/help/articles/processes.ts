@@ -95,7 +95,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/BP-001-step-05-vi.png',
                 title: '5. Ghi nhận tiền đã thu',
-                description: 'Trên SO, chọn “Thêm thanh toán” và “Lưu Đã Thu Tiền” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.',
+                description: 'Trên SO, chọn “Thêm thanh toán” và “Xác nhận đã thu” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.',
                 warning: 'Khoản nháp chưa được tính là đã thu. Khi duyệt phiếu, hệ thống tự cập nhật trạng thái thanh toán. SO đã hoàn thành còn nợ vẫn lập và duyệt được phiếu thu mới.',
             },
         ],
@@ -367,8 +367,8 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/BP-005-step-02-vi.png',
                 title: '2. Ghi đúng khoản đã nhận vào SO',
-                description: 'Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Lưu Đã Thu Tiền”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.',
-                warning: 'Nếu mới lập yêu cầu thu, dùng “Tạo Nháp (Lấy QR)”. Khoản nháp chưa được cộng vào số đã thu.',
+                description: 'Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Xác nhận đã thu”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.',
+                warning: 'Nếu mới lập yêu cầu thu, dùng “Lưu nháp”. Khoản nháp chưa được cộng vào số đã thu.',
             },
             {
                 image: '/help/screenshots/BP-005-step-03-vi.webp',

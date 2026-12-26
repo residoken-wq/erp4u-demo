@@ -1,0 +1,413 @@
+import { summarizeOrderPaymentHistory, type OrderPaymentHistoryItem } from './orderPayment.ts';
+import { calculateDeliveryLineValue } from './deliveryValue.ts';
+
+export interface OrderPaymentSummaryApi {
+  total_amount?: number | string | null;
+  paid_amount?: number | string | null;
+  remaining_amount?: number | string | null;
+  returned_amount?: number | string | null;
+  refunded_amount?: number | string | null;
+  credited_amount?: number | string | null;
+}
+
+export interface SummarizeOrderPaymentsInput {
+  totalAmount?: number | string | null;
+  paymentSummary?: OrderPaymentSummaryApi | null;
+  history?: OrderPaymentHistoryItem[] | null;
+  historyLoaded: boolean;
+  financeCanView: boolean;
+  returnedOrderAmount?: number | string | null;
+  returnRefundAmount?: number;
+  creditedOrderAmount?: number;
+}
+
+export interface OrderPaymentsDisplaySummary {
+  totalOrderAmount: number | null;
+  paidCompletedAmount: number | null;
+  draftPendingAmount: number | null;
+  draftCount: number;
+  remainingAmount: number | null;
+}
+
+export interface PaymentTransactionPreview {
+  txAmount: number;
+  afterPaid: number | null;
+  afterRemaining: number | null;
+  overpayment: number;
+}
+
+export interface WarehouseStockBreakdown {
+  warehouseCode: string;
+  warehouseName?: string;
+  quantity: number;
+}
+
+export interface DeliveryLineInput {
+  ordered?: number | string | null;
+  booked?: number | string | null;
+  pending?: number | string | null;
+  delivered?: number | string | null;
+  stock?: number | string | null;
+  stockLoaded: boolean;
+  unit?: string | null;
+  unitPrice?: number | string | null;
+  warehouseStocks?: Array<{
+    warehouse_code?: string;
+    warehouseCode?: string;
+    warehouse_name?: string;
+    warehouseName?: string;
+    quantity?: number | string | null;
+  }> | null;
+}
+
+export interface DeliveryLineProgress {
+  ordered: number;
+  booked: number;
+  pending: number;
+  delivered: number;
+  remaining: number;
+  availableStock: number | null;
+  unit: string;
+  totalVal: number;
+  deliveredVal: number;
+  pendingVal: number;
+  remainingVal: number;
+  warehouseStocks: WarehouseStockBreakdown[];
+}
+
+export interface DeliveryTotalsSummary {
+  lineCount: number;
+  totalOrdered: number;
+  totalBooked: number;
+  totalPending: number;
+  totalDelivered: number;
+  totalRemaining: number;
+  totalAmount: number;
+  deliveredAmount: number;
+  pendingAmount: number;
+  remainingAmount: number;
+  commonUnit: string;
+}
+
+export interface BookStockLockInput {
+  canCreateSales: boolean;
+  orderStatus?: string | null;
+  bookingStatus?: string | null;
+  remaining: number;
+  stockLoaded: boolean;
+  availableStock: number | null;
+  requireWarehouse?: boolean;
+  warehouseSelected?: boolean;
+}
+
+export interface OfficialExportSummaryInput {
+  warehouseName?: string | null;
+  items: Array<{ sku?: string; quantity?: number | string | null; unit?: string | null }>;
+  defaultUnit?: string;
+}
+
+export interface OfficialExportSummary {
+  warehouseName: string;
+  lineCount: number;
+  totalQuantity: number;
+  unit: string;
+}
+
+export function toFiniteNumber(value: unknown): number | null {
+  if (value === undefined || value === null || value === '' || typeof value === 'boolean') {
+    return null;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
+ * Summarize order payments separating confirmed (COMPLETED) receipts from DRAFT receipts.
+ * Returns null for fields lacking reliable data so UI can render "—".
+ */
+export function summarizeOrderPayments(input: SummarizeOrderPaymentsInput): OrderPaymentsDisplaySummary {
+  const summaryTotal = toFiniteNumber(input.paymentSummary?.total_amount);
+  const propTotal = toFiniteNumber(input.totalAmount);
+  const rawTotal = summaryTotal ?? propTotal;
+  const totalOrderAmount = rawTotal !== null ? Math.round(rawTotal) : null;
+
+  const historyList = Array.isArray(input.history) ? input.history : [];
+  const draftRows = historyList.filter(
+    (item) => item?.type === 'INCOME' && item?.status === 'DRAFT',
+  );
+  const draftCount = draftRows.length;
+  const draftPendingAmount =
+    input.financeCanView && input.historyLoaded
+      ? Math.round(
+          draftRows.reduce(
+            (sum, item) => sum + Math.max(0, Number(item.allocated_amount ?? item.amount) || 0),
+            0,
+          ),
+        )
+      : null;
+
+  const summaryPaid = toFiniteNumber(input.paymentSummary?.paid_amount);
+  let paidCompletedAmount: number | null = null;
+  if (summaryPaid !== null) {
+    paidCompletedAmount = Math.max(0, Math.round(summaryPaid));
+  } else if (input.financeCanView && input.historyLoaded) {
+    const returnRefund = Math.round(Number(input.returnRefundAmount || 0));
+    const credited = Math.round(Number(input.creditedOrderAmount || 0));
+    paidCompletedAmount = Math.max(
+      0,
+      summarizeOrderPaymentHistory(historyList) - returnRefund - credited,
+    );
+  }
+
+  const summaryRemaining = toFiniteNumber(input.paymentSummary?.remaining_amount);
+  const returnedAmount = Math.max(
+    0,
+    Math.round(
+      toFiniteNumber(input.paymentSummary?.returned_amount) ??
+        toFiniteNumber(input.returnedOrderAmount) ??
+        0,
+    ),
+  );
+
+  let remainingAmount: number | null = null;
+  if (summaryRemaining !== null) {
+    remainingAmount = Math.max(0, Math.round(summaryRemaining));
+  } else if (totalOrderAmount !== null && paidCompletedAmount !== null) {
+    remainingAmount = Math.max(0, Math.round(totalOrderAmount - returnedAmount - paidCompletedAmount));
+  }
+
+  return {
+    totalOrderAmount,
+    paidCompletedAmount,
+    draftPendingAmount,
+    draftCount,
+    remainingAmount,
+  };
+}
+
+/**
+ * Compute post-transaction paid/remaining preview inside the record-payment modal.
+ */
+export function computePaymentTransactionPreview(input: {
+  paidCompletedAmount: number | null;
+  remainingAmount: number | null;
+  txAmount: number | string | null | undefined;
+}): PaymentTransactionPreview {
+  const parsedAmount = toFiniteNumber(input.txAmount);
+  const txAmount = parsedAmount !== null ? Math.max(0, Math.round(parsedAmount)) : 0;
+
+  const afterPaid =
+    input.paidCompletedAmount !== null ? input.paidCompletedAmount + txAmount : null;
+  const afterRemaining =
+    input.remainingAmount !== null ? Math.max(0, input.remainingAmount - txAmount) : null;
+  const overpayment =
+    input.remainingAmount !== null ? Math.max(0, txAmount - input.remainingAmount) : 0;
+
+  return {
+    txAmount,
+    afterPaid,
+    afterRemaining,
+    overpayment,
+  };
+}
+
+/**
+ * Compute per-line delivery & stock progress quantities and money values.
+ */
+export function calculateDeliveryLineProgress(input: DeliveryLineInput): DeliveryLineProgress {
+  const ordered = Math.max(0, Number(input.ordered) || 0);
+  const booked = Math.max(0, Number(input.booked) || 0);
+  const pending = Math.max(0, Number(input.pending) || 0);
+  const delivered = Math.max(0, Number(input.delivered) || 0);
+  const remaining = Math.max(0, ordered - delivered - pending);
+  const unitPrice = Math.max(0, Number(input.unitPrice) || 0);
+  const unit = String(input.unit || '').trim();
+
+  const availableStock = input.stockLoaded
+    ? Math.max(0, Number(input.stock) || 0)
+    : null;
+
+  const warehouseStocks: WarehouseStockBreakdown[] = Array.isArray(input.warehouseStocks)
+    ? input.warehouseStocks
+        .map((ws) => ({
+          warehouseCode: String(ws.warehouse_code ?? ws.warehouseCode ?? '').trim(),
+          warehouseName: ws.warehouse_name ?? ws.warehouseName,
+          quantity: Number(ws.quantity) || 0,
+        }))
+        .filter((ws) => ws.warehouseCode.length > 0)
+    : [];
+
+  return {
+    ordered,
+    booked,
+    pending,
+    delivered,
+    remaining,
+    availableStock,
+    unit,
+    totalVal: calculateDeliveryLineValue(ordered, unitPrice),
+    deliveredVal: calculateDeliveryLineValue(delivered, unitPrice),
+    pendingVal: calculateDeliveryLineValue(pending, unitPrice),
+    remainingVal: calculateDeliveryLineValue(remaining, unitPrice),
+    warehouseStocks,
+  };
+}
+
+/**
+ * Aggregate quantity totals and money totals separately across delivery summary rows.
+ */
+export function summarizeDeliveryLines(
+  lines: Array<
+    Pick<
+      DeliveryLineProgress,
+      | 'ordered'
+      | 'booked'
+      | 'pending'
+      | 'delivered'
+      | 'remaining'
+      | 'unit'
+      | 'totalVal'
+      | 'deliveredVal'
+      | 'pendingVal'
+      | 'remainingVal'
+    >
+  >,
+): DeliveryTotalsSummary {
+  let totalOrdered = 0;
+  let totalBooked = 0;
+  let totalPending = 0;
+  let totalDelivered = 0;
+  let totalRemaining = 0;
+  let totalAmount = 0;
+  let deliveredAmount = 0;
+  let pendingAmount = 0;
+  let remainingAmount = 0;
+
+  const units = new Set<string>();
+  for (const line of lines) {
+    totalOrdered += Number(line.ordered) || 0;
+    totalBooked += Number(line.booked) || 0;
+    totalPending += Number(line.pending) || 0;
+    totalDelivered += Number(line.delivered) || 0;
+    totalRemaining += Number(line.remaining) || 0;
+    totalAmount += Number(line.totalVal) || 0;
+    deliveredAmount += Number(line.deliveredVal) || 0;
+    pendingAmount += Number(line.pendingVal) || 0;
+    remainingAmount += Number(line.remainingVal) || 0;
+    const u = String(line.unit || '').trim();
+    if (u) units.add(u);
+  }
+
+  return {
+    lineCount: lines.length,
+    totalOrdered,
+    totalBooked,
+    totalPending,
+    totalDelivered,
+    totalRemaining,
+    totalAmount,
+    deliveredAmount,
+    pendingAmount,
+    remainingAmount,
+    commonUnit: units.size === 1 ? Array.from(units)[0] : '',
+  };
+}
+
+/**
+ * Return a human-readable lock reason for the "Giữ kho" button, or null if actionable.
+ */
+export function getBookStockLockReason(input: BookStockLockInput): string | null {
+  if (!input.canCreateSales) {
+    return 'Bạn không có quyền giữ kho cho đơn bán.';
+  }
+  if (input.orderStatus === 'CANCELLED') {
+    return 'Đơn hàng đã hủy, không thể giữ kho.';
+  }
+  if (input.orderStatus === 'COMPLETED') {
+    return 'Đơn hàng đã hoàn tất, không thể giữ kho.';
+  }
+  if (input.remaining <= 0) {
+    return 'Sản phẩm đã giao hoặc lên phiếu đủ số lượng.';
+  }
+  if (input.bookingStatus === 'CONFIRMED') {
+    return 'Sản phẩm đã được duyệt giữ kho.';
+  }
+  if (input.bookingStatus === 'TEMPORARY') {
+    return 'Sản phẩm đang chờ duyệt giữ kho.';
+  }
+  if (input.requireWarehouse && !input.warehouseSelected) {
+    return 'Chưa chọn kho xuất để giữ hàng.';
+  }
+  if (input.stockLoaded && input.availableStock !== null) {
+    if (input.availableStock <= 0) {
+      return 'Không đủ tồn kho khả dụng (hiện có sẵn: 0).';
+    }
+    if (input.availableStock < input.remaining) {
+      return `Không đủ tồn kho khả dụng (có sẵn ${input.availableStock.toLocaleString('vi-VN')}, cần giữ ${input.remaining.toLocaleString('vi-VN')}).`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Build confirmation summary data before creating or approving an official delivery note.
+ */
+export function buildOfficialExportSummary(input: OfficialExportSummaryInput): OfficialExportSummary {
+  const activeItems = (input.items || []).filter((item) => (Number(item.quantity) || 0) > 0);
+  const totalQuantity = activeItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  const units = new Set<string>();
+  for (const item of activeItems) {
+    const u = String(item.unit || input.defaultUnit || '').trim();
+    if (u) units.add(u);
+  }
+  return {
+    warehouseName: String(input.warehouseName || '').trim() || 'Kho Thành Phẩm (Trung tâm)',
+    lineCount: activeItems.length,
+    totalQuantity,
+    unit: units.size === 1 ? Array.from(units)[0] : '',
+  };
+}
+
+const PERMISSION_LABELS: Record<string, string> = {
+  'SALES:view': 'xem đơn bán',
+  'SALES:create': 'tạo đơn bán / giao hàng',
+  'SALES:update': 'cập nhật đơn bán / giao hàng',
+  'SALES:delete': 'xóa đơn bán / giao hàng',
+  'FINANCE:view': 'xem tài chính',
+  'FINANCE:create': 'ghi nhận thanh toán',
+  'FINANCE:update': 'cập nhật / duyệt thanh toán',
+  'FINANCE:delete': 'xóa thanh toán nháp',
+  'PRODUCT:view': 'xem danh mục sản phẩm',
+  'SYSTEM:view': 'xem cấu hình hệ thống',
+  'SYSTEM:update': 'cập nhật cấu hình hệ thống',
+  'INVENTORY:view': 'xem tồn kho',
+  'INVENTORY:create': 'thao tác giao vận / kho',
+  'INVENTORY:update': 'cập nhật giao vận / kho',
+};
+
+/**
+ * Strip or translate raw permission codes (e.g. SALES:update, PRODUCT:view, Forbidden)
+ * so UI errors never expose raw permission codes to end users.
+ */
+export function sanitizePermissionMessage(rawMessage: unknown, fallback: string): string {
+  const text = Array.isArray(rawMessage)
+    ? rawMessage.filter((x) => typeof x === 'string').join(', ').trim()
+    : typeof rawMessage === 'string'
+      ? rawMessage.trim()
+      : '';
+
+  if (!text) return fallback;
+
+  if (/^forbidden(?:\s+resource)?$/i.test(text)) {
+    return 'Bạn không có quyền thực hiện thao tác này.';
+  }
+
+  let cleaned = text.replace(/\b([A-Z_]+:(?:view|create|update|delete|manage|approve))\b/gi, (match) => {
+    const normalized = match.toUpperCase().replace(/:([A-Z_]+)$/, (_, act) => `:${act.toLowerCase()}`);
+    return PERMISSION_LABELS[normalized] || 'thao tác tương ứng';
+  });
+
+  cleaned = cleaned.replace(/\bcan_(?:view|create|update|delete)\b/gi, 'quyền thao tác');
+
+  return cleaned;
+}

@@ -546,7 +546,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Xử lý tiền thu dư',
-                description: 'Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Lưu Đã Thu Tiền”.',
+                description: 'Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Xác nhận đã thu”.',
             },
             {
                 title: '3. Kiểm tra kết quả',

@@ -115,16 +115,16 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 image: '/help/screenshots/FIN-006-step-02-vi.webp',
                 title: '2. Nhập khoản thu',
                 description: 'Bấm “Thêm thanh toán” (trên điện thoại là “Thêm TT”). “Ngày thanh toán” mặc định hiện tại, hiển thị DD/MM/YYYY HH:mm. “Số tiền” mặc định là số còn lại nếu dương. Nhập số thực thu lớn hơn 0, ví dụ 300.000 ₫. “Ghi chú” và “Chứng từ kèm theo” là tùy chọn.',
-                tip: 'Nếu khách trả vượt số còn lại, chọn “Tạo Credit (cấn trừ đơn khác)” để ghi có cho khách đã có hồ sơ hoặc “Hoàn tiền mặt” để trả lại phần dư trước khi bấm “Lưu Đã Thu Tiền”. Sau khi lưu, đối chiếu khoản Credit hoặc phiếu hoàn theo FIN-010 và FIN-011.',
+                tip: 'Nếu khách trả vượt số còn lại, chọn “Tạo Credit (cấn trừ đơn khác)” để ghi có cho khách đã có hồ sơ hoặc “Hoàn tiền mặt” để trả lại phần dư trước khi bấm “Xác nhận đã thu”. Sau khi lưu, đối chiếu khoản Credit hoặc phiếu hoàn theo FIN-010 và FIN-011.',
             },
             {
                 image: '/help/screenshots/FIN-006-step-03-vi.webp',
                 title: '3. Chọn loại và lưu',
-                description: 'Trong “Loại”, chọn “Đặt Cọc”, “Thanh Toán” cho đợt tiếp theo hoặc “Tất Toán” cho đợt cuối. Chọn “Quỹ / Tài khoản nhận” và dùng ngày thuộc kỳ mở. Bấm “Lưu Đã Thu Tiền” khi đã nhận tiền. Nếu đang chờ thu, bấm “Tạo Nháp (Lấy QR)”. Sau khi nhận tiền, dùng “Xác nhận đã thu” trên dòng nháp.',
+                description: 'Trong “Loại”, chọn “Đặt Cọc”, “Thanh Toán” cho đợt tiếp theo hoặc “Tất Toán” cho đợt cuối. Chọn “Quỹ / Tài khoản nhận” và dùng ngày thuộc kỳ mở. Bấm “Xác nhận đã thu” khi đã nhận tiền. Nếu đang chờ thu, bấm “Lưu nháp”. Sau khi nhận tiền, dùng “Xác nhận đã thu” trên dòng nháp.',
             },
             {
                 title: '4. Kiểm tra số còn lại',
-                description: 'Trong “Lịch sử thanh toán”, giao dịch COMPLETED hiển thị “Đã Thu” và được cộng vào “Đã TT”. Dòng “Nháp (Chờ TT)” chưa được cộng. Nếu đây là khoản thu đầu tiên trên đơn 1.000.000 ₫, sau khi xác nhận 300.000 ₫ thì “Còn lại” là 700.000 ₫.',
+                description: 'Trong “Lịch sử thanh toán”, giao dịch COMPLETED hiển thị “Đã ghi sổ” và được cộng vào “Đã thu (đã ghi sổ)”. Dòng “Nháp — chưa ghi sổ” nằm riêng ở “Nháp chờ xác nhận” và chưa được cộng. Nếu đây là khoản thu đầu tiên trên đơn 1.000.000 ₫, sau khi xác nhận 300.000 ₫ thì “Còn phải thu” là 700.000 ₫.',
                 tip: 'Nếu hiện “Lỗi lưu thanh toán” hoặc “Lỗi khi xác nhận thanh toán!”, kiểm tra lịch sử trước khi thử lại.',
                 warning: 'Không thể sửa số tiền, duyệt hoặc xóa giao dịch khi SO đã hủy (CANCELLED). Nếu SO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm; sai số liệu cần lập bút toán điều chỉnh mới.',
             },
@@ -181,7 +181,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Kiểm tra tổng',
-                description: 'So “Tổng”, “Đã TT” và “Còn lại”. “Đã TT” tính khoản thu trực tiếp và phần thu phân bổ đã hoàn tất, cộng cấn trừ Credit và trừ đảo bù. Dòng “Nháp (Chờ TT)” chưa được cộng.',
+                description: 'So “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Nháp chờ xác nhận” và “Còn phải thu”. “Đã thu (đã ghi sổ)” tính khoản thu trực tiếp và phần thu phân bổ đã hoàn tất, cộng cấn trừ Credit và trừ đảo bù. Dòng “Nháp — chưa ghi sổ” chưa được cộng.',
             },
         ],
     },
@@ -293,7 +293,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-011-step-03-vi.webp',
                 title: '3. Lưu khoản thu mới',
-                description: 'Bấm “Lưu Đã Thu Tiền”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.',
+                description: 'Bấm “Xác nhận đã thu”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.',
                 warning: 'Nếu hiện “Lỗi lưu thanh toán”, kiểm tra khoản thu và phiếu chi với người có FINANCE:view trước khi thử lại. Phiếu thu được gửi trước phiếu chi. Nếu SO đã hủy không thể sửa/xóa giao dịch; nếu SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm.',
             },
         ],
@@ -401,13 +401,13 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-016-step-02-vi.webp',
                 title: '2. Xóa khoản thu nháp thử nghiệm',
-                description: 'Tại dòng “Nháp (Chờ TT)”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.',
+                description: 'Tại dòng “Nháp — chưa ghi sổ”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.',
                 warning: 'Kiểm tra mã SO và giao dịch trước khi xóa. Chỉ xóa phiếu thu nháp của SO còn cho phép xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành hoặc đã hủy bị khóa xóa. Nếu sai số liệu trên chứng từ đã hoàn thành hoặc giao dịch đã hạch toán, lập bút toán điều chỉnh mới.',
             },
             {
                 image: '/help/screenshots/FIN-016-step-03-vi.webp',
                 title: '3. Kiểm tra kết quả',
-                description: 'Đối chiếu “Đã TT” và “Còn lại” của Test-SO-01. Một khoản nháp chưa được tính vào “Đã TT”. Nếu hiện “Lỗi khi xóa đợt thanh toán”, tải lại lịch sử và kiểm tra quyền xóa trước khi thử lại.',
+                description: 'Đối chiếu “Đã thu (đã ghi sổ)” và “Còn phải thu” của Test-SO-01. Một khoản nháp chưa được tính vào “Đã thu (đã ghi sổ)”. Nếu hiện “Lỗi khi xóa đợt thanh toán”, tải lại lịch sử và kiểm tra quyền xóa trước khi thử lại.',
             },
         ],
     },
@@ -659,7 +659,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-010-step-01-vi.webp',
                 title: "Tạo Credit từ khoản thu dư",
-                description: "Mở SO của Khách hàng Test 01 và vào tab “3. Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Lưu Đã Thu Tiền”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư.",
+                description: "Mở SO của Khách hàng Test 01 và vào tab “3. Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Xác nhận đã thu”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư.",
             },
             {
                 image: '/help/screenshots/FIN-010-step-02-vi.webp',
@@ -668,11 +668,11 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Kiểm tra thanh toán",
-                description: "Số cấn làm giảm Credit khả dụng và được cộng vào “Đã TT” (paid_amount), làm giảm số còn lại. Hệ thống tính lại trạng thái thanh toán theo tổng đã thanh toán. Ví dụ, SO còn nợ 300.000 ₫, cấn 100.000 ₫ thì còn nợ 200.000 ₫. Cấn trừ là bút toán công nợ, không phát sinh dòng tiền.",
+                description: "Số cấn làm giảm Credit khả dụng và được cộng vào “Đã thu (đã ghi sổ)” (paid_amount), làm giảm số còn phải thu. Hệ thống tính lại trạng thái thanh toán theo tổng đã thanh toán. Ví dụ, SO còn nợ 300.000 ₫, cấn 100.000 ₫ thì còn nợ 200.000 ₫. Cấn trừ là bút toán công nợ, không phát sinh dòng tiền.",
             },
             {
                 title: "Đảo bù khi ghi sai",
-                description: "Người có FINANCE:update chọn “Đảo bù” trên dòng cấn còn hiệu lực trong lịch sử thanh toán. Chọn ngày ghi bút toán bù thuộc kỳ mở, nhập lý do và bấm “Xác nhận đảo bù”. Bút toán gốc vẫn nằm trong lịch sử. Bút toán bù trả Credit, giảm “Đã TT” và tính lại trạng thái thanh toán theo số nợ đã khôi phục.",
+                description: "Người có FINANCE:update chọn “Đảo bù” trên dòng cấn còn hiệu lực trong lịch sử thanh toán. Chọn ngày ghi bút toán bù thuộc kỳ mở, nhập lý do và bấm “Xác nhận đảo bù”. Bút toán gốc vẫn nằm trong lịch sử. Bút toán bù trả Credit, giảm “Đã thu (đã ghi sổ)” và tính lại trạng thái thanh toán theo số nợ đã khôi phục.",
             },
         ],
     },
