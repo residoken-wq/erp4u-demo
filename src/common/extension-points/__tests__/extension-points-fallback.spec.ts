@@ -93,8 +93,17 @@ describe('Task P7c4d: Extension points fallback in pure core (no premium plugins
         customerAction: jest.fn().mockResolvedValue({ status: 'ACCEPTED' }),
       };
 
+      const mockManager = {
+        findOne: jest.fn(async (entity: string) => {
+          if (entity === 'SalesOrder') return { id: 1, customer_id: 12 };
+          if (entity === 'Customer') return { id: 12, phone: '0900000001', contacts: [] };
+          return null;
+        }),
+        transaction: jest.fn((cb: any) => cb(mockManager)),
+      };
+
       const publicController = new PublicController(
-        { findOne: jest.fn() } as any, // configRepo
+        { manager: mockManager, findOne: jest.fn() } as any, // configRepo
         mockSalesService as any,
         {} as any, // systemService
         {} as any, // hrService
@@ -107,7 +116,7 @@ describe('Task P7c4d: Extension points fallback in pure core (no premium plugins
 
       const actionRes = await publicController.portalQuoteAction(
         'uuid-123',
-        { action: 'ACCEPT' },
+        { action: 'ACCEPT', verification: '0900000001' },
         { headers: {}, connection: { remoteAddress: '127.0.0.1' } } as any,
       );
       expect(actionRes).toEqual({ status: 'ACCEPTED' });
@@ -115,7 +124,7 @@ describe('Task P7c4d: Extension points fallback in pure core (no premium plugins
         'uuid-123',
         'ACCEPT',
         expect.any(Object),
-        undefined,
+        mockManager,
       );
     });
   });

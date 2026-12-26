@@ -221,7 +221,7 @@ const PortalQuote: React.FC = () => {
         try {
             const { data: result } = await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, {
                 action: pending,
-                ...(data.is_design_order && pending === 'ACCEPT' ? { verification: verifyInput.trim() } : {}),
+                ...(pending === 'ACCEPT' ? { verification: verifyInput.trim() } : {}),
             }, {
                 headers: { 'Idempotency-Key': requestId.current },
             });
@@ -247,7 +247,7 @@ const PortalQuote: React.FC = () => {
                 setPending(null);
                 message.error('Báo giá đã thay đổi. Vui lòng kiểm tra lại trạng thái.');
                 await fetchQuote();
-            } else if (data.is_design_order && pending === 'ACCEPT' && axios.isAxiosError(error) && error.response?.status === 400) {
+            } else if (pending === 'ACCEPT' && axios.isAxiosError(error) && error.response?.status === 400) {
                 message.error('Không xác thực được thông tin. Vui lòng kiểm tra lại số điện thoại hoặc email.');
             } else {
                 message.error('Không gửi được phản hồi. Vui lòng thử lại.');
