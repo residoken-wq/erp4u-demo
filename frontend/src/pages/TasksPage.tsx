@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Tag, Modal, Form, Input, Select, DatePicker, Row, Col, message, Radio, Popconfirm, Segmented } from 'antd';
-import { PlusOutlined, EditOutlined, ClockCircleOutlined, FlagOutlined, DeleteOutlined } from '@ant-design/icons';
+import { Card, Table, Button, Tag, Modal, Form, Input, Select, DatePicker, Row, Col, message, Radio, Popconfirm, Segmented, Tooltip, Typography, Space, Avatar } from 'antd';
+import { PlusOutlined, EditOutlined, FlagOutlined, DeleteOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import useAiDraft from '../hooks/useAiDraft';
 import usePermission from '../hooks/usePermission';
+import { brandColors } from '../theme/brand';
 import {
     formatProjectCost,
     getApiErrorMessage,
@@ -20,6 +21,10 @@ import {
 import TaskKanbanBoard from '../components/tasks/TaskKanbanBoard';
 
 const { Option } = Select;
+const { Text } = Typography;
+// #64748B đạt 4.5:1 trên nền trắng.
+const mutedColor = '#64748B';
+const emptyCell = <span style={{ color: mutedColor }}>—</span>;
 
 const TasksPage: React.FC = () => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -30,6 +35,7 @@ const TasksPage: React.FC = () => {
     const [editingTask, setEditingTask] = useState<any>(null);
     const [form] = Form.useForm();
     const [filterStatus, setFilterStatus] = useState('ALL');
+    const [searchText, setSearchText] = useState('');
     const [highlightTaskId, setHighlightTaskId] = useState<number | null>(null);
     const [projects, setProjects] = useState<any[]>([]);
     const [selectedProject, setSelectedProject] = useState<number | null>(null);
@@ -212,16 +218,19 @@ const TasksPage: React.FC = () => {
 
     const columns = [
         {
-            title: 'Trạng thái', dataIndex: 'status', width: 150,
+            title: 'Trạng thái', dataIndex: 'status', width: 136,
             render: (s: string, r: any) => {
                 const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
                 if (access.canChangeStatus) {
                     return (
                         <Select
                             size="small"
+                            variant="borderless"
+                            aria-label="Đổi trạng thái công việc"
                             value={s}
                             loading={updatingStatusId === r.id}
-                            style={{ width: 132 }}
+                            style={{ width: 128, marginLeft: -7 }}
+                            popupMatchSelectWidth={false}
                             onChange={(val) => handleQuickStatusChange(r.id, val)}
                         >
                             {(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map(st => (
@@ -240,65 +249,104 @@ const TasksPage: React.FC = () => {
             }
         },
         {
-            title: 'Công việc', dataIndex: 'title',
-            render: (t: string, r: any) => (
-                <div>
-                    <div style={{ fontWeight: 'bold', fontSize: 15 }}>{t}</div>
-                    <div style={{ color: '#888', fontSize: 12 }}>{r.description}</div>
-                </div>
+            title: 'Công việc', dataIndex: 'title', width: 220, ellipsis: { showTitle: false },
+            render: (t: string) => (
+                <Tooltip title={t} placement="topLeft">
+                    <Text strong>{t}</Text>
+                </Tooltip>
             )
         },
         {
-            title: 'Mức độ', dataIndex: 'priority', width: 110, align: 'center' as const,
+            title: 'Mức độ', dataIndex: 'priority', width: 96, align: 'center' as const,
             render: (p: string) => <Tag color={getPriorityColor(p)} icon={<FlagOutlined />}>{projectPriorityLabel(p)}</Tag>
         },
         {
-            title: 'Hạn chót (Reminder)', dataIndex: 'due_date', width: 150,
+            title: 'Hạn chót', dataIndex: 'due_date', width: 124,
             render: (d: any, r: any) => {
-                if (!d) return '-';
-                const isOverdue = isTaskOverdue(d, r.status);
-                return <span style={{ color: isOverdue ? 'red' : 'inherit' }}><ClockCircleOutlined /> {dayjs(d).format('DD/MM/YY HH:mm')}</span>
+                if (!d) return emptyCell;
+                const overdue = isTaskOverdue(d, r.status);
+                return (
+                    <Text
+                        type={overdue ? 'danger' : undefined}
+                        strong={overdue}
+                        style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                    >
+                        {dayjs(d).format('DD/MM/YY HH:mm')}
+                    </Text>
+                );
             }
         },
         {
-            title: 'Người thực hiện', dataIndex: 'assignee', width: 130,
-            render: (u: any) => u ? <Tag color="blue">{u.full_name}</Tag> : <Tag>Chưa gán</Tag>
+            title: 'Người thực hiện', dataIndex: 'assignee', width: 135, ellipsis: { showTitle: false },
+            render: (u: any) => u?.full_name
+                ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
+                : <span style={{ color: mutedColor }}>Chưa giao</span>
         },
         {
-            title: 'Dự toán', dataIndex: 'estimated_cost', width: 120,
-            render: (c: any) => formatProjectCost(c)
+            title: 'Chi phí', key: 'cost', width: 150, align: 'right' as const,
+            render: (r: any) => {
+                const actual = formatProjectCost(r.actual_cost);
+                const estimated = formatProjectCost(r.estimated_cost);
+                if (actual === '-' && estimated === '-') return emptyCell;
+                return (
+                    <div style={{ lineHeight: 1.35, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        <div>
+                            <span style={{ fontSize: 12, color: mutedColor }}>Thực tế </span>
+                            {actual === '-' ? <span style={{ color: mutedColor }}>—</span> : <Text type="danger">{actual}</Text>}
+                        </div>
+                        <div style={{ fontSize: 12, color: mutedColor }}>
+                            Dự toán {estimated === '-' ? '—' : estimated}
+                        </div>
+                    </div>
+                );
+            }
         },
         {
-            title: 'Thực tế', dataIndex: 'actual_cost', width: 120,
-            render: (c: any) => formatProjectCost(c)
+            title: 'Người tạo', dataIndex: 'creator', width: 125, ellipsis: { showTitle: false },
+            render: (u: any) => u?.full_name
+                ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
+                : emptyCell
         },
         {
-            title: 'Người tạo', dataIndex: 'creator', width: 130,
-            render: (u: any) => u ? <Tag color="purple">{u.full_name}</Tag> : <Tag>-</Tag>
+            title: 'Dự án / Milestone', dataIndex: 'project', width: 150, ellipsis: { showTitle: false },
+            render: (p: any, r: any) => {
+                if (!p && !r.milestone) return emptyCell;
+                return (
+                    <div>
+                        {p ? <Tooltip title={p.title} placement="topLeft"><Tag color="cyan" style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom' }}>{p.title}</Tag></Tooltip> : null}
+                        {r.milestone && (
+                            <Tooltip title={r.milestone.title} placement="topLeft">
+                                <div style={{ fontSize: 12, color: mutedColor, marginTop: p ? 2 : 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {r.milestone.title}
+                                </div>
+                            </Tooltip>
+                        )}
+                    </div>
+                );
+            }
         },
         {
-            title: 'Dự án / Milestone', dataIndex: 'project',
-            render: (p: any, r: any) => (
-                <div>
-                    {p ? <Tag color="cyan">{p.title}</Tag> : <span style={{ color: '#ccc' }}>-</span>}
-                    {r.milestone && <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>{r.milestone.title}</div>}
-                </div>
-            )
-        },
-        {
-            title: '', key: 'act', width: 100, align: 'right' as const,
+            title: '', key: 'act', width: 76, align: 'right' as const,
             render: (r: any) => {
                 const isCreator = Number(r.creator_id) === Number(currentUser?.id);
                 const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
                 return (
-                    <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end' }}>
+                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                         {access.canChangeStatus && (
-                            <Button size="small" icon={<EditOutlined />} onClick={() => {
-                                setEditingTask(r);
-                                setSelectedProject(r.project_id || null);
-                                form.setFieldsValue({ ...r, due_date: r.due_date ? dayjs(r.due_date) : null });
-                                setIsModalOpen(true);
-                            }} />
+                            <Tooltip title="Sửa công việc">
+                                <Button
+                                    type="text"
+                                    size="small"
+                                    aria-label="Sửa công việc"
+                                    icon={<EditOutlined style={{ color: brandColors.navy }} />}
+                                    onClick={() => {
+                                        setEditingTask(r);
+                                        setSelectedProject(r.project_id || null);
+                                        form.setFieldsValue({ ...r, due_date: r.due_date ? dayjs(r.due_date) : null });
+                                        setIsModalOpen(true);
+                                    }}
+                                />
+                            </Tooltip>
                         )}
                         {(canDelete || isCreator) && (
                             <Popconfirm
@@ -307,7 +355,9 @@ const TasksPage: React.FC = () => {
                                 cancelText="Huỷ"
                                 onConfirm={() => handleDelete(r.id)}
                             >
-                                <Button size="small" danger icon={<DeleteOutlined />} />
+                                <Tooltip title="Xoá công việc">
+                                    <Button type="text" size="small" danger aria-label="Xoá công việc" icon={<DeleteOutlined />} />
+                                </Tooltip>
                             </Popconfirm>
                         )}
                     </div>
@@ -316,23 +366,59 @@ const TasksPage: React.FC = () => {
         }
     ];
 
-    const filteredTasks = filterStatus === 'ALL' ? tasks : tasks.filter(t => t.status === filterStatus);
+    const normalizedSearch = searchText.trim().toLowerCase();
+    const isFiltering = Boolean(normalizedSearch || filterStatus !== 'ALL');
+    const filteredTasks = tasks.filter(t =>
+        (filterStatus === 'ALL' || t.status === filterStatus)
+        && (!normalizedSearch || String(t.title || '').toLowerCase().includes(normalizedSearch))
+    );
+
+    const openCreateModal = () => {
+        setEditingTask(null);
+        setSelectedProject(null);
+        form.resetFields();
+        setIsModalOpen(true);
+    };
 
     return (
         <div style={{ paddingBottom: 20 }}>
             <Card
                 bodyStyle={{ padding: isMobile ? '8px 12px' : undefined }}
                 title={<span style={{ fontSize: isMobile ? 14 : 16 }}>Công Việc</span>}
-                extra={
-                    isMobile ? (
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); setSelectedProject(null); form.resetFields(); setIsModalOpen(true) }} />
-                    ) : (
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); setSelectedProject(null); form.resetFields(); setIsModalOpen(true) }}>Thêm Công Việc</Button>
-                    )
-                }
             >
-                <div style={{ marginBottom: 12 }}>
-                    <Segmented value={viewMode} onChange={v => changeViewMode(v as 'list' | 'kanban')} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
+                <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                        <Segmented
+                            value={viewMode}
+                            onChange={v => changeViewMode(v as 'list' | 'kanban')}
+                            options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]}
+                        />
+                        {viewMode === 'list' && (
+                            <>
+                                <Input
+                                    allowClear
+                                    prefix={<SearchOutlined style={{ color: mutedColor }} />}
+                                    placeholder="Tìm công việc..."
+                                    aria-label="Tìm công việc"
+                                    value={searchText}
+                                    onChange={e => setSearchText(e.target.value)}
+                                    style={{ width: isMobile ? '100%' : 220 }}
+                                />
+                                <Radio.Group value={filterStatus} onChange={e => setFilterStatus(e.target.value)} buttonStyle="solid" size={isMobile ? 'small' : 'middle'}>
+                                    <Radio.Button value="ALL">Tất cả</Radio.Button>
+                                    <Radio.Button value="TODO">{projectStatusLabel('TODO')}</Radio.Button>
+                                    <Radio.Button value="IN_PROGRESS">{isMobile ? 'Đang XL' : projectStatusLabel('IN_PROGRESS')}</Radio.Button>
+                                    <Radio.Button value="REVIEW">{projectStatusLabel('REVIEW')}</Radio.Button>
+                                    <Radio.Button value="DONE">{isMobile ? 'Xong' : projectStatusLabel('DONE')}</Radio.Button>
+                                </Radio.Group>
+                            </>
+                        )}
+                    </div>
+                    {isMobile ? (
+                        <Button type="primary" icon={<PlusOutlined />} aria-label="Thêm Công Việc" onClick={openCreateModal} />
+                    ) : (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>Thêm Công Việc</Button>
+                    )}
                 </div>
                 {viewMode === 'kanban' && (
                     <TaskKanbanBoard
@@ -352,30 +438,23 @@ const TasksPage: React.FC = () => {
                         onStatusChanged={(id, status) => setTasks(list => list.map(t => (t.id === id ? { ...t, status } : t)))}
                     />
                 )}
-                {viewMode === 'list' && (<>
-                <div style={{ marginBottom: 16, overflowX: isMobile ? 'auto' : 'visible' }}>
-                    <Radio.Group value={filterStatus} onChange={e => setFilterStatus(e.target.value)} buttonStyle="solid" size={isMobile ? 'small' : 'middle'}>
-                        <Radio.Button value="ALL">Tất cả</Radio.Button>
-                        <Radio.Button value="TODO">{projectStatusLabel('TODO')}</Radio.Button>
-                        <Radio.Button value="IN_PROGRESS">{isMobile ? 'Đang XL' : projectStatusLabel('IN_PROGRESS')}</Radio.Button>
-                        <Radio.Button value="REVIEW">{projectStatusLabel('REVIEW')}</Radio.Button>
-                        <Radio.Button value="DONE">{isMobile ? 'Xong' : projectStatusLabel('DONE')}</Radio.Button>
-                    </Radio.Group>
-                </div>
-                <Table
-                    dataSource={filteredTasks}
-                    columns={columns}
-                    rowKey="id"
-                    loading={loading}
-                    scroll={{ x: isMobile ? 600 : undefined }}
-                    onRow={(record: any) => ({
-                        id: `task-row-${record.id}`
-                    })}
-                    rowClassName={(record: any) =>
-                        highlightTaskId === record.id ? 'highlight-row' : ''
-                    }
-                />
-                </>)}
+                {viewMode === 'list' && (
+                    <Table
+                        dataSource={filteredTasks}
+                        columns={columns}
+                        rowKey="id"
+                        size="middle"
+                        loading={loading}
+                        scroll={{ x: isMobile ? 600 : 960 }}
+                        locale={isFiltering ? { emptyText: 'Không có công việc khớp bộ lọc' } : undefined}
+                        onRow={(record: any) => ({
+                            id: `task-row-${record.id}`
+                        })}
+                        rowClassName={(record: any) =>
+                            highlightTaskId === record.id ? 'highlight-row' : ''
+                        }
+                    />
+                )}
             </Card>
 
             <Modal

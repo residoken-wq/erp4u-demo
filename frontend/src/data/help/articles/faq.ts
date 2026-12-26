@@ -1968,7 +1968,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:674',
             'frontend/src/pages/ProjectDetailPage.tsx:306',
             'frontend/src/pages/ProjectDetailPage.tsx:326',
-            'frontend/src/pages/TasksPage.tsx:303',
+            'frontend/src/pages/TasksPage.tsx:351',
             'src/tasks/tasks.service.ts:121',
             'src/tasks/tasks.service.ts:195',
             'src/tasks/tasks.service.ts:313',
