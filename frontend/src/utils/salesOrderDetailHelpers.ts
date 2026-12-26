@@ -76,6 +76,24 @@ export function hasOrderReturnsOrAllowed(
   return false;
 }
 
+// So sánh theo thứ tự dòng, bỏ qua key hiển thị và thành tiền tính từ SL × đơn giá.
+function normalizedOrderLine(item: any) {
+  return [
+    item.sku ?? '', Number(item.quantity) || 0, Number(item.unit_price) || 0,
+    Number(item.discount) || 0, Number(item.discount_rate) || 0, Number(item.discount_amount) || 0,
+    Number(item.vat) || 0, Number(item.vat_rate) || 0, Number(item.vat_amount) || 0,
+    item.vat_content ?? '', item.sample_image ?? '', item.image_url ?? '',
+    item.customer_note ?? '', item.internal_note ?? '',
+    (item.price_ranges ?? []).map((range: any) => [Number(range.quantity), Number(range.unit_price)]),
+  ];
+}
+
+export function shouldSendOrderItems(original: any[], current: any[]): boolean {
+  return original.length !== current.length || original.some((item, index) =>
+    JSON.stringify(normalizedOrderLine(item)) !== JSON.stringify(normalizedOrderLine(current[index])),
+  );
+}
+
 export interface SalesOrderSummaryInput {
   order?: any;
   items?: any[] | null;
@@ -120,10 +138,10 @@ export function buildSalesOrderSummary(input: SalesOrderSummaryInput): SalesOrde
       : null;
 
   let orderValue: number | null = null;
-  if (
-    hasFiniteNumber(liveTotalAmount) &&
-    ((effectiveItems && effectiveItems.length > 0) || !hasFiniteNumber(order?.total_amount))
-  ) {
+  const cleared = items?.length === 0;
+  if (cleared) {
+    orderValue = 0;
+  } else if (items != null && hasFiniteNumber(liveTotalAmount)) {
     orderValue = Math.max(0, Math.round(Number(liveTotalAmount)));
   } else if (hasFiniteNumber(order?.total_amount)) {
     orderValue = Math.max(0, Math.round(Number(order.total_amount)));
@@ -143,7 +161,9 @@ export function buildSalesOrderSummary(input: SalesOrderSummaryInput): SalesOrde
   let remainingAmount: number | null = null;
   // Đơn đã huỷ không còn công nợ phải thu theo đơn: hiện "—" thay vì cả giá trị đơn.
   if (!isQuotation && order?.status !== 'CANCELLED') {
-    if (hasFiniteNumber(order?.remaining_debt ?? order?.debt)) {
+    if (cleared) {
+      remainingAmount = 0;
+    } else if (hasFiniteNumber(order?.remaining_debt ?? order?.debt)) {
       remainingAmount = Math.max(0, Math.round(Number(order.remaining_debt ?? order.debt)));
     } else if (orderValue !== null && paidAmount !== null) {
       const useServerNet =

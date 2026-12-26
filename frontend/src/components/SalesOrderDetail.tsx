@@ -3,6 +3,7 @@ import { PrintButton } from './QuotationTemplate';
 import { splitSalesFooter } from '../utils/salesFooter';
 import {
     buildSalesOrderSummary,
+    shouldSendOrderItems,
     shouldShowProductionSampleTab,
     hasOrderReturnsOrAllowed,
     normalizeSalesOrderTabKey,
@@ -162,7 +163,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [activityLogsMounted, setActivityLogsMounted] = useState(false);
     // Phiếu giao cho dải tóm tắt: undefined = đang tải/chưa áp dụng, null = không tải được.
     const [summaryDeliveries, setSummaryDeliveries] = useState<any[] | null | undefined>(undefined);
-    const [orderItems, setOrderItems] = useState<any[]>([]);
+    const [deliveryRevision, setDeliveryRevision] = useState(0);
+    const originalItems = React.useRef<any[]>([]);
+    const [editedItems, setOrderItems] = useState<any[]>();
+    const orderItems = editedItems ?? [];
     const [totalAmount, setTotalAmount] = useState(0);
     const isMobile = useMobile();
 
@@ -317,7 +321,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     }, [open, activeTab, orderId, canViewSales]);
 
     // Tiến độ giao trên dải tóm tắt: dòng đơn không có trường "đã giao", nên tải danh sách
-    // phiếu giao một lần khi mở đơn (tải lại chỉ khi trạng thái đơn đổi, ví dụ sau xuất kho).
+    // phiếu khi mở đơn và tải lại cả khi sửa phiếu mà trạng thái đơn không đổi.
     const orderStatusForSummary = initialData?.status;
     useEffect(() => {
         if (!open || isQuotation || !orderId || !canViewSales) {
@@ -333,7 +337,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 if (!request.signal.aborted) setSummaryDeliveries(null);
             });
         return () => request.abort();
-    }, [open, isQuotation, orderId, canViewSales, orderStatusForSummary]);
+    }, [open, isQuotation, orderId, canViewSales, orderStatusForSummary, deliveryRevision]);
 
     const getAlreadyInvoicedQuantityMap = (invoices: any[], currentItems: any[]) => {
         const qtyMap: Record<string, number> = {};
@@ -904,7 +908,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     };
                 }) || [];
 
-                setOrderItems(items);
+                originalItems.current = items;
+                setOrderItems(initialData.items == null ? undefined : items);
                 calculateTotal(items);
 
                 const custId = initialData?.customer_id || initialData?.customer?.id;
@@ -988,6 +993,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     // Better: Handle in rendering
                 }
 
+                originalItems.current = [];
                 setOrderItems([]);
                 setTotalAmount(0);
             }
@@ -1294,7 +1300,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
             let createdPath: string | null = null;
             if (initialData?.id) {
-                await api.put(`/sales/${initialData.id}`, payload);
+                // Form cũng giữ items từ initialData, nên loại hẳn trường này khỏi PUT.
+                const { items, ...fields } = payload;
+                await api.put(`/sales/${initialData.id}`, shouldSendOrderItems(originalItems.current, orderItems)
+                    ? { ...fields, items } : fields);
                 message.success('Cập nhật thành công');
             } else {
                 const response = await api.post('/sales', { ...payload, is_quotation: isQuotation });
@@ -1533,9 +1542,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         const go = () => { onClose(); navigate(path); };
         if (!quoteDirty.current) return go();
         Modal.confirm({
-            title: 'Bỏ thay đổi và mở trang đầy đủ?',
-            okText: 'Bỏ thay đổi',
-            cancelText: 'Huỷ',
+            title: 'Bạn có sửa đổi chưa lưu. Mở trang đầy đủ sẽ bỏ các sửa đổi này.',
+            okText: 'Bỏ sửa đổi và mở',
+            cancelText: 'Ở lại',
             onOk: go,
         });
     };
@@ -1624,7 +1633,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const showReturnsTab = hasOrderReturnsOrAllowed(initialData, canReturnThisOrder, returnsRefreshKey > 0);
     const orderSummary = buildSalesOrderSummary({
         order: initialData,
-        items: orderItems,
+        items: editedItems,
         deliveries: Array.isArray(summaryDeliveries) ? summaryDeliveries : undefined,
         liveTotalAmount: totalAmount,
         isQuotation,
@@ -2560,7 +2569,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     </Form.Item>
                                 </Form>
                             </div>
-                            <SalesDeliveries order={initialData} products={products} customers={customers} onSuccess={onSuccess} />
+                            <SalesDeliveries order={initialData} products={products} customers={customers} onSuccess={onSuccess}
+                                onDeliveryChange={() => setDeliveryRevision(revision => revision + 1)} />
                         </Tabs.TabPane>
                         <Tabs.TabPane tab={isMobile ? 'Việc' : 'Công việc & Trao đổi'} key="4">
                             <Row gutter={[16, 16]}>
