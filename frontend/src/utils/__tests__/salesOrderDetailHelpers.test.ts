@@ -49,12 +49,17 @@ describe('shouldSendOrderItems', () => {
 });
 
 describe('buildSalesOrderSummary', () => {
-  it('xoá hết dòng thì tổng và còn thu bằng 0 kể cả khi có dư nợ đã lưu', () => {
+  it('xoá hết dòng thì không rơi về tổng đã lưu, chỉ còn phí/thuế đang sửa', () => {
     const order = { total_amount: 1000, paid_amount: 200, remaining_debt: 800, items: [{ quantity: 2 }] };
-    const summary = buildSalesOrderSummary({ order, items: [], liveTotalAmount: 100 });
-    assert.equal(summary.orderValue, 0);
-    assert.equal(summary.remainingAmount, 0);
-    assert.equal(summary.paidAmount, 200);
+    const noFee = buildSalesOrderSummary({ order, items: [], liveTotalAmount: 0 });
+    assert.equal(noFee.orderValue, 0);
+    assert.equal(noFee.remainingAmount, 0);
+    assert.equal(noFee.paidAmount, 200);
+    const shipOnly = buildSalesOrderSummary({ order, items: [], liveTotalAmount: 300 });
+    assert.equal(shipOnly.orderValue, 300);
+    assert.equal(shipOnly.remainingAmount, 100);
+    const noLive = buildSalesOrderSummary({ order, items: [] });
+    assert.equal(noLive.orderValue, 0);
   });
 
   it('dùng tổng đã lưu khi chưa khởi tạo dòng', () => {

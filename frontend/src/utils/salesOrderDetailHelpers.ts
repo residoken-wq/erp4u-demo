@@ -140,7 +140,8 @@ export function buildSalesOrderSummary(input: SalesOrderSummaryInput): SalesOrde
   let orderValue: number | null = null;
   const cleared = items?.length === 0;
   if (cleared) {
-    orderValue = 0;
+    // Xoá hết dòng: không rơi về tổng đã lưu; vẫn tính phí ship/thuế từ tổng đang sửa.
+    orderValue = hasFiniteNumber(liveTotalAmount) ? Math.max(0, Math.round(Number(liveTotalAmount))) : 0;
   } else if (items != null && hasFiniteNumber(liveTotalAmount)) {
     orderValue = Math.max(0, Math.round(Number(liveTotalAmount)));
   } else if (hasFiniteNumber(order?.total_amount)) {
@@ -162,7 +163,11 @@ export function buildSalesOrderSummary(input: SalesOrderSummaryInput): SalesOrde
   // Đơn đã huỷ không còn công nợ phải thu theo đơn: hiện "—" thay vì cả giá trị đơn.
   if (!isQuotation && order?.status !== 'CANCELLED') {
     if (cleared) {
-      remainingAmount = 0;
+      remainingAmount = calculateOrderDebt({
+        total_amount: orderValue ?? 0,
+        paid_amount: paidAmount ?? 0,
+        returned_amount: order?.returned_amount,
+      });
     } else if (hasFiniteNumber(order?.remaining_debt ?? order?.debt)) {
       remainingAmount = Math.max(0, Math.round(Number(order.remaining_debt ?? order.debt)));
     } else if (orderValue !== null && paidAmount !== null) {
