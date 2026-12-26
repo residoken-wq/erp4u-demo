@@ -18,6 +18,7 @@ import { Response } from 'express';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { webhookTokenMatches } from './webhook-token';
 
 @Controller('shipping')
@@ -398,6 +399,8 @@ export class ShippingController {
     }
 
     @Public()
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'shipping:webhook:ghtk:ip', maxGetter: () => 300, windowMsGetter: () => 60000 })
     @Post('webhook/ghtk')
     @HttpCode(200)
     async handleGhtkWebhook(
@@ -608,6 +611,8 @@ export class ShippingController {
     }
 
     @Public()
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'shipping:webhook:lalamove:ip', maxGetter: () => 300, windowMsGetter: () => 60000 })
     @Get('webhook/lalamove')
     @HttpCode(200)
     async verifyLalamoveWebhook() {
@@ -615,6 +620,8 @@ export class ShippingController {
     }
 
     @Public()
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'shipping:webhook:lalamove:ip', maxGetter: () => 300, windowMsGetter: () => 60000 })
     @Post('webhook/lalamove')
     @HttpCode(200)
     async handleLalamoveWebhook(
