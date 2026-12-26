@@ -42,5 +42,5 @@ export function leadIdleDays(lead: { history?: { date?: string }[]; updated_at?:
     const history = lead.history || [];
     const date = history[history.length - 1]?.date || lead.updated_at;
     const elapsed = now - Date.parse(date || '');
-    return Number.isFinite(elapsed) ? Math.floor(elapsed / 86400000) : null;
+    return Number.isFinite(elapsed) ? Math.max(0, Math.floor(elapsed / 86400000)) : null;
 }

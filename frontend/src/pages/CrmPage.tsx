@@ -58,13 +58,29 @@ function LeadCard({ lead, draggable, onOpen }: { lead: any; draggable: boolean; 
     );
 }
 
-function LeadColumn({ status, count, total, children }: React.PropsWithChildren<{ status: LeadStage; count: number; total: number }>) {
+const leadPageSize = 30;
+
+function LeadColumn({ status, items, total, canUpdate, onOpen }: {
+    status: LeadStage;
+    items: any[];
+    total: number;
+    canUpdate: boolean;
+    onOpen: (lead: any) => void;
+}) {
+    const [limit, setLimit] = useState(leadPageSize);
     const { setNodeRef, isOver } = useDroppable({ id: status });
     return (
         <section ref={setNodeRef} style={{ flex: '1 0 244px', minWidth: 244, minHeight: 230, padding: 10, borderRadius: 8, background: isOver ? '#e6f4ff' : '#f5f6fa' }}>
-            <Tag color={statusColors[status]}>{statusLabels[status]}</Tag><strong>{count} lead</strong>
+            <Tag color={statusColors[status]}>{statusLabels[status]}</Tag><strong>{items.length} lead</strong>
             <div style={{ marginTop: 6 }}>Tổng: {formatCurrencyVND(total)}</div>
-            {children}
+            {items.slice(0, limit).map(lead => (
+                <LeadCard key={lead.id} lead={lead} draggable={canUpdate} onOpen={() => onOpen(lead)} />
+            ))}
+            {items.length > limit && (
+                <Button block style={{ marginTop: 10 }} onClick={() => setLimit(value => value + leadPageSize)}>
+                    Xem thêm ({items.length - limit})
+                </Button>
+            )}
         </section>
     );
 }
@@ -79,7 +95,7 @@ function LeadBoard({ leads, canUpdate, onOpen, onChange }: {
         useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
         useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
     );
-    const { columns, ungrouped } = groupLeads(leads);
+    const { columns, ungrouped } = useMemo(() => groupLeads(leads), [leads]);
     return (
         <DndContext sensors={sensors} onDragEnd={({ active, over }) => {
             if (!canUpdate || !over) return;
@@ -94,9 +110,7 @@ function LeadBoard({ leads, canUpdate, onOpen, onChange }: {
             {ungrouped > 0 && <p>Có {ungrouped} lead ngoài sáu giai đoạn. Chọn “Danh sách” để xem.</p>}
             <div style={{ display: 'flex', gap: 12, width: '100%', minWidth: 0, overflowX: 'auto', contain: 'inline-size', paddingBottom: 10 }}>
                 {columns.map(({ status, items, total }) => (
-                    <LeadColumn key={status} status={status} count={items.length} total={total}>
-                        {items.map(lead => <LeadCard key={lead.id} lead={lead} draggable={canUpdate} onOpen={() => onOpen(lead)} />)}
-                    </LeadColumn>
+                    <LeadColumn key={status} status={status} items={items} total={total} canUpdate={canUpdate} onOpen={onOpen} />
                 ))}
             </div>
         </DndContext>
@@ -324,7 +338,7 @@ const CrmPage: React.FC = () => {
     const dateFilteredOrders = useMemo(() => filterByDate(orders), [orders, dateRange]);
 
     // --- LOGIC LỌC DỮ LIỆU (SEARCH) ---
-    const getFilteredData = (data: any[]) => {
+    const getFilteredData = (data: any[], searchSource = false) => {
         let filtered = data;
         // Search
         if (searchText && searchText.trim()) {
@@ -338,11 +352,14 @@ const CrmPage: React.FC = () => {
                 item.customer_name?.toLowerCase().includes(lower) ||
                 item.order_code?.toLowerCase().includes(lower) ||
                 item.assigned_to?.full_name?.toLowerCase().includes(lower) ||
-                item.assigned_to?.username?.toLowerCase().includes(lower)
+                item.assigned_to?.username?.toLowerCase().includes(lower) ||
+                (searchSource && (leadSourceLabel(item.lead_source).toLowerCase().includes(lower) ||
+                    item.lead_source?.toLowerCase().includes(lower)))
             );
         }
         return filtered;
     };
+    const filteredLeads = useMemo(() => getFilteredData(dateFilteredLeads, true), [dateFilteredLeads, searchText]);
 
     // --- ACTIONS ---
     const openCreateLead = () => {
@@ -855,7 +872,7 @@ const CrmPage: React.FC = () => {
                                     </div>
                                     {isMobile ? (
                                         <List
-                                            dataSource={getFilteredData(dateFilteredLeads)}
+                                            dataSource={filteredLeads}
                                             pagination={{ pageSize: 8, size: 'small', align: 'center' }}
                                             locale={{ emptyText: <Empty description="Không có dữ liệu lead" /> }}
                                             renderItem={(r: any) => {
@@ -949,11 +966,11 @@ const CrmPage: React.FC = () => {
                                             }}
                                         />
                                     ) : boardView ? (
-                                        <LeadBoard leads={getFilteredData(dateFilteredLeads)} canUpdate={canUpdate && !savingStatus}
+                                        <LeadBoard leads={filteredLeads} canUpdate={canUpdate && !savingStatus}
                                             onChange={handleChangeStatus} onOpen={lead => { setCurrentCustomer(lead); setFollowDrawerOpen(true); }} />
                                     ) : (
                                         <Table
-                                            dataSource={getFilteredData(dateFilteredLeads)}
+                                            dataSource={filteredLeads}
                                             columns={leadColumns}
                                             rowKey="id"
                                             scroll={{ x: leadColumns.reduce((sum, c) => sum + (c.width || 0), 0) }}

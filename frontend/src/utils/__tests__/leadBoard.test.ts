@@ -32,6 +32,13 @@ test('Idle uses whole days from the last history entry or updated_at', () => {
     assert.equal(leadIdleDays({}, now), null);
 });
 
+test('future history and update dates never produce negative idle days', () => {
+    const now = Date.parse('2026-12-10T12:00Z');
+    const future = '2026-12-11T13:00Z';
+    assert.equal(leadIdleDays({ updated_at: future }, now), 0);
+    assert.equal(leadIdleDays({ history: [{ date: future }] }, now), 0);
+});
+
 test('leadSourceLabel returns consistent labels for known, OTHER, unknown and empty sources', () => {
     assert.equal(leadSourceLabel(null), 'Chưa rõ nguồn');
     assert.equal(leadSourceLabel(undefined), 'Chưa rõ nguồn');
