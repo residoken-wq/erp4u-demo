@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Result, Spin } from 'antd';
 import api from '../../utils/api';
+import { isCurrentRequest, matchesOrderRoute } from '../../utils/requestGuard';
 import SalesOrderDetail from '../../components/SalesOrderDetail';
 import { resolveOrderWorkspaceBack } from '../../utils/orderWorkspaceNav';
 
@@ -9,6 +10,12 @@ type LoadError = 'notfound' | 'forbidden' | 'error' | null;
 
 const OrderWorkspacePage: React.FC = () => {
     const { id } = useParams<{ id: string }>();
+    return <OrderWorkspace key={id} id={id ?? ''} />;
+};
+
+const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
+    const request = React.useRef(0);
+    const active = React.useRef(false);
     const navigate = useNavigate();
     const [order, setOrder] = useState<any>(null);
     const [loading, setLoading] = useState(true);
@@ -24,33 +31,38 @@ const OrderWorkspacePage: React.FC = () => {
     }, [navigate]);
 
     const loadOrder = useCallback(async () => {
+        if (!active.current) return;
+        const turn = ++request.current;
         try {
             const res = await api.get(`/sales/${id}`);
-            if (res.data) { setOrder(res.data); setError(null); return true; }
-            setError('notfound');
-            return false;
+            if (!isCurrentRequest(turn, request.current)) return;
+            if (!matchesOrderRoute(id, res.data)) {
+                setError('notfound');
+                return;
+            }
+            setOrder(res.data);
+            setError(null);
         } catch (e: any) {
+            if (!isCurrentRequest(turn, request.current)) return;
             const status = e?.response?.status;
             setError(status === 404 ? 'notfound' : status === 403 ? 'forbidden' : 'error');
-            return false;
+        } finally {
+            if (isCurrentRequest(turn, request.current)) setLoading(false);
         }
     }, [id]);
 
+    React.useLayoutEffect(() => {
+        active.current = true;
+        void loadOrder();
+        return () => { active.current = false; ++request.current; };
+    }, [loadOrder]);
+
     useEffect(() => {
-        let alive = true;
-        setLoading(true);
-        (async () => {
-            const ok = await loadOrder();
-            if (!alive) return;
-            if (!ok) { setLoading(false); return; }
-            const [resProd, resCust, resUsers] = await Promise.all([
-                api.get('/products').catch(() => ({ data: [] })),
-                api.get('/customers').catch(() => ({ data: [] })),
-                api.get('/lookups/users').catch(() => ({ data: [] })),
-            ]);
-            if (!alive) return;
-            if (Array.isArray(resProd.data)) {
-                setProducts(resProd.data.map((p: any) => ({
+        const controller = new AbortController();
+        const options = { timeout: 15000, signal: controller.signal };
+        api.get('/products', options).then(({ data }) => {
+            if (!controller.signal.aborted && Array.isArray(data)) {
+                setProducts(data.map((p: any) => ({
                     label: p.name,
                     value: p.sku,
                     price: Number(p.base_price) || 0,
@@ -64,12 +76,15 @@ const OrderWorkspacePage: React.FC = () => {
                     approved_booking_stock: p.approved_booking_stock,
                 })));
             }
-            setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
-            setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);
-            setLoading(false);
-        })();
-        return () => { alive = false; };
-    }, [loadOrder]);
+        }).catch(() => {});
+        api.get('/customers', options).then(({ data }) => {
+            if (!controller.signal.aborted && Array.isArray(data)) setCustomers(data);
+        }).catch(() => {});
+        api.get('/lookups/users', options).then(({ data }) => {
+            if (!controller.signal.aborted && Array.isArray(data)) setUsers(data);
+        }).catch(() => {});
+        return () => controller.abort();
+    }, []);
 
     if (loading) return <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>;
 
@@ -93,7 +108,7 @@ const OrderWorkspacePage: React.FC = () => {
             variant="page"
             open
             onClose={goBack}
-            onSuccess={() => { loadOrder(); }}
+            onSuccess={loadOrder}
             initialData={order}
             customers={customers}
             products={products}

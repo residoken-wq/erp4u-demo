@@ -1,5 +1,5 @@
 import { salesOrderStatus } from '../utils/salesOrderStatus';
-import { isCurrentRequest, refreshOrder } from '../utils/requestGuard';
+import { isCurrentRequest, isCurrentOrderRequest, matchesOrderRoute, refreshOrder } from '../utils/requestGuard';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Button, message, Card, Input, Space, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
 // --- FIX: Thêm PlusOutlined đã bị thiếu trước đó ---
@@ -74,6 +74,8 @@ const SalesPage: React.FC = () => {
     const [taskInitialValues, setTaskInitialValues] = useState<any>({});
     const [detailModalOpen, setDetailModalOpen] = useState(false);
     const refreshTurn = React.useRef(0);
+    const activeSession = React.useRef(0);
+    const [detailSession, setDetailSession] = useState(0);
     const [editingOrder, setEditingOrder] = useState<any>(null);
 
     // Deep link params from URL (for notifications)
@@ -94,6 +96,21 @@ const SalesPage: React.FC = () => {
         }
     }, [group, statuses, source, showReturns, searchText, dateRange, selectedYear, selectedMonth]);
 
+    React.useLayoutEffect(() => () => { ++activeSession.current; }, []);
+
+    const beginDetail = (tab: string | null = null, highlight: string | null = null) => {
+        const session = ++activeSession.current;
+        setDetailModalOpen(false);
+        setDeepLinkTab(tab);
+        setDeepLinkHighlight(highlight);
+        return (order: any) => {
+            if (!isCurrentRequest(session, activeSession.current)) return;
+            setDetailSession(session);
+            setEditingOrder(order);
+            setDetailModalOpen(true);
+        };
+    };
+
     // Handle URL params from notifications (deep linking)
     useEffect(() => {
         const orderId = searchParams.get('order');
@@ -102,25 +119,17 @@ const SalesPage: React.FC = () => {
 
         if (orderId) {
             setShowReturns(false);
-            // Store deep link params
-            if (tab) setDeepLinkTab(tab);
-            if (highlight) setDeepLinkHighlight(highlight);
+            const showDetail = beginDetail(tab, highlight);
 
             // Open order by ID
             const openOrderById = async () => {
                 try {
                     const res = await api.get(`/sales/${orderId}`);
-                    if (res.data) {
-                        setEditingOrder(res.data);
-                        setDetailModalOpen(true);
-                    }
+                    if (matchesOrderRoute(orderId, res.data)) showDetail(res.data);
                 } catch (e) {
                     // Fallback: try to find in loaded data
-                    const found = data.find(d => d.id === parseInt(orderId));
-                    if (found) {
-                        setEditingOrder(found);
-                        setDetailModalOpen(true);
-                    }
+                    const found = data.find(d => matchesOrderRoute(orderId, d));
+                    if (found) showDetail(found);
                 }
             };
             openOrderById();
@@ -201,16 +210,20 @@ const SalesPage: React.FC = () => {
     };
 
     const openDetailModal = async (record?: any) => {
+        const showDetail = beginDetail();
+        const session = activeSession.current;
         if (record && record.order_code) {
             try {
                 const res = await api.get(`/sales/${record.order_code}`);
-                setEditingOrder(res.data);
-            } catch (e) { message.error('Không tải được chi tiết đơn'); return; }
+                if (!matchesOrderRoute(String(record.id), res.data)) throw new Error('Order mismatch');
+                showDetail(res.data);
+            } catch {
+                if (isCurrentRequest(session, activeSession.current)) message.error('Không tải được chi tiết đơn');
+            }
         } else {
             // New Order (Standard or Internal)
-            setEditingOrder(record);
+            showDetail(record);
         }
-        setDetailModalOpen(true);
     };
 
     const handleCopyLink = (uuid: string) => {
@@ -614,18 +627,22 @@ const SalesPage: React.FC = () => {
                 <QuickTaskModal open={taskModalOpen} onClose={() => setTaskModalOpen(false)} initialValues={taskInitialValues} />
 
                 <SalesOrderDetail
+                    key={detailSession}
                     open={detailModalOpen}
                     onClose={() => {
-                        refreshTurn.current++; setDetailModalOpen(false);
+                        if (!isCurrentRequest(detailSession, activeSession.current)) return;
+                        ++activeSession.current;
+                        setDetailModalOpen(false);
                         setDeepLinkTab(null);
                         setDeepLinkHighlight(null);
                     }}
                     onSuccess={() => {
+                        if (!isCurrentRequest(detailSession, activeSession.current)) return;
                         fetchData();
                         if (editingOrder && editingOrder.order_code) {
                             const turn = ++refreshTurn.current;
                             api.get(`/sales/${editingOrder.order_code}`).then(res => {
-                                if (isCurrentRequest(turn, refreshTurn.current)) {
+                                if (isCurrentOrderRequest(detailSession, activeSession.current, turn, refreshTurn.current)) {
                                     setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
                                 }
                             }).catch(() => {});

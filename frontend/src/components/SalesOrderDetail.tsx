@@ -172,6 +172,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
     // Revisions State
     const revisionTurn = React.useRef(0);
+    const [revisionFailed, setRevisionFailed] = useState(false);
     const [historyData, setHistoryData] = useState<{ id: number; rows: any[] } | null>(null);
     const revisionId = open && !initialData?.isClone ? initialData?.id : null;
     const revisions = historyData && historyData.id === revisionId ? historyData.rows : [];
@@ -839,13 +840,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     React.useLayoutEffect(() => {
         const turn = ++revisionTurn.current;
         setHistoryData(null);
+        setRevisionFailed(false);
         if (!revisionId) return;
         api.get(`/sales/${revisionId}/revisions`).then(({ data }) => {
-            if (isCurrentRequest(turn, revisionTurn.current) && Array.isArray(data)) {
-                setHistoryData({ id: revisionId, rows: data });
-            }
+            if (!isCurrentRequest(turn, revisionTurn.current)) return;
+            if (Array.isArray(data)) setHistoryData({ id: revisionId, rows: data });
+            else setRevisionFailed(true);
         }).catch(() => {
-            if (isCurrentRequest(turn, revisionTurn.current)) console.error('Failed to load revisions');
+            if (isCurrentRequest(turn, revisionTurn.current)) setRevisionFailed(true);
         });
         return () => { ++revisionTurn.current; };
     }, [revisionId, initialData]);
@@ -2520,6 +2522,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         {canViewFinance && (
                             <Tabs.TabPane tab={isMobile ? 'TT' : 'Thanh toán'} key="2">
                                 <SalesPayments
+                                    key={initialData.id}
                                     payments={payments}
                                     orderId={initialData.id}
                                     orderCode={initialData.order_code}
@@ -2572,12 +2575,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 </Col>
                                 <Col xs={24} xl={10}>
                                     <Card size="small" title="Checklist công việc" bodyStyle={{ padding: isMobile ? 8 : 12 }}>
-                                        <SalesChecklistPanel
+                                        {open && <SalesChecklistPanel
+                                            key={initialData.id}
                                             orderId={initialData.id}
                                             orderStatus={initialData.status}
                                             assigneeName={initialData?.assigned_to?.full_name || initialData?.assigned_to?.username}
                                             onRefresh={onSuccess}
-                                        />
+                                        />}
                                     </Card>
                                 </Col>
                             </Row>
@@ -2607,11 +2611,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     />
                                 </div>
                                 <div style={{ display: historySegment === 'quotation' ? undefined : 'none' }}>
-                                    <QuotationHistoryTab revisions={revisions} products={products} customers={customers} />
+                                    {revisionFailed
+                                        ? <Alert type="error" showIcon message="Không tải được lịch sử báo giá." />
+                                        : <QuotationHistoryTab revisions={revisions} products={products} customers={customers} />}
                                 </div>
                                 {(activityLogsMounted || historySegment === 'activity') && (
                                     <div style={{ display: historySegment === 'activity' ? undefined : 'none' }}>
-                                        <SalesActivityLogsTab key={confirmedOrder?.confirmed_at || 'pending'} orderId={initialData.id} />
+                                        {open && <SalesActivityLogsTab key={`${initialData.id}-${confirmedOrder?.confirmed_at || 'pending'}`} orderId={initialData.id} />}
                                     </div>
                                 )}
                             </div>

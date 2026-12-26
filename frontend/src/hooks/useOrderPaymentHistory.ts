@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type SetStateAction } from 'react';
+import { isCurrentRequest } from '../utils/requestGuard';
 import api from '../utils/api';
 import { isOrderRefundItem } from '../utils/orderPayment';
 import { isActiveHistoryOrder } from '../utils/paymentCreditGuard';
@@ -7,15 +8,18 @@ export function useOrderPaymentHistory(orderCode?: string) {
     const [history, setHistory] = useState<any[]>([]);
     const [refundHistory, setRefundHistory] = useState<any[]>([]);
     const [loadedCode, setLoadedCode] = useState<string>();
+    const [failedCode, setFailedCode] = useState<string>();
     const request = useRef(0);
     const activeCode = useRef<string | undefined>(undefined);
     const fetchHistory = useCallback(async () => {
         if (!orderCode || activeCode.current !== orderCode) return;
         const id = ++request.current;
+        setFailedCode(undefined);
         try {
             const res = await api.get(`/sales/${orderCode}/payment-history`);
-            if (id !== request.current) return;
-            const rows: any[] = Array.isArray(res.data) ? res.data : [];
+            if (!isCurrentRequest(id, request.current)) return;
+            if (!Array.isArray(res.data)) throw new Error('Invalid payment history');
+            const rows: any[] = res.data;
             setHistory(rows.filter(item =>
                 (item.type === 'INCOME' && item.reference_type !== 'SALES_RETURN_COGS_REVERSAL') || isOrderRefundItem(item),
             ));
@@ -23,9 +27,12 @@ export function useOrderPaymentHistory(orderCode?: string) {
                 item.type === 'EXPENSE' && item.reference_type === 'SALES_RETURN_REFUND',
             ));
             setLoadedCode(orderCode);
-        } catch (error) {
-            if (id === request.current) setLoadedCode(undefined);
-            console.error(error);
+        } catch {
+            if (!isCurrentRequest(id, request.current)) return;
+            setLoadedCode(undefined);
+            setHistory([]);
+            setRefundHistory([]);
+            setFailedCode(orderCode);
         }
     }, [orderCode]);
 
@@ -34,7 +41,8 @@ export function useOrderPaymentHistory(orderCode?: string) {
         setHistory(next);
     }, [orderCode]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
+        setFailedCode(undefined);
         setLoadedCode(undefined);
         setHistory([]);
         setRefundHistory([]);
@@ -47,5 +55,6 @@ export function useOrderPaymentHistory(orderCode?: string) {
     }, [fetchHistory, orderCode]);
 
     const loaded = !!orderCode && loadedCode === orderCode;
-    return { loaded, history: loaded ? history : [], refundHistory: loaded ? refundHistory : [], setHistory: setOrderHistory, fetchHistory };
+    const failed = !!orderCode && failedCode === orderCode;
+    return { loaded, failed, history: loaded ? history : [], refundHistory: loaded ? refundHistory : [], setHistory: setOrderHistory, fetchHistory };
 }
