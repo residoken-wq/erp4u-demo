@@ -1,3 +1,4 @@
+import { todayVN } from '../common/business-date';
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Res, HttpCode, ForbiddenException } from '@nestjs/common';
 import { Response } from 'express';
@@ -110,7 +111,7 @@ export class SalesController {
     @Get('targets')
     @RequirePermission('SALES', 'can_view')
     getTargets(@Query('year') year: number) {
-        return this.s.getTargets(Number(year) || new Date().getFullYear());
+        return this.s.getTargets(Number(year) || Number(todayVN().slice(0, 4)));
     }
 
     @Perm('SALES', 'update')

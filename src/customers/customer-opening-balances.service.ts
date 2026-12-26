@@ -98,12 +98,7 @@ function outstanding(state: Record<LedgerComponent, number>): number {
 
 function toDateOnly(value: any): string {
   if (!value) return '';
-  if (value instanceof Date) {
-    const y = value.getFullYear();
-    const m = String(value.getMonth() + 1).padStart(2, '0');
-    const d = String(value.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
+  if (value instanceof Date) return toBusinessDate(value);
   return String(value).slice(0, 10);
 }
 
@@ -205,7 +200,7 @@ export class CustomerOpeningBalancesService {
       .filter((o: any) => o.order_code && !EXCLUDED_ORDER_STATUSES.includes(String(o.status)))
       .map((o: any) => ({
         order_code: String(o.order_code),
-        order_date: o.order_date instanceof Date ? toBusinessDate(o.order_date) : toDateOnly(o.order_date),
+        order_date: toBusinessDate(o.order_date),
         outstanding: round2(Math.max(0, Number(o.total_amount || 0) - Number(o.paid_amount || 0))),
       }))
       .filter((o: OpeningOverlapOrder) => o.order_date <= date && o.outstanding > 0)
@@ -537,7 +532,7 @@ export class CustomerOpeningBalancesService {
     const orderCodes = new Map<number, string>(orders.map(o => [o.id, o.order_code]));
     for (const o of orders) {
       entries.push({
-        date: toDateOnly(o.order_date),
+        date: toBusinessDate(o.order_date),
         kind: 'ORDER',
         ref_code: o.order_code,
         description: `Đơn bán ${o.order_code}`,

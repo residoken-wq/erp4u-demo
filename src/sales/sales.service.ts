@@ -4974,8 +4974,7 @@ export class SalesService {
         const salesUsers = [];
 
         // Pre-fetch all targets for the first month of the range
-        const year = start.getFullYear();
-        const month = start.getMonth() + 1;
+        const [year, month] = toBusinessDate(start).split('-').map(Number);
         const targets = await this.targetRepo.find({ where: { year, month, ...(assignedToId ? { user_id: assignedToId } : {}) }, order: { id: 'ASC' } });
         const targetMap = new Map(targets.map(t => [t.user_id, t]));
 
