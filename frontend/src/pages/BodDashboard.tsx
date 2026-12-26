@@ -5,13 +5,15 @@ import {
     DollarOutlined, FunnelPlotOutlined, TrophyOutlined, TeamOutlined,
     ArrowUpOutlined, ArrowDownOutlined, MinusOutlined, ReloadOutlined,
     RiseOutlined, FallOutlined, FireOutlined, ClockCircleOutlined,
-    CrownOutlined, StarOutlined, BankOutlined, BarChartOutlined, AppstoreOutlined, TagsOutlined, GlobalOutlined
+    CrownOutlined, StarOutlined, BankOutlined, BarChartOutlined, AppstoreOutlined, TagsOutlined, GlobalOutlined, InfoCircleOutlined
 } from '@ant-design/icons';
 import { Column, Funnel, Area } from '@ant-design/plots';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import { brandChartPalette, brandColors } from '../theme/brand';
+import { buildKpiCard, compareLabel, scopeLine, leadLink, nextActionHint, fmtFullVND, type KpiCardInput } from '../utils/bodDashboardFormat';
+import { useNavigate } from 'react-router-dom';
 import { buildFunnelStages, formatFunnelLabel } from '../utils/chartHelpers';
 
 const { RangePicker } = DatePicker;
@@ -20,8 +22,10 @@ const { RangePicker } = DatePicker;
 
 const BodDashboard: React.FC = () => {
     const isMobile = useMobile();
+    const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState<any>(null);
+    const [fetchedAt, setFetchedAt] = useState<Date | null>(null);
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([
         dayjs().startOf('year'), dayjs()
     ]);
@@ -53,6 +57,7 @@ const BodDashboard: React.FC = () => {
             ]);
             setData({ ...analyticsRes.data, previousKpi: previousRes?.data?.kpi });
             setUsers(usersRes.data || []);
+            setFetchedAt(new Date());
         } catch (e) {
             console.error('Error fetching analytics:', e);
         }
@@ -61,6 +66,12 @@ const BodDashboard: React.FC = () => {
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
+    const prevStart = dateRange[0].startOf('day').subtract(dateRange[1].startOf('day').diff(dateRange[0].startOf('day'), 'day') + 1, 'day');
+    const prevEnd = dateRange[0].startOf('day').subtract(1, 'day');
+    const compare = compareLabel(prevStart.toDate(), prevEnd.toDate());
+    const repName = users.find((u: any) => u.id === salesRepFilter);
+    const scope = scopeLine(fetchedAt, dateRange[0].toDate(), dateRange[1].toDate(), salesRepFilter ? (repName?.full_name || repName?.username) : null);
+
     const fmtVND = (v: number) => {
         if (v >= 1000000000) return `${(v / 1000000000).toFixed(1)} tỷ`;
         if (v >= 1000000) return `${(v / 1000000).toFixed(1)}tr`;
@@ -68,7 +79,6 @@ const BodDashboard: React.FC = () => {
         return v.toLocaleString('vi-VN');
     };
 
-    const fmtFullVND = (v: number) => `${v.toLocaleString('vi-VN')}₫`;
 
     const statusLabel: Record<string, string> = {
         NEW: 'Mới',
@@ -93,74 +103,41 @@ const BodDashboard: React.FC = () => {
     const KpiCards = () => {
         const kpi = data?.kpi || {};
         const previous = data?.previousKpi;
-        const cards = [
-            {
-                title: 'Doanh thu thực thu',
-                value: kpi.paidRevenue || 0,
-                trend: periodChange(kpi.paidRevenue, previous?.paidRevenue),
-                gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-                icon: <DollarOutlined />,
-            },
-            {
-                title: 'Doanh số thực tế',
-                value: kpi.actualRevenue || 0,
-                trend: periodChange(kpi.actualRevenue, previous?.actualRevenue),
-                gradient: 'linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%)',
-                icon: <RiseOutlined />,
-            },
-            {
-                title: 'Doanh số dự kiến',
-                value: kpi.expectedRevenue || 0,
-                trend: periodChange(kpi.expectedRevenue, previous?.expectedRevenue),
-                gradient: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)',
-                icon: <FunnelPlotOutlined />,
-            },
-            {
-                title: 'Tỷ lệ Chốt',
-                value: kpi.conversionRate ?? 'N/A',
-                trend: periodChange(kpi.conversionRate, previous?.conversionRate),
-                gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
-                icon: <TrophyOutlined />,
-                isSuffix: '%',
-            },
-            {
-                title: 'Tổng Lead',
-                value: kpi.totalLeads || 0,
-                trend: periodChange(kpi.totalLeads, previous?.totalLeads),
-                gradient: 'linear-gradient(135deg, #475569 0%, #64748b 100%)',
-                icon: <TeamOutlined />,
-                isCount: true,
-            },
-            {
-                title: 'Giá trị Phễu',
-                value: kpi.pipelineValue || 0,
-                trend: periodChange(kpi.pipelineValue, previous?.pipelineValue),
-                gradient: 'linear-gradient(135deg, #be185d 0%, #db2777 100%)',
-                icon: <FireOutlined />,
-            },
+        const hasData = !!data?.kpi;
+        const num = (v: any) => (hasData && v != null ? Number(v) : null);
+        const specs: Array<{ input: KpiCardInput; trend: ReturnType<typeof periodChange> }> = [
+            { input: { key: 'paidRevenue', title: 'Doanh thu thực thu', raw: num(kpi.paidRevenue), kind: 'money' }, trend: periodChange(kpi.paidRevenue, previous?.paidRevenue) },
+            { input: { key: 'actualRevenue', title: 'Doanh số thực tế', raw: num(kpi.actualRevenue), kind: 'money' }, trend: periodChange(kpi.actualRevenue, previous?.actualRevenue) },
+            { input: { key: 'expectedRevenue', title: 'Doanh số dự kiến', raw: num(kpi.expectedRevenue), kind: 'money' }, trend: periodChange(kpi.expectedRevenue, previous?.expectedRevenue) },
+            { input: { key: 'conversionRate', title: 'Tỷ lệ chốt', raw: num(kpi.conversionRate), kind: 'percent' }, trend: periodChange(kpi.conversionRate, previous?.conversionRate) },
+            { input: { key: 'totalLeads', title: 'Tổng lead', raw: num(kpi.totalLeads), kind: 'count' }, trend: periodChange(kpi.totalLeads, previous?.totalLeads) },
+            { input: { key: 'pipelineValue', title: 'Giá trị phễu', raw: num(kpi.pipelineValue), kind: 'money' }, trend: periodChange(kpi.pipelineValue, previous?.pipelineValue) },
         ];
 
         return (
-            <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
-                {cards.map((c, i) => (
-                    <Col xs={12} sm={12} md={8} lg={4} key={i}>
-                        <Card bordered={false} style={{ background: c.gradient, borderRadius: 16, boxShadow: '0 4px 20px rgba(0,0,0,0.15)' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                <Statistic
-                                    title={<span style={{ color: 'rgba(255,255,255,0.9)', fontWeight: 600, fontSize: isMobile ? 11 : 13 }}>{c.title}</span>}
-                                    value={c.value}
-                                    precision={0}
-                                    formatter={(v) => v === 'N/A' ? 'N/A' : c.isSuffix ? `${v}%` : (c.isCount ? String(v) : fmtVND(Number(v)))}
-                                    valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: isMobile ? 18 : 22 }}
-                                />
-                            </div>
-                            <div style={{ marginTop: 8 }}>
-                                <TrendBadge value={c.trend} />
-                                <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 11, marginLeft: 4 }}>vs kỳ trước</span>
-                            </div>
-                        </Card>
-                    </Col>
-                ))}
+            <Row gutter={[12, 12]} style={{ marginBottom: 24 }}>
+                {specs.map(({ input, trend }) => {
+                    const c = buildKpiCard(input);
+                    return (
+                        <Col xs={12} sm={12} md={8} lg={4} key={c.key}>
+                            <Card bordered style={{ background: '#fff', borderColor: '#e5e7eb', borderRadius: 8, height: '100%' }} styles={{ body: { padding: isMobile ? 12 : 16 } }}>
+                                <div style={{ color: '#6b7280', fontSize: isMobile ? 11 : 13, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                    <span>{c.title}</span>
+                                    <Tooltip title={c.definition}>
+                                        <InfoCircleOutlined aria-label={`Định nghĩa ${c.title}`} style={{ color: '#9ca3af' }} />
+                                    </Tooltip>
+                                </div>
+                                <div title={c.fullTitle} style={{ color: '#111827', fontWeight: 700, fontSize: isMobile ? 20 : 24, marginTop: 4, whiteSpace: 'nowrap' }}>
+                                    {c.display}
+                                </div>
+                                <div style={{ marginTop: 8 }}>
+                                    <TrendBadge value={trend} />
+                                    <div style={{ color: '#6b7280', fontSize: 11, marginTop: 4 }}>{compare}</div>
+                                </div>
+                            </Card>
+                        </Col>
+                    );
+                })}
             </Row>
         );
     };
@@ -348,7 +325,7 @@ const BodDashboard: React.FC = () => {
                             items: [
                                 (d: any) => ({
                                     name: d.type,
-                                    value: fmtVND(Number(d.value) || 0),
+                                    value: fmtFullVND(Number(d.value) || 0),
                                 }),
                             ],
                         }}
@@ -382,7 +359,7 @@ const BodDashboard: React.FC = () => {
                         yField="value"
                         colorField="type"
                         group
-                        scale={{ color: { range: [brandColors.navy, brandColors.mintDark] } }}
+                        scale={{ color: { range: [brandColors.navy, '#F04E23'] } }}
                         height={isMobile ? 250 : 320}
                         axis={{
                             y: { labelFormatter: (v: number) => fmtVND(v) },
@@ -393,7 +370,7 @@ const BodDashboard: React.FC = () => {
                             items: [
                                 (d: any) => ({
                                     name: d.type,
-                                    value: fmtVND(Number(d.value) || 0),
+                                    value: fmtFullVND(Number(d.value) || 0),
                                 }),
                             ],
                         }}
@@ -410,13 +387,13 @@ const BodDashboard: React.FC = () => {
                                     <Col xs={8}>
                                         <div style={{ textAlign: 'center' }}>
                                             <div style={{ fontSize: 12, color: '#888' }}>Tháng này</div>
-                                            <div style={{ fontWeight: 700, color: '#3b82f6', fontSize: 16 }}>{fmtVND(current.actualRevenue)}</div>
+                                            <div style={{ fontWeight: 700, color: brandColors.navy, fontSize: 16 }} title={fmtFullVND(current.actualRevenue)}>{fmtVND(current.actualRevenue)}</div>
                                         </div>
                                     </Col>
                                     <Col xs={8}>
                                         <div style={{ textAlign: 'center' }}>
                                             <div style={{ fontSize: 12, color: '#888' }}>Đã thu</div>
-                                            <div style={{ fontWeight: 700, color: '#10b981', fontSize: 16 }}>{fmtVND(current.paidRevenue)}</div>
+                                            <div style={{ fontWeight: 700, color: '#F04E23', fontSize: 16 }} title={fmtFullVND(current.paidRevenue)}>{fmtVND(current.paidRevenue)}</div>
                                         </div>
                                     </Col>
                                     <Col xs={8}>
@@ -449,7 +426,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Doanh thu', dataIndex: 'totalRevenue', key: 'totalRevenue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
                 sorter: (a: any, b: any) => a.totalRevenue - b.totalRevenue,
                 defaultSortOrder: 'descend' as const,
             },
@@ -505,7 +482,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Doanh thu', dataIndex: 'totalRevenue', key: 'totalRevenue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
             },
         ];
 
@@ -540,7 +517,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Doanh thu', dataIndex: 'totalRevenue', key: 'totalRevenue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
             },
         ];
 
@@ -580,7 +557,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Doanh thu', dataIndex: 'totalRevenue', key: 'totalRevenue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#059669' }}>{fmtVND(v)}</span>,
             },
         ];
 
@@ -614,11 +591,11 @@ const BodDashboard: React.FC = () => {
         const columns = [
             { title: 'Đơn hàng', dataIndex: 'orderCode', key: 'orderCode', render: (v: string) => <b>{v}</b>, width: 120 },
             { title: 'Khách hàng', dataIndex: 'customerName', key: 'customerName' },
-            { title: 'Tổng đơn', dataIndex: 'totalAmount', key: 'totalAmount', align: 'right' as const, render: (v: number) => fmtVND(v) },
-            { title: 'Đã trả', dataIndex: 'paidAmount', key: 'paidAmount', align: 'right' as const, render: (v: number) => <span style={{ color: '#10b981' }}>{fmtVND(v)}</span> },
+            { title: 'Tổng đơn', dataIndex: 'totalAmount', key: 'totalAmount', align: 'right' as const, render: (v: number) => <span title={fmtFullVND(v)}>{fmtVND(v)}</span> },
+            { title: 'Đã trả', dataIndex: 'paidAmount', key: 'paidAmount', align: 'right' as const, render: (v: number) => <span title={fmtFullVND(v)} style={{ color: '#10b981' }}>{fmtVND(v)}</span> },
             {
                 title: 'Còn nợ', dataIndex: 'remainingAmount', key: 'remainingAmount', align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#ef4444' }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#ef4444' }}>{fmtVND(v)}</span>,
             },
             {
                 title: 'Số ngày', dataIndex: 'daysPast', key: 'daysPast', align: 'center' as const, width: 80,
@@ -638,7 +615,7 @@ const BodDashboard: React.FC = () => {
                 extra={
                     <Statistic
                         value={totalAR}
-                        formatter={(v) => <span style={{ color: '#ef4444', fontWeight: 700, fontSize: 16 }}>{fmtVND(Number(v))}</span>}
+                        formatter={(v) => <span title={fmtFullVND(Number(v))} style={{ color: '#ef4444', fontWeight: 700, fontSize: 16 }}>{fmtVND(Number(v))}</span>}
                         prefix={<span style={{ fontSize: 12, color: '#888' }}>Tổng nợ: </span>}
                     />
                 }
@@ -651,7 +628,7 @@ const BodDashboard: React.FC = () => {
                             <Col xs={12} sm={6} key={key}>
                                 <Card bordered={false} size="small" style={{ background: cfg.bgColor, borderRadius: 12, textAlign: 'center', borderLeft: `4px solid ${cfg.color}` }}>
                                     <div style={{ fontSize: 12, color: '#666', fontWeight: 600 }}>{cfg.label}</div>
-                                    <div style={{ fontWeight: 700, color: cfg.color, fontSize: 18 }}>{fmtVND(bucket.total)}</div>
+                                    <div title={fmtFullVND(bucket.total)} style={{ fontWeight: 700, color: cfg.color, fontSize: 18 }}>{fmtVND(bucket.total)}</div>
                                     <div style={{ fontSize: 11, color: '#888' }}>{bucket.count} đơn</div>
                                 </Card>
                             </Col>
@@ -690,7 +667,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Giá trị', dataIndex: 'potentialValue', key: 'potentialValue',
                 align: 'right' as const,
-                render: (v: number) => <span style={{ fontWeight: 700, color: '#059669', fontSize: 14 }}>{fmtVND(v)}</span>,
+                render: (v: number) => <span title={fmtFullVND(v)} style={{ fontWeight: 700, color: '#111827', fontSize: 14 }}>{fmtVND(v)}</span>,
                 sorter: (a: any, b: any) => a.potentialValue - b.potentialValue,
                 defaultSortOrder: 'descend' as const,
             },
@@ -699,9 +676,17 @@ const BodDashboard: React.FC = () => {
                 width: 100,
             },
             {
-                title: isMobile ? 'Ngày' : 'Idle', dataIndex: 'daysSinceLastAction', key: 'days',
-                align: 'center' as const, width: 70,
-                render: (v: number) => <span style={{ fontWeight: 600, color: v > 7 ? '#ef4444' : v > 3 ? '#f59e0b' : '#10b981' }}>{v}d</span>,
+                title: isMobile ? 'Ngày' : 'Chưa tác động', dataIndex: 'daysSinceLastAction', key: 'days',
+                align: 'center' as const, width: 90,
+                render: (v: number) => <span style={{ fontWeight: 600, color: v > 7 ? '#dc2626' : v > 3 ? '#d97706' : '#16a34a' }}>{v} ngày</span>,
+            },
+            {
+                title: 'Việc kế tiếp (gợi ý)', key: 'next', width: 220,
+                render: (_: any, r: any) => <span style={{ fontSize: 12 }}>{nextActionHint(r.status, r.daysSinceLastAction)}</span>,
+            },
+            {
+                title: '', key: 'open', width: 80,
+                render: (_: any, r: any) => <Button type="link" size="small" onClick={() => navigate(leadLink(r.id))}>Mở lead</Button>,
             },
         ];
 
@@ -711,9 +696,9 @@ const BodDashboard: React.FC = () => {
             <Card
                 title={<span><StarOutlined style={{ color: '#f59e0b' }} /> Leads Giá trị cao cần Win</span>}
                 bordered={false}
-                style={{ borderRadius: 16, border: '2px solid #fef3c7', marginBottom: 24 }}
+                style={{ borderRadius: 16, border: '1px solid #e5e7eb', marginBottom: 24 }}
                 extra={
-                    <Space>
+                    <Space title={fmtFullVND(totalPotential)}>
                         <Statistic value={totalPotential} formatter={(v) => <span style={{ color: '#059669', fontWeight: 700, fontSize: 14 }}>{fmtVND(Number(v))}</span>} />
                     </Space>
                 }
@@ -725,7 +710,7 @@ const BodDashboard: React.FC = () => {
                         rowKey="id"
                         pagination={false}
                         size="small"
-                        scroll={{ x: isMobile ? 600 : undefined }}
+                        scroll={{ x: 760 }}
                         onRow={(r: any) => ({
                             style: { background: r.priority === 'HOT' ? '#fef2f2' : r.priority === 'WARM' ? '#fffbeb' : 'transparent' }
                         })}
@@ -746,7 +731,7 @@ const BodDashboard: React.FC = () => {
                     <h2 style={{ margin: 0, fontSize: isMobile ? 18 : 24, fontWeight: 700 }}>
                         Bảng điều hành kinh doanh
                     </h2>
-                    <span style={{ color: '#888', fontSize: 13 }}>BOD Dashboard • Real-time</span>
+                    <span style={{ color: '#6b7280', fontSize: 13 }}>{scope}</span>
                 </div>
                 <Space wrap size={isMobile ? 'small' : 'middle'}>
                     <RangePicker
