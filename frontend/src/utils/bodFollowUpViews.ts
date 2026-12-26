@@ -37,3 +37,50 @@ export function classifyFollowUp(row: FollowUpRow, today: string) {
     const blocked = !done && !!follow?.blocker?.trim();
     return { all: true, attention: overdue || missing || blocked, overdue, missing, done, soon };
 }
+
+type FollowUpOwner = {
+    id?: number | null;
+    full_name?: string | null;
+    username?: string | null;
+} | null;
+
+type FollowUpOwnerRow = {
+    assigned_to_id?: number | null;
+    assigned_to?: FollowUpOwner;
+    customer?: {
+        assigned_to?: FollowUpOwner;
+    } | null;
+};
+
+export function ownerName(row?: FollowUpOwnerRow | null): string {
+    if (!row) return 'Chưa phân công';
+    const owner = row.assigned_to || (!row.assigned_to_id ? row.customer?.assigned_to : null);
+    return owner?.full_name?.trim() || owner?.username?.trim() || 'Chưa phân công';
+}
+
+const PURCHASE_ORDER_STATUS: Record<string, { color: string; label: string }> = {
+    DRAFT: { color: 'default', label: 'Nháp' },
+    SENT: { color: 'blue', label: 'Đã gửi' },
+    CONFIRMED: { color: 'purple', label: 'Đã xác nhận' },
+    ORDERED: { color: 'geekblue', label: 'Đã đặt' },
+    PARTIAL_DELIVERED: { color: 'orange', label: 'Giao 1 phần' },
+    DELIVERED: { color: 'cyan', label: 'Đã giao đủ' },
+    COMPLETED: { color: 'green', label: 'Hoàn thành' },
+    CANCELLED: { color: 'red', label: 'Đã hủy' },
+};
+
+export function purchaseOrderStatus(status?: string | null) {
+    return PURCHASE_ORDER_STATUS[status || ''] ?? { color: 'default', label: 'Chưa xác định' };
+}
+
+const GOODS_ISSUE_STATUS: Record<string, { color: string; label: string }> = {
+    DRAFT: { color: 'blue', label: 'Nháp' },
+    CONFIRMED: { color: 'orange', label: 'Đã duyệt (Chờ giao)' },
+    DELIVERED: { color: 'green', label: 'Đã nhận (NCC)' },
+    COMPLETED: { color: 'green', label: 'Hoàn thành' },
+    CANCELLED: { color: 'red', label: 'Đã hủy' },
+};
+
+export function goodsIssueStatus(status?: string | null) {
+    return GOODS_ISSUE_STATUS[status || ''] ?? { color: 'default', label: 'Chưa xác định' };
+}

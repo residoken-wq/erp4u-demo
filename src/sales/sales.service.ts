@@ -2192,13 +2192,28 @@ export class SalesService {
         return this.toOrderPaymentInfo(rec, Boolean(singleLoadReturns));
     }
 
+    private toSafeOwnerSummary(user: any) {
+        if (!user || typeof user !== 'object') return user;
+        return {
+            ...(user.id !== undefined ? { id: user.id } : {}),
+            ...(user.full_name !== undefined ? { full_name: user.full_name } : {}),
+            ...(user.username !== undefined ? { username: user.username } : {}),
+        };
+    }
+
     // --- FIND ALL (FIX: Tính tổng tiền đã trả) ---
     private scopedCustomerFields(order: SalesOrder, scope: OwnerPredicate) {
         if (order.customer === undefined) return {};
         if (order.customer && !matchesOwner(scope, order.customer)) {
             return { customer_id: undefined, customer: { name: order.customer.name } };
         }
-        return { customer: toSafeSalesCustomerDto(order.customer) };
+        const customer = toSafeSalesCustomerDto(order.customer);
+        if (customer && order.customer?.assigned_to !== undefined) {
+            customer.assigned_to = order.customer.assigned_to
+                ? this.toSafeOwnerSummary(order.customer.assigned_to)
+                : null;
+        }
+        return { customer };
     }
 
     async getAllSamples(actor: ScopeActor | null) {
@@ -2214,7 +2229,7 @@ export class SalesService {
         const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'owner') : null;
         const options: FindManyOptions<SalesOrder> = {
             order: { order_date: 'DESC' }, // Sắp xếp theo ngày tạo mới nhất
-            relations: ['customer', 'assigned_to']
+            relations: ['customer', 'customer.assigned_to', 'assigned_to']
         };
         const orders = scope
             ? await this.orderRepo.createQueryBuilder('owner').setFindOptions(options)
@@ -2240,6 +2255,9 @@ export class SalesService {
 
             return {
                 ...order,
+                ...(order.assigned_to !== undefined
+                    ? { assigned_to: order.assigned_to ? this.toSafeOwnerSummary(order.assigned_to) : null }
+                    : {}),
                 ...this.scopedCustomerFields(order, scope ?? null),
                 customer_name: order.customer?.name || order.customer_name || null,
                 ...payInfo,

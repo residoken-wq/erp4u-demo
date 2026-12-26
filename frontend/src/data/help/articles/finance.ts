@@ -757,7 +757,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             'src/upload/upload.controller.ts:199',
             'src/customers/customer-opening-balance.util.ts:46',
             'src/finance/cash-flow.service.ts:149',
-            'src/sales/sales.service.ts:3851',
+            'src/sales/sales.service.ts:3859',
         ],
         related: ['FIN-008', 'FIN-006', 'GLO-013'],
         title: 'Nhập công nợ phải thu đầu kỳ của khách hàng',
