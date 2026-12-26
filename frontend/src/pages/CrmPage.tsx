@@ -16,10 +16,106 @@ import SalesOrderDetail from '../components/SalesOrderDetail';
 import QuickTaskModal from '../components/QuickTaskModal';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { Segmented } from 'antd';
+import { AppstoreOutlined } from '@ant-design/icons';
+import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
+import { groupLeads, leadIdleDays, leadSourceLabel, leadSources, type LeadStage } from '../utils/leadBoard';
+import { formatCurrencyVND } from '../utils/alertsHelper';
 
 dayjs.extend(isBetween);
 
 const { Text } = Typography;
+
+const viewStorageKey = 'crm_leads_view_mode';
+const statusColors: Record<string, string> = {
+    NEW: 'blue', CONTACTED: 'cyan', QUALIFIED: 'purple', NEGOTIATION: 'orange', WON: 'green', LOST: 'red'
+};
+const statusLabels: Record<string, string> = {
+    NEW: 'Mới', CONTACTED: 'Đã liên hệ', QUALIFIED: 'Tiềm năng', NEGOTIATION: 'Đàm phán', WON: 'Thành công', LOST: 'Thất bại'
+};
+
+const maskedPhone = (phone?: string) => phone && phone.length > 3 ? '*******' + phone.slice(-3) : phone;
+
+function LeadCard({ lead, draggable, onOpen }: { lead: any; draggable: boolean; onOpen: () => void }) {
+    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: lead.id, disabled: !draggable });
+    const days = leadIdleDays(lead);
+    return (
+        <button type="button" ref={setNodeRef} {...(draggable ? attributes : {})} {...listeners} onClick={onOpen}
+            style={{
+                display: 'block', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit',
+                background: '#fff', border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, marginTop: 10,
+                overflowWrap: 'anywhere', cursor: draggable ? 'grab' : 'pointer', position: 'relative',
+                zIndex: isDragging ? 1 : undefined, touchAction: 'manipulation',
+                transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+            }}>
+            <strong>{lead.name}</strong>
+            <div><PhoneOutlined /> {maskedPhone(lead.phone) || '—'}</div>
+            <div style={{ color: '#272F72', fontWeight: 600, margin: '6px 0' }}>{formatCurrencyVND(Number(lead.potential_value))}</div>
+            <div><UserOutlined /> {lead.assigned_to?.full_name || lead.assigned_to?.username || 'Chưa phân công'}</div>
+            <div><ClockCircleOutlined /> {days === null ? 'Chưa có dữ liệu' : `${days} ngày chưa chăm sóc`}</div>
+            <div>Nguồn: {leadSourceLabel(lead.lead_source)}</div>
+        </button>
+    );
+}
+
+const leadPageSize = 30;
+
+function LeadColumn({ status, items, total, canUpdate, onOpen }: {
+    status: LeadStage;
+    items: any[];
+    total: number;
+    canUpdate: boolean;
+    onOpen: (lead: any) => void;
+}) {
+    const [limit, setLimit] = useState(leadPageSize);
+    const { setNodeRef, isOver } = useDroppable({ id: status });
+    return (
+        <section ref={setNodeRef} style={{ flex: '1 0 244px', minWidth: 244, minHeight: 230, padding: 10, borderRadius: 8, background: isOver ? '#e6f4ff' : '#f5f6fa' }}>
+            <Tag color={statusColors[status]}>{statusLabels[status]}</Tag><strong>{items.length} lead</strong>
+            <div style={{ marginTop: 6 }}>Tổng: {formatCurrencyVND(total)}</div>
+            {items.slice(0, limit).map(lead => (
+                <LeadCard key={lead.id} lead={lead} draggable={canUpdate} onOpen={() => onOpen(lead)} />
+            ))}
+            {items.length > limit && (
+                <Button block style={{ marginTop: 10 }} onClick={() => setLimit(value => value + leadPageSize)}>
+                    Xem thêm ({items.length - limit})
+                </Button>
+            )}
+        </section>
+    );
+}
+
+function LeadBoard({ leads, canUpdate, onOpen, onChange }: {
+    leads: any[];
+    canUpdate: boolean;
+    onOpen: (lead: any) => void;
+    onChange: (id: number, status: LeadStage) => Promise<void>;
+}) {
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+        useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+    );
+    const { columns, ungrouped } = useMemo(() => groupLeads(leads), [leads]);
+    return (
+        <DndContext sensors={sensors} onDragEnd={({ active, over }) => {
+            if (!canUpdate || !over) return;
+            const lead = leads.find(item => item.id === active.id);
+            const status = columns.find(column => column.status === over.id)?.status;
+            if (!lead || !status || status === (lead.lead_status || 'NEW')) return;
+            const save = () => onChange(lead.id, status);
+            if (status === 'WON' || status === 'LOST') {
+                Modal.confirm({ title: `Chuyển “${lead.name}” sang “${statusLabels[status]}”?`, okText: 'Xác nhận', cancelText: 'Hủy', onOk: save });
+            } else void save();
+        }}>
+            {ungrouped > 0 && <p>Có {ungrouped} lead ngoài sáu giai đoạn. Chọn “Danh sách” để xem.</p>}
+            <div style={{ display: 'flex', gap: 12, width: '100%', minWidth: 0, overflowX: 'auto', contain: 'inline-size', paddingBottom: 10 }}>
+                {columns.map(({ status, items, total }) => (
+                    <LeadColumn key={status} status={status} items={items} total={total} canUpdate={canUpdate} onOpen={onOpen} />
+                ))}
+            </div>
+        </DndContext>
+    );
+}
 
 const CrmPage: React.FC = () => {
     const navigate = useNavigate();
@@ -65,6 +161,10 @@ const CrmPage: React.FC = () => {
     };
 
     const [activeTab, setActiveTab] = useState('LEAD');
+    const [boardView, setBoardView] = useState(() => {
+        try { return localStorage.getItem(viewStorageKey) === 'board'; } catch { return false; }
+    });
+    const [savingStatus, setSavingStatus] = useState(false);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState(''); // State tìm kiếm
 
@@ -238,7 +338,7 @@ const CrmPage: React.FC = () => {
     const dateFilteredOrders = useMemo(() => filterByDate(orders), [orders, dateRange]);
 
     // --- LOGIC LỌC DỮ LIỆU (SEARCH) ---
-    const getFilteredData = (data: any[]) => {
+    const getFilteredData = (data: any[], searchSource = false) => {
         let filtered = data;
         // Search
         if (searchText && searchText.trim()) {
@@ -252,11 +352,14 @@ const CrmPage: React.FC = () => {
                 item.customer_name?.toLowerCase().includes(lower) ||
                 item.order_code?.toLowerCase().includes(lower) ||
                 item.assigned_to?.full_name?.toLowerCase().includes(lower) ||
-                item.assigned_to?.username?.toLowerCase().includes(lower)
+                item.assigned_to?.username?.toLowerCase().includes(lower) ||
+                (searchSource && (leadSourceLabel(item.lead_source).toLowerCase().includes(lower) ||
+                    item.lead_source?.toLowerCase().includes(lower)))
             );
         }
         return filtered;
     };
+    const filteredLeads = useMemo(() => getFilteredData(dateFilteredLeads, true), [dateFilteredLeads, searchText]);
 
     // --- ACTIONS ---
     const openCreateLead = () => {
@@ -380,19 +483,17 @@ const CrmPage: React.FC = () => {
 
     // --- Quick Status Change ---
     const handleChangeStatus = async (id: number, status: string) => {
-        if (!canUpdate) return;
+        if (!canUpdate || savingStatus) return;
+        setSavingStatus(true);
         try {
             await api.put(`/customers/${id}`, { lead_status: status });
             message.success('Đã cập nhật trạng thái');
-            fetchData();
-        } catch (e) { message.error('Lỗi'); }
-    };
-
-    const statusColors: any = {
-        NEW: 'blue', CONTACTED: 'cyan', QUALIFIED: 'purple', NEGOTIATION: 'orange', WON: 'green', LOST: 'red'
-    };
-    const statusLabels: any = {
-        NEW: 'Mới', CONTACTED: 'Đã liên hệ', QUALIFIED: 'Tiềm năng', NEGOTIATION: 'Đàm phán', WON: 'Thành công', LOST: 'Thất bại'
+            await fetchData();
+        } catch {
+            message.error('Không thể cập nhật trạng thái lead. Vui lòng thử lại.');
+        } finally {
+            setSavingStatus(false);
+        }
     };
 
     const handleConvertQuote = async (id: number, accepted: boolean) => {
@@ -484,13 +585,13 @@ const CrmPage: React.FC = () => {
             render: (t: any) => <span style={{ color: '#888' }}>{dayjs(t).format('DD/MM/YYYY')}</span>
         },
         {
-            title: 'Trạng Thái', dataIndex: 'lead_status', width: 150,
+            title: 'Trạng thái', dataIndex: 'lead_status', width: 145,
             render: (st: string, r: any) => (
                 <Select
                     value={st || 'NEW'}
                     size="small"
                     style={{ width: 120 }}
-                    disabled={!canUpdate}
+                    disabled={!canUpdate || savingStatus}
                     onChange={(v) => handleChangeStatus(r.id, v)}
                     dropdownMatchSelectWidth={false}
                 >
@@ -503,38 +604,56 @@ const CrmPage: React.FC = () => {
             )
         },
         {
-            title: 'Giá Trị (Dự kiến)', dataIndex: 'potential_value', width: 140, align: 'right' as const,
+            title: 'Giá trị (dự kiến)', dataIndex: 'potential_value', width: 135, align: 'right' as const,
             render: (v: any) => v ? <span style={{ color: '#fa8c16', fontWeight: 600 }}>{Number(v).toLocaleString()}</span> : '-'
         },
         {
-            title: 'Phụ trách', dataIndex: 'assigned_to', width: 120,
-            render: (u: any) => u ? <Tag color="blue">{u.full_name || u.username}</Tag> : '-'
+            title: 'Phụ trách', dataIndex: 'assigned_to', width: 175,
+            render: (u: any) => u ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    <Tag
+                        color="blue"
+                        style={{
+                            maxWidth: '100%',
+                            whiteSpace: 'normal',
+                            wordBreak: 'break-word',
+                            height: 'auto',
+                            lineHeight: '20px',
+                            marginInlineEnd: 0,
+                        }}
+                    >
+                        {u.full_name || u.username}
+                    </Tag>
+                </div>
+            ) : '-'
         },
         {
-            title: 'Khách Hàng', dataIndex: 'name', width: 280,
+            title: 'Khách hàng', dataIndex: 'name', width: 250,
             render: (t: any, r: any) => (
-                <Space>
-                    <Avatar style={{ backgroundColor: '#272F72', verticalAlign: 'middle' }} size="small">
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                    <Avatar style={{ backgroundColor: '#272F72', flexShrink: 0 }} size="small">
                         {t ? t.charAt(0).toUpperCase() : 'U'}
                     </Avatar>
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <a onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true) }} style={{ fontWeight: 500 }}>{t}</a>
-                        <small style={{ color: '#888' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                        <a onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true) }} style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{t}</a>
+                        <small style={{ color: '#888', overflowWrap: 'anywhere' }}>
                             {r.code} -
                             <Tooltip title={r.phone}>
                                 <span style={{ cursor: 'pointer' }}>
-                                    {r.phone && r.phone.length > 3
-                                        ? '*******' + r.phone.slice(-3)
-                                        : r.phone}
+                                    {maskedPhone(r.phone)}
                                 </span>
                             </Tooltip>
                         </small>
                     </div>
-                </Space>
+                </div>
             )
         },
         {
-            title: 'Tiến Độ', key: 'progress', width: 180,
+            title: 'Nguồn', dataIndex: 'lead_source', width: 155,
+            render: (s: string) => leadSourceLabel(s)
+        },
+        {
+            title: 'Tiến độ', key: 'progress', width: 130,
             render: (_: any, r: any) => {
                 const leadId = r.id;
                 const myOrders = orders.filter((o: any) => o.customer?.id === leadId);
@@ -549,7 +668,7 @@ const CrmPage: React.FC = () => {
             }
         },
         {
-            title: 'Ghi chú gần nhất', dataIndex: 'history', ellipsis: true, width: 200,
+            title: 'Ghi chú gần nhất', dataIndex: 'history', ellipsis: true, width: 180,
             render: (h: any[]) => h && h.length > 0 ? (
                 <Tooltip title={h[0].note}>
                     <span><ClockCircleOutlined style={{ fontSize: 10, marginRight: 5 }} /> {h[0].note}</span>
@@ -561,7 +680,7 @@ const CrmPage: React.FC = () => {
             render: (_: any, r: any) => (
                 <Space size="small">
                     <Tooltip title="Chăm sóc"><Button size="small" icon={<ClockCircleOutlined />} onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true) }} /></Tooltip>
-                    <Tooltip title="Tạo Nhắc nhở"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'CRM')} /></Tooltip>
+                    <Tooltip title="Tạo nhắc nhở"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'CRM')} /></Tooltip>
                     {canUpdate && <Tooltip title="Sửa"><Button size="small" icon={<EditOutlined />} onClick={() => handleEditLead(r)} /></Tooltip>}
                     {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDeleteLead(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>}
                 </Space>
@@ -737,14 +856,25 @@ const CrmPage: React.FC = () => {
                             key: 'LEAD', label: <span><UserOutlined /> Leads ({dateFilteredLeads.length})</span>,
                             children: (
                                 <>
-                                    <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-end' }}>
-                                        {canCreate && <Button type="primary" onClick={openCreateLead} icon={<PlusOutlined />}>{isMobile ? 'Tạo' : 'Tạo Lead Mới'}</Button>}
+                                    <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+                                        {!isMobile && <Segmented
+                                            value={boardView ? 'board' : 'list'}
+                                            options={[
+                                                { label: 'Danh sách', value: 'list', icon: <UnorderedListOutlined /> },
+                                                { label: 'Bảng', value: 'board', icon: <AppstoreOutlined /> },
+                                            ]}
+                                            onChange={value => {
+                                                setBoardView(value === 'board');
+                                                try { localStorage.setItem(viewStorageKey, String(value)); } catch { /* Chỉ nhớ trong phiên hiện tại. */ }
+                                            }}
+                                        />}
+                                        {canCreate && <Button type="primary" onClick={openCreateLead} icon={<PlusOutlined />}>{isMobile ? 'Tạo' : 'Tạo lead mới'}</Button>}
                                     </div>
                                     {isMobile ? (
                                         <List
-                                            dataSource={getFilteredData(dateFilteredLeads)}
+                                            dataSource={filteredLeads}
                                             pagination={{ pageSize: 8, size: 'small', align: 'center' }}
-                                            locale={{ emptyText: <Empty description="Không có dữ liệu Lead" /> }}
+                                            locale={{ emptyText: <Empty description="Không có dữ liệu lead" /> }}
                                             renderItem={(r: any) => {
                                                 const statusKey = r.lead_status || 'NEW';
                                                 const statusLabel = statusLabels[statusKey] || statusKey;
@@ -789,7 +919,7 @@ const CrmPage: React.FC = () => {
                                                             <Tag color={statusColor} style={{ margin: 0 }}>{statusLabel}</Tag>
                                                         </div>
 
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fafafa', padding: '6px 10px', borderRadius: 6, margin: '8px 0', fontSize: 12 }}>
+                                                        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '4px 12px', background: '#fafafa', padding: '6px 10px', borderRadius: 6, margin: '8px 0', fontSize: 12 }}>
                                                             <div>
                                                                 <span style={{ color: '#8c8c8c' }}>Dự kiến: </span>
                                                                 <b style={{ color: potentialVal > 0 ? '#fa8c16' : '#bfbfbf' }}>
@@ -801,6 +931,10 @@ const CrmPage: React.FC = () => {
                                                                 <span style={{ color: '#595959', fontWeight: 500 }}>
                                                                     {r.assigned_to?.full_name || r.assigned_to?.username || 'Chưa gán'}
                                                                 </span>
+                                                            </div>
+                                                            <div>
+                                                                <span style={{ color: '#8c8c8c' }}>Nguồn: </span>
+                                                                <span style={{ color: '#595959' }}>{leadSourceLabel(r.lead_source)}</span>
                                                             </div>
                                                         </div>
 
@@ -821,7 +955,7 @@ const CrmPage: React.FC = () => {
                                                                     </Tooltip>
                                                                 )}
                                                                 {canDelete && (
-                                                                    <Popconfirm title="Xóa Lead này?" onConfirm={() => handleDeleteLead(r.id)} okText="Xóa" cancelText="Hủy">
+                                                                    <Popconfirm title="Xóa lead này?" onConfirm={() => handleDeleteLead(r.id)} okText="Xóa" cancelText="Hủy">
                                                                         <Button size="small" danger icon={<DeleteOutlined />} />
                                                                     </Popconfirm>
                                                                 )}
@@ -831,13 +965,16 @@ const CrmPage: React.FC = () => {
                                                 );
                                             }}
                                         />
+                                    ) : boardView ? (
+                                        <LeadBoard leads={filteredLeads} canUpdate={canUpdate && !savingStatus}
+                                            onChange={handleChangeStatus} onOpen={lead => { setCurrentCustomer(lead); setFollowDrawerOpen(true); }} />
                                     ) : (
                                         <Table
-                                            dataSource={getFilteredData(dateFilteredLeads)}
+                                            dataSource={filteredLeads}
                                             columns={leadColumns}
                                             rowKey="id"
-                                            scroll={{ x: 1300 }}
-                                            pagination={{ pageSize: 8, showTotal: (total) => `Tổng ${total} leads` }}
+                                            scroll={{ x: leadColumns.reduce((sum, c) => sum + (c.width || 0), 0) }}
+                                            pagination={{ pageSize: 8, showTotal: (total) => `Tổng ${total} lead` }}
                                         />
                                     )}
                                 </>
@@ -1002,12 +1139,7 @@ const CrmPage: React.FC = () => {
                         <Col span={24}>
                             <Form.Item name="lead_source" label="Nguồn Lead">
                                 <Select allowClear placeholder="Chọn nguồn Lead">
-                                    <Select.Option value="OUTBOUND">Đi thị trường (Outbound)</Select.Option>
-                                    <Select.Option value="REFERRAL">Khách cũ giới thiệu (Referral)</Select.Option>
-                                    <Select.Option value="RETURNING_CUSTOMER">Khách hàng cũ</Select.Option>
-                                    <Select.Option value="FACEBOOK">Facebook / Ads</Select.Option>
-                                    <Select.Option value="WEBSITE">Website</Select.Option>
-                                    <Select.Option value="OTHER">Khác</Select.Option>
+                                    {Object.entries(leadSources).map(([value, label]) => <Select.Option key={value} value={value}>{label}</Select.Option>)}
                                 </Select>
                             </Form.Item>
                         </Col>
