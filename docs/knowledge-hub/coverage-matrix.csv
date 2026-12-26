@@ -265,6 +265,7 @@
 "PJT-010","P1","FEAT-PROJECTS-DISCUSSIONS","COR-028","","review","Cập nhật bài COR-028, chờ QA và ảnh KH-014."
 "PJT-011","P1","FEAT-PROJECTS-PROJECTS;FEAT-PROJECTS-ROUTE-PROJECTS-ID","PJT-011","","review","Bản review theo mã nguồn. Chờ QA theo vai trò và ảnh KH-014."
 "PJT-012","P1","FEAT-PROJECTS-PROJECTS","PJT-012","","review","Bản review theo mã nguồn. Chờ QA theo vai trò và ảnh KH-014."
+"PJT-015","P1","FEAT-PROJECTS-PROJECTS;FEAT-PROJECTS-ROUTE-PROJECTS-ID","PJT-015","","review","Chờ QA giao diện và ảnh KH-014."
 "WEB-001","P1","FEAT-CORE-SYSTEM-GET-HOME-CONFIG;FEAT-CORE-SYSTEM-POST-HOME-CONFIG","WEB-001","","cloud-only","Bản review. Tham chiếu API. Luồng cần dịch vụ Cloud."
 "WEB-002","P1","FEAT-CORE-SYSTEM-POST-CONFIG","WEB-002","","cloud-only","Bản review. Tham chiếu API. Luồng cần dịch vụ Cloud."
 "WEB-003","P1","FEAT-CORE-SYSTEM-GET-ABOUT-CONFIG","WEB-003","","cloud-only","Bản review. Tham chiếu API. Luồng cần dịch vụ Cloud."
