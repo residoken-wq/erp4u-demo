@@ -16,7 +16,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         permissions: [{ module: 'SYSTEM', action: 'update' }],
         audience: ['Quản trị viên'],
         evidence: [
-            'src/system/system.controller.ts:121',
+            'src/system/system.controller.ts:127',
             'frontend/src/components/settings/SalesOwnerScopeSettingsTab.tsx:1',
         ],
         deepLink: { label: 'Mở Cài đặt hệ thống', path: '/system/settings?tab=sales-owner-scope' },
