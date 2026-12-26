@@ -472,7 +472,7 @@ const BodDashboard: React.FC = () => {
             { title: '#', key: 'rank', width: 40, render: (_: any, __: any, idx: number) => <span style={{ fontWeight: 700, color: idx < 3 ? '#f59e0b' : '#888' }}>{idx + 1}</span> },
             {
                 title: 'Sản phẩm', dataIndex: 'productName', key: 'name',
-                render: (v: string, r: any) => <div><b>{v || r.sku}</b><div style={{ fontSize: 11, color: '#888' }}>{r.category}</div></div>,
+                render: (v: string, r: any) => <div><b>{v || r.sku}</b>{r.category ? <div style={{ fontSize: 11, color: '#888' }}>{r.category}</div> : null}</div>,
             },
             {
                 title: 'SL Bán', dataIndex: 'totalQuantity', key: 'totalQuantity',

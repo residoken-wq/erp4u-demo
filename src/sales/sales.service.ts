@@ -4974,7 +4974,7 @@ export class SalesService {
                 potentialValue: Number(lead.potential_value),
                 daysSinceLastAction,
                 lastActionDate: lastActionDate.toISOString(),
-                assignedTo: lead.assigned_to?.full_name || lead.assigned_to?.username || 'N/A',
+                assignedTo: lead.assigned_to?.full_name || lead.assigned_to?.username || 'Chưa phân công',
                 assignedToId: lead.assigned_to_id,
                 alertLevel,
             };
@@ -5173,8 +5173,9 @@ export class SalesService {
             const results = await query.getRawMany();
             return results.map(r => ({
                 sku: r.sku,
-                productName: r.productName || 'N/A',
-                category: r.category || 'N/A',
+                productName: r.productName || r.sku || 'Sản phẩm không xác định',
+                // Sản phẩm chưa có danh mục: để trống (giao diện ẩn dòng phụ) thay vì chữ 'N/A'.
+                category: r.category || '',
                 totalQuantity: Number(r.totalQuantity || 0),
                 totalRevenue: Math.round(Number(r.totalRevenue || 0) * 100) / 100,
                 orderCount: Number(r.orderCount || 0),
@@ -5205,7 +5206,7 @@ export class SalesService {
                 .limit(10);
             const results = await query.getRawMany();
             return results.map(r => ({
-                category: r.category || 'N/A',
+                category: r.category || 'Chưa phân loại',
                 totalQuantity: Number(r.totalQuantity || 0),
                 totalRevenue: Math.round(Number(r.totalRevenue || 0) * 100) / 100,
                 orderCount: Number(r.orderCount || 0),
