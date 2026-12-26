@@ -1,0 +1,70 @@
+.portal-quote {
+    background: #f4f6fa;
+    color: #27344b;
+    min-height: 100vh;
+    overflow-wrap: anywhere;
+    padding: 24px 20px 60px;
+}
+.portal-shell { max-width: 1200px; margin: auto; }
+.portal-header, .portal-summary, .portal-panel, .portal-receipt {
+    background: white;
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+    line-height: 1.6;
+}
+.portal-header, .portal-summary > div, .portal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px 16px;
+}
+.portal-header { border-top: 4px solid #272f72; }
+.portal-header strong, .portal-total { color: #272f72; }
+.portal-header h1 { margin: 4px 0; font-size: 24px; line-height: 1.3; }
+.portal-status { background: #edf2ff; border-radius: 8px; padding: 6px 12px; }
+.portal-receipt { background: #e6f8ee; color: #135536; }
+.portal-summary h2 { font-size: 17px; margin: 0 0 8px; }
+.portal-summary > div { padding: 3px 0; font-variant-numeric: tabular-nums; }
+.portal-summary b { margin-left: auto; }
+.portal-summary .portal-total {
+    margin-top: 8px;
+    border-top: 1px solid #d8dfea;
+    padding-top: 10px;
+    font-weight: 700;
+    font-size: 20px;
+}
+.portal-actions { justify-content: flex-end; margin-bottom: 16px; }
+.portal-actions .ant-btn { height: 46px; min-width: 140px; font-weight: 600; font-size: 16px; }
+.portal-actions .ant-btn-primary:not(:disabled) { background: #272f72; }
+.portal-panel { padding: 0 16px; }
+.portal-panel[open] { padding-bottom: 16px; }
+.portal-panel summary { cursor: pointer; line-height: 24px; padding: 13px 0; font-weight: 600; }
+.portal-item { display: flex; gap: 16px; }
+.portal-quote .ant-col, .portal-item > div, .portal-quote .ant-space-item { min-width: 0; }
+.portal-quote .ant-table-wrapper, .portal-quote .html-desc-container { overflow-x: auto; }
+.portal-quote img, .portal-quote .ant-space { max-width: 100%; }
+.portal-quote .ant-tag { white-space: normal; }
+@media screen and (max-width: 767px) {
+    .portal-quote { padding: 12px 12px calc(90px + env(safe-area-inset-bottom)); }
+    .portal-header, .portal-summary, .portal-receipt { padding: 14px 16px; }
+    .portal-header h1 { font-size: 21px; }
+    .portal-actions {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 900;
+        margin: 0;
+        gap: 10px;
+        background: white;
+        box-shadow: 0 -3px 14px #15264418;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+    .portal-actions .ant-btn { flex: 1; min-width: 0; }
+    .portal-quote .ant-btn, .portal-quote .ql-toolbar button { min-height: 40px; min-width: 40px; }
+    .portal-quote .ant-card .ant-card-body { padding: 12px; }
+    .portal-quote .ant-card-head-wrapper { flex-wrap: wrap; padding: 8px 0; }
+    .portal-quote .ant-card-head-title { white-space: normal; }
+    .portal-quote .ant-card-extra { max-width: 100%; }
+    .portal-item { flex-direction: column; gap: 10px; }
+}

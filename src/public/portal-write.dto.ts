@@ -106,6 +106,9 @@ export class PortalCustomOrderDto extends PortalOrderDto {
 export class PortalQuoteActionDto extends PortalRequestDto {
     @IsIn(['ACCEPT', 'REJECT'])
     action: 'ACCEPT' | 'REJECT';
+
+    @IsOptional() @IsString() @MaxLength(255)
+    verification?: string;
 }
 
 /**

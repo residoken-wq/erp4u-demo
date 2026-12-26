@@ -22,6 +22,7 @@ import { handleProxyImage } from '../common/security/proxy-image.util';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { toSafePortalPaymentDto } from '../finance/order-payment';
+import { normalizeCustomerPhone } from '../customers/customer-phone-hash';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { stripCostFields } from '../auth/cost-visibility';
 import {
@@ -47,6 +48,19 @@ const toPublicQuoteComment = (c: any) => ({
 function publicJob(job: JobPost) {
     const { id, slug, title, department, location, description, salary_range, job_type, expires_at } = job;
     return { id, slug, title, department, location, description, salary_range, job_type, expires_at };
+}
+
+type DesignContact = { id?: number; phone?: string | null; email?: string | null };
+type DesignCustomer = DesignContact & { id: number; contacts?: DesignContact[] };
+
+function matchesDesignContact(customer: DesignCustomer, input: string) {
+    const contacts = [customer, ...(customer.contacts ?? [])];
+    if (input.includes('@')) {
+        return contacts.some(contact => contact.email?.trim().toLowerCase() === input.toLowerCase());
+    }
+    const phone = normalizeCustomerPhone(input);
+    return !!phone && /^\+?\d+$/.test(phone)
+        && contacts.some(contact => normalizeCustomerPhone(contact.phone) === phone);
 }
 
 @Controller('public')
@@ -229,6 +243,7 @@ export class PublicController {
             // Format design order to match quote structure roughly for portal
             quote.order_code = quote.code;
             quote.order_date = quote.created_at;
+            delete quote.contact_phone;
             quote.customer = { name: quote.school_name };
             quote.customer_name = quote.school_name;
             quote.type = 'DESIGN_ORDER';
@@ -420,8 +435,23 @@ export class PublicController {
             if (this.designsService) {
                 const designOrder = await this.designsService.getDesignOrderByUuid(uuid, manager);
                 if (designOrder) {
+                    if (body.action === 'ACCEPT') {
+                        const customerId = designOrder.customer_id ?? designOrder.customer?.id;
+                        const input = body.verification?.trim();
+                        const customer = customerId && input && manager
+                            ? await manager.findOne<DesignCustomer>('Customer', {
+                                where: { id: customerId },
+                                relations: ['contacts'],
+                                select: { id: true, phone: true, email: true, contacts: { id: true, phone: true, email: true } },
+                            })
+                            : null;
+                        if (!customer || !matchesDesignContact(customer, input)) {
+                            throw new HttpException('Không xác thực được thông tin. Vui lòng kiểm tra lại số điện thoại hoặc email.', HttpStatus.BAD_REQUEST);
+                        }
+                    }
                     const status = body.action === 'ACCEPT' ? 'DEMO_APPROVED' : 'DEMO_REJECTED';
-                    return this.designsService.updateDesignOrderStatus(designOrder.id, status, manager);
+                    await this.designsService.updateDesignOrderStatus(designOrder.id, status, manager);
+                    return { id: designOrder.id, status };
                 }
             }
             return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata, manager));
