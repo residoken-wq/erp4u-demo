@@ -8,7 +8,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Product } from '../products/product.entity';
 import { SystemConfig } from '../system/system-config.entity';
-import { CorePackage } from '../common/packages/requires-package.decorator';
+import { CorePackage, RequiresPackage } from '../common/packages/requires-package.decorator';
+import { PackageKey } from '../common/packages/package.registry';
 import { WEBSITE_SERVICE, WebsiteMediaUsageBridge } from '../common/extension-points';
 import { assertAnyPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
@@ -278,6 +279,7 @@ export class UploadController {
   }
 
   // --- API IMPORT SALES ORDERS (MOI) ---
+  @RequiresPackage(PackageKey.SALES)
   @Perm('SALES', 'create')
   @Post('sales')
   @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))

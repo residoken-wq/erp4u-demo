@@ -17,6 +17,8 @@ import ExcelUploadModal from '../components/ExcelUploadModal';
 const { Title, Paragraph, Text } = Typography;
 
 import usePermission from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
 import { allowedImportTypes, type ImportType } from '../utils/importPermissions';
 
 interface ImportCardConfig {
@@ -110,7 +112,9 @@ const UploadPage: React.FC = () => {
   const { canCreate: sales } = usePermission('SALES');
   const { canCreate: finance } = usePermission('FINANCE');
   const createPermissions: Record<string, boolean> = { PRODUCT: product, INVENTORY: inventory, SALES: sales, FINANCE: finance };
-  const allowed = allowedImportTypes(module => createPermissions[module]);
+  const { loading, isEnabled } = useEntitlements();
+  const allowed = allowedImportTypes(module => createPermissions[module])
+    .filter(type => type !== 'sales' || (!loading && isEnabled(PackageKey.SALES)));
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<ImportType>('materials');
   const [modalTitle, setModalTitle] = useState('');
