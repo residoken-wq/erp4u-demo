@@ -129,6 +129,8 @@ describe('portalPrintHtml & print template escaping', () => {
     });
 
     assertNoInjectedXssDom(html, 'Portal Quote A4');
+    assert.ok(html.includes('>Sản phẩm A &lt;img'));
+    assert.ok(!html.includes('Tên VAT'));
     assert.ok(!html.includes('javascript:alert('), 'URL javascript: phải bị bỏ');
     assert.ok(!html.includes('data:text/html'), 'URL data:text/html phải bị bỏ');
     assert.ok(html.includes('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'));
@@ -149,7 +151,9 @@ describe('portalPrintHtml & print template escaping', () => {
         items: [
           {
             sku: 'SP1',
-            product_name_real: `Áo ${XSS_IMG}`,
+            product_name_real: ' - ',
+            product: { name: 'Áo Demo' },
+            vat_content: 'Tên VAT',
             quantity: 1,
             unit_price: 100000,
             subtotal: 100000,
@@ -159,6 +163,8 @@ describe('portalPrintHtml & print template escaping', () => {
     });
 
     assertNoInjectedXssDom(html, 'Portal Quote POS');
+    assert.ok(html.includes('>Áo Demo</div>'));
+    assert.ok(!html.includes('Tên VAT'));
     assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
     assert.ok(html.includes('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'));
   });

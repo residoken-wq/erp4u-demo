@@ -581,7 +581,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên phụ trách nhân sự'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/public/public.controller.ts:169',
+            'src/public/public.controller.ts:183',
             'src/hr/hr.service.ts:654',
             'src/hr/hr.controller.ts:397',
             'src/hr/hr.controller.ts:403',

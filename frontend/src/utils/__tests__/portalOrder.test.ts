@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { portalNoteError, portalQuantityError, validatePortalCart } from '../portalOrder.ts';
+import { portalHeader, portalNoteError, portalQuantityError, validatePortalCart } from '../portalOrder.ts';
+
+test('portal header keeps the date label aligned with the document title', () => {
+    const quote = { title: 'Báo giá', dateLabel: 'Ngày báo giá' };
+    assert.deepEqual(portalHeader('CANCELLED', false, false), quote);
+    assert.deepEqual(portalHeader('QUOTATION', false, false), quote);
+    assert.deepEqual(portalHeader('CONFIRMED', false, true), quote);
+    assert.deepEqual(portalHeader('CONFIRMED', false, false), { title: 'Đơn hàng', dateLabel: 'Ngày lập' });
+    assert.deepEqual(portalHeader('DEMO_SENT', true, false), { title: 'Đơn thiết kế', dateLabel: 'Ngày lập' });
+});
 
 test('notes count Unicode characters and preserve whitespace', () => {
     const note = '📦'.repeat(2000);

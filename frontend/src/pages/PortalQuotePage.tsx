@@ -1,5 +1,6 @@
 import { PrintButton } from '../components/QuotationTemplate';
 import React, { useEffect, useRef, useState } from 'react';
+import { portalHeader } from '../utils/portalOrder';
 import { portalProductName, portalStatus } from '../utils/portalQuote';
 import { formatCurrencyVND } from '../utils/alertsHelper';
 import './PortalQuotePage.css';
@@ -191,6 +192,7 @@ const PortalQuote: React.FC = () => {
             return false;
         }
 
+        if (data.is_design_order) return true; // The server checks the private customer record.
         const input = verifyInput.trim().toLowerCase();
 
         // Collect valid verification data
@@ -217,7 +219,10 @@ const PortalQuote: React.FC = () => {
         submitting.current = true;
         setSending(true);
         try {
-            const { data: result } = await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, { action: pending }, {
+            const { data: result } = await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, {
+                action: pending,
+                ...(data.is_design_order && pending === 'ACCEPT' ? { verification: verifyInput.trim() } : {}),
+            }, {
                 headers: { 'Idempotency-Key': requestId.current },
             });
             setPending(null);
@@ -242,6 +247,8 @@ const PortalQuote: React.FC = () => {
                 setPending(null);
                 message.error('Báo giá đã thay đổi. Vui lòng kiểm tra lại trạng thái.');
                 await fetchQuote();
+            } else if (data.is_design_order && pending === 'ACCEPT' && axios.isAxiosError(error) && error.response?.status === 400) {
+                message.error('Không xác thực được thông tin. Vui lòng kiểm tra lại số điện thoại hoặc email.');
             } else {
                 message.error('Không gửi được phản hồi. Vui lòng thử lại.');
             }
@@ -306,6 +313,7 @@ const PortalQuote: React.FC = () => {
     const bankInfo = getCompanyBankInfo(data.company_info);
     const totals = resolveOrderDisplayTotals(data);
     const version = data.version != null ? `v${data.version}` : '';
+    const header = portalHeader(data.status, data.is_design_order, !!receipt);
     const canRespond = !decision && (data.status === 'QUOTATION' || (data.is_design_order && data.status === 'DEMO_SENT'));
     const subject = data.is_design_order ? 'bản thiết kế' : `báo giá ${version} với tổng tiền ${formatCurrencyVND(totals.totalAmount)}`;
 
@@ -631,9 +639,9 @@ const PortalQuote: React.FC = () => {
                 <header className="portal-header">
                     <div>
                         <strong>{bankInfo.companyName || 'ERP4U'}</strong>
-                        <h1>{data.is_design_order ? 'Đơn thiết kế' : isOrder && data.status !== 'CANCELLED' && !receipt ? 'Đơn hàng' : 'Báo giá'} #{data.order_code} {version}</h1>
+                        <h1>{header.title} #{data.order_code} {version}</h1>
                         <div>{data.customer_name || data.customer?.name || 'Khách lẻ'}</div>
-                        {data.order_date && <div>{isOrder && !receipt ? 'Ngày lập' : 'Ngày báo giá'} {dayjs(data.order_date).format('DD/MM/YYYY')}</div>}
+                        {data.order_date && <div>{header.dateLabel} {dayjs(data.order_date).format('DD/MM/YYYY')}</div>}
                     </div>
                     <strong className="portal-status">{portalStatus(data.status, decision)}</strong>
                 </header>

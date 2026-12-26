@@ -1,6 +1,14 @@
 // Mirror src/public/portal-write.dto.ts. Zero removes a line before submission.
 export const MAX_PORTAL_QUANTITY = 1_000_000;
 
+export function portalHeader(status: string | undefined, design: boolean, hasReceipt: boolean) {
+    const quote = !design && (!status || status === 'QUOTATION' || status === 'CANCELLED' || hasReceipt);
+    return {
+        title: design ? 'Đơn thiết kế' : quote ? 'Báo giá' : 'Đơn hàng',
+        dateLabel: quote ? 'Ngày báo giá' : 'Ngày lập',
+    };
+}
+
 export function portalNoteError(note: string) {
     return Array.from(note).length > 2000 ? 'Ghi chú tối đa 2.000 ký tự.' : '';
 }

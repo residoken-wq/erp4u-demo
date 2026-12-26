@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { portalProductName } from './portalQuote.ts';
 import { escapeHtml, sanitizeClientHtml } from './sanitizeHtml.ts';
 import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from './vietqr.ts';
 import { buildVietQRImageSrc, getCompanyBankInfo, roundVietQRAmount } from './companyBankHelper.ts';
@@ -183,7 +184,7 @@ export function buildPortalQuotePrintHtml({
             </thead>
             <tbody>
                 ${(data.items || []).map((item: any) => {
-                  const productName = item.product_name_real || item.product?.name || item.sku;
+                  const productName = portalProductName(item);
                   return `
                     <tr>
                         <td style="padding: 5px 0; vertical-align: top;">
@@ -394,8 +395,7 @@ export function buildPortalQuotePrintHtml({
                 ${(data.items || []).map((item: any, idx: number) => {
                   const imgUrl = item.image_url || item.sample_image || item.product?.image_url;
                   const imgSrc = resolvePortalItemImageUrl(imgUrl, origin);
-                  const productName = item.product_name_real || item.product?.name || item.sku;
-                  const vatContent = item.vat_content || '';
+                  const productName = portalProductName(item);
                   const customerDesc = item.product?.customer_description || '';
                   let descLines = '';
                   if (customerDesc) {
@@ -434,8 +434,7 @@ export function buildPortalQuotePrintHtml({
                     + '<td style="text-align:center;font-weight:600;">' + (idx + 1) + '</td>'
                     + '<td style="text-align:center;padding:4px;">' + imgCell + '</td>'
                     + '<td style="text-align:left;padding:6px 8px;">'
-                    + '<div style="font-weight:700;font-size:12px;color:#1a1a1a;margin-bottom:2px;">' + escapeHtml(vatContent || productName) + '</div>'
-                    + (vatContent ? '<div style="font-style:italic;font-size:10px;color:#555;">' + escapeHtml(productName) + '</div>' : '')
+                    + '<div style="font-weight:700;font-size:12px;color:#1a1a1a;margin-bottom:2px;">' + escapeHtml(productName) + '</div>'
                     + colorLine
                     + '</td>'
                     + '<td style="text-align:left;padding:6px 8px;font-size:11px;color:#555;line-height:1.5;">' + descLines + priceRangesHtml + '</td>'
