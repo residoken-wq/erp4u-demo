@@ -427,7 +427,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'src/auth/permission-catalog.ts:1',
             'src/auth/permission-catalog.ts:30',
             'src/auth/default-group-templates.ts:90',
-            'src/hr/hr.controller.ts:156',
+            'src/hr/hr.controller.ts:157',
             'src/hr/hr.service.ts:667',
             'src/hr/hr.service.ts:867',
         ],

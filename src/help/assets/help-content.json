@@ -1202,8 +1202,8 @@
         "frontend/src/pages/HRPage.tsx:120",
         "frontend/src/pages/HRPage.tsx:151",
         "frontend/src/components/hr/EmployeesTab.tsx:104",
-        "src/hr/hr.controller.ts:70",
-        "src/hr/hr.controller.ts:77",
+        "src/hr/hr.controller.ts:71",
+        "src/hr/hr.controller.ts:78",
         "src/hr/hr.service.ts:45"
       ],
       "related": [
@@ -1307,8 +1307,8 @@
         "frontend/src/components/hr/PayslipTab.tsx:208",
         "frontend/src/components/hr/PayslipTab.tsx:349",
         "frontend/src/components/hr/PayslipTab.tsx:362",
-        "src/hr/hr.controller.ts:259",
-        "src/hr/hr.controller.ts:266"
+        "src/hr/hr.controller.ts:260",
+        "src/hr/hr.controller.ts:267"
       ],
       "related": [
         "HR-009",
@@ -3509,7 +3509,7 @@
         "frontend/src/pages/HRPage.tsx:126",
         "frontend/src/components/hr/AttendanceTab.tsx:129",
         "frontend/src/components/hr/AttendanceTab.tsx:147",
-        "src/hr/hr.controller.ts:91"
+        "src/hr/hr.controller.ts:92"
       ],
       "related": [
         "HR-007",
@@ -3565,9 +3565,9 @@
         "frontend/src/components/hr/LeaveTab.tsx:37",
         "frontend/src/components/hr/LeaveTab.tsx:145",
         "frontend/src/components/hr/LeaveTab.tsx:187",
-        "src/hr/hr.controller.ts:142",
-        "src/hr/hr.controller.ts:202",
-        "src/hr/hr.service.ts:334"
+        "src/hr/hr.controller.ts:143",
+        "src/hr/hr.controller.ts:203",
+        "src/hr/hr.service.ts:335"
       ],
       "related": [
         "HR-011",
@@ -3631,9 +3631,9 @@
         "src/hr/hr.service.ts:667",
         "src/hr/hr.service.ts:867",
         "src/hr/hr.service.ts:1194",
-        "src/hr/hr.controller.ts:91",
-        "src/hr/hr.controller.ts:243",
-        "src/hr/hr.controller.ts:258"
+        "src/hr/hr.controller.ts:92",
+        "src/hr/hr.controller.ts:244",
+        "src/hr/hr.controller.ts:259"
       ],
       "related": [
         "HR-016",
@@ -3686,9 +3686,9 @@
         "frontend/src/pages/HRPage.tsx:72",
         "frontend/src/pages/HRPage.tsx:79",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:91",
-        "src/hr/hr.controller.ts:142"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:92",
+        "src/hr/hr.controller.ts:143"
       ],
       "related": [
         "hr-overview",
@@ -4066,7 +4066,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/hr/hr.controller.ts:403",
+        "src/hr/hr.controller.ts:404",
         "src/hr/hr.service.ts:782",
         "src/hr/hr.service.ts:828",
         "frontend/src/components/hr/RecruitmentTab.tsx:585"
@@ -13272,10 +13272,10 @@
         "frontend/src/pages/HRPage.tsx:130",
         "frontend/src/pages/HRPage.tsx:138",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:91",
-        "src/hr/hr.controller.ts:142",
-        "src/hr/hr.controller.ts:243"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:92",
+        "src/hr/hr.controller.ts:143",
+        "src/hr/hr.controller.ts:244"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -15253,8 +15253,8 @@
         "frontend/src/pages/ProfilePage.tsx:171",
         "frontend/src/pages/ProfilePage.tsx:177",
         "src/auth/auth.controller.ts:81",
-        "src/hr/hr-me.controller.ts:21",
-        "src/hr/hr-me.controller.ts:38"
+        "src/hr/hr-me.controller.ts:22",
+        "src/hr/hr-me.controller.ts:39"
       ],
       "related": [
         "COR-001"
@@ -18291,9 +18291,9 @@
         "frontend/src/components/hr/EmployeesTab.tsx:139",
         "frontend/src/components/hr/EmployeesTab.tsx:155",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:69",
-        "src/hr/hr.controller.ts:76"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:70",
+        "src/hr/hr.controller.ts:77"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -18367,10 +18367,10 @@
         "frontend/src/components/hr/ShiftsTab.tsx:110",
         "frontend/src/components/hr/ShiftsTab.tsx:114",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:19",
-        "src/hr/hr.controller.ts:26",
-        "src/hr/hr.controller.ts:33"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:20",
+        "src/hr/hr.controller.ts:27",
+        "src/hr/hr.controller.ts:34"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -18442,10 +18442,10 @@
         "frontend/src/components/hr/AttendanceTab.tsx:133",
         "frontend/src/components/hr/AttendanceTab.tsx:142",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:91",
-        "src/hr/hr.controller.ts:106",
-        "src/hr/hr.controller.ts:113",
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:92",
+        "src/hr/hr.controller.ts:107",
+        "src/hr/hr.controller.ts:114",
         "src/hr/hr.service.ts:124",
         "src/hr/hr.service.ts:167"
       ],
@@ -18515,9 +18515,9 @@
         "frontend/src/components/hr/AttendanceTab.tsx:205",
         "frontend/src/components/hr/AttendanceTab.tsx:227",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:91",
-        "src/hr/hr.controller.ts:120"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:92",
+        "src/hr/hr.controller.ts:121"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -18586,9 +18586,9 @@
         "frontend/src/components/hr/AttendanceTab.tsx:173",
         "frontend/src/components/hr/AttendanceTab.tsx:213",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:91",
-        "src/hr/hr.controller.ts:127"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:92",
+        "src/hr/hr.controller.ts:128"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -18658,9 +18658,9 @@
         "frontend/src/components/hr/LeaveTab.tsx:217",
         "frontend/src/components/hr/LeaveTab.tsx:231",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:142",
-        "src/hr/hr.controller.ts:149"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:143",
+        "src/hr/hr.controller.ts:150"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -18728,11 +18728,11 @@
         "frontend/src/components/hr/LeaveTab.tsx:122",
         "frontend/src/components/hr/LeaveTab.tsx:123",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:142",
-        "src/hr/hr.controller.ts:156",
-        "src/hr/hr.service.ts:272",
-        "src/hr/hr.service.ts:334"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:143",
+        "src/hr/hr.controller.ts:157",
+        "src/hr/hr.service.ts:273",
+        "src/hr/hr.service.ts:335"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -18794,10 +18794,10 @@
         "frontend/src/components/hr/LeaveTab.tsx:143",
         "frontend/src/components/hr/LeaveTab.tsx:181",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:142",
-        "src/hr/hr.controller.ts:202",
-        "src/hr/hr.service.ts:334"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:143",
+        "src/hr/hr.controller.ts:203",
+        "src/hr/hr.service.ts:335"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -18871,11 +18871,11 @@
         "frontend/src/utils/payslipHelpers.ts:124",
         "frontend/src/utils/payslipHelpers.ts:151",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:91",
-        "src/hr/hr.controller.ts:243",
-        "src/hr/hr.controller.ts:258",
-        "src/hr/hr.service.ts:315",
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:92",
+        "src/hr/hr.controller.ts:244",
+        "src/hr/hr.controller.ts:259",
+        "src/hr/hr.service.ts:316",
         "src/hr/hr.service.ts:667",
         "src/hr/hr.service.ts:867",
         "src/hr/hr.service.ts:1194"
@@ -18965,8 +18965,8 @@
         "frontend/src/components/hr/PayslipTab.tsx:304",
         "frontend/src/utils/payslipHelpers.ts:124",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:243",
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:244",
         "src/hr/hr.service.ts:667",
         "src/hr/hr.service.ts:867"
       ],
@@ -19045,8 +19045,8 @@
         "frontend/src/utils/payslipHelpers.ts:151",
         "frontend/src/pages/ProfilePage.tsx:531",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:243",
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:244",
         "src/hr/hr.service.ts:667",
         "src/hr/hr.service.ts:867",
         "src/hr/hr.service.ts:1194"
@@ -19118,9 +19118,9 @@
         "frontend/src/components/hr/RecruitmentTab.tsx:423",
         "frontend/src/components/hr/RecruitmentTab.tsx:437",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:309",
-        "src/hr/hr.controller.ts:316"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:310",
+        "src/hr/hr.controller.ts:317"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -19182,8 +19182,8 @@
         "frontend/src/components/hr/RecruitmentTab.tsx:330",
         "frontend/src/components/hr/RecruitmentTab.tsx:332",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:347"
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:348"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -19257,11 +19257,11 @@
         "frontend/src/components/hr/Review360Tab.tsx:217",
         "frontend/src/components/hr/Review360Tab.tsx:225",
         "src/hr/hr.controller.ts:12",
-        "src/hr/hr.controller.ts:48",
-        "src/hr/hr.controller.ts:456",
-        "src/hr/hr.controller.ts:485",
-        "src/hr/hr.controller.ts:492",
-        "src/hr/hr.controller.ts:499",
+        "src/hr/hr.controller.ts:49",
+        "src/hr/hr.controller.ts:457",
+        "src/hr/hr.controller.ts:486",
+        "src/hr/hr.controller.ts:493",
+        "src/hr/hr.controller.ts:500",
         "src/hr/hr.service.ts:917"
       ],
       "deepLink": {
@@ -19327,8 +19327,8 @@
       "evidence": [
         "src/public/public.controller.ts:184",
         "src/hr/hr.service.ts:654",
-        "src/hr/hr.controller.ts:397",
-        "src/hr/hr.controller.ts:403",
+        "src/hr/hr.controller.ts:398",
+        "src/hr/hr.controller.ts:404",
         "src/hr/hr.service.ts:739",
         "src/hr/hr.service.ts:782",
         "src/hr/hr.service.ts:828",
@@ -23993,7 +23993,7 @@
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:30",
         "src/auth/default-group-templates.ts:90",
-        "src/hr/hr.controller.ts:156",
+        "src/hr/hr.controller.ts:157",
         "src/hr/hr.service.ts:667",
         "src/hr/hr.service.ts:867"
       ],
