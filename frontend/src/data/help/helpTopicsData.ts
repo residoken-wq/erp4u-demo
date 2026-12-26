@@ -300,7 +300,6 @@ export const HELP_TOPICS: HelpTopic[] = [
             "frontend/src/pages/SalesPage.tsx:200",
             "frontend/src/pages/SalesPage.tsx:381",
             "src/sales/sales.controller.ts:13",
-            "frontend/src/components/SalesOrderDetail.tsx:413",
             "frontend/src/components/SalesOrderDetail.tsx:417",
             "frontend/src/components/SalesOrderDetail.tsx:427",
             "frontend/src/components/SalesOrderDetail.tsx:1999",
