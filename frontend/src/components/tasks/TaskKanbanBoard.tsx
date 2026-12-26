@@ -188,20 +188,25 @@ const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                         options={projects.map(p => ({ value: p.id, label: p.title || p.name }))}
                     />
                 )}
+                {/* Trong tab Công việc của dự án, trang cha đã có ô tìm và lọc người phụ trách — không lặp lại ở đây. */}
+                {fixedProjectId == null && (
                 <Select
                     allowClear showSearch optionFilterProp="label" placeholder="Người được giao" style={{ minWidth: 160 }}
                     value={assigneeId} onChange={v => setAssigneeId(v ?? null)}
                     options={users.map(u => ({ value: u.id, label: u.full_name }))}
                 />
+                )}
                 <Select
                     allowClear placeholder="Mức độ" style={{ minWidth: 120 }}
                     value={priority} onChange={v => setPriority(v ?? null)}
                     options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(p => ({ value: p, label: projectPriorityLabel(p) }))}
                 />
+                {fixedProjectId == null && (
                 <Input
                     allowClear prefix={<SearchOutlined />} placeholder="Tìm theo tiêu đề" style={{ width: 200 }}
                     value={search} onChange={e => setSearch(e.target.value)}
                 />
+                )}
                 <Checkbox checked={overdueOnly} onChange={e => setOverdueOnly(e.target.checked)}>Chỉ quá hạn</Checkbox>
             </div>
 

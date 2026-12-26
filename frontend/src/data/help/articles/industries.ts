@@ -371,7 +371,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/projects/projects.controller.ts:51',
             'src/projects/projects.controller.ts:89',
             'src/projects/projects.controller.ts:81',
-            'frontend/src/pages/ProjectDetailPage.tsx:56',
+            'frontend/src/pages/ProjectDetailPage.tsx:59',
             'src/finance/finance.controller.ts:80',
             'frontend/src/pages/FinancePage.tsx:173',
         ],
@@ -412,7 +412,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Đọc tổng hợp chi phí dự án",
-                description: "native verified (src/projects/projects.controller.ts:81, frontend/src/pages/ProjectDetailPage.tsx:56).",
+                description: "native verified (src/projects/projects.controller.ts:81, frontend/src/pages/ProjectDetailPage.tsx:59).",
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",

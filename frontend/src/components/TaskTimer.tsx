@@ -11,9 +11,13 @@ dayjs.extend(duration);
 interface TaskTimerProps {
     taskId: number;
     onUpdate?: () => void;
+    /** Nút nhỏ, hợp với dòng bảng. */
+    compact?: boolean;
+    /** Ẩn nút "Bắt đầu làm" khi không có đồng hồ đang chạy (vd. việc đã hoàn thành). */
+    hideStartButton?: boolean;
 }
 
-const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
+const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate, compact = false, hideStartButton = false }) => {
     const [isRunning, setIsRunning] = useState(false);
     const [seconds, setSeconds] = useState(0);
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -95,34 +99,49 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate }) => {
         return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
     };
 
+    // Việc đã hoàn thành: không mời bắt đầu tính giờ mới, nhưng vẫn hiện đồng hồ nếu đang chạy để người dùng dừng được.
+    if (hideStartButton && !isRunning && !isModalOpen) return null;
+
     return (
         <div style={{ display: 'inline-block' }}>
             {!isRunning ? (
-                <Button
-                    type="primary"
-                    shape="round"
-                    icon={<CaretRightOutlined />}
-                    onClick={handleStart}
-                    style={{ backgroundColor: '#52c41a', borderColor: '#52c41a' }}
-                >
-                    Bắt đầu làm
-                </Button>
+                compact ? (
+                    <Button
+                        size="small"
+                        icon={<CaretRightOutlined style={{ color: '#389e0d' }} />}
+                        onClick={handleStart}
+                    >
+                        Bắt đầu làm
+                    </Button>
+                ) : (
+                    <Button
+                        type="primary"
+                        shape="round"
+                        icon={<CaretRightOutlined />}
+                        onClick={handleStart}
+                        style={{ backgroundColor: '#52c41a', borderColor: '#52c41a' }}
+                    >
+                        Bắt đầu làm
+                    </Button>
+                )
             ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 10 }}>
                     <div style={{
                         fontFamily: 'monospace',
-                        fontSize: 16,
+                        fontSize: compact ? 13 : 16,
                         fontWeight: 'bold',
                         color: '#272F72',
-                        padding: '4px 12px',
+                        padding: compact ? '1px 8px' : '4px 12px',
                         background: '#e6f7ff',
-                        borderRadius: 16
+                        borderRadius: 16,
+                        fontVariantNumeric: 'tabular-nums',
                     }}>
                         {formatTime(seconds)}
                     </div>
                     <Button
                         danger
                         shape="round"
+                        size={compact ? 'small' : 'middle'}
                         icon={<PauseOutlined />}
                         onClick={handleStopClick}
                     >
