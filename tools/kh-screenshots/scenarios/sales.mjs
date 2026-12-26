@@ -276,24 +276,10 @@ export default {
                 actions: [
                     {
                         type: 'custom',
-                        fn: async ({ page, ctx, settle }) => {
+                        fn: async ({ page, ctx }) => {
                             if (!ctx.shared.portalPath) throw new Error('Không tìm thấy báo giá có uuid Portal để mở.');
-                            // Cổng mật khẩu của Portal không đưa vào video: ẩn trang tới khi đã mở khóa.
-                            await page.addInitScript(() => {
-                                const style = document.createElement('style');
-                                style.id = 'kh-hide-gate';
-                                style.textContent = 'html{background:#fff !important} body{opacity:0 !important}';
-                                document.documentElement.appendChild(style);
-                            });
                             await page.goto(new URL(ctx.shared.portalPath, ctx.base).href, { waitUntil: 'domcontentloaded' });
-                            const verifyBtn = page.getByRole('button', { name: /Xác nhận truy cập/i });
-                            await verifyBtn.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
-                            if (await verifyBtn.isVisible().catch(() => false)) {
-                                await page.getByPlaceholder(/Nhập mật khẩu/i).fill('erp4u');
-                                await verifyBtn.click();
-                            }
                             await page.getByText('Chi Tiết Báo Giá').first().waitFor({ state: 'visible', timeout: 15_000 });
-                            await page.evaluate(() => document.getElementById('kh-hide-gate')?.remove());
                         },
                     },
                 ],

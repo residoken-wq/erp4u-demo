@@ -8,7 +8,7 @@ import SafeHtml from '../components/common/SafeHtml';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { Spin, Result, Button, message, Modal, Steps, Typography, List, Input, Avatar, Row, Col, Card, Descriptions, Divider, Table, Space, Tag, Empty, Dropdown, Watermark } from 'antd';
-import { LinkOutlined, CheckCircleOutlined, SolutionOutlined, FileDoneOutlined, CarOutlined, DollarOutlined, UserOutlined, SendOutlined, ShopOutlined, PrinterOutlined, CreditCardOutlined, EyeOutlined, AppstoreAddOutlined, FilePdfOutlined, LockOutlined, FileTextOutlined, PushpinOutlined } from '@ant-design/icons';
+import { LinkOutlined, CheckCircleOutlined, SolutionOutlined, FileDoneOutlined, CarOutlined, DollarOutlined, UserOutlined, SendOutlined, ShopOutlined, PrinterOutlined, CreditCardOutlined, EyeOutlined, AppstoreAddOutlined, FilePdfOutlined, FileTextOutlined, PushpinOutlined } from '@ant-design/icons';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
@@ -128,8 +128,6 @@ const PortalQuote: React.FC = () => {
     const submitting = useRef(false);
     const requestId = useRef('');
     const [verifyInput, setVerifyInput] = useState('');
-    const [isPasswordCorrect, setIsPasswordCorrect] = useState(false);
-    const [passwordInput, setPasswordInput] = useState('');
     const isMobile = useMobile(); // <--- Detect Mobile
 
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
@@ -316,47 +314,6 @@ const PortalQuote: React.FC = () => {
     const header = portalHeader(data.status, data.is_design_order, !!receipt);
     const canRespond = !decision && (data.status === 'QUOTATION' || (data.is_design_order && data.status === 'DEMO_SENT'));
     const subject = data.is_design_order ? 'bản thiết kế' : `báo giá ${version} với tổng tiền ${formatCurrencyVND(totals.totalAmount)}`;
-
-    if (!isPasswordCorrect) {
-        return (
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#f4f7f6' }}>
-                <Modal
-                    title={<span style={{ fontWeight: 700 }}><LockOutlined /> Mật Khẩu Truy Cập</span>}
-                    open={true}
-                    closable={false}
-                    maskClosable={false}
-                    footer={[
-                        <Button size="large" key="submit" type="primary" onClick={() => {
-                            if (passwordInput.trim().toLowerCase() === 'erp4u') {
-                                setIsPasswordCorrect(true);
-                            } else {
-                                message.error('Mật khẩu không chính xác!');
-                            }
-                        }}>
-                            Xác nhận truy cập
-                        </Button>
-                    ]}
-                >
-                    <div style={{ marginBottom: 16 }}>
-                        Để bảo mật thông tin, vui lòng nhập mật khẩu để xem {isOrder ? 'đơn hàng' : 'báo giá'}.
-                    </div>
-                    <Input.Password size="large"
-                        placeholder="Nhập mật khẩu (erp4u)..."
-                        value={passwordInput}
-                        onChange={(e) => setPasswordInput(e.target.value)}
-                        onPressEnter={() => {
-                            if (passwordInput.trim().toLowerCase() === 'erp4u') {
-                                setIsPasswordCorrect(true);
-                            } else {
-                                message.error('Mật khẩu không chính xác!');
-                            }
-                        }}
-                        autoFocus
-                    />
-                </Modal>
-            </div>
-        );
-    }
 
     let currentStep = 0;
     let stepsItems: any[] = [];
