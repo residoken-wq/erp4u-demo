@@ -175,11 +175,12 @@ describe('UTC-FIX3: VN month/date keys across Sales, Upload, HR (TZ-independent)
         systemService: { getValue: jest.fn().mockResolvedValue('true') },
       });
 
-      const resolvedShiftId = await (scopedSales as any).resolvePosShiftForCheckoutInTx(
-        manager,
-        { pos_shift_id: 71 },
-        { id: 1 },
-      );
+      // #620 thêm tham số ngày thao tác (manager, dto, currentDate, actor); hỗ trợ cả hai chữ ký để gộp theo thứ tự nào cũng đúng.
+      const resolveShift = (scopedSales as any).resolvePosShiftForCheckoutInTx;
+      const args = resolveShift.length >= 4
+        ? [manager, { pos_shift_id: 71 }, '2026-03-01', { id: 1 }]
+        : [manager, { pos_shift_id: 71 }, { id: 1 }];
+      const resolvedShiftId = await resolveShift.apply(scopedSales, args);
       expect(resolvedShiftId).toBe(71);
     });
   });
