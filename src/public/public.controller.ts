@@ -23,6 +23,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
+import { stripCostFields } from '../auth/cost-visibility';
 import {
     PortalAssessmentSubmitDto, PortalQuoteActionDto, PortalQuoteCommentDto, RecruitmentApplyDto,
     portalLenientPipe, portalWritePipe,
@@ -395,7 +396,8 @@ export class PublicController {
         if (Array.isArray(quote.payments)) {
             safeQuote.payments = quote.payments.map((p: any) => toSafePortalPaymentDto(p));
         }
-        return safeQuote;
+        // Route public không có @CostVisible: tự lọc giá vốn/lợi nhuận (vd. items[].expected_cost_snapshot, deliveries[].items).
+        return stripCostFields(safeQuote, { canViewCost: false, canViewPurchaseCost: false });
     }
 
     @Public()
