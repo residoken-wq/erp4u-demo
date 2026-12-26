@@ -44,6 +44,7 @@ import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { formatInvoiceDate } from '../../utils/dateUtils';
 import {
     buildOfficialExportSummary,
+    buildWarehouseStockQueries,
     buildWarehouseStockBreakdown,
     calculateAvailableStock,
     calculateDeliveryLineProgress,
@@ -102,6 +103,18 @@ const deliveryStatusLabels: Record<string, string> = {
     DELIVERED: 'Đã giao hàng (đã trừ kho)',
     COMPLETED: 'Hoàn tất (đã trừ kho)',
 };
+
+function warehouseStockLine(item: any, productInfo: any, components: Record<string, any[]>) {
+    const isCombo = productInfo?.type === 'COMBO';
+    return {
+        productId: item.product?.id ?? item.product_id ?? productInfo?.id,
+        isCombo,
+        comboComponents: (isCombo ? components[item.sku] || [] : []).map(comp => ({
+            childProductId: comp.child_product?.id,
+            quantityPerCombo: comp.quantity,
+        })),
+    };
+}
 
 const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess }) => {
     const [history, setHistory] = useState<any[]>([]);
@@ -1187,47 +1200,42 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }).catch(() => { });
     }, [order]);
 
-    // Tải tồn theo kho 1 lần khi mở tab Giao hàng & Kho (chỉ khi có quyền INV + module Inventory)
     useEffect(() => {
-        if (!order?.id || entitlementsLoading || !canViewInventory || !isInventoryEnabled) {
-            setInventoryStocks([]);
-            setWarehouses([]);
-            return;
-        }
         let active = true;
-        Promise.all([
-            api.get('/inventory/stocks').catch(() => ({ data: [] })),
-            api.get('/inventory/warehouses').catch(() => ({ data: [] })),
-        ]).then(([stocksRes, whRes]) => {
-            if (!active) return;
-            setInventoryStocks(Array.isArray(stocksRes.data) ? stocksRes.data : []);
-            setWarehouses(Array.isArray(whRes.data) ? whRes.data : []);
-        });
-        return () => {
-            active = false;
-        };
-    }, [order, entitlementsLoading, canViewInventory, isInventoryEnabled]);
+        const items = order?.items || [];
+        const canLoadStocks = order?.id && !entitlementsLoading && canViewInventory && isInventoryEnabled;
+        setInventoryStocks([]);
+        if (!canLoadStocks) setWarehouses([]);
 
-    // Fetch combo components for COMBO products
-    useEffect(() => {
-        const comboItems = (order.items || []).filter((item: any) => {
-            const productInfo = products.find((p: any) => p.value === item.sku);
-            return productInfo?.type === 'COMBO';
-        });
-        if (comboItems.length === 0) return;
-
-        const fetchComboComponents = async () => {
+        const loadStocks = async () => {
             const map: Record<string, any[]> = {};
-            for (const item of comboItems) {
+            for (const item of items) {
+                const product = products.find(p => p.value === item.sku);
+                if (product?.type !== 'COMBO' || map[item.sku]) continue;
                 try {
                     const res = await api.get(`/products/combo/${item.sku}`);
                     map[item.sku] = Array.isArray(res.data) ? res.data : [];
                 } catch { map[item.sku] = []; }
+                if (!active) return;
             }
             setComboComponentsMap(map);
+            if (!canLoadStocks) return;
+
+            const queries = buildWarehouseStockQueries(items.map((item: any) =>
+                warehouseStockLine(item, products.find(p => p.value === item.sku), map),
+            ));
+            const [batches, whRes] = await Promise.all([
+                Promise.all(queries.map(params => api.get('/inventory/stocks', { params })))
+                    .catch(() => []),
+                api.get('/inventory/warehouses').catch(() => ({ data: [] })),
+            ]);
+            if (!active) return;
+            setInventoryStocks(batches.flatMap(res => Array.isArray(res.data) ? res.data : []));
+            setWarehouses(Array.isArray(whRes.data) ? whRes.data : []);
         };
-        fetchComboComponents();
-    }, [order?.items, products]);
+        loadStocks();
+        return () => { active = false; };
+    }, [order, products, entitlementsLoading, canViewInventory, isInventoryEnabled]);
 
     // Use order.items for ordered quantities
     const summaryData = (order.items || []).map((item: any) => {
@@ -1314,12 +1322,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
         const unit = String(item.unit || item.product?.unit || productInfo?.unit || '').trim();
         const warehouseBreakdown = buildWarehouseStockBreakdown({
-            productId: item.product?.id ?? item.product_id ?? productInfo?.id,
-            isCombo,
-            comboComponents: (comboComponentsMap[item.sku] || []).map((comp: any) => ({
-                childProductId: comp.child_product?.id,
-                quantityPerCombo: comp.quantity,
-            })),
+            ...warehouseStockLine(item, productInfo, comboComponentsMap),
             inventoryStocks,
             warehouses,
         });

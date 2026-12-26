@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   buildOfficialExportSummary,
   buildWarehouseStockBreakdown,
+  buildWarehouseStockQueries,
   calculateAvailableStock,
   calculateDeliveryLineProgress,
   computePaymentTransactionPreview,
@@ -13,6 +14,26 @@ import {
 } from '../salesPayStockHelpers.ts';
 
 describe('salesPayStockHelpers', () => {
+  it('requests distinct line products and valid combo components only', () => {
+    assert.deepEqual(buildWarehouseStockQueries([
+      { productId: '5' },
+      { productId: 6, isCombo: true, comboComponents: [
+        { childProductId: 5, quantityPerCombo: 2 },
+        { childProductId: '7', quantityPerCombo: '1' },
+        { childProductId: 8, quantityPerCombo: 0 },
+      ] },
+    ]), [{ item_ids: '5,6,7', item_type: 'PRODUCT' }]);
+    assert.deepEqual(buildWarehouseStockQueries([{}, { productId: 0 }]), []);
+  });
+
+  it('deduplicates before splitting requests at 200 IDs', () => {
+    const lines = Array.from({ length: 200 }, (_, i) => ({ productId: i + 1 }));
+    assert.deepEqual(buildWarehouseStockQueries([...lines, lines[0], { productId: 201 }]), [
+      { item_ids: lines.map(line => line.productId).join(','), item_type: 'PRODUCT' },
+      { item_ids: '201', item_type: 'PRODUCT' },
+    ]);
+  });
+
   it('separates COMPLETED payments from DRAFT receipts and handles missing data with null', () => {
     const summary = summarizeOrderPayments({
       totalAmount: 1_000_000,

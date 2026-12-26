@@ -58,7 +58,28 @@ export class InventoryController {
   @Perm('INVENTORY', 'view')
   @Get('stocks')
   @RequirePermission('INVENTORY', 'can_view')
-  async getStocks() { return this.inventoryService.getAllStocks(); }
+  async getStocks(
+    @Query('item_ids') ids?: string,
+    @Query('item_type') itemType?: string,
+  ) {
+    if (ids === undefined && itemType === undefined) return this.inventoryService.getAllStocks();
+    let itemIds: number[] | undefined;
+    if (ids !== undefined) {
+      const parts = typeof ids === 'string' ? ids.split(',') : [];
+      if (parts.length > 200) {
+        throw new BadRequestException('item_ids chỉ được chứa tối đa 200 mã');
+      }
+      if (!parts.length || parts.some(id => !/^\d+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647)) {
+        throw new BadRequestException('item_ids phải là các số nguyên dương hợp lệ, phân cách bằng dấu phẩy');
+      }
+      itemIds = parts.map(Number);
+    }
+    if (itemType === undefined) return this.inventoryService.getAllStocks(itemIds, undefined);
+    if (itemType === 'PRODUCT' || itemType === 'MATERIAL') {
+      return this.inventoryService.getAllStocks(itemIds, itemType);
+    }
+    throw new BadRequestException('item_type phải là PRODUCT hoặc MATERIAL');
+  }
 
   private parsePositiveQuantity(raw: unknown): number {
     const qty = typeof raw === 'number' ? raw : Number(raw);
