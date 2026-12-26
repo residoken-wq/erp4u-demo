@@ -38,6 +38,8 @@ const ProjectDetailPage: React.FC = () => {
     const [costSummary, setCostSummary] = useState<any>(null);
     const [milestones, setMilestones] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
+    const [runningTimers, setRunningTimers] = useState<Record<number, string>>({});
+    const [runningTimersLoaded, setRunningTimersLoaded] = useState(false);
     const [loading, setLoading] = useState(false);
     const [updatingTaskId, setUpdatingTaskId] = useState<number | null>(null);
     const [taskSearch, setTaskSearch] = useState('');
@@ -72,16 +74,27 @@ const ProjectDetailPage: React.FC = () => {
         const stale = () => seq !== fetchSeq.current || pid !== currentIdRef.current;
         setLoading(true);
         try {
-            const [resProject, resUsers, resCostSummary] = await Promise.all([
+            const [resProject, resUsers, resCostSummary, resRunningTimers] = await Promise.all([
                 api.get(`/projects/${id}`),
                 api.get('/lookups/users').catch(() => ({ data: [] })),
-                api.get(`/projects/${id}/cost-summary`).catch(() => ({ data: null }))
+                api.get(`/projects/${id}/cost-summary`).catch(() => ({ data: null })),
+                api.get('/tasks/timers/running').catch(() => ({ data: [] })),
             ]);
             if (stale()) return;
             setProject(resProject.data);
             setMilestones(resProject.data.milestones || []);
             setUsers(resUsers.data);
             setCostSummary(resCostSummary.data ?? null);
+            const timerMap: Record<number, string> = {};
+            if (Array.isArray(resRunningTimers.data)) {
+                for (const item of resRunningTimers.data) {
+                    if (item?.task_id != null && item?.start_time) {
+                        timerMap[Number(item.task_id)] = item.start_time;
+                    }
+                }
+            }
+            setRunningTimers(timerMap);
+            setRunningTimersLoaded(true);
         } catch (e) { if (!stale()) message.error(getApiErrorMessage(e, 'Không thể tải dữ liệu dự án')); }
         if (!stale()) setLoading(false);
     };
@@ -90,6 +103,8 @@ const ProjectDetailPage: React.FC = () => {
         setProject(null);
         setMilestones([]);
         setCostSummary(null);
+        setRunningTimers({});
+        setRunningTimersLoaded(false);
         setIsTaskModalOpen(false);
         setEditingTask(null);
         taskForm.resetFields();
@@ -479,7 +494,14 @@ const ProjectDetailPage: React.FC = () => {
                                     const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
                                     return (
                                         <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
-                                            <TaskTimer taskId={r.id} compact hideStartButton={r.status === 'DONE'} />
+                                            <TaskTimer
+                                                taskId={r.id}
+                                                compact
+                                                hideStartButton={r.status === 'DONE'}
+                                                runningSince={runningTimers[r.id] ?? null}
+                                                runningLoaded={runningTimersLoaded}
+                                                onUpdate={fetchProject}
+                                            />
                                             {access.canChangeStatus && (
                                                 <Tooltip title="Sửa công việc">
                                                     <Button type="text" size="small" aria-label="Sửa công việc" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => openTaskModal(r)} />

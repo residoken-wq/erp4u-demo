@@ -15,23 +15,67 @@ interface TaskTimerProps {
     compact?: boolean;
     /** Ẩn nút "Bắt đầu làm" khi không có đồng hồ đang chạy (vd. việc đã hoàn thành). */
     hideStartButton?: boolean;
+    /** Thời điểm bắt đầu (ISO string) đã tải sẵn từ cha; null nếu không có đồng hồ đang chạy. */
+    runningSince?: string | null;
+    /** Báo cho TaskTimer biết cha đã tải xong danh sách đồng hồ đang chạy để không gọi /tasks/:id/logs. */
+    runningLoaded?: boolean;
 }
 
-const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate, compact = false, hideStartButton = false }) => {
+const TaskTimer: React.FC<TaskTimerProps> = ({
+    taskId,
+    onUpdate,
+    compact = false,
+    hideStartButton = false,
+    runningSince,
+    runningLoaded,
+}) => {
     const [isRunning, setIsRunning] = useState(false);
     const [seconds, setSeconds] = useState(0);
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [logDescription, setLogDescription] = useState('');
 
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const user = (() => {
+        try { return JSON.parse(localStorage.getItem('user') || '{}'); }
+        catch { return {}; }
+    })();
+
+    const hasControlledRunningState = runningLoaded !== undefined || runningSince !== undefined;
+
+    const applyRunningStart = (startTimeValue?: string | Date | null) => {
+        if (startTimeValue) {
+            setIsRunning(true);
+            const startTime = dayjs(startTimeValue);
+            const diff = Math.max(0, dayjs().diff(startTime, 'second'));
+            setSeconds(diff);
+            startLocalTimer();
+        } else {
+            setIsRunning(false);
+            setSeconds(0);
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
+        }
+    };
 
     useEffect(() => {
-        checkRunningTimer();
+        if (hasControlledRunningState) {
+            if (runningLoaded === false) {
+                applyRunningStart(null);
+            } else {
+                applyRunningStart(runningSince);
+            }
+        } else {
+            checkRunningTimer();
+        }
         return () => {
-            if (intervalRef.current) clearInterval(intervalRef.current);
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
         };
-    }, [taskId]);
+    }, [taskId, runningSince, runningLoaded]);
 
     const checkRunningTimer = async () => {
         try {
@@ -41,18 +85,7 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate, compact = false
             const logs = res.data;
             const activeLog = logs.find((l: any) => l.user_id === user.id && !l.end_time);
 
-            if (activeLog) {
-                setIsRunning(true);
-                const startTime = dayjs(activeLog.start_time);
-                const now = dayjs();
-                const diff = now.diff(startTime, 'second');
-                setSeconds(diff);
-                startLocalTimer();
-            } else {
-                setIsRunning(false);
-                setSeconds(0);
-                if (intervalRef.current) clearInterval(intervalRef.current);
-            }
+            applyRunningStart(activeLog ? activeLog.start_time : null);
         } catch (e) { console.error('Lỗi kiểm tra bộ đếm giờ', e); }
     };
 
@@ -67,6 +100,7 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate, compact = false
         try {
             await api.post(`/tasks/${taskId}/start-timer`, { user_id: user.id });
             setIsRunning(true);
+            setSeconds(0);
             message.success('Đã bắt đầu tính giờ');
             startLocalTimer();
             if (onUpdate) onUpdate();
@@ -84,6 +118,7 @@ const TaskTimer: React.FC<TaskTimerProps> = ({ taskId, onUpdate, compact = false
                 description: logDescription
             });
             setIsRunning(false);
+            setSeconds(0);
             if (intervalRef.current) clearInterval(intervalRef.current);
             setIsModalOpen(false);
             setLogDescription('');
