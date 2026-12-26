@@ -60,6 +60,7 @@ export const ROUTE_PACKAGES: Record<string, PackageKey> = {
   '/subscription': PackageKey.CORE,
 
   // SALES
+  '/sales/inbox': PackageKey.SALES,
   '/sales': PackageKey.SALES,
   '/sales/pos': PackageKey.SALES,
   '/sales/strategy': PackageKey.SALES,

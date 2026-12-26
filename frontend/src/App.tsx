@@ -86,6 +86,7 @@ const PayrollPaymentsTab = React.lazy(() => import('./components/finance/Payroll
 const TasksPage = React.lazy(() => import('./pages/TasksPage'));
 const PurchasingPage = React.lazy(() => import('./pages/PurchasingPage'));
 const SalesPage = React.lazy(() => import('./pages/SalesPage'));
+const SalesInboxPage = React.lazy(() => import('./pages/sales/SalesInboxPage'));
 const PosPage = React.lazy(() => import('./pages/PosPage')); // <--- MỚI
 const BodFollowUpPage = React.lazy(() => import('./pages/sales/BodFollowUpPage'));
 const HelpPage = React.lazy(() => import('./pages/HelpPage'));
@@ -303,6 +304,7 @@ const AppShell: React.FC<AppShellProps> = ({
         // 3. Bán hàng (CRM & Orders)
         if (hasPerm('SALES')) {
             const salesChildren: MenuItem[] = [];
+            if (isRouteEnabled('/sales/inbox')) salesChildren.push(getItem(<Link to="/sales/inbox">Việc cần xử lý</Link>, '/sales/inbox'));
             if (isRouteEnabled('/sales')) salesChildren.push(getItem(<Link to="/sales">Leads & Báo giá</Link>, 'crm_lead'));
             if (isRouteEnabled('/orders')) salesChildren.push(getItem(<Link to="/orders">Đơn Hàng (SO)</Link>, 'crm_order'));
             if (isRouteEnabled('/customers')) salesChildren.push(getItem(<Link to="/customers">Danh sách Khách hàng</Link>, 'cust'));
@@ -625,6 +627,7 @@ const AppShell: React.FC<AppShellProps> = ({
 
                                                 {hasPerm('SALES') && (
                                                     <>
+                                                        <Route path="/sales/inbox" element={renderRoute('/sales/inbox', <SalesInboxPage />)} />
                                                         <Route path="/sales" element={renderRoute('/sales', <CrmPage />)} /> {/* CRM Page */}
                                                         <Route path="/sales/pos" element={renderRoute('/sales/pos', <PosPage />)} /> {/* <--- MỚI: Route POS */}
                                                         <Route path="/sales/strategy" element={renderRoute('/sales/strategy', <SalesStrategyDashboard />)} />

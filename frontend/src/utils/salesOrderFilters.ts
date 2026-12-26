@@ -24,6 +24,35 @@ export const salesGroups = [
     { value: 'COMPLETED', label: 'Hoàn thành' },
 ] as const;
 
+const STATUS_TAG_COLORS: Record<string, string> = {
+    QUOTATION: 'orange',
+    SO_PENDING: 'processing',
+    DEPOSITED: 'purple',
+    SAMPLE_APPROVED: 'cyan',
+    IN_PRODUCTION: 'blue',
+    PLANNED: 'geekblue',
+    MANUFACTURING_COMPLETED: 'gold',
+    DELIVERED: 'geekblue',
+    PARTIAL_DELIVERY: 'cyan',
+    COMPLETED: 'success',
+    CANCELLED: 'error',
+};
+
+const SUB_STATUS_LABELS: Record<string, string> = {
+    PLANNED: 'Kế hoạch SX',
+    PARTIAL_DELIVERY: 'Giao 1 phần',
+};
+
+export function getSalesOrderStatusMeta(status: string | null | undefined): { label: string; color: string } {
+    const key = String(status || '').trim();
+    if (!key) return { label: '-', color: 'default' };
+    const found = details.find((d) => d.statuses.includes(key));
+    return {
+        label: SUB_STATUS_LABELS[key] ?? found?.label ?? key,
+        color: STATUS_TAG_COLORS[key] || 'default',
+    };
+}
+
 export type SalesGroup = typeof salesGroups[number]['value'];
 
 export function statusOptions(group: SalesGroup) {
