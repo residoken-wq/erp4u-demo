@@ -1,9 +1,25 @@
+import type { RequestHandler } from 'express';
 import * as fs from 'fs';
 import { join } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { validateSecurityConfig } from '../common/security/secrets';
 import { isCorsOriginAllowed } from '../common/utils/cors.util';
 import { getPublicAppUrl } from '../common/utils/url.util';
+
+// Local storage also exposes tenant-prefixed files through express.static.
+export const protectUploadPaths: RequestHandler = (req, res, next) => {
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(req.path);
+  } catch {
+    return res.sendStatus(404);
+  }
+  if (/%[0-9a-f]{2}/i.test(pathname) || pathname.split(/[\\/]/).some(segment =>
+    segment === '..' || /^_originals[. ]*$/i.test(segment))) {
+    return res.sendStatus(404);
+  }
+  next();
+};
 
 export function resolveBodyLimit(override?: string): string {
   if (override) return override;
@@ -63,6 +79,7 @@ export async function configureCoreApp(
   }
 
   // Serve Static Assets (Uploads)
+  app.use('/uploads', protectUploadPaths);
   app.useStaticAssets(uploadDir, {
     prefix: '/uploads',
   });
