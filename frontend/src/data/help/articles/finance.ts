@@ -832,7 +832,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:643',
             'frontend/src/App.tsx:651',
             'frontend/src/App.tsx:644',
-            'src/sales/sales.service.ts:3866',
+            'src/sales/sales.service.ts:3914',
             'frontend/src/pages/FinancePage.tsx:1585',
             'frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:242',
             'frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:212',
