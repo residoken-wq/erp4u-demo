@@ -41,6 +41,16 @@ export function parseUploadModules(raw: unknown): string[] {
   }
   return unique;
 }
+/**
+ * Fail-safe: tham số `dryRun` có mặt và không thuộc `0|false|no|off` ⇒ xem trước (không ghi DB).
+ * Tham số vắng mặt ⇒ nhập thật.
+ */
+export function isDryRunFlag(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  const value = String(Array.isArray(raw) ? raw[0] ?? '' : raw).trim().toLowerCase();
+  return !['0', 'false', 'no', 'off'].includes(value);
+}
+
 const TEMPLATE_MODULES = new Map<string, string[]>([
   ['materials', ['INVENTORY', 'PRODUCT']],
   ['products', ['PRODUCT']],
@@ -271,8 +281,10 @@ export class UploadController {
   @Perm('SALES', 'create')
   @Post('sales')
   @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
-  async uploadSales(@UploadedFile() file: Express.Multer.File) {
+  async uploadSales(@UploadedFile() file: Express.Multer.File, @Query('dryRun') dryRun?: string) {
     if (!file) throw new BadRequestException('Chưa chọn file!');
+    // P16: ?dryRun=1 ⇒ chỉ đọc + kiểm tra + xem trước, không ghi DB (cùng quyền với nhập thật).
+    if (isDryRunFlag(dryRun)) return this.uploadService.previewSalesOrders(file.buffer);
     return this.uploadService.importSalesOrders(file.buffer);
   }
   // ----------------------------------

@@ -754,7 +754,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             'src/customers/customer-opening-balances.service.ts:128',
             'src/customers/customer-opening-balances.service.ts:176',
             'src/customers/customer-opening-balances.service.ts:231',
-            'src/upload/upload.controller.ts:193',
+            'src/upload/upload.controller.ts:199',
             'src/customers/customer-opening-balance.util.ts:46',
             'src/finance/cash-flow.service.ts:149',
             'src/sales/sales.service.ts:3841',

@@ -247,6 +247,7 @@ const UploadPage: React.FC = () => {
         onClose={() => setModalOpen(false)}
         type={modalType}
         title={`Import Excel: ${modalTitle}`}
+        supportsPreview={modalType === 'sales'}
       />
     </div>
   );

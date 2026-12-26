@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolveContainedFile } from '../common/storage/resolve-contained-file';
 import { CustomerOpeningBalancesService } from '../customers/customer-opening-balances.service';
-import { toBusinessDate } from '../common/business-date';
+import { dayBoundsVN, toBusinessDate } from '../common/business-date';
 import { Injectable, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -10,8 +10,9 @@ import * as ExcelJS from 'exceljs';
 import { MaterialsService } from '../materials/materials.service';
 import { ProductsService } from '../products/products.service';
 import { SalesService } from '../sales/sales.service';
+import { calculateOrderTotals } from '../sales/sales-calculation.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { Between, EntityManager, Not, Repository } from 'typeorm';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { BOM } from '../bom/bom.entity';
@@ -33,6 +34,71 @@ async function streamToBuffer(stream: Readable): Promise<Buffer> {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
   return Buffer.concat(chunks);
+}
+
+/** P16 — kết quả đọc + kiểm tra file nhập đơn hàng (dùng chung dryRun và nhập thật). */
+export interface SalesImportError {
+  /** Số dòng Excel (lỗi theo dòng). */
+  row?: number;
+  /** Các dòng Excel thuộc đơn bị lỗi (lỗi theo đơn). */
+  rows?: number[];
+  key?: string;
+  error: string;
+}
+
+export interface SalesImportWarning {
+  type: 'duplicate_row' | 'existing_order' | 'skipped_row' | 'unknown_sku';
+  rows: number[];
+  message: string;
+  order_codes?: string[];
+}
+
+export interface SalesImportOrder {
+  key: string;
+  rows: number[];
+  customer_code: string;
+  customer_name: string | null;
+  order_date: string;
+  line_count: number;
+  total_quantity: number;
+  estimated_total: number;
+  existing_order_codes: string[];
+  payload: Record<string, any>;
+}
+
+interface SalesImportGroup {
+  key: string;
+  customerCode: string;
+  orderDate: Date | null;
+  deliveryDate: Date | null;
+  receiverName: string | null;
+  receiverPhone: string | null;
+  shippingAddress: string | null;
+  discountRate: number;
+  vatRate: number;
+  notes: string;
+  items: Array<Record<string, any>>;
+  validRows: number[];
+  errorRows: number[];
+}
+
+interface SalesImportAnalysis {
+  totalRows: number;
+  orders: SalesImportOrder[];
+  errors: SalesImportError[];
+  warnings: SalesImportWarning[];
+}
+
+/** Số dòng Excel khác nhau bị lỗi (không tạo được), gộp lỗi theo dòng và theo đơn. */
+export function countImportErrorRows(errors: SalesImportError[]): number {
+  const rows = new Set<number>();
+  let unlocated = 0;
+  for (const e of errors) {
+    if (typeof e.row === 'number') rows.add(e.row);
+    else if (Array.isArray(e.rows) && e.rows.length > 0) e.rows.forEach((r) => rows.add(r));
+    else unlocated++;
+  }
+  return rows.size + unlocated;
 }
 
 export const DEFAULT_IMPORT_MAX_ROWS = 5000;
@@ -1293,33 +1359,54 @@ export class UploadService {
   }
 
   // 7. IMPORT SALES ORDERS
-  async importSalesOrders(buffer: Buffer) {
-    const data = await this.parseExcelSheet(buffer);
-    const ordersMap = new Map();
-    const errors: any[] = [];
-    let count = 0;
-    let rowIdx = 1;
+  /**
+   * P16: Đọc + kiểm tra file Excel đơn hàng — dùng chung cho xem trước (dryRun) và nhập thật,
+   * để hai nhánh không lệch nhau. Không ghi DB.
+   * - Lỗi theo dòng: thiếu SKU, sản phẩm ngừng kinh doanh, SL ≤ 0, ngày sai.
+   * - Đơn có bất kỳ dòng lỗi nào thì KHÔNG tạo (tránh đơn thiếu hàng một phần).
+   * - Cảnh báo: SKU chưa có trong danh mục; dòng lặp y hệt trong file; đơn đã có cùng khách + ngày + cùng tổng tiền.
+   */
+  private async analyzeSalesOrderImport(buffer: Buffer): Promise<SalesImportAnalysis> {
+    const { date1904, rows } = await this.readExcelSheet(buffer);
+    const groups = new Map<string, SalesImportGroup>();
+    const errors: SalesImportError[] = [];
+    const warnings: SalesImportWarning[] = [];
+    const rowSignatures = new Map<string, number[]>();
+    const productCache = new Map<string, any>();
 
-    // Group rows by CustomerCode + OrderDate + ShippingAddress to create single order with multiple items
-    for (const rawRow of data) {
-      rowIdx++;
+    const readDate = (val: any): Date | null | undefined => {
+      if (val === undefined || val === null || String(val).trim() === '') return undefined;
+      return this.tryParseImportDate(val, date1904);
+    };
+    const findProduct = async (sku: string) => {
+      if (!productCache.has(sku)) {
+        productCache.set(sku, (await this.productsService.findOneBySku(sku)) ?? null);
+      }
+      return productCache.get(sku);
+    };
+
+    for (const { row: rowIdx, values: rawRow } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
         const customerCode = (row['customercode'] || row['makh'] || row['makhachhang'] || '').toString().trim();
-        if (!customerCode) continue;
-
-        const orderDate = this.parseDate(row['orderdate'] || row['ngaydat'] || row['ngay_dat'] || row['ngay']);
-        const deliveryDateVal = row['deliverydate'] || row['ngaygiao'] || row['ngay_giao'] || row['ngayhengiao'];
-        const deliveryDate = deliveryDateVal ? this.parseDate(deliveryDateVal) : null;
-
         const sku = (row['productsku'] || row['masp'] || row['sku'] || row['masanpham'] || '').toString().trim();
-        const qty = this.parseNumber(row['quantity'] || row['sl'] || row['soluong'], 0);
-        const price = this.parseNumber(row['unitprice'] || row['dongia'] || row['gia'] || row['price'], 0);
-
-        if (!sku || qty <= 0) {
-          errors.push({ row: rowIdx, error: `Dòng ${rowIdx}: SKU (${sku}) hoặc Số lượng (${qty}) không hợp lệ` });
+        if (!customerCode) {
+          // Dòng không có mã khách: giữ hành vi cũ (bỏ qua) nhưng không im lặng nếu dòng có hàng hoá.
+          if (sku) {
+            warnings.push({ type: 'skipped_row', rows: [rowIdx], message: `Dòng ${rowIdx}: thiếu mã khách hàng, dòng bị bỏ qua` });
+          }
           continue;
         }
+
+        const rawOrderDate = row['orderdate'] || row['ngaydat'] || row['ngay_dat'] || row['ngay'];
+        const parsedOrderDate = readDate(rawOrderDate);
+        const orderDate = parsedOrderDate === undefined ? new Date() : parsedOrderDate;
+        const deliveryDateVal = row['deliverydate'] || row['ngaygiao'] || row['ngay_giao'] || row['ngayhengiao'];
+        const deliveryDate = readDate(deliveryDateVal);
+
+        const rawQty = row['quantity'] || row['sl'] || row['soluong'];
+        const qty = this.parseNumber(rawQty, 0);
+        const price = this.parseNumber(row['unitprice'] || row['dongia'] || row['gia'] || row['price'], 0);
 
         const receiverName = (row['receivername'] || row['nguoinhan'] || row['tennguoinhan'] || '').toString().trim() || null;
         const receiverPhone = (row['receiverphone'] || row['sdtnhan'] || row['dienthoainhan'] || '').toString().trim() || null;
@@ -1332,24 +1419,61 @@ export class UploadService {
         const itemNote = (row['itemnote'] || row['ghichusp'] || row['customernote'] || '').toString().trim() || null;
         const vatContent = (row['vatcontent'] || row['noidungvat'] || '').toString().trim() || null;
 
-        const key = `${customerCode}_${orderDate.toISOString().slice(0, 10)}_${shippingAddress || ''}_${orderNotes}`;
+        const dateKey = orderDate ? orderDate.toISOString().slice(0, 10) : `invalid:${String(rawOrderDate)}`;
+        const key = `${customerCode}_${dateKey}_${shippingAddress || ''}_${orderNotes}`;
 
-        if (!ordersMap.has(key)) {
-          ordersMap.set(key, {
+        // Dòng lặp y hệt trong file (so trên giá trị đã chuẩn hoá của mọi cột dùng để tạo đơn).
+        const signature = JSON.stringify([
+          key, sku, qty, price, deliveryDate ? deliveryDate.toISOString() : String(deliveryDateVal ?? ''),
+          receiverName, receiverPhone, discountRate, vatRate, variantColor, itemNote, vatContent,
+        ]);
+        const sameRows = rowSignatures.get(signature);
+        if (sameRows) sameRows.push(rowIdx);
+        else rowSignatures.set(signature, [rowIdx]);
+
+        if (!groups.has(key)) {
+          groups.set(key, {
+            key,
             customerCode,
             orderDate,
-            deliveryDate,
+            deliveryDate: deliveryDate ?? null,
             receiverName,
             receiverPhone,
             shippingAddress,
             discountRate,
             vatRate,
             notes: orderNotes,
-            items: []
+            items: [],
+            validRows: [],
+            errorRows: [],
           });
         }
+        const group = groups.get(key)!;
 
-        ordersMap.get(key).items.push({
+        const rowProblems: string[] = [];
+        if (!sku || qty <= 0) {
+          rowProblems.push(`SKU (${sku}) hoặc Số lượng (${rawQty ?? ''}) không hợp lệ`);
+        }
+        if (orderDate === null) rowProblems.push(`Ngày đặt "${rawOrderDate}" không hợp lệ`);
+        if (deliveryDate === null) rowProblems.push(`Ngày giao "${deliveryDateVal}" không hợp lệ`);
+        if (sku && rowProblems.length === 0) {
+          const product = await findProduct(sku);
+          // SKU chưa có trong danh mục: giữ hành vi cũ (createOrder đơn ERP tạo dòng không gắn sản phẩm) nhưng cảnh báo.
+          if (!product) {
+            warnings.push({ type: 'unknown_sku', rows: [rowIdx], message: `Dòng ${rowIdx}: SKU ${sku} chưa có trong danh mục — sẽ tạo dòng không gắn sản phẩm` });
+          } else if (product.is_active === false) {
+            // createOrder luôn chặn sản phẩm ngừng kinh doanh (assertCatalogActiveForNewDocument) ⇒ vẫn là lỗi.
+            rowProblems.push(`Sản phẩm ${sku} đã ngừng kinh doanh`);
+          }
+        }
+        if (rowProblems.length > 0) {
+          errors.push({ row: rowIdx, error: `Dòng ${rowIdx}: ${rowProblems.join('; ')}` });
+          group.errorRows.push(rowIdx);
+          continue;
+        }
+
+        group.validRows.push(rowIdx);
+        group.items.push({
           sku,
           quantity: qty,
           unit_price: price,
@@ -1359,45 +1483,193 @@ export class UploadService {
           vat_content: vatContent
         });
       } catch (e: any) {
-        errors.push({ row: rowIdx, error: e.message });
+        errors.push({ row: rowIdx, error: `Dòng ${rowIdx}: ${e?.message || 'Lỗi không xác định'}` });
       }
     }
 
-    // Process each grouped order
-    for (const [key, orderData] of ordersMap.entries()) {
+    for (const dupRows of rowSignatures.values()) {
+      if (dupRows.length > 1) {
+        warnings.push({
+          type: 'duplicate_row',
+          rows: dupRows,
+          message: `Dòng ${dupRows.join(', ')} giống hệt nhau — kiểm tra có nhập lặp không`,
+        });
+      }
+    }
+
+    const orders: SalesImportOrder[] = [];
+    const customerCache = new Map<string, any>();
+    for (const group of groups.values()) {
+      // Đơn không còn dòng hợp lệ: lỗi đã báo theo từng dòng.
+      if (group.validRows.length === 0) continue;
+      if (group.errorRows.length > 0) {
+        errors.push({
+          key: group.key,
+          rows: group.validRows,
+          error: `Không tạo đơn của khách ${group.customerCode} vì cùng đơn có dòng lỗi (dòng ${group.errorRows.join(', ')})`,
+        });
+        continue;
+      }
       try {
-        const customer = await this.customerRepo.findOne({ where: { code: orderData.customerCode } });
+        if (!customerCache.has(group.customerCode)) {
+          customerCache.set(group.customerCode, await this.customerRepo.findOne({ where: { code: group.customerCode } }));
+        }
+        const customer = customerCache.get(group.customerCode);
         if (!customer) {
-          errors.push({ key, error: `Không tìm thấy khách hàng với mã: ${orderData.customerCode}` });
+          errors.push({ key: group.key, rows: group.validRows, error: `Không tìm thấy khách hàng với mã: ${group.customerCode}` });
           continue;
         }
         if (customer.is_active === false) {
-          errors.push({ key, error: `Khách hàng ${orderData.customerCode} đã ngừng sử dụng, không thể tạo đơn mới.` });
+          errors.push({ key: group.key, rows: group.validRows, error: `Khách hàng ${group.customerCode} đã ngừng sử dụng, không thể tạo đơn mới.` });
           continue;
         }
 
-        // Create Order via SalesService
-        const newOrder = await this.salesService.createOrder({
-          customer_id: customer.id,
-          customer_name: customer.name,
-          order_date: orderData.orderDate,
-          delivery_date: orderData.deliveryDate,
-          receiver_name: orderData.receiverName || customer.name,
-          receiver_phone: orderData.receiverPhone || customer.phone,
-          shipping_address: orderData.shippingAddress || customer.address,
-          discount_rate: orderData.discountRate,
-          vat_rate: orderData.vatRate,
-          note: orderData.notes,
-          items: orderData.items
+        // Cùng công thức createOrder dùng (giá theo file cho đơn ERP) ⇒ tổng tạm tính khớp tổng khi ghi.
+        const totals = calculateOrderTotals({
+          items: group.items,
+          discount_rate: group.discountRate,
+          vat_rate: group.vatRate,
+          shipping_fee: 0,
         });
+        const orderDate = group.orderDate as Date;
+        const existingOrderCodes = await this.findExistingImportDuplicates(customer.id, orderDate, totals.totalAmount);
+        if (existingOrderCodes.length > 0) {
+          warnings.push({
+            type: 'existing_order',
+            rows: group.validRows,
+            order_codes: existingOrderCodes,
+            message: `Dòng ${group.validRows.join(', ')}: đã có đơn ${existingOrderCodes.join(', ')} cùng khách ${group.customerCode}, cùng ngày, cùng tổng tiền`,
+          });
+        }
 
-        if (newOrder) count++;
+        orders.push({
+          key: group.key,
+          rows: group.validRows,
+          customer_code: group.customerCode,
+          customer_name: customer.name ?? null,
+          order_date: toBusinessDate(orderDate),
+          line_count: group.items.length,
+          total_quantity: group.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
+          estimated_total: totals.totalAmount,
+          existing_order_codes: existingOrderCodes,
+          payload: {
+            customer_id: customer.id,
+            customer_name: customer.name,
+            order_date: orderDate,
+            delivery_date: group.deliveryDate,
+            receiver_name: group.receiverName || customer.name,
+            receiver_phone: group.receiverPhone || customer.phone,
+            shipping_address: group.shippingAddress || customer.address,
+            discount_rate: group.discountRate,
+            vat_rate: group.vatRate,
+            note: group.notes,
+            items: group.items,
+          },
+        });
       } catch (e: any) {
-        errors.push({ key, error: e.message });
+        errors.push({ key: group.key, rows: group.validRows, error: e?.message || 'Lỗi không xác định' });
       }
     }
 
-    return { message: `Đã tạo thành công ${count} đơn hàng`, count, errors };
+    return { totalRows: rows.length, orders, errors, warnings };
+  }
+
+  /** Ngày trống ⇒ undefined; ngày không đọc được ⇒ null (báo lỗi thay vì lặng lẽ dùng hôm nay). */
+  private tryParseImportDate(val: any, date1904 = false): Date | null {
+    if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+    if (typeof val === 'number') {
+      if (!Number.isFinite(val) || val <= 0) return null;
+      const serial = date1904 ? val + 1462 : val;
+      const date = new Date(Math.round((serial - 25569) * 86400 * 1000));
+      return isNaN(date.getTime()) ? null : date;
+    }
+    const str = val.toString().trim();
+    const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmyMatch) {
+      const d = parseInt(dmyMatch[1], 10);
+      const m = parseInt(dmyMatch[2], 10) - 1;
+      const y = parseInt(dmyMatch[3], 10);
+      const parsed = new Date(y, m, d);
+      if (parsed.getFullYear() !== y || parsed.getMonth() !== m || parsed.getDate() !== d) return null;
+      return parsed;
+    }
+    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoMatch) {
+      const parsed = new Date(`${str}T00:00:00Z`);
+      if (isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== str) return null;
+      return parsed;
+    }
+    const parsed = new Date(str);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  /**
+   * Đơn đã có cùng khách + cùng ngày (theo ngày nghiệp vụ VN) + cùng tổng tiền, chưa huỷ.
+   * Chỉ là cảnh báo; nếu không truy vấn được thì bỏ qua (không chặn nhập).
+   */
+  private async findExistingImportDuplicates(customerId: number, orderDate: Date, totalAmount: number): Promise<string[]> {
+    const orderRepo: any = (this.salesService as any)?.orderRepo;
+    if (!orderRepo || typeof orderRepo.find !== 'function') return [];
+    try {
+      const bounds = dayBoundsVN(toBusinessDate(orderDate));
+      const found = await orderRepo.find({
+        select: { id: true, order_code: true },
+        where: {
+          customer: { id: customerId },
+          order_date: Between(bounds.start, bounds.end),
+          total_amount: totalAmount,
+          status: Not('CANCELLED'),
+        },
+        take: 5,
+      });
+      return (found || []).map((o: any) => o.order_code).filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Xem trước nhập đơn hàng (dryRun): chạy đủ phần đọc + kiểm tra, không ghi DB. */
+  async previewSalesOrders(buffer: Buffer) {
+    const analysis = await this.analyzeSalesOrderImport(buffer);
+    return {
+      dryRun: true,
+      totalRows: analysis.totalRows,
+      validOrderCount: analysis.orders.length,
+      errorRowCount: countImportErrorRows(analysis.errors),
+      orders: analysis.orders.map(({ payload: _payload, ...order }) => order),
+      errors: analysis.errors,
+      warnings: analysis.warnings,
+    };
+  }
+
+  async importSalesOrders(buffer: Buffer) {
+    const analysis = await this.analyzeSalesOrderImport(buffer);
+    const errors: SalesImportError[] = [...analysis.errors];
+    const created: Array<{ id: number | null; order_code: string | null; rows: number[] }> = [];
+    let count = 0;
+
+    for (const order of analysis.orders) {
+      try {
+        // Create Order via SalesService
+        const newOrder = await this.salesService.createOrder(order.payload);
+        if (newOrder) {
+          count++;
+          created.push({ id: (newOrder as any).id ?? null, order_code: (newOrder as any).order_code ?? null, rows: order.rows });
+        }
+      } catch (e: any) {
+        errors.push({ key: order.key, rows: order.rows, error: e?.message || 'Lỗi không xác định' });
+      }
+    }
+
+    return {
+      message: `Đã tạo thành công ${count} đơn hàng`,
+      count,
+      errors,
+      warnings: analysis.warnings,
+      created,
+      totalRows: analysis.totalRows,
+      errorRowCount: countImportErrorRows(errors),
+    };
   }
 
   // 8. TEMPLATES

@@ -788,7 +788,8 @@ describe('UploadService unit tests (TEST-COV15)', () => {
   });
 
   it('importSalesOrders validates qty/sku, groups items, checks customer existence, and creates orders', async () => {
-    const { service, customerRepo, salesService } = createHarness();
+    const { service, customerRepo, salesService, productsService } = createHarness();
+    productsService.findOneBySku.mockImplementation(async (sku: string) => ({ id: 1, sku }));
     customerRepo.findOne
       .mockResolvedValueOnce(null) // KH-MISS
       .mockResolvedValueOnce({ id: 10, code: 'KH-01', name: 'Khách hàng Test 01', phone: '0900000001', address: '123 Duong Demo' });
@@ -822,7 +823,8 @@ describe('UploadService unit tests (TEST-COV15)', () => {
   });
 
   it('importSalesOrders báo lỗi và bỏ qua đơn của khách hàng đã ngừng sử dụng (DEL-SOFT)', async () => {
-    const { service, customerRepo, salesService } = createHarness();
+    const { service, customerRepo, salesService, productsService } = createHarness();
+    productsService.findOneBySku.mockImplementation(async (sku: string) => ({ id: 1, sku }));
     customerRepo.findOne.mockResolvedValueOnce({ id: 11, code: 'KH-OFF', name: 'Khách hàng Test 02', is_active: false });
     const orderBuf = await buildWorkbookBuffer(
       ['CustomerCode', 'OrderDate', 'DeliveryDate', 'ProductSKU', 'Quantity', 'UnitPrice', 'OrderNote'],
@@ -832,6 +834,126 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     expect(res.count).toBe(0);
     expect(res.errors).toEqual([expect.objectContaining({ error: expect.stringContaining('đã ngừng sử dụng') })]);
     expect(salesService.createOrder).not.toHaveBeenCalled();
+  });
+
+  describe('P16 nhập đơn hàng có xem trước (dryRun)', () => {
+    const SALES_HEADERS = ['CustomerCode', 'OrderDate', 'DeliveryDate', 'ProductSKU', 'Quantity', 'UnitPrice', 'OrderNote'];
+
+    function salesHarness() {
+      const h = createHarness();
+      h.productsService.findOneBySku.mockImplementation(async (sku: string) =>
+        sku.startsWith('TEST-') ? { id: 1, sku, is_active: sku !== 'TEST-OFF' } : null,
+      );
+      h.customerRepo.findOne.mockImplementation(async ({ where }: any) =>
+        where.code === 'KH-TEST-01' ? { id: 10, code: 'KH-TEST-01', name: 'Khách Test 01', phone: '0900000001', address: 'Địa chỉ Test' } : null,
+      );
+      const orderRepo = { find: jest.fn().mockResolvedValue([]) };
+      h.salesService.orderRepo = orderRepo;
+      return { ...h, orderRepo };
+    }
+
+    it('dryRun không gọi createOrder/save và trả danh sách đơn + tổng tạm tính', async () => {
+      const { service, salesService, productRepo, supplierRepo, configRepo } = salesHarness();
+      const buf = await buildWorkbookBuffer(SALES_HEADERS, [
+        ['KH-TEST-01', '2026-08-25', '2026-09-01', 'TEST-001', 2, 50000, 'Don 1'],
+        ['KH-TEST-01', '2026-08-25', '2026-09-01', 'TEST-002', 3, 20000, 'Don 1'],
+      ]);
+      const res = await service.previewSalesOrders(buf);
+      expect(salesService.createOrder).not.toHaveBeenCalled();
+      expect(productRepo.save).not.toHaveBeenCalled();
+      expect(supplierRepo.save).not.toHaveBeenCalled();
+      expect(configRepo.save).not.toHaveBeenCalled();
+      expect(res.dryRun).toBe(true);
+      expect(res.validOrderCount).toBe(1);
+      expect(res.errors).toEqual([]);
+      expect(res.orders[0]).toEqual(expect.objectContaining({
+        customer_code: 'KH-TEST-01',
+        customer_name: 'Khách Test 01',
+        rows: [2, 3],
+        line_count: 2,
+        total_quantity: 5,
+        estimated_total: 160000,
+      }));
+      expect(res.orders[0]).not.toHaveProperty('payload');
+    });
+
+    it('báo đúng số dòng Excel (kể cả khi có dòng trống), SKU lạ chỉ cảnh báo, đơn có dòng lỗi không được tạo', async () => {
+      const { service, salesService } = salesHarness();
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('Sheet1');
+      ws.addRow(SALES_HEADERS);
+      ws.getRow(2).values = ['KH-TEST-01', '2026-08-25', '', 'TEST-001', 1, 1000, 'Don A'];
+      // dòng 3 để trống
+      ws.getRow(4).values = ['KH-TEST-01', '2026-08-25', '', 'KHONG-CO', 1, 1000, 'Don A'];
+      ws.getRow(5).values = ['KH-TEST-01', '2026-08-26', '', 'TEST-OFF', 1, 1000, 'Don B'];
+      ws.getRow(6).values = ['KH-TEST-01', '2026-08-26', '', 'TEST-001', 1, 1000, 'Don B'];
+      ws.getRow(7).values = ['KH-TEST-01', '31/02/2026', '', 'TEST-001', 1, 1000, 'Don C'];
+      const buf = Buffer.from(await wb.xlsx.writeBuffer());
+
+      const preview = await service.previewSalesOrders(buf);
+      expect(preview.validOrderCount).toBe(1);
+      expect(preview.orders[0]).toEqual(expect.objectContaining({ rows: [2, 4], line_count: 2 }));
+      expect(preview.warnings).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          type: 'unknown_sku',
+          rows: [4],
+          message: 'Dòng 4: SKU KHONG-CO chưa có trong danh mục — sẽ tạo dòng không gắn sản phẩm',
+        }),
+      ]));
+      expect(preview.errors).toHaveLength(3);
+      expect(preview.errors).toEqual(expect.arrayContaining([
+        expect.objectContaining({ row: 5, error: expect.stringContaining('Dòng 5: Sản phẩm TEST-OFF đã ngừng kinh doanh') }),
+        expect.objectContaining({ row: 7, error: expect.stringContaining('Ngày đặt') }),
+        expect.objectContaining({ rows: [6], error: expect.stringContaining('dòng 5') }),
+      ]));
+      expect(preview.errorRowCount).toBe(3);
+
+      const res = await service.importSalesOrders(buf);
+      expect(salesService.createOrder).toHaveBeenCalledTimes(1);
+      expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({
+        items: [expect.objectContaining({ sku: 'TEST-001' }), expect.objectContaining({ sku: 'KHONG-CO' })],
+      }));
+      expect(res.count).toBe(1);
+      expect(res.errors).toEqual(preview.errors);
+      expect(res.warnings).toEqual(preview.warnings);
+    });
+
+    it('cảnh báo dòng trùng y hệt trong file và đơn đã tồn tại cùng khách + ngày + tổng', async () => {
+      const { service, orderRepo } = salesHarness();
+      orderRepo.find.mockResolvedValueOnce([{ id: 7, order_code: 'SO-TEST-0007' }]);
+      const buf = await buildWorkbookBuffer(SALES_HEADERS, [
+        ['KH-TEST-01', '2026-08-25', '', 'TEST-001', 2, 1000, 'Don 1'],
+        ['KH-TEST-01', '2026-08-25', '', 'TEST-002', 1, 500, 'Don 1'],
+        ['KH-TEST-01', '2026-08-25', '', 'TEST-001', 2, 1000, 'Don 1'],
+      ]);
+      const res = await service.previewSalesOrders(buf);
+      expect(res.validOrderCount).toBe(1);
+      expect(res.warnings).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'duplicate_row', rows: [2, 4] }),
+        expect.objectContaining({ type: 'existing_order', rows: [2, 3, 4], order_codes: ['SO-TEST-0007'] }),
+      ]));
+      expect(orderRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ customer: { id: 10 }, total_amount: 4500 }),
+      }));
+      expect(res.orders[0].existing_order_codes).toEqual(['SO-TEST-0007']);
+    });
+
+    it('nhập thật dùng cùng kết quả kiểm tra, giữ message/count/errors và thêm created', async () => {
+      const { service, salesService } = salesHarness();
+      salesService.createOrder.mockImplementation(async (d: any) => ({ id: 55, order_code: 'SO-TEST-0055', ...d }));
+      const buf = await buildWorkbookBuffer(SALES_HEADERS, [
+        ['KH-TEST-01', '2026-08-25', '', 'TEST-001', 1, 1000, ''],
+        ['KH-KHONG-CO', '2026-08-25', '', 'TEST-001', 1, 1000, ''],
+        ['', '2026-08-25', '', 'TEST-001', 1, 1000, ''],
+      ]);
+      const res = await service.importSalesOrders(buf);
+      expect(res.message).toBe('Đã tạo thành công 1 đơn hàng');
+      expect(res.count).toBe(1);
+      expect(res.errors).toEqual([expect.objectContaining({ rows: [3], error: expect.stringContaining('KH-KHONG-CO') })]);
+      expect(res.created).toEqual([{ id: 55, order_code: 'SO-TEST-0055', rows: [2] }]);
+      expect(res.warnings).toEqual([expect.objectContaining({ type: 'skipped_row', rows: [4] })]);
+      expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({ customer_id: 10, items: [expect.objectContaining({ sku: 'TEST-001' })] }));
+    });
   });
 
   it('getTemplate builds buffers for all valid template types and throws on unknown type', async () => {
