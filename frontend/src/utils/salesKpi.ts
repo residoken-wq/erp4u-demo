@@ -1,3 +1,5 @@
+import { countGroup } from './salesOrderFilters.ts';
+
 export interface SalesKpiOrder {
   status?: string | null;
   total_amount?: number | string | null;
@@ -14,7 +16,6 @@ export interface SalesKpiMetrics {
 }
 
 const EXCLUDED_KPI_STATUSES = new Set(['CANCELLED', 'QUOTATION']);
-const PROCESSING_KPI_STATUSES = new Set(['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED']);
 
 /**
  * Resolve order value for KPI header: prefer net_order_amount (after returns) when present.
@@ -32,7 +33,7 @@ export function getOrderNetAmount(order: SalesKpiOrder): number {
 /**
  * Compute SalesPage KPI metrics excluding quotations and cancelled orders.
  */
-export function calculateSalesKpiMetrics(orders: SalesKpiOrder[]): SalesKpiMetrics {
+export function calculateSalesKpiMetrics(orders: SalesKpiOrder[], processingCount = countGroup(orders, 'PROCESSING')): SalesKpiMetrics {
   const validOrders = orders.filter((order) => !EXCLUDED_KPI_STATUSES.has(order.status || ''));
   const totalRevenue = validOrders.reduce((acc, curr) => acc + getOrderNetAmount(curr), 0);
   const totalPaid = validOrders.reduce((acc, curr) => {
@@ -40,9 +41,6 @@ export function calculateSalesKpiMetrics(orders: SalesKpiOrder[]): SalesKpiMetri
     return acc + (Number.isFinite(paid) ? paid : 0);
   }, 0);
   const totalRemaining = totalRevenue - totalPaid;
-  const processingCount = validOrders.filter((order) =>
-    PROCESSING_KPI_STATUSES.has(order.status || ''),
-  ).length;
 
   return {
     totalRevenue,

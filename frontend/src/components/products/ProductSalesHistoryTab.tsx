@@ -1,5 +1,6 @@
 // frontend/src/components/products/ProductSalesHistoryTab.tsx
 
+import { salesOrderStatus } from '../../utils/salesOrderStatus';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Card, Row, Col, Statistic, Empty, Button, Tooltip, Typography, Space } from 'antd';
 import { ShoppingCartOutlined, DollarOutlined, FileTextOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons';
@@ -57,20 +58,20 @@ const ProductSalesHistoryTab: React.FC<ProductSalesHistoryTabProps> = ({ editing
     }, [salesHistory]);
 
     const getStatusTag = (status: string) => {
-        const map: Record<string, { color: string; label: string }> = {
-            QUOTATION: { color: 'default', label: 'Báo giá' },
-            SO_PENDING: { color: 'orange', label: 'Chờ duyệt' },
-            SAMPLE_APPROVED: { color: 'blue', label: 'Duyệt mẫu' },
-            DEPOSITED: { color: 'cyan', label: 'Đã cọc' },
-            IN_PRODUCTION: { color: 'geekblue', label: 'Đang SX' },
-            PLANNED: { color: 'purple', label: 'Đã lên kế hoạch' },
-            PARTIAL_DELIVERY: { color: 'gold', label: 'Giao một phần' },
-            DELIVERED: { color: 'green', label: 'Đã giao hàng' },
-            COMPLETED: { color: '#52c41a', label: 'Hoàn thành' },
-            CANCELLED: { color: 'red', label: 'Đã hủy' }
+        const soColors: Record<string, string> = {
+            QUOTATION: 'default',
+            SO_PENDING: 'orange',
+            SAMPLE_APPROVED: 'blue',
+            DEPOSITED: 'cyan',
+            IN_PRODUCTION: 'geekblue',
+            PLANNED: 'purple',
+            PARTIAL_DELIVERY: 'gold',
+            DELIVERED: 'green',
+            COMPLETED: '#52c41a',
+            CANCELLED: 'red'
         };
-        const config = map[status] || { color: 'default', label: status || 'N/A' };
-        return <Tag color={config.color} style={{ margin: 0, fontWeight: 500 }}>{config.label}</Tag>;
+        const config = salesOrderStatus(status);
+        return <Tag color={soColors[status] ?? config.color} style={{ margin: 0, fontWeight: 500 }}>{config.label}</Tag>;
     };
 
     const columns = [

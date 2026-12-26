@@ -1,3 +1,4 @@
+import { salesOrderStatus } from '../utils/salesOrderStatus';
 import usePendingActions from '../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../utils/paymentVoucherNumber';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
@@ -660,15 +661,15 @@ const FinancePage: React.FC = () => {
         { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, render: (v: any) => v == null ? '—' : <b>{Number(v).toLocaleString()}</b> },
     ];
 
-    const soStatusMap: any = {
-        SO_PENDING: { color: 'blue', label: 'Chờ xác nhận' },
-        SAMPLE_APPROVED: { color: 'cyan', label: 'Duyệt mẫu' },
-        DEPOSITED: { color: 'gold', label: 'Đã cọc' },
-        IN_PRODUCTION: { color: 'orange', label: 'Đang SX' },
-        PLANNED: { color: 'purple', label: 'Đã lên KH' },
-        PARTIAL_DELIVERY: { color: 'geekblue', label: 'Giao 1 phần' },
-        DELIVERED: { color: 'lime', label: 'Đã giao' },
-        COMPLETED: { color: 'green', label: 'Hoàn thành' },
+    const soColors: Record<string, string> = {
+        SO_PENDING: 'blue',
+        SAMPLE_APPROVED: 'cyan',
+        DEPOSITED: 'gold',
+        IN_PRODUCTION: 'orange',
+        PLANNED: 'purple',
+        PARTIAL_DELIVERY: 'geekblue',
+        DELIVERED: 'lime',
+        COMPLETED: 'green',
     };
 
     const columnsSOProfit = [
@@ -679,7 +680,7 @@ const FinancePage: React.FC = () => {
             render: (t: any) => t ? <span style={{ fontWeight: 500 }}>{t}</span> : <span style={{ color: '#bbb', fontStyle: 'italic' }}>Chưa có</span>
         },
         { title: 'Trạng thái', dataIndex: 'status', width: 120,
-            render: (t: any) => { const s = soStatusMap[t] || { color: 'default', label: t }; return <Tag color={s.color}>{s.label}</Tag>; }
+            render: (t: any) => { const s = salesOrderStatus(t); return <Tag color={soColors[t] ?? s.color}>{s.label}</Tag>; }
         },
         { title: 'Giá trị ĐH', dataIndex: 'total_amount', align: 'right' as const, width: 140,
             render: (v: any, r: any) => (

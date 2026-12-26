@@ -161,10 +161,10 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên bán hàng"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/pages/CrmPage.tsx:231",
-            "frontend/src/pages/CrmPage.tsx:240",
             "frontend/src/App.tsx:624",
             "frontend/src/App.tsx:337",
+            "frontend/src/pages/CrmPage.tsx:132",
+            "frontend/src/pages/CrmPage.tsx:141",
             "src/customers/customers.controller.ts:70",
         ],
         related: ["COR-010","COR-011","COR-012","BP-010"],
@@ -472,7 +472,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:643",
-            "frontend/src/pages/FinancePage.tsx:1057",
+            "frontend/src/pages/FinancePage.tsx:1058",
             "src/finance/finance.controller.ts:85",
             "src/finance/cash-flow.controller.ts:21",
             "src/finance/cash-flow.controller.ts:32",
