@@ -18,6 +18,9 @@ import SalesReturnListPanel from '../components/sales/SalesReturnListPanel';
 import PostCreateAttentionAlert from '../components/sales/PostCreateAttentionAlert';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import { getPosFloatingButtonPosition } from '../config/layout';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 import { calculateSalesKpiMetrics } from '../utils/salesKpi';
 
@@ -49,6 +52,8 @@ const SalesPage: React.FC = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const isMobile = useMobile();
     const { canCreate, canUpdate } = usePermission('SALES');
+    const { isEnabled } = useEntitlements();
+    const copilotVisible = isEnabled(PackageKey.AI);
     const [saved] = useState(() => {
         try {
             return parseSalesListState(sessionStorage.getItem(listStorageKey));
@@ -661,7 +666,7 @@ const SalesPage: React.FC = () => {
                     <FloatButton
                         icon={<ShopOutlined />}
                         type="primary"
-                        style={{ right: 24, bottom: 80, backgroundColor: '#52c41a' }}
+                        style={{ ...getPosFloatingButtonPosition(copilotVisible), backgroundColor: '#52c41a' }}
                         tooltip={<div>Bán Lẻ (POS)</div>}
                         onClick={() => navigate('/sales/pos')}
                     />
