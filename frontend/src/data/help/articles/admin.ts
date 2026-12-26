@@ -239,10 +239,11 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:647",
             "frontend/src/App.tsx:655",
+            "frontend/src/App.tsx:650",
+            "src/finance/finance.controller.ts:78",
             "frontend/src/pages/FinancePage.tsx:176",
             "frontend/src/pages/FinancePage.tsx:1058",
             "frontend/src/pages/FinancePage.tsx:1077",
-            "src/finance/finance.controller.ts:78",
         ],
         related: ["FIN-021","FAQ-028","GLO-003","COR-005","COR-007"],
         deepLink: { label: "Mở màn hình", path: "/finance" },
