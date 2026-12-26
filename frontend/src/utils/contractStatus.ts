@@ -16,6 +16,20 @@ export function hasSavedContract(order?: ContractData | null) {
     return Boolean(order?.contract_html?.trim() || Object.keys(order?.contract_variables ?? {}).length);
 }
 
+/**
+ * Hợp đồng hiển thị cho khách trên Portal khi có HTML, không phải DRAFT và không tắt "Cho khách xem".
+ * Khớp logic `isContractPublishable` tại `src/sales/contract.helper.ts`.
+ */
+export function isContractPublishable(order?: ContractData | null): boolean {
+    if (!order || typeof order.contract_html !== 'string' || !order.contract_html.trim()) return false;
+    if (order.contract_status === 'DRAFT') return false;
+    const vars = order.contract_variables;
+    const visible = vars && typeof vars === 'object' && !Array.isArray(vars)
+        ? vars.is_contract_visible
+        : undefined;
+    return visible !== false;
+}
+
 export function contractStatus(order?: ContractData | null, revisions: ContractRevision[] = []) {
     const html = order?.contract_html;
     if (!hasSavedContract(order)) {
@@ -31,10 +45,14 @@ export function contractStatus(order?: ContractData | null, revisions: ContractR
         .sort((a, b) => b.version_number - a.version_number)[0];
     if (match) {
         const saved = match.created_at && dayjs(match.created_at);
-        return `Lưu cùng phiên bản đơn ${match.version_number}` + (saved && saved.isValid()
-            ? ` · ${saved.format('HH:mm DD/MM/YYYY')}` : '');
+        return `Đã phát hành · phiên bản đơn ${match.version_number}`
+            + (saved && saved.isValid() ? ` · ${saved.format('HH:mm DD/MM/YYYY')}` : '')
+            + (isContractPublishable(order) ? '' : ' · đang ẩn với khách');
     }
-    return order?.contract_status === 'OFFICIAL'
-        ? 'Đã phát hành (chưa có thông tin phiên bản)'
-        : 'Bản nháp (chưa tạo phiên bản)';
+    if (order?.contract_status === 'OFFICIAL') {
+        return 'Đã phát hành (chưa có thông tin phiên bản)';
+    }
+    if (!html?.trim()) return 'Bản nháp (chưa tạo phiên bản)';
+    if (!isContractPublishable(order)) return 'Đang ẩn với khách · chưa rõ phiên bản';
+    return 'Chính thức · đang cho khách xem (chưa có thông tin phiên bản)';
 }

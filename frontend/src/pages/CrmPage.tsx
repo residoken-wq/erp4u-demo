@@ -3,6 +3,7 @@ import { isQuoteRow, quoteLabels, quoteViews } from '../utils/quoteViews';
 import type { MenuProps } from 'antd';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { leadConversion } from '../utils/salesKpiDefinitions';
+import { isCurrentRequest, refreshOrder } from '../utils/requestGuard';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Dropdown, Table, Button, message, Card, Modal, Form, Input, Select, Space, Timeline, Drawer, Row, Col, Statistic, Divider, Popconfirm, Tooltip, Progress, Avatar, Tag, Badge, Tabs, InputNumber, Typography, DatePicker, List, Checkbox, Empty } from 'antd'; // <--- Đã thêm Tabs, Empty
 import { EllipsisOutlined, UserOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SendOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PrinterOutlined, LinkOutlined, CopyOutlined, UnorderedListOutlined, BellOutlined, SearchOutlined, FilterOutlined, RiseOutlined, TagOutlined, CalendarOutlined, RightOutlined, PhoneOutlined, MailOutlined, EnvironmentOutlined, InfoCircleOutlined } from '@ant-design/icons';
@@ -196,6 +197,8 @@ const CrmPage: React.FC = () => {
 
     // Sales Order Detail
     const [detailModalOpen, setDetailModalOpen] = useState(false);
+    const refreshTurn = React.useRef(0);
+    const editTurn = React.useRef(0);
     const [editingOrder, setEditingOrder] = useState<any>(null);
     const [isQuotationMode, setIsQuotationMode] = useState(false);
     const [aiDraftQuotationId, setAiDraftQuotationId] = useState<string | null>(null);
@@ -203,6 +206,7 @@ const CrmPage: React.FC = () => {
     useAiDraft({
         expectedKind: 'quotation',
         onDraftLoaded: (draftDetail) => {
+            editTurn.current++;
             setAiDraftQuotationId(draftDetail.id);
             setEditingOrder(draftDetail.payload);
             setIsQuotationMode(true);
@@ -225,18 +229,33 @@ const CrmPage: React.FC = () => {
         phone: c.phone
     })), [allCustomers]);
 
-    const fetchData = async () => {
+    const followTurn = React.useRef(0);
+    const openFollow = (customer: any) => {
+        followTurn.current++;
+        if (customer.id !== currentCustomer?.id) setFollowNote('');
+        setCurrentCustomer(customer);
+        setFollowDrawerOpen(true);
+    };
+    const closeFollow = () => {
+        followTurn.current++;
+        setFollowDrawerOpen(false);
+    };
+
+    const loadTurn = React.useRef(0);
+    const fetchData = async (errorMessage = 'Có lỗi khi tải dữ liệu.') => {
+        const turn = ++loadTurn.current;
         setLoading(true);
         try {
             const [resCust, resSales, resProd, resUsers] = await Promise.all([
-                api.get('/customers').catch(e => ({ data: [] })),
+                api.get('/customers'),
                 api.get('/sales').catch(e => ({ data: [] })),
                 api.get('/products').catch(e => ({ data: [] })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
 
-            // Customers
-            const custData = Array.isArray(resCust.data) ? resCust.data : [];
+            if (!isCurrentRequest(turn, loadTurn.current)) return;
+            if (!Array.isArray(resCust.data)) throw new Error('Invalid customer list');
+            const custData = resCust.data;
             setAllCustomers(custData);
             setLeads(custData.filter((c: any) => c.type === 'LEAD').sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
 
@@ -266,10 +285,11 @@ const CrmPage: React.FC = () => {
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);
 
         } catch (error) {
+            if (!isCurrentRequest(turn, loadTurn.current)) return;
             console.error("Error fetching data:", error);
-            message.error("Có lỗi khi tải dữ liệu.");
+            message.error(errorMessage);
         } finally {
-            setLoading(false);
+            if (isCurrentRequest(turn, loadTurn.current)) setLoading(false);
         }
     };
 
@@ -284,8 +304,7 @@ const CrmPage: React.FC = () => {
         if (customerId && allCustomers.length > 0) {
             const customer = allCustomers.find(c => c.id === parseInt(customerId, 10));
             if (customer) {
-                setCurrentCustomer(customer);
-                setFollowDrawerOpen(true);
+                openFollow(customer);
             }
             searchParams.delete('customer');
             shouldUpdateParams = true;
@@ -293,14 +312,17 @@ const CrmPage: React.FC = () => {
 
         if (orderId && quotes.length > 0) {
             const openOrderById = async () => {
+                const turn = ++editTurn.current;
                 try {
                     const res = await api.get(`/sales/${orderId}`);
+                    if (!isCurrentRequest(turn, editTurn.current)) return;
                     if (res.data) {
                         setEditingOrder(res.data);
                         setIsQuotationMode(res.data.status === 'QUOTATION');
                         setDetailModalOpen(true);
                     }
                 } catch (e) {
+                    if (!isCurrentRequest(turn, editTurn.current)) return;
                     const found = quotes.find(q => q.id === parseInt(orderId, 10));
                     if (found) {
                         setEditingOrder(found);
@@ -473,13 +495,21 @@ const CrmPage: React.FC = () => {
 
     const handleFollowLead = async () => {
         if (!canCreate) return;
-        if (!followNote) return;
+        if (!followNote || !currentCustomer?.id) return;
+        const turn = ++followTurn.current;
+        const id = currentCustomer.id;
         try {
-            await api.post(`/customers/${currentCustomer.id}/follow`, { note: followNote });
-            message.success('Đã lưu ghi chú'); setFollowNote('');
-            const res = await api.get(`/customers/${currentCustomer.id}`);
-            setCurrentCustomer(res.data); fetchData();
-        } catch (e) { message.error('Lỗi'); }
+            await api.post(`/customers/${id}/follow`, { note: followNote });
+            if (!isCurrentRequest(turn, followTurn.current)) return;
+            message.success('Đã lưu ghi chú');
+            setFollowNote(note => note === followNote ? '' : note);
+            const res = await api.get(`/customers/${id}`);
+            if (!isCurrentRequest(turn, followTurn.current) || res.data?.id !== id) return;
+            setCurrentCustomer(res.data);
+            fetchData();
+        } catch {
+            if (isCurrentRequest(turn, followTurn.current)) message.error('Lỗi');
+        }
     };
 
     // --- Quick Status Change ---
@@ -488,8 +518,12 @@ const CrmPage: React.FC = () => {
         setSavingStatus(true);
         try {
             await api.put(`/customers/${id}`, { lead_status: status });
+            const updateStage = (rows: any[]) => rows.map(row =>
+                row.id === id ? { ...row, lead_status: status } : row);
+            setAllCustomers(updateStage);
+            setLeads(updateStage);
             message.success('Đã cập nhật trạng thái');
-            await fetchData();
+            await fetchData('Không tải lại được danh sách');
         } catch {
             message.error('Không thể cập nhật trạng thái lead. Vui lòng thử lại.');
         } finally {
@@ -535,11 +569,20 @@ const CrmPage: React.FC = () => {
     };
 
     const openDetailModal = async (record?: any, isQuote = false) => {
+        const turn = ++editTurn.current;
         if (record) {
             try {
                 const res = await api.get(`/sales/${record.order_code}`);
+                if (!isCurrentRequest(turn, editTurn.current)) return;
+                if (!res.data?.id || res.data.id !== record.id) throw new Error('Invalid order');
                 setEditingOrder(res.data);
-            } catch (e) { }
+            } catch {
+                if (!isCurrentRequest(turn, editTurn.current)) return;
+                setEditingOrder(null);
+                setDetailModalOpen(false);
+                message.error('Không tải được đơn');
+                return;
+            }
         } else { setEditingOrder(null); }
         setIsQuotationMode(record ? (record.status === 'QUOTATION') : isQuote);
         setDetailModalOpen(true);
@@ -568,8 +611,10 @@ const CrmPage: React.FC = () => {
     };
 
     const handleCloneQuote = async (record: any) => {
+        const turn = ++editTurn.current;
         try {
             const res = await api.get(`/sales/${record.order_code}`);
+            if (!isCurrentRequest(turn, editTurn.current)) return;
             const clonedData = { ...res.data, isClone: true };
             setEditingOrder(clonedData);
             setIsQuotationMode(true);
@@ -636,7 +681,7 @@ const CrmPage: React.FC = () => {
                         {t ? t.charAt(0).toUpperCase() : 'U'}
                     </Avatar>
                     <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                        <a onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true) }} style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{t}</a>
+                        <a onClick={() => openFollow(r)} style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{t}</a>
                         <small style={{ color: '#888', overflowWrap: 'anywhere' }}>
                             {r.code} -
                             <Tooltip title={r.phone}>
@@ -680,7 +725,7 @@ const CrmPage: React.FC = () => {
             title: '', key: 'act', align: 'right' as const, width: 140,
             render: (_: any, r: any) => (
                 <Space size="small">
-                    <Tooltip title="Chăm sóc"><Button size="small" icon={<ClockCircleOutlined />} onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true) }} /></Tooltip>
+                    <Tooltip title="Chăm sóc"><Button size="small" icon={<ClockCircleOutlined />} onClick={() => openFollow(r)} /></Tooltip>
                     <Tooltip title="Tạo nhắc nhở"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'CRM')} /></Tooltip>
                     {canUpdate && <Tooltip title="Sửa"><Button size="small" icon={<EditOutlined />} onClick={() => handleEditLead(r)} /></Tooltip>}
                     {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDeleteLead(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>}
@@ -839,11 +884,11 @@ const CrmPage: React.FC = () => {
                 }
                 extra={
                     isMobile ? (
-                        <Button icon={<ReloadOutlined />} onClick={fetchData} />
+                        <Button icon={<ReloadOutlined />} onClick={() => fetchData()} />
                     ) : (
                         <Space>
                             <Button icon={<UnorderedListOutlined />} onClick={() => navigate('/sales/pricelist')}>Bảng Giá</Button>
-                            <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>
+                            <Button icon={<ReloadOutlined />} onClick={() => fetchData()}>Làm mới</Button>
                         </Space>
                     )
                 }
@@ -900,7 +945,7 @@ const CrmPage: React.FC = () => {
                                                                 </Avatar>
                                                                 <div>
                                                                     <div style={{ fontWeight: 600, fontSize: 14, color: '#262626' }}>
-                                                                        <a onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true); }}>
+                                                                        <a onClick={() => openFollow(r)}>
                                                                             {r.name || 'Chưa đặt tên'}
                                                                         </a>
                                                                     </div>
@@ -945,7 +990,7 @@ const CrmPage: React.FC = () => {
                                                             </span>
                                                             <Space size={4}>
                                                                 <Tooltip title="Chăm sóc">
-                                                                    <Button size="small" icon={<ClockCircleOutlined />} onClick={() => { setCurrentCustomer(r); setFollowDrawerOpen(true); }} />
+                                                                    <Button size="small" icon={<ClockCircleOutlined />} onClick={() => openFollow(r)} />
                                                                 </Tooltip>
                                                                 <Tooltip title="Nhắc việc">
                                                                     <Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'CRM')} />
@@ -968,7 +1013,7 @@ const CrmPage: React.FC = () => {
                                         />
                                     ) : boardView ? (
                                         <LeadBoard leads={filteredLeads} canUpdate={canUpdate && !savingStatus}
-                                            onChange={handleChangeStatus} onOpen={lead => { setCurrentCustomer(lead); setFollowDrawerOpen(true); }} />
+                                            onChange={handleChangeStatus} onOpen={openFollow} />
                                     ) : (
                                         <Table
                                             dataSource={filteredLeads}
@@ -1064,11 +1109,16 @@ const CrmPage: React.FC = () => {
 
             <SalesOrderDetail 
                 open={detailModalOpen} 
-                onClose={() => { setDetailModalOpen(false); setAiDraftQuotationId(null); }} 
+                onClose={() => { editTurn.current++; refreshTurn.current++; setDetailModalOpen(false); setAiDraftQuotationId(null); }} 
                 onSuccess={() => {
                     fetchData();
                     if (editingOrder && editingOrder.order_code) {
-                        api.get(`/sales/${editingOrder.order_code}`).then(res => setEditingOrder(res.data)).catch(() => {});
+                        const turn = ++refreshTurn.current;
+                        api.get(`/sales/${editingOrder.order_code}`).then(res => {
+                            if (isCurrentRequest(turn, refreshTurn.current)) {
+                                setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
+                            }
+                        }).catch(() => {});
                     }
                 }} 
                 initialData={editingOrder} 
@@ -1151,7 +1201,7 @@ const CrmPage: React.FC = () => {
                 </Form>
             </Modal>
 
-            <Drawer title={`Chăm sóc: ${currentCustomer?.name}`} width={isMobile ? '100%' : 450} open={followDrawerOpen} onClose={() => setFollowDrawerOpen(false)} footer={canCreate && <Button type="primary" block onClick={() => { setFollowDrawerOpen(false); setEditingOrder({ customer_id: currentCustomer.id }); setIsQuotationMode(true); setDetailModalOpen(true); }}>Tạo Báo Giá Ngay</Button>}>
+            <Drawer title={`Chăm sóc: ${currentCustomer?.name}`} width={isMobile ? '100%' : 450} open={followDrawerOpen} onClose={closeFollow} footer={canCreate && <Button type="primary" block onClick={() => { closeFollow(); editTurn.current++; setEditingOrder({ customer_id: currentCustomer.id }); setIsQuotationMode(true); setDetailModalOpen(true); }}>Tạo Báo Giá Ngay</Button>}>
                 {/* Customer Info Section */}
                 <div style={{ background: '#f6f8fa', borderRadius: 8, padding: 12, marginBottom: 16 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>

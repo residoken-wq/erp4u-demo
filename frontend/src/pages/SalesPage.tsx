@@ -1,4 +1,5 @@
 import { salesOrderStatus } from '../utils/salesOrderStatus';
+import { isCurrentRequest, refreshOrder } from '../utils/requestGuard';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Button, message, Card, Input, Space, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
 // --- FIX: Thêm PlusOutlined đã bị thiếu trước đó ---
@@ -72,6 +73,7 @@ const SalesPage: React.FC = () => {
     const [taskModalOpen, setTaskModalOpen] = useState(false);
     const [taskInitialValues, setTaskInitialValues] = useState<any>({});
     const [detailModalOpen, setDetailModalOpen] = useState(false);
+    const refreshTurn = React.useRef(0);
     const [editingOrder, setEditingOrder] = useState<any>(null);
 
     // Deep link params from URL (for notifications)
@@ -614,14 +616,19 @@ const SalesPage: React.FC = () => {
                 <SalesOrderDetail
                     open={detailModalOpen}
                     onClose={() => {
-                        setDetailModalOpen(false);
+                        refreshTurn.current++; setDetailModalOpen(false);
                         setDeepLinkTab(null);
                         setDeepLinkHighlight(null);
                     }}
                     onSuccess={() => {
                         fetchData();
                         if (editingOrder && editingOrder.order_code) {
-                            api.get(`/sales/${editingOrder.order_code}`).then(res => setEditingOrder(res.data)).catch(() => {});
+                            const turn = ++refreshTurn.current;
+                            api.get(`/sales/${editingOrder.order_code}`).then(res => {
+                                if (isCurrentRequest(turn, refreshTurn.current)) {
+                                    setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
+                                }
+                            }).catch(() => {});
                         }
                     }}
                     initialData={editingOrder}

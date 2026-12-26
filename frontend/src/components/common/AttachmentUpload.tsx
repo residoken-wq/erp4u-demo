@@ -9,6 +9,7 @@ interface Props {
     module?: string;
     value?: string[]; // Array of file URLs
     onChange?: (urls: string[]) => void;
+    isCurrent?: () => boolean;
     onUploadingChange?: (uploading: boolean) => void;
     maxFiles?: number;
     title?: string;
@@ -20,6 +21,7 @@ const AttachmentUpload: React.FC<Props> = ({
     module = 'CMS',
     value = [],
     onChange,
+    isCurrent,
     onUploadingChange,
     maxFiles = 5,
     title = "Đính kèm chứng từ",
@@ -32,6 +34,14 @@ const AttachmentUpload: React.FC<Props> = ({
     const canUpload = allowUpload && (module === 'DISCUSSION' || canCreate || canUpdate);
     const canDeleteFile = usePermission('CMS', 'delete');
     const [uploading, setUploading] = useState(false);
+    const pending = React.useRef(0);
+    const files = React.useRef(value);
+    React.useLayoutEffect(() => { files.current = value; }, [value]);
+
+    const updateFiles = (urls: string[]) => {
+        files.current = urls;
+        onChange?.(urls);
+    };
 
     // Read-only mode when maxFiles is 0 (legacy behavior) OR both delete and upload are false
     const isReadOnly = maxFiles === 0 || (!allowDelete && !canUpload);
@@ -40,7 +50,7 @@ const AttachmentUpload: React.FC<Props> = ({
         if (isReadOnly || !canUpload) return;
         const { file, onSuccess, onError } = options;
 
-        if (value.length >= maxFiles) {
+        if (files.current.length + pending.current >= maxFiles) {
             message.error(`Chỉ được tải lên tối đa ${maxFiles} file.`);
             onError("Max files exceeded");
             return;
@@ -59,23 +69,28 @@ const AttachmentUpload: React.FC<Props> = ({
 
         formData.append('module', module);
 
+        pending.current++;
         setUploading(true);
         onUploadingChange?.(true);
         try {
             const res = await api.post('/upload/file', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
+            if (isCurrent && !isCurrent()) return;
             const newUrl = res.data.url;
-            const newFileList = [...value, newUrl];
-            if (onChange) onChange(newFileList);
+            updateFiles([...files.current, newUrl]);
             onSuccess("Ok");
             message.success('Tải lên thành công');
         } catch (err) {
+            if (isCurrent && !isCurrent()) return;
             message.error('Lỗi tải lên file');
             onError(err);
         } finally {
-            setUploading(false);
-            onUploadingChange?.(false);
+            pending.current--;
+            if (!pending.current && (!isCurrent || isCurrent())) {
+                setUploading(false);
+                onUploadingChange?.(false);
+            }
         }
     };
 
@@ -83,7 +98,7 @@ const AttachmentUpload: React.FC<Props> = ({
 
     const handleRemove = (index: number) => {
         if (!canDetach) return;
-        onChange?.(value.filter((_, attachmentIndex) => attachmentIndex !== index));
+        updateFiles(files.current.filter((_, attachmentIndex) => attachmentIndex !== index));
     };
 
     const handleDeleteFile = async (index: number) => {

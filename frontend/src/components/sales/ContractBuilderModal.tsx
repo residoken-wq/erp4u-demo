@@ -160,7 +160,11 @@ function confirmPortalSave(publishNow: boolean) {
     });
 }
 
-const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, initialData, templates }) => {
+// Mỗi lần mở hoặc đổi đơn có form và state riêng.
+const ContractBuilderModal: React.FC<Props> = props =>
+    props.open && props.initialData ? <ContractEditor key={props.initialData.id} {...props} /> : null;
+
+const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialData, templates }) => {
     const [form] = Form.useForm();
     const screens = Grid.useBreakpoint();
     const isMobile = !screens.md;
@@ -168,6 +172,12 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     const [previewHtml, setPreviewHtml] = useState('');
     const [customVariables, setCustomVariables] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const active = React.useRef(false);
+    React.useLayoutEffect(() => {
+        active.current = true;
+        return () => { active.current = false; };
+    }, []);
     const saveLock = React.useRef(false);
     const portalConfirmed = React.useRef(false);
     const [revisions, setRevisions] = useState<ContractRevision[]>([]);
@@ -338,6 +348,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     }, [sellerInfo]);
 
     const handleGeneratePreview = (images = appendixImages) => {
+        if (!active.current) return;
         const values = form.getFieldsValue();
         const template = templates.find(t => t.id === values.template_id);
 
@@ -561,7 +572,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
     const { canCreate, canUpdate } = usePermission('SALES');
     const handleSave = async (createVersion: boolean = false) => {
-        if (saveLock.current || !canUpdate || (createVersion && !canCreate)) return;
+        if (!active.current || uploading || saveLock.current || !canUpdate || (createVersion && !canCreate)) return;
         saveLock.current = true;
         try {
             if (isStale && isUsingSavedHtml) {
@@ -573,7 +584,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                     onOk: () => resolve(true),
                     onCancel: () => resolve(false),
                 }));
-                if (!proceed) return;
+                if (!active.current || !proceed) return;
             }
             setSaving(true);
             const values = form.getFieldsValue();
@@ -585,7 +596,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             let visible = values.is_contract_visible;
             if (visible && !portalConfirmed.current && !hasSavedContract(initialData)) {
                 const choice = await confirmPortalSave(createVersion);
-                if (choice === null) return;
+                if (!active.current || choice === null) return;
                 visible = choice;
                 portalConfirmed.current = true; // đã chọn trong hộp thoại: lần lưu sau (khi lỗi API, chưa nạp lại) không hỏi lại
                 form.setFieldValue('is_contract_visible', visible);
@@ -598,12 +609,16 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                 contract_html: finalHtmlToSave,
                 contract_variables: { ...values, is_contract_visible: visible, sign_date, appendixImages },
                 create_version: createVersion,
-            });
+            }, { timeout: 60000 });
+            if (!active.current) return;
             message.success(createVersion ? "Đã lưu hợp đồng và tạo phiên bản mới!" : "Đã lưu bản nháp hợp đồng thành công!");
 
             if (onSuccess) onSuccess();
         } catch(e) {
-            message.error("Lỗi khi lưu hợp đồng");
+            if (!active.current) return;
+            const code = (e as { code?: string })?.code;
+            message.error(code === 'ECONNABORTED' || code === 'ETIMEDOUT'
+                ? 'Lưu quá thời gian, vui lòng thử lại' : 'Lỗi khi lưu hợp đồng');
         } finally {
             saveLock.current = false;
             setSaving(false);
@@ -659,23 +674,24 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                 Soạn Thảo Hợp Đồng <Tag color={initialData?.contract_status === 'OFFICIAL' ? 'green' : 'blue'}>{status}</Tag>
             </div>}
             open={open}
-            onCancel={onCancel}
+            closable={!saving}
+            onCancel={() => { if (!saving) onCancel(); }}
             width={isMobile ? '100vw' : 1200}
             style={isMobile ? { top: 0, maxWidth: '100vw', margin: 0, paddingBottom: 0 } : { top: 20 }}
             footer={[
                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, width: '100%' }} key="footer-group">
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {canUpdate && <Button type="primary" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving}>
+                        {canUpdate && <Button type="primary" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving} disabled={uploading}>
                             Lưu bản nháp
                         </Button>}
                         {canUpdate && canCreate && <Tooltip title="Tạo bản lưu trữ không thể chỉnh sửa.">
-                            <Button icon={<FileSyncOutlined />} onClick={() => handleSave(true)} disabled={saving}>
+                            <Button icon={<FileSyncOutlined />} onClick={() => handleSave(true)} disabled={saving || uploading}>
                                 Lưu &amp; tạo phiên bản
                             </Button>
                         </Tooltip>}
                     </div>
                     <div>
-                        <Button key="cancel" onClick={onCancel}>Đóng</Button>
+                        <Button key="cancel" disabled={saving} onClick={onCancel}>Đóng</Button>
                         <Button key="print" icon={<PrinterOutlined />} onClick={handlePrint} size="middle" style={{ marginLeft: 8 }}>
                             In Hợp Đồng
                         </Button>
@@ -817,6 +833,8 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
                             <AttachmentUpload module="SALES"
                                 value={appendixImages}
+                                isCurrent={() => active.current}
+                                onUploadingChange={setUploading}
                                 onChange={(newUrls) => {
                                     setAppendixImages(newUrls);
                                     handleGeneratePreview(newUrls);
