@@ -1483,7 +1483,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:616',
             'frontend/src/config/packages.ts:67',
             'frontend/src/pages/PriceListPage.tsx:189',
-            'frontend/src/pages/PriceListPage.tsx:196',
+            'frontend/src/pages/PriceListPage.tsx:211',
             'frontend/src/pages/PriceListPage.tsx:220',
             'frontend/src/components/SalesOrderDetail.tsx:2630',
             'src/sales/sales.controller.ts:38',
