@@ -1968,7 +1968,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:674',
             'frontend/src/pages/ProjectDetailPage.tsx:306',
             'frontend/src/pages/ProjectDetailPage.tsx:326',
-            'frontend/src/pages/TasksPage.tsx:303',
+            'frontend/src/pages/TasksPage.tsx:351',
             'src/tasks/tasks.service.ts:121',
             'src/tasks/tasks.service.ts:195',
             'src/tasks/tasks.service.ts:313',
@@ -1979,7 +1979,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: '1. Kiểm tra quyền trên mốc và chi tiết dự án lồng trong công việc',
-                description: 'Trong chi tiết dự án, mở tab “Mốc”. Nút “Thêm mốc” chỉ hiển thị khi bạn có quyền tạo dự án (PROJECTS:create), nút sửa trên từng mốc chỉ hiển thị khi có quyền cập nhật (PROJECTS:update). Nếu bạn không có quyền xem dự án nhưng vẫn mở được công việc liên quan, ở cột “Dự án / Milestone” của danh sách công việc và trong form “Cập nhật Công Việc”, hệ thống chỉ hiển thị tên, trạng thái dự án và tên mốc liên kết, ẩn các thông tin chi tiết khác của dự án.',
+                description: 'Trong chi tiết dự án, mở tab “Mốc”. Nút “Thêm mốc” chỉ hiển thị khi bạn có quyền tạo dự án (PROJECTS:create), nút sửa trên từng mốc chỉ hiển thị khi có quyền cập nhật (PROJECTS:update). Nếu bạn không có quyền xem dự án nhưng vẫn mở được công việc liên quan, ở cột “Dự án / Milestone” của danh sách công việc và trong form “Cập nhật Công Việc”, hệ thống chỉ hiển thị tên dự án và tên mốc liên kết, ẩn các thông tin chi tiết khác của dự án.',
             },
             {
                 title: '2. Kiểm tra quyền gắn/đổi dự án, xoá công việc và xem nhật ký',
