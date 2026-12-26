@@ -62,7 +62,7 @@ const { Option } = Select;
 interface Props {
     open: boolean;
     onClose: () => void;
-    onSuccess: () => void;
+    onSuccess: () => void | Promise<unknown>;
     initialData?: any;
     customers: any[];
     products: any[];
