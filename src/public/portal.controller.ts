@@ -1,3 +1,4 @@
+import { todayVN } from '../common/business-date';
 import { Public } from '../auth/public.decorator';
 import { BadRequestException, Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards, Logger, Optional, Inject, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -681,7 +682,7 @@ export class PortalController {
 
             const toYmd = (d: Date | string) =>
                 d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
-            const today = new Date().toISOString().split('T')[0];
+            const today = todayVN();
             if (!promotion.is_active || toYmd(promotion.start_date) > today || toYmd(promotion.end_date) < today) {
                 throw new BadRequestException('Chương trình khuyến mãi đã hết hạn hoặc không còn hiệu lực');
             }
