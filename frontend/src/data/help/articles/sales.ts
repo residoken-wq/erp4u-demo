@@ -200,7 +200,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/PortalQuotePage.tsx:1235",
             "frontend/src/pages/PortalQuotePage.tsx:1333",
             "src/public/public.controller.ts:231",
-            "src/public/public.controller.ts:384",
+            "src/public/public.controller.ts:388",
             "src/public/public.controller.ts:450",
             "frontend/src/pages/CrmPage.tsx:847",
             "frontend/src/pages/CrmPage.tsx:589",
