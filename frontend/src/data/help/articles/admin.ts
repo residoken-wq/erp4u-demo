@@ -548,7 +548,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/SalesPage.tsx:150",
             "frontend/src/pages/SalesPage.tsx:528",
             "frontend/src/pages/SalesPage.tsx:603",
-            "src/sales/sales.controller.ts:299",
+            "src/sales/sales.controller.ts:300",
             "src/auth/api-key.guard.ts:38",
             "src/auth/api-key.guard.ts:45",
         ],
