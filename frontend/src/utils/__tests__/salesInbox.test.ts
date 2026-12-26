@@ -175,16 +175,17 @@ describe('salesInbox helpers', () => {
         it('keeps only QUOTATION orders and sorts oldest first', () => {
             const orders: InboxOrderRecord[] = [
                 { id: 1, order_code: 'BG-01', status: 'QUOTATION', order_date: '2026-12-20T10:00:00Z', total_amount: 5000000, assigned_to_id: 10 },
-                { id: 2, order_code: 'BG-02', status: 'QUOTATION', order_date: '2026-12-15T10:00:00Z', total_amount: 1200000, assigned_to_id: 10 },
+                { id: 2, order_code: 'SO-02', status: 'QUOTATION', order_date: '2026-12-15T10:00:00Z', total_amount: 1200000, assigned_to_id: 10 },
                 { id: 3, order_code: 'SO-03', status: 'SO_PENDING', order_date: '2026-12-10T10:00:00Z', total_amount: 9000000, assigned_to_id: 10 },
+                { id: 5, order_code: 'BG-05', status: 'SO_PENDING', assigned_to_id: 10 },
                 { id: 4, order_code: 'BG-04', status: 'QUOTATION', order_date: '2026-12-12T10:00:00Z', total_amount: 3000000, assigned_to_id: 22 },
             ];
 
             const mine = selectOpenQuotations(orders, { scope: 'MINE', currentUserId: 10 });
-            assert.deepEqual(mine.map((x) => x.order.order_code), ['BG-02', 'BG-01']);
+            assert.deepEqual(mine.map((x) => x.order.order_code), ['SO-02', 'BG-01']);
 
             const team = selectOpenQuotations(orders, { scope: 'TEAM', currentUserId: 10 });
-            assert.deepEqual(team.map((x) => x.order.order_code), ['BG-04', 'BG-02', 'BG-01']);
+            assert.deepEqual(team.map((x) => x.order.order_code), ['BG-04', 'SO-02', 'BG-01']);
         });
     });
 

@@ -210,7 +210,7 @@ const SalesInboxPage: React.FC = () => {
             const items = Array.isArray(res.data) ? res.data : [];
             setCustomersState({ loading: false, items, unavailableMessage: null, errorMessage: null });
         } catch (err) {
-            setCustomersState(resolveEndpointError<InboxLeadRecord>(err, 'Không thể tải danh sách lead'));
+            setCustomersState(resolveEndpointError<InboxLeadRecord>(err, 'Không thể tải danh sách khách hàng tiềm năng'));
         }
     }, [canViewSales]);
 
@@ -255,7 +255,7 @@ const SalesInboxPage: React.FC = () => {
             const noAccess: EndpointState<never> = {
                 loading: false,
                 items: [],
-                unavailableMessage: 'Bạn không có quyền xem dữ liệu Bán hàng (SALES:view).',
+                unavailableMessage: 'Bạn không có quyền xem dữ liệu Bán hàng.',
                 errorMessage: null,
             };
             setCustomersState(noAccess);
@@ -356,14 +356,14 @@ const SalesInboxPage: React.FC = () => {
             <Row gutter={[16, 16]}>
                 <Col xs={24} lg={12}>
                     <QueueCard
-                        title="Lead cần chăm sóc"
+                        title="Khách tiềm năng cần chăm sóc"
                         subtitle={`Chưa có tương tác từ ${DEFAULT_LEAD_IDLE_DAYS} ngày trở lên`}
                         icon={<UserOutlined style={{ color: '#272F72' }} />}
                         count={idleLeads.length}
                         loading={customersState.loading}
                         unavailableMessage={customersState.unavailableMessage}
                         errorMessage={customersState.errorMessage}
-                        emptyDescription={`Không có lead nào idle từ ${DEFAULT_LEAD_IDLE_DAYS} ngày trở lên`}
+                        emptyDescription={`Không có khách tiềm năng nào chưa tương tác từ ${DEFAULT_LEAD_IDLE_DAYS} ngày trở lên`}
                         onRetry={fetchCustomers}
                         onViewAll={() => navigate('/sales')}
                         itemCount={previewIdleLeads.length}
@@ -372,11 +372,11 @@ const SalesInboxPage: React.FC = () => {
                             <div key={item.lead.id} style={rowContainerStyle}>
                                 <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                                     <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
-                                        {item.lead.name || item.lead.code || `Lead #${item.lead.id}`}
+                                        {item.lead.name || item.lead.code || `Khách tiềm năng #${item.lead.id}`}
                                     </div>
                                     <Space size={6} wrap style={{ marginTop: 4 }}>
                                         <Tag color={item.idleDays > 7 ? 'red' : 'orange'} style={{ margin: 0 }}>
-                                            Idle {item.idleDays} ngày
+                                            Không tương tác {item.idleDays} ngày
                                         </Tag>
                                         <Text type="secondary" style={{ fontSize: 12 }}>
                                             Hoạt động cuối: {formatInvoiceDate(item.lastActivityAt)}
@@ -503,7 +503,7 @@ const SalesInboxPage: React.FC = () => {
                 <Col xs={24} lg={12}>
                     <QueueCard
                         title="Đơn lỗi sau tạo"
-                        subtitle="Lỗi tạo checklist, nhật ký hoặc thông báo trong phạm vi quyền của bạn"
+                        subtitle="Lỗi tạo danh sách kiểm tra, nhật ký hoặc thông báo trong phạm vi quyền của bạn"
                         icon={<ExclamationCircleOutlined style={{ color: '#d46b08' }} />}
                         count={attentionState.total ?? attentionState.items.length}
                         loading={attentionState.loading}

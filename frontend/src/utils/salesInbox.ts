@@ -1,3 +1,5 @@
+import { isQuoteRow } from './quoteViews.ts';
+
 export type SalesInboxScope = 'MINE' | 'TEAM';
 
 export const DEFAULT_LEAD_IDLE_DAYS = 3;
@@ -240,7 +242,7 @@ export function selectOpenQuotations(
 
     const result: OpenQuotationItem[] = [];
     for (const order of orders) {
-        if (!order || order.status !== 'QUOTATION') continue;
+        if (!order || !isQuoteRow(order, 'open')) continue;
         if (!matchesInboxScope(order, options.scope, options.currentUserId)) continue;
 
         const rawDate = order.order_date ?? order.created_at ?? null;

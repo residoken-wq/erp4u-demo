@@ -141,7 +141,7 @@ const CrmPage: React.FC = () => {
 
             // Sales
             const salesData = Array.isArray(resSales.data) ? resSales.data : [];
-            setQuotes(salesData.filter(isQuoteRow));
+            setQuotes(salesData.filter((row: any) => isQuoteRow(row)));
             setOrders(salesData.filter((s: any) => !['QUOTATION', 'CANCELLED'].includes(s.status)));
 
             // Products
