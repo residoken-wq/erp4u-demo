@@ -15,6 +15,7 @@ import {
   PURCHASE_RETURN_CREATE_LOCK_NAMESPACE,
   PURCHASE_RETURN_SETTLE_LOCK_NAMESPACE,
 } from '../common/advisory-lock-keys';
+import { toBusinessDate, todayVN } from '../common/business-date';
 import { acquireClientRequestLock, canonicalClientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { Material } from '../materials/material.entity';
 import { FinanceService } from '../finance/finance.service';
@@ -176,8 +177,12 @@ export function settleRequestFingerprint(dto: SettlePurchaseReturnDto = {}): str
   const date = (value: unknown) => {
     const raw = text(value);
     if (!raw) return null;
-    const parsed = new Date(raw);
-    return Number.isNaN(parsed.getTime()) ? raw : parsed.toISOString().split('T')[0];
+    try {
+      return toBusinessDate(raw);
+    } catch {
+      const parsed = new Date(raw);
+      return Number.isNaN(parsed.getTime()) ? raw : toBusinessDate(parsed);
+    }
   };
   const prices = Array.isArray(dto?.document_prices)
     ? dto.document_prices
@@ -358,7 +363,7 @@ export class PurchaseReturnsService {
     const isOverdue = elapsedDays > windowDays;
     return {
       window_days: windowDays,
-      reference_date: earliest.toISOString().split('T')[0],
+      reference_date: toBusinessDate(earliest),
       elapsed_days: elapsedDays,
       is_overdue: isOverdue,
       warning_message: isOverdue
@@ -381,9 +386,8 @@ export class PurchaseReturnsService {
     const prefix =
       returnType === 'OUTSOURCING_MATERIAL_RETURN' ? 'PHN' : 'PTN';
     const now = new Date();
-    const yy = String(now.getUTCFullYear()).slice(-2);
-    const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(now.getUTCDate()).padStart(2, '0');
+    const [yyyy, mm, dd] = toBusinessDate(now).split('-');
+    const yy = yyyy.slice(-2);
     const suffix = Math.floor(100 + Math.random() * 900);
     const ms = String(now.getTime()).slice(-4);
     return `${prefix}-${yy}${mm}${dd}-${ms}${suffix}`;
@@ -688,7 +692,7 @@ export class PurchaseReturnsService {
           receipt.actual_receive_date ||
           receipt.delivery_date ||
           (receipt.created_at
-            ? new Date(receipt.created_at).toISOString().split('T')[0]
+            ? toBusinessDate(receipt.created_at)
             : null),
         goods_receipt_item_id: receiptItem.id,
         source_vat_rate: snapshot?.vat_rate ?? null,
@@ -2439,7 +2443,7 @@ export class PurchaseReturnsService {
       ret.return_date =
         dto?.return_date ||
         ret.return_date ||
-        new Date().toISOString().split('T')[0];
+        toBusinessDate(ret.confirmed_at);
       if (dto?.note !== undefined) ret.note = dto.note;
       if (dto?.confirm_request_key) {
         ret.confirm_request_key = dto.confirm_request_key;
@@ -3741,9 +3745,8 @@ export class PurchaseReturnsService {
         );
       }
     };
-    const txDate = dto?.date
-      ? new Date(dto.date).toISOString().split('T')[0]
-      : new Date().toISOString().split('T')[0];
+    const rawDate = typeof dto?.date === 'string' ? dto.date.trim() : dto?.date;
+    const txDate = rawDate ? toBusinessDate(rawDate) : todayVN();
 
     await this.runInTransaction(async (manager) => {
       const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
@@ -4103,9 +4106,8 @@ export class PurchaseReturnsService {
     dto: ConvertPurchaseReturnToDebtOffsetDto = {},
     user?: any,
   ) {
-    const txDate = dto?.date
-      ? new Date(dto.date).toISOString().split('T')[0]
-      : new Date().toISOString().split('T')[0];
+    const rawDate = typeof dto?.date === 'string' ? dto.date.trim() : dto?.date;
+    const txDate = rawDate ? toBusinessDate(rawDate) : todayVN();
 
     await this.runInTransaction(async (manager) => {
       const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
