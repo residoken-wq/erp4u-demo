@@ -1,6 +1,7 @@
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
 import { isQuoteRow, quoteLabels, quoteViews } from '../utils/quoteViews';
 import type { MenuProps } from 'antd';
+import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { leadConversion } from '../utils/salesKpiDefinitions';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Dropdown, Table, Button, message, Card, Modal, Form, Input, Select, Space, Timeline, Drawer, Row, Col, Statistic, Divider, Popconfirm, Tooltip, Progress, Avatar, Tag, Badge, Tabs, InputNumber, Typography, DatePicker, List, Checkbox, Empty } from 'antd'; // <--- Đã thêm Tabs, Empty
@@ -696,7 +697,7 @@ const CrmPage: React.FC = () => {
     const views = quoteViews(getFilteredData(dateFilteredQuotes), userId);
     const quoteCode = (r: any) => {
         if (r.status === 'QUOTATION') return <Tag color="orange">{r.order_code}</Tag>;
-        if (r.status === 'CANCELLED') return <Space wrap size={4}>{r.order_code}<Tag color="red">Đã huỷ</Tag></Space>;
+        if (r.status === 'CANCELLED') return <Space wrap size={4}>{r.order_code}<Tag color="red">{salesOrderStatus('CANCELLED').label}</Tag></Space>;
         return <Link to={'/orders?order=' + r.id}>Đã chốt → {r.order_code}</Link>;
     };
 

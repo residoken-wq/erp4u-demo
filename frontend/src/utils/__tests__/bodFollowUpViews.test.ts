@@ -63,7 +63,7 @@ test('tên người phụ trách ưu tiên full_name rồi username, thiếu th�
 });
 
 test('nhãn trạng thái đơn hàng, PO và PXK đều có tiếng Việt', () => {
-    assert.equal(salesOrderStatus('PLANNED').label, 'Kế Hoạch SX');
+    assert.equal(salesOrderStatus('PLANNED').label, 'Kế hoạch SX');
     assert.equal(salesOrderStatus('LEAD').label, 'Khách tiềm năng');
     assert.equal(salesOrderStatus('UNKNOWN_STATUS').label, 'Chưa xác định');
     assert.equal(purchaseOrderStatus('DRAFT').label, 'Nháp');

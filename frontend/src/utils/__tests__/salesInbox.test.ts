@@ -9,6 +9,7 @@ import {
     type InboxOrderRecord,
 } from '../salesInbox.ts';
 import { getSalesOrderStatusMeta } from '../salesOrderFilters.ts';
+import { salesOrderStatus } from '../salesOrderStatus.ts';
 
 describe('salesInbox helpers', () => {
     const now = '2026-12-26T10:00:00+07:00';
@@ -190,10 +191,11 @@ describe('salesInbox helpers', () => {
     });
 
     describe('getSalesOrderStatusMeta', () => {
-        it('reuses shared salesOrderFilters status labels', () => {
-            assert.equal(getSalesOrderStatusMeta('SO_PENDING').label, 'Chờ Duyệt');
-            assert.equal(getSalesOrderStatusMeta('PARTIAL_DELIVERY').label, 'Giao 1 phần');
-            assert.equal(getSalesOrderStatusMeta('IN_PRODUCTION').label, 'Đang Sản Xuất');
+        it('reuses shared salesOrderStatus labels', () => {
+            assert.equal(getSalesOrderStatusMeta('SO_PENDING').label, salesOrderStatus('SO_PENDING').label);
+            assert.equal(getSalesOrderStatusMeta('PARTIAL_DELIVERY').label, salesOrderStatus('PARTIAL_DELIVERY').label);
+            assert.equal(getSalesOrderStatusMeta('IN_PRODUCTION').label, salesOrderStatus('IN_PRODUCTION').label);
+            assert.equal(getSalesOrderStatusMeta('').label, '-');
         });
     });
 });

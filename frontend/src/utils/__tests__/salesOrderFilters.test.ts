@@ -1,30 +1,55 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import dayjs from 'dayjs';
-import { filterOrders, countGroups, searchOrders, statusOptions } from '../salesOrderFilters.ts';
+import { filterOrders, countGroup, countGroups, searchOrders, statusOptions } from '../salesOrderFilters.ts';
+
+import { salesOrderStatusOptions } from '../salesOrderStatus.ts';
+import { calculateSalesKpiMetrics } from '../salesKpi.ts';
 
 const orders = ['QUOTATION', 'SO_PENDING', 'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION',
     'PLANNED', 'MANUFACTURING_COMPLETED', 'PARTIAL_DELIVERY', 'DELIVERED', 'COMPLETED', 'CANCELLED']
     .map((status, i) => ({ status, order_source: i % 2 ? 'WEBSITE' : 'POS' }));
 
+it('offers every detailed status with separate delivery options', () => {
+    assert.deepEqual(statusOptions('ALL').map(d => d.value), salesOrderStatusOptions().map(d => d.value).filter(v => v !== 'LEAD'));
+    assert.equal(statusOptions('PROCESSING').find(d => d.value === 'IN_PRODUCTION')?.label, 'Đang sản xuất');
+    assert.deepEqual(statusOptions('DELIVERED'), [
+        { value: 'DELIVERED', label: 'Đã giao' },
+        { value: 'PARTIAL_DELIVERY', label: 'Giao một phần' },
+    ]);
+});
+
+it('counts the same processing orders in the KPI and segment, including production stages', () => {
+    for (const order of orders) {
+        const expected = orders.slice(1, 7).includes(order) ? 1 : 0;
+        assert.equal(countGroup([order], 'PROCESSING'), expected, order.status);
+        assert.equal(calculateSalesKpiMetrics([order]).processingCount, expected, order.status);
+    }
+    const processing = countGroups(orders).find(g => g.value === 'PROCESSING')!.count;
+    const metrics = calculateSalesKpiMetrics([orders[8]], processing);
+    assert.equal(metrics.processingCount, 6);
+    assert.equal(metrics.count, 1);
+});
+
 it('counts each group and keeps cancelled orders in All', () => {
     assert.deepEqual(countGroups(orders).map(g => g.count), [11, 1, 6, 2, 1]);
     assert.deepEqual(filterOrders(orders, 'PROCESSING', [], 'ALL'), orders.slice(1, 7));
     assert.deepEqual(statusOptions('PROCESSING').map(d => d.value),
-        ['SO_PENDING', 'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED']);
+        ['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED']);
     assert.deepEqual(filterOrders(orders, 'ALL', ['CANCELLED'], 'ALL'), [orders[10]]);
 });
 
-it('combines selected details and preserves the production and delivery pairs', () => {
+it('matches only selected statuses within the group', () => {
     assert.deepEqual(filterOrders(orders, 'PROCESSING', ['SO_PENDING', 'IN_PRODUCTION'], 'ALL'),
-        [orders[1], orders[4], orders[5]]);
-    assert.deepEqual(filterOrders(orders, 'DELIVERED', ['DELIVERED'], 'ALL'), orders.slice(7, 9));
+        [orders[1], orders[4]]);
+    assert.deepEqual(filterOrders(orders, 'DELIVERED', ['DELIVERED'], 'ALL'), [orders[8]]);
+    assert.deepEqual(filterOrders(orders, 'DELIVERED', ['PARTIAL_DELIVERY'], 'ALL'), [orders[7]]);
     assert.deepEqual(filterOrders(orders, 'COMPLETED', ['SO_PENDING'], 'ALL'), []);
 });
 
 it('intersects group and details with the exact website source', () => {
     assert.deepEqual(filterOrders([...orders, { status: 'PLANNED', order_source: 'website' }],
-        'PROCESSING', ['IN_PRODUCTION'], 'WEBSITE'), [orders[5]]);
+        'PROCESSING', ['PLANNED'], 'WEBSITE'), [orders[5]]);
     assert.equal(filterOrders(orders, 'ALL', [], 'WEBSITE').length, 5);
 });
 

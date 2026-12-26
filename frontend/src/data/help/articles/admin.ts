@@ -230,9 +230,9 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:647",
-            "frontend/src/pages/FinancePage.tsx:175",
-            "frontend/src/pages/FinancePage.tsx:1057",
-            "frontend/src/pages/FinancePage.tsx:1076",
+            "frontend/src/pages/FinancePage.tsx:176",
+            "frontend/src/pages/FinancePage.tsx:1058",
+            "frontend/src/pages/FinancePage.tsx:1077",
             "src/finance/finance.controller.ts:78",
         ],
         related: ["FIN-021","FAQ-028","GLO-003","COR-005","COR-007"],

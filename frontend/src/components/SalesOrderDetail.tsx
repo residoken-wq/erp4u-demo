@@ -1,3 +1,4 @@
+import { salesOrderStatus, salesOrderStatusOptions } from '../utils/salesOrderStatus';
 import { PrintButton } from './QuotationTemplate';
 import { splitSalesFooter } from '../utils/salesFooter';
 import {
@@ -1310,7 +1311,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         setRevertSubmitting(true);
         try {
             await api.post(`/sales/${initialData.id}/revert-deposit`, { reason });
-            message.success('Đã chuyển đơn hàng về chờ xử lý');
+            message.success('Đã chuyển đơn hàng về trạng thái ' + salesOrderStatus('SO_PENDING').label);
             setRevertDepositOpen(false);
             onSuccess();
             closeAfterAction();
@@ -1670,18 +1671,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         <Row gutter={[16, isMobile ? 0 : 16]}>
                             <Col xs={24} sm={8}>
                                 <Form.Item name="status" label="Trạng thái">
-                                    <Select disabled options={[
-                                        { value: 'QUOTATION', label: 'Báo giá' },
-                                        { value: 'SO_PENDING', label: 'Chờ xác nhận' },
-                                        { value: 'DEPOSITED', label: 'Đã đặt cọc' },
-                                        { value: 'SAMPLE_APPROVED', label: 'Đã duyệt mẫu SX' },
-                                        { value: 'IN_PRODUCTION', label: 'Đang sản xuất' },
-                                        { value: 'PLANNED', label: 'Đã lập kế hoạch' },
-                                        { value: 'PARTIAL_DELIVERY', label: 'Giao 1 phần' },
-                                        { value: 'DELIVERED', label: 'Đã giao hàng' },
-                                        { value: 'COMPLETED', label: 'Hoàn tất' },
-                                        { value: 'CANCELLED', label: 'Đã hủy' },
-                                    ]} />
+                                    <Select disabled options={salesOrderStatusOptions()} />
                                 </Form.Item>
                                 {canCreateSales && initialData?.status === 'QUOTATION' && (
                                     <Button onClick={() => handleOrderTransition('convert')}>Chuyển thành đơn hàng</Button>
@@ -1708,7 +1698,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     onCancel={() => setRevertDepositOpen(false)}
                                     destroyOnClose
                                 >
-                                    <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Thanh toán đã ghi nhận được giữ nguyên; chỉ trạng thái đơn quay về Chờ xử lý." />
+                                    <Alert type="info" showIcon style={{ marginBottom: 12 }} message={'Thanh toán đã ghi nhận được giữ nguyên. Trạng thái đơn quay về ' + salesOrderStatus('SO_PENDING').label + '.'} />
                                     <Input.TextArea rows={3} maxLength={500} placeholder="Lý do (bắt buộc)" value={revertReason} onChange={(e) => setRevertReason(e.target.value)} />
                                 </Modal>
                             </Col>

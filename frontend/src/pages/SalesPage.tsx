@@ -1,6 +1,6 @@
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import React, { useEffect, useState, useMemo } from 'react';
-import { Table, Tag, Button, message, Card, Input, Space, Row, Col, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
+import { Table, Tag, Button, message, Card, Input, Space, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
 // --- FIX: Thêm PlusOutlined đã bị thiếu trước đó ---
 import { PlusOutlined, ReloadOutlined, DollarOutlined, SearchOutlined, BellOutlined, EditOutlined, LinkOutlined, FileTextOutlined, CalendarOutlined, WalletOutlined, AuditOutlined, AppstoreAddOutlined, ShopOutlined, RightOutlined, MoreOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -240,7 +240,7 @@ const SalesPage: React.FC = () => {
         [matches, group, statuses, source]);
 
     // --- METRICS ---
-    const metrics = useMemo(() => calculateSalesKpiMetrics(filteredData), [filteredData]);
+    const metrics = useMemo(() => calculateSalesKpiMetrics(filteredData, groups.find(g => g.value === 'PROCESSING')?.count), [filteredData, groups]);
 
     // --- COLUMNS ---
     const columns = [
@@ -249,8 +249,21 @@ const SalesPage: React.FC = () => {
             render: (t: any, r: any) => <a onClick={() => openDetailModal(r)}><b>{t}</b></a>
         },
         {
-            title: 'Khách Hàng', key: 'customer',
+            title: 'Khách Hàng', key: 'customer', width: 190,
             render: (r: any) => <span style={{ fontWeight: 500 }}>{r.customer?.name || r.customer_name || 'Khách lẻ'}</span>
+        },
+        {
+            title: 'Trạng Thái', key: 'status', dataIndex: 'status', align: 'center' as const, width: 150,
+            render: (t: any, r: any) => {
+                const { color, label } = salesOrderStatus(t);
+                const retTag = getOrderReturnProgressTag(r?.return_progress_status);
+                return (
+                    <Space direction="vertical" size={2} align="center">
+                        <Tag color={color} style={{ margin: 0 }}>{label}</Tag>
+                        {retTag && <Tag color={retTag.color} style={{ margin: 0, fontSize: 11 }}>{retTag.label}</Tag>}
+                    </Space>
+                );
+            }
         },
         {
             title: 'Ngày Đặt', key: 'order_date', dataIndex: 'order_date', width: 110,
@@ -286,19 +299,6 @@ const SalesPage: React.FC = () => {
                     </Avatar>
                 </Tooltip>
             ) : '-'
-        },
-        {
-            title: 'Trạng Thái', key: 'status', dataIndex: 'status', align: 'center' as const, width: 150,
-            render: (t: any, r: any) => {
-                const { color, label } = salesOrderStatus(t);
-                const retTag = getOrderReturnProgressTag(r?.return_progress_status);
-                return (
-                    <Space direction="vertical" size={2} align="center">
-                        <Tag color={color} style={{ margin: 0 }}>{label}</Tag>
-                        {retTag && <Tag color={retTag.color} style={{ margin: 0, fontSize: 11 }}>{retTag.label}</Tag>}
-                    </Space>
-                );
-            }
         },
         {
             title: 'Thanh Toán', key: 'payment_status', dataIndex: 'payment_status', width: 140,
@@ -363,7 +363,7 @@ const SalesPage: React.FC = () => {
         <div>
             <div style={{ marginBottom: 16 }}>
                 {/* FILTER BAR - MOBILE FRIENDLY */}
-                <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: 16, gap: isMobile ? 12 : 0 }}>
+                <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: isMobile ? 14 : 16, fontWeight: 600, color: '#555', whiteSpace: 'nowrap' }}><CalendarOutlined /> Thống kê:</span>
 
@@ -431,7 +431,7 @@ const SalesPage: React.FC = () => {
                     </div>
 
                     <RangePicker
-                        style={{ width: isMobile ? '100%' : 260 }}
+                        style={{ width: isMobile ? '100%' : 300, flexShrink: 0 }}
                         placeholder={['Từ ngày', 'Đến ngày']}
                         value={dateRange as any}
                         onChange={(dates) => {
@@ -604,7 +604,7 @@ const SalesPage: React.FC = () => {
                         loading={loading}
                         pagination={{ pageSize: 10, showSizeChanger: true, showTotal: (total) => `Tổng ${total} đơn hàng` }}
                         size="middle"
-                        scroll={{ x: 'max-content' }}
+                        scroll={{ x: visibleColumns.reduce((sum, column) => sum + column.width, 0) }}
                     />
                 )}
 
