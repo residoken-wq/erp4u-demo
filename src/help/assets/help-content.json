@@ -90,7 +90,6 @@
         "src/planning/planning.controller.ts:203",
         "src/finance/finance.controller.ts:102",
         "src/finance/finance.controller.ts:104",
-        "src/sales/sales.service.ts:2207",
         "frontend/src/components/sales/SalesDeliveries.tsx:1958",
         "frontend/src/components/sales/SalesDeliveries.tsx:2380",
         "frontend/src/components/sales/SalesDeliveries.tsx:2797",
@@ -99,6 +98,7 @@
         "src/inventory/inventory.service.ts:1443",
         "src/inventory/inventory.service.ts:1454",
         "src/inventory/inventory.service.ts:1748",
+        "src/sales/sales.service.ts:2222",
         "frontend/src/pages/InventoryPage.tsx:1075",
         "frontend/src/components/sales/SalesPayments.tsx:560",
         "frontend/src/components/sales/SalesPayments.tsx:670",
@@ -2354,19 +2354,14 @@
         "frontend/src/components/SalesOrderDetail.tsx:1205",
         "frontend/src/components/SalesOrderDetail.tsx:1227",
         "frontend/src/components/SalesOrderDetail.tsx:1475",
-        "src/sales/sales.service.ts:958",
-        "src/sales/sales.service.ts:961",
-        "src/sales/sales.service.ts:972",
         "frontend/src/components/SalesOrderDetail.tsx:1182",
         "frontend/src/components/SalesOrderDetail.tsx:1189",
         "frontend/src/components/SalesOrderDetail.tsx:1420",
-        "src/sales/sales.service.ts:698",
-        "src/sales/sales.service.ts:700",
-        "src/sales/sales.service.ts:948",
-        "src/sales/sales.service.ts:2363",
         "frontend/src/components/SalesOrderDetail.tsx:1348",
         "frontend/src/components/SalesOrderDetail.tsx:2177",
-        "src/inventory/inventory.service.ts:1461"
+        "src/inventory/inventory.service.ts:1461",
+        "src/sales/sales.service.ts:938",
+        "src/sales/sales.service.ts:2378"
       ],
       "related": [
         "SAL-005",
@@ -3860,10 +3855,6 @@
         "src/sales/sales.controller.ts:204",
         "src/sales/sales.controller.ts:232",
         "src/sales/sales.controller.ts:239",
-        "src/sales/sales.service.ts:4136",
-        "src/sales/sales.service.ts:4145",
-        "src/sales/sales.service.ts:4186",
-        "src/sales/sales.service.ts:4224",
         "frontend/src/components/SalesOrderDetail.tsx:142",
         "frontend/src/components/SalesOrderDetail.tsx:2062",
         "frontend/src/components/SalesOrderDetail.tsx:2183",
@@ -3871,7 +3862,11 @@
         "frontend/src/components/SalesOrderDetail.tsx:328",
         "frontend/src/components/SalesOrderDetail.tsx:342",
         "frontend/src/components/SalesOrderDetail.tsx:345",
-        "frontend/src/components/SalesOrderDetail.tsx:2525"
+        "frontend/src/components/SalesOrderDetail.tsx:2525",
+        "src/sales/sales.service.ts:4151",
+        "src/sales/sales.service.ts:4160",
+        "src/sales/sales.service.ts:4183",
+        "src/sales/sales.service.ts:4239"
       ],
       "related": [
         "SAL-023",
@@ -7145,9 +7140,9 @@
       },
       "evidence": [
         "frontend/src/components/planning/PfoDetailTabs.tsx:624",
-        "src/sales/sales.service.ts:2839",
-        "src/sales/sales.service.ts:2828",
-        "src/sales/sales.service.ts:2996",
+        "src/sales/sales.service.ts:2854",
+        "src/sales/sales.service.ts:2843",
+        "src/sales/sales.service.ts:3011",
         "frontend/src/App.tsx:338",
         "frontend/src/App.tsx:353",
         "frontend/src/App.tsx:624",
@@ -7170,10 +7165,10 @@
         "src/planning/planning.controller.ts:13",
         "src/planning/planning.controller.ts:33",
         "src/planning/planning.controller.ts:202",
-        "src/sales/sales.service.ts:2857",
-        "src/sales/sales.service.ts:2884",
-        "src/sales/sales.service.ts:2974",
-        "src/sales/sales.service.ts:2990"
+        "src/sales/sales.service.ts:2872",
+        "src/sales/sales.service.ts:2899",
+        "src/sales/sales.service.ts:2989",
+        "src/sales/sales.service.ts:3005"
       ],
       "related": [
         "INV-006",
@@ -11976,10 +11971,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/sales/sales.service.ts:4160",
         "frontend/src/components/SalesOrderDetail.tsx:2608",
         "frontend/src/components/SalesOrderDetail.tsx:2180",
         "frontend/src/components/SalesOrderDetail.tsx:2199",
+        "src/sales/sales.service.ts:4175",
         "frontend/src/App.tsx:612",
         "frontend/src/pages/SalesPage.tsx:198",
         "frontend/src/pages/SalesPage.tsx:379",
@@ -12514,8 +12509,8 @@
         "src/finance/finance.service.ts:2160",
         "src/finance/finance.service.ts:2165",
         "src/sales/sales.service.ts:1502",
-        "src/sales/sales.service.ts:2665",
-        "src/sales/sales.service.ts:2832",
+        "src/sales/sales.service.ts:2680",
+        "src/sales/sales.service.ts:2847",
         "src/common/cost-snapshot/settlement.ts:89",
         "src/auth/cost-visibility/cost-visibility.constants.ts:44",
         "frontend/src/App.tsx:378",
@@ -13676,14 +13671,14 @@
         "frontend/src/components/sales/CancelOrderModal.tsx:21",
         "frontend/src/components/sales/CancelOrderModal.tsx:25",
         "frontend/src/components/sales/CancelOrderModal.tsx:35",
-        "src/sales/sales.service.ts:948",
-        "src/sales/sales.service.ts:961",
+        "frontend/src/components/SalesOrderDetail.tsx:1206",
+        "src/sales/sales.service.ts:938",
+        "src/sales/sales.service.ts:949",
         "src/sales/sales.service.ts:972",
         "src/sales/sales.service.ts:1205",
-        "src/sales/sales.service.ts:1260",
+        "src/sales/sales.service.ts:1248",
         "src/sales/sales.service.ts:1264",
-        "src/sales/sales.service.ts:2667",
-        "frontend/src/components/SalesOrderDetail.tsx:1206"
+        "src/sales/sales.service.ts:2682"
       ],
       "related": [
         "SAL-010",
@@ -13764,16 +13759,13 @@
         "frontend/src/components/SalesOrderDetail.tsx:1582",
         "frontend/src/components/SalesOrderDetail.tsx:2199",
         "frontend/src/components/SalesOrderDetail.tsx:2213",
-        "src/sales/sales.service.ts:288",
-        "src/sales/sales.service.ts:1685",
-        "src/sales/sales.service.ts:1718",
-        "src/sales/sales.service.ts:1093",
-        "src/sales/sales.service.ts:2493",
         "frontend/src/components/SalesOrderDetail.tsx:1475",
         "frontend/src/components/SalesOrderDetail.tsx:2202",
         "frontend/src/components/SalesOrderDetail.tsx:2216",
         "frontend/src/components/SalesOrderDetail.tsx:2273",
         "src/inventory/inventory.service.ts:1551",
+        "src/sales/sales.service.ts:1093",
+        "src/sales/sales.service.ts:2508",
         "src/finance/finance.service.ts:752",
         "src/finance/finance.service.ts:752",
         "frontend/src/components/sales/PostCreateAttentionAlert.tsx:24"
@@ -14304,6 +14296,7 @@
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:472",
+        "src/sales/sales.service.ts:2673",
         "src/sales/sales.controller.ts:314",
         "src/sales/sales.controller.ts:315",
         "frontend/src/components/SalesOrderDetail.tsx:1890",
@@ -14525,10 +14518,10 @@
         "frontend/src/components/SalesOrderDetail.tsx:1398",
         "frontend/src/components/SalesOrderDetail.tsx:1480",
         "frontend/src/components/SalesOrderDetail.tsx:1481",
-        "src/sales/sales.service.ts:2411",
         "frontend/src/components/sales/SalesDeliveries.tsx:1382",
         "frontend/src/components/sales/SalesDeliveries.tsx:2410",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2430"
+        "frontend/src/components/sales/SalesDeliveries.tsx:2430",
+        "src/sales/sales.service.ts:2426"
       ],
       "related": [
         "SAL-009",
@@ -14612,10 +14605,6 @@
         "src/sales/sales.controller.ts:174",
         "frontend/src/App.tsx:605",
         "frontend/src/components/SalesOrderDetail.tsx:2292",
-        "src/sales/sales.service.ts:2018",
-        "src/sales/sales.service.ts:2696",
-        "src/sales/sales.service.ts:2207",
-        "src/sales/sales.service.ts:2635",
         "frontend/src/components/SalesOrderDetail.tsx:2295",
         "frontend/src/components/sales/SalesDeliveries.tsx:918",
         "frontend/src/components/sales/SalesDeliveries.tsx:1688",
@@ -14636,6 +14625,10 @@
         "frontend/src/components/sales/SalesDeliveries.tsx:4012",
         "frontend/src/components/sales/SalesDeliveries.tsx:4493",
         "frontend/src/components/sales/SalesDeliveries.tsx:4498",
+        "src/sales/sales.service.ts:2018",
+        "src/sales/sales.service.ts:2711",
+        "src/sales/sales.service.ts:2222",
+        "src/sales/sales.service.ts:2650",
         "frontend/src/pages/InventoryPage.tsx:1075",
         "src/inventory/inventory.service.ts:1443",
         "src/inventory/inventory.service.ts:1748"
@@ -14840,16 +14833,24 @@
         "date": "2026-12-08"
       },
       "evidence": [
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:842",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:849",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:874",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:814",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:821",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:826",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:791",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:805",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:373",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:869",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:830",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:529",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:936",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:948",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:955",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:977",
+        "frontend/src/utils/bodFollowUpViews.ts:32",
+        "frontend/src/utils/bodFollowUpViews.ts:40",
         "frontend/src/utils/fetchFallback.ts:25",
         "frontend/src/App.tsx:624",
         "src/sales/sales.controller.ts:308",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:84",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:710",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:719",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:739",
         "src/customers/customers.controller.ts:70"
       ],
       "related": [
@@ -14863,9 +14864,9 @@
       "tags": [
         "BOD Follow Up"
       ],
-      "summary": "Tra cứu tiến độ đơn hàng và lead trên BOD Follow Up.",
+      "summary": "Tìm đơn cần chú ý, cập nhật hành động kế tiếp và xuất Excel theo bộ lọc.",
       "estimatedReadTime": "2 phút",
-      "updatedAt": "08/12/2026",
+      "updatedAt": "26/12/2026",
       "deepLink": {
         "label": "BOD Follow Up",
         "path": "/sales/bod-follow-up"
@@ -14874,14 +14875,18 @@
         {
           "image": "/help/screenshots/SAL-027-step-01-vi.webp",
           "title": "1. Chọn danh sách",
-          "description": "Mở “Báo cáo” → “BOD Follow Up”. Chọn “Đơn Hàng (Đang SX)” cho đơn sản xuất hoặc “Tab Lead (Báo giá & Chưa cọc)” cho lead."
+          "description": "Mở “Báo cáo” → “BOD Follow Up”, chọn “Đơn hàng” hoặc “Lead (Báo giá & Chưa cọc)”. Lần đầu, “Cần chú ý” hiện các dòng chưa hoàn thành bị quá hạn, thiếu hành động kế tiếp hoặc có vướng mắc. Chọn “Tất cả” để xem cả các dòng còn lại. Trình duyệt ghi nhớ chế độ bạn chọn."
         },
         {
           "image": "/help/screenshots/SAL-027-step-02-vi.webp",
           "title": "2. Tìm và đối chiếu",
           "warning": "Khi mở cập nhật NPL hoặc Sản xuất, nếu “Chi tiết PFO:” hoặc tab đơn mua (PO) hay phiếu xuất kho (PXK) hiện cảnh báo yêu cầu gói hoặc “Bạn không có quyền xem dữ liệu này”, phần tương ứng chưa tải được. Gửi nội dung cảnh báo cho quản trị viên tenant để kiểm tra gói hoặc quyền xem của nhóm.",
-          "description": "Chọn “Từ ngày” và “Đến ngày” nếu cần. Nhập Khách hàng Demo 01 vào “Tìm mã, tên khách...” rồi tìm dòng tương ứng và đọc các mục tiến độ như “Sản xuất” và “Giao hàng”. Trên máy tính, cuộn ngang để xem các cột phía sau.",
-          "tip": "Nếu không thấy dòng cần tìm, kiểm tra lại tab và bỏ giới hạn ngày để tìm lại. Khi mở cập nhật NPL hoặc Sản xuất mà thiếu quyền xem Sản xuất, dùng ô tra cứu theo mã PFO để xem mã và trạng thái. Ô này tìm theo mã bạn nhập, còn chi tiết lệnh, đơn mua và phiếu xuất kho cần quyền xem Sản xuất."
+          "description": "Lọc theo kỳ (tháng, “Năm …” hoặc “Mọi thời gian”), khoảng ngày tạo và nhập mã đơn hoặc tên khách. Số bên cạnh mỗi chế độ đếm các dòng khớp trong tab. Chọn “Quá hạn” hoặc “Chưa có hành động” để xử lý từng nhóm. “Đã xong” dành cho đơn có trạng thái Hoàn Thành. Tổng tiền và “Xuất Excel” dùng toàn bộ kết quả đang lọc, kể cả các trang sau.",
+          "tip": "Nếu không thấy dòng cần tìm, chọn “Tất cả”, kiểm tra lại tab và chọn “Mọi thời gian” để bỏ giới hạn ngày rồi tìm lại. Khi mở cập nhật NPL hoặc Sản xuất mà thiếu quyền xem Sản xuất, dùng ô tra cứu theo mã PFO để xem mã và trạng thái. Ô này tìm theo mã bạn nhập, còn chi tiết lệnh, đơn mua và phiếu xuất kho cần quyền xem Sản xuất."
+        },
+        {
+          "title": "3. Cập nhật việc cần làm",
+          "description": "Xem “Người phụ trách”. Nếu có quyền cập nhật Chăm sóc, bấm biểu tượng sửa tại “Hành động kế tiếp” hoặc mở ô “Chăm sóc”. Điền hành động, hạn và vướng mắc rồi chọn “Lưu thông tin”. Hạn hiển thị theo ngày/tháng/năm, màu cam từ hôm nay đến ba ngày tới, màu đỏ khi quá hạn. Dòng đã xử lý có thể rời nhóm “Cần chú ý”."
         }
       ]
     },
@@ -15012,8 +15017,8 @@
         "frontend/src/components/sales/SalesTargetEditor.tsx:47",
         "frontend/src/components/sales/SalesTargetEditor.tsx:70",
         "frontend/src/components/sales/SalesTargetEditor.tsx:82",
-        "src/sales/sales.service.ts:3871",
-        "src/sales/sales.service.ts:3884"
+        "src/sales/sales.service.ts:3886",
+        "src/sales/sales.service.ts:3899"
       ],
       "status": "approved",
       "deepLink": {
@@ -18188,7 +18193,7 @@
         "src/upload/upload.controller.ts:199",
         "src/customers/customer-opening-balance.util.ts:46",
         "src/finance/cash-flow.service.ts:149",
-        "src/sales/sales.service.ts:3851"
+        "src/sales/sales.service.ts:3866"
       ],
       "related": [
         "FIN-008",
@@ -23227,8 +23232,8 @@
         "frontend/src/App.tsx:615",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:570",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:818",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:63",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:936",
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:22",
         "src/auth/permission-catalog.ts:28",
@@ -24121,8 +24126,8 @@
         "frontend/src/App.tsx:651",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:570",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:818",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:63",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:936",
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:23",
         "src/auth/default-group-templates.ts:44",
@@ -24241,8 +24246,8 @@
         "frontend/src/App.tsx:675",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:570",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:818",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:63",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:936",
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:24",
         "src/auth/permission-catalog.ts:22",
