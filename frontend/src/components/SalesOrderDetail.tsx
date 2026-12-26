@@ -14,6 +14,7 @@ import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNu
 import { Drawer, Collapse } from 'antd';
 import QuoteRevisionBar from './sales/QuoteRevisionBar';
 import { buildQuoteComposerPath } from '../utils/quoteComposerNav';
+import { pickDefaultUpdates } from '../utils/composerDefaults';
 import { useNavigate } from 'react-router-dom';
 import { buildOrderWorkspacePath } from '../utils/orderWorkspaceNav';
 import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined, RollbackOutlined, ExpandOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
@@ -142,6 +143,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const writing = React.useRef(false);
     const configTurn = React.useRef(0);
     const lockedQuote = (composer && readOnly) || (isQuotation && loading);
+    // A pending editor callback can run before the disabled form renders.
+    const quoteEditBlocked = () => lockedQuote || (isQuotation && writing.current);
     const quoteDirty = React.useRef(false);
     const prevDetailKey = React.useRef<{ id: number | string | null; open: boolean } | null>(null);
     const [narrow, setNarrow] = useState(typeof window !== 'undefined' && window.innerWidth <= 1366);
@@ -150,6 +153,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     // setFieldsValue also runs during hydration. Only user edits should prompt on exit.
     const markQuoteDirty = () => { if (!readOnly) quoteDirty.current = true; };
     const editFields = (values: Record<string, unknown>) => {
+        if (quoteEditBlocked()) return;
         markQuoteDirty();
         form.setFieldsValue(values);
     };
@@ -942,7 +946,6 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         api.get(`/system/config/${termPrefix}_DEFAULT_NOTE`).catch(() => ({ data: null })),
                     ]).then(([listRes, termsRes, noteRes]) => {
                         if (turn !== configTurn.current) return;
-                        const updates: Record<string, string> = {};
                         let list: any[] = [];
                         if (listRes.data?.value) {
                             try { list = JSON.parse(listRes.data.value); } catch(e) {}
@@ -956,11 +959,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             terms_content: list.find(t => t.isDefault)?.content || termsRes.data?.value,
                             note: noteRes.data?.value,
                         };
-                        for (const [name, value] of Object.entries(defaults)) {
-                            if (value && !form.isFieldTouched(name) && !form.getFieldValue(name)) {
-                                updates[name] = value;
-                            }
-                        }
+                        const updates = pickDefaultUpdates(
+                            form.getFieldsValue(true),
+                            {
+                                terms_content: form.isFieldTouched('terms_content'),
+                                note: form.isFieldTouched('note'),
+                            },
+                            defaults,
+                        );
                         if (Object.keys(updates).length > 0) form.setFieldsValue(updates);
                     });
                 } else {
@@ -1032,6 +1038,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleAddItem = () => {
+        if (quoteEditBlocked()) return;
         markQuoteDirty();
         setOrderItems([...orderItems, { key: Date.now(), sku: undefined, quantity: 1, unit_price: 0, total_price: 0 }]);
     };
@@ -1186,6 +1193,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     internal_note: i.internal_note
                 };
             });
+            if (quoteEditBlocked()) return;
             setOrderItems(items);
             calculateTotal(items);
             editFields({
@@ -1202,6 +1210,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleItemChange = (index: number, field: string, value: any) => {
+        if (quoteEditBlocked()) return;
         const newItems = [...orderItems];
         const item = { ...newItems[index], [field]: value };
 
@@ -1232,6 +1241,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleRemoveItem = (index: number) => {
+        if (quoteEditBlocked()) return;
         const newItems = orderItems.filter((_: any, i: number) => i !== index);
         markQuoteDirty();
         setOrderItems(newItems);
@@ -1239,6 +1249,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleReorderItems = (newItems: any[]) => {
+        if (quoteEditBlocked()) return;
         markQuoteDirty();
         setOrderItems(newItems);
     };
