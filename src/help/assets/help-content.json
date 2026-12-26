@@ -1498,8 +1498,8 @@
         "frontend/src/pages/MarketingPage.tsx:54",
         "frontend/src/pages/MarketingPage.tsx:275",
         "frontend/src/pages/MarketingPage.tsx:329",
-        "src/marketing/marketing.controller.ts:11",
-        "src/marketing/marketing.controller.ts:37",
+        "src/marketing/marketing.controller.ts:16",
+        "src/marketing/marketing.controller.ts:42",
         "src/customers/customers.controller.ts:70"
       ],
       "related": [
@@ -20877,15 +20877,15 @@
         "frontend/src/App.tsx:669",
         "frontend/src/config/packages.ts:106",
         "frontend/src/config/packages.ts:160",
-        "src/marketing/marketing.controller.ts:11",
+        "src/marketing/marketing.controller.ts:16",
         "frontend/src/pages/MarketingPage.tsx:52",
         "frontend/src/pages/MarketingPage.tsx:74",
         "frontend/src/pages/MarketingPage.tsx:248",
         "frontend/src/pages/MarketingPage.tsx:349",
-        "src/marketing/marketing.controller.ts:17",
-        "src/marketing/marketing.controller.ts:25",
-        "src/marketing/marketing.controller.ts:37",
-        "src/marketing/marketing.controller.ts:70",
+        "src/marketing/marketing.controller.ts:22",
+        "src/marketing/marketing.controller.ts:30",
+        "src/marketing/marketing.controller.ts:42",
+        "src/marketing/marketing.controller.ts:75",
         "src/marketing/marketing.service.ts:47",
         "src/marketing/entities/marketing-campaign.entity.ts:35"
       ],
@@ -20951,12 +20951,12 @@
         "frontend/src/App.tsx:669",
         "frontend/src/config/packages.ts:106",
         "frontend/src/config/packages.ts:160",
-        "src/marketing/marketing.controller.ts:11",
+        "src/marketing/marketing.controller.ts:16",
         "frontend/src/pages/MarketingPage.tsx:52",
         "frontend/src/pages/MarketingPage.tsx:302",
-        "src/marketing/marketing.controller.ts:17",
-        "src/marketing/marketing.controller.ts:25",
-        "src/marketing/marketing.controller.ts:70",
+        "src/marketing/marketing.controller.ts:22",
+        "src/marketing/marketing.controller.ts:30",
+        "src/marketing/marketing.controller.ts:75",
         "src/marketing/marketing.service.ts:76"
       ],
       "related": [
@@ -24235,9 +24235,9 @@
         "src/auth/permission-catalog.ts:24",
         "src/auth/permission-catalog.ts:22",
         "src/auth/default-group-templates.ts:44",
-        "src/marketing/marketing.controller.ts:17",
-        "src/marketing/marketing.controller.ts:37",
-        "src/marketing/marketing.controller.ts:43"
+        "src/marketing/marketing.controller.ts:22",
+        "src/marketing/marketing.controller.ts:42",
+        "src/marketing/marketing.controller.ts:48"
       ],
       "related": [
         "COR-012",

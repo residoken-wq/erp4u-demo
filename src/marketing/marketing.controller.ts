@@ -6,6 +6,11 @@ import { CustomerSegment } from './entities/customer-segment.entity';
 import { AutomationWorkflow, WorkflowStatus } from './entities/automation-workflow.entity';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
+import {
+    marketingStatusPipe,
+    UpdateCampaignStatusDto,
+    UpdateWorkflowStatusDto,
+} from './dto/marketing-status.dto';
 
 @Controller('marketing')
 @RequiresPackage(PackageKey.MARKETING)
@@ -53,9 +58,9 @@ export class MarketingController {
     @Put('campaigns/:id/status')
     async updateCampaignStatus(
         @Param('id', ParseIntPipe) id: number,
-        @Body('status') status: CampaignStatus,
+        @Body(marketingStatusPipe) body: UpdateCampaignStatusDto,
     ): Promise<MarketingCampaign> {
-        return this.marketingService.updateCampaignStatus(id, status);
+        return this.marketingService.updateCampaignStatus(id, body.status);
     }
 
     @Perm('MARKETING', 'delete')
@@ -147,9 +152,9 @@ export class MarketingController {
     @Put('workflows/:id/status')
     async updateWorkflowStatus(
         @Param('id', ParseIntPipe) id: number,
-        @Body('status') status: WorkflowStatus,
+        @Body(marketingStatusPipe) body: UpdateWorkflowStatusDto,
     ): Promise<AutomationWorkflow> {
-        return this.marketingService.updateWorkflowStatus(id, status);
+        return this.marketingService.updateWorkflowStatus(id, body.status);
     }
 
     @Perm('MARKETING', 'delete')
