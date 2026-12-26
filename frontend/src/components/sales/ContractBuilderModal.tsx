@@ -584,6 +584,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                 const choice = await confirmPortalSave();
                 if (choice === null) return;
                 visible = choice;
+                portalConfirmed.current = true; // đã chọn trong hộp thoại: lần lưu sau (khi lỗi API, chưa nạp lại) không hỏi lại
                 form.setFieldValue('is_contract_visible', visible);
             }
             const sign_date = serializeContractSignDate(values.sign_date);
