@@ -455,8 +455,6 @@ export const HELP_TOPICS: HelpTopic[] = [
             "frontend/src/pages/CrmPage.tsx:949",
             "frontend/src/pages/CrmPage.tsx:957",
             "frontend/src/pages/CrmPage.tsx:490",
-            "frontend/src/pages/CrmPage.tsx:491",
-            "frontend/src/pages/CrmPage.tsx:689",
             "frontend/src/pages/CrmPage.tsx:688",
             "src/sales/sales.service.ts:1716",
             "src/sales/sales.service.ts:1720",

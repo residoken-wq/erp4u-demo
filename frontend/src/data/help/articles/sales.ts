@@ -75,8 +75,8 @@ export const SALES_ARTICLES: HelpTopic[] = [
         verifiedAt: {"sha":"8e1f516","date":"2026-12-09"},
         evidence: [
             "frontend/src/App.tsx:600",
-            "frontend/src/pages/CrmPage.tsx:949",
-            "frontend/src/pages/CrmPage.tsx:674",
+            "frontend/src/pages/CrmPage.tsx:947",
+            "frontend/src/pages/CrmPage.tsx:673",
             "src/sales/sales.controller.ts:13",
             "src/sales/sales.controller.ts:363",
             "src/sales/sales.controller.ts:369",
@@ -133,7 +133,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên bán hàng"],
         verifiedAt: {"sha":"730bc11","date":"2026-12-07"},
         evidence: [
-            "frontend/src/pages/CrmPage.tsx:535",
+            "frontend/src/pages/CrmPage.tsx:534",
             "frontend/src/App.tsx:600",
             "src/sales/sales.controller.ts:13",
             "frontend/src/App.tsx:490",
