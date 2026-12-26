@@ -356,10 +356,8 @@ export class SalesService {
             separator = '_';
         } else {
             const prefix = type === 'SO' ? 'SO' : 'BG'; // BG = Báo Giá
-            const now = new Date();
-            const year = String(now.getFullYear()).slice(-2);
-            const month = String(now.getMonth() + 1).padStart(2, '0');
-            codePrefix = `${prefix}-${year}${month}-`;
+            const yymm = todayVN().slice(2, 7).replace('-', '');
+            codePrefix = `${prefix}-${yymm}-`;
             separator = '-';
         }
 

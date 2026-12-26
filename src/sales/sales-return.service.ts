@@ -1011,11 +1011,8 @@ export class SalesReturnService {
 
   private async generateReturnCode(manager?: EntityManager): Promise<string> {
     const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
-    const now = new Date();
-    const yy = String(now.getFullYear()).slice(-2);
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    const prefix = `RT-${yy}${mm}${dd}-`;
+    const yymmdd = todayVN().slice(2).replace(/-/g, '');
+    const prefix = `RT-${yymmdd}-`;
 
     if (manager?.connection?.options?.type === 'postgres') {
       await this.lockSalesReturnKey(manager, 'return-code:' + prefix);

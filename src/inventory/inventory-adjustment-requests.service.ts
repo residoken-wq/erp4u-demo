@@ -94,8 +94,7 @@ export class InventoryAdjustmentRequestsService {
   }
 
   private generateCode(): string {
-    const d = new Date();
-    const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const ymd = todayVN().replace(/-/g, '');
     return `DCT-${ymd}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
   }
 
