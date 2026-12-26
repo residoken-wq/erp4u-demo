@@ -4725,10 +4725,9 @@ export class SalesService {
     }
 
     private leadConversionQuery(start: Date, end: Date, assignedToId?: number) {
-        // Keep leads without matching orders in the denominator, even when filtering by owner.
+        // Keep leads without matching orders in the denominator. Owner filters the lead only; any order owner counts.
         const match = 'o.customer_id = c.id AND o.order_date BETWEEN :start AND :end'
-            + " AND o.status NOT IN ('QUOTATION', 'CANCELLED')"
-            + (assignedToId ? ' AND o.assigned_to_id = :uid' : '');
+            + " AND o.status NOT IN ('QUOTATION', 'CANCELLED')";
         return this.leadCohort(start, end, assignedToId)
             .leftJoin(SalesOrder, 'o', match)
             .select('COUNT(DISTINCT c.id)', 'total')

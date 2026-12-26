@@ -117,7 +117,7 @@ const BodDashboard: React.FC = () => {
             },
             {
                 title: 'Tỷ lệ Chốt',
-                value: kpi.conversionRate || 0,
+                value: kpi.conversionRate ?? 'N/A',
                 trend: periodChange(kpi.conversionRate, previous?.conversionRate),
                 gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
                 icon: <TrophyOutlined />,
@@ -150,7 +150,7 @@ const BodDashboard: React.FC = () => {
                                     title={<span style={{ color: 'rgba(255,255,255,0.9)', fontWeight: 600, fontSize: isMobile ? 11 : 13 }}>{c.title}</span>}
                                     value={c.value}
                                     precision={0}
-                                    formatter={(v) => c.isSuffix ? `${v}%` : (c.isCount ? String(v) : fmtVND(Number(v)))}
+                                    formatter={(v) => v === 'N/A' ? 'N/A' : c.isSuffix ? `${v}%` : (c.isCount ? String(v) : fmtVND(Number(v)))}
                                     valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: isMobile ? 18 : 22 }}
                                 />
                             </div>

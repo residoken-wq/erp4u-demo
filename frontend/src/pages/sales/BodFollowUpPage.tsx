@@ -1,4 +1,20 @@
-import { salesOrderStatus } from '../../utils/salesOrderStatus';
+import { salesOrderStatus as baseOrderStatus } from '../../utils/salesOrderStatus';
+
+const LEGACY_STATUS: Record<string, { color: string; label: string }> = {
+    LEAD: { color: 'geekblue', label: 'Lead' },
+    QUOTATION: { color: 'orange', label: 'Báo Giá' },
+    SO_PENDING: { color: 'processing', label: 'Mới/Chưa cọc' },
+    SAMPLE_APPROVED: { color: 'cyan', label: 'Đã Duyệt' },
+    DEPOSITED: { color: 'purple', label: 'Đã Cọc' },
+    IN_PRODUCTION: { color: 'blue', label: 'Đang SX' },
+    MANUFACTURING_COMPLETED: { color: 'gold', label: 'Xong SX' },
+    DELIVERED: { color: 'geekblue', label: 'Đã Giao' },
+};
+const salesOrderStatus = (status: string) => {
+    if (LEGACY_STATUS[status]) return LEGACY_STATUS[status];
+    const known = baseOrderStatus(status);
+    return known.label === 'Chưa xác định' ? { ...known, label: `Chưa xác định (${status ?? ''})` } : known;
+};
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Alert, Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic } from 'antd';
 import { EditOutlined, SearchOutlined, CalendarOutlined, DownloadOutlined, ProfileOutlined } from '@ant-design/icons';

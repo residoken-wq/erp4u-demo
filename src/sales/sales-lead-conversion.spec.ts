@@ -34,7 +34,9 @@ describe('Sales Strategy lead conversion', () => {
         expect(query.andWhere).toHaveBeenCalledWith('c.assigned_to_id = :uid', { uid: 7 });
         expect(query.leftJoin).toHaveBeenCalledWith(expect.anything(), 'o',
             'o.customer_id = c.id AND o.order_date BETWEEN :start AND :end'
-            + " AND o.status NOT IN ('QUOTATION', 'CANCELLED') AND o.assigned_to_id = :uid");
+            + " AND o.status NOT IN ('QUOTATION', 'CANCELLED')");
+        // Lead of A (7), order owned by B still counts: the join has no order-owner condition.
+        expect(query.leftJoin.mock.calls.every(([, , on]) => !String(on).includes('o.assigned_to_id'))).toBe(true);
         expect(query.select).toHaveBeenCalledWith('COUNT(DISTINCT c.id)', 'total');
         expect(query.addSelect).toHaveBeenCalledWith('COUNT(DISTINCT o.customer_id)', 'won');
     });
