@@ -11,6 +11,18 @@ export const PUBLIC_CONTRACT_VAR_KEYS = [
     'is_contract_visible', 'include_product_list', 'sign_date', 'contract_code', 'template_id', 'appendixImages',
 ] as const;
 
+/**
+ * Hợp đồng được hiển thị cho khách trên portal khi: có nội dung, không phải bản nháp và không bị tắt "Cho khách xem".
+ * Giữ đúng điều kiện hiển thị của PortalQuotePage (cờ chưa đặt ⇒ hiển thị như dữ liệu cũ).
+ */
+export function isContractPublishable(quote: { contract_html?: unknown; contract_status?: unknown; contract_variables?: unknown } | null | undefined): boolean {
+    if (!quote || typeof quote.contract_html !== 'string' || !quote.contract_html.trim()) return false;
+    if (quote.contract_status === 'DRAFT') return false;
+    const vars = quote.contract_variables;
+    const visible = vars && typeof vars === 'object' && !Array.isArray(vars) ? (vars as Record<string, any>).is_contract_visible : undefined;
+    return visible !== false;
+}
+
 export function filterPublicContractVariables(vars: unknown): Record<string, any> | null {
     if (!vars || typeof vars !== 'object' || Array.isArray(vars)) return null;
     const out: Record<string, any> = {};
