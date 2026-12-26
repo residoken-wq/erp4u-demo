@@ -1,9 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Index, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
 import { Product } from './product.entity';
 import { Supplier } from '../suppliers/supplier.entity';
 import { Process } from '../processes/process.entity';
 
 @Entity('product_routings')
+@Index('UQ_product_routings_product_process', ['product_id', 'process_id'], { unique: true })
 export class ProductRouting {
   @PrimaryGeneratedColumn()
   id: number;

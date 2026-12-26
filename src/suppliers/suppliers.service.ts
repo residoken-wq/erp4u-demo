@@ -364,6 +364,18 @@ export class SuppliersService {
                     is_required: true,
                 });
                 return txRoutingRepo.save(newRouting);
+            }).catch(async (error) => {
+                // PostgreSQL aborts the failed transaction. Read only after rollback.
+                const failure = error?.driverError ?? error;
+                if (!confirmed || failure?.code !== '23505' ||
+                    (failure.constraint && failure.constraint !== 'UQ_product_routings_product_process')) {
+                    throw error;
+                }
+                const existing = await this.routingRepo.findOne({
+                    where: { product_id: prodId, process_id: procId },
+                });
+                if (!existing) throw error;
+                return existing;
             });
         }
 
