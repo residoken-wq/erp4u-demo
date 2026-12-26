@@ -48,7 +48,8 @@ import { PackageKey } from '../config/packages';
 import { canFetchOrderZnsLog } from '../utils/premiumGuards';
 import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
 import { cleanComboDescription } from '../utils/productDescription';
-import { formatInvoiceDate } from '../utils/dateUtils';
+import { formatInvoiceDate, formatVnDate, toVnDateString } from '../utils/dateUtils';
+import { orderDateForSave } from '../utils/orderDate';
 import { confirmDraft } from './copilot/draftApi';
 import { mapDraftValidationErrors } from './copilot/draftRoutes';
 import { calculateOrderTotals } from '../utils/salesCalculation';
@@ -145,6 +146,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const writing = React.useRef(false);
     const configTurn = React.useRef(0);
     const lockedQuote = (composer && readOnly) || (isQuotation && loading);
+    const openedOrderDate = React.useRef<string | null>(null);
     const quoteDirty = React.useRef(false);
     const prevDetailKey = React.useRef<{ id: number | string | null; open: boolean } | null>(null);
     const [narrow, setNarrow] = useState(typeof window !== 'undefined' && window.innerWidth <= 1366);
@@ -606,9 +608,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             r2.getCell(5).alignment = { horizontal: 'center' };
 
             // Row 3: Date
-            const dateStrDay = dayjs(form.getFieldValue('order_date')).format('DD');
-            const dateStrMonth = dayjs(form.getFieldValue('order_date')).format('MM');
-            const dateStrYear = dayjs(form.getFieldValue('order_date')).format('YYYY');
+            // The picker already holds the VN calendar day. Keep manual edits as calendar dates.
+            const orderDay = form.getFieldValue('order_date');
+            const dateStrDay = orderDay?.format('DD') ?? '';
+            const dateStrMonth = orderDay?.format('MM') ?? '';
+            const dateStrYear = orderDay?.format('YYYY') ?? '';
             const r3 = sheet.addRow(['', '', '', '', `Ngày ${dateStrDay} tháng ${dateStrMonth} năm ${dateStrYear}`]);
             sheet.mergeCells('A3:D3');
             sheet.mergeCells('E3:H3');
@@ -855,11 +859,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         if (open) {
             if (initialData?.id || initialData?.isClone) {
                 // --- EDIT OR CLONE MODE ---
+                const orderDate = dayjs(toVnDateString(initialData.order_date) ?? undefined);
+                openedOrderDate.current = orderDate.format('YYYY-MM-DD');
                 form.setFieldsValue({
                     ...initialData,
                     customer_id: initialData.customer?.id,
                     assigned_to_id: initialData.assigned_to?.id, // Map assigned user
-                    order_date: initialData.order_date ? dayjs(initialData.order_date) : dayjs(),
+                    order_date: orderDate,
                     delivery_date: initialData.delivery_date ? dayjs(initialData.delivery_date) : null,
                     discount_rate: initialData.discount_rate || 0,
                     discount_amount: initialData.discount_amount || 0,
@@ -1254,7 +1260,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const saveChanges = async (beforeRevision: boolean) => {
         if (readOnly || !(initialData?.id ? canUpdateSales : canCreateSales)) return false;
         try {
-            const { status: _status, is_production_sample_approved: _sampleApproval, ...values } = form.getFieldsValue(true);
+            const { status: _status, is_production_sample_approved: _sampleApproval, order_date, ...values } = form.getFieldsValue(true);
 
             const { totalAmount: computedTotalAmount } = calculateOrderTotals({
                 items: orderItems,
@@ -1265,7 +1271,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             });
             const payload = {
                 ...values,
-                order_date: values.order_date ? values.order_date.format('YYYY-MM-DD') : null,
+                ...orderDateForSave(!!initialData?.id && !aiDraftId, openedOrderDate.current, order_date?.format('YYYY-MM-DD') ?? null),
                 delivery_date: values.delivery_date ? values.delivery_date.format('YYYY-MM-DD') : null,
                 total_amount: computedTotalAmount,
                 items: orderItems.map(i => ({
@@ -2864,7 +2870,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     columns={[
                         { title: 'Mã Đơn / BG', dataIndex: 'order_code', width: 130, render: (v: string) => <Tag color="blue" style={{ fontWeight: 600 }}>{v}</Tag> },
                         { title: 'Khách hàng', render: (r: any) => <span><b>{r.customer?.name || '-'}</b>{r.customer?.phone ? <div style={{ fontSize: 11, color: '#8c8c8c' }}>{r.customer.phone}</div> : null}</span> },
-                        { title: 'Ngày', dataIndex: 'order_date', width: 100, render: (d: string) => dayjs(d).format('DD/MM/YYYY') },
+                        { title: 'Ngày', dataIndex: 'order_date', width: 100, render: (d: string) => formatVnDate(d) },
                         { title: 'Trạng thái', dataIndex: 'status', width: 110, render: (v: string) => <Tag color={v === 'QUOTATION' ? 'orange' : 'green'}>{v === 'QUOTATION' ? 'Báo giá' : v}</Tag> },
                         { title: 'Tổng tiền', dataIndex: 'total_amount', width: 130, align: 'right' as const, render: (v: number) => <b style={{ color: '#cf1322' }}>{formatCurrencyVND(Number(v || 0))}</b> },
                         {
