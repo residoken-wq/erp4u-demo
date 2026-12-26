@@ -162,6 +162,25 @@ interface ValidatedReturnDraft {
 }
 
 /**
+ * Ngày nghiệp vụ VN cho chứng từ trả NCC từ ngày người dùng gửi (trống ⇒ hôm nay theo giờ VN).
+ * Chuỗi giờ không kèm múi giờ vẫn chấp nhận như trước; ngày không hợp lệ ⇒ 400 thay vì lỗi 500.
+ */
+export function toPurchaseReturnTxDate(raw: unknown): string {
+  const value = typeof raw === 'string' ? raw.trim() : raw;
+  if (!value) return todayVN();
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) throw new BadRequestException('Ngày chứng từ không hợp lệ');
+    return toBusinessDate(value);
+  }
+  try {
+    return toBusinessDate(String(value));
+  } catch {
+    const parsed = new Date(String(value));
+    if (Number.isNaN(parsed.getTime())) throw new BadRequestException('Ngày chứng từ không hợp lệ');
+    return toBusinessDate(parsed);
+  }
+}
+/**
  * Dấu vân tay ổn định cho nội dung quyết định của lệnh tất toán phiếu trả NCC:
  * cách tất toán, giá chứng từ (sắp theo dòng), phí ship hoàn, mã điều chỉnh VAT, ngày, phương thức.
  * Ghi chú không tính (không đổi số liệu).
@@ -3745,8 +3764,7 @@ export class PurchaseReturnsService {
         );
       }
     };
-    const rawDate = typeof dto?.date === 'string' ? dto.date.trim() : dto?.date;
-    const txDate = rawDate ? toBusinessDate(rawDate) : todayVN();
+    const txDate = toPurchaseReturnTxDate(dto?.date);
 
     await this.runInTransaction(async (manager) => {
       const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
@@ -4106,8 +4124,7 @@ export class PurchaseReturnsService {
     dto: ConvertPurchaseReturnToDebtOffsetDto = {},
     user?: any,
   ) {
-    const rawDate = typeof dto?.date === 'string' ? dto.date.trim() : dto?.date;
-    const txDate = rawDate ? toBusinessDate(rawDate) : todayVN();
+    const txDate = toPurchaseReturnTxDate(dto?.date);
 
     await this.runInTransaction(async (manager) => {
       const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
