@@ -64,9 +64,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nút Copilot nổi không còn che nội dung cuối trang; Việt hóa các nhãn trên trang Bảng giá. (#601)
 - Bỏ chữ "N/A" khi thiếu dữ liệu ở Top sản phẩm, tỷ lệ chuyển đổi và người phụ trách lead trên bảng điều hành BOD. (#602)
 - Đếm đúng báo giá đang mở (kể cả đơn mang mã `SO-`) ở CRM và trang Việc cần xử lý; đổi nhãn sang tiếng Việt ("không tương tác N ngày"). (#605)
+- Trình soạn hợp đồng chỉ hỏi xác nhận hiển thị trên Portal ở lần lưu đầu, giải thích rõ bản nháp chưa hiện với khách, hiển thị nhãn phiên bản đơn rõ nghĩa hơn và giữ trống ngày ký đã xóa khi mở lại. (#609)
+- Lưu quy trình công đoạn sản phẩm trong một giao dịch trọn vẹn, không làm mất quy trình cũ nếu xảy ra lỗi giữa chừng. (#610)
+- Danh sách báo giá "Đã chốt" bao gồm cả các đơn ở trạng thái Sản xuất xong; thông báo khi thiếu quyền luôn hiển thị câu mặc định rõ ràng. (#618)
+- Nhập đơn hàng từ Excel gom nhóm theo đúng ngày giờ Việt Nam, tránh gộp nhầm đơn cuối ngày và đầu ngày hôm sau. (#619)
 
 ### Security
 - Link báo giá công khai (`/public/portal/quote/:uuid`) loại bỏ trường giá vốn dự kiến (`expected_cost_snapshot`) và các trường giá vốn khỏi phản hồi JSON. (#588)
+- Portal báo giá không trả nội dung và biến hợp đồng trong phản hồi khi hợp đồng đang ở bản nháp hoặc đã tắt "Cho khách xem". (#613)
+- Nhập Excel đơn bán kiểm tra khách hàng và đơn trùng theo đúng phạm vi người phụ trách, không làm lộ thông tin khách hay đơn của nhân viên khác và tự động ghi nhận người thao tác khi tạo đơn. (#614)
+- Giới hạn tần suất truy cập các trang tra cứu công khai trên portal báo giá, khách hàng, mua hàng và nhà cung cấp để tránh quá tải yêu cầu. (#615)
+- Portal nhà cung cấp chỉ trả về các trường thông tin sản phẩm và vật tư cần thiết để hiển thị. (#617)
 
 ### Kiểm thử và CI
 - CI kiểm tra lời gọi API frontend khớp với route backend. Bổ sung kiểm thử chuỗi nghiệp vụ qua nhiều nhóm quyền khi bật ENFORCE, gồm kiểm tra quyền ghi dữ liệu. (#219) (#223) (#224)
