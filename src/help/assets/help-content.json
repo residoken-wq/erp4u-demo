@@ -70,21 +70,21 @@
         "src/inventory/inventory.service.ts:1363",
         "src/inventory/inventory.service.ts:1370",
         "src/inventory/inventory.service.ts:1487",
-        "frontend/src/App.tsx:600",
         "frontend/src/pages/CrmPage.tsx:499",
         "frontend/src/pages/CrmPage.tsx:502",
         "frontend/src/pages/CrmPage.tsx:720",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:609",
+        "frontend/src/App.tsx:609",
         "src/sales/sales.controller.ts:329",
         "src/sales/sales.controller.ts:330",
         "src/sales/sales.controller.ts:358",
-        "frontend/src/App.tsx:625",
+        "frontend/src/App.tsx:629",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
-        "frontend/src/App.tsx:589",
         "frontend/src/pages/CrmPage.tsx:499",
         "frontend/src/pages/CrmPage.tsx:502",
         "frontend/src/pages/CrmPage.tsx:720",
+        "frontend/src/App.tsx:598",
         "frontend/src/pages/PlanningPage.tsx:134",
         "frontend/src/components/planning/PfoDetailTabs.tsx:318",
         "frontend/src/components/planning/PfoDetailTabs.tsx:321",
@@ -338,11 +338,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:577",
+        "frontend/src/App.tsx:578",
         "src/products/products.controller.ts:246",
-        "frontend/src/App.tsx:625",
         "frontend/src/App.tsx:629",
-        "frontend/src/App.tsx:589",
+        "frontend/src/App.tsx:632",
+        "frontend/src/App.tsx:598",
         "frontend/src/components/products/ProductBOMTab.tsx:64",
         "frontend/src/pages/PlanningPage.tsx:124",
         "frontend/src/pages/PlanningPage.tsx:188",
@@ -459,7 +459,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:589",
+        "frontend/src/App.tsx:598",
         "frontend/src/pages/InventoryPage.tsx:140",
         "frontend/src/pages/InventoryPage.tsx:141",
         "frontend/src/pages/InventoryPage.tsx:951",
@@ -544,8 +544,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:643",
+        "frontend/src/App.tsx:609",
         "src/sales/sales.controller.ts:188",
         "src/sales/sales.controller.ts:190",
         "frontend/src/pages/FinancePage.tsx:1500",
@@ -560,7 +560,7 @@
         "src/finance/cash-flow.service.ts:209",
         "src/finance/cash-flow.service.ts:221",
         "src/finance/cash-flow.service.ts:239",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:607",
         "frontend/src/components/SalesOrderDetail.tsx:2250",
         "frontend/src/components/sales/SalesPayments.tsx:154",
         "frontend/src/components/sales/SalesPayments.tsx:159",
@@ -655,8 +655,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
-        "frontend/src/App.tsx:613",
+        "frontend/src/App.tsx:643",
+        "frontend/src/App.tsx:615",
         "frontend/src/pages/FinancePage.tsx:1500",
         "frontend/src/pages/FinancePage.tsx:1503",
         "frontend/src/pages/FinancePage.tsx:1510",
@@ -773,8 +773,8 @@
         "frontend/src/components/designs/DesignOrderForm.tsx:19",
         "frontend/src/components/designs/DesignOrderDetail.tsx:36",
         "frontend/src/components/designs/DesignOrderDetail.tsx:185",
-        "frontend/src/App.tsx:355",
-        "frontend/src/App.tsx:617",
+        "frontend/src/App.tsx:357",
+        "frontend/src/App.tsx:621",
         "frontend/src/pages/DesignManagementPage.tsx:21",
         "frontend/src/components/designs/DesignOrderList.tsx:106",
         "frontend/src/components/designs/DesignOrderForm.tsx:41",
@@ -881,8 +881,8 @@
         "src/inventory/inventory.service.ts:3283",
         "src/production/production.service.ts:684",
         "src/production/production.service.ts:2265",
-        "frontend/src/App.tsx:637",
-        "frontend/src/App.tsx:651",
+        "frontend/src/App.tsx:647",
+        "frontend/src/App.tsx:657",
         "frontend/src/pages/PlanningPage.tsx:188",
         "frontend/src/pages/PlanningPage.tsx:531",
         "frontend/src/pages/PurchasingPage.tsx:792",
@@ -991,7 +991,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:623",
+        "frontend/src/App.tsx:627",
         "frontend/src/pages/QCPage.tsx:96",
         "frontend/src/pages/QCPage.tsx:125",
         "frontend/src/pages/QCPage.tsx:171",
@@ -1095,9 +1095,9 @@
         "date": "2026-12-09"
       },
       "evidence": [
-        "frontend/src/App.tsx:326",
-        "frontend/src/App.tsx:649",
-        "frontend/src/App.tsx:658",
+        "frontend/src/App.tsx:329",
+        "frontend/src/App.tsx:651",
+        "frontend/src/App.tsx:662",
         "src/sales/sales.controller.ts:350",
         "frontend/src/pages/CustomersPage.tsx:420",
         "frontend/src/pages/CrmPage.tsx:1173",
@@ -1201,7 +1201,7 @@
       "evidence": [
         "frontend/src/components/hr/RecruitmentTab.tsx:578",
         "frontend/src/components/hr/EmployeeReviewTab.tsx:180",
-        "frontend/src/App.tsx:659",
+        "frontend/src/App.tsx:663",
         "frontend/src/pages/HRPage.tsx:50",
         "frontend/src/pages/HRPage.tsx:120",
         "frontend/src/pages/HRPage.tsx:151",
@@ -1397,9 +1397,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:378",
-        "frontend/src/App.tsx:635",
-        "frontend/src/App.tsx:637",
+        "frontend/src/App.tsx:379",
+        "frontend/src/App.tsx:640",
+        "frontend/src/App.tsx:644",
         "frontend/src/pages/ProjectsPage.tsx:65",
         "frontend/src/pages/ProjectsPage.tsx:460",
         "frontend/src/pages/ProjectDetailPage.tsx:768",
@@ -1496,8 +1496,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:617",
+        "frontend/src/App.tsx:694",
+        "frontend/src/App.tsx:621",
         "src/sales/sales.controller.ts:350",
         "frontend/src/pages/MarketingPage.tsx:54",
         "frontend/src/pages/MarketingPage.tsx:275",
@@ -1597,8 +1597,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:599",
         "frontend/src/pages/CrmPage.tsx:232",
+        "frontend/src/App.tsx:607",
         "src/sales/sales.controller.ts:315",
         "frontend/src/pages/CrmPage.tsx:233",
         "src/system/system.controller.ts:149"
@@ -1687,9 +1687,9 @@
       },
       "evidence": [
         "frontend/src/components/help/HelpAiAssistant.tsx:177",
-        "frontend/src/App.tsx:691",
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/App.tsx:692",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431"
       ],
       "related": [
@@ -1761,7 +1761,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:491",
+        "frontend/src/App.tsx:493",
         "frontend/src/pages/LoginPage.tsx:57",
         "src/auth/auth.controller.ts:58",
         "frontend/src/pages/LoginPage.tsx:74",
@@ -1818,7 +1818,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:684",
+        "frontend/src/App.tsx:690",
         "src/users/users.controller.ts:92",
         "frontend/src/pages/UsersPage.tsx:101",
         "frontend/src/pages/UsersPage.tsx:112",
@@ -1869,9 +1869,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:653",
-        "frontend/src/App.tsx:172",
-        "frontend/src/App.tsx:703",
+        "frontend/src/App.tsx:659",
+        "frontend/src/App.tsx:174",
+        "frontend/src/App.tsx:711",
         "frontend/src/pages/HelpPage.tsx:142",
         "src/common/packages/me-entitlements.controller.ts:10",
         "src/common/packages/entitlement.guard.ts:38"
@@ -1925,12 +1925,12 @@
         "frontend/src/utils/fetchFallback.ts:25",
         "frontend/src/pages/FinancePage.tsx:1527",
         "frontend/src/pages/ProductionDashboardPage.tsx:158",
-        "frontend/src/App.tsx:213",
-        "frontend/src/App.tsx:340",
-        "frontend/src/App.tsx:430",
-        "frontend/src/App.tsx:459",
+        "frontend/src/App.tsx:214",
+        "frontend/src/App.tsx:342",
+        "frontend/src/App.tsx:433",
+        "frontend/src/App.tsx:461",
         "src/users/users.controller.ts:124",
-        "frontend/src/App.tsx:722",
+        "frontend/src/App.tsx:732",
         "frontend/src/pages/UserGroupsPage.tsx:120",
         "frontend/src/pages/UserGroupsPage.tsx:152",
         "frontend/src/pages/UserGroupsPage.tsx:201",
@@ -1999,7 +1999,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:578",
+        "frontend/src/App.tsx:581",
         "frontend/src/pages/UploadPage.tsx:108",
         "frontend/src/pages/UploadPage.tsx:202",
         "frontend/src/pages/UploadPage.tsx:216",
@@ -2051,7 +2051,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:578",
+        "frontend/src/App.tsx:581",
         "frontend/src/pages/UploadPage.tsx:216",
         "frontend/src/pages/UploadPage.tsx:224",
         "frontend/src/components/ExcelUploadModal.tsx:97",
@@ -2110,7 +2110,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:578",
+        "frontend/src/App.tsx:581",
         "frontend/src/pages/UploadPage.tsx:70",
         "frontend/src/pages/UploadPage.tsx:224",
         "frontend/src/components/ExcelUploadModal.tsx:97",
@@ -2167,7 +2167,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:578",
+        "frontend/src/App.tsx:581",
         "frontend/src/pages/UploadPage.tsx:42",
         "frontend/src/pages/UploadPage.tsx:224",
         "frontend/src/components/ExcelUploadModal.tsx:97",
@@ -2237,11 +2237,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:609",
-        "frontend/src/App.tsx:615",
         "frontend/src/pages/CrmPage.tsx:499",
         "frontend/src/pages/CrmPage.tsx:502",
         "frontend/src/pages/CrmPage.tsx:720",
+        "frontend/src/App.tsx:613",
+        "frontend/src/App.tsx:618",
         "src/sales/sales.controller.ts:329",
         "src/sales/sales.controller.ts:330",
         "src/sales/sales.service.ts:1715",
@@ -2297,7 +2297,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:514",
+        "frontend/src/App.tsx:515",
         "frontend/src/pages/PortalQuotePage.tsx:191",
         "frontend/src/pages/PortalQuotePage.tsx:199",
         "frontend/src/pages/PortalQuotePage.tsx:210",
@@ -2350,19 +2350,19 @@
         "date": "2026-12-09"
       },
       "evidence": [
-        "frontend/src/App.tsx:615",
         "frontend/src/components/SalesOrderDetail.tsx:1256",
         "frontend/src/components/SalesOrderDetail.tsx:1278",
         "frontend/src/components/SalesOrderDetail.tsx:1531",
         "src/sales/sales.controller.ts:358",
         "src/sales/sales.controller.ts:359",
-        "frontend/src/App.tsx:596",
         "frontend/src/components/SalesOrderDetail.tsx:1233",
         "frontend/src/components/SalesOrderDetail.tsx:1240",
         "frontend/src/components/SalesOrderDetail.tsx:1471",
+        "frontend/src/App.tsx:618",
+        "frontend/src/App.tsx:599",
         "src/sales/sales.controller.ts:351",
         "src/sales/sales.controller.ts:352",
-        "frontend/src/App.tsx:586",
+        "frontend/src/App.tsx:587",
         "src/sales/sales.controller.ts:344",
         "src/sales/sales.controller.ts:345",
         "src/inventory/inventory.service.ts:1461",
@@ -2432,7 +2432,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:618",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
         "src/sales/sales.service.ts:2089",
@@ -2494,7 +2494,7 @@
         "src/sales/sales-return-source.service.ts:366",
         "src/inventory/inventory.service.ts:1363",
         "src/inventory/inventory.service.ts:1370",
-        "frontend/src/App.tsx:634",
+        "frontend/src/App.tsx:643",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
         "frontend/src/components/planning/PendingOrdersTab.tsx:32",
@@ -2555,7 +2555,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:608",
+        "frontend/src/App.tsx:612",
         "frontend/src/pages/InventoryPage.tsx:400",
         "frontend/src/pages/InventoryPage.tsx:414",
         "frontend/src/pages/InventoryPage.tsx:419",
@@ -2615,7 +2615,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:608",
+        "frontend/src/App.tsx:612",
         "frontend/src/pages/InventoryPage.tsx:272",
         "frontend/src/pages/InventoryPage.tsx:278",
         "frontend/src/pages/InventoryPage.tsx:1038",
@@ -2677,7 +2677,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:622",
+        "frontend/src/App.tsx:626",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:104",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:109",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:120",
@@ -2731,7 +2731,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:622",
+        "frontend/src/App.tsx:626",
         "frontend/src/pages/PurchasingPage.tsx:632",
         "frontend/src/pages/PurchasingPage.tsx:635",
         "frontend/src/pages/PurchasingPage.tsx:656",
@@ -2789,7 +2789,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:622",
+        "frontend/src/App.tsx:626",
         "frontend/src/pages/PurchasingPage.tsx:581",
         "src/purchasing/purchasing.controller.ts:47",
         "src/purchasing/purchasing.controller.ts:48",
@@ -2851,7 +2851,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:633",
+        "frontend/src/App.tsx:636",
         "frontend/src/pages/PurchasingPage.tsx:2199",
         "frontend/src/components/purchasing/POPayments.tsx:53",
         "frontend/src/components/purchasing/POPayments.tsx:217",
@@ -2913,7 +2913,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/PlanningPage.tsx:211",
         "frontend/src/pages/PlanningPage.tsx:223",
         "frontend/src/components/planning/PfoKanbanBoard.tsx:237",
@@ -2969,7 +2969,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/components/planning/MaterialDemandDashboard.tsx:18",
         "frontend/src/components/planning/MaterialDemandDashboard.tsx:94",
         "src/planning/planning.controller.ts:49",
@@ -3026,7 +3026,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:637",
+        "frontend/src/App.tsx:647",
         "frontend/src/pages/QCPage.tsx:171",
         "frontend/src/pages/QCPage.tsx:209",
         "frontend/src/pages/QCPage.tsx:442",
@@ -3091,8 +3091,8 @@
         "date": "2026-12-16"
       },
       "evidence": [
-        "frontend/src/App.tsx:615",
-        "frontend/src/App.tsx:586",
+        "frontend/src/App.tsx:618",
+        "frontend/src/App.tsx:587",
         "frontend/src/components/sales/SalesPayments.tsx:163",
         "frontend/src/components/sales/SalesPayments.tsx:192",
         "frontend/src/components/sales/SalesPayments.tsx:249",
@@ -3106,7 +3106,7 @@
         "src/finance/finance.service.ts:434",
         "frontend/src/components/SalesOrderDetail.tsx:2249",
         "frontend/src/components/SalesOrderDetail.tsx:2250",
-        "frontend/src/App.tsx:586",
+        "frontend/src/App.tsx:587",
         "frontend/src/components/sales/SalesPayments.tsx:674",
         "src/finance/finance.service.ts:678",
         "src/finance/finance.service.ts:682",
@@ -3160,7 +3160,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:643",
+        "frontend/src/App.tsx:649",
         "frontend/src/pages/FinancePage.tsx:1500",
         "frontend/src/pages/FinancePage.tsx:1503",
         "frontend/src/pages/FinancePage.tsx:1510",
@@ -3224,9 +3224,9 @@
         "date": "2026-12-15"
       },
       "evidence": [
-        "frontend/src/App.tsx:615",
-        "frontend/src/App.tsx:596",
-        "frontend/src/App.tsx:586",
+        "frontend/src/App.tsx:618",
+        "frontend/src/App.tsx:599",
+        "frontend/src/App.tsx:587",
         "frontend/src/components/sales/SalesPayments.tsx:192",
         "frontend/src/components/sales/SalesPayments.tsx:218",
         "frontend/src/components/sales/SalesPayments.tsx:220",
@@ -3240,9 +3240,9 @@
         "frontend/src/components/sales/SalesPayments.tsx:242",
         "frontend/src/components/sales/SalesPayments.tsx:496",
         "frontend/src/components/SalesOrderDetail.tsx:2249",
-        "frontend/src/App.tsx:596",
+        "frontend/src/App.tsx:598",
         "frontend/src/components/SalesOrderDetail.tsx:2212",
-        "frontend/src/App.tsx:586",
+        "frontend/src/App.tsx:587",
         "src/finance/finance.controller.ts:44",
         "src/finance/finance.controller.ts:102",
         "src/finance/finance.controller.ts:104",
@@ -3302,7 +3302,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:643",
+        "frontend/src/App.tsx:649",
         "frontend/src/pages/FinancePage.tsx:173",
         "frontend/src/pages/FinancePage.tsx:175",
         "src/finance/finance.controller.ts:78",
@@ -3350,7 +3350,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:653",
+        "frontend/src/App.tsx:659",
         "frontend/src/pages/HelpPage.tsx:142"
       ],
       "related": [
@@ -3393,7 +3393,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:618",
         "frontend/src/components/sales/SalesPayments.tsx:711",
         "frontend/src/components/SalesOrderDetail.tsx:2249",
         "frontend/src/components/SalesOrderDetail.tsx:2250",
@@ -3453,9 +3453,9 @@
       "evidence": [
         "frontend/src/utils/fetchFallback.ts:15",
         "frontend/src/utils/aiErrorMessages.ts:17",
-        "frontend/src/App.tsx:653",
-        "frontend/src/App.tsx:172",
-        "frontend/src/App.tsx:684",
+        "frontend/src/App.tsx:659",
+        "frontend/src/App.tsx:174",
+        "frontend/src/App.tsx:690",
         "src/users/users.controller.ts:69",
         "src/common/packages/me-entitlements.controller.ts:10",
         "src/common/packages/entitlement.guard.ts:38",
@@ -3516,7 +3516,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:667",
+        "frontend/src/App.tsx:665",
         "frontend/src/pages/HRPage.tsx:72",
         "frontend/src/pages/HRPage.tsx:126",
         "frontend/src/components/hr/AttendanceTab.tsx:129",
@@ -3571,7 +3571,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:667",
+        "frontend/src/App.tsx:665",
         "frontend/src/pages/HRPage.tsx:79",
         "frontend/src/pages/HRPage.tsx:130",
         "frontend/src/components/hr/LeaveTab.tsx:37",
@@ -3631,7 +3631,7 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:679",
+        "frontend/src/App.tsx:685",
         "frontend/src/pages/HRPage.tsx:139",
         "frontend/src/components/hr/PayslipTab.tsx:100",
         "frontend/src/components/hr/PayslipTab.tsx:146",
@@ -3694,7 +3694,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:667",
+        "frontend/src/App.tsx:665",
         "frontend/src/pages/HRPage.tsx:72",
         "frontend/src/pages/HRPage.tsx:79",
         "src/hr/hr.controller.ts:12",
@@ -3754,7 +3754,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:703",
+        "frontend/src/App.tsx:701",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:137",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:142",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:149",
@@ -3809,7 +3809,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:703",
+        "frontend/src/App.tsx:701",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:135",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:149",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:285",
@@ -3868,7 +3868,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:619",
+        "frontend/src/App.tsx:623",
         "src/sales/sales.controller.ts:204",
         "src/sales/sales.controller.ts:232",
         "src/sales/sales.controller.ts:239",
@@ -3941,8 +3941,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:334",
-        "frontend/src/App.tsx:616",
+        "frontend/src/App.tsx:336",
+        "frontend/src/App.tsx:620",
         "src/sales/sales.controller.ts:38",
         "src/sales/sales.controller.ts:48",
         "src/sales/sales.controller.ts:53",
@@ -4005,9 +4005,9 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:651",
         "frontend/src/config/packages.ts:86",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:657",
         "frontend/src/pages/PlanningPage.tsx:157",
         "frontend/src/pages/PlanningPage.tsx:429",
         "frontend/src/components/planning/PfoKanbanBoard.tsx:45",
@@ -4342,7 +4342,7 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:618",
         "frontend/src/pages/settings/OperationsConfigTab.tsx:86",
         "frontend/src/pages/inventory/StocktakePage.tsx:440",
         "frontend/src/pages/inventory/StocktakePage.tsx:502",
@@ -4622,9 +4622,9 @@
         "date": "2026-12-08"
       },
       "evidence": [
-        "frontend/src/App.tsx:169",
-        "frontend/src/App.tsx:355",
-        "frontend/src/App.tsx:618",
+        "frontend/src/App.tsx:171",
+        "frontend/src/App.tsx:357",
+        "frontend/src/App.tsx:619",
         "frontend/src/config/packages.ts:91",
         "frontend/src/config/packages.ts:164",
         "src/auth/default-group-templates.ts:74",
@@ -4687,8 +4687,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:433",
-        "frontend/src/App.tsx:687",
+        "frontend/src/App.tsx:434",
+        "frontend/src/App.tsx:693",
         "frontend/src/pages/SystemSettingsPage.tsx:74",
         "frontend/src/pages/SystemSettingsPage.tsx:171",
         "frontend/src/utils/premiumGuards.ts:77",
@@ -4757,9 +4757,9 @@
         "date": "2026-12-26"
       },
       "evidence": [
-        "frontend/src/App.tsx:672",
-        "frontend/src/App.tsx:675",
         "frontend/src/App.tsx:676",
+        "frontend/src/App.tsx:679",
+        "frontend/src/App.tsx:684",
         "frontend/src/pages/ProjectDetailPage.tsx:355",
         "frontend/src/pages/ProjectDetailPage.tsx:375",
         "frontend/src/pages/TasksPage.tsx:351",
@@ -4869,8 +4869,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:436",
+        "frontend/src/App.tsx:700",
+        "frontend/src/App.tsx:438",
         "frontend/src/pages/SystemSettingsPage.tsx:146",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:131",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:223",
@@ -4934,8 +4934,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:436",
+        "frontend/src/App.tsx:700",
+        "frontend/src/App.tsx:438",
         "frontend/src/pages/SystemSettingsPage.tsx:153",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:72",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:101",
@@ -5001,8 +5001,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:436",
+        "frontend/src/App.tsx:700",
+        "frontend/src/App.tsx:438",
         "frontend/src/pages/SystemSettingsPage.tsx:170",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:109",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:211",
@@ -5069,8 +5069,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:436",
+        "frontend/src/App.tsx:700",
+        "frontend/src/App.tsx:438",
         "frontend/src/pages/SystemSettingsPage.tsx:170",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:104",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:128",
@@ -5132,7 +5132,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:637",
+        "frontend/src/App.tsx:647",
         "frontend/src/pages/FinancePage.tsx:175",
         "frontend/src/pages/FinancePage.tsx:1057",
         "frontend/src/pages/FinancePage.tsx:1076",
@@ -5197,7 +5197,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:678",
+        "frontend/src/App.tsx:688",
         "src/users/users.controller.ts:40",
         "src/users/users.controller.ts:92",
         "frontend/src/pages/UsersPage.tsx:101",
@@ -5262,8 +5262,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:436",
+        "frontend/src/App.tsx:700",
+        "frontend/src/App.tsx:438",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:74",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:89",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:598",
@@ -5324,8 +5324,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:436",
+        "frontend/src/App.tsx:700",
+        "frontend/src/App.tsx:438",
         "frontend/src/pages/SystemSettingsPage.tsx:156",
         "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:52",
         "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:68",
@@ -5394,8 +5394,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:436",
+        "frontend/src/App.tsx:700",
+        "frontend/src/App.tsx:438",
         "frontend/src/pages/SystemSettingsPage.tsx:164",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:160",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:281",
@@ -5471,8 +5471,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:436",
+        "frontend/src/App.tsx:700",
+        "frontend/src/App.tsx:438",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:135",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:149",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:285",
@@ -5535,11 +5535,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:701",
-        "frontend/src/App.tsx:721",
-        "frontend/src/App.tsx:467",
         "frontend/src/pages/SystemSettingsPage.tsx:62",
         "frontend/src/pages/SystemSettingsPage.tsx:185",
+        "frontend/src/App.tsx:712",
+        "frontend/src/App.tsx:732",
+        "frontend/src/App.tsx:470",
         "frontend/src/pages/SystemSettingsPage.tsx:185",
         "src/system/agent-api.controller.ts:6",
         "src/system/agent-api.controller.ts:12",
@@ -5602,7 +5602,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:607",
+        "frontend/src/App.tsx:616",
         "frontend/src/pages/SalesPage.tsx:150",
         "frontend/src/pages/SalesPage.tsx:528",
         "frontend/src/pages/SalesPage.tsx:603",
@@ -5669,8 +5669,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:436",
-        "frontend/src/App.tsx:686",
+        "frontend/src/App.tsx:438",
+        "frontend/src/App.tsx:700",
         "frontend/src/pages/SystemSettingsPage.tsx:155",
         "frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:62",
         "frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:80",
@@ -5742,7 +5742,7 @@
         "date": "2026-12-09"
       },
       "evidence": [
-        "frontend/src/App.tsx:687",
+        "frontend/src/App.tsx:692",
         "frontend/src/pages/SystemSettingsPage.tsx:163",
         "frontend/src/components/settings/cost-formula/CostFormulaSettingsTab.tsx:1",
         "src/inventory/cost-formula/cost-formulas.controller.ts:70"
@@ -6093,7 +6093,7 @@
         "date": "2026-12-24"
       },
       "evidence": [
-        "frontend/src/App.tsx:715",
+        "frontend/src/App.tsx:725",
         "frontend/src/config/packages.ts:59",
         "frontend/src/pages/SystemSettingsPage.tsx:166",
         "frontend/src/pages/settings/OperationsConfigTab.tsx:86",
@@ -6168,7 +6168,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:691",
+        "frontend/src/App.tsx:692",
         "frontend/src/pages/SubscriptionPage.tsx:69",
         "frontend/src/pages/SubscriptionPage.tsx:177",
         "src/system/system-subscription.controller.ts:36",
@@ -6216,7 +6216,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:691",
+        "frontend/src/App.tsx:692",
         "frontend/src/pages/SubscriptionPage.tsx:44",
         "frontend/src/pages/SubscriptionPage.tsx:45",
         "frontend/src/pages/SubscriptionPage.tsx:79",
@@ -6270,8 +6270,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:676",
-        "frontend/src/App.tsx:430",
+        "frontend/src/App.tsx:682",
+        "frontend/src/App.tsx:433",
         "src/users/users.controller.ts:102",
         "src/users/users.controller.ts:126"
       ],
@@ -6324,8 +6324,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:577",
-        "frontend/src/App.tsx:278",
+        "frontend/src/App.tsx:578",
+        "frontend/src/App.tsx:280",
         "src/products/products.controller.ts:74",
         "src/products/products.controller.ts:105",
         "src/products/products.controller.ts:165",
@@ -6391,10 +6391,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:620",
-        "frontend/src/App.tsx:334",
         "frontend/src/pages/CrmPage.tsx:231",
         "frontend/src/pages/CrmPage.tsx:240",
+        "frontend/src/App.tsx:624",
+        "frontend/src/App.tsx:337",
         "src/customers/customers.controller.ts:70"
       ],
       "related": [
@@ -6445,9 +6445,9 @@
         "date": "2026-12-09"
       },
       "evidence": [
-        "frontend/src/App.tsx:605",
-        "frontend/src/App.tsx:324",
-        "frontend/src/App.tsx:325",
+        "frontend/src/App.tsx:609",
+        "frontend/src/App.tsx:327",
+        "frontend/src/App.tsx:328",
         "src/sales/sales.controller.ts:282",
         "src/sales/sales.controller.ts:299",
         "src/sales/sales.service.ts:1470"
@@ -6500,8 +6500,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:613",
-        "frontend/src/App.tsx:344",
+        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:346",
         "frontend/src/pages/PurchasingPage.tsx:132",
         "frontend/src/pages/PurchasingPage.tsx:570",
         "src/purchasing/purchasing.controller.ts:28",
@@ -6558,8 +6558,8 @@
         "frontend/src/pages/InventoryPage.tsx:36",
         "frontend/src/pages/InventoryPage.tsx:59",
         "frontend/src/pages/InventoryPage.tsx:165",
-        "frontend/src/App.tsx:590",
-        "frontend/src/App.tsx:589",
+        "frontend/src/App.tsx:599",
+        "frontend/src/App.tsx:598",
         "frontend/src/pages/inventory/WarehousesPage.tsx:155",
         "frontend/src/pages/InventoryPage.tsx:34",
         "frontend/src/pages/InventoryPage.tsx:35",
@@ -6615,7 +6615,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:577",
+        "frontend/src/App.tsx:578",
         "src/products/products.controller.ts:230",
         "src/products/products.controller.ts:246",
         "frontend/src/pages/ProductsPage.tsx:237",
@@ -6668,7 +6668,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:625",
+        "frontend/src/App.tsx:629",
         "frontend/src/pages/PlanningPage.tsx:394",
         "frontend/src/pages/PlanningPage.tsx:401",
         "frontend/src/pages/PlanningPage.tsx:498",
@@ -6724,7 +6724,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:625",
+        "frontend/src/App.tsx:629",
         "frontend/src/pages/PlanningPage.tsx:531",
         "src/planning/planning.controller.ts:37",
         "src/planning/planning.controller.ts:39",
@@ -6778,7 +6778,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:629",
+        "frontend/src/App.tsx:632",
         "frontend/src/pages/QCPage.tsx:65",
         "frontend/src/pages/QCPage.tsx:190",
         "frontend/src/pages/QCPage.tsx:209",
@@ -6836,8 +6836,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
-        "frontend/src/App.tsx:373",
+        "frontend/src/App.tsx:643",
+        "frontend/src/App.tsx:375",
         "src/finance/cash-flow.controller.ts:44",
         "src/finance/cash-flow.controller.ts:55"
       ],
@@ -6889,7 +6889,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/FinancePage.tsx:1057",
         "src/finance/finance.controller.ts:85",
         "src/finance/cash-flow.controller.ts:21",
@@ -6942,7 +6942,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:625",
+        "frontend/src/App.tsx:629",
         "frontend/src/pages/PlanningPage.tsx:364",
         "frontend/src/pages/PlanningPage.tsx:410",
         "frontend/src/pages/PlanningPage.tsx:412",
@@ -7002,8 +7002,8 @@
         "frontend/src/pages/InventoryPage.tsx:1047",
         "frontend/src/pages/InventoryPage.tsx:1053",
         "frontend/src/pages/InventoryPage.tsx:1073",
-        "frontend/src/App.tsx:323",
-        "frontend/src/App.tsx:608",
+        "frontend/src/App.tsx:326",
+        "frontend/src/App.tsx:612",
         "src/inventory/inventory.controller.ts:29",
         "src/inventory/inventory.controller.ts:47",
         "src/inventory/inventory.controller.ts:53",
@@ -7075,8 +7075,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:316",
-        "frontend/src/App.tsx:599",
+        "frontend/src/App.tsx:318",
+        "frontend/src/App.tsx:607",
         "frontend/src/pages/InventoryPage.tsx:140",
         "frontend/src/pages/InventoryPage.tsx:145",
         "frontend/src/pages/InventoryPage.tsx:1030",
@@ -7164,10 +7164,10 @@
         "src/sales/sales.service.ts:2899",
         "src/sales/sales.service.ts:2989",
         "src/sales/sales.service.ts:3005",
-        "frontend/src/App.tsx:338",
-        "frontend/src/App.tsx:354",
-        "frontend/src/App.tsx:624",
-        "frontend/src/App.tsx:644",
+        "frontend/src/App.tsx:340",
+        "frontend/src/App.tsx:355",
+        "frontend/src/App.tsx:628",
+        "frontend/src/App.tsx:650",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:313",
         "src/sales/sales.controller.ts:395",
@@ -7247,8 +7247,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:350",
-        "frontend/src/App.tsx:622",
+        "frontend/src/App.tsx:351",
+        "frontend/src/App.tsx:626",
         "frontend/src/pages/PurchasingPage.tsx:710",
         "frontend/src/pages/PurchasingPage.tsx:1082",
         "frontend/src/pages/PurchasingPage.tsx:2262",
@@ -7333,10 +7333,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:347",
-        "frontend/src/App.tsx:635",
-        "frontend/src/App.tsx:350",
-        "frontend/src/App.tsx:622",
+        "frontend/src/App.tsx:348",
+        "frontend/src/App.tsx:643",
+        "frontend/src/App.tsx:351",
+        "frontend/src/App.tsx:626",
         "frontend/src/pages/PlanningPage.tsx:166",
         "frontend/src/pages/PlanningPage.tsx:263",
         "frontend/src/pages/PlanningPage.tsx:267",
@@ -7433,9 +7433,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:350",
-        "frontend/src/App.tsx:497",
-        "frontend/src/App.tsx:622",
+        "frontend/src/App.tsx:351",
+        "frontend/src/App.tsx:498",
+        "frontend/src/App.tsx:626",
         "frontend/src/pages/PurchasingPage.tsx:699",
         "frontend/src/pages/PurchasingPage.tsx:1254",
         "frontend/src/pages/PortalPurchasePage.tsx:18",
@@ -7510,10 +7510,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:350",
-        "frontend/src/App.tsx:622",
-        "frontend/src/App.tsx:336",
-        "frontend/src/App.tsx:596",
+        "frontend/src/App.tsx:351",
+        "frontend/src/App.tsx:626",
+        "frontend/src/App.tsx:339",
+        "frontend/src/App.tsx:600",
         "frontend/src/pages/PurchasingPage.tsx:132",
         "frontend/src/pages/PurchasingPage.tsx:416",
         "frontend/src/pages/PurchasingPage.tsx:570",
@@ -7627,18 +7627,18 @@
         "date": "2026-12-15"
       },
       "evidence": [
-        "frontend/src/App.tsx:316",
-        "frontend/src/App.tsx:350",
-        "frontend/src/App.tsx:599",
-        "frontend/src/App.tsx:622",
-        "frontend/src/App.tsx:308",
-        "frontend/src/App.tsx:340",
-        "frontend/src/App.tsx:579",
-        "frontend/src/App.tsx:603",
-        "frontend/src/App.tsx:304",
-        "frontend/src/App.tsx:336",
-        "frontend/src/App.tsx:573",
-        "frontend/src/App.tsx:596",
+        "frontend/src/App.tsx:318",
+        "frontend/src/App.tsx:351",
+        "frontend/src/App.tsx:607",
+        "frontend/src/App.tsx:626",
+        "frontend/src/App.tsx:309",
+        "frontend/src/App.tsx:343",
+        "frontend/src/App.tsx:582",
+        "frontend/src/App.tsx:607",
+        "frontend/src/App.tsx:305",
+        "frontend/src/App.tsx:339",
+        "frontend/src/App.tsx:574",
+        "frontend/src/App.tsx:600",
         "frontend/src/pages/PurchasingPage.tsx:699",
         "frontend/src/pages/PurchasingPage.tsx:872",
         "frontend/src/pages/PurchasingPage.tsx:955",
@@ -7775,10 +7775,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:323",
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:608",
-        "frontend/src/App.tsx:633",
+        "frontend/src/App.tsx:326",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:612",
+        "frontend/src/App.tsx:636",
         "frontend/src/pages/PurchasingPage.tsx:700",
         "frontend/src/pages/PurchasingPage.tsx:873",
         "frontend/src/pages/PurchasingPage.tsx:959",
@@ -7866,12 +7866,12 @@
         "src/inventory/inventory.service.ts:1370",
         "src/inventory/inventory.service.ts:1465",
         "src/inventory/inventory.service.ts:1487",
-        "frontend/src/App.tsx:316",
-        "frontend/src/App.tsx:599",
-        "frontend/src/App.tsx:308",
-        "frontend/src/App.tsx:579",
-        "frontend/src/App.tsx:304",
-        "frontend/src/App.tsx:573",
+        "frontend/src/App.tsx:318",
+        "frontend/src/App.tsx:607",
+        "frontend/src/App.tsx:309",
+        "frontend/src/App.tsx:582",
+        "frontend/src/App.tsx:305",
+        "frontend/src/App.tsx:574",
         "frontend/src/pages/InventoryPage.tsx:145",
         "frontend/src/pages/InventoryPage.tsx:420",
         "frontend/src/pages/InventoryPage.tsx:1030",
@@ -7968,8 +7968,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:316",
-        "frontend/src/App.tsx:599",
+        "frontend/src/App.tsx:318",
+        "frontend/src/App.tsx:607",
         "frontend/src/pages/InventoryPage.tsx:296",
         "frontend/src/pages/InventoryPage.tsx:318",
         "frontend/src/pages/InventoryPage.tsx:327",
@@ -8041,8 +8041,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:316",
-        "frontend/src/App.tsx:599",
+        "frontend/src/App.tsx:318",
+        "frontend/src/App.tsx:607",
         "frontend/src/pages/InventoryPage.tsx:990",
         "frontend/src/pages/InventoryPage.tsx:1680",
         "frontend/src/pages/InventoryPage.tsx:766",
@@ -8120,8 +8120,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:322",
-        "frontend/src/App.tsx:603",
+        "frontend/src/App.tsx:323",
+        "frontend/src/App.tsx:607",
         "frontend/src/pages/DeliveriesManagementPage.tsx:179",
         "frontend/src/pages/DeliveriesManagementPage.tsx:405",
         "frontend/src/pages/DeliveriesManagementPage.tsx:417",
@@ -8191,8 +8191,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:618",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:169",
         "src/sales/sales.controller.ts:306",
@@ -8266,8 +8266,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:618",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:169",
         "src/sales/sales.controller.ts:306",
@@ -8443,7 +8443,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:602",
+        "frontend/src/App.tsx:604",
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:90",
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:465",
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:494",
@@ -8510,7 +8510,7 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:618",
         "frontend/src/pages/settings/OperationsConfigTab.tsx:86",
         "frontend/src/pages/inventory/StocktakePage.tsx:440",
         "frontend/src/pages/inventory/StocktakePage.tsx:676",
@@ -8604,7 +8604,7 @@
         "date": "2026-12-16"
       },
       "evidence": [
-        "frontend/src/App.tsx:317",
+        "frontend/src/App.tsx:318",
         "frontend/src/config/packages.ts:78",
         "frontend/src/pages/inventory/WarehousesPage.tsx:238",
         "frontend/src/pages/inventory/WarehousesPage.tsx:337",
@@ -8685,7 +8685,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:319",
+        "frontend/src/App.tsx:321",
         "frontend/src/config/packages.ts:78",
         "frontend/src/pages/inventory/OpeningStockPage.tsx:209",
         "frontend/src/pages/inventory/OpeningStockPage.tsx:449",
@@ -8777,7 +8777,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/PlanningPage.tsx:476",
         "frontend/src/components/planning/BookingListTab.tsx:42",
         "frontend/src/components/planning/BookingListTab.tsx:121",
@@ -8870,10 +8870,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:589",
-        "frontend/src/App.tsx:601",
+        "frontend/src/App.tsx:598",
         "frontend/src/App.tsx:605",
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:609",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/SalesPage.tsx:517",
         "frontend/src/pages/SalesPage.tsx:548",
         "frontend/src/config/packages.ts:62",
@@ -9094,7 +9094,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/PlanningPage.tsx:157",
         "frontend/src/pages/PlanningPage.tsx:187",
         "frontend/src/pages/PlanningPage.tsx:211",
@@ -9188,7 +9188,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:582",
+        "frontend/src/App.tsx:584",
         "src/products/products.controller.ts:123",
         "src/products/products.controller.ts:142",
         "src/products/products.controller.ts:246",
@@ -9273,7 +9273,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:582",
+        "frontend/src/App.tsx:584",
         "src/products/products.controller.ts:293",
         "frontend/src/pages/ProductsPage.tsx:764",
         "frontend/src/pages/ProductsPage.tsx:1409",
@@ -9341,7 +9341,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:582",
+        "frontend/src/App.tsx:584",
         "src/products/products.controller.ts:321",
         "frontend/src/pages/ProductsPage.tsx:117",
         "frontend/src/pages/ProductsPage.tsx:360",
@@ -9410,7 +9410,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:582",
+        "frontend/src/App.tsx:584",
         "src/products/products.controller.ts:193",
         "frontend/src/pages/ProductsPage.tsx:187",
         "frontend/src/pages/ProductsPage.tsx:764",
@@ -9483,7 +9483,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:637",
+        "frontend/src/App.tsx:644",
         "frontend/src/pages/ProcessesPage.tsx:16",
         "frontend/src/pages/ProcessesPage.tsx:32",
         "frontend/src/pages/ProcessesPage.tsx:65",
@@ -9554,7 +9554,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:622",
+        "frontend/src/App.tsx:626",
         "frontend/src/pages/PurchasingPage.tsx:710",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:313",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:568",
@@ -9626,7 +9626,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/PlanningPage.tsx:233",
         "frontend/src/pages/PlanningPage.tsx:429",
         "frontend/src/components/planning/PfoDetailTabs.tsx:572",
@@ -9713,7 +9713,7 @@
         "src/purchasing/purchasing.service.ts:536",
         "src/inventory/inventory.service.ts:2372",
         "src/inventory/inventory.service.ts:2380",
-        "frontend/src/App.tsx:622",
+        "frontend/src/App.tsx:626",
         "frontend/src/pages/PurchasingPage.tsx:710",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:170",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:204",
@@ -9797,7 +9797,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/PlanningPage.tsx:265",
         "frontend/src/pages/PlanningPage.tsx:267",
         "frontend/src/pages/PlanningPage.tsx:571",
@@ -9879,10 +9879,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:622",
-        "frontend/src/App.tsx:599",
-        "frontend/src/App.tsx:596",
-        "frontend/src/App.tsx:573",
+        "frontend/src/App.tsx:626",
+        "frontend/src/App.tsx:607",
+        "frontend/src/App.tsx:600",
+        "frontend/src/App.tsx:574",
         "frontend/src/pages/PurchasingPage.tsx:699",
         "frontend/src/pages/PurchasingPage.tsx:872",
         "frontend/src/pages/PurchasingPage.tsx:878",
@@ -9984,7 +9984,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:637",
+        "frontend/src/App.tsx:647",
         "frontend/src/pages/QCPage.tsx:125",
         "frontend/src/pages/QCPage.tsx:441",
         "frontend/src/pages/QCPage.tsx:523",
@@ -10056,7 +10056,7 @@
       "evidence": [
         "frontend/src/pages/ProductionDashboardPage.tsx:158",
         "frontend/src/pages/ProductionDashboardPage.tsx:257",
-        "frontend/src/App.tsx:638",
+        "frontend/src/App.tsx:648",
         "frontend/src/pages/ProductionDashboardPage.tsx:25",
         "frontend/src/pages/ProductionDashboardPage.tsx:88",
         "frontend/src/pages/ProductionDashboardPage.tsx:140",
@@ -10123,7 +10123,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:640",
         "src/products/products.controller.ts:63",
         "src/products/products.controller.ts:191",
         "src/products/products.controller.ts:193",
@@ -10372,7 +10372,7 @@
         "src/production/production.service.ts:340",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:893",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:562",
-        "frontend/src/App.tsx:651",
+        "frontend/src/App.tsx:657",
         "frontend/src/pages/PlanningPage.tsx:365",
         "frontend/src/pages/PlanningPage.tsx:457",
         "frontend/src/pages/PlanningPage.tsx:519",
@@ -10676,7 +10676,7 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:655",
+        "frontend/src/App.tsx:661",
         "frontend/src/pages/PlanningPage.tsx:419",
         "frontend/src/pages/PlanningPage.tsx:521",
         "frontend/src/pages/PlanningPage.tsx:525",
@@ -10762,7 +10762,7 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:655",
+        "frontend/src/App.tsx:661",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:103",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:673",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1012",
@@ -10837,15 +10837,15 @@
         "frontend/src/config/packages.ts:74",
         "frontend/src/config/packages.ts:82",
         "frontend/src/config/packages.ts:86",
-        "frontend/src/App.tsx:172",
-        "frontend/src/App.tsx:316",
-        "frontend/src/App.tsx:317",
-        "frontend/src/App.tsx:319",
-        "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:347",
-        "frontend/src/App.tsx:350",
-        "frontend/src/App.tsx:388",
-        "frontend/src/App.tsx:653",
+        "frontend/src/App.tsx:173",
+        "frontend/src/App.tsx:318",
+        "frontend/src/App.tsx:318",
+        "frontend/src/App.tsx:321",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:348",
+        "frontend/src/App.tsx:351",
+        "frontend/src/App.tsx:390",
+        "frontend/src/App.tsx:659",
         "src/inventory/inventory-vouchers.controller.ts:147",
         "frontend/src/pages/HelpPage.tsx:156"
       ],
@@ -10908,10 +10908,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:427",
-        "frontend/src/App.tsx:435",
-        "frontend/src/App.tsx:459",
-        "frontend/src/App.tsx:686",
+        "frontend/src/App.tsx:428",
+        "frontend/src/App.tsx:437",
+        "frontend/src/App.tsx:461",
+        "frontend/src/App.tsx:692",
         "frontend/src/config/packages.ts:57",
         "frontend/src/pages/SystemSettingsPage.tsx:145",
         "frontend/src/pages/settings/CompanyConfigTab.tsx:60",
@@ -10977,18 +10977,18 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:173",
-        "frontend/src/App.tsx:220",
-        "frontend/src/App.tsx:282",
-        "frontend/src/App.tsx:333",
-        "frontend/src/App.tsx:335",
-        "frontend/src/App.tsx:344",
-        "frontend/src/App.tsx:392",
-        "frontend/src/App.tsx:516",
-        "frontend/src/App.tsx:530",
-        "frontend/src/App.tsx:548",
-        "frontend/src/App.tsx:556",
-        "frontend/src/App.tsx:666",
+        "frontend/src/App.tsx:175",
+        "frontend/src/App.tsx:221",
+        "frontend/src/App.tsx:284",
+        "frontend/src/App.tsx:334",
+        "frontend/src/App.tsx:338",
+        "frontend/src/App.tsx:346",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:517",
+        "frontend/src/App.tsx:531",
+        "frontend/src/App.tsx:549",
+        "frontend/src/App.tsx:557",
+        "frontend/src/App.tsx:670",
         "frontend/src/config/packages.ts:49",
         "frontend/src/config/packages.ts:66",
         "frontend/src/hooks/useEntitlements.ts:61",
@@ -11059,11 +11059,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:428",
-        "frontend/src/App.tsx:429",
-        "frontend/src/App.tsx:459",
-        "frontend/src/App.tsx:675",
-        "frontend/src/App.tsx:675",
+        "frontend/src/App.tsx:431",
+        "frontend/src/App.tsx:432",
+        "frontend/src/App.tsx:461",
+        "frontend/src/App.tsx:679",
+        "frontend/src/App.tsx:685",
         "src/users/users.controller.ts:25",
         "src/users/users.controller.ts:69",
         "src/users/users.controller.ts:72",
@@ -11151,9 +11151,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:276",
         "frontend/src/App.tsx:277",
-        "frontend/src/App.tsx:578",
+        "frontend/src/App.tsx:279",
+        "frontend/src/App.tsx:581",
         "frontend/src/config/packages.ts:44",
         "frontend/src/pages/CategoriesPage.tsx:20",
         "frontend/src/pages/CategoriesPage.tsx:27",
@@ -11231,9 +11231,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:301",
-        "frontend/src/App.tsx:301",
-        "frontend/src/App.tsx:573",
+        "frontend/src/App.tsx:302",
+        "frontend/src/App.tsx:303",
+        "frontend/src/App.tsx:574",
         "frontend/src/config/packages.ts:41",
         "frontend/src/pages/UploadPage.tsx:43",
         "frontend/src/pages/UploadPage.tsx:216",
@@ -11327,10 +11327,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:323",
-        "frontend/src/App.tsx:326",
-        "frontend/src/App.tsx:334",
-        "frontend/src/App.tsx:607",
+        "frontend/src/App.tsx:325",
+        "frontend/src/App.tsx:329",
+        "frontend/src/App.tsx:336",
+        "frontend/src/App.tsx:610",
         "frontend/src/config/packages.ts:47",
         "frontend/src/pages/CustomersPage.tsx:66",
         "frontend/src/pages/CustomersPage.tsx:128",
@@ -11413,9 +11413,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:276",
-        "frontend/src/App.tsx:278",
-        "frontend/src/App.tsx:577",
+        "frontend/src/App.tsx:277",
+        "frontend/src/App.tsx:280",
+        "frontend/src/App.tsx:578",
         "src/products/products.controller.ts:15",
         "src/products/products.controller.ts:70",
         "src/products/products.controller.ts:123",
@@ -11491,14 +11491,14 @@
         "date": "2026-12-26"
       },
       "evidence": [
-        "frontend/src/App.tsx:169",
-        "frontend/src/App.tsx:174",
-        "frontend/src/App.tsx:427",
-        "frontend/src/App.tsx:454",
+        "frontend/src/App.tsx:170",
+        "frontend/src/App.tsx:176",
+        "frontend/src/App.tsx:428",
         "frontend/src/App.tsx:455",
-        "frontend/src/App.tsx:459",
+        "frontend/src/App.tsx:457",
+        "frontend/src/App.tsx:461",
+        "frontend/src/App.tsx:696",
         "frontend/src/App.tsx:692",
-        "frontend/src/App.tsx:691",
         "frontend/src/config/packages.ts:58",
         "frontend/src/pages/SubscriptionPage.tsx:38",
         "frontend/src/pages/SubscriptionPage.tsx:39",
@@ -11609,7 +11609,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:644",
+        "frontend/src/App.tsx:650",
         "frontend/src/pages/HelpPage.tsx:46",
         "frontend/src/pages/HelpPage.tsx:150",
         "frontend/src/components/help/SetupChecklist.tsx:17",
@@ -11672,8 +11672,8 @@
         "frontend/src/pages/ActivatePage.tsx:204",
         "frontend/src/pages/ActivatePage.tsx:220",
         "frontend/src/pages/ActivatePage.tsx:256",
-        "frontend/src/App.tsx:486",
-        "frontend/src/App.tsx:489"
+        "frontend/src/App.tsx:487",
+        "frontend/src/App.tsx:490"
       ],
       "related": [
         "COR-001",
@@ -11738,8 +11738,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:355",
-        "frontend/src/App.tsx:618",
+        "frontend/src/App.tsx:357",
+        "frontend/src/App.tsx:619",
         "frontend/src/pages/DesignManagementPage.tsx:22",
         "frontend/src/components/designs/DesignOrderList.tsx:34",
         "frontend/src/components/designs/DesignOrderList.tsx:38"
@@ -11790,7 +11790,7 @@
         "frontend/src/components/products/ProductPatternTab.tsx:18",
         "frontend/src/components/products/ProductPatternTab.tsx:371",
         "frontend/src/components/production/UnifiedDesignWorkflow.tsx:329",
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:618",
         "src/products/products.controller.ts:202",
         "src/products/products.controller.ts:204",
         "frontend/src/pages/ProductsPage.tsx:760",
@@ -11857,9 +11857,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:115",
-        "frontend/src/App.tsx:350",
-        "frontend/src/App.tsx:624",
+        "frontend/src/App.tsx:116",
+        "frontend/src/App.tsx:351",
+        "frontend/src/App.tsx:628",
         "frontend/src/pages/PrintReportDashboard.tsx:19"
       ],
       "steps": [
@@ -11910,7 +11910,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:637",
+        "frontend/src/App.tsx:647",
         "frontend/src/pages/QCPage.tsx:65",
         "frontend/src/pages/QCPage.tsx:94",
         "frontend/src/pages/QCPage.tsx:110",
@@ -11992,7 +11992,7 @@
         "frontend/src/components/SalesOrderDetail.tsx:2658",
         "frontend/src/components/SalesOrderDetail.tsx:2230",
         "frontend/src/components/SalesOrderDetail.tsx:2249",
-        "frontend/src/App.tsx:612",
+        "frontend/src/App.tsx:616",
         "frontend/src/pages/SalesPage.tsx:198",
         "frontend/src/pages/SalesPage.tsx:379",
         "src/sales/sales.controller.ts:13",
@@ -12077,7 +12077,7 @@
         "src/sales/sales.service.ts:1629",
         "src/sales/sales.service.ts:1237",
         "src/sales/sales.service.ts:1413",
-        "frontend/src/App.tsx:625",
+        "frontend/src/App.tsx:629",
         "frontend/src/pages/SalesPage.tsx:198",
         "frontend/src/pages/SalesPage.tsx:379",
         "src/sales/sales.controller.ts:13",
@@ -12206,7 +12206,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:600",
+        "frontend/src/App.tsx:609",
         "src/sales/sales.controller.ts:13",
         "frontend/src/pages/CrmPage.tsx:984",
         "frontend/src/pages/CrmPage.tsx:992",
@@ -12214,7 +12214,7 @@
         "frontend/src/pages/CrmPage.tsx:503",
         "frontend/src/pages/CrmPage.tsx:721",
         "frontend/src/pages/CrmPage.tsx:720",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:609",
         "src/sales/sales.controller.ts:329",
         "src/sales/sales.controller.ts:330",
         "frontend/src/pages/CrmPage.tsx:986",
@@ -12284,11 +12284,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:334",
-        "frontend/src/App.tsx:340",
-        "frontend/src/App.tsx:610",
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:336",
+        "frontend/src/App.tsx:342",
+        "frontend/src/App.tsx:614",
+        "frontend/src/App.tsx:618",
         "frontend/src/pages/SalesPage.tsx:47",
         "frontend/src/pages/SalesPage.tsx:327",
         "frontend/src/pages/SalesPage.tsx:489",
@@ -12413,9 +12413,9 @@
         "date": "2026-12-16"
       },
       "evidence": [
-        "frontend/src/App.tsx:625",
+        "frontend/src/App.tsx:629",
         "src/products/products.controller.ts:68",
-        "frontend/src/App.tsx:621",
+        "frontend/src/App.tsx:625",
         "src/sales/sales.controller.ts:13",
         "frontend/src/pages/SalesPage.tsx:506",
         "src/sales/sales.controller.ts:25",
@@ -12534,9 +12534,9 @@
         "src/sales/sales.service.ts:2847",
         "src/common/cost-snapshot/settlement.ts:89",
         "src/auth/cost-visibility/cost-visibility.constants.ts:44",
-        "frontend/src/App.tsx:379",
-        "frontend/src/App.tsx:643",
         "frontend/src/config/packages.ts:97",
+        "frontend/src/App.tsx:381",
+        "frontend/src/App.tsx:649",
         "src/finance/finance.controller.ts:132",
         "frontend/src/pages/FinancePage.tsx:179",
         "frontend/src/pages/FinancePage.tsx:611",
@@ -12623,9 +12623,9 @@
         "frontend/src/pages/FinancePage.tsx:1737",
         "frontend/src/pages/FinancePage.tsx:1838",
         "src/finance/finance.service.ts:793",
-        "frontend/src/App.tsx:379",
-        "frontend/src/App.tsx:643",
         "frontend/src/config/packages.ts:97",
+        "frontend/src/App.tsx:381",
+        "frontend/src/App.tsx:649",
         "src/finance/finance.controller.ts:13",
         "frontend/src/pages/FinancePage.tsx:193",
         "frontend/src/pages/FinancePage.tsx:932",
@@ -12723,10 +12723,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:350",
-        "frontend/src/App.tsx:622",
-        "frontend/src/App.tsx:315",
-        "frontend/src/App.tsx:596",
+        "frontend/src/App.tsx:351",
+        "frontend/src/App.tsx:626",
+        "frontend/src/App.tsx:316",
+        "frontend/src/App.tsx:600",
         "frontend/src/config/packages.ts:82",
         "src/finance/finance.controller.ts:13",
         "frontend/src/pages/PurchasingPage.tsx:416",
@@ -12837,8 +12837,8 @@
         "frontend/src/pages/MaterialsPage.tsx:224",
         "frontend/src/pages/MaterialsPage.tsx:235",
         "frontend/src/pages/MaterialsPage.tsx:237",
-        "frontend/src/App.tsx:311",
-        "frontend/src/App.tsx:596",
+        "frontend/src/App.tsx:312",
+        "frontend/src/App.tsx:599",
         "src/materials/materials.controller.ts:10",
         "src/materials/materials.controller.ts:24",
         "src/materials/materials.controller.ts:28"
@@ -12915,12 +12915,12 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:651",
-        "frontend/src/App.tsx:325",
         "frontend/src/App.tsx:359",
-        "frontend/src/App.tsx:611",
-        "frontend/src/App.tsx:637",
+        "frontend/src/App.tsx:657",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:361",
+        "frontend/src/App.tsx:620",
+        "frontend/src/App.tsx:647",
         "frontend/src/pages/PlanningPage.tsx:263",
         "frontend/src/pages/PlanningPage.tsx:267",
         "frontend/src/components/planning/PfoDetailTabs.tsx:602",
@@ -13032,12 +13032,12 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:277",
         "frontend/src/App.tsx:279",
-        "frontend/src/App.tsx:282",
-        "frontend/src/App.tsx:347",
-        "frontend/src/App.tsx:582",
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:281",
+        "frontend/src/App.tsx:283",
+        "frontend/src/App.tsx:348",
+        "frontend/src/App.tsx:584",
+        "frontend/src/App.tsx:643",
         "src/products/products.controller.ts:15",
         "src/products/products.controller.ts:223",
         "src/products/products.controller.ts:246",
@@ -13126,7 +13126,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/PlanningPage.tsx:79",
         "frontend/src/pages/PlanningPage.tsx:147",
         "frontend/src/pages/PlanningPage.tsx:406",
@@ -13198,7 +13198,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/PlanningPage.tsx:80",
         "frontend/src/pages/PlanningPage.tsx:157",
         "frontend/src/pages/PlanningPage.tsx:429",
@@ -13278,8 +13278,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:397",
-        "frontend/src/App.tsx:660",
+        "frontend/src/App.tsx:398",
+        "frontend/src/App.tsx:666",
         "frontend/src/pages/HRPage.tsx:44",
         "frontend/src/pages/HRPage.tsx:74",
         "frontend/src/pages/HRPage.tsx:81",
@@ -13341,7 +13341,7 @@
         "frontend/src/components/SalesOrderDetail.tsx:1246",
         "src/customers/customers.controller.ts:70",
         "src/products/products.controller.ts:68",
-        "frontend/src/App.tsx:620",
+        "frontend/src/App.tsx:624",
         "src/sales/sales.controller.ts:13",
         "frontend/src/pages/CrmPage.tsx:984",
         "frontend/src/pages/CrmPage.tsx:997",
@@ -13432,9 +13432,9 @@
         "date": "2026-12-09"
       },
       "evidence": [
-        "frontend/src/App.tsx:600",
         "frontend/src/pages/CrmPage.tsx:984",
         "frontend/src/pages/CrmPage.tsx:706",
+        "frontend/src/App.tsx:609",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:363",
         "src/sales/sales.controller.ts:369",
@@ -13514,15 +13514,15 @@
       },
       "evidence": [
         "frontend/src/pages/CrmPage.tsx:547",
-        "frontend/src/App.tsx:600",
         "src/sales/sales.controller.ts:13",
-        "frontend/src/App.tsx:490",
         "frontend/src/pages/CrmPage.tsx:984",
         "frontend/src/pages/CrmPage.tsx:725",
         "frontend/src/pages/CrmPage.tsx:549",
         "frontend/src/pages/CrmPage.tsx:552",
         "frontend/src/pages/CrmPage.tsx:708",
         "frontend/src/pages/CrmPage.tsx:992",
+        "frontend/src/App.tsx:609",
+        "frontend/src/App.tsx:492",
         "src/sales/sales.controller.ts:299",
         "frontend/src/pages/CrmPage.tsx:986",
         "frontend/src/pages/CrmPage.tsx:726",
@@ -13586,7 +13586,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:514",
+        "frontend/src/App.tsx:515",
         "frontend/src/pages/PortalQuotePage.tsx:168",
         "frontend/src/pages/PortalQuotePage.tsx:199",
         "frontend/src/pages/PortalQuotePage.tsx:207",
@@ -13686,7 +13686,7 @@
         "date": "2026-12-09"
       },
       "evidence": [
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
@@ -13777,7 +13777,7 @@
         "frontend/src/pages/SalesPage.tsx:300",
         "src/inventory/inventory.service.ts:1487",
         "frontend/src/utils/salesOrderStatus.ts:9",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
@@ -13884,7 +13884,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
@@ -13960,7 +13960,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:625",
+        "frontend/src/App.tsx:629",
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
@@ -14057,7 +14057,7 @@
         "frontend/src/pages/PriceListPage.tsx:370",
         "src/users/users.controller.ts:103",
         "src/products/products.controller.ts:68",
-        "frontend/src/App.tsx:607",
+        "frontend/src/App.tsx:611",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:33",
         "src/sales/sales.controller.ts:38",
@@ -14128,7 +14128,7 @@
       "evidence": [
         "src/customers/customers.controller.ts:70",
         "src/products/products.controller.ts:68",
-        "frontend/src/App.tsx:629",
+        "frontend/src/App.tsx:632",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:98",
         "src/sales/sales.controller.ts:112",
@@ -14206,7 +14206,7 @@
       },
       "evidence": [
         "frontend/src/components/ExcelUploadModal.tsx:103",
-        "frontend/src/App.tsx:573",
+        "frontend/src/App.tsx:574",
         "frontend/src/pages/UploadPage.tsx:87",
         "frontend/src/pages/UploadPage.tsx:88",
         "frontend/src/pages/UploadPage.tsx:108",
@@ -14325,7 +14325,7 @@
         "frontend/src/components/SalesOrderDetail.tsx:770",
         "src/system/system.controller.ts:57",
         "src/system/system.controller.ts:128",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
@@ -14446,7 +14446,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
@@ -14538,7 +14538,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
@@ -14633,7 +14633,7 @@
         "frontend/src/components/sales/SalesDeliveries.tsx:174",
         "frontend/src/components/sales/SalesDeliveries.tsx:180",
         "src/inventory/inventory.service.ts:1343",
-        "frontend/src/App.tsx:612",
+        "frontend/src/App.tsx:616",
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
@@ -14641,7 +14641,6 @@
         "src/sales/sales.controller.ts:169",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
-        "frontend/src/App.tsx:605",
         "frontend/src/components/sales/SalesDeliveries.tsx:918",
         "frontend/src/components/sales/SalesDeliveries.tsx:1688",
         "frontend/src/components/sales/SalesDeliveries.tsx:1875",
@@ -14653,6 +14652,7 @@
         "frontend/src/components/sales/SalesDeliveries.tsx:2785",
         "frontend/src/components/sales/SalesDeliveries.tsx:3022",
         "frontend/src/components/sales/SalesDeliveries.tsx:3075",
+        "frontend/src/App.tsx:609",
         "frontend/src/components/sales/SalesDeliveries.tsx:3076",
         "frontend/src/components/sales/SalesDeliveries.tsx:3161",
         "frontend/src/components/sales/SalesDeliveries.tsx:3258",
@@ -14661,7 +14661,7 @@
         "frontend/src/components/sales/SalesDeliveries.tsx:4012",
         "frontend/src/components/sales/SalesDeliveries.tsx:4493",
         "frontend/src/components/sales/SalesDeliveries.tsx:4498",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:607",
         "frontend/src/components/SalesOrderDetail.tsx:2342",
         "frontend/src/components/SalesOrderDetail.tsx:2345",
         "frontend/src/pages/InventoryPage.tsx:1075",
@@ -14737,7 +14737,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:602",
+        "frontend/src/App.tsx:604",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:63",
         "src/sales/sales.controller.ts:64",
@@ -14805,7 +14805,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:603",
+        "frontend/src/App.tsx:607",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:65",
         "frontend/src/pages/BodDashboard.tsx:42",
@@ -14884,7 +14884,7 @@
         "frontend/src/utils/bodFollowUpViews.ts:32",
         "frontend/src/utils/bodFollowUpViews.ts:40",
         "frontend/src/utils/fetchFallback.ts:25",
-        "frontend/src/App.tsx:624",
+        "frontend/src/App.tsx:628",
         "src/sales/sales.controller.ts:308",
         "src/customers/customers.controller.ts:70"
       ],
@@ -15040,8 +15040,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:328",
-        "frontend/src/App.tsx:602",
+        "frontend/src/App.tsx:330",
+        "frontend/src/App.tsx:604",
         "src/sales/sales.controller.ts:84",
         "src/sales/sales.controller.ts:91",
         "frontend/src/pages/SalesStrategyDashboard.tsx:292",
@@ -15107,8 +15107,8 @@
         "date": "2026-12-26"
       },
       "evidence": [
-        "frontend/src/App.tsx:308",
-        "frontend/src/App.tsx:630",
+        "frontend/src/App.tsx:309",
+        "frontend/src/App.tsx:634",
         "src/sales/sales.controller.ts:69",
         "src/sales/sales.controller.ts:364",
         "frontend/src/config/packages.ts:63",
@@ -15179,7 +15179,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:487",
+        "frontend/src/App.tsx:489",
         "frontend/src/pages/LoginPage.tsx:57",
         "frontend/src/pages/LoginPage.tsx:158",
         "frontend/src/pages/LoginPage.tsx:167",
@@ -15287,7 +15287,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:651",
+        "frontend/src/App.tsx:661",
         "frontend/src/pages/ProfilePage.tsx:54",
         "frontend/src/pages/ProfilePage.tsx:140",
         "frontend/src/pages/ProfilePage.tsx:171",
@@ -15354,11 +15354,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:675",
-        "frontend/src/App.tsx:184",
         "src/users/users.controller.ts:69",
         "src/users/users.controller.ts:76",
         "src/users/users.controller.ts:102",
+        "frontend/src/App.tsx:688",
+        "frontend/src/App.tsx:186",
         "frontend/src/pages/UsersPage.tsx:36",
         "frontend/src/pages/UsersPage.tsx:56",
         "frontend/src/pages/UsersPage.tsx:67",
@@ -15445,13 +15445,13 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:430",
-        "frontend/src/App.tsx:459",
-        "frontend/src/App.tsx:710",
         "src/users/users.controller.ts:102",
         "src/users/users.controller.ts:116",
         "src/users/users.controller.ts:124",
         "frontend/src/pages/UserGroupsPage.tsx:201",
+        "frontend/src/App.tsx:434",
+        "frontend/src/App.tsx:463",
+        "frontend/src/App.tsx:721",
         "frontend/src/pages/UserGroupsPage.tsx:37",
         "frontend/src/pages/UserGroupsPage.tsx:120",
         "frontend/src/pages/UserGroupsPage.tsx:152",
@@ -15519,7 +15519,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:684",
+        "frontend/src/App.tsx:694",
         "frontend/src/pages/RbacLogPage.tsx:133",
         "frontend/src/pages/RbacLogPage.tsx:152",
         "frontend/src/pages/RbacLogPage.tsx:170",
@@ -15583,7 +15583,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:681",
+        "frontend/src/App.tsx:691",
         "frontend/src/pages/ActivityLogPage.tsx:22",
         "frontend/src/pages/ActivityLogPage.tsx:188",
         "frontend/src/pages/ActivityLogPage.tsx:197",
@@ -15651,11 +15651,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:701",
-        "frontend/src/App.tsx:435",
-        "frontend/src/App.tsx:687",
         "frontend/src/pages/SystemSettingsPage.tsx:62",
         "frontend/src/pages/SystemSettingsPage.tsx:185",
+        "frontend/src/App.tsx:712",
+        "frontend/src/App.tsx:438",
+        "frontend/src/App.tsx:700",
         "frontend/src/pages/SystemSettingsPage.tsx:185",
         "frontend/src/pages/settings/ApiKeysTab.tsx:75",
         "frontend/src/pages/settings/ApiKeysTab.tsx:104",
@@ -15731,10 +15731,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:622",
         "frontend/src/pages/CrmPage.tsx:365",
         "frontend/src/pages/CrmPage.tsx:456",
         "frontend/src/pages/CrmPage.tsx:827",
+        "frontend/src/App.tsx:631",
         "frontend/src/utils/salesKpiDefinitions.ts:7",
         "frontend/src/pages/CrmPage.tsx:871",
         "frontend/src/pages/CrmPage.tsx:860",
@@ -15815,7 +15815,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:608",
+        "frontend/src/App.tsx:615",
         "frontend/src/pages/CustomersPage.tsx:125",
         "frontend/src/pages/CustomersPage.tsx:240",
         "frontend/src/pages/CustomersPage.tsx:295",
@@ -15890,7 +15890,7 @@
         "frontend/src/utils/premiumGuards.ts:141",
         "frontend/src/components/crm/CustomerPortrait360Tab.tsx:70",
         "frontend/src/components/crm/CustomerPortrait360Tab.tsx:533",
-        "frontend/src/App.tsx:641",
+        "frontend/src/App.tsx:651",
         "frontend/src/pages/CustomersPage.tsx:219",
         "frontend/src/pages/CustomersPage.tsx:430",
         "frontend/src/components/crm/CustomerPortrait360Tab.tsx:90",
@@ -15967,13 +15967,13 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:607",
         "frontend/src/components/sales/SalesPayments.tsx:192",
         "frontend/src/components/sales/SalesPayments.tsx:204",
         "frontend/src/components/sales/SalesPayments.tsx:546",
         "frontend/src/components/sales/SalesPayments.tsx:771",
         "frontend/src/components/sales/SalesPayments.tsx:800",
         "frontend/src/components/SalesOrderDetail.tsx:2249",
+        "frontend/src/App.tsx:616",
         "src/customers/customers.controller.ts:105",
         "src/customers/customers.service.ts:640",
         "src/finance/finance.controller.ts:94",
@@ -16041,7 +16041,7 @@
       },
       "evidence": [
         "frontend/src/pages/SuppliersPage.tsx:276",
-        "frontend/src/App.tsx:589",
+        "frontend/src/App.tsx:598",
         "frontend/src/pages/SuppliersPage.tsx:64",
         "frontend/src/pages/SuppliersPage.tsx:110",
         "frontend/src/pages/SuppliersPage.tsx:486",
@@ -16111,7 +16111,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:589",
+        "frontend/src/App.tsx:598",
         "frontend/src/pages/SuppliersPage.tsx:91",
         "frontend/src/pages/SuppliersPage.tsx:169",
         "frontend/src/pages/SuppliersPage.tsx:176",
@@ -16176,9 +16176,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:577",
         "src/products/products.controller.ts:74",
         "src/products/products.controller.ts:123",
+        "frontend/src/App.tsx:580",
         "frontend/src/pages/ProductsPage.tsx:270",
         "frontend/src/pages/ProductsPage.tsx:1037",
         "frontend/src/pages/ProductsPage.tsx:1193",
@@ -16241,8 +16241,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:577",
         "src/products/products.controller.ts:176",
+        "frontend/src/App.tsx:580",
         "frontend/src/pages/ProductsPage.tsx:347",
         "frontend/src/pages/ProductsPage.tsx:757",
         "frontend/src/pages/ProductsPage.tsx:1424",
@@ -16304,9 +16304,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:578",
         "src/products/products.controller.ts:123",
         "src/products/products.controller.ts:287",
+        "frontend/src/App.tsx:581",
         "frontend/src/pages/CombosPage.tsx:230",
         "frontend/src/pages/CombosPage.tsx:239",
         "frontend/src/pages/CombosPage.tsx:275",
@@ -16368,7 +16368,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:580",
+        "frontend/src/App.tsx:582",
         "frontend/src/pages/CategoriesPage.tsx:35",
         "frontend/src/pages/CategoriesPage.tsx:80",
         "frontend/src/pages/CategoriesPage.tsx:86",
@@ -16433,7 +16433,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:590",
+        "frontend/src/App.tsx:599",
         "frontend/src/pages/ManufacturersPage.tsx:64",
         "frontend/src/pages/ManufacturersPage.tsx:115",
         "frontend/src/pages/ManufacturersPage.tsx:345",
@@ -16496,9 +16496,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:579",
         "src/products/products.controller.ts:29",
         "src/products/products.controller.ts:38",
+        "frontend/src/App.tsx:583",
         "frontend/src/pages/PackingSpecsPage.tsx:160",
         "frontend/src/pages/PackingSpecsPage.tsx:387",
         "frontend/src/pages/PackingSpecsPage.tsx:467",
@@ -16563,9 +16563,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:577",
         "src/products/products.controller.ts:196",
         "src/products/products.controller.ts:198",
+        "frontend/src/App.tsx:580",
         "frontend/src/pages/ProductsPage.tsx:243",
         "frontend/src/pages/ProductsPage.tsx:390",
         "frontend/src/pages/ProductsPage.tsx:1373",
@@ -16628,7 +16628,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:574",
+        "frontend/src/App.tsx:576",
         "frontend/src/pages/UploadPage.tsx:69",
         "frontend/src/pages/UploadPage.tsx:202",
         "frontend/src/pages/UploadPage.tsx:216",
@@ -16706,7 +16706,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:574",
+        "frontend/src/App.tsx:576",
         "frontend/src/pages/UploadPage.tsx:42",
         "frontend/src/pages/UploadPage.tsx:202",
         "frontend/src/pages/UploadPage.tsx:216",
@@ -16779,7 +16779,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:574",
+        "frontend/src/App.tsx:576",
         "frontend/src/pages/UploadPage.tsx:33",
         "frontend/src/pages/UploadPage.tsx:202",
         "frontend/src/pages/UploadPage.tsx:216",
@@ -16851,7 +16851,7 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:640",
+        "frontend/src/App.tsx:650",
         "frontend/src/pages/WorkSpacePage.tsx:35",
         "frontend/src/pages/TasksPage.tsx:421",
         "frontend/src/pages/TasksPage.tsx:485",
@@ -16924,7 +16924,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:640",
+        "frontend/src/App.tsx:650",
         "frontend/src/pages/WorkSpacePage.tsx:17",
         "frontend/src/pages/WorkSpacePage.tsx:40",
         "frontend/src/pages/DiscussionsPage.tsx:120",
@@ -16991,7 +16991,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:680",
+        "frontend/src/App.tsx:690",
         "frontend/src/pages/AnnouncementsPage.tsx:57",
         "frontend/src/pages/AnnouncementsPage.tsx:117",
         "frontend/src/pages/AnnouncementsPage.tsx:246",
@@ -17048,8 +17048,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:552",
-        "frontend/src/App.tsx:569",
+        "frontend/src/App.tsx:554",
+        "frontend/src/App.tsx:571",
         "frontend/src/components/HeaderNotifications.tsx:65",
         "frontend/src/components/HeaderNotifications.tsx:289",
         "frontend/src/components/HeaderNotifications.tsx:312",
@@ -17106,7 +17106,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:642",
+        "frontend/src/App.tsx:652",
         "frontend/src/pages/DiscussionsPage.tsx:181",
         "frontend/src/pages/DiscussionDetailPage.tsx:73",
         "frontend/src/pages/DiscussionDetailPage.tsx:340",
@@ -17168,9 +17168,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:373",
-        "frontend/src/App.tsx:635",
         "frontend/src/config/packages.ts:94",
+        "frontend/src/App.tsx:375",
+        "frontend/src/App.tsx:643",
         "src/finance/finance.controller.ts:13",
         "frontend/src/pages/FinancePage.tsx:297",
         "frontend/src/pages/FinancePage.tsx:1237",
@@ -17247,8 +17247,8 @@
       "evidence": [
         "frontend/src/components/sales/SalesPayments.tsx:228",
         "frontend/src/components/sales/SalesPayments.tsx:839",
-        "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:281",
         "frontend/src/components/SalesOrderDetail.tsx:2246",
         "src/sales/sales.controller.ts:13",
@@ -17352,8 +17352,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:281",
         "frontend/src/components/SalesOrderDetail.tsx:2246",
         "src/sales/sales.controller.ts:13",
@@ -17432,9 +17432,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:373",
-        "frontend/src/App.tsx:635",
         "frontend/src/config/packages.ts:94",
+        "frontend/src/App.tsx:375",
+        "frontend/src/App.tsx:643",
         "src/finance/finance.controller.ts:13",
         "frontend/src/pages/FinancePage.tsx:1500",
         "frontend/src/pages/FinancePage.tsx:1503",
@@ -17519,8 +17519,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:281",
         "frontend/src/components/SalesOrderDetail.tsx:2246",
         "src/sales/sales.controller.ts:13",
@@ -17603,9 +17603,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:373",
-        "frontend/src/App.tsx:635",
         "frontend/src/config/packages.ts:94",
+        "frontend/src/App.tsx:375",
+        "frontend/src/App.tsx:643",
         "src/finance/finance.controller.ts:13",
         "frontend/src/pages/FinancePage.tsx:222",
         "frontend/src/pages/FinancePage.tsx:254",
@@ -17683,8 +17683,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:605",
+        "frontend/src/App.tsx:328",
+        "frontend/src/App.tsx:609",
         "frontend/src/pages/SalesPage.tsx:281",
         "frontend/src/components/SalesOrderDetail.tsx:2246",
         "src/sales/sales.controller.ts:13",
@@ -17765,9 +17765,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:373",
-        "frontend/src/App.tsx:635",
         "frontend/src/config/packages.ts:94",
+        "frontend/src/App.tsx:375",
+        "frontend/src/App.tsx:643",
         "src/finance/finance.controller.ts:13",
         "frontend/src/pages/FinancePage.tsx:1500",
         "frontend/src/pages/FinancePage.tsx:1503",
@@ -17851,9 +17851,9 @@
       },
       "evidence": [
         "frontend/src/utils/permissions.ts:165",
-        "frontend/src/App.tsx:610",
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:646",
+        "frontend/src/App.tsx:614",
+        "frontend/src/App.tsx:360",
+        "frontend/src/App.tsx:652",
         "frontend/src/pages/DeliveriesManagementPage.tsx:105",
         "frontend/src/pages/DeliveriesManagementPage.tsx:500",
         "frontend/src/config/packages.ts:82",
@@ -17927,9 +17927,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:373",
-        "frontend/src/App.tsx:635",
         "frontend/src/config/packages.ts:94",
+        "frontend/src/App.tsx:375",
+        "frontend/src/App.tsx:643",
         "src/finance/finance.controller.ts:13",
         "frontend/src/pages/FinancePage.tsx:173",
         "frontend/src/pages/FinancePage.tsx:1057",
@@ -18231,7 +18231,7 @@
         "date": "2026-12-12"
       },
       "evidence": [
-        "frontend/src/App.tsx:635",
+        "frontend/src/App.tsx:643",
         "frontend/src/pages/FinancePage.tsx:1584",
         "frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:242",
         "frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:212",
@@ -18337,8 +18337,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:122",
         "frontend/src/components/hr/EmployeesTab.tsx:47",
         "frontend/src/components/hr/EmployeesTab.tsx:104",
@@ -18412,8 +18412,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:146",
         "frontend/src/components/hr/ShiftsTab.tsx:23",
         "frontend/src/components/hr/ShiftsTab.tsx:63",
@@ -18490,8 +18490,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:126",
         "frontend/src/components/hr/AttendanceTab.tsx:25",
         "frontend/src/components/hr/AttendanceTab.tsx:109",
@@ -18563,8 +18563,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:126",
         "frontend/src/components/hr/AttendanceTab.tsx:41",
         "frontend/src/components/hr/AttendanceTab.tsx:129",
@@ -18633,8 +18633,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:406",
-        "frontend/src/App.tsx:683",
+        "frontend/src/App.tsx:408",
+        "frontend/src/App.tsx:693",
         "frontend/src/pages/HRPage.tsx:126",
         "frontend/src/components/hr/AttendanceTab.tsx:43",
         "frontend/src/components/hr/AttendanceTab.tsx:65",
@@ -18704,8 +18704,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:130",
         "frontend/src/components/hr/LeaveTab.tsx:52",
         "frontend/src/components/hr/LeaveTab.tsx:65",
@@ -18776,8 +18776,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:130",
         "frontend/src/components/hr/LeaveTab.tsx:82",
         "frontend/src/components/hr/LeaveTab.tsx:104",
@@ -18844,8 +18844,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:130",
         "frontend/src/components/hr/LeaveTab.tsx:37",
         "frontend/src/components/hr/LeaveTab.tsx:143",
@@ -18912,8 +18912,8 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:409",
-        "frontend/src/App.tsx:682",
+        "frontend/src/App.tsx:411",
+        "frontend/src/App.tsx:692",
         "frontend/src/pages/HRPage.tsx:138",
         "frontend/src/components/hr/PayslipTab.tsx:69",
         "frontend/src/components/hr/PayslipTab.tsx:87",
@@ -19005,8 +19005,8 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:409",
-        "frontend/src/App.tsx:682",
+        "frontend/src/App.tsx:411",
+        "frontend/src/App.tsx:692",
         "frontend/src/pages/HRPage.tsx:138",
         "frontend/src/components/hr/PayslipTab.tsx:46",
         "frontend/src/components/hr/PayslipTab.tsx:65",
@@ -19085,8 +19085,8 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:409",
-        "frontend/src/App.tsx:682",
+        "frontend/src/App.tsx:411",
+        "frontend/src/App.tsx:692",
         "frontend/src/pages/HRPage.tsx:138",
         "frontend/src/components/hr/PayslipTab.tsx:146",
         "frontend/src/components/hr/PayslipTab.tsx:198",
@@ -19164,8 +19164,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:150",
         "frontend/src/components/hr/RecruitmentTab.tsx:82",
         "frontend/src/components/hr/RecruitmentTab.tsx:289",
@@ -19230,8 +19230,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:394",
+        "frontend/src/App.tsx:662",
         "frontend/src/pages/HRPage.tsx:150",
         "frontend/src/components/hr/RecruitmentTab.tsx:61",
         "frontend/src/components/hr/RecruitmentTab.tsx:319",
@@ -19303,8 +19303,8 @@
       "evidence": [
         "frontend/src/components/hr/EmployeeReviewTab.tsx:180",
         "frontend/src/pages/ProfilePage.tsx:577",
-        "frontend/src/App.tsx:388",
-        "frontend/src/App.tsx:645",
+        "frontend/src/App.tsx:390",
+        "frontend/src/App.tsx:651",
         "frontend/src/pages/HRPage.tsx:154",
         "frontend/src/components/hr/Review360Tab.tsx:81",
         "frontend/src/components/hr/Review360Tab.tsx:113",
@@ -19457,8 +19457,8 @@
       "evidence": [
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/designs/DesignOrderForm.tsx:19",
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:619",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:628",
         "frontend/src/pages/DesignManagementPage.tsx:21",
         "frontend/src/components/designs/DesignOrderList.tsx:197",
         "frontend/src/components/designs/DesignOrderForm.tsx:63",
@@ -19546,8 +19546,8 @@
       "evidence": [
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/designs/DesignOrderDetail.tsx:36",
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:619",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:628",
         "frontend/src/pages/DesignManagementPage.tsx:21",
         "frontend/src/components/designs/DesignOrderList.tsx:138",
         "frontend/src/components/designs/DesignOrderDetail.tsx:61",
@@ -19625,14 +19625,14 @@
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/production/UnifiedDesignWorkflow.tsx:478",
         "frontend/src/components/production/UnifiedDesignWorkflow.tsx:482",
-        "frontend/src/App.tsx:355",
-        "frontend/src/App.tsx:617",
-        "frontend/src/App.tsx:389",
-        "frontend/src/App.tsx:652",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:628",
         "frontend/src/utils/premiumGuards.ts:108",
         "frontend/src/utils/premiumGuards.ts:133",
         "frontend/src/components/production/UnifiedDesignWorkflow.tsx:329",
         "frontend/src/components/production/UnifiedDesignWorkflow.tsx:1408",
+        "frontend/src/App.tsx:391",
+        "frontend/src/App.tsx:665",
         "frontend/src/pages/DesignManagementPage.tsx:24",
         "frontend/src/components/production/UnifiedDesignWorkflow.tsx:335",
         "frontend/src/components/production/UnifiedDesignWorkflow.tsx:325",
@@ -19712,8 +19712,8 @@
       "evidence": [
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/designs/DesignOrderDetail.tsx:36",
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:619",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:628",
         "frontend/src/pages/DesignManagementPage.tsx:21",
         "frontend/src/components/designs/DesignOrderList.tsx:138",
         "frontend/src/components/designs/DesignOrderDetail.tsx:61",
@@ -19784,8 +19784,8 @@
       "evidence": [
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/designs/DesignOrderDetail.tsx:36",
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:619",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:628",
         "frontend/src/pages/DesignManagementPage.tsx:21",
         "frontend/src/components/designs/DesignOrderList.tsx:138",
         "frontend/src/components/designs/DesignOrderDetail.tsx:61",
@@ -19857,8 +19857,8 @@
       "evidence": [
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/designs/DesignOrderDetail.tsx:36",
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:619",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:628",
         "frontend/src/pages/DesignManagementPage.tsx:21",
         "frontend/src/pages/DesignManagementPage.tsx:27",
         "frontend/src/components/designs/DesignOrderDetail.tsx:61",
@@ -19924,8 +19924,8 @@
       },
       "evidence": [
         "frontend/src/components/designs/DesignDashboard.tsx:19",
-        "frontend/src/App.tsx:357",
-        "frontend/src/App.tsx:619",
+        "frontend/src/App.tsx:359",
+        "frontend/src/App.tsx:628",
         "frontend/src/pages/DesignManagementPage.tsx:21",
         "frontend/src/components/designs/DesignOrderList.tsx:46",
         "frontend/src/components/designs/DesignOrderList.tsx:88",
@@ -19981,9 +19981,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:381",
-        "frontend/src/App.tsx:644",
-        "frontend/src/App.tsx:645",
+        "frontend/src/App.tsx:383",
+        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:651",
         "src/projects/projects.controller.ts:25",
         "src/projects/projects.controller.ts:36",
         "src/projects/projects.controller.ts:43",
@@ -20055,9 +20055,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:431",
-        "frontend/src/App.tsx:676",
-        "frontend/src/App.tsx:677",
+        "frontend/src/App.tsx:433",
+        "frontend/src/App.tsx:686",
+        "frontend/src/App.tsx:687",
         "src/projects/projects.controller.ts:51",
         "src/projects/projects.controller.ts:52",
         "src/projects/projects.controller.ts:65",
@@ -20130,9 +20130,9 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:381",
-        "frontend/src/App.tsx:644",
-        "frontend/src/App.tsx:645",
+        "frontend/src/App.tsx:383",
+        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:651",
         "src/projects/projects.controller.ts:25",
         "src/projects/projects.controller.ts:36",
         "src/projects/projects.controller.ts:43",
@@ -20200,9 +20200,9 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:381",
-        "frontend/src/App.tsx:644",
-        "frontend/src/App.tsx:645",
+        "frontend/src/App.tsx:383",
+        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:651",
         "src/projects/projects.controller.ts:25",
         "src/projects/projects.controller.ts:36",
         "src/projects/projects.controller.ts:43",
@@ -20266,9 +20266,9 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:431",
-        "frontend/src/App.tsx:676",
-        "frontend/src/App.tsx:677",
+        "frontend/src/App.tsx:433",
+        "frontend/src/App.tsx:686",
+        "frontend/src/App.tsx:687",
         "src/projects/projects.controller.ts:51",
         "src/projects/projects.controller.ts:52",
         "frontend/src/pages/ProjectDetailPage.tsx:397",
@@ -20337,7 +20337,7 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:640",
+        "frontend/src/App.tsx:650",
         "frontend/src/pages/WorkSpacePage.tsx:35",
         "frontend/src/pages/TasksPage.tsx:260",
         "frontend/src/pages/TasksPage.tsx:470",
@@ -20402,9 +20402,9 @@
         "date": "2026-12-26"
       },
       "evidence": [
-        "frontend/src/App.tsx:431",
-        "frontend/src/App.tsx:676",
-        "frontend/src/App.tsx:677",
+        "frontend/src/App.tsx:433",
+        "frontend/src/App.tsx:686",
+        "frontend/src/App.tsx:687",
         "src/projects/projects.controller.ts:51",
         "src/projects/projects.controller.ts:52",
         "frontend/src/pages/ProjectDetailPage.tsx:397",
@@ -20498,9 +20498,9 @@
         "date": "2026-12-26"
       },
       "evidence": [
-        "frontend/src/App.tsx:430",
-        "frontend/src/App.tsx:676",
-        "frontend/src/App.tsx:677",
+        "frontend/src/App.tsx:432",
+        "frontend/src/App.tsx:686",
+        "frontend/src/App.tsx:687",
         "src/projects/projects.controller.ts:25",
         "src/projects/projects.controller.ts:36",
         "src/projects/projects.controller.ts:43",
@@ -20575,9 +20575,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:381",
-        "frontend/src/App.tsx:644",
-        "frontend/src/App.tsx:645",
+        "frontend/src/App.tsx:383",
+        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:651",
         "src/projects/projects.controller.ts:25",
         "src/projects/projects.controller.ts:36",
         "src/projects/projects.controller.ts:43",
@@ -20638,12 +20638,12 @@
         "date": "2026-12-26"
       },
       "evidence": [
-        "frontend/src/App.tsx:429",
         "frontend/src/App.tsx:431",
-        "frontend/src/App.tsx:666",
-        "frontend/src/App.tsx:667",
-        "frontend/src/App.tsx:676",
-        "frontend/src/App.tsx:677",
+        "frontend/src/App.tsx:433",
+        "frontend/src/App.tsx:682",
+        "frontend/src/App.tsx:683",
+        "frontend/src/App.tsx:686",
+        "frontend/src/App.tsx:687",
         "frontend/src/pages/WorkSpacePage.tsx:35",
         "frontend/src/pages/WorkSpacePage.tsx:36",
         "frontend/src/pages/TasksPage.tsx:47",
@@ -20773,8 +20773,8 @@
         "date": "2026-12-26"
       },
       "evidence": [
-        "frontend/src/App.tsx:430",
-        "frontend/src/App.tsx:676",
+        "frontend/src/App.tsx:432",
+        "frontend/src/App.tsx:686",
         "frontend/src/pages/ProjectsPage.tsx:41",
         "frontend/src/pages/ProjectsPage.tsx:318",
         "frontend/src/components/projects/ProjectsDashboard.tsx:54",
@@ -20941,9 +20941,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:169",
-        "frontend/src/App.tsx:419",
-        "frontend/src/App.tsx:669",
+        "frontend/src/App.tsx:172",
+        "frontend/src/App.tsx:423",
+        "frontend/src/App.tsx:682",
         "frontend/src/config/packages.ts:106",
         "frontend/src/config/packages.ts:160",
         "src/marketing/marketing.controller.ts:16",
@@ -21015,9 +21015,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:169",
-        "frontend/src/App.tsx:419",
-        "frontend/src/App.tsx:669",
+        "frontend/src/App.tsx:172",
+        "frontend/src/App.tsx:423",
+        "frontend/src/App.tsx:682",
         "frontend/src/config/packages.ts:106",
         "frontend/src/config/packages.ts:160",
         "src/marketing/marketing.controller.ts:16",
@@ -21087,7 +21087,7 @@
         "frontend/src/pages/MarketingPage.tsx:328",
         "frontend/src/pages/TikTokInboxPage.tsx:62",
         "frontend/src/pages/TikTokCommentsPage.tsx:64",
-        "frontend/src/App.tsx:706",
+        "frontend/src/App.tsx:716",
         "frontend/src/pages/SocialChannelsPage.tsx:36",
         "frontend/src/pages/SocialChannelsPage.tsx:170",
         "frontend/src/pages/SocialChannelsPage.tsx:245",
@@ -21143,7 +21143,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:675",
+        "frontend/src/App.tsx:685",
         "frontend/src/pages/SocialOrdersPage.tsx:168",
         "frontend/src/pages/SocialOrdersPage.tsx:230",
         "frontend/src/pages/SocialOrdersPage.tsx:251",
@@ -21346,8 +21346,8 @@
       },
       "evidence": [
         "frontend/src/config/packages.ts:25",
-        "frontend/src/App.tsx:245",
-        "frontend/src/App.tsx:292"
+        "frontend/src/App.tsx:246",
+        "frontend/src/App.tsx:293"
       ],
       "related": [
         "WEB-001",
@@ -21560,8 +21560,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:290",
-        "frontend/src/App.tsx:587",
+        "frontend/src/App.tsx:291",
+        "frontend/src/App.tsx:596",
         "src/products/products.controller.ts:74",
         "src/products/products.controller.ts:142",
         "frontend/src/pages/WebsiteProductsPage.tsx:42",
@@ -21631,7 +21631,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:580",
+        "frontend/src/App.tsx:583",
         "src/products/products.controller.ts:142",
         "frontend/src/pages/WebsiteProductsPage.tsx:80",
         "frontend/src/pages/WebsiteProductsPage.tsx:97",
@@ -21734,8 +21734,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:290",
-        "frontend/src/App.tsx:587",
+        "frontend/src/App.tsx:291",
+        "frontend/src/App.tsx:596",
         "src/products/products.controller.ts:74",
         "frontend/src/pages/WebsiteProductsPage.tsx:42",
         "frontend/src/pages/WebsiteProductsPage.tsx:302"
@@ -21886,11 +21886,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:609",
+        "frontend/src/App.tsx:613",
         "frontend/src/pages/SalesPage.tsx:234",
         "frontend/src/pages/SalesPage.tsx:508",
         "src/sales/sales.controller.ts:13",
-        "frontend/src/App.tsx:612",
+        "frontend/src/App.tsx:616",
         "src/sales/sales.controller.ts:306",
         "frontend/src/pages/SalesPage.tsx:150"
       ],
@@ -21941,8 +21941,8 @@
       },
       "evidence": [
         "frontend/src/components/help/HelpAiAssistant.tsx:177",
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431"
       ],
       "related": [
@@ -21996,7 +21996,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:694"
+        "frontend/src/App.tsx:704"
       ],
       "related": [
         "AI-004",
@@ -22046,8 +22046,8 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431"
       ],
       "related": [
@@ -22096,11 +22096,11 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
-        "frontend/src/components/copilot/CopilotPanel.tsx:607",
-        "frontend/src/components/copilot/CopilotPanel.tsx:615",
+        "frontend/src/components/copilot/CopilotPanel.tsx:618",
+        "frontend/src/components/copilot/CopilotPanel.tsx:626",
         "frontend/src/components/copilot/copilotApi.ts:381"
       ],
       "related": [
@@ -22147,10 +22147,10 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
-        "frontend/src/components/copilot/CopilotPanel.tsx:868"
+        "frontend/src/components/copilot/CopilotPanel.tsx:879"
       ],
       "related": [
         "AI-006",
@@ -22197,8 +22197,8 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
         "frontend/src/components/copilot/MessageView.tsx:198"
       ],
@@ -22252,8 +22252,8 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
         "frontend/src/components/copilot/DraftCard.tsx:168"
       ],
@@ -22308,12 +22308,12 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
         "frontend/src/components/copilot/DraftCard.tsx:168",
         "frontend/src/components/copilot/draftApi.ts:77",
-        "frontend/src/App.tsx:608",
+        "frontend/src/App.tsx:615",
         "frontend/src/pages/PurchasingPage.tsx:2264",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:120",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:223"
@@ -22364,8 +22364,8 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
         "frontend/src/components/copilot/DraftCard.tsx:149",
         "frontend/src/components/copilot/DraftCard.tsx:184",
@@ -22415,8 +22415,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:248",
-        "frontend/src/App.tsx:564",
+        "frontend/src/App.tsx:250",
+        "frontend/src/App.tsx:566",
         "frontend/src/pages/AlertsPage.tsx:126",
         "frontend/src/pages/AlertsPage.tsx:184",
         "frontend/src/pages/AlertsPage.tsx:351",
@@ -22474,8 +22474,8 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:426",
-        "frontend/src/components/copilot/CopilotPanel.tsx:862",
+        "frontend/src/components/copilot/CopilotPanel.tsx:431",
+        "frontend/src/components/copilot/CopilotPanel.tsx:873",
         "frontend/src/components/documents/documentScanApi.ts:113"
       ],
       "related": [
@@ -22580,16 +22580,16 @@
         "date": "2026-12-08"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:263",
+        "frontend/src/components/copilot/CopilotPanel.tsx:268",
         "frontend/src/components/copilot/voice/voiceStateMachine.ts:425",
         "frontend/src/utils/premiumGuards.ts:124",
-        "frontend/src/App.tsx:703",
+        "frontend/src/App.tsx:711",
         "frontend/src/components/help/HelpAiAssistant.tsx:509",
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
-        "frontend/src/components/copilot/CopilotPanel.tsx:183",
-        "frontend/src/components/copilot/CopilotPanel.tsx:816",
+        "frontend/src/components/copilot/CopilotPanel.tsx:188",
+        "frontend/src/components/copilot/CopilotPanel.tsx:827",
         "frontend/src/components/copilot/voice/voiceApi.ts:91"
       ],
       "related": [
@@ -22645,8 +22645,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:390",
-        "frontend/src/App.tsx:651",
+        "frontend/src/App.tsx:391",
+        "frontend/src/App.tsx:661",
         "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:171",
         "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:239",
         "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:668",
@@ -22701,8 +22701,8 @@
         "frontend/src/components/copilot/draftApi.ts:52",
         "frontend/src/components/documents/documentScanTransformers.ts:581",
         "frontend/src/components/crm/LeadCarePanel.tsx:97",
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
         "frontend/src/components/copilot/copilotApi.ts:84",
         "frontend/src/components/copilot/voice/voiceStateMachine.ts:259"
@@ -22755,10 +22755,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
-        "frontend/src/App.tsx:694"
+        "frontend/src/App.tsx:704"
       ],
       "related": [
         "AI-003",
@@ -22807,11 +22807,11 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431",
         "frontend/src/components/copilot/MessageView.tsx:198",
-        "frontend/src/components/copilot/CopilotPanel.tsx:607",
+        "frontend/src/components/copilot/CopilotPanel.tsx:618",
         "frontend/src/components/copilot/DraftCard.tsx:149"
       ],
       "related": [
@@ -22858,9 +22858,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:703",
-        "frontend/src/components/copilot/CopilotPanel.tsx:548",
-        "frontend/src/components/copilot/CopilotPanel.tsx:843",
+        "frontend/src/App.tsx:711",
+        "frontend/src/components/copilot/CopilotPanel.tsx:553",
+        "frontend/src/components/copilot/CopilotPanel.tsx:854",
         "frontend/src/components/copilot/copilotApi.ts:431"
       ],
       "related": [
@@ -22909,7 +22909,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:654",
+        "frontend/src/App.tsx:667",
         "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:192",
         "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:341",
         "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:424"
@@ -22964,7 +22964,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:658",
+        "frontend/src/App.tsx:668",
         "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:137",
         "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:328",
         "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:345",
@@ -23021,7 +23021,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:659",
+        "frontend/src/App.tsx:669",
         "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:157",
         "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:295",
         "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:400",
@@ -23077,9 +23077,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:678",
-        "frontend/src/App.tsx:440",
-        "frontend/src/App.tsx:459",
+        "frontend/src/App.tsx:688",
+        "frontend/src/App.tsx:442",
+        "frontend/src/App.tsx:461",
         "frontend/src/pages/AiDashboardPage.tsx:17",
         "frontend/src/pages/AiDashboardPage.tsx:45",
         "frontend/src/pages/AiDashboardPage.tsx:51",
@@ -23148,15 +23148,15 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:428",
-        "frontend/src/App.tsx:438",
-        "frontend/src/App.tsx:450",
-        "frontend/src/App.tsx:276",
-        "frontend/src/App.tsx:600",
-        "frontend/src/App.tsx:361",
-        "frontend/src/App.tsx:635",
-        "frontend/src/App.tsx:405",
-        "frontend/src/App.tsx:666",
+        "frontend/src/App.tsx:431",
+        "frontend/src/App.tsx:439",
+        "frontend/src/App.tsx:451",
+        "frontend/src/App.tsx:278",
+        "frontend/src/App.tsx:608",
+        "frontend/src/App.tsx:363",
+        "frontend/src/App.tsx:643",
+        "frontend/src/App.tsx:406",
+        "frontend/src/App.tsx:676",
         "frontend/src/pages/UserGroupsPage.tsx:26",
         "frontend/src/pages/HRPage.tsx:60",
         "frontend/src/pages/HRPage.tsx:122",
@@ -23277,10 +23277,10 @@
       },
       "evidence": [
         "frontend/src/utils/permissions.ts:165",
+        "frontend/src/App.tsx:328",
         "frontend/src/App.tsx:325",
-        "frontend/src/App.tsx:323",
-        "frontend/src/App.tsx:379",
-        "frontend/src/App.tsx:610",
+        "frontend/src/App.tsx:381",
+        "frontend/src/App.tsx:614",
         "frontend/src/App.tsx:615",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
@@ -23293,8 +23293,8 @@
         "src/sales/sales.service.ts:752",
         "src/sales/sales.service.ts:1906",
         "src/inventory/inventory.service.ts:860",
-        "frontend/src/App.tsx:610",
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:611",
+        "frontend/src/App.tsx:616",
         "frontend/src/components/SalesOrderDetail.tsx:1390",
         "frontend/src/components/SalesOrderDetail.tsx:2212"
       ],
@@ -23414,14 +23414,14 @@
       },
       "evidence": [
         "frontend/src/utils/permissions.ts:117",
-        "frontend/src/App.tsx:316",
-        "frontend/src/App.tsx:595",
-        "frontend/src/App.tsx:276",
-        "frontend/src/App.tsx:342",
-        "frontend/src/App.tsx:379",
-        "frontend/src/App.tsx:623",
-        "frontend/src/App.tsx:362",
-        "frontend/src/App.tsx:509",
+        "frontend/src/App.tsx:318",
+        "frontend/src/App.tsx:598",
+        "frontend/src/App.tsx:277",
+        "frontend/src/App.tsx:344",
+        "frontend/src/App.tsx:381",
+        "frontend/src/App.tsx:627",
+        "frontend/src/App.tsx:364",
+        "frontend/src/App.tsx:510",
         "frontend/src/pages/MaterialsPage.tsx:14",
         "frontend/src/pages/SuppliersPage.tsx:23",
         "frontend/src/pages/PurchasingPage.tsx:90",
@@ -23547,9 +23547,9 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:306",
-        "frontend/src/App.tsx:611",
-        "frontend/src/App.tsx:615",
+        "frontend/src/App.tsx:307",
+        "frontend/src/App.tsx:620",
+        "frontend/src/App.tsx:618",
         "frontend/src/App.tsx:615",
         "frontend/src/pages/DashboardPage.tsx:79",
         "frontend/src/pages/settings/OperationsConfigTab.tsx:86",
@@ -23709,12 +23709,12 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:586",
-        "frontend/src/App.tsx:617",
-        "frontend/src/App.tsx:340",
-        "frontend/src/App.tsx:361",
-        "frontend/src/App.tsx:651",
-        "frontend/src/App.tsx:655",
+        "frontend/src/App.tsx:587",
+        "frontend/src/App.tsx:621",
+        "frontend/src/App.tsx:342",
+        "frontend/src/App.tsx:363",
+        "frontend/src/App.tsx:657",
+        "frontend/src/App.tsx:661",
         "frontend/src/pages/DashboardPage.tsx:79",
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/designs/DesignOrderForm.tsx:19",
@@ -23884,15 +23884,15 @@
       "evidence": [
         "frontend/src/utils/permissions.ts:117",
         "frontend/src/utils/permissions.ts:165",
-        "frontend/src/App.tsx:595",
-        "frontend/src/App.tsx:610",
-        "frontend/src/App.tsx:323",
-        "frontend/src/App.tsx:342",
-        "frontend/src/App.tsx:372",
-        "frontend/src/App.tsx:379",
-        "frontend/src/App.tsx:684",
-        "frontend/src/App.tsx:655",
-        "frontend/src/App.tsx:663",
+        "frontend/src/App.tsx:598",
+        "frontend/src/App.tsx:614",
+        "frontend/src/App.tsx:325",
+        "frontend/src/App.tsx:344",
+        "frontend/src/App.tsx:373",
+        "frontend/src/App.tsx:381",
+        "frontend/src/App.tsx:690",
+        "frontend/src/App.tsx:661",
+        "frontend/src/App.tsx:669",
         "frontend/src/pages/SuppliersPage.tsx:41",
         "frontend/src/pages/DeliveriesManagementPage.tsx:105",
         "frontend/src/pages/FinancePage.tsx:101",
@@ -24036,8 +24036,8 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/App.tsx:408",
-        "frontend/src/App.tsx:679",
+        "frontend/src/App.tsx:409",
+        "frontend/src/App.tsx:685",
         "frontend/src/pages/DashboardPage.tsx:79",
         "frontend/src/pages/HRPage.tsx:60",
         "frontend/src/pages/HRPage.tsx:122",
@@ -24173,11 +24173,11 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:323",
-        "frontend/src/App.tsx:379",
-        "frontend/src/App.tsx:650",
-        "frontend/src/App.tsx:649",
-        "frontend/src/App.tsx:651",
+        "frontend/src/App.tsx:325",
+        "frontend/src/App.tsx:381",
+        "frontend/src/App.tsx:652",
+        "frontend/src/App.tsx:657",
+        "frontend/src/App.tsx:657",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
         "frontend/src/pages/sales/BodFollowUpPage.tsx:63",
@@ -24294,10 +24294,10 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:323",
-        "frontend/src/App.tsx:379",
-        "frontend/src/App.tsx:677",
-        "frontend/src/App.tsx:675",
+        "frontend/src/App.tsx:325",
+        "frontend/src/App.tsx:381",
+        "frontend/src/App.tsx:683",
+        "frontend/src/App.tsx:685",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
         "frontend/src/pages/sales/BodFollowUpPage.tsx:63",
@@ -24417,14 +24417,14 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/App.tsx:428",
-        "frontend/src/App.tsx:438",
-        "frontend/src/App.tsx:450",
-        "frontend/src/App.tsx:683",
-        "frontend/src/App.tsx:684",
-        "frontend/src/App.tsx:686",
-        "frontend/src/App.tsx:691",
-        "frontend/src/App.tsx:697",
+        "frontend/src/App.tsx:431",
+        "frontend/src/App.tsx:439",
+        "frontend/src/App.tsx:451",
+        "frontend/src/App.tsx:689",
+        "frontend/src/App.tsx:690",
+        "frontend/src/App.tsx:692",
+        "frontend/src/App.tsx:699",
+        "frontend/src/App.tsx:701",
         "frontend/src/pages/UserGroupsPage.tsx:26",
         "frontend/src/pages/HRPage.tsx:60",
         "frontend/src/pages/HRPage.tsx:122",

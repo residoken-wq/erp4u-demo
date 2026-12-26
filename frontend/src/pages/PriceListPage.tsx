@@ -181,7 +181,7 @@ const PriceListsPage: React.FC = () => {
 
     const listColumns = [
         {
-            title: 'Tên Bảng Giá', dataIndex: 'name',
+            title: 'Tên bảng giá', dataIndex: 'name',
             render: (t: any) => <span style={{ fontWeight: 600, fontSize: 15, color: '#272F72' }}>{t}</span>
         },
         {
@@ -233,11 +233,11 @@ const PriceListsPage: React.FC = () => {
             }
         },
         {
-            title: 'Giới hạn (Nếu có)',
+            title: 'Giới hạn (nếu có)',
             render: (_: any, r: any) => (
                 <div style={{ fontSize: 12, color: '#888' }}>
-                    {r.min_margin && <div>Margin Min: {r.min_margin}%</div>}
-                    {r.min_price && <div>Giá Min: {formatCurrencyVND(Number(r.min_price))}</div>}
+                    {r.min_margin && <div>Biên lãi tối thiểu: {r.min_margin}%</div>}
+                    {r.min_price && <div>Giá tối thiểu: {formatCurrencyVND(Number(r.min_price))}</div>}
                 </div>
             )
         }
@@ -246,8 +246,8 @@ const PriceListsPage: React.FC = () => {
     return (
         <div style={{ paddingBottom: 20 }}>
             <Card
-                title={<Title level={4} style={{ margin: 0 }}>Quản Lý Bảng Giá Theo Nhóm (Price Lists)</Title>}
-                extra={canCreate && <Button disabled={!canViewGroups || !groupsReady} type="primary" icon={<PlusOutlined />} onClick={() => { setIsModalOpen(true); formList.resetFields() }}>Tạo Bảng Giá Mới</Button>}
+                title={<Title level={4} style={{ margin: 0 }}>Bảng giá theo nhóm khách hàng</Title>}
+                extra={canCreate && <Button disabled={!canViewGroups || !groupsReady} type="primary" icon={<PlusOutlined />} onClick={() => { setIsModalOpen(true); formList.resetFields() }}>Tạo bảng giá mới</Button>}
                 bordered={false}
                 style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
             >
@@ -286,15 +286,15 @@ const PriceListsPage: React.FC = () => {
                                 : <Tag>Không áp dụng</Tag> },
                             { title: 'Đơn giá', align: 'right' as const, render: (_: any, r: any) => r.result.applied ? formatCurrencyVND(r.result.unitPrice) : '-' },
                             { title: 'Thành tiền', align: 'right' as const, render: (_: any, r: any) => r.result.applied ? formatCurrencyVND(r.result.lineTotal) : '-' },
-                            { title: 'Lý do', render: (_: any, r: any) => <span>{r.result.message}{r.result.belowMinPrice ? ' Lưu ý: thấp hơn Giá Min.' : ''}</span> },
+                            { title: 'Lý do', render: (_: any, r: any) => <span>{r.result.message}{r.result.belowMinPrice ? ' Lưu ý: thấp hơn giá tối thiểu.' : ''}</span> },
                         ]} />
                 )}
             </Card>
 
             {/* MODAL TẠO */}
-            <Modal title="Thiết lập Bảng Giá Mới" open={isModalOpen} onCancel={() => setIsModalOpen(false)} onOk={() => formList.submit()}>
+            <Modal title="Thiết lập bảng giá mới" open={isModalOpen} onCancel={() => setIsModalOpen(false)} onOk={() => formList.submit()}>
                 <Form form={formList} layout="vertical" onFinish={handleCreateList}>
-                    <Form.Item name="name" label="Tên Bảng Giá" rules={[{ required: true }]}><Input placeholder="VD: Giá bán lẻ - Nhóm Sale HN" /></Form.Item>
+                    <Form.Item name="name" label="Tên bảng giá" rules={[{ required: true }]}><Input placeholder="VD: Giá bán lẻ - Nhóm kinh doanh HN" /></Form.Item>
                     <Row gutter={16}>
                         <Col span={12}>
                             <Form.Item name="group_id" label="Nhóm nhân viên dùng bảng giá này" extra="Chỉ để phân loại; không ảnh hưởng quyền sửa bảng giá." rules={[{ required: true }]}>
@@ -310,10 +310,10 @@ const PriceListsPage: React.FC = () => {
             </Modal>
 
             {/* DRAWER RULES */}
-            <Drawer title={currentPriceList ? `Cấu hình chi tiết: ${currentPriceList.name}` : 'Chi tiết Bảng Giá'} width={800} open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} bodyStyle={{ paddingTop: 10, background: '#f0f2f5' }}>
+            <Drawer title={currentPriceList ? `Cấu hình chi tiết: ${currentPriceList.name}` : 'Chi tiết bảng giá'} width={800} open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} bodyStyle={{ paddingTop: 10, background: '#f0f2f5' }}>
                 {canCreate && <div style={{ background: '#fff', padding: 20, borderRadius: 8, marginBottom: 15, boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
-                        <div style={{ fontWeight: 600, color: '#0050b3', textTransform: 'uppercase', fontSize: 13 }}>Thêm / Cập nhật Giá Sỉ</div>
+                        <div style={{ fontWeight: 600, color: '#0050b3', textTransform: 'uppercase', fontSize: 13 }}>Thêm / cập nhật giá sỉ</div>
                         <Tooltip title={aiPricingGuard.reason}>
                             <span>
                                 <Button
@@ -323,7 +323,7 @@ const PriceListsPage: React.FC = () => {
                                     disabled={!aiPricingGuard.allowed}
                                     onClick={openAiModal}
                                 >
-                                    AI Trợ Giá
+                                    AI trợ giá
                                 </Button>
                             </span>
                         </Tooltip>
@@ -336,16 +336,16 @@ const PriceListsPage: React.FC = () => {
                                     <Select
                                         showSearch
                                         options={products}
-                                        placeholder="Tìm kiếm SKU hoặc Tên sản phẩm..."
+                                        placeholder="Tìm kiếm SKU hoặc tên sản phẩm..."
                                         optionFilterProp="label"
                                         filterOption={(input: string, option: any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
                                     />
                                 </Form.Item>
                             </Col>
-                            <Col span={8}><Form.Item label=" " colon={false}><Button type="primary" htmlType="submit" icon={<PlusOutlined />} block>Lưu Cấu Hình</Button></Form.Item></Col>
+                            <Col span={8}><Form.Item label=" " colon={false}><Button type="primary" htmlType="submit" icon={<PlusOutlined />} block>Lưu cấu hình</Button></Form.Item></Col>
                         </Row>
 
-                        <Divider orientation="left" style={{ margin: '5px 0 15px 0', fontSize: 13, color: '#fa541c' }}>Bảng Giá Sỉ (Đề xuất)</Divider>
+                        <Divider orientation="left" style={{ margin: '5px 0 15px 0', fontSize: 13, color: '#fa541c' }}>Bảng giá sỉ (đề xuất)</Divider>
                         <Row gutter={16}>
                             <Col span={8}>
                                 <Form.Item name="price_100" label="Từ SL 100 → Giá (giá gốc)" rules={[{ required: true }]}>
@@ -365,10 +365,10 @@ const PriceListsPage: React.FC = () => {
                             </Col>
                         </Row>
 
-                        <Divider orientation="left" style={{ margin: '15px 0 15px 0', fontSize: 12 }}>Giới hạn (Tùy chọn)</Divider>
+                        <Divider orientation="left" style={{ margin: '15px 0 15px 0', fontSize: 12 }}>Giới hạn (tùy chọn)</Divider>
                         <Row gutter={16}>
-                            <Col span={6}><Form.Item name="min_price" label="Giá Min (₫)"><InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="Thấp nhất" /></Form.Item></Col>
-                            <Col span={6}><Form.Item name="min_margin" label="Margin Min (%)"><InputNumber style={{ width: '100%' }} placeholder="Lãi min" /></Form.Item></Col>
+                            <Col span={6}><Form.Item name="min_price" label="Giá tối thiểu (₫)"><InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="Thấp nhất" /></Form.Item></Col>
+                            <Col span={6}><Form.Item name="min_margin" label="Biên lãi tối thiểu (%)"><InputNumber style={{ width: '100%' }} placeholder="Lãi tối thiểu" /></Form.Item></Col>
                         </Row>
                     </Form>
                 </div>}

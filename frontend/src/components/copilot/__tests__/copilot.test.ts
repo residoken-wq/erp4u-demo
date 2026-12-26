@@ -17,6 +17,9 @@ import {
   fetchWithAuth,
 } from '../copilotApi.ts';
 import { handleUnauthorized } from '../../../utils/authSession.ts';
+import { FLOATING_ACTION_BOTTOM, FLOATING_ACTION_SAFE_BOTTOM, FLOATING_ACTION_SIZE } from '../../../config/layout.ts';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { PackageKey } from '../../../config/packages.ts';
 
 test('Copilot API & UI Unit Tests (Task P9b2 & P9b2-r2)', async (t) => {
@@ -334,5 +337,14 @@ test('Copilot API & UI Unit Tests (Task P9b2 & P9b2-r2)', async (t) => {
     const enabledNone = () => false;
     const suggestionsNone = getSuggestedQuestions(enabledNone);
     assert.strictEqual(suggestionsNone.length >= 2, true);
+  });
+
+  await t.test('Shared floating layout constants keep Content clear of Copilot FloatButton', () => {
+    assert.strictEqual(FLOATING_ACTION_SAFE_BOTTOM >= FLOATING_ACTION_BOTTOM, true);
+    assert.strictEqual(FLOATING_ACTION_SIZE > 0, true);
+    const appSrc = readFileSync(resolve(import.meta.dirname, '../../../App.tsx'), 'utf8');
+    const panelSrc = readFileSync(resolve(import.meta.dirname, '../CopilotPanel.tsx'), 'utf8');
+    assert.ok(appSrc.includes('FLOATING_ACTION_SAFE_BOTTOM'));
+    assert.ok(panelSrc.includes('FLOATING_ACTION_BOTTOM'));
   });
 });

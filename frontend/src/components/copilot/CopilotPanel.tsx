@@ -54,6 +54,11 @@ import usePermission from '../../hooks/usePermission';
 import useMobile from '../../hooks/useMobile';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { brandColors } from '../../theme/brand';
+import {
+  FLOATING_ACTION_BOTTOM,
+  FLOATING_ACTION_RIGHT,
+  FLOATING_ACTION_SIZE,
+} from '../../config/layout';
 import { ConversationList } from './ConversationList';
 import { MessageView } from './MessageView';
 import {
@@ -551,7 +556,13 @@ export const CopilotPanel: React.FC = () => {
       <FloatButton
         icon={<RobotOutlined style={{ fontSize: 20, color: brandColors.mint }} />}
         type="primary"
-        style={{ right: 24, bottom: 80, width: 48, height: 48, background: brandColors.navy }}
+        style={{
+          right: FLOATING_ACTION_RIGHT,
+          bottom: FLOATING_ACTION_BOTTOM,
+          width: FLOATING_ACTION_SIZE,
+          height: FLOATING_ACTION_SIZE,
+          background: brandColors.navy,
+        }}
         onClick={() => setOpen(true)}
         tooltip="ERP4U Copilot"
       />
