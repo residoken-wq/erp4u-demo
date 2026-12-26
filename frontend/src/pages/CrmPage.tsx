@@ -1,5 +1,4 @@
-import ColumnVisibilityPicker from '../components/common/ColumnVisibilityPicker';
-import { useColumnVisibility } from '../utils/columnVisibility';
+import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
 import { isQuoteRow, quoteLabels, quoteViews } from '../utils/quoteViews';
 import type { MenuProps } from 'antd';
 import { leadConversion } from '../utils/salesKpiDefinitions';
@@ -618,8 +617,7 @@ const CrmPage: React.FC = () => {
         { key: 'date', title: 'Ngày tạo', width: 125, dataIndex: 'order_date', render: (t: any) => <small>{t ? dayjs(t).format('DD/MM/YYYY') : '-'}</small> },
         { key: 'actions', title: 'Thao tác', locked: true, align: 'center' as const, width: 175, render: (_: unknown, r: any) => quoteActions(r) },
     ];
-    const { visible, change } = useColumnVisibility('crm_quotes_visible_columns', quoteColumns);
-    const shownColumns = quoteColumns.filter(c => visible.includes(c.key));
+    const { visibleColumns, pickerProps } = useColumnVisibility('crm_quotes_visible_columns', quoteColumns);
 
     return (
         <div style={{ minWidth: 0, maxWidth: '100%' }}>
@@ -859,7 +857,7 @@ const CrmPage: React.FC = () => {
                                             ))}
                                         </Space>
                                         <Space wrap>
-                                            {!isMobile && <ColumnVisibilityPicker columns={quoteColumns} visible={visible} onChange={change} />}
+                                            {!isMobile && <ColumnVisibilityPicker {...pickerProps} />}
                                             {canCreate && <Button type="primary" onClick={() => openDetailModal(null, true)} icon={<PlusOutlined />}>{isMobile ? 'Tạo' : 'Tạo Báo Giá'}</Button>}
                                         </Space>
                                     </div>
@@ -917,8 +915,8 @@ const CrmPage: React.FC = () => {
                                             }}
                                         />
                                     ) : (
-                                        <Table key={quoteView} dataSource={views[quoteView]} columns={shownColumns} rowKey="id"
-                                            scroll={{ x: shownColumns.reduce((sum, c) => sum + c.width, 0) }} pagination={{ pageSize: 8 }} />
+                                        <Table key={quoteView} dataSource={views[quoteView]} columns={visibleColumns} rowKey="id"
+                                            scroll={{ x: visibleColumns.reduce((sum, c) => sum + c.width, 0) }} pagination={{ pageSize: 8 }} />
                                     )}
                                 </>
                             )

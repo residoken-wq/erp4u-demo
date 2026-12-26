@@ -350,9 +350,9 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:609',
-            'frontend/src/pages/CrmPage.tsx:399',
-            'frontend/src/pages/CrmPage.tsx:402',
-            'frontend/src/pages/CrmPage.tsx:602',
+            'frontend/src/pages/CrmPage.tsx:398',
+            'frontend/src/pages/CrmPage.tsx:401',
+            'frontend/src/pages/CrmPage.tsx:601',
             'frontend/src/App.tsx:614',
             'src/sales/sales.controller.ts:329',
             'src/sales/sales.controller.ts:330',

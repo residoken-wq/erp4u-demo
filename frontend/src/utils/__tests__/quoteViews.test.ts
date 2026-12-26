@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuoteRow, quoteViews } from '../quoteViews.ts';
-import { visibleKeys } from '../columnVisibility.ts';
+import { readHiddenColumns, serializeHiddenColumns } from '../columnVisibility.ts';
 
 test('CRM excludes direct orders, including cancelled SO and web orders', () => {
     for (const status of ['QUOTATION', 'CANCELLED', 'SO_PENDING', 'COMPLETED']) {
@@ -30,6 +30,6 @@ test('converted quotes retain their code and membership follows current status a
 test('stored column selection cannot hide locked columns or add stale ones', () => {
     const columns = [{ key: 'code', title: 'Mã', locked: true }, { key: 'date', title: 'Ngày' },
         { key: 'actions', title: 'Thao tác', locked: true }];
-    assert.deepEqual(visibleKeys(columns, ['old']), ['code', 'actions']);
-    assert.deepEqual(visibleKeys(columns, null), ['code', 'date', 'actions']);
+    assert.deepEqual(readHiddenColumns(serializeHiddenColumns(columns, ['code', 'date', 'actions', 'old']), columns), ['date']);
+    assert.deepEqual(readHiddenColumns(null, columns), []);
 });
