@@ -131,7 +131,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/CrmPage.tsx:446",
             "frontend/src/App.tsx:600",
             "src/sales/sales.controller.ts:13",
-            "frontend/src/App.tsx:489",
+            "frontend/src/App.tsx:490",
             "src/sales/sales.controller.ts:299",
             "frontend/src/pages/CrmPage.tsx:847",
             "frontend/src/pages/CrmPage.tsx:606",
@@ -178,7 +178,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         audience: ["Khách hàng có liên kết Portal"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:513",
+            "frontend/src/App.tsx:514",
             "frontend/src/pages/PortalQuotePage.tsx:168",
             "frontend/src/pages/PortalQuotePage.tsx:199",
             "frontend/src/pages/PortalQuotePage.tsx:207",
@@ -566,7 +566,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         evidence: [
             "src/customers/customers.controller.ts:70",
             "src/products/products.controller.ts:68",
-            "frontend/src/App.tsx:628",
+            "frontend/src/App.tsx:629",
             "src/sales/sales.controller.ts:13",
             "src/sales/sales.controller.ts:98",
             "src/sales/sales.controller.ts:112",
@@ -623,7 +623,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/components/ExcelUploadModal.tsx:103",
-            "frontend/src/App.tsx:572",
+            "frontend/src/App.tsx:573",
             "frontend/src/pages/UploadPage.tsx:87",
             "frontend/src/pages/UploadPage.tsx:88",
             "frontend/src/pages/UploadPage.tsx:108",
@@ -1280,7 +1280,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên bán hàng', 'Quản lý bán hàng'],
         verifiedAt: { sha: '0a87e572', date: '2026-12-26' },
         evidence: [
-            'frontend/src/App.tsx:307',
+            'frontend/src/App.tsx:308',
             'frontend/src/App.tsx:630',
             'src/sales/sales.controller.ts:69',
             'src/sales/sales.controller.ts:364',

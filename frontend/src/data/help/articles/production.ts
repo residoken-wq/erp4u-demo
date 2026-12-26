@@ -53,7 +53,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên kế hoạch"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:634',
+            'frontend/src/App.tsx:635',
             'frontend/src/pages/PlanningPage.tsx:157',
             'frontend/src/pages/PlanningPage.tsx:187',
             'frontend/src/pages/PlanningPage.tsx:211',
@@ -316,7 +316,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên quản trị danh mục sản xuất"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:636',
+            'frontend/src/App.tsx:637',
             'frontend/src/pages/ProcessesPage.tsx:16',
             'frontend/src/pages/ProcessesPage.tsx:32',
             'frontend/src/pages/ProcessesPage.tsx:65',
@@ -409,7 +409,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên kế hoạch gia công"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:634',
+            'frontend/src/App.tsx:635',
             'frontend/src/pages/PlanningPage.tsx:233',
             'frontend/src/pages/PlanningPage.tsx:429',
             'frontend/src/components/planning/PfoDetailTabs.tsx:572',
@@ -522,7 +522,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên kế hoạch gia công"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:634',
+            'frontend/src/App.tsx:635',
             'frontend/src/pages/PlanningPage.tsx:265',
             'frontend/src/pages/PlanningPage.tsx:267',
             'frontend/src/pages/PlanningPage.tsx:571',
@@ -578,9 +578,9 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:622',
-            'frontend/src/App.tsx:598',
+            'frontend/src/App.tsx:599',
             'frontend/src/App.tsx:596',
-            'frontend/src/App.tsx:572',
+            'frontend/src/App.tsx:573',
             'frontend/src/pages/PurchasingPage.tsx:699',
             'frontend/src/pages/PurchasingPage.tsx:872',
             'frontend/src/pages/PurchasingPage.tsx:878',

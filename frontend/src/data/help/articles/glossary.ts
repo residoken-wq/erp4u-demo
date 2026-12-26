@@ -117,7 +117,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         audience: ["Người dùng"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:576",
+            "frontend/src/App.tsx:577",
             "frontend/src/App.tsx:278",
             "src/products/products.controller.ts:74",
             "src/products/products.controller.ts:105",
@@ -229,7 +229,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:613",
-            "frontend/src/App.tsx:343",
+            "frontend/src/App.tsx:344",
             "frontend/src/pages/PurchasingPage.tsx:132",
             "frontend/src/pages/PurchasingPage.tsx:570",
             "src/purchasing/purchasing.controller.ts:28",
@@ -301,7 +301,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         audience: ["Người dùng"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:576",
+            "frontend/src/App.tsx:577",
             "src/products/products.controller.ts:230",
             "src/products/products.controller.ts:246",
             "frontend/src/pages/ProductsPage.tsx:237",
@@ -402,7 +402,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên sản xuất"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:628",
+            "frontend/src/App.tsx:629",
             "frontend/src/pages/QCPage.tsx:65",
             "frontend/src/pages/QCPage.tsx:190",
             "frontend/src/pages/QCPage.tsx:209",
@@ -439,8 +439,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên tài chính"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:634",
-            "frontend/src/App.tsx:372",
+            "frontend/src/App.tsx:635",
+            "frontend/src/App.tsx:373",
             "src/finance/cash-flow.controller.ts:44",
             "src/finance/cash-flow.controller.ts:55",
         ],
@@ -471,7 +471,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên tài chính"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:634",
+            "frontend/src/App.tsx:635",
             "frontend/src/pages/FinancePage.tsx:1057",
             "src/finance/finance.controller.ts:85",
             "src/finance/cash-flow.controller.ts:21",

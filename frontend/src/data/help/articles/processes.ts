@@ -186,10 +186,10 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên quản lý định mức', 'Nhân viên kế hoạch', 'Nhân viên QC', 'Nhân viên kho'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:576',
+            'frontend/src/App.tsx:577',
             'src/products/products.controller.ts:246',
             'frontend/src/App.tsx:625',
-            'frontend/src/App.tsx:628',
+            'frontend/src/App.tsx:629',
             'frontend/src/App.tsx:589',
             'frontend/src/components/products/ProductBOMTab.tsx:64',
             'frontend/src/pages/PlanningPage.tsx:124',
@@ -322,7 +322,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         audience: ['Kế toán có quyền xem Tài chính', 'Kế toán ghi thu', 'Kế toán đối chiếu'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:634',
+            'frontend/src/App.tsx:635',
             'frontend/src/App.tsx:605',
             'src/sales/sales.controller.ts:188',
             'src/sales/sales.controller.ts:190',
@@ -396,7 +396,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         audience: ['Kế toán có quyền xem Tài chính', 'Kế toán thanh toán', 'Kế toán đối chiếu'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:634',
+            'frontend/src/App.tsx:635',
             'frontend/src/App.tsx:613',
             'frontend/src/pages/FinancePage.tsx:1500',
             'frontend/src/pages/FinancePage.tsx:1503',
@@ -676,7 +676,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:326',
             'frontend/src/App.tsx:649',
-            'frontend/src/App.tsx:656',
+            'frontend/src/App.tsx:658',
             'src/sales/sales.controller.ts:350',
             'frontend/src/pages/CustomersPage.tsx:420',
             'frontend/src/pages/CrmPage.tsx:1041',
@@ -746,7 +746,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/components/hr/RecruitmentTab.tsx:578',
             'frontend/src/components/hr/EmployeeReviewTab.tsx:180',
-            'frontend/src/App.tsx:657',
+            'frontend/src/App.tsx:659',
             'frontend/src/pages/HRPage.tsx:50',
             'frontend/src/pages/HRPage.tsx:120',
             'frontend/src/pages/HRPage.tsx:151',
@@ -868,9 +868,9 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         audience: ['Quản lý dự án', 'Thành viên dự án', 'Ban điều hành'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:377',
+            'frontend/src/App.tsx:378',
             'frontend/src/App.tsx:635',
-            'frontend/src/App.tsx:636',
+            'frontend/src/App.tsx:637',
             'frontend/src/pages/ProjectsPage.tsx:65',
             'frontend/src/pages/ProjectsPage.tsx:460',
             'frontend/src/pages/ProjectDetailPage.tsx:768',
@@ -928,7 +928,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên marketing', 'Nhân viên kinh doanh', 'Trưởng phòng kinh doanh'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:688',
+            'frontend/src/App.tsx:686',
             'frontend/src/App.tsx:617',
             'src/sales/sales.controller.ts:350',
             'frontend/src/pages/MarketingPage.tsx:54',
@@ -987,7 +987,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         audience: ['Quản trị website', 'Nhân viên bán hàng trực tuyến', 'Nhân viên xử lý đơn'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:598",
+            "frontend/src/App.tsx:599",
             "src/sales/sales.controller.ts:315",
             "frontend/src/pages/CrmPage.tsx:132",
             "src/system/system.controller.ts:149",
