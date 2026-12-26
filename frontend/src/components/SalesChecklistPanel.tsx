@@ -2,9 +2,10 @@ import { salesOrderStatus } from '../utils/salesOrderStatus';
 import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState } from 'react';
 import { Checkbox, List, Tag, Progress, Button, Input, message, Collapse, Tooltip, Spin, Empty } from 'antd';
-import { PlusOutlined, DeleteOutlined, CheckCircleOutlined, ClockCircleOutlined, SyncOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, CheckCircleOutlined, ClockCircleOutlined, SyncOutlined, UserOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
+import { getSalesOrderStatusMeta } from '../utils/salesOrderDetailHelpers';
 
 interface ChecklistItem {
     id: number;
@@ -14,6 +15,9 @@ interface ChecklistItem {
     is_completed: boolean;
     completed_at?: string;
     completed_by?: string;
+    assigned_to_name?: string;
+    assignee_name?: string;
+    assigned_to?: { full_name?: string; username?: string } | null;
     due_date?: string;
     note?: string;
     sort_order: number;
@@ -33,19 +37,26 @@ interface ChecklistData {
 interface Props {
     orderId: number;
     orderStatus?: string;
+    assigneeName?: string;
     onRefresh?: () => void;
 }
 
 const STAGE_LABELS: Record<string, { label: string; color: string }> = {
     QUOTATION: { label: 'Báo giá', color: 'blue' },
     SO_PENDING: { label: 'Chờ xử lý', color: 'orange' },
+    SAMPLE_APPROVED: { label: 'Đã duyệt mẫu SX', color: 'cyan' },
+    DEPOSITED: { label: 'Đã đặt cọc', color: 'purple' },
+    PLANNED: { label: 'Đã lập kế hoạch', color: 'geekblue' },
     IN_PRODUCTION: { label: 'Sản xuất', color: 'purple' },
+    MANUFACTURING_COMPLETED: { label: 'Hoàn thành SX', color: 'gold' },
+    PARTIAL_DELIVERY: { label: 'Giao 1 phần', color: 'cyan' },
     DELIVERED: { label: 'Đã giao', color: 'green' },
     COMPLETED: { label: 'Hoàn thành', color: 'cyan' },
+    CANCELLED: { label: 'Đã hủy', color: 'red' },
     CUSTOM: { label: 'Tùy chỉnh', color: 'magenta' },
 };
 
-const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh }) => {
+const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, assigneeName, onRefresh }) => {
     const canUpdate = usePermission('SALES', 'update');
     const canDelete = usePermission('SALES', 'delete');
     const [checklist, setChecklist] = useState<ChecklistData | null>(null);
@@ -144,12 +155,13 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
         return acc;
     }, {} as Record<string, ChecklistItem[]>);
 
-    const stageOrder = ['QUOTATION', 'SO_PENDING', 'IN_PRODUCTION', 'DELIVERED', 'COMPLETED', 'CUSTOM'];
+    const stageOrder = ['QUOTATION', 'SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PARTIAL_DELIVERY', 'DELIVERED', 'COMPLETED', 'CUSTOM'];
+    const orderStatusLabel = getSalesOrderStatusMeta(orderStatus).label;
 
     return (
         <div style={{ padding: '0 8px' }}>
             {/* Progress Bar */}
-            <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 12 }}>
                 <Progress
                     percent={checklist.progress.percent}
                     format={() => `${checklist.progress.completed}/${checklist.progress.total}`}
@@ -158,17 +170,24 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
                 />
             </div>
 
-            {/* Sync Button */}
-            {canUpdate && orderStatus && (
-                <Button
-                    size="small"
-                    icon={<SyncOutlined />}
-                    onClick={handleSyncStatus}
-                    style={{ marginBottom: 12 }}
-                >
-                    Đồng bộ theo trạng thái ({salesOrderStatus(orderStatus).label})
-                </Button>
-            )}
+            {/* Sync Button & Assignee */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                {canUpdate && orderStatus ? (
+                    <Button
+                        size="small"
+                        icon={<SyncOutlined />}
+                        onClick={handleSyncStatus}
+                    >
+                        Đồng bộ theo trạng thái ({orderStatusLabel})
+                    </Button>
+                ) : <span />}
+                {assigneeName && (
+                    <span style={{ fontSize: 12, color: '#595959' }}>
+                        <UserOutlined style={{ marginRight: 4 }} />
+                        Phụ trách đơn: <b>{assigneeName}</b>
+                    </span>
+                )}
+            </div>
 
             {/* Checklist by Stage */}
             <Collapse defaultActiveKey={stageOrder} ghost>
@@ -223,15 +242,20 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
                                         />
                                         <span style={{ flex: 1 }}>
                                             {item.task_name}
+                                            {(item.assigned_to?.full_name || item.assigned_to?.username || item.assigned_to_name || item.assignee_name) && (
+                                                <span style={{ fontSize: 11, color: '#1677ff', marginLeft: 8 }}>
+                                                    <UserOutlined /> {item.assigned_to?.full_name || item.assigned_to?.username || item.assigned_to_name || item.assignee_name}
+                                                </span>
+                                            )}
                                             {item.is_completed && item.completed_by && (
                                                 <span style={{ fontSize: 11, color: '#52c41a', marginLeft: 8 }}>
                                                     <CheckCircleOutlined /> {item.completed_by}
                                                     {item.completed_at && ` (${dayjs(item.completed_at).format('DD/MM HH:mm')})`}
                                                 </span>
                                             )}
-                                            {item.due_date && !item.is_completed && (
-                                                <span style={{ fontSize: 11, color: '#faad14', marginLeft: 8 }}>
-                                                    <ClockCircleOutlined /> {dayjs(item.due_date).format('DD/MM/YYYY')}
+                                            {item.due_date && (
+                                                <span style={{ fontSize: 11, color: item.is_completed ? '#8c8c8c' : '#faad14', marginLeft: 8 }}>
+                                                    <ClockCircleOutlined /> Hạn: {dayjs(item.due_date).format('DD/MM/YYYY')}
                                                 </span>
                                             )}
                                         </span>

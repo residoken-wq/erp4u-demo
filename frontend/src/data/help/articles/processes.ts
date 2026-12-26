@@ -336,7 +336,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/finance/cash-flow.service.ts:221',
             'src/finance/cash-flow.service.ts:239',
             'frontend/src/App.tsx:605',
-            'frontend/src/components/SalesOrderDetail.tsx:2080',
+            'frontend/src/components/SalesOrderDetail.tsx:2166',
             'frontend/src/components/sales/SalesPayments.tsx:154',
             'frontend/src/components/sales/SalesPayments.tsx:159',
             'frontend/src/components/sales/SalesPayments.tsx:480',
@@ -357,7 +357,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kế toán đọc đơn với SALES:view, xem tab “3. Thanh toán” và trang Tài chính với FINANCE:view, và ghi thu với FINANCE:create. Chuyển yêu cầu thay đổi SO cho Kinh doanh.",
+                description: "Kế toán đọc đơn với SALES:view, xem tab “Thanh toán” và trang Tài chính với FINANCE:view, và ghi thu với FINANCE:create. Chuyển yêu cầu thay đổi SO cho Kinh doanh.",
             },
             {
                 image: '/help/screenshots/BP-005-step-01-vi.webp',
@@ -374,7 +374,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
                 image: '/help/screenshots/BP-005-step-03-vi.webp',
                 title: '3. Kiểm tra số dư sau khi thu',
                 description: 'Mở lại “Dòng tiền” (hoặc kiểm tra phát sinh theo quỹ/tài khoản tại “Sổ quỹ” và “Quỹ & Phân bổ” theo FIN-002) và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.',
-                warning: 'Với SO có hàng trả, “Còn lại” ở tab “3. Thanh toán” đã trừ giá trị hàng trả nên có thể lệch với bảng phải thu trong “Dòng tiền”. Đối chiếu theo từng mã SO, kiểm tra giá trị hàng trả và “Lịch sử thanh toán” trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
+                warning: 'Với SO có hàng trả, “Còn lại” ở tab “Thanh toán” đã trừ giá trị hàng trả nên có thể lệch với bảng phải thu trong “Dòng tiền”. Đối chiếu theo từng mã SO, kiểm tra giá trị hàng trả và “Lịch sử thanh toán” trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
     },

@@ -518,12 +518,12 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:605',
-            'frontend/src/components/SalesOrderDetail.tsx:2079',
             'frontend/src/components/sales/SalesPayments.tsx:192',
             'frontend/src/components/sales/SalesPayments.tsx:204',
             'frontend/src/components/sales/SalesPayments.tsx:546',
             'frontend/src/components/sales/SalesPayments.tsx:771',
             'frontend/src/components/sales/SalesPayments.tsx:800',
+            'frontend/src/components/SalesOrderDetail.tsx:2165',
             'src/customers/customers.controller.ts:105',
             'src/customers/customers.service.ts:640',
             'src/finance/finance.controller.ts:94',
@@ -542,7 +542,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/COR-014-step-01-vi.webp',
                 title: '1. Mở thanh toán của đơn bán',
-                description: 'Mở đơn có khách hàng Test 01, chọn tab “3. Thanh toán” hoặc “3. TT” trên di động và bấm “Thêm thanh toán” hoặc “Thêm TT” trên di động.',
+                description: 'Mở đơn có khách hàng Test 01, chọn tab “Thanh toán” hoặc “TT” trên di động và bấm “Thêm thanh toán” hoặc “Thêm TT” trên di động.',
             },
             {
                 title: '2. Xử lý tiền thu dư',
