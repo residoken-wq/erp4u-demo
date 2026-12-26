@@ -1384,8 +1384,8 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/PosPage.tsx:323',
             'frontend/src/pages/PosPage.tsx:483',
             'frontend/src/pages/PosPage.tsx:510',
-            'frontend/src/pages/SalesPage.tsx:507',
-            'frontend/src/pages/SalesPage.tsx:547',
+            'frontend/src/pages/SalesPage.tsx:515',
+            'frontend/src/pages/SalesPage.tsx:556',
             'frontend/src/components/sales/CreateSalesReturnModal.tsx:95',
             'frontend/src/components/sales/CreateSalesReturnModal.tsx:220',
             'frontend/src/components/sales/CreateSalesReturnModal.tsx:281',
@@ -1455,7 +1455,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-024-step-02-vi.png',
                 title: '2. Chọn nguồn xuất, nhập số lượng và gửi duyệt',
-                description: 'Nhập “Lý do trả hàng”, chọn đúng dòng trong “Sản phẩm & Nguồn xuất” và đối chiếu “Đã xuất”, “Đã trả / Giữ” và “Còn trả”. Đặt “SL trả” bằng số khách đề nghị trả. Kiểm tra “Tình trạng dự kiến” và “Kho dự kiến” trước khi bấm “Gửi duyệt” để chuyển sang Chờ duyệt (PENDING_APPROVAL). Nếu cần bổ sung thông tin, bấm “Lưu nháp” (DRAFT) và gửi duyệt sau trong tab “Phiếu trả hàng” hoặc “10. Trả hàng” (“10. Trả” trên điện thoại) của đơn.',
+                description: 'Nhập “Lý do trả hàng”, chọn đúng dòng trong “Sản phẩm & Nguồn xuất” và đối chiếu “Đã xuất”, “Đã trả / Giữ” và “Còn trả”. Đặt “SL trả” bằng số khách đề nghị trả. Kiểm tra “Tình trạng dự kiến” và “Kho dự kiến” trước khi bấm “Gửi duyệt” để chuyển sang Chờ duyệt (PENDING_APPROVAL). Nếu cần bổ sung thông tin, bấm “Lưu nháp” (DRAFT) và gửi duyệt sau bằng cách bấm nút “Phiếu trả hàng” trên danh sách đơn hoặc mở “10. Trả hàng” (“10. Trả” trên điện thoại) của đơn.',
                 tip: 'Bắt buộc có lý do dạng văn bản và ít nhất một dòng có SL trả dương. SL trả điền sẵn bằng số còn trả, tối đa bằng “Còn trả”, đến hai chữ số thập phân với hàng thường và theo số bộ nguyên với combo. Mặc định tình trạng là hàng đạt và kho là KHO_TP. “Ghi chú thêm” là tùy chọn.',
             },
             {
