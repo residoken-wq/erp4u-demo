@@ -218,6 +218,23 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
         h.supplierRepo.findOne.mockResolvedValue(supplier);
       }
 
+      it('returns the concurrent insert after a routing unique violation', async () => {
+        const h = createHarness({ hasProductUpdate: true });
+        setupBaseEntities(h);
+        const existing = { id: 34, product_id: 12, process_id: 1, supplier_id: 12 };
+        h.routingRepo.find.mockResolvedValue([]);
+        h.routingRepo.save.mockRejectedValueOnce({
+          driverError: { code: '23505', constraint: 'UQ_product_routings_product_process' },
+        });
+        h.routingRepo.findOne.mockResolvedValueOnce(existing);
+
+        await expect(h.service.addSupplierPrice({
+          supplierId: 12, itemId: 1, itemType: 'PROCESS', productId: 12, price: 25000, confirmRouting: true,
+        }, adminUser)).resolves.toBe(existing);
+        expect(h.routingRepo.findOne).toHaveBeenCalledWith({ where: { product_id: 12, process_id: 1 } });
+        expect(h.routingRepo.save).toHaveBeenCalledTimes(1);
+      });
+
       it('branch 1: updates cost when (supplier, product, process) routing already exists', async () => {
         const h = createHarness();
         setupBaseEntities(h);
