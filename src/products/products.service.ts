@@ -506,34 +506,38 @@ export class ProductsService implements OnModuleInit {
     async saveRoutings(productId: number, items: any[]) {
         if (!items || !Array.isArray(items)) return [];
         const pId = Number(productId);
-        await this.routingRepo.delete({ product_id: pId });
+        const saved = await this.routingRepo.manager.transaction(async manager => {
+            const routingRepo = manager.getRepository(ProductRouting);
+            const priceRepo = manager.getRepository(SupplierMaterial);
+            await routingRepo.delete({ product_id: pId });
 
-        const newItems: DeepPartial<ProductRouting>[] = [];
+            const newItems: DeepPartial<ProductRouting>[] = [];
 
-        for (const item of items) {
-            let cost = Number(item.cost) || 0;
+            for (const item of items) {
+                let cost = Number(item.cost) || 0;
 
-            if (cost === 0 && item.supplier_id && item.process_id) {
-                const prices = await this.priceRepo.find({
-                    where: { supplier_id: item.supplier_id, process_id: item.process_id }
-                });
-                const productPrice = prices.find(p => p.product_id === pId);
-                const generalPrice = prices.find(p => p.product_id === null);
-                if (productPrice) cost = Number(productPrice.price);
-                else if (generalPrice) cost = Number(generalPrice.price);
+                if (cost === 0 && item.supplier_id && item.process_id) {
+                    const prices = await priceRepo.find({
+                        where: { supplier_id: item.supplier_id, process_id: item.process_id }
+                    });
+                    const productPrice = prices.find(p => p.product_id === pId);
+                    const generalPrice = prices.find(p => p.product_id === null);
+                    if (productPrice) cost = Number(productPrice.price);
+                    else if (generalPrice) cost = Number(generalPrice.price);
+                }
+
+                newItems.push({
+                    product_id: pId,
+                    process_id: item.process_id || null,
+                    supplier_id: item.supplier_id || null,
+                    step_name: item.step_name,
+                    cost: cost,
+                    is_required: Boolean(item.is_required)
+                } as DeepPartial<ProductRouting>);
             }
 
-            newItems.push({
-                product_id: pId,
-                process_id: item.process_id || null,
-                supplier_id: item.supplier_id || null,
-                step_name: item.step_name,
-                cost: cost,
-                is_required: Boolean(item.is_required)
-            } as DeepPartial<ProductRouting>);
-        }
-
-        const saved = await this.routingRepo.save(newItems as ProductRouting[]);
+            return routingRepo.save(newItems as ProductRouting[]);
+        });
         const product = await this.productRepo.findOne({ where: { id: pId } });
         if (product) await this.calculateCostPrice(product.sku);
         return saved;

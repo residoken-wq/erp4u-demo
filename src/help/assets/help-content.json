@@ -9282,8 +9282,8 @@
         "frontend/src/components/products/ProductVariantsTab.tsx:83",
         "frontend/src/components/products/ProductVariantsTab.tsx:140",
         "frontend/src/components/products/ProductVariantsTab.tsx:152",
-        "src/products/products.service.ts:561",
-        "src/products/products.service.ts:571"
+        "src/products/products.service.ts:565",
+        "src/products/products.service.ts:575"
       ],
       "related": [
         "PRD-001",
@@ -9347,7 +9347,7 @@
         "frontend/src/pages/ProductsPage.tsx:360",
         "frontend/src/pages/ProductsPage.tsx:659",
         "frontend/src/pages/ProductsPage.tsx:761",
-        "src/products/products.service.ts:746"
+        "src/products/products.service.ts:750"
       ],
       "related": [
         "PRD-001",
