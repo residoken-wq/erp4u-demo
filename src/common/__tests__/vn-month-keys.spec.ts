@@ -117,7 +117,7 @@ describe('UTC-FIX3: VN month/date keys across Sales, Upload, HR (TZ-independent)
 
       const keys = (hrService as any).expandLeaveDateKeys(
         [unpaidLeave],
-        '2026-03-01',
+        '2026-02-28' /* kỳ gồm 28/02: cắt UTC nhầm sẽ lộ ra */,
         '2026-03-31',
       ) as Set<string>;
       expect(Array.from(keys)).toEqual(['2026-03-01', '2026-03-02']);
@@ -133,7 +133,7 @@ describe('UTC-FIX3: VN month/date keys across Sales, Upload, HR (TZ-independent)
       const dailyMap = new Map<string, number>([['2026-03-02', 1]]);
       const paidDays = (hrService as any).countPaidLeaveDaysWithoutAttendance(
         [paidLeave],
-        '2026-03-01',
+        '2026-02-28',
         '2026-03-31',
         dailyMap,
         new Set(['2026-03-03']),
