@@ -13,6 +13,18 @@ describe('InventoryService.getAllStocks', () => {
     jest.resetAllMocks();
   });
 
+  it('restricts the database lookup and enriches the selected BTP product', async () => {
+    const stock = { item_id: 7, item_type: 'PRODUCT', warehouse_code: 'KHO_BTP' };
+    stockRepo.find.mockResolvedValue([stock]);
+    stockRepo.manager.query.mockResolvedValue([
+      { semi_finished_products: [{ product_id: 7, btp_name: 'BTP Demo' }] },
+    ]);
+    await expect(service.getAllStocks([7, 9], 'PRODUCT')).resolves.toEqual([
+      { ...stock, btp_name: 'BTP Demo' },
+    ]);
+    expect(stockRepo.find).toHaveBeenCalledWith({ where: { item_id: In([7, 9]), item_type: 'PRODUCT' } });
+  });
+
   it('looks up names once for three BTP stocks and preserves PO and item precedence', async () => {
     const stocks = [1, 2, 3].map(item_id => ({
       item_id,
@@ -52,6 +64,7 @@ describe('InventoryService.getAllStocks', () => {
     stockRepo.find.mockResolvedValue(stocks);
 
     await expect(service.getAllStocks()).resolves.toBe(stocks);
+    expect(stockRepo.find).toHaveBeenCalledWith();
     expect(stockRepo.manager.query).not.toHaveBeenCalled();
   });
 });

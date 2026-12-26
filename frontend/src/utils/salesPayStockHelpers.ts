@@ -249,6 +249,30 @@ export interface BuildWarehouseStockInput {
   inventoryStocks: InventoryStockApiRow[];
   warehouses?: WarehouseInfoApiRow[];
 }
+export function buildWarehouseStockQueries(
+  lines: Pick<BuildWarehouseStockInput, 'productId' | 'isCombo' | 'comboComponents'>[],
+) {
+  const ids = new Set<number>();
+  const add = (value: number | string | null | undefined) => {
+    const id = Number(value);
+    if (Number.isSafeInteger(id) && id > 0) ids.add(id);
+  };
+  for (const line of lines) {
+    add(line.productId);
+    if (!line.isCombo) continue;
+    for (const component of line.comboComponents || []) {
+      if (Number(component.quantityPerCombo) > 0) add(component.childProductId);
+    }
+  }
+
+  const uniqueIds = [...ids];
+  const queries = [];
+  for (let i = 0; i < uniqueIds.length; i += 200) {
+    queries.push({ item_type: 'PRODUCT', item_ids: uniqueIds.slice(i, i + 200).join(',') });
+  }
+  return queries;
+}
+
 
 /**
  * Compute available stock matching backend `bookItems`:

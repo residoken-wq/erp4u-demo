@@ -1,5 +1,38 @@
 import { InventoryController } from './inventory.controller';
 
+describe('InventoryController.getStocks', () => {
+  const getAllStocks = jest.fn();
+  const controller = new InventoryController({ getAllStocks } as any);
+  beforeEach(() => { getAllStocks.mockReset(); });
+
+  it('keeps the unfiltered call when no query is supplied', async () => {
+    await controller.getStocks();
+    expect(getAllStocks).toHaveBeenCalledWith();
+  });
+
+  it('accepts independent filters and up to 200 IDs', async () => {
+    await controller.getStocks('3,5');
+    expect(getAllStocks).toHaveBeenCalledWith([3, 5], undefined);
+    await controller.getStocks(undefined, 'MATERIAL');
+    expect(getAllStocks).toHaveBeenCalledWith(undefined, 'MATERIAL');
+    const ids = Array.from({ length: 200 }, (_, i) => i + 1);
+    await controller.getStocks(ids.join(','), 'PRODUCT');
+    expect(getAllStocks).toHaveBeenCalledWith(ids, 'PRODUCT');
+  });
+
+  it.each(['', 'abc', '1,,3', '0', '-1', '1.5', '1e2', '2147483648', Array(201).fill(1).join(',')])(
+    'rejects invalid item_ids %s', async ids => {
+      await expect(controller.getStocks(ids)).rejects.toMatchObject({ status: 400 });
+      expect(getAllStocks).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects unknown types', async () => {
+    await expect(controller.getStocks('1', 'OTHER')).rejects.toMatchObject({ status: 400 });
+    expect(getAllStocks).not.toHaveBeenCalled();
+  });
+});
+
 describe('InventoryController.getUnlinkedIssues', () => {
   const getUnlinkedIssues = jest.fn();
   const controller = new InventoryController({ getUnlinkedIssues } as any);

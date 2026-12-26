@@ -396,8 +396,15 @@ export class InventoryService {
     return { success: true, message: 'Đã xóa đơn vị vận chuyển' };
   }
 
-  async getAllStocks() {
-    const stocks = await this.stockRepo.find();
+  async getAllStocks(itemIds?: number[], itemType?: InventoryStock['item_type']) {
+    const stocks = itemIds === undefined && itemType === undefined
+      ? await this.stockRepo.find()
+      : await this.stockRepo.find({
+          where: {
+            ...(itemIds && { item_id: In(itemIds) }),
+            ...(itemType && { item_type: itemType }),
+          },
+        });
     const btpStocks = stocks.filter(
       stock => stock.warehouse_code === 'KHO_BTP' && stock.item_type === 'PRODUCT',
     );
