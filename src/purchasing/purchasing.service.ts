@@ -1,5 +1,10 @@
 import { lockFinanceRow } from '../finance/finance-locks';
 import { SupplierAction } from './supplier-action.dto';
+import {
+    toSupplierPortalPo,
+    toSupplierPortalPoItem,
+    toSupplierPortalOutsourcingMaterial,
+} from './supplier-portal.dto';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Raw, EntityManager } from 'typeorm';
@@ -1508,7 +1513,7 @@ export class PurchasingService {
             relations: ['supplier', 'items', 'items.product', 'items.material', 'items.print_design']
         });
         if (!po) throw new NotFoundException('Đơn hàng không tồn tại hoặc link đã hết hạn');
-        return po;
+        return toSupplierPortalPo(po);
     }
 
     async supplierAction(uuid: string, action: SupplierAction) {
@@ -2065,11 +2070,12 @@ export class PurchasingService {
         });
 
         // Xử lý POOLED items
-        for (const po of pos) {
+        const sanitizedPos = pos.map((po) => {
             if (po.type === 'POOLED' && po.child_pos && po.child_pos.length > 0) {
                 const aggregatedItems = new Map<string, any>();
                 for (const child of po.child_pos) {
                     if (child.items) {
+                        child.items = child.items.map(toSupplierPortalPoItem);
                         for (const item of child.items) {
                             const key = `${item.product_id || ''}-${item.material_id || ''}-${item.description || ''}`;
                             if (aggregatedItems.has(key)) {
@@ -2085,7 +2091,8 @@ export class PurchasingService {
             }
             // Remove child_pos to keep payload small and avoid circular issues
             delete po.child_pos;
-        }
+            return toSupplierPortalPo(po);
+        });
 
         // Lấy thông tin QC (Module Kiểm tra chất lượng) liên quan đến Supplier này
         const qcLogs = await this.poRepo.manager.find('QualityInspection', {
@@ -2096,7 +2103,7 @@ export class PurchasingService {
 
         return {
             supplier,
-            pos,
+            pos: sanitizedPos,
             qcLogs
         };
     }
@@ -2112,6 +2119,9 @@ export class PurchasingService {
             throw new NotFoundException('Không tìm thấy đơn mua hàng hoặc đơn không thuộc nhà cung cấp này');
         }
 
-        return this.getOutsourcingMaterials(Number(poId));
+        const materials = await this.getOutsourcingMaterials(Number(poId));
+        return Array.isArray(materials)
+            ? materials.map(toSupplierPortalOutsourcingMaterial)
+            : materials;
     }
 }
