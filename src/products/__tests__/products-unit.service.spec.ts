@@ -249,10 +249,52 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
       await service.getPattern(1);
     });
 
+    function routingHarness() {
+      const harness = createHarness();
+      const txRouting = { delete: jest.fn(), save: jest.fn(async rows => rows) };
+      const txPrice = { find: jest.fn() };
+      const rollback = jest.fn();
+      const manager = {
+        getRepository: (entity: Function) => {
+          if (entity.name === 'ProductRouting') return txRouting;
+          if (entity.name === 'SupplierMaterial') return txPrice;
+          throw new Error(entity.name);
+        },
+      };
+      const transaction = jest.fn(async work => {
+        try {
+          return await work(manager);
+        } catch (error) {
+          rollback();
+          throw error;
+        }
+      });
+      harness.routingRepo.manager = { transaction };
+      return { ...harness, txRouting, txPrice, rollback, transaction };
+    }
+
+    it.each(['price', 'save'])('rolls back routing replacement on %s failure', async failure => {
+      const { service, routingRepo, priceRepo, productRepo, txRouting, txPrice, rollback, transaction } = routingHarness();
+      const error = new Error(failure);
+      txPrice.find.mockResolvedValue([]);
+      if (failure === 'price') txPrice.find.mockRejectedValueOnce(error);
+      else txRouting.save.mockRejectedValueOnce(error);
+
+      await expect(service.saveRoutings(1, [{ supplier_id: 10, process_id: 1 }])).rejects.toBe(error);
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(txRouting.delete).toHaveBeenCalledWith({ product_id: 1 });
+      expect(rollback).toHaveBeenCalledTimes(1);
+      expect(routingRepo.delete).not.toHaveBeenCalled();
+      expect(routingRepo.save).not.toHaveBeenCalled();
+      expect(priceRepo.find).not.toHaveBeenCalled();
+      expect(productRepo.findOne).not.toHaveBeenCalled();
+    });
+
     it('saveBoms, saveRoutings (with price fallback) and saveLogistics handle empty arrays and persistence', async () => {
-      const { service, productRepo, bomRepo, priceRepo, routingRepo, logisticRepo } = createHarness();
+      const { service, productRepo, bomRepo, txPrice, txRouting, transaction, logisticRepo } = routingHarness();
       expect(await service.saveBoms(1, null as any)).toEqual([]);
       expect(await service.saveRoutings(1, null as any)).toEqual([]);
+      expect(transaction).not.toHaveBeenCalled();
       expect(await service.saveLogistics(1, null as any)).toEqual([]);
 
       expect(await service.getProductBOM('NONE')).toEqual([]);
@@ -263,20 +305,20 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
       await service.saveBoms(1, [{ material_id: 5, quantity: 2, waste_percent: 10 }, { quantity: 1 }]);
       expect(bomRepo.delete).toHaveBeenCalledWith({ product_id: 1 });
 
-      priceRepo.find
+      txPrice.find
         .mockResolvedValueOnce([{ product_id: 1, price: 3000 }, { product_id: null, price: 2000 }])
         .mockResolvedValueOnce([{ product_id: null, price: 2500 }]);
       const savedR = await service.saveRoutings(1, [
         { supplier_id: 10, process_id: 1, cost: 0, step_name: 'S1', is_required: true },
         { supplier_id: 10, process_id: 2, cost: 0, step_name: 'S2', is_required: false },
       ]);
-      expect(savedR).toHaveLength(2);
-      expect(routingRepo.save).toHaveBeenCalledWith(
-        expect.arrayContaining([
-          expect.objectContaining({ cost: 3000 }),
-          expect.objectContaining({ cost: 2500 }),
-        ]),
-      );
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(txRouting.delete).toHaveBeenCalledWith({ product_id: 1 });
+      expect(savedR).toEqual([
+        { product_id: 1, supplier_id: 10, process_id: 1, step_name: 'S1', cost: 3000, is_required: true },
+        { product_id: 1, supplier_id: 10, process_id: 2, step_name: 'S2', cost: 2500, is_required: false },
+      ]);
+      expect(txRouting.save).toHaveBeenCalledWith(savedR);
 
       await service.saveLogistics(1, [{ id: 99, name: 'Van chuyen', cost: 1500, note: 'Test' }]);
       expect(logisticRepo.create).toHaveBeenCalledWith({ name: 'Van chuyen', cost: 1500, note: 'Test', product_id: 1 });
