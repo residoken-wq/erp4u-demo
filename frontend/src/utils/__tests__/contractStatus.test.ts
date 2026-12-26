@@ -23,11 +23,11 @@ test('Lấy version gần nhất khớp nội dung, bỏ qua bản khác và b�
         { ...revision, version_number: 4, data_snapshot: { ...issued, contract_html: 'Khác' } },
         { ...revision, version_number: 5, data_snapshot: { ...issued, contract_status: 'DRAFT' } },
     ];
-    assert.equal(contractStatus(issued, revisions), 'Phiên bản 3 — lưu lúc 06/12/2026 08:05');
+    assert.equal(contractStatus(issued, revisions), 'Lưu cùng phiên bản đơn 3 · 08:05 06/12/2026');
     assert.equal(revisions[0].version_number, 1);
 });
 
 test('Không suy đoán số version hoặc giờ lưu khi thiếu dữ liệu', () => {
     assert.equal(contractStatus(issued), 'Đã phát hành (chưa có thông tin phiên bản)');
-    assert.equal(contractStatus(issued, [{ ...revision, created_at: '' }]), 'Phiên bản 3');
+    assert.equal(contractStatus(issued, [{ ...revision, created_at: '' }]), 'Lưu cùng phiên bản đơn 3');
 });
