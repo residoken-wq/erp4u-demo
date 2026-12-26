@@ -51,8 +51,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:687",
-            "frontend/src/App.tsx:434",
+            "frontend/src/App.tsx:686",
+            "frontend/src/App.tsx:436",
             "frontend/src/pages/SystemSettingsPage.tsx:146",
             "frontend/src/pages/settings/PrintBrandingTab.tsx:131",
             "frontend/src/pages/settings/PrintBrandingTab.tsx:223",
@@ -94,8 +94,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:687",
-            "frontend/src/App.tsx:434",
+            "frontend/src/App.tsx:686",
+            "frontend/src/App.tsx:436",
             "frontend/src/pages/SystemSettingsPage.tsx:153",
             "frontend/src/pages/settings/ContractTemplatesTab.tsx:72",
             "frontend/src/pages/settings/ContractTemplatesTab.tsx:101",
@@ -138,8 +138,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:687",
-            "frontend/src/App.tsx:434",
+            "frontend/src/App.tsx:686",
+            "frontend/src/App.tsx:436",
             "frontend/src/pages/SystemSettingsPage.tsx:170",
             "frontend/src/pages/settings/EmailSettingsTab.tsx:109",
             "frontend/src/pages/settings/EmailSettingsTab.tsx:211",
@@ -184,8 +184,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:687",
-            "frontend/src/App.tsx:434",
+            "frontend/src/App.tsx:686",
+            "frontend/src/App.tsx:436",
             "frontend/src/pages/SystemSettingsPage.tsx:170",
             "frontend/src/pages/settings/EmailSettingsTab.tsx:104",
             "frontend/src/pages/settings/EmailSettingsTab.tsx:128",
@@ -229,7 +229,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:634",
+            "frontend/src/App.tsx:637",
             "frontend/src/pages/FinancePage.tsx:175",
             "frontend/src/pages/FinancePage.tsx:1057",
             "frontend/src/pages/FinancePage.tsx:1076",
@@ -267,7 +267,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:675",
+            "frontend/src/App.tsx:678",
             "src/users/users.controller.ts:40",
             "src/users/users.controller.ts:92",
             "frontend/src/pages/UsersPage.tsx:101",
@@ -307,8 +307,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:687",
-            "frontend/src/App.tsx:434",
+            "frontend/src/App.tsx:686",
+            "frontend/src/App.tsx:436",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:74",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:89",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:598",
@@ -347,8 +347,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:687",
-            "frontend/src/App.tsx:434",
+            "frontend/src/App.tsx:686",
+            "frontend/src/App.tsx:436",
             "frontend/src/pages/SystemSettingsPage.tsx:156",
             "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:52",
             "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:68",
@@ -394,8 +394,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:687",
-            "frontend/src/App.tsx:434",
+            "frontend/src/App.tsx:686",
+            "frontend/src/App.tsx:436",
             "frontend/src/pages/SystemSettingsPage.tsx:164",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:160",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:281",
@@ -451,8 +451,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:687",
-            "frontend/src/App.tsx:434",
+            "frontend/src/App.tsx:686",
+            "frontend/src/App.tsx:436",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:135",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:149",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:285",
@@ -544,7 +544,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ["Quản trị viên"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:605",
+            "frontend/src/App.tsx:607",
             "frontend/src/pages/SalesPage.tsx:150",
             "frontend/src/pages/SalesPage.tsx:528",
             "frontend/src/pages/SalesPage.tsx:603",
@@ -584,8 +584,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ['Quản trị viên'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:434',
-            'frontend/src/App.tsx:687',
+            'frontend/src/App.tsx:436',
+            'frontend/src/App.tsx:686',
             'frontend/src/pages/SystemSettingsPage.tsx:155',
             'frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:62',
             'frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:80',
@@ -630,7 +630,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ['Quản trị viên', 'Kế toán kho'],
         verifiedAt: { sha: 'b0e9c3a', date: '2026-12-09' },
         evidence: [
-            'frontend/src/App.tsx:684',
+            'frontend/src/App.tsx:687',
             'frontend/src/pages/SystemSettingsPage.tsx:163',
             'frontend/src/components/settings/cost-formula/CostFormulaSettingsTab.tsx:1',
             'src/inventory/cost-formula/cost-formulas.controller.ts:70',
@@ -839,7 +839,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         audience: ['Quản trị viên'],
         verifiedAt: { sha: '6d7a80c', date: '2026-12-24' },
         evidence: [
-            'frontend/src/App.tsx:712',
+            'frontend/src/App.tsx:715',
             'frontend/src/config/packages.ts:59',
             'frontend/src/pages/SystemSettingsPage.tsx:166',
             'frontend/src/pages/settings/OperationsConfigTab.tsx:86',

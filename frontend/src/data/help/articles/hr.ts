@@ -19,7 +19,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:122',
             'frontend/src/components/hr/EmployeesTab.tsx:47',
             'frontend/src/components/hr/EmployeesTab.tsx:104',
@@ -57,7 +57,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:146',
             'frontend/src/components/hr/ShiftsTab.tsx:23',
             'frontend/src/components/hr/ShiftsTab.tsx:63',
@@ -98,7 +98,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:126',
             'frontend/src/components/hr/AttendanceTab.tsx:25',
             'frontend/src/components/hr/AttendanceTab.tsx:109',
@@ -137,7 +137,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:126',
             'frontend/src/components/hr/AttendanceTab.tsx:41',
             'frontend/src/components/hr/AttendanceTab.tsx:129',
@@ -172,8 +172,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên phụ trách nhân sự'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:404',
-            'frontend/src/App.tsx:680',
+            'frontend/src/App.tsx:406',
+            'frontend/src/App.tsx:683',
             'frontend/src/pages/HRPage.tsx:126',
             'frontend/src/components/hr/AttendanceTab.tsx:43',
             'frontend/src/components/hr/AttendanceTab.tsx:65',
@@ -210,7 +210,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:130',
             'frontend/src/components/hr/LeaveTab.tsx:52',
             'frontend/src/components/hr/LeaveTab.tsx:65',
@@ -248,7 +248,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:130',
             'frontend/src/components/hr/LeaveTab.tsx:82',
             'frontend/src/components/hr/LeaveTab.tsx:104',
@@ -286,7 +286,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:130',
             'frontend/src/components/hr/LeaveTab.tsx:37',
             'frontend/src/components/hr/LeaveTab.tsx:143',
@@ -320,8 +320,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên phụ trách nhân sự'],
         verifiedAt: { sha: '1cfa5523', date: '2026-12-25' },
         evidence: [
-            'frontend/src/App.tsx:407',
-            'frontend/src/App.tsx:679',
+            'frontend/src/App.tsx:409',
+            'frontend/src/App.tsx:682',
             'frontend/src/pages/HRPage.tsx:138',
             'frontend/src/components/hr/PayslipTab.tsx:69',
             'frontend/src/components/hr/PayslipTab.tsx:87',
@@ -371,8 +371,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên phụ trách nhân sự'],
         verifiedAt: { sha: '1cfa5523', date: '2026-12-25' },
         evidence: [
-            'frontend/src/App.tsx:407',
-            'frontend/src/App.tsx:679',
+            'frontend/src/App.tsx:409',
+            'frontend/src/App.tsx:682',
             'frontend/src/pages/HRPage.tsx:138',
             'frontend/src/components/hr/PayslipTab.tsx:46',
             'frontend/src/components/hr/PayslipTab.tsx:65',
@@ -417,8 +417,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên phụ trách nhân sự'],
         verifiedAt: { sha: '1cfa5523', date: '2026-12-25' },
         evidence: [
-            'frontend/src/App.tsx:407',
-            'frontend/src/App.tsx:679',
+            'frontend/src/App.tsx:409',
+            'frontend/src/App.tsx:682',
             'frontend/src/pages/HRPage.tsx:138',
             'frontend/src/components/hr/PayslipTab.tsx:146',
             'frontend/src/components/hr/PayslipTab.tsx:198',
@@ -464,7 +464,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:150',
             'frontend/src/components/hr/RecruitmentTab.tsx:82',
             'frontend/src/components/hr/RecruitmentTab.tsx:289',
@@ -502,7 +502,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:390',
-            'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:654',
             'frontend/src/pages/HRPage.tsx:150',
             'frontend/src/components/hr/RecruitmentTab.tsx:61',
             'frontend/src/components/hr/RecruitmentTab.tsx:319',
@@ -539,8 +539,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/components/hr/EmployeeReviewTab.tsx:180',
             'frontend/src/pages/ProfilePage.tsx:577',
-            'frontend/src/App.tsx:386',
-            'frontend/src/App.tsx:642',
+            'frontend/src/App.tsx:388',
+            'frontend/src/App.tsx:645',
             'frontend/src/pages/HRPage.tsx:154',
             'frontend/src/components/hr/Review360Tab.tsx:81',
             'frontend/src/components/hr/Review360Tab.tsx:113',

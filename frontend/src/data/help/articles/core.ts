@@ -11,7 +11,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Người dùng được cấp tài khoản'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:485',
+            'frontend/src/App.tsx:487',
             'frontend/src/pages/LoginPage.tsx:57',
             'frontend/src/pages/LoginPage.tsx:158',
             'frontend/src/pages/LoginPage.tsx:167',
@@ -89,7 +89,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên có tài khoản liên kết hồ sơ'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:648',
+            'frontend/src/App.tsx:651',
             'frontend/src/pages/ProfilePage.tsx:54',
             'frontend/src/pages/ProfilePage.tsx:140',
             'frontend/src/pages/ProfilePage.tsx:171',
@@ -242,7 +242,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Người phụ trách kiểm tra quyền'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:681',
+            'frontend/src/App.tsx:684',
             'frontend/src/pages/RbacLogPage.tsx:133',
             'frontend/src/pages/RbacLogPage.tsx:152',
             'frontend/src/pages/RbacLogPage.tsx:170',
@@ -284,7 +284,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Người theo dõi hoạt động hệ thống'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:678',
+            'frontend/src/App.tsx:681',
             'frontend/src/pages/ActivityLogPage.tsx:22',
             'frontend/src/pages/ActivityLogPage.tsx:188',
             'frontend/src/pages/ActivityLogPage.tsx:197',
@@ -376,7 +376,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên bán hàng'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:620',
+            'frontend/src/App.tsx:622',
             'frontend/src/pages/CrmPage.tsx:262',
             'frontend/src/pages/CrmPage.tsx:353',
             'frontend/src/pages/CrmPage.tsx:708',
@@ -422,7 +422,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên cập nhật hồ sơ khách hàng'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:606',
+            'frontend/src/App.tsx:608',
             'frontend/src/pages/CustomersPage.tsx:125',
             'frontend/src/pages/CustomersPage.tsx:240',
             'frontend/src/pages/CustomersPage.tsx:295',
@@ -475,7 +475,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'frontend/src/utils/premiumGuards.ts:141',
             'frontend/src/components/crm/CustomerPortrait360Tab.tsx:70',
             'frontend/src/components/crm/CustomerPortrait360Tab.tsx:533',
-            'frontend/src/App.tsx:638',
+            'frontend/src/App.tsx:641',
             'frontend/src/pages/CustomersPage.tsx:219',
             'frontend/src/pages/CustomersPage.tsx:430',
             'frontend/src/components/crm/CustomerPortrait360Tab.tsx:90',
@@ -517,7 +517,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên ghi nhận thanh toán đơn bán'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:605',
+            'frontend/src/App.tsx:607',
             'frontend/src/components/sales/SalesPayments.tsx:192',
             'frontend/src/components/sales/SalesPayments.tsx:204',
             'frontend/src/components/sales/SalesPayments.tsx:546',
@@ -565,7 +565,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
             'frontend/src/pages/SuppliersPage.tsx:276',
-            'frontend/src/App.tsx:587',
+            'frontend/src/App.tsx:589',
             'frontend/src/pages/SuppliersPage.tsx:64',
             'frontend/src/pages/SuppliersPage.tsx:110',
             'frontend/src/pages/SuppliersPage.tsx:486',
@@ -607,7 +607,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên phụ trách bảng giá nhà cung cấp'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:587',
+            'frontend/src/App.tsx:589',
             'frontend/src/pages/SuppliersPage.tsx:91',
             'frontend/src/pages/SuppliersPage.tsx:169',
             'frontend/src/pages/SuppliersPage.tsx:176',
@@ -766,7 +766,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên quản lý danh mục sản phẩm'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:578',
+            'frontend/src/App.tsx:580',
             'frontend/src/pages/CategoriesPage.tsx:35',
             'frontend/src/pages/CategoriesPage.tsx:80',
             'frontend/src/pages/CategoriesPage.tsx:86',
@@ -805,7 +805,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên phụ trách xưởng gia công'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:588',
+            'frontend/src/App.tsx:590',
             'frontend/src/pages/ManufacturersPage.tsx:64',
             'frontend/src/pages/ManufacturersPage.tsx:115',
             'frontend/src/pages/ManufacturersPage.tsx:345',
@@ -928,7 +928,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên nhập dữ liệu danh mục'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:572',
+            'frontend/src/App.tsx:574',
             'frontend/src/pages/UploadPage.tsx:69',
             'frontend/src/pages/UploadPage.tsx:202',
             'frontend/src/pages/UploadPage.tsx:216',
@@ -981,7 +981,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên nhập dữ liệu danh mục'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:572',
+            'frontend/src/App.tsx:574',
             'frontend/src/pages/UploadPage.tsx:42',
             'frontend/src/pages/UploadPage.tsx:202',
             'frontend/src/pages/UploadPage.tsx:216',
@@ -1029,7 +1029,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên nhập dữ liệu danh mục'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:572',
+            'frontend/src/App.tsx:574',
             'frontend/src/pages/UploadPage.tsx:33',
             'frontend/src/pages/UploadPage.tsx:202',
             'frontend/src/pages/UploadPage.tsx:216',
@@ -1078,7 +1078,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Người dùng đã đăng nhập và có dự án để ghi giờ'],
         verifiedAt: { sha: 'd2d140cb', date: '2026-12-25' },
         evidence: [
-            'frontend/src/App.tsx:637',
+            'frontend/src/App.tsx:640',
             'frontend/src/pages/WorkSpacePage.tsx:35',
             'frontend/src/pages/TasksPage.tsx:421',
             'frontend/src/pages/TasksPage.tsx:485',
@@ -1134,7 +1134,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Thành viên dùng gói PROJECTS'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:637',
+            'frontend/src/App.tsx:640',
             'frontend/src/pages/WorkSpacePage.tsx:17',
             'frontend/src/pages/WorkSpacePage.tsx:40',
             'frontend/src/pages/DiscussionsPage.tsx:120',
@@ -1177,7 +1177,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Người quản lý bảng tin nội bộ'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:677',
+            'frontend/src/App.tsx:680',
             'frontend/src/pages/AnnouncementsPage.tsx:57',
             'frontend/src/pages/AnnouncementsPage.tsx:117',
             'frontend/src/pages/AnnouncementsPage.tsx:246',
@@ -1220,8 +1220,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Người dùng đã đăng nhập'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:550',
-            'frontend/src/App.tsx:567',
+            'frontend/src/App.tsx:552',
+            'frontend/src/App.tsx:569',
             'frontend/src/components/HeaderNotifications.tsx:65',
             'frontend/src/components/HeaderNotifications.tsx:289',
             'frontend/src/components/HeaderNotifications.tsx:312',
@@ -1263,7 +1263,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ["Thành viên có quyền truy cập chủ đề"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:639',
+            'frontend/src/App.tsx:642',
             'frontend/src/pages/DiscussionsPage.tsx:181',
             'frontend/src/pages/DiscussionDetailPage.tsx:73',
             'frontend/src/pages/DiscussionDetailPage.tsx:340',
