@@ -219,28 +219,98 @@ export function formatBodDueDate(value: unknown, fallback = '—'): string {
     return formatVnDate(value, fallback);
 }
 
+function normalizeFollowUpText(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function normalizeFollowUpDueDate(value: unknown): string | null {
+    const parsed = parseValidBodDueDate(value);
+    return parsed ? parsed.format('YYYY-MM-DD') : null;
+}
+
+function normalizeChecklistKeyList(value: unknown): string[] {
+    if (Array.isArray(value)) {
+        return Array.from(new Set(value.map(String))).sort();
+    }
+    if (value && typeof value === 'object') {
+        return Object.keys(value)
+            .filter(k => Boolean((value as Record<string, unknown>)[k]))
+            .sort();
+    }
+    return [];
+}
+
+function normalizeChecklistOutput(value: unknown): unknown {
+    if (typeof value === 'boolean') return value;
+    if (Array.isArray(value)) return Array.from(new Set(value.map(String)));
+    if (value && typeof value === 'object') {
+        return Object.fromEntries(
+            Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, Boolean(v)]),
+        );
+    }
+    return [];
+}
+
+function areChecklistsEqual(nextVal: unknown, prevVal: unknown): boolean {
+    if (typeof nextVal === 'boolean' || typeof prevVal === 'boolean') {
+        return Boolean(nextVal) === Boolean(prevVal);
+    }
+    const nextKeys = normalizeChecklistKeyList(nextVal);
+    const prevKeys = normalizeChecklistKeyList(prevVal);
+    return nextKeys.length === prevKeys.length && nextKeys.every((item, idx) => item === prevKeys[idx]);
+}
+
+function normalizeFollowUpField(key: string, value: unknown): unknown {
+    if (key === 'due_date') return normalizeFollowUpDueDate(value);
+    if (key.endsWith('_checkboxes')) return normalizeChecklistOutput(value);
+    return normalizeFollowUpText(value);
+}
+
+function areFollowUpFieldsEqual(key: string, nextVal: unknown, prevVal: unknown): boolean {
+    if (key === 'due_date') {
+        return normalizeFollowUpDueDate(nextVal) === normalizeFollowUpDueDate(prevVal);
+    }
+    if (key.endsWith('_checkboxes')) {
+        return areChecklistsEqual(nextVal, prevVal);
+    }
+    return normalizeFollowUpText(nextVal) === normalizeFollowUpText(prevVal);
+}
+
 /**
- * Builds a minimal bod_follow_up patch containing only fields belonging to the edited column.
+ * Builds a minimal bod_follow_up patch containing only changed fields belonging to the edited column.
  */
 export function buildBodFollowUpPatch(
     column: FollowUpColumnKey | null,
     values: Record<string, any> | null | undefined,
+    initialValues?: Record<string, any> | null,
 ): Record<string, any> {
     if (!column || !values || typeof values !== 'object') return {};
     const allowedFields = FOLLOW_UP_COLUMN_FIELDS[column] || [];
     const patch: Record<string, any> = {};
 
-    for (const key of allowedFields) {
-        if (values[key] !== undefined) {
-            patch[key] = values[key];
+    if (initialValues === undefined) {
+        for (const key of allowedFields) {
+            if (values[key] !== undefined) {
+                patch[key] = normalizeFollowUpField(key, values[key]);
+            }
         }
+
+        if (column === 'care') {
+            patch.due_date = normalizeFollowUpDueDate(values.due_date);
+            patch.next_action = normalizeFollowUpText(values.next_action);
+            patch.blocker = normalizeFollowUpText(values.blocker);
+        }
+
+        return patch;
     }
 
-    if (column === 'care') {
-        const parsedDue = parseValidBodDueDate(values.due_date);
-        patch.due_date = parsedDue ? parsedDue.format('YYYY-MM-DD') : null;
-        patch.next_action = typeof values.next_action === 'string' ? values.next_action.trim() : '';
-        patch.blocker = typeof values.blocker === 'string' ? values.blocker.trim() : '';
+    const baseline = initialValues && typeof initialValues === 'object' ? initialValues : {};
+    for (const key of allowedFields) {
+        const hasField = Object.prototype.hasOwnProperty.call(values, key);
+        if (!hasField) continue;
+        if (!areFollowUpFieldsEqual(key, values[key], baseline[key])) {
+            patch[key] = normalizeFollowUpField(key, values[key]);
+        }
     }
 
     return patch;

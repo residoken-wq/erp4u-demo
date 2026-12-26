@@ -3422,6 +3422,9 @@ export class SalesService {
             }
         }
 
+        const isPlainObject = (value: unknown): value is Record<string, any> =>
+            value !== null && typeof value === 'object' && !Array.isArray(value);
+
         const applyMerge = async (repo: Repository<SalesOrder>, useLock: boolean) => {
             const order = await repo.findOne({
                 where: { id },
@@ -3429,10 +3432,25 @@ export class SalesService {
             });
             if (!order) throw new NotFoundException('Order not found');
 
-            const existing =
-                order.bod_follow_up && typeof order.bod_follow_up === 'object' && !Array.isArray(order.bod_follow_up)
-                    ? order.bod_follow_up
-                    : {};
+            const rawExisting = order.bod_follow_up as unknown;
+            let existing: Record<string, any> = {};
+            if (rawExisting == null) {
+                existing = {};
+            } else if (typeof rawExisting === 'string') {
+                let parsed: unknown;
+                try {
+                    parsed = JSON.parse(rawExisting);
+                } catch {
+                    throw new BadRequestException('Dữ liệu chăm sóc BOD cũ không đọc được, liên hệ quản trị');
+                }
+                if (!isPlainObject(parsed)) {
+                    throw new BadRequestException('Dữ liệu chăm sóc BOD cũ không đọc được, liên hệ quản trị');
+                }
+                existing = parsed;
+            } else if (isPlainObject(rawExisting)) {
+                existing = rawExisting;
+            }
+
             order.bod_follow_up = { ...existing, ...patch };
             return repo.save(order);
         };

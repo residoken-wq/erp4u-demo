@@ -196,6 +196,115 @@ test('buildBodFollowUpPatch chỉ gửi các trường thuộc cột đang sửa
     });
 });
 
+test('buildBodFollowUpPatch chỉ gửi trường đã đổi so với lúc mở form, giữ trường bị xóa và bỏ qua khi không đổi', () => {
+    // Chỉ sửa care_note -> không gửi due_date, next_action, blocker để tránh ghi đè người khác
+    const onlyNoteChanged = buildBodFollowUpPatch(
+        'care',
+        {
+            care_note: '  Ghi chú mới  ',
+            next_action: '  Gọi lại  ',
+            due_date: dayjs('2026-12-30'),
+            blocker: 'Chờ duyệt',
+        },
+        {
+            care_note: 'Ghi chú cũ',
+            next_action: 'Gọi lại',
+            due_date: '2026-12-30',
+            blocker: '  Chờ duyệt  ',
+        },
+    );
+    assert.deepEqual(onlyNoteChanged, { care_note: 'Ghi chú mới' });
+
+    // Xóa trường vẫn gửi '' cho text và null cho ngày
+    const clearedFields = buildBodFollowUpPatch(
+        'care',
+        {
+            care_note: 'Ghi chú cũ',
+            next_action: '   ',
+            due_date: null,
+            blocker: 'Chờ duyệt',
+        },
+        {
+            care_note: 'Ghi chú cũ',
+            next_action: 'Gọi lại',
+            due_date: '2026-12-30',
+            blocker: 'Chờ duyệt',
+        },
+    );
+    assert.deepEqual(clearedFields, {
+        next_action: '',
+        due_date: null,
+    });
+
+    // Không có trường nào đổi sau chuẩn hóa -> trả về {}
+    const noCareChanges = buildBodFollowUpPatch(
+        'care',
+        {
+            care_note: '  Ghi chú cũ ',
+            next_action: 'Gọi lại',
+            due_date: dayjs('2026-12-30'),
+            blocker: '',
+        },
+        {
+            care_note: 'Ghi chú cũ',
+            next_action: '  Gọi lại  ',
+            due_date: '2026-12-30',
+            blocker: undefined,
+        },
+    );
+    assert.deepEqual(noCareChanges, {});
+
+    // Checklist dạng mảng và dạng boolean: chỉ gửi phần đổi, bỏ qua khi không đổi
+    assert.deepEqual(
+        buildBodFollowUpPatch(
+            'design',
+            { design_note: 'Ghi chú mẫu', design_checkboxes: ['approve', 'design'] },
+            { design_note: 'Ghi chú mẫu', design_checkboxes: ['design', 'approve'] },
+        ),
+        {},
+    );
+    assert.deepEqual(
+        buildBodFollowUpPatch(
+            'design',
+            { design_note: 'Ghi chú mẫu', design_checkboxes: [] },
+            { design_note: 'Ghi chú mẫu', design_checkboxes: undefined },
+        ),
+        {},
+    );
+    assert.deepEqual(
+        buildBodFollowUpPatch(
+            'design',
+            { design_note: 'Ghi chú mới', design_checkboxes: ['design'] },
+            { design_note: 'Ghi chú cũ', design_checkboxes: ['design'] },
+        ),
+        { design_note: 'Ghi chú mới' },
+    );
+    assert.deepEqual(
+        buildBodFollowUpPatch(
+            'design',
+            { design_note: 'Ghi chú mẫu', design_checkboxes: [] },
+            { design_note: 'Ghi chú mẫu', design_checkboxes: ['design'] },
+        ),
+        { design_checkboxes: [] },
+    );
+    assert.deepEqual(
+        buildBodFollowUpPatch(
+            'npl',
+            { npl_note: 'NPL', npl_checkboxes: true },
+            { npl_note: 'NPL', npl_checkboxes: false },
+        ),
+        { npl_checkboxes: true },
+    );
+    assert.deepEqual(
+        buildBodFollowUpPatch(
+            'npl',
+            { npl_note: 'NPL', npl_checkboxes: false },
+            { npl_note: 'NPL', npl_checkboxes: undefined },
+        ),
+        {},
+    );
+});
+
 test('parseValidBodDueDate và formatBodDueDate bỏ qua ngày không hợp lệ', () => {
     assert.equal(parseValidBodDueDate(null), null);
     assert.equal(parseValidBodDueDate(''), null);

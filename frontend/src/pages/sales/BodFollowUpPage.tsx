@@ -83,6 +83,7 @@ export default function BodFollowUpPage() {
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [currentOrder, setCurrentOrder] = useState<any>(null);
     const [currentColumn, setCurrentColumn] = useState<FollowUpKey | null>(null);
+    const [initialFollowUpValues, setInitialFollowUpValues] = useState<Record<string, any>>({});
 
     const [form] = Form.useForm();
 
@@ -227,50 +228,53 @@ export default function BodFollowUpPage() {
             }
         }
 
+        let initialFields: Record<string, any> = {};
         switch (colKey) {
             case 'design':
-                form.setFieldsValue({
+                initialFields = {
                     design_note: fup.design_note || '',
                     design_checkboxes: fup.design_checkboxes || []
-                });
+                };
                 break;
             case 'npl':
-                form.setFieldsValue({
+                initialFields = {
                     npl_note: fup.npl_note || '',
                     npl_checkboxes: fup.npl_checkboxes || []
-                });
+                };
                 break;
             case 'production':
-                form.setFieldsValue({
+                initialFields = {
                     prod_note: fup.prod_note || '',
                     prod_checkboxes: fup.prod_checkboxes || []
-                });
+                };
                 break;
             case 'debt':
-                form.setFieldsValue({ debt_note: fup.debt_note || '' });
+                initialFields = { debt_note: fup.debt_note || '' };
                 break;
             case 'care':
-                form.setFieldsValue({
+                initialFields = {
                     care_note: fup.care_note || '',
                     next_action: fup.next_action || '',
                     due_date: parseValidBodDueDate(fup.due_date),
                     blocker: fup.blocker || '',
-                });
+                };
                 break;
             case 'photo':
-                form.setFieldsValue({ photo_note: fup.photo_note || '' });
+                initialFields = { photo_note: fup.photo_note || '' };
                 break;
             case 'delivery':
-                form.setFieldsValue({ delivery_note: fup.delivery_note || '' });
+                initialFields = { delivery_note: fup.delivery_note || '' };
                 break;
             case 'other':
-                form.setFieldsValue({ other_note: fup.other_note || '' });
+                initialFields = { other_note: fup.other_note || '' };
                 break;
             case 'other2':
-                form.setFieldsValue({ other2_note: fup.other2_note || '' });
+                initialFields = { other2_note: fup.other2_note || '' };
                 break;
         }
 
+        setInitialFollowUpValues(initialFields);
+        form.setFieldsValue(initialFields);
         setDrawerOpen(true);
     };
 
@@ -279,7 +283,12 @@ export default function BodFollowUpPage() {
         if (!currentOrder || !currentColumn) return;
         try {
             const currentFup = currentOrder.bod_follow_up || {};
-            const patch = buildBodFollowUpPatch(currentColumn, values);
+            const patch = buildBodFollowUpPatch(currentColumn, values, initialFollowUpValues);
+            if (Object.keys(patch).length === 0) {
+                message.info('Không có thay đổi');
+                setDrawerOpen(false);
+                return;
+            }
 
             // Phân biệt lưu cho Lead (Customer) hay lưu cho Đơn hàng/Báo giá (Sales)
             let savedBodFollowUp: any = null;
