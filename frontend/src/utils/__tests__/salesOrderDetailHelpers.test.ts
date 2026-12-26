@@ -153,7 +153,7 @@ describe('buildSalesOrderSummary', () => {
     assert.equal(summary.remainingAmount, null);
     assert.equal(summary.remainingAmountText, '—');
     assert.equal(summary.paidAmountText, formatCurrencyVND(0));
-    assert.equal(summary.statusMeta.label, 'Đã hủy');
+    assert.equal(summary.statusMeta.label, salesOrderStatus('CANCELLED').label);
   });
 
   it('keeps full digits without abbreviation and shows dashes for quotations', () => {
