@@ -487,8 +487,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:643",
             "frontend/src/App.tsx:651",
-            "frontend/src/pages/FinancePage.tsx:1058",
             "frontend/src/App.tsx:644",
+            "frontend/src/pages/FinancePage.tsx:1058",
             "src/finance/finance.controller.ts:85",
             "frontend/src/pages/FinancePage.tsx:1058",
             "src/finance/cash-flow.controller.ts:21",

@@ -2,7 +2,7 @@ import usePendingActions from '../../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
 import usePermission from '../../hooks/usePermission';
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
-import { Table, Button, Statistic, Row, Col, Divider, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Space, Tooltip, Popconfirm, Dropdown, Alert } from 'antd';
+import { Table, Button, Statistic, Row, Col, Divider, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Space, Tooltip, Popconfirm, Dropdown, Alert, Spin } from 'antd';
 import { DollarOutlined, QrcodeOutlined, CheckCircleOutlined, EditOutlined, DeleteOutlined, FilePdfOutlined, PrinterOutlined, SwapOutlined, RollbackOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
@@ -580,6 +580,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             description: finalNote
         }, printMode);
     };
+
+    if (payments.failed) {
+        return <Alert type="error" showIcon message="Không tải được lịch sử thanh toán."
+            action={<Button onClick={() => void fetchHistory()}>Thử lại</Button>} />;
+    }
+    if (!historyLoaded) return <Spin />;
 
     return (
         <div>

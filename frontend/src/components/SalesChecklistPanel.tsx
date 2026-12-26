@@ -1,6 +1,7 @@
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import usePermission from '../hooks/usePermission';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { isCurrentRequest } from '../utils/requestGuard';
 import { Checkbox, List, Tag, Progress, Button, Input, message, Collapse, Tooltip, Spin, Empty } from 'antd';
 import { PlusOutlined, DeleteOutlined, CheckCircleOutlined, ClockCircleOutlined, SyncOutlined, UserOutlined } from '@ant-design/icons';
 import api from '../utils/api';
@@ -60,30 +61,37 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, assigneeNa
     const canUpdate = usePermission('SALES', 'update');
     const canDelete = usePermission('SALES', 'delete');
     const [checklist, setChecklist] = useState<ChecklistData | null>(null);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
+    const request = React.useRef(0);
+    const activeOrder = React.useRef<Props['orderId'] | null>(null);
     const [newTaskName, setNewTaskName] = useState('');
     const [addingTask, setAddingTask] = useState(false);
 
     const fetchChecklist = async () => {
+        if (!orderId || activeOrder.current !== orderId) return;
+        const turn = ++request.current;
+        setChecklist(null);
+        setFailed(false);
         setLoading(true);
         try {
             const res = await api.get(`/sales/${orderId}/checklist`);
-            setChecklist(res.data);
-        } catch (err) {
-            console.error('Failed to fetch checklist:', err);
+            if (isCurrentRequest(turn, request.current)) setChecklist(res.data);
+        } catch {
+            if (isCurrentRequest(turn, request.current)) setFailed(true);
         } finally {
-            setLoading(false);
+            if (isCurrentRequest(turn, request.current)) setLoading(false);
         }
     };
 
-    useEffect(() => {
-        if (orderId) {
-            fetchChecklist();
-        }
+    React.useLayoutEffect(() => {
+        activeOrder.current = orderId;
+        void fetchChecklist();
+        return () => { activeOrder.current = null; ++request.current; };
     }, [orderId]);
 
     const handleToggle = async (itemId: number) => {
-        if (!canUpdate) return;
+        if (loading || !canUpdate) return;
         try {
             await api.post(`/sales/${orderId}/checklist/toggle/${itemId}`);
             fetchChecklist();
@@ -93,7 +101,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, assigneeNa
     };
 
     const handleAddTask = async () => {
-        if (!canUpdate || !newTaskName.trim()) return;
+        if (loading || !canUpdate || !newTaskName.trim()) return;
         setAddingTask(true);
         try {
             await api.post(`/sales/${orderId}/checklist/add`, {
@@ -110,7 +118,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, assigneeNa
     };
 
     const handleDeleteTask = async (itemId: number) => {
-        if (!canDelete) return;
+        if (loading || !canDelete) return;
         try {
             await api.delete(`/sales/${orderId}/checklist/${itemId}`);
             fetchChecklist();
@@ -121,7 +129,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, assigneeNa
     };
 
     const handleSyncStatus = async () => {
-        if (!canUpdate || !orderStatus) return;
+        if (loading || !canUpdate || !orderStatus) return;
         try {
             await api.post(`/sales/${orderId}/checklist/sync`, { status: orderStatus });
             fetchChecklist();
@@ -131,8 +139,13 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, assigneeNa
         }
     };
 
-    if (loading && !checklist) {
+    if (loading) {
         return <Spin tip="Đang tải checklist..." />;
+    }
+    if (failed) {
+        return <Empty description="Không tải được checklist.">
+            <Button onClick={() => void fetchChecklist()}>Thử lại</Button>
+        </Empty>;
     }
 
     if (!checklist || !checklist.items || checklist.items.length === 0) {
