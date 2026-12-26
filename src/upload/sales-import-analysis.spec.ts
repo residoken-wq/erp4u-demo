@@ -10,6 +10,8 @@ describe('Sales order Excel analysis', () => {
             customerRepo: { findOne: jest.fn().mockResolvedValue({ id: 7, name: 'Khách hàng Test 01' }) },
             productsService: { findOneBySku: jest.fn().mockResolvedValue({ is_active: true }) },
             readExcelSheet,
+            // Không giới hạn phạm vi người phụ trách (actor quản trị).
+            ownerScope: { predicate: jest.fn().mockResolvedValue(null) },
         });
         return { service, find, readExcelSheet };
     }
@@ -38,7 +40,7 @@ describe('Sales order Excel analysis', () => {
     ])('checks duplicates in the VN business day containing %s', async (instant, start, end) => {
         const { service, find } = setup();
         find.mockResolvedValueOnce([{ order_code: 'SO-TEST-01' }, { order_code: null }]);
-        const codes = await service['findExistingImportDuplicates'](7, new Date(instant), 120);
+        const codes = await service['findExistingImportDuplicates'](7, new Date(instant), 120, {});
         expect(codes).toEqual(['SO-TEST-01']);
         expect(find).toHaveBeenCalledWith(expect.objectContaining({
             where: {
@@ -57,7 +59,7 @@ describe('Sales order Excel analysis', () => {
             { row: 4, values: { ...values, ordernote: 'Test 02' } },
         ] });
         find.mockRejectedValueOnce(new Error('Test lookup unavailable'));
-        const result = await service['analyzeSalesOrderImport'](Buffer.alloc(0));
+        const result = await service['analyzeSalesOrderImport'](Buffer.alloc(0), null);
         expect(countImportErrorRows(result.errors)).toBe(2);
         expect(result.errors).toEqual(expect.arrayContaining([
             expect.objectContaining({ row: 3 }), expect.objectContaining({ rows: [2] }),
@@ -76,7 +78,7 @@ describe('Sales order Excel analysis', () => {
             { row: 2, values: { ...values, orderdate: new Date('2026-02-28T16:30:00Z') } },
             { row: 3, values: { ...values, orderdate: new Date('2026-02-28T17:30:00Z') } },
         ] });
-        const result = await service['analyzeSalesOrderImport'](Buffer.alloc(0));
+        const result = await service['analyzeSalesOrderImport'](Buffer.alloc(0), null);
         expect(result.errors).toEqual([]);
         expect(result.orders.map((o: any) => [o.rows, o.order_date])).toEqual([
             [[2], '2026-02-28'],
