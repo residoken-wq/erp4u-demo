@@ -1,8 +1,11 @@
+import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
+import { isQuoteRow, quoteLabels, quoteViews } from '../utils/quoteViews';
+import type { MenuProps } from 'antd';
 import { leadConversion } from '../utils/salesKpiDefinitions';
 import React, { useEffect, useState, useMemo } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, Select, Space, Timeline, Drawer, Row, Col, Statistic, Divider, Popconfirm, Tooltip, Progress, Avatar, Tag, Badge, Tabs, InputNumber, Typography, DatePicker, List, Checkbox, Empty } from 'antd'; // <--- Đã thêm Tabs, Empty
-import { UserOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SendOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PrinterOutlined, LinkOutlined, CopyOutlined, UnorderedListOutlined, BellOutlined, SearchOutlined, FilterOutlined, RiseOutlined, TagOutlined, CalendarOutlined, RightOutlined, PhoneOutlined, MailOutlined, EnvironmentOutlined, InfoCircleOutlined } from '@ant-design/icons';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Dropdown, Table, Button, message, Card, Modal, Form, Input, Select, Space, Timeline, Drawer, Row, Col, Statistic, Divider, Popconfirm, Tooltip, Progress, Avatar, Tag, Badge, Tabs, InputNumber, Typography, DatePicker, List, Checkbox, Empty } from 'antd'; // <--- Đã thêm Tabs, Empty
+import { EllipsisOutlined, UserOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SendOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PrinterOutlined, LinkOutlined, CopyOutlined, UnorderedListOutlined, BellOutlined, SearchOutlined, FilterOutlined, RiseOutlined, TagOutlined, CalendarOutlined, RightOutlined, PhoneOutlined, MailOutlined, EnvironmentOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import dayjs from 'dayjs';
@@ -138,7 +141,7 @@ const CrmPage: React.FC = () => {
 
             // Sales
             const salesData = Array.isArray(resSales.data) ? resSales.data : [];
-            setQuotes(salesData.filter((s: any) => s.status === 'QUOTATION' || s.status === 'CANCELLED'));
+            setQuotes(salesData.filter(isQuoteRow));
             setOrders(salesData.filter((s: any) => !['QUOTATION', 'CANCELLED'].includes(s.status)));
 
             // Products
@@ -200,7 +203,7 @@ const CrmPage: React.FC = () => {
                     const found = quotes.find(q => q.id === parseInt(orderId, 10));
                     if (found) {
                         setEditingOrder(found);
-                        setIsQuotationMode(true);
+                        setIsQuotationMode(found.status === 'QUOTATION');
                         setDetailModalOpen(true);
                     }
                 }
@@ -445,7 +448,7 @@ const CrmPage: React.FC = () => {
         const link = `${window.location.protocol}//${window.location.host}/portal/quote/${uuid}`;
 
         if (navigator.clipboard) {
-            navigator.clipboard.writeText(link).then(() => message.success('Copied!')).catch(() => { });
+            navigator.clipboard.writeText(link).then(() => message.success('Đã sao chép link báo giá')).catch(() => message.error('Không thể sao chép liên kết'));
         } else {
             // Fallback
             const textArea = document.createElement("textarea");
@@ -453,10 +456,10 @@ const CrmPage: React.FC = () => {
             document.body.appendChild(textArea);
             textArea.select();
             try {
-                document.execCommand('copy');
-                message.success('Copied!');
+                if (!document.execCommand('copy')) throw new Error();
+                message.success('Đã sao chép link báo giá');
             } catch (err) {
-                message.error('Oops, unable to copy');
+                message.error('Không thể sao chép liên kết');
             }
             document.body.removeChild(textArea);
         }
@@ -535,7 +538,7 @@ const CrmPage: React.FC = () => {
             render: (_: any, r: any) => {
                 const leadId = r.id;
                 const myOrders = orders.filter((o: any) => o.customer?.id === leadId);
-                const myQuotes = quotes.filter((q: any) => q.customer?.id === leadId);
+                const myQuotes = quotes.filter((q: any) => q.status === 'QUOTATION' && q.customer?.id === leadId);
 
                 let pct = 10, status = 'normal', text = 'Mới tiếp cận';
                 if (myQuotes.length > 0) { pct = 50; status = 'active'; text = 'Đang báo giá'; }
@@ -566,33 +569,61 @@ const CrmPage: React.FC = () => {
         }
     ];
 
-    const quoteColumns = [
-        { title: 'Mã BG', dataIndex: 'order_code', render: (t: any) => <Tag color="orange">#{t}</Tag> },
-        { title: 'Khách Hàng', dataIndex: 'customer', render: (c: any, r: any) => <b>{c?.name || r.customer_name || 'Khách lẻ'}</b> },
-        { title: 'Giá Trị', dataIndex: 'total_amount', align: 'right' as const, render: (v: any) => <b style={{ color: '#cf1322' }}>{Number(v).toLocaleString()}</b> },
-        { title: 'Phụ trách', dataIndex: 'assigned_to', render: (u: any) => u ? <Tag color="blue">{u.full_name || u.username}</Tag> : '-' },
-        { title: 'Ngày tạo', dataIndex: 'order_date', render: (t: any) => <small>{t ? dayjs(t).format('DD/MM/YYYY') : '-'}</small> },
-        {
-            title: 'Thao tác', key: 'act', align: 'center' as const, width: 220,
-            render: (_: any, r: any) => r.status === 'QUOTATION' ? (
-                <Space size="small">
-                    <Tooltip title="Nhân bản">{canUpdate && <Button icon={<CopyOutlined />} size="small" onClick={() => handleCloneQuote(r)} />}</Tooltip>
-                    <Tooltip title="Link"><Button icon={<LinkOutlined />} size="small" onClick={() => handleCopyLink(r.uuid)} /></Tooltip>
-                    <Tooltip title="Xem"><Button icon={<PrinterOutlined />} size="small" onClick={() => previewOrder(r)} /></Tooltip>
-                    <Tooltip title="Sửa">{canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openDetailModal(r, true)} />}</Tooltip>
-                    <Tooltip title="Task"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'SALES')} /></Tooltip>
-                    {canCreate && <Popconfirm title="Xác nhận chốt đơn?" onConfirm={() => handleConvertQuote(r.id, true)}><Button type="primary" size="small" icon={<CheckOutlined />} /></Popconfirm>}
-                    {canDelete && <Tooltip title="Xóa"><Button icon={<DeleteOutlined />} size="small" danger onClick={() => handleDeleteQuote(r.id, r.order_code)} /></Tooltip>}
-                </Space>
-            ) : <Tag color={r.status === 'CANCELLED' ? 'error' : 'default'}>{r.status === 'CANCELLED' ? 'Đã hủy' : 'Đã chốt'}</Tag>
+    const [quoteView, setQuoteView] = useState<keyof typeof quoteLabels>('all');
+    const [userId] = useState(() => {
+        try { return Number(JSON.parse(localStorage.getItem('user') ?? 'null')?.id); }
+        catch { return NaN; }
+    });
+    const views = quoteViews(getFilteredData(dateFilteredQuotes), userId);
+    const quoteCode = (r: any) => {
+        if (r.status === 'QUOTATION') return <Tag color="orange">{r.order_code}</Tag>;
+        if (r.status === 'CANCELLED') return <Space wrap size={4}>{r.order_code}<Tag color="red">Đã huỷ</Tag></Space>;
+        return <Link to={'/orders?order=' + r.id}>Đã chốt → {r.order_code}</Link>;
+    };
+
+    const quoteActions = (r: any) => {
+        const open = r.status === 'QUOTATION';
+        const items: MenuProps['items'] = [];
+        if (open && canUpdate) items.push({ key: 'edit', label: 'Sửa', icon: <EditOutlined />, onClick: () => openDetailModal(r, true) });
+        items.push({ key: 'print', label: 'Xem trước/In', icon: <PrinterOutlined />, onClick: () => previewOrder(r) });
+        if (open) items.push({ key: 'link', label: 'Sao chép link cho khách', icon: <LinkOutlined />, onClick: () => handleCopyLink(r.uuid) });
+        if (canUpdate) items.push({ key: 'clone', label: 'Nhân bản', icon: <CopyOutlined />, onClick: () => handleCloneQuote(r) });
+        items.push({ key: 'task', label: 'Tạo nhắc việc', icon: <BellOutlined />, onClick: () => handleCreateTask(r, 'SALES') });
+        if (canDelete && (open || r.status === 'CANCELLED')) {
+            items.push({ type: 'divider' }, {
+                key: 'delete', danger: true, label: 'Xóa', icon: <DeleteOutlined />,
+                onClick: () => handleDeleteQuote(r.id, r.order_code),
+            });
         }
+        return (
+            <Space size={6}>
+                {open && canCreate ? (
+                    <Popconfirm title="Xác nhận chốt đơn?" onConfirm={() => handleConvertQuote(r.id, true)} okText="Chốt" cancelText="Hủy">
+                        <Button type="primary" size="small" icon={<CheckOutlined />}>Chốt đơn</Button>
+                    </Popconfirm>
+                ) : <Button size="small" onClick={() => previewOrder(r)}>Xem</Button>}
+                <Dropdown menu={{ items }} trigger={['click']} placement="bottomRight">
+                    <Button size="small" aria-label="Thao tác khác" icon={<EllipsisOutlined />} />
+                </Dropdown>
+            </Space>
+        );
+    };
+
+    const quoteColumns = [
+        { key: 'code', title: 'Mã báo giá', locked: true, fixed: 'left' as const, width: 185, render: (_: unknown, r: any) => quoteCode(r) },
+        { key: 'customer', title: 'Khách hàng', width: 210, dataIndex: 'customer', render: (c: any, r: any) => <b>{c?.name || r.customer_name || 'Khách lẻ'}</b> },
+        { key: 'amount', title: 'Giá trị', width: 145, dataIndex: 'total_amount', align: 'right' as const, render: (v: any) => <b style={{ color: '#cf1322' }}>{Number(v).toLocaleString()}</b> },
+        { key: 'owner', title: 'Phụ trách', width: 165, dataIndex: 'assigned_to', ellipsis: true, render: (u: any) => u?.full_name || u?.username || '-' },
+        { key: 'date', title: 'Ngày tạo', width: 125, dataIndex: 'order_date', render: (t: any) => <small>{t ? dayjs(t).format('DD/MM/YYYY') : '-'}</small> },
+        { key: 'actions', title: 'Thao tác', locked: true, align: 'center' as const, width: 175, render: (_: unknown, r: any) => quoteActions(r) },
     ];
+    const { visibleColumns, pickerProps } = useColumnVisibility('crm_quotes_visible_columns', quoteColumns);
 
     return (
-        <div>
+        <div style={{ minWidth: 0, maxWidth: '100%' }}>
             {/* FILTER BAR - MOBILE FRIENDLY */}
-            <div style={{ marginBottom: 16, display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', gap: isMobile ? 12 : 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ marginBottom: 16, display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', flexWrap: 'wrap', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, maxWidth: '100%', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: isMobile ? 14 : 16, fontWeight: 600, color: '#555', whiteSpace: 'nowrap' }}><CalendarOutlined /> Thống kê:</span>
                     <Select
                         value={selectedYear}
@@ -606,7 +637,7 @@ const CrmPage: React.FC = () => {
                         gap: 4,
                         overflowX: 'auto',
                         paddingBottom: isMobile ? 4 : 0,
-                        maxWidth: isMobile ? '100%' : 'none',
+                        maxWidth: '100%',
                         WebkitOverflowScrolling: 'touch',
                         scrollbarWidth: 'none',
                         msOverflowStyle: 'none'
@@ -816,19 +847,29 @@ const CrmPage: React.FC = () => {
                             key: 'QUOTE', label: <span><FileTextOutlined /> Báo Giá ({dateFilteredQuotes.length})</span>,
                             children: (
                                 <>
-                                    <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-end' }}>
-                                        {canCreate && <Button type="primary" onClick={() => openDetailModal(null, true)} icon={<PlusOutlined />}>{isMobile ? 'Tạo' : 'Tạo Báo Giá'}</Button>}
+                                    <div style={{ marginBottom: 12, display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                                        <Space wrap>
+                                            {(Object.keys(quoteLabels) as (keyof typeof quoteLabels)[]).map(key => (
+                                                <Button key={key} aria-pressed={key === quoteView} type={key === quoteView ? 'primary' : 'default'}
+                                                    onClick={() => setQuoteView(key)}>
+                                                    {quoteLabels[key]} ({views[key].length})
+                                                </Button>
+                                            ))}
+                                        </Space>
+                                        <Space wrap>
+                                            {!isMobile && <ColumnVisibilityPicker {...pickerProps} />}
+                                            {canCreate && <Button type="primary" onClick={() => openDetailModal(null, true)} icon={<PlusOutlined />}>{isMobile ? 'Tạo' : 'Tạo Báo Giá'}</Button>}
+                                        </Space>
                                     </div>
                                     {isMobile ? (
                                         <List
-                                            dataSource={getFilteredData(dateFilteredQuotes)}
+                                            key={quoteView} dataSource={views[quoteView]}
                                             pagination={{ pageSize: 8, size: 'small', align: 'center' }}
                                             locale={{ emptyText: <Empty description="Không có dữ liệu Báo Giá" /> }}
                                             renderItem={(r: any) => {
                                                 const total = Number(r.total_amount) || 0;
                                                 const customerName = r.customer?.name || r.customer_name || 'Khách lẻ';
-                                                const isQuote = r.status === 'QUOTATION';
-                                                const isCancelled = r.status === 'CANCELLED';
+
 
                                                 return (
                                                     <Card
@@ -843,16 +884,12 @@ const CrmPage: React.FC = () => {
                                                     >
                                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
                                                             <div>
-                                                                <Tag color="orange" style={{ fontWeight: 600, fontSize: 13, margin: 0 }}>
-                                                                    #{r.order_code}
-                                                                </Tag>
+                                                                {quoteCode(r)}
                                                                 <div style={{ fontWeight: 600, fontSize: 14, color: '#262626', marginTop: 4 }}>
                                                                     {customerName}
                                                                 </div>
                                                             </div>
-                                                            <Tag color={isQuote ? 'gold' : isCancelled ? 'red' : 'green'} style={{ margin: 0 }}>
-                                                                {isQuote ? 'Báo Giá' : isCancelled ? 'Đã Hủy' : 'Đã Chốt'}
-                                                            </Tag>
+
                                                         </div>
 
                                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fafafa', padding: '6px 10px', borderRadius: 6, margin: '8px 0', fontSize: 12 }}>
@@ -871,38 +908,15 @@ const CrmPage: React.FC = () => {
                                                         </div>
 
                                                         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 4, paddingTop: 4 }}>
-                                                            <Tooltip title="Nhân bản">
-                                                                {canUpdate && <Button icon={<CopyOutlined />} size="small" onClick={() => handleCloneQuote(r)} />}
-                                                            </Tooltip>
-                                                            <Tooltip title="Copy Link Portal">
-                                                                <Button icon={<LinkOutlined />} size="small" onClick={() => handleCopyLink(r.uuid)} />
-                                                            </Tooltip>
-                                                            <Tooltip title="Xem Trước">
-                                                                <Button icon={<PrinterOutlined />} size="small" onClick={() => previewOrder(r)} />
-                                                            </Tooltip>
-                                                            <Tooltip title="Sửa">
-                                                                {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openDetailModal(r, true)} />}
-                                                            </Tooltip>
-                                                            <Tooltip title="Nhắc việc">
-                                                                <Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'SALES')} />
-                                                            </Tooltip>
-                                                            {isQuote && canCreate && (
-                                                                <Popconfirm title="Xác nhận chốt đơn?" onConfirm={() => handleConvertQuote(r.id, true)} okText="Chốt" cancelText="Hủy">
-                                                                    <Button type="primary" size="small" icon={<CheckOutlined />} />
-                                                                </Popconfirm>
-                                                            )}
-                                                            {canDelete && (
-                                                                <Tooltip title="Xóa">
-                                                                    <Button icon={<DeleteOutlined />} size="small" danger onClick={() => handleDeleteQuote(r.id, r.order_code)} />
-                                                                </Tooltip>
-                                                            )}
+                                                            {quoteActions(r)}
                                                         </div>
                                                     </Card>
                                                 );
                                             }}
                                         />
                                     ) : (
-                                        <Table dataSource={getFilteredData(dateFilteredQuotes)} columns={quoteColumns} rowKey="id" pagination={{ pageSize: 8 }} />
+                                        <Table key={quoteView} dataSource={views[quoteView]} columns={visibleColumns} rowKey="id"
+                                            scroll={{ x: visibleColumns.reduce((sum, c) => sum + c.width, 0) }} pagination={{ pageSize: 8 }} />
                                     )}
                                 </>
                             )

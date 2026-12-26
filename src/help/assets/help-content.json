@@ -71,9 +71,9 @@
         "src/inventory/inventory.service.ts:1363",
         "src/inventory/inventory.service.ts:1480",
         "frontend/src/App.tsx:600",
-        "frontend/src/pages/CrmPage.tsx:387",
-        "frontend/src/pages/CrmPage.tsx:390",
-        "frontend/src/pages/CrmPage.tsx:882",
+        "frontend/src/pages/CrmPage.tsx:398",
+        "frontend/src/pages/CrmPage.tsx:401",
+        "frontend/src/pages/CrmPage.tsx:601",
         "frontend/src/App.tsx:605",
         "src/sales/sales.controller.ts:329",
         "src/sales/sales.controller.ts:330",
@@ -135,7 +135,7 @@
         {
           "image": "/help/screenshots/BP-001-step-01-vi.png",
           "title": "1. Chốt báo giá",
-          "description": "Trong CRM, mở báo giá và xác nhận ở hộp “Xác nhận chốt đơn?” bằng nút “Chốt”. Bán hàng tìm SO đã chuyển ở /orders và đối chiếu dòng hàng theo SAL-006.",
+          "description": "Trong CRM, chọn “Chốt đơn” trên dòng báo giá và xác nhận ở hộp “Xác nhận chốt đơn?” bằng nút “Chốt”. Bán hàng tìm SO đã chuyển ở /orders và đối chiếu dòng hàng theo SAL-006.",
           "warning": "Chỉ chuyển được báo giá ở trạng thái QUOTATION. Đơn đã giao hoặc hoàn thành bị chặn khi hủy."
         },
         {
@@ -1093,7 +1093,7 @@
       "evidence": [
         "frontend/src/App.tsx:326",
         "frontend/src/pages/CustomersPage.tsx:420",
-        "frontend/src/pages/CrmPage.tsx:1031",
+        "frontend/src/pages/CrmPage.tsx:1041",
         "frontend/src/dashboard/widgetComponents.tsx:154",
         "frontend/src/components/crm/LeadCareModal.tsx:91",
         "frontend/src/components/crm/LeadCarePanel.tsx:121",
@@ -1103,8 +1103,8 @@
         "frontend/src/App.tsx:649",
         "frontend/src/App.tsx:656",
         "frontend/src/pages/CustomersPage.tsx:53",
-        "frontend/src/pages/CrmPage.tsx:392",
-        "frontend/src/pages/CrmPage.tsx:890",
+        "frontend/src/pages/CrmPage.tsx:402",
+        "frontend/src/pages/CrmPage.tsx:602",
         "src/customers/customers.controller.ts:70",
         "src/customers/customers.service.ts:39",
         "src/sales/sales.controller.ts:350",
@@ -1149,7 +1149,7 @@
         {
           "image": "/help/screenshots/BP-010-step-04-vi.png",
           "title": "4. Chốt đơn và chuyển thành khách hàng chính thức",
-          "description": "Khi khách hàng đồng ý báo giá, bấm “Chốt” tại /sales để chuyển đổi báo giá thành đơn hàng SO chính thức theo SAL-006. Hồ sơ khách hàng tự động cập nhật lịch sử mua hàng và chuyển sang quy trình xuất kho thu tiền theo BP-001."
+          "description": "Khi khách hàng đồng ý báo giá, chọn “Chốt đơn” rồi xác nhận “Chốt” tại /sales để chuyển đổi báo giá thành đơn hàng SO chính thức theo SAL-006. Hồ sơ khách hàng tự động cập nhật lịch sử mua hàng và chuyển sang quy trình xuất kho thu tiền theo BP-001."
         }
       ]
     },
@@ -1594,7 +1594,7 @@
       },
       "evidence": [
         "frontend/src/App.tsx:598",
-        "frontend/src/pages/CrmPage.tsx:383",
+        "frontend/src/pages/CrmPage.tsx:132",
         "src/system/system.controller.ts:149",
         "src/sales/sales.controller.ts:315"
       ],
@@ -2233,9 +2233,9 @@
       },
       "evidence": [
         "frontend/src/App.tsx:609",
-        "frontend/src/pages/CrmPage.tsx:387",
-        "frontend/src/pages/CrmPage.tsx:392",
-        "frontend/src/pages/CrmPage.tsx:882",
+        "frontend/src/pages/CrmPage.tsx:398",
+        "frontend/src/pages/CrmPage.tsx:401",
+        "frontend/src/pages/CrmPage.tsx:601",
         "frontend/src/App.tsx:614",
         "src/sales/sales.controller.ts:329",
         "src/sales/sales.controller.ts:330",
@@ -2259,7 +2259,7 @@
         {
           "image": "/help/screenshots/FAQ-009-step-01-vi.webp",
           "title": "1. Khi gặp “Chỉ có thể chuyển đổi khi ở trạng thái Báo giá (QUOTATION)”",
-          "description": "Tải lại danh sách báo giá và mở đúng chứng từ. Chỉ chọn thao tác tại hộp “Xác nhận chốt đơn?” khi chứng từ còn là báo giá. Nếu đã chốt, tìm đơn tương ứng ở /orders."
+          "description": "Tải lại danh sách báo giá và mở đúng chứng từ. Chỉ bấm “Chốt đơn” và xác nhận “Chốt” khi chứng từ còn là báo giá. Nếu đã chốt, tìm đơn tương ứng ở /orders."
         }
       ]
     },
@@ -6381,8 +6381,8 @@
       "evidence": [
         "frontend/src/App.tsx:620",
         "frontend/src/App.tsx:334",
-        "frontend/src/pages/CrmPage.tsx:120",
-        "frontend/src/pages/CrmPage.tsx:129",
+        "frontend/src/pages/CrmPage.tsx:131",
+        "frontend/src/pages/CrmPage.tsx:140",
         "src/customers/customers.controller.ts:70"
       ],
       "related": [
@@ -12195,13 +12195,13 @@
       },
       "evidence": [
         "frontend/src/App.tsx:600",
-        "frontend/src/pages/CrmPage.tsx:807",
-        "frontend/src/pages/CrmPage.tsx:874",
+        "frontend/src/pages/CrmPage.tsx:847",
+        "frontend/src/pages/CrmPage.tsx:855",
         "src/sales/sales.controller.ts:13",
-        "frontend/src/pages/CrmPage.tsx:389",
-        "frontend/src/pages/CrmPage.tsx:390",
-        "frontend/src/pages/CrmPage.tsx:575",
-        "frontend/src/pages/CrmPage.tsx:881",
+        "frontend/src/pages/CrmPage.tsx:401",
+        "frontend/src/pages/CrmPage.tsx:402",
+        "frontend/src/pages/CrmPage.tsx:602",
+        "frontend/src/pages/CrmPage.tsx:601",
         "frontend/src/App.tsx:605",
         "src/sales/sales.controller.ts:329",
         "src/sales/sales.controller.ts:330",
@@ -12232,11 +12232,11 @@
       "steps": [
         {
           "title": "1. Chọn báo giá để chốt",
-          "description": "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn nút dấu tích trên dòng báo giá."
+          "description": "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn “Chốt đơn” trên dòng báo giá đang mở. Nếu chỉ thấy “Xem”, kiểm tra trạng thái báo giá và quyền tạo đơn."
         },
         {
           "title": "2. Xác nhận",
-          "description": "Trong “Xác nhận chốt đơn?”, chọn “Chốt” trên máy tính. Khi thấy “Đã chốt báo giá!”, mở “Đơn Hàng (SO)” và kiểm tra đơn mới ở trạng thái SO_PENDING.",
+          "description": "Trong “Xác nhận chốt đơn?”, chọn “Chốt”. Khi thấy “Đã chốt báo giá!”, chọn “Đã chốt” rồi bấm vào mã để mở đơn và kiểm tra trạng thái SO_PENDING.",
           "warning": "Máy chủ chỉ chuyển báo giá ở trạng thái QUOTATION. Nếu báo giá vừa được duyệt trên Portal, kiểm tra danh sách SO trước khi thử lại."
         }
       ]
@@ -13326,16 +13326,16 @@
         "src/customers/customers.controller.ts:70",
         "src/products/products.controller.ts:68",
         "frontend/src/App.tsx:620",
-        "frontend/src/pages/CrmPage.tsx:808",
-        "frontend/src/pages/CrmPage.tsx:875",
+        "frontend/src/pages/CrmPage.tsx:847",
+        "frontend/src/pages/CrmPage.tsx:860",
         "src/sales/sales.controller.ts:13",
-        "frontend/src/pages/CrmPage.tsx:811",
+        "frontend/src/pages/CrmPage.tsx:861",
         "frontend/src/components/SalesOrderDetail.tsx:1156",
         "frontend/src/components/SalesOrderDetail.tsx:1340",
         "frontend/src/components/SalesOrderDetail.tsx:1489",
         "frontend/src/components/SalesOrderDetail.tsx:1514",
         "frontend/src/components/SalesOrderDetail.tsx:1633",
-        "frontend/src/components/SalesOrderDetail.tsx:1646",
+        "frontend/src/components/SalesOrderDetail.tsx:1613",
         "src/sales/sales.controller.ts:301",
         "src/sales/sales.controller.ts:306",
         "src/sales/sales.service.ts:293"
@@ -13379,7 +13379,7 @@
         {
           "image": "/help/screenshots/SAL-001-step-03-vi.png",
           "title": "3. Lưu và kiểm tra",
-          "description": "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Tạo báo giá thành công”, chọn nhóm “Báo giá” để tìm lại báo giá. Báo giá mới có trạng thái QUOTATION.",
+          "description": "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Tạo báo giá thành công”, tìm lại báo giá trong tab “Báo Giá”. Báo giá mới có trạng thái QUOTATION. Trên máy tính, dùng “Chọn cột” để ẩn hoặc hiện thông tin. Cột “Mã báo giá” và “Thao tác” luôn hiển thị.",
           "warning": "Nếu lưu thất bại, kiểm tra quyền tạo và các trường bắt buộc."
         }
       ]
@@ -13414,8 +13414,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:600",
-        "frontend/src/pages/CrmPage.tsx:808",
-        "frontend/src/pages/CrmPage.tsx:875",
+        "frontend/src/pages/CrmPage.tsx:847",
+        "frontend/src/pages/CrmPage.tsx:587",
         "src/sales/sales.controller.ts:13",
         "frontend/src/components/SalesOrderDetail.tsx:696",
         "frontend/src/components/SalesOrderDetail.tsx:1195",
@@ -13456,7 +13456,7 @@
         {
           "image": "/help/screenshots/SAL-002-step-01-vi.png",
           "title": "1. Mở báo giá",
-          "description": "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn “Sửa” trên báo giá đã lưu."
+          "description": "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Trên dòng báo giá đã lưu, mở “…” (Thao tác khác) rồi chọn “Sửa”."
         },
         {
           "image": "/help/screenshots/SAL-002-step-02-vi.png",
@@ -13492,15 +13492,15 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/pages/CrmPage.tsx:436",
+        "frontend/src/pages/CrmPage.tsx:446",
         "frontend/src/App.tsx:600",
-        "frontend/src/pages/CrmPage.tsx:808",
-        "frontend/src/pages/CrmPage.tsx:875",
+        "frontend/src/pages/CrmPage.tsx:847",
+        "frontend/src/pages/CrmPage.tsx:606",
         "src/sales/sales.controller.ts:13",
-        "frontend/src/pages/CrmPage.tsx:437",
-        "frontend/src/pages/CrmPage.tsx:440",
-        "frontend/src/pages/CrmPage.tsx:572",
-        "frontend/src/pages/CrmPage.tsx:869",
+        "frontend/src/pages/CrmPage.tsx:448",
+        "frontend/src/pages/CrmPage.tsx:451",
+        "frontend/src/pages/CrmPage.tsx:589",
+        "frontend/src/pages/CrmPage.tsx:855",
         "frontend/src/App.tsx:489",
         "src/public/public.controller.ts:195",
         "src/sales/sales.controller.ts:299"
@@ -13528,12 +13528,12 @@
         {
           "image": "/help/screenshots/SAL-003-step-01-vi.png",
           "title": "1. Tìm báo giá",
-          "description": "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Tìm dòng báo giá của Khách hàng Test 01."
+          "description": "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Tìm theo mã báo giá hoặc tên khách hàng. Chọn “Của tôi” để xem các báo giá bạn phụ trách."
         },
         {
           "image": "/help/screenshots/SAL-003-step-02-vi.png",
           "title": "2. Sao chép liên kết",
-          "description": "Chọn biểu tượng liên kết “Copy Link Portal” (màn hình nhỏ: “Link”). Nếu thấy “Chưa có Link”, mở báo giá và kiểm tra dữ liệu trước khi chia sẻ. Khi thấy “Copied!”, liên kết đã nằm trong clipboard."
+          "description": "Trên dòng báo giá đang mở, chọn “…” (Thao tác khác) → “Sao chép link cho khách”. Nếu thấy “Chưa có Link”, mở báo giá và kiểm tra dữ liệu trước khi chia sẻ. Khi thấy “Đã sao chép link báo giá”, liên kết đã nằm trong clipboard."
         },
         {
           "image": "/help/screenshots/SAL-003-step-03-vi.png",
@@ -13585,7 +13585,9 @@
         "src/public/public.controller.ts:422",
         "src/sales/sales.service.ts:3290",
         "src/sales/sales.service.ts:3536",
-        "src/sales/sales.service.ts:3561"
+        "src/sales/sales.service.ts:3561",
+        "frontend/src/pages/CrmPage.tsx:847",
+        "frontend/src/pages/CrmPage.tsx:589"
       ],
       "related": [
         "SAL-003",
@@ -15676,14 +15678,14 @@
       },
       "evidence": [
         "frontend/src/App.tsx:620",
-        "frontend/src/pages/CrmPage.tsx:251",
-        "frontend/src/pages/CrmPage.tsx:342",
-        "frontend/src/pages/CrmPage.tsx:677",
+        "frontend/src/pages/CrmPage.tsx:262",
+        "frontend/src/pages/CrmPage.tsx:353",
+        "frontend/src/pages/CrmPage.tsx:708",
         "frontend/src/utils/salesKpiDefinitions.ts:7",
-        "frontend/src/pages/CrmPage.tsx:698",
-        "frontend/src/pages/CrmPage.tsx:938",
-        "frontend/src/pages/CrmPage.tsx:971",
-        "frontend/src/pages/CrmPage.tsx:1005",
+        "frontend/src/pages/CrmPage.tsx:741",
+        "frontend/src/pages/CrmPage.tsx:948",
+        "frontend/src/pages/CrmPage.tsx:981",
+        "frontend/src/pages/CrmPage.tsx:1016",
         "src/customers/customers.controller.ts:57"
       ],
       "related": [
