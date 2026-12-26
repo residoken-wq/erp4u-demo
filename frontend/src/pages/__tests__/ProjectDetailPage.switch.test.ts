@@ -42,7 +42,7 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
   const antd = {
     Card: Box, Table: () => null, Button, Tag: Box, Tabs, Descriptions, Modal, Form, Input, DatePicker: () => null,
     message: { success() {}, error() {} }, Row: Box, Col: Box, Progress: () => null, Select,
-    Typography: { Title: Box, Text: Box }, Space: Box, Avatar, Tooltip: Box, Popconfirm: Box,
+    Typography: { Title: Box, Text: Box }, Space: Box, Avatar, Tooltip: Box, Popconfirm: Box, Segmented: () => null,
   };
   const icons = new Proxy({}, { get: () => () => null });
   const modules: Record<string, unknown> = {
@@ -52,6 +52,7 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
     '../utils/api': { default: opts.api, __esModule: true },
     '../components/TaskTimer': { default: () => null, __esModule: true },
     '../components/ProjectGantt': { default: () => null, __esModule: true },
+    '../components/tasks/TaskKanbanBoard': { default: () => null, __esModule: true },
     '../hooks/useMobile': { default: () => false, __esModule: true },
     '../hooks/usePermission': { default: () => ({ canCreate: true, canUpdate: true, canDelete: true }), __esModule: true },
   };
