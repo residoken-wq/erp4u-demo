@@ -401,16 +401,16 @@ const ProjectDetailPage: React.FC = () => {
                         dataSource={filteredTasks}
                         rowKey="id"
                         size="middle"
-                        scroll={{ x: 860 }}
+                        scroll={{ x: 930 }}
                         locale={{ emptyText: taskFilterActive ? 'Không có công việc khớp bộ lọc' : 'Dự án chưa có công việc' }}
                         columns={[
                             {
-                                title: 'Công việc', dataIndex: 'title', ellipsis: { showTitle: false },
+                                title: 'Công việc', dataIndex: 'title', width: 220, fixed: 'left' as const, ellipsis: { showTitle: false },
                                 sorter: (a: any, b: any) => String(a.title || '').localeCompare(String(b.title || ''), 'vi'),
                                 render: (t: string) => <Tooltip title={t} placement="topLeft"><Text strong>{t}</Text></Tooltip>,
                             },
                             {
-                                title: 'Trạng thái', dataIndex: 'status', width: 150,
+                                title: 'Trạng thái', dataIndex: 'status', width: 140,
                                 render: (s: string, r: any) => {
                                     const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
                                     if (access.canChangeStatus) {
@@ -421,7 +421,7 @@ const ProjectDetailPage: React.FC = () => {
                                                 aria-label="Đổi trạng thái công việc"
                                                 value={s}
                                                 loading={updatingTaskId === r.id}
-                                                style={{ width: 136, marginLeft: -7 }}
+                                                style={{ width: 128, marginLeft: -7 }}
                                                 popupMatchSelectWidth={false}
                                                 onChange={(val) => handleQuickTaskStatusChange(r.id, val)}
                                             >
@@ -437,13 +437,13 @@ const ProjectDetailPage: React.FC = () => {
                                 }
                             },
                             {
-                                title: 'Người phụ trách', dataIndex: 'assignee', width: 180, ellipsis: { showTitle: false },
+                                title: 'Người phụ trách', dataIndex: 'assignee', width: 150, ellipsis: { showTitle: false },
                                 render: (u: any) => u?.full_name
                                     ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
                                     : <span style={{ color: mutedColor }}>Chưa giao</span>
                             },
                             {
-                                title: 'Chi phí', key: 'cost', width: 170, align: 'right' as const,
+                                title: 'Chi phí', key: 'cost', width: 140, align: 'right' as const,
                                 render: (r: any) => {
                                     const actual = formatProjectCost(r.actual_cost);
                                     const estimated = formatProjectCost(r.estimated_cost);
@@ -457,7 +457,7 @@ const ProjectDetailPage: React.FC = () => {
                                 }
                             },
                             {
-                                title: 'Thời hạn', key: 'schedule', width: 150,
+                                title: 'Thời hạn', key: 'schedule', width: 130,
                                 sorter: (a: any, b: any) => (a.due_date ? dayjs(a.due_date).valueOf() : Infinity) - (b.due_date ? dayjs(b.due_date).valueOf() : Infinity),
                                 render: (r: any) => {
                                     if (!r.start_date && !r.due_date) return emptyCell;
@@ -473,7 +473,7 @@ const ProjectDetailPage: React.FC = () => {
                             {
                                 title: 'Thao tác',
                                 key: 'timer',
-                                width: 170,
+                                width: 150,
                                 align: 'right' as const,
                                 render: (r: any) => {
                                     const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
