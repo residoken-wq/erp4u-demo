@@ -3453,6 +3453,8 @@ export class SalesReturnService {
         throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
       }
 
+      const now = new Date();
+      const opDate = toBusinessDate(now);
       if (
         (dto.action_type === 'DELETE_DRAFT' || dto.action_type === 'RECREATE_DRAFT') &&
         this.financeService?.assertPeriodOpenForDate
@@ -3475,7 +3477,7 @@ export class SalesReturnService {
         const initialTargetInv = initialTargetLink
           ? initialInvoices.find((i) => i.ikey === initialTargetLink.original_ikey)
           : undefined;
-        const datesToCheck = new Set<string>([todayVN()]);
+        const datesToCheck = new Set<string>([opDate]);
         const draftDateRaw = initialTargetInv?.issueDate || initialTargetInv?.issuedAt;
         if (draftDateRaw) {
           // issueDate lưu dạng DD/MM/YYYY (formatVatDate); thời điểm có múi giờ quy về ngày VN.
@@ -3537,7 +3539,6 @@ export class SalesReturnService {
 
       const actorName = actor?.full_name || actor?.username || 'Kế toán';
       const actorId = actor?.id ?? actor?.userId ?? null;
-      const now = new Date();
       const actionType = dto.action_type;
 
       if (actionType === 'DELETE_DRAFT' || actionType === 'RECREATE_DRAFT') {
@@ -3636,7 +3637,7 @@ export class SalesReturnService {
               invoiceNo: '',
               lookupCode: '',
               linkView: '',
-              issueDate: issuedAt.split('T')[0],
+              issueDate: opDate,
               invoiceStatus: 0,
               pattern: draftRes.apiResult?.Pattern || '',
               serial: draftRes.apiResult?.Serial || '',

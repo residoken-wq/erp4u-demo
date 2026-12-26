@@ -28,7 +28,7 @@ import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { TenantContext } from '../common/tenancy/tenant-context';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
+import { dayBoundsVN, monthBoundsVN, toBusinessDate } from '../common/business-date';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -105,6 +105,26 @@ function rethrowPayslipPeriodConflict(error: unknown): never {
         throw new ConflictException(DUPLICATE_PAYSLIP_MESSAGE);
     }
     throw error;
+}
+
+function normalizePayslipPaymentDate(raw: unknown) {
+    try {
+        // Không gửi ngày (undefined/null/chuỗi rỗng) thì lấy thời điểm hiện tại như trước.
+        const value = raw == null || (typeof raw === 'string' && raw.trim() === '')
+            ? new Date()
+            : typeof raw === 'string' ? raw.trim() : raw;
+        // Interpret an unzoned wall time in Vietnam, independent of the server timezone.
+        const input = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value)
+            ? `${value}+07:00`
+            : value;
+        if (typeof input !== 'string' && !(input instanceof Date)) throw new RangeError();
+        const txDate = toBusinessDate(input);
+        const paidDate = input instanceof Date ? input : new Date(input);
+        if (!Number.isFinite(paidDate.getTime())) throw new RangeError();
+        return { txDate, paidDate };
+    } catch {
+        throw new BadRequestException('Ngày chi trả không hợp lệ (dùng YYYY-MM-DD hoặc thời điểm ISO có múi giờ)');
+    }
 }
 
 @Injectable()
@@ -1328,15 +1348,7 @@ export class HrService {
             throw new BadRequestException('Dịch vụ tài chính chưa sẵn sàng để chi lương.');
         }
 
-        const rawPaidDate = data?.paid_date ?? data?.date;
-        const paidDate = rawPaidDate ? new Date(rawPaidDate) : new Date();
-        if (Number.isNaN(paidDate.getTime())) {
-            throw new BadRequestException('Ngày chi lương không hợp lệ.');
-        }
-        const txDate =
-            typeof rawPaidDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawPaidDate.trim())
-                ? rawPaidDate.trim()
-                : rawPaidDate ? toBusinessDate(paidDate) : todayVN(paidDate);
+        const { txDate, paidDate } = normalizePayslipPaymentDate(data?.paid_date ?? data?.date);
 
         return this.payslipRepo.manager.transaction(async (manager) => {
             // Finance also locks the accounting period before locking the payslip.
