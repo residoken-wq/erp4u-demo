@@ -33,6 +33,7 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
       {} as any, // supplierRepo
       mockConfigRepo, // configRepo
       {} as any, // fileStorage
+      {} as any, // ownerScope
     );
   });
 

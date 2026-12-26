@@ -4,6 +4,7 @@ import { UploadController } from './upload.controller';
 import { UploadService } from './upload.service';
 import { MaterialsModule } from '../materials/materials.module';
 import { ProductsModule } from '../products/products.module';
+import { SystemModule } from '../system/system.module';
 import { SalesModule } from '../sales/sales.module';
 import { AuthModule } from '../auth/auth.module';
 import { InventoryModule } from '../inventory/inventory.module';
@@ -25,6 +26,7 @@ import { SystemConfig } from '../system/system-config.entity';
     MaterialsModule,
     ProductsModule,
     SalesModule,
+    SystemModule,
     CustomersModule,
     forwardRef(() => InventoryModule),
     forwardRef(() => AuthModule),
