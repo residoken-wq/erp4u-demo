@@ -112,8 +112,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/config/packages.ts:25',
-            "frontend/src/App.tsx:245",
-            "frontend/src/App.tsx:292",
+            "frontend/src/App.tsx:246",
+            "frontend/src/App.tsx:293",
         ],
         related: ["WEB-001","WEB-002"],
         steps: [
@@ -241,8 +241,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         audience: ["Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:290",
-            "frontend/src/App.tsx:595",
+            "frontend/src/App.tsx:291",
+            "frontend/src/App.tsx:596",
             "src/products/products.controller.ts:74",
             "src/products/products.controller.ts:142",
             "frontend/src/pages/WebsiteProductsPage.tsx:42",
@@ -287,7 +287,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         audience: ["Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:582",
+            "frontend/src/App.tsx:583",
             "src/products/products.controller.ts:142",
             "frontend/src/pages/WebsiteProductsPage.tsx:80",
             "frontend/src/pages/WebsiteProductsPage.tsx:97",
@@ -359,8 +359,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         audience: ["Người dùng có quyền nhóm PRODUCT:view"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:290",
-            "frontend/src/App.tsx:595",
+            "frontend/src/App.tsx:291",
+            "frontend/src/App.tsx:596",
             "src/products/products.controller.ts:74",
             "frontend/src/pages/WebsiteProductsPage.tsx:42",
             "frontend/src/pages/WebsiteProductsPage.tsx:302",
@@ -458,11 +458,11 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         audience: ["Người dùng có quyền nhóm SALES:view"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/App.tsx:612",
+            "frontend/src/App.tsx:613",
             "frontend/src/pages/SalesPage.tsx:234",
             "frontend/src/pages/SalesPage.tsx:508",
             "src/sales/sales.controller.ts:13",
-            "frontend/src/App.tsx:615",
+            "frontend/src/App.tsx:616",
             "src/sales/sales.controller.ts:306",
             "frontend/src/pages/SalesPage.tsx:150",
         ],
