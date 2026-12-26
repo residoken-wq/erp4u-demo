@@ -452,3 +452,12 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | FIN-020 | Xem chi phí dự kiến và lợi nhuận đơn bán | Bổ sung cột “Dự toán gốc” (chốt khi xác nhận SO/POS, không cộng dòng thêm sau xác nhận), nhãn “ước tính lại” trên “Tổng Chi Dự Kiến” và đổi tên cột “LN dự kiến (ước tính lại)”. | `/finance` | [x] |
 | PRD-034 | Đọc giá thành đơn vị trên PFO và lệnh sản xuất | Bài mới hướng dẫn đọc “Giá thành / đơn vị” trên chi tiết PFO (kèm “đã có giá x/y TP”) và chi tiết lệnh SX, ý nghĩa nhãn nguồn giá và cách xử lý khi thiếu chứng từ/tạm tính. | `/planning` | [x] |
 | PRD-035 | Đối chiếu định mức vật tư chốt khi phát hành lệnh sản xuất | Bài mới hướng dẫn định mức vật tư chốt khi phát hành lệnh (“lúc phát lệnh” / “tính lại”), nhãn “ước tính lại” và điều kiện ẩn “Chênh lệch”. | `/planning` | [x] |
+## Đợt v0.31.18 — Kanban công việc & Dashboard dự án
+
+| ID | Tiêu đề | Thay đổi | Mở màn hình | Duyệt |
+| --- | --- | --- | --- | --- |
+| PJT-013 | Theo dõi công việc bằng bảng Kanban | Bài mới hướng dẫn bật chế độ Kanban ở `/workspace` (`/tasks`) và tab Công việc của dự án, đọc thẻ 4 cột, kéo đổi trạng thái, lọc Việc của tôi/quá hạn và quy tắc quyền kéo/sửa theo PR #557, #558. | `/tasks` | [ ] |
+| PJT-014 | Đọc dashboard dự án | Bài mới hướng dẫn đọc 4 ô chỉ số đầu trang Quản lý Dự án, khối lượng theo người, bảng Dự án cần chú ý và khối Ngân sách so với thực tế (chỉ hiện khi có quyền `PROJECTS:view_cost_price`). | `/projects` | [ ] |
+| PJT-008 | Đổi trạng thái công việc dự án | Bổ sung cách chuyển sang chế độ Kanban và kéo thả thẻ sang cột trạng thái mong muốn; đổi trạng thái bài về `review`. | `/projects` | [ ] |
+| PJT-011 | Theo dõi tiến độ dự án | Bổ sung hướng dẫn xem tổng quan và bảng “Dự án cần chú ý” trên dashboard đầu trang Quản lý Dự án; đổi trạng thái bài về `review`. | `/projects` | [ ] |
+| PJT-006 | Phân công công việc trong dự án | Sửa câu về quyền người được giao việc theo PR #557 (chỉ đổi được trạng thái và mô tả, không đổi được người phụ trách); đổi trạng thái bài về `review`. | `/projects` | [ ] |
