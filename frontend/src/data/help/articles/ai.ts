@@ -54,6 +54,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:704",
+            "frontend/src/App.tsx:712",
         ],
         related: ["AI-004","AI-016","AI-018","GLO-001","GLO-002"],
         deepLink: { label: "Mở trang ERP", path: "/" },
@@ -452,6 +453,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             'frontend/src/components/copilot/voice/voiceStateMachine.ts:425',
             'frontend/src/utils/premiumGuards.ts:124',
             'frontend/src/App.tsx:711',
+            'frontend/src/App.tsx:710',
             'frontend/src/components/help/HelpAiAssistant.tsx:509',
             "frontend/src/components/copilot/CopilotPanel.tsx:553",
             "frontend/src/components/copilot/CopilotPanel.tsx:854",
@@ -493,6 +495,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:391",
             "frontend/src/App.tsx:661",
+            "frontend/src/App.tsx:392",
+            "frontend/src/App.tsx:669",
             "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:171",
             "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:239",
             "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:668",
@@ -579,6 +583,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "frontend/src/components/copilot/CopilotPanel.tsx:854",
             "frontend/src/components/copilot/copilotApi.ts:431",
             "frontend/src/App.tsx:704",
+            "frontend/src/App.tsx:712",
         ],
         related: ["AI-003","AI-008","GLO-001","GLO-003"],
         deepLink: { label: "Mở trang ERP", path: '/' },
@@ -648,6 +653,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:711",
+            "frontend/src/App.tsx:710",
             "frontend/src/components/copilot/CopilotPanel.tsx:553",
             "frontend/src/components/copilot/CopilotPanel.tsx:854",
             "frontend/src/components/copilot/copilotApi.ts:431",
@@ -681,6 +687,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:667",
+            "frontend/src/App.tsx:675",
             "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:192",
             "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:341",
             "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:424",
@@ -756,6 +763,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:669",
+            "frontend/src/App.tsx:667",
             "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:157",
             "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:295",
             "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:400",

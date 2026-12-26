@@ -243,6 +243,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:291",
             "frontend/src/App.tsx:596",
+            "frontend/src/App.tsx:292",
+            "frontend/src/App.tsx:604",
             "src/products/products.controller.ts:74",
             "src/products/products.controller.ts:142",
             "frontend/src/pages/WebsiteProductsPage.tsx:42",
@@ -361,6 +363,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:291",
             "frontend/src/App.tsx:596",
+            "frontend/src/App.tsx:292",
+            "frontend/src/App.tsx:604",
             "src/products/products.controller.ts:74",
             "frontend/src/pages/WebsiteProductsPage.tsx:42",
             "frontend/src/pages/WebsiteProductsPage.tsx:302",
@@ -463,8 +467,10 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/SalesPage.tsx:510",
             "src/sales/sales.controller.ts:13",
             "frontend/src/App.tsx:616",
+            "frontend/src/App.tsx:621",
             "src/sales/sales.controller.ts:306",
             "frontend/src/pages/SalesPage.tsx:152",
+            "frontend/src/App.tsx:624",
         ],
         related: ["SAL-006","WEB-008","GLO-006"],
         deepLink: { label: "Mở Đơn Hàng (SO)", path: '/orders' },

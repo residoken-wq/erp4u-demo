@@ -87,6 +87,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:682",
             "frontend/src/App.tsx:433",
+            "frontend/src/App.tsx:690",
+            "frontend/src/App.tsx:434",
             "src/users/users.controller.ts:102",
             "src/users/users.controller.ts:126",
         ],
@@ -165,6 +167,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/CrmPage.tsx:260",
             "frontend/src/App.tsx:624",
             "frontend/src/App.tsx:337",
+            "frontend/src/App.tsx:632",
+            "frontend/src/App.tsx:338",
             "src/customers/customers.controller.ts:70",
         ],
         related: ["COR-010","COR-011","COR-012","BP-010"],
@@ -196,6 +200,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:609",
             "frontend/src/App.tsx:327",
+            "frontend/src/App.tsx:607",
             "frontend/src/App.tsx:328",
             "src/sales/sales.controller.ts:282",
             "src/sales/sales.controller.ts:299",
@@ -268,7 +273,11 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/InventoryPage.tsx:165",
             "frontend/src/App.tsx:599",
             "frontend/src/App.tsx:598",
+            "frontend/src/App.tsx:605",
+            "frontend/src/App.tsx:606",
             "frontend/src/pages/inventory/WarehousesPage.tsx:155",
+            "frontend/src/App.tsx:601",
+            "frontend/src/App.tsx:600",
             "frontend/src/pages/InventoryPage.tsx:34",
             "frontend/src/pages/InventoryPage.tsx:35",
             "frontend/src/pages/InventoryPage.tsx:140",
@@ -335,6 +344,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:629",
+            "frontend/src/App.tsx:637",
             "frontend/src/pages/PlanningPage.tsx:394",
             "frontend/src/pages/PlanningPage.tsx:401",
             "frontend/src/pages/PlanningPage.tsx:498",
@@ -370,6 +380,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:629",
+            "frontend/src/App.tsx:637",
             "frontend/src/pages/PlanningPage.tsx:531",
             "src/planning/planning.controller.ts:37",
             "src/planning/planning.controller.ts:39",
@@ -441,6 +452,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:643",
             "frontend/src/App.tsx:375",
+            "frontend/src/App.tsx:651",
+            "frontend/src/App.tsx:376",
             "src/finance/cash-flow.controller.ts:44",
             "src/finance/cash-flow.controller.ts:55",
         ],
@@ -472,6 +485,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:643",
+            "frontend/src/App.tsx:651",
             "frontend/src/pages/FinancePage.tsx:1058",
             "src/finance/finance.controller.ts:85",
             "src/finance/cash-flow.controller.ts:21",
@@ -505,6 +519,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:629",
+            "frontend/src/App.tsx:637",
             "frontend/src/pages/PlanningPage.tsx:364",
             "frontend/src/pages/PlanningPage.tsx:410",
             "frontend/src/pages/PlanningPage.tsx:412",

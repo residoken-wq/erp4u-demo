@@ -20,6 +20,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:122',
             'frontend/src/components/hr/EmployeesTab.tsx:47',
             'frontend/src/components/hr/EmployeesTab.tsx:104',
@@ -58,6 +60,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:146',
             'frontend/src/components/hr/ShiftsTab.tsx:23',
             'frontend/src/components/hr/ShiftsTab.tsx:63',
@@ -99,6 +103,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:126',
             'frontend/src/components/hr/AttendanceTab.tsx:25',
             'frontend/src/components/hr/AttendanceTab.tsx:109',
@@ -138,6 +144,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:126',
             'frontend/src/components/hr/AttendanceTab.tsx:41',
             'frontend/src/components/hr/AttendanceTab.tsx:129',
@@ -211,6 +219,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:130',
             'frontend/src/components/hr/LeaveTab.tsx:52',
             'frontend/src/components/hr/LeaveTab.tsx:65',
@@ -249,6 +259,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:130',
             'frontend/src/components/hr/LeaveTab.tsx:82',
             'frontend/src/components/hr/LeaveTab.tsx:104',
@@ -287,6 +299,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:130',
             'frontend/src/components/hr/LeaveTab.tsx:37',
             'frontend/src/components/hr/LeaveTab.tsx:143',
@@ -465,6 +479,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:150',
             'frontend/src/components/hr/RecruitmentTab.tsx:82',
             'frontend/src/components/hr/RecruitmentTab.tsx:289',
@@ -503,6 +519,8 @@ export const HR_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:394',
             'frontend/src/App.tsx:662',
+            'frontend/src/App.tsx:395',
+            'frontend/src/App.tsx:661',
             'frontend/src/pages/HRPage.tsx:150',
             'frontend/src/components/hr/RecruitmentTab.tsx:61',
             'frontend/src/components/hr/RecruitmentTab.tsx:319',
@@ -541,6 +559,8 @@ export const HR_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/ProfilePage.tsx:577',
             'frontend/src/App.tsx:390',
             'frontend/src/App.tsx:651',
+            'frontend/src/App.tsx:391',
+            'frontend/src/App.tsx:655',
             'frontend/src/pages/HRPage.tsx:154',
             'frontend/src/components/hr/Review360Tab.tsx:81',
             'frontend/src/components/hr/Review360Tab.tsx:113',
