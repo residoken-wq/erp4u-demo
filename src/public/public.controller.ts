@@ -229,6 +229,8 @@ export class PublicController {
 
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'quote:view:ip', maxGetter: () => 120, windowMsGetter: () => 60000 })
     @Get('portal/quote/:uuid')
     async getPortalQuote(@Param('uuid') uuid: string, @Req() req: any) {
         let quote: any;

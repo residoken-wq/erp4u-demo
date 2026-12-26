@@ -332,6 +332,7 @@ export class PortalController {
     // ============================================================
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @RateLimit({ prefix: 'portal:dashboard:ip', maxGetter: () => 120, windowMsGetter: () => 60000 })
     @Get('dashboard/:slug')
     async getDashboard(
         @Param('slug') slug: string,
@@ -581,6 +582,7 @@ export class PortalController {
     // ============================================================
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @RateLimit({ prefix: 'portal:validate-token:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Get('validate-token')
     async validateToken(@Headers('authorization') authHeader: string) {
         const session = await this.validateSession(authHeader);
@@ -601,6 +603,7 @@ export class PortalController {
     // ============================================================
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @RateLimit({ prefix: 'portal:promotion-view:ip', maxGetter: () => 120, windowMsGetter: () => 60000 })
     @Get('promotion/:slug/:id')
     async getPromotionDetail(
         @Param('slug') slug: string,
@@ -807,6 +810,7 @@ export class PortalController {
     // ============================================================
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @RateLimit({ prefix: 'portal:product-stats:ip', maxGetter: () => 120, windowMsGetter: () => 60000 })
     @Get('product-stats/:slug')
     async getProductStats(
         @Param('slug') slug: string,

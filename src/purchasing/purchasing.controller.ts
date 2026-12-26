@@ -134,6 +134,8 @@ export class PurchasingController {
 
   @Public()
   @CostVisible({ keys: ['cost_price', 'profit_margin', 'total_cost'] })
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ prefix: 'purchasing:portal-view:ip', maxGetter: () => 120, windowMsGetter: () => 60000 })
   @Get('portal/:uuid')
   getPortal(@Param('uuid') uuid: string) { return this.s.getByUuid(uuid); }
 
@@ -147,11 +149,15 @@ export class PurchasingController {
   // --- SUPPLIER PORTAL ---
   @Public()
   @CostVisible({ keys: ['cost_price', 'profit_margin', 'total_cost'] })
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ prefix: 'purchasing:supplier-portal-view:ip', maxGetter: () => 120, windowMsGetter: () => 60000 })
   @Get('supplier-portal/:uuid')
   getSupplierPortal(@Param('uuid') uuid: string) { return this.s.getSupplierPortalData(uuid); }
 
   @Public()
   @CostVisible({ keys: ['cost_price', 'profit_margin', 'total_cost'] })
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ prefix: 'purchasing:supplier-portal-view:ip', maxGetter: () => 120, windowMsGetter: () => 60000 })
   @Get('supplier-portal/:uuid/outsourcing-materials/:poId')
   getSupplierPortalOutsourcingMaterials(
     @Param('uuid') uuid: string,
