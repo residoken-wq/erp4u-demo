@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thêm trang **Việc cần xử lý** (`/sales/inbox`) cho nhân viên bán hàng với 4 hàng đợi (lead cần chăm sóc, báo giá đang mở, đơn quá hạn giao, đơn lỗi sau khi tạo) và chuyển phạm vi "Của tôi / Cả nhóm". (#589)
 - Thêm chế độ xem **Bảng** theo 6 giai đoạn trên danh sách lead CRM, hỗ trợ kéo thả để đổi giai đoạn. (#604)
 - Thêm trang chi tiết đơn hàng đầy đủ (`/orders/:id`) với đường dẫn chia sẻ được, giữ ngăn kéo hiện có để xem nhanh. (#607)
+- Thêm trang soạn báo giá đầy đủ (`/quotes/new`, `/quotes/:id`) với bố cục hai cột, so sánh khác biệt giữa các phiên bản, cảnh báo khi có thay đổi chưa lưu và tách riêng thao tác yêu cầu đặt cọc với đã thu cọc trên đơn hàng. (#626)
 
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
@@ -68,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lưu quy trình công đoạn sản phẩm trong một giao dịch trọn vẹn, không làm mất quy trình cũ nếu xảy ra lỗi giữa chừng. (#610)
 - Danh sách báo giá "Đã chốt" bao gồm cả các đơn ở trạng thái Sản xuất xong; thông báo khi thiếu quyền luôn hiển thị câu mặc định rõ ràng. (#618)
 - Nhập đơn hàng từ Excel gom nhóm theo đúng ngày giờ Việt Nam, tránh gộp nhầm đơn cuối ngày và đầu ngày hôm sau. (#619)
+- BOD Follow Up lọc năm, hiển thị ngày và xuất Excel theo đúng ngày giờ Việt Nam, tránh sai lệch với các đơn tạo vào đầu ngày mới. (#622)
+- Sinh tiền tố mã đơn bán, báo giá, khách hàng, phiếu trả hàng và đề nghị điều chỉnh kho theo ngày giờ Việt Nam, tránh lệch tháng hoặc ngày vào khung giờ đầu ngày (00:00–06:59). (#625)
+- Ngăn phản hồi chậm từ đơn hàng, hợp đồng hoặc khách hàng trước ghi đè lên mục vừa chuyển sang (trình soạn hợp đồng, bảng lead và ghi chú chăm sóc CRM), đồng thời đồng bộ hiển thị trạng thái hợp đồng của đơn cũ với Portal. (#628)
+- Sửa lỗi nhiều bộ phận cùng cập nhật BOD Follow Up trên một đơn bị ghi đè dữ liệu của nhau; chỉ lưu các trường đã thay đổi và gộp an toàn theo từng lần cập nhật. (#630)
 
 ### Security
 - Link báo giá công khai (`/public/portal/quote/:uuid`) loại bỏ trường giá vốn dự kiến (`expected_cost_snapshot`) và các trường giá vốn khỏi phản hồi JSON. (#588)
@@ -97,6 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Đồng bộ tài liệu sẵn sàng ENFORCE và danh mục route theo quyền với mã nguồn hiện tại. (#245)
 - Knowledge Hub cập nhật AI-015, FAQ-004 và FAQ-040 để phân biệt lỗi thiếu gói, thiếu cấu hình và hết hạn mức. (#254)
 - Knowledge Hub giải thích dấu “—” và cảnh báo không khả dụng ở Tài chính, Sản xuất, Bán hàng và FAQ. (#257)
+- Knowledge Hub đồng bộ bài hướng dẫn theo giao diện mới: tab chi tiết đơn gộp nhóm không đánh số, nhãn trạng thái đơn thống nhất và vị trí nút thao tác giữ kho, tạo phiếu xuất, thanh toán. (#629)
 
 ### Lưu ý nâng cấp
 - Trong Cài đặt hệ thống → Vận Chuyển (GHTK & Lalamove), đặt token riêng cho từng hãng đang dùng và cập nhật URL callback trên cổng hãng. Để trống ô token khi lưu nếu muốn giữ token hiện tại. (#210)
