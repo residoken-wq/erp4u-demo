@@ -678,7 +678,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/settings/PrintBrandingTab.tsx:410',
             'frontend/src/pages/PosPage.tsx:1196',
             'frontend/src/pages/PosPage.tsx:1231',
-            'frontend/src/pages/PortalQuotePage.tsx:643',
+            'frontend/src/pages/PortalQuotePage.tsx:672',
             'frontend/src/components/QuotationTemplate.tsx:79',
             'frontend/src/components/QuotationTemplate.tsx:124',
             'frontend/src/utils/print/renderPrintHtml.ts:12',

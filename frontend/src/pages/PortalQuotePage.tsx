@@ -1,10 +1,13 @@
 import { PrintButton } from '../components/QuotationTemplate';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { portalProductName, portalStatus } from '../utils/portalQuote';
+import { formatCurrencyVND } from '../utils/alertsHelper';
+import './PortalQuotePage.css';
 import SafeHtml from '../components/common/SafeHtml';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { Spin, Result, Button, message, Modal, Steps, Typography, List, Input, Avatar, Row, Col, Card, Descriptions, Divider, Table, Space, Tag, Empty, Dropdown, Watermark } from 'antd';
-import { LinkOutlined, CheckCircleOutlined, SolutionOutlined, FileDoneOutlined, CarOutlined, DollarOutlined, UserOutlined, SendOutlined, ShopOutlined, PrinterOutlined, InfoCircleOutlined, CreditCardOutlined, EyeOutlined, AppstoreAddOutlined, FilePdfOutlined, LockOutlined, FileTextOutlined, PushpinOutlined } from '@ant-design/icons';
+import { LinkOutlined, CheckCircleOutlined, SolutionOutlined, FileDoneOutlined, CarOutlined, DollarOutlined, UserOutlined, SendOutlined, ShopOutlined, PrinterOutlined, CreditCardOutlined, EyeOutlined, AppstoreAddOutlined, FilePdfOutlined, LockOutlined, FileTextOutlined, PushpinOutlined } from '@ant-design/icons';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
@@ -109,7 +112,7 @@ const fixContractImageUrls = (html: string): string => {
     return fixed;
 };
 
-const PortalQuotePage: React.FC = () => {
+const PortalQuote: React.FC = () => {
     const { uuid } = useParams();
     const [data, setData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
@@ -117,8 +120,12 @@ const PortalQuotePage: React.FC = () => {
     const [commentText, setCommentText] = useState('');
     const [previewImage, setPreviewImage] = useState<string | null>(null);
     const [previewVisible, setPreviewVisible] = useState(false);
-    const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
-    const [acceptRequestId, setAcceptRequestId] = useState('');
+    const [pending, setPending] = useState<'ACCEPT' | 'REJECT' | null>(null);
+    const [decision, setDecision] = useState<'ACCEPT' | 'REJECT'>();
+    const [receipt, setReceipt] = useState<{ version: number; time: string; amount: number }>();
+    const [sending, setSending] = useState(false);
+    const submitting = useRef(false);
+    const requestId = useRef('');
     const [verifyInput, setVerifyInput] = useState('');
     const [isPasswordCorrect, setIsPasswordCorrect] = useState(false);
     const [passwordInput, setPasswordInput] = useState('');
@@ -171,33 +178,17 @@ const PortalQuotePage: React.FC = () => {
 
     const isOrder = data?.status && data.status !== 'QUOTATION';
 
-    const handleAction = async (action: 'ACCEPT' | 'REJECT') => {
-        if (action === 'ACCEPT') {
-            setAcceptRequestId(createPortalRequestId());
-            setIsVerifyModalOpen(true);
-            return;
-        }
-
-        const requestId = createPortalRequestId();
-        Modal.confirm({
-            title: (isOrder || data.is_design_order) ? 'Từ chối đơn hàng?' : 'Từ chối báo giá?',
-            content: data.is_design_order ? 'Bạn muốn từ chối bản Demo thiết kế này?' : (isOrder ? 'Bạn muốn từ chối đơn hàng này?' : 'Bạn muốn từ chối báo giá này?'),
-            okText: 'Từ Chối',
-            cancelText: 'Hủy',
-            okType: 'danger',
-            onOk: async () => {
-                await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, { action }, {
-                    headers: { 'Idempotency-Key': requestId },
-                });
-                message.success('Thành công!'); window.location.reload();
-            }
-        });
+    const handleAction = (action: 'ACCEPT' | 'REJECT') => {
+        if (submitting.current) return;
+        requestId.current = createPortalRequestId();
+        setVerifyInput('');
+        setPending(action);
     };
 
-    const handleVerifyAndAccept = async () => {
+    const validContact = () => {
         if (!verifyInput || !verifyInput.trim()) {
             message.error('Vui lòng nhập số điện thoại hoặc email');
-            return;
+            return false;
         }
 
         const input = verifyInput.trim().toLowerCase();
@@ -210,24 +201,53 @@ const PortalQuotePage: React.FC = () => {
             ...(data.customer?.contacts?.map((c: any) => c.email) || [])
         ].filter(Boolean).map(v => String(v).toLowerCase().trim());
 
-        // Check match
-        // Also allow checking "last 4 digits" of phone if needed? No, user said "enter correct phone/email".
+
         const isMatch = validValues.some(v => v === input);
 
         if (!isMatch) {
             message.error('Thông tin xác thực không chính xác. Vui lòng thử lại.');
-            return;
+            return false;
         }
+        return true;
+    };
 
+    const submitDecision = async () => {
+        if (!pending || submitting.current || decision) return;
+        if (pending === 'ACCEPT' && !validContact()) return;
+        submitting.current = true;
+        setSending(true);
         try {
-            await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, { action: 'ACCEPT' }, {
-                headers: { 'Idempotency-Key': acceptRequestId },
+            const { data: result } = await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, { action: pending }, {
+                headers: { 'Idempotency-Key': requestId.current },
             });
-            message.success(data.is_design_order ? 'Đã duyệt bản Demo thiết kế thành công!' : (isOrder ? 'Xác nhận đơn hàng thành công!' : 'Xác nhận báo giá thành công!'));
-            setIsVerifyModalOpen(false);
-            window.location.reload();
-        } catch (e) {
-            message.error('Có lỗi xảy ra.');
+            setPending(null);
+            setDecision(pending);
+            if (data.is_design_order) {
+                await fetchQuote();
+                return;
+            }
+            // Only the transition response timestamps the decision. Later GETs can reflect other edits.
+            if (pending === 'ACCEPT' && result.updated_at) {
+                setReceipt({
+                    version: result.version ?? data.version,
+                    time: result.updated_at,
+                    amount: resolveOrderDisplayTotals(result).totalAmount,
+                });
+            }
+            setData({ ...data, ...result });
+            window.scrollTo(0, 0);
+            await fetchQuote();
+        } catch (error) {
+            if (axios.isAxiosError(error) && error.response?.status === 409) {
+                setPending(null);
+                message.error('Báo giá đã thay đổi. Vui lòng kiểm tra lại trạng thái.');
+                await fetchQuote();
+            } else {
+                message.error('Không gửi được phản hồi. Vui lòng thử lại.');
+            }
+        } finally {
+            submitting.current = false;
+            setSending(false);
         }
     };
 
@@ -284,6 +304,10 @@ const PortalQuotePage: React.FC = () => {
     if (!data) return <Result status="404" title="404" subTitle="Không tìm thấy dữ liệu hoặc đường dẫn không hợp lệ." />;
 
     const bankInfo = getCompanyBankInfo(data.company_info);
+    const totals = resolveOrderDisplayTotals(data);
+    const version = data.version != null ? `v${data.version}` : '';
+    const canRespond = !decision && (data.status === 'QUOTATION' || (data.is_design_order && data.status === 'DEMO_SENT'));
+    const subject = data.is_design_order ? 'bản thiết kế' : `báo giá ${version} với tổng tiền ${formatCurrencyVND(totals.totalAmount)}`;
 
     if (!isPasswordCorrect) {
         return (
@@ -294,7 +318,7 @@ const PortalQuotePage: React.FC = () => {
                     closable={false}
                     maskClosable={false}
                     footer={[
-                        <Button key="submit" type="primary" onClick={() => {
+                        <Button size="large" key="submit" type="primary" onClick={() => {
                             if (passwordInput.trim().toLowerCase() === 'erp4u') {
                                 setIsPasswordCorrect(true);
                             } else {
@@ -308,7 +332,7 @@ const PortalQuotePage: React.FC = () => {
                     <div style={{ marginBottom: 16 }}>
                         Để bảo mật thông tin, vui lòng nhập mật khẩu để xem {isOrder ? 'đơn hàng' : 'báo giá'}.
                     </div>
-                    <Input.Password
+                    <Input.Password size="large"
                         placeholder="Nhập mật khẩu (erp4u)..."
                         value={passwordInput}
                         onChange={(e) => setPasswordInput(e.target.value)}
@@ -463,22 +487,9 @@ const PortalQuotePage: React.FC = () => {
         },
         {
             title: 'Tên Sản Phẩm',
-            dataIndex: 'vat_content',
-            key: 'vat_content',
+            key: 'product_name',
             width: 170,
-            render: (text: string) => {
-                return (
-                    <div style={{
-                        fontSize: 13,
-                        color: '#555',
-                        whiteSpace: 'pre-wrap',
-                        lineHeight: 1.5,
-                        minWidth: 200
-                    }}>
-                        {text || '-'}
-                    </div>
-                );
-            }
+            render: (_: unknown, item: any) => <strong>{portalProductName(item)}</strong>,
         },
         {
             title: 'Mô tả Sản Phẩm',
@@ -516,14 +527,12 @@ const PortalQuotePage: React.FC = () => {
                 return (
                     <div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                            {/* --- HEADER: Name + Tag --- */}
+
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <div style={{ fontWeight: 700, fontSize: 15, color: '#262626', lineHeight: 1.3 }}>
-                                    {r.product_name_real || r.product?.name || r.sku}
-                                </div>
+
                                 {/* Auto-detect tags based on SKU or Type */}
                                 {r.product?.product_type === 'COMBO' && <Tag color="geekblue" style={{ margin: 0, borderRadius: 4, fontSize: 10, fontWeight: 600 }}>COMBO</Tag>}
-                                {(r.sku.includes('TUI') || r.sku.includes('PHU_KIEN')) && <Tag color="default" style={{ margin: 0, borderRadius: 4, fontSize: 10 }}>PHỤ KIỆN</Tag>}
+                                {(r.sku?.includes('TUI') || r.sku?.includes('PHU_KIEN')) && <Tag>PHỤ KIỆN</Tag>}
                             </div>
 
                             {/* --- BODY: Description --- */}
@@ -605,222 +614,76 @@ const PortalQuotePage: React.FC = () => {
             dataIndex: 'unit_price',
             width: 90,
             align: 'right' as const,
-            render: (v: any) => <span style={{ color: '#555' }}>{Number(v).toLocaleString()}</span>
+            render: (v: any) => <span style={{ color: '#555' }}>{formatCurrencyVND(Number(v))}</span>
         },
         {
             title: 'Thành Tiền',
             dataIndex: 'subtotal',
             width: 110,
             align: 'right' as const,
-            render: (v: any) => <b style={{ fontSize: 14, color: '#1f1f1f' }}>{Number(v).toLocaleString()}</b>
+            render: (v: any) => <b style={{ fontSize: 14, color: '#1f1f1f' }}>{formatCurrencyVND(Number(v))}</b>
         }
     ];
 
     return (
-        <div style={{ background: '#f4f7f6', minHeight: '100vh', paddingBottom: 60, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial' }}>
-            {/* --- HEADER --- */}
-            <div style={{ background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,0.05)', position: 'sticky', top: 0, zIndex: 1000 }}>
-                <div style={{ maxWidth: 1200, margin: '0 auto', padding: '15px 20px' }}>
-                    <Row justify="space-between" align="middle" gutter={[16, 16]}>
-                        <Col>
-                            <Space size={15} align="center">
-                                {/* Place Logo Here if needed */}
-                                <div>
-                                    <div style={{ fontSize: 18, fontWeight: 800, color: '#272F72', textTransform: 'uppercase', letterSpacing: 1 }}>ERP4U</div>
-                                    <div style={{ fontSize: 12, color: '#999' }}>Cổng thông tin khách hàng</div>
-                                </div>
-                                <Divider type="vertical" style={{ height: 30 }} />
-                                <div>
-                                    <div style={{ fontSize: 12, color: '#888' }}>{isOrder ? 'Mã đơn hàng' : 'Mã báo giá'}</div>
-                                    <div style={{ fontWeight: 700, fontSize: 16 }}>#{data.order_code}</div>
-                                </div>
-                            </Space>
-                        </Col>
-                        <Col>
-                            <Space wrap>
-                                <Button icon={<LinkOutlined />} onClick={() => { navigator.clipboard.writeText(window.location.href); message.success('Đã copy link!'); }}>Copy Link</Button>
-                                <PrintButton portal data={data} type={isOrder ? 'SALES_INVOICE' : 'QUOTATION'} />
-                                <PrintButton portal data={data} type="POS_RECEIPT" />
-                                <Button onClick={handlePrintWithoutTotal}>B2B không tổng tiền</Button>
-                            </Space>
-                        </Col>
-                    </Row>
-                </div>
-
-                {!isMobile && (data.status === 'QUOTATION' || (data.is_design_order && data.status === 'DEMO_SENT')) && (
-                    <div style={{ borderTop: '1px solid #f0f0f0', background: '#fff' }}>
-                        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <InfoCircleOutlined style={{ color: '#faad14', fontSize: 18 }} />
-                                <span style={{ fontSize: 14 }}>
-                                    {data.is_design_order ? 'Vui lòng kiểm tra kỹ bản Demo thiết kế và phản hồi.' : `Vui lòng kiểm tra kỹ thông tin và phản hồi ${isOrder ? 'đơn hàng' : 'báo giá'} này.`}
-                                </span>
-                            </div>
-                            <Space>
-                                <Button danger size="large" onClick={() => handleAction('REJECT')}>Từ Chối</Button>
-                                <Button type="primary" size="large" style={{ background: '#52c41a', borderColor: '#52c41a', boxShadow: '0 4px 10px rgba(82, 196, 26, 0.3)' }} onClick={() => handleAction('ACCEPT')}>
-                                    {data.is_design_order ? 'Duyệt Demo Thiết Kế' : 'Xác Nhận Đồng Ý'}
-                                </Button>
-                            </Space>
-                        </div>
+        <div className="portal-quote">
+            <div className="portal-shell">
+                <header className="portal-header">
+                    <div>
+                        <strong>{bankInfo.companyName || 'ERP4U'}</strong>
+                        <h1>{data.is_design_order ? 'Đơn thiết kế' : isOrder && data.status !== 'CANCELLED' && !receipt ? 'Đơn hàng' : 'Báo giá'} #{data.order_code} {version}</h1>
+                        <div>{data.customer_name || data.customer?.name || 'Khách lẻ'}</div>
+                        {data.order_date && <div>{isOrder && !receipt ? 'Ngày lập' : 'Ngày báo giá'} {dayjs(data.order_date).format('DD/MM/YYYY')}</div>}
+                    </div>
+                    <strong className="portal-status">{portalStatus(data.status, decision)}</strong>
+                </header>
+                {receipt && (
+                    <section className="portal-receipt" role="status">
+                        <strong><CheckCircleOutlined /> Biên nhận xác nhận báo giá {receipt.version != null && `v${receipt.version}`}</strong>
+                        <div>Đã xác nhận lúc {dayjs(receipt.time).format('HH:mm:ss DD/MM/YYYY')} · Tổng cộng {formatCurrencyVND(receipt.amount)}</div>
+                    </section>
+                )}
+                {!data.is_design_order && (
+                    <section className="portal-summary">
+                        <h2>Tóm tắt chi phí</h2>
+                        {totals.discountAmount > 0 && <>
+                            <div>Tiền hàng <b>{formatCurrencyVND(totals.itemsSubtotal)}</b></div>
+                            <div>Giảm giá <b>−{formatCurrencyVND(totals.discountAmount)}</b></div>
+                        </>}
+                        <div>Trước thuế <b>{formatCurrencyVND(totals.taxableAmount)}</b></div>
+                        <div>Thuế GTGT ({Number(data.vat_rate || 0)}%) <b>{formatCurrencyVND(totals.vatAmount)}</b></div>
+                        <div>Phí vận chuyển <b>{formatCurrencyVND(totals.shippingFee)}</b></div>
+                        <div className="portal-total">Tổng cộng <b>{formatCurrencyVND(totals.totalAmount)}</b></div>
+                    </section>
+                )}
+                {canRespond && (
+                    <div className="portal-actions no-print">
+                        <Button danger disabled={sending} onClick={() => handleAction('REJECT')}>Từ chối</Button>
+                        <Button type="primary" disabled={sending} onClick={() => handleAction('ACCEPT')}>
+                            {data.is_design_order ? 'Duyệt thiết kế' : 'Xác nhận'}
+                        </Button>
                     </div>
                 )}
-            </div>
-
-            {/* --- MOBILE FIXED BOTTOM ACTIONS --- */}
-            {isMobile && (data.status === 'QUOTATION' || (data.is_design_order && data.status === 'DEMO_SENT')) && (
-                <div style={{
-                    position: 'fixed', bottom: 0, left: 0, right: 0,
-                    background: '#fff', padding: '12px 16px',
-                    boxShadow: '0 -2px 10px rgba(0,0,0,0.1)', zIndex: 9999,
-                    display: 'flex', gap: 10
-                }}>
-                    <Button danger size="large" block onClick={() => handleAction('REJECT')}>Từ Chối</Button>
-                    <Button type="primary" size="large" block style={{ background: '#52c41a', borderColor: '#52c41a' }} onClick={() => handleAction('ACCEPT')}>Đồng Ý</Button>
-                </div>
-            )}
-
-            {/* --- MAIN CONTENT --- */}
-            <div style={{ maxWidth: 1200, margin: isMobile ? '16px auto' : '30px auto', padding: isMobile ? '0 12px' : '0 20px' }}>
-
+                <details className="portal-panel no-print">
+                    <summary>In và chia sẻ</summary>
+                    <Space wrap>
+                        <Button icon={<LinkOutlined />} onClick={() => { navigator.clipboard.writeText(window.location.href); message.success('Đã sao chép liên kết'); }}>Sao chép liên kết</Button>
+                        <PrintButton portal data={data} type={isOrder ? 'SALES_INVOICE' : 'QUOTATION'} />
+                        <PrintButton portal data={data} type="POS_RECEIPT" />
+                        <Button onClick={handlePrintWithoutTotal}>B2B không tổng tiền</Button>
+                    </Space>
+                </details>
+                {(isOrder || data.is_design_order) && data.status !== 'CANCELLED' && <>
                 {/* STATUS BAR */}
                 <Card bordered={false} style={{ marginBottom: 24, boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
                     <Steps
                         current={currentStep}
-                        size={isMobile ? "small" : "small"}
+                        size="small"
                         direction={isMobile ? "vertical" : "horizontal"} // <--- Vertical on Mobile
                         items={stepsItems}
                     />
                 </Card>
-
-                {/* --- INFO ROW: CUSTOMER / VAT / PAYMENT --- */}
-                <Row gutter={24} style={{ marginBottom: 24 }}>
-                    <Col xs={24} md={data.is_design_order ? 12 : 8}>
-                        <Card title={<span><UserOutlined /> Thông Tin Khách Hàng</span>} bordered={false} style={{ height: '100%', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
-                            <Descriptions column={1} size="small" labelStyle={{ color: '#888' }} contentStyle={{ fontWeight: 500 }}>
-                                <Descriptions.Item label="Đơn vị">{data.customer_name || data.customer?.name || 'Khách lẻ'}</Descriptions.Item>
-                                {!data.is_design_order && <Descriptions.Item label="Người nhận">{data.receiver_name || data.customer?.contacts?.[0]?.full_name || data.customer?.name || '-'}</Descriptions.Item>}
-                                <Descriptions.Item label="SĐT">{maskPhone(data.receiver_phone || data.customer?.contacts?.[0]?.phone || data.customer?.phone)}</Descriptions.Item>
-                                {!data.is_design_order && <Descriptions.Item label="Địa chỉ">{data.shipping_address || data.customer?.address || '-'}</Descriptions.Item>}
-                            </Descriptions>
-                        </Card>
-                    </Col>
-                    
-                    {/* Hide VAT and Payment info if it is a Design Order */}
-                    {!data.is_design_order && (
-                        <>
-                        <Col xs={24} md={8}>
-                            <Card title={<span><ShopOutlined /> Thông Tin Xuất Hóa Đơn</span>} bordered={false} style={{ height: '100%', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
-                                <Descriptions column={1} size="small" labelStyle={{ color: '#888' }} contentStyle={{ fontWeight: 500 }}>
-                                    <Descriptions.Item label="Công ty">{data.customer?.legal_name || data.vat_company_name || data.customer?.name || '-'}</Descriptions.Item>
-                                    <Descriptions.Item label="MST">{data.customer?.tax_code || data.vat_tax_code || '-'}</Descriptions.Item>
-                                    <Descriptions.Item label="Địa chỉ">{data.customer?.legal_address || data.vat_address || data.customer?.address || '-'}</Descriptions.Item>
-                                    {(data.vat_email || data.customer?.einvoice_email) && <Descriptions.Item label="Email nhận HĐ">{data.vat_email || data.customer.einvoice_email}</Descriptions.Item>}
-                                    {(() => {
-                                        const invoiceList = Array.isArray(data.vat_invoice_data) 
-                                            ? data.vat_invoice_data 
-                                            : (data.vat_invoice_data?.ikey ? [data.vat_invoice_data] : []);
-                                        
-                                        if (invoiceList.length > 0) {
-                                            return invoiceList.map((inv: any, idx: number) => (
-                                                <React.Fragment key={inv.ikey || idx}>
-                                                    <Descriptions.Item label={`Hóa đơn ${invoiceList.length > 1 ? `#${idx + 1}` : ''}`}>
-                                                        <Space direction="vertical" size={2}>
-                                                            <div>
-                                                                <span>Số HĐ: <b>{inv.invoiceNo || 'Bản nháp'}</b></span>
-                                                                {inv.lookupCode && <span style={{ marginLeft: 10 }}>Mã tra cứu: <b>{inv.lookupCode}</b></span>}
-                                                            </div>
-                                                            <div>
-                                                                <span>Ngày: {formatInvoiceDate(inv.issueDate || inv.issuedAt)}</span>
-                                                                <span style={{ marginLeft: 10 }}>
-                                                                    {inv.invoiceStatus === 0 && <Tag color="orange">Bản nháp</Tag>}
-                                                                    {inv.invoiceStatus === 1 && <Tag color="blue">Đã ký</Tag>}
-                                                                    {inv.invoiceStatus === 2 && <Tag color="green">Đã khai thuế</Tag>}
-                                                                    {inv.invoiceStatus > 2 && <Tag color="red">Đã hủy/Thay thế</Tag>}
-                                                                </span>
-                                                            </div>
-                                                            {inv.linkView && (
-                                                                <div style={{ marginTop: 4 }}>
-                                                                    <Button
-                                                                        type="primary"
-                                                                        size="small"
-                                                                        icon={<FilePdfOutlined />}
-                                                                        onClick={() => window.open(inv.linkView, '_blank')}
-                                                                        style={{ padding: '0 12px' }}
-                                                                    >
-                                                                        Xem Hóa Đơn Điện Tử
-                                                                    </Button>
-                                                                </div>
-                                                            )}
-                                                        </Space>
-                                                    </Descriptions.Item>
-                                                </React.Fragment>
-                                            ));
-                                        }
-
-                                        if (data.vat_invoice_link) {
-                                            return (
-                                                <Descriptions.Item label="Hóa đơn">
-                                                    <Button
-                                                        type="link"
-                                                        size="small"
-                                                        icon={<FilePdfOutlined />}
-                                                        onClick={() => window.open(data.vat_invoice_link, '_blank')}
-                                                        style={{ padding: 0 }}
-                                                    >
-                                                        Xem/Tải Hóa Đơn
-                                                    </Button>
-                                                </Descriptions.Item>
-                                            );
-                                        }
-
-                                        return (
-                                            <Descriptions.Item label="Hóa đơn">
-                                                <span style={{ color: '#aaa', fontStyle: 'italic' }}>Chưa xuất hóa đơn</span>
-                                            </Descriptions.Item>
-                                        );
-                                    })()}
-                                </Descriptions>
-                            </Card>
-                        </Col>
-                        <Col xs={24} md={8}>
-                            <Card title={<span><CreditCardOutlined /> Thông Tin Thanh Toán</span>} bordered={false} style={{ height: '100%', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
-                            {/* DEPOSIT REQUIREMENT */}
-                            {Number(data.deposit_amount) > 0 && (
-                                <div style={{ background: '#f9f0ff', padding: 10, borderRadius: 8, border: '1px solid #d3adf7', textAlign: 'center', marginBottom: 10 }}>
-                                    <div style={{ color: '#722ed1', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần đặt cọc ({data.deposit_percent || 0}%)</div>
-                                    <div style={{ fontSize: 18, fontWeight: '700', color: '#531dab' }}>{Number(data.deposit_amount).toLocaleString()} ₫</div>
-                                </div>
-                            )}
-
-                            {Number(data.paid_amount) > 0 && (
-                                <div style={{ background: '#f0f5ff', padding: 8, borderRadius: 8, border: '1px solid #adc6ff', textAlign: 'center', marginBottom: 8 }}>
-                                    <div style={{ color: '#2f54eb', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Đã thanh toán</div>
-                                    <div style={{ fontSize: 18, fontWeight: '700', color: '#1d39c4' }}>{Number(data.paid_amount).toLocaleString()} ₫</div>
-                                </div>
-                            )}
-
-                            <div style={{ background: '#f6ffed', padding: 10, borderRadius: 8, border: '1px solid #b7eb8f', textAlign: 'center', marginBottom: 10 }}>
-                                <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
-                                <div style={{ fontSize: 20, fontWeight: '800', color: '#389e0d' }}>{Math.max(0, resolveOrderDisplayTotals(data).totalAmount - Math.round(Number(data.paid_amount) || 0)).toLocaleString()} ₫</div>
-                            </div>
-                            {bankInfo.hasBankInfo ? (
-                                <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-                                    {bankInfo.bankName && <div><b>{bankInfo.bankName}</b></div>}
-                                    <div>STK: <span style={{ fontFamily: 'monospace', background: '#f0f0f0', padding: '0 4px' }}>{bankInfo.bankAccount}</span></div>
-                                    {bankInfo.bankHolder && <div>Chủ TK: {bankInfo.bankHolder}</div>}
-                                    <div>Nội dung: <b>{data.order_code}</b></div>
-                                </div>
-                            ) : (
-                                <div style={{ padding: '6px 8px', background: '#fffbe6', borderRadius: 4, color: '#d48806', fontSize: 12 }}>
-                                    {bankInfo.reminderMessage}
-                                </div>
-                            )}
-                        </Card>
-                    </Col>
-                    </>
-                    )}
-                </Row>
+                </>}
 
                 {/* --- DETAILS ROW: TABLE --- */}
                 <Row gutter={24}>
@@ -870,9 +733,9 @@ const PortalQuotePage: React.FC = () => {
                                                 style={{ marginBottom: 16, borderRadius: 12, border: '1px solid #f0f0f0', boxShadow: '0 4px 16px rgba(0,0,0,0.04)' }}
                                                 bodyStyle={{ padding: 16 }}
                                             >
-                                                <div style={{ display: 'flex', gap: 16 }}>
+                                                <div className="portal-item">
                                                     {/* Image */}
-                                                    <div style={{ width: 100, height: 100, flexShrink: 0, borderRadius: 8, overflow: 'hidden', border: '1px solid #e8e8e8', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
+                                                    {rawUrl && <div style={{ width: 100, height: 100, flexShrink: 0, borderRadius: 8, overflow: 'hidden', border: '1px solid #e8e8e8', boxShadow: '0 2px 6px rgba(0,0,0,0.02)' }}>
                                                         {isImage ? (
                                                             <Watermark {...getWatermarkProps('rgba(0,0,0,0.15)', 10)}>
                                                                 <img
@@ -882,12 +745,12 @@ const PortalQuotePage: React.FC = () => {
                                                                 />
                                                             </Watermark>
                                                         ) : <div style={{ width: '100%', height: '100%', background: '#fafafa', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ccc' }}><ShopOutlined /></div>}
-                                                    </div>
+                                                    </div>}
 
                                                     {/* Content */}
                                                     <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
                                                         <div style={{ fontWeight: 700, fontSize: 15, color: '#1f1f1f', marginBottom: 6, lineHeight: 1.4 }}>
-                                                            {item.vat_content || item.product_name_real || item.product?.name || item.sku}
+                                                            {portalProductName(item)}
                                                         </div>
                                                         <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                                             {item.sku && <Tag bordered={false} color="default" style={{ margin: 0, fontSize: 11, background: '#f5f5f5' }}>{item.sku}</Tag>}
@@ -926,12 +789,12 @@ const PortalQuotePage: React.FC = () => {
                                                         
                                                         <div style={{ marginTop: 'auto' }}>
                                                             {!data.is_design_order && (
-                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f0f5ff', padding: '10px 12px', borderRadius: 8, border: '1px solid #d6e4ff' }}>
+                                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', background: '#f0f5ff', padding: '10px 12px', borderRadius: 8, border: '1px solid #d6e4ff' }}>
                                                                     <div style={{ fontSize: 13, color: '#555' }}>
-                                                                        <span style={{ fontSize: 16, fontWeight: 800, color: '#1d39c4' }}>{Number(item.quantity)}</span> <span style={{ color: '#8c8c8c', margin: '0 4px' }}>x</span> <span style={{ fontWeight: 600 }}>{Number(item.unit_price).toLocaleString()}</span>
+                                                                        <span style={{ fontSize: 16, fontWeight: 800, color: '#1d39c4' }}>{Number(item.quantity)}</span> <span style={{ color: '#8c8c8c', margin: '0 4px' }}>×</span> <span style={{ fontWeight: 600 }}>{formatCurrencyVND(Number(item.unit_price))}</span>
                                                                     </div>
-                                                                    <div style={{ fontWeight: 800, fontSize: 16, color: '#cf1322' }}>
-                                                                        {Number(item.subtotal).toLocaleString()}₫
+                                                                    <div style={{ fontWeight: 800, fontSize: 16, color: '#272F72' }}>
+                                                                        {formatCurrencyVND(Number(item.subtotal))}
                                                                     </div>
                                                                 </div>
                                                             )}
@@ -958,107 +821,20 @@ const PortalQuotePage: React.FC = () => {
                                     rowKey="id"
                                     pagination={false}
                                     bordered={false}
-                                    scroll={{ x: '100%' }}
+                                    scroll={{ x: 1040 }}
                                     className="quote-table"
-                                    summary={() => {
-                                        // Summary handled below for B2B portal desktop view.
-                                        const vatRate = Number(data.vat_rate || 0);
-                                        const totals = resolveOrderDisplayTotals(data);
-                                        const subTotal = totals.itemsSubtotal;
-                                        const discountAmount = totals.discountAmount;
-                                        const vatAmount = totals.vatAmount;
-                                        const total = totals.totalAmount;
 
-                                        return (
-                                            <Table.Summary fixed>
-                                                <Table.Summary.Row>
-                                                    <Table.Summary.Cell index={0} colSpan={7} align="right"><span style={{ color: '#888' }}>Tổng tiền hàng</span></Table.Summary.Cell>
-                                                    <Table.Summary.Cell index={1} align="right"><b>{subTotal.toLocaleString()}</b></Table.Summary.Cell>
-                                                </Table.Summary.Row>
-                                                {discountAmount > 0 && (
-                                                    <Table.Summary.Row>
-                                                        <Table.Summary.Cell index={0} colSpan={7} align="right"><span style={{ color: '#888' }}>Giảm giá ({data.discount_rate}%)</span></Table.Summary.Cell>
-                                                        <Table.Summary.Cell index={1} align="right"><span style={{ color: '#52c41a' }}>-{discountAmount.toLocaleString()}</span></Table.Summary.Cell>
-                                                    </Table.Summary.Row>
-                                                )}
-                                                <Table.Summary.Row>
-                                                    <Table.Summary.Cell index={0} colSpan={7} align="right"><span style={{ color: '#888' }}>Thuế GTGT ({vatRate}%)</span></Table.Summary.Cell>
-                                                    <Table.Summary.Cell index={1} align="right">{vatAmount.toLocaleString()}</Table.Summary.Cell>
-                                                </Table.Summary.Row>
-                                                <Table.Summary.Row>
-                                                    <Table.Summary.Cell index={0} colSpan={7} align="right"><span style={{ color: '#888' }}>Phí vận chuyển</span></Table.Summary.Cell>
-                                                    <Table.Summary.Cell index={1} align="right">{totals.shippingFee.toLocaleString()}</Table.Summary.Cell>
-                                                </Table.Summary.Row>
-                                                <Table.Summary.Row style={{ background: '#fafafa' }}>
-                                                    <Table.Summary.Cell index={0} colSpan={7} align="right"><b style={{ fontSize: 18, color: '#272F72' }}>TỔNG CỘNG</b></Table.Summary.Cell>
-                                                    <Table.Summary.Cell index={1} align="right"><b style={{ fontSize: 20, color: '#cf1322' }}>{total.toLocaleString()} ₫</b></Table.Summary.Cell>
-                                                </Table.Summary.Row>
-                                            </Table.Summary>
-                                        );
-                                    }}
                                 />
                             )}
 
-                            {/* MOBILE SUMMARY BLOCK (Since Table Summary won't show in List) */}
-                            {isMobile && !data.is_design_order && (() => {
-                                const totals = resolveOrderDisplayTotals(data);
-                                const subTotal = totals.itemsSubtotal;
-                                const discountAmount = totals.discountAmount;
-                                const vatRate = Number(data.vat_rate || 0);
-                                const vatAmount = totals.vatAmount;
-                                const total = totals.totalAmount;
-
-                                return (
-                                    <div style={{ background: '#fff', padding: 16, borderRadius: 12, marginTop: 16, border: '1px solid #f0f0f0', boxShadow: '0 4px 16px rgba(0,0,0,0.04)' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 14 }}>
-                                            <span style={{ color: '#8c8c8c' }}>Tổng tiền hàng</span>
-                                            <span style={{ fontWeight: 600, color: '#262626' }}>{subTotal.toLocaleString()}</span>
-                                        </div>
-                                        {discountAmount > 0 && (
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 14 }}>
-                                                <span style={{ color: '#8c8c8c' }}>Giảm giá ({data.discount_rate}%)</span>
-                                                <span style={{ fontWeight: 600, color: '#52c41a' }}>-{discountAmount.toLocaleString()}</span>
-                                            </div>
-                                        )}
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 14 }}>
-                                            <span style={{ color: '#8c8c8c' }}>Thuế GTGT ({vatRate}%)</span>
-                                            <span style={{ fontWeight: 600, color: '#262626' }}>{vatAmount.toLocaleString()}</span>
-                                        </div>
-                                        {totals.shippingFee > 0 && (
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 14 }}>
-                                                <span style={{ color: '#8c8c8c' }}>Phí vận chuyển</span>
-                                                <span style={{ fontWeight: 600, color: '#262626' }}>{totals.shippingFee.toLocaleString()}</span>
-                                            </div>
-                                        )}
-                                        <Divider style={{ margin: '12px 0' }} />
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <span style={{ fontWeight: 800, fontSize: 16, color: '#272F72' }}>TỔNG CỘNG</span>
-                                            <span style={{ fontWeight: 800, fontSize: 20, color: '#cf1322' }}>
-                                                {total.toLocaleString()} ₫
-                                            </span>
-                                        </div>
-                                    </div>
-                                );
-                            })()}
-
-                            {/* Note - below items table */}
-                            {data.note && (
-                                <div style={{ display: 'flex', gap: 10, marginTop: 20, background: '#fff7e6', padding: 15, borderRadius: 8, border: '1px solid #ffec3d' }}>
-                                    <InfoCircleOutlined style={{ color: '#faad14', marginTop: 4 }} />
-                                    <div>
-                                        <div style={{ fontWeight: 700, color: '#d48806', marginBottom: 5 }}>Ghi chú từ người bán:</div>
-                                        <div style={{ color: '#595959', whiteSpace: 'pre-line' }}>{data.note}</div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Terms */}
-                            {data.terms_content && (
-                                <div style={{ marginTop: 30, background: '#f9f9f9', padding: '20px', borderRadius: 8, border: '1px solid #f0f0f0' }}>
-                                    <div style={{ fontWeight: 700, marginBottom: 10, textTransform: 'uppercase', fontSize: 12, color: '#999' }}>Điều khoản & Quy định</div>
-                                    <div style={{ whiteSpace: 'pre-line', fontSize: 13, color: '#555', lineHeight: 1.6 }}>{data.terms_content}</div>
-                                </div>
-                            )}
+                            {data.note && <details className="portal-panel">
+                                <summary>Ghi chú gửi khách</summary>
+                                <div style={{ whiteSpace: 'pre-line' }}>{data.note}</div>
+                            </details>}
+                            {data.terms_content && <details className="portal-panel">
+                                <summary>Điều khoản</summary>
+                                <div style={{ whiteSpace: 'pre-line' }}>{data.terms_content}</div>
+                            </details>}
 
                             {/* SAMPLE IMAGES SLIDESHOW */}
                             {data.approved_sample_images && data.approved_sample_images.length > 0 && (
@@ -1119,7 +895,137 @@ const PortalQuotePage: React.FC = () => {
                         </Card>
                     </Col>
                 </Row>
+                <details className="portal-panel">
+                    <summary>Thông tin khách hàng và thanh toán</summary>
+                    {/* --- INFO ROW: CUSTOMER / VAT / PAYMENT --- */}
+                    <Row gutter={24} style={{ marginBottom: 24 }}>
+                        <Col xs={24} lg={data.is_design_order ? 12 : 8}>
+                            <Card title={<span><UserOutlined /> Thông Tin Khách Hàng</span>} bordered={false} style={{ height: '100%', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
+                                <Descriptions column={1} size="small" labelStyle={{ color: '#888' }} contentStyle={{ fontWeight: 500 }}>
+                                    <Descriptions.Item label="Đơn vị">{data.customer_name || data.customer?.name || 'Khách lẻ'}</Descriptions.Item>
+                                    {!data.is_design_order && <Descriptions.Item label="Người nhận">{data.receiver_name || data.customer?.contacts?.[0]?.full_name || data.customer?.name || '-'}</Descriptions.Item>}
+                                    <Descriptions.Item label="SĐT">{maskPhone(data.receiver_phone || data.customer?.contacts?.[0]?.phone || data.customer?.phone)}</Descriptions.Item>
+                                    {!data.is_design_order && <Descriptions.Item label="Địa chỉ">{data.shipping_address || data.customer?.address || '-'}</Descriptions.Item>}
+                                </Descriptions>
+                            </Card>
+                        </Col>
+                        
+                        {/* Hide VAT and Payment info if it is a Design Order */}
+                        {!data.is_design_order && (
+                            <>
+                            <Col xs={24} lg={8}>
+                                <Card title={<span><ShopOutlined /> Thông Tin Xuất Hóa Đơn</span>} bordered={false} style={{ height: '100%', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
+                                    <Descriptions column={1} size="small" labelStyle={{ color: '#888' }} contentStyle={{ fontWeight: 500 }}>
+                                        <Descriptions.Item label="Công ty">{data.customer?.legal_name || data.vat_company_name || data.customer?.name || '-'}</Descriptions.Item>
+                                        <Descriptions.Item label="MST">{data.customer?.tax_code || data.vat_tax_code || '-'}</Descriptions.Item>
+                                        <Descriptions.Item label="Địa chỉ">{data.customer?.legal_address || data.vat_address || data.customer?.address || '-'}</Descriptions.Item>
+                                        {(data.vat_email || data.customer?.einvoice_email) && <Descriptions.Item label="Email nhận HĐ">{data.vat_email || data.customer.einvoice_email}</Descriptions.Item>}
+                                        {(() => {
+                                            const invoiceList = Array.isArray(data.vat_invoice_data) 
+                                                ? data.vat_invoice_data 
+                                                : (data.vat_invoice_data?.ikey ? [data.vat_invoice_data] : []);
+                                            
+                                            if (invoiceList.length > 0) {
+                                                return invoiceList.map((inv: any, idx: number) => (
+                                                    <React.Fragment key={inv.ikey || idx}>
+                                                        <Descriptions.Item label={`Hóa đơn ${invoiceList.length > 1 ? `#${idx + 1}` : ''}`}>
+                                                            <Space direction="vertical" size={2}>
+                                                                <div>
+                                                                    <span>Số HĐ: <b>{inv.invoiceNo || 'Bản nháp'}</b></span>
+                                                                    {inv.lookupCode && <span style={{ marginLeft: 10 }}>Mã tra cứu: <b>{inv.lookupCode}</b></span>}
+                                                                </div>
+                                                                <div>
+                                                                    <span>Ngày: {formatInvoiceDate(inv.issueDate || inv.issuedAt)}</span>
+                                                                    <span style={{ marginLeft: 10 }}>
+                                                                        {inv.invoiceStatus === 0 && <Tag color="orange">Bản nháp</Tag>}
+                                                                        {inv.invoiceStatus === 1 && <Tag color="blue">Đã ký</Tag>}
+                                                                        {inv.invoiceStatus === 2 && <Tag color="green">Đã khai thuế</Tag>}
+                                                                        {inv.invoiceStatus > 2 && <Tag color="red">Đã hủy/Thay thế</Tag>}
+                                                                    </span>
+                                                                </div>
+                                                                {inv.linkView && (
+                                                                    <div style={{ marginTop: 4 }}>
+                                                                        <Button
+                                                                            type="primary"
+                                                                            size="small"
+                                                                            icon={<FilePdfOutlined />}
+                                                                            onClick={() => window.open(inv.linkView, '_blank')}
+                                                                            style={{ padding: '0 12px' }}
+                                                                        >
+                                                                            Xem Hóa Đơn Điện Tử
+                                                                        </Button>
+                                                                    </div>
+                                                                )}
+                                                            </Space>
+                                                        </Descriptions.Item>
+                                                    </React.Fragment>
+                                                ));
+                                            }
 
+                                            if (data.vat_invoice_link) {
+                                                return (
+                                                    <Descriptions.Item label="Hóa đơn">
+                                                        <Button
+                                                            type="link"
+                                                            size="small"
+                                                            icon={<FilePdfOutlined />}
+                                                            onClick={() => window.open(data.vat_invoice_link, '_blank')}
+                                                            style={{ padding: 0 }}
+                                                        >
+                                                            Xem/Tải Hóa Đơn
+                                                        </Button>
+                                                    </Descriptions.Item>
+                                                );
+                                            }
+
+                                            return (
+                                                <Descriptions.Item label="Hóa đơn">
+                                                    <span style={{ color: '#aaa', fontStyle: 'italic' }}>Chưa xuất hóa đơn</span>
+                                                </Descriptions.Item>
+                                            );
+                                        })()}
+                                    </Descriptions>
+                                </Card>
+                            </Col>
+                            <Col xs={24} lg={8}>
+                                <Card title={<span><CreditCardOutlined /> Thông Tin Thanh Toán</span>} bordered={false} style={{ height: '100%', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
+                                {/* DEPOSIT REQUIREMENT */}
+                                {Number(data.deposit_amount) > 0 && (
+                                    <div style={{ background: '#f9f0ff', padding: 10, borderRadius: 8, border: '1px solid #d3adf7', textAlign: 'center', marginBottom: 10 }}>
+                                        <div style={{ color: '#722ed1', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần đặt cọc ({data.deposit_percent || 0}%)</div>
+                                        <div style={{ fontSize: 18, fontWeight: '700', color: '#531dab' }}>{Number(data.deposit_amount).toLocaleString()} ₫</div>
+                                    </div>
+                                )}
+
+                                {Number(data.paid_amount) > 0 && (
+                                    <div style={{ background: '#f0f5ff', padding: 8, borderRadius: 8, border: '1px solid #adc6ff', textAlign: 'center', marginBottom: 8 }}>
+                                        <div style={{ color: '#2f54eb', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Đã thanh toán</div>
+                                        <div style={{ fontSize: 18, fontWeight: '700', color: '#1d39c4' }}>{Number(data.paid_amount).toLocaleString()} ₫</div>
+                                    </div>
+                                )}
+
+                                <div style={{ background: '#f6ffed', padding: 10, borderRadius: 8, border: '1px solid #b7eb8f', textAlign: 'center', marginBottom: 10 }}>
+                                    <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
+                                    <div style={{ fontSize: 20, fontWeight: '800', color: '#389e0d' }}>{Math.max(0, resolveOrderDisplayTotals(data).totalAmount - Math.round(Number(data.paid_amount) || 0)).toLocaleString()} ₫</div>
+                                </div>
+                                {bankInfo.hasBankInfo ? (
+                                    <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+                                        {bankInfo.bankName && <div><b>{bankInfo.bankName}</b></div>}
+                                        <div>STK: <span style={{ fontFamily: 'monospace', background: '#f0f0f0', padding: '0 4px' }}>{bankInfo.bankAccount}</span></div>
+                                        {bankInfo.bankHolder && <div>Chủ TK: {bankInfo.bankHolder}</div>}
+                                        <div>Nội dung: <b>{data.order_code}</b></div>
+                                    </div>
+                                ) : (
+                                    <div style={{ padding: '6px 8px', background: '#fffbe6', borderRadius: 4, color: '#d48806', fontSize: 12 }}>
+                                        {bankInfo.reminderMessage}
+                                    </div>
+                                )}
+                            </Card>
+                        </Col>
+                        </>
+                        )}
+                    </Row>
+                </details>
                 {/* --- CONTRACT SECTION --- */}
                 {data.contract_html && data.contract_status !== 'DRAFT' && data.contract_variables?.is_contract_visible !== false && (
                     <Row gutter={24} style={{ marginBottom: 24 }}>
@@ -1131,7 +1037,8 @@ const PortalQuotePage: React.FC = () => {
                                 extra={
                                     <Button type="primary" icon={<SendOutlined />} onClick={() => {
                                         const el = document.getElementById('thao-luan-section');
-                                        if (el) el.scrollIntoView({ behavior: 'smooth' });
+                                        if (el instanceof HTMLDetailsElement) el.open = true;
+                                        el?.scrollIntoView({ behavior: 'smooth' });
                                     }}>
                                         Ghi chú / Phản hồi
                                     </Button>
@@ -1160,8 +1067,9 @@ const PortalQuotePage: React.FC = () => {
 
                 {/* --- BOTTOM ROW: COMMENTS & HISTORY --- */}
                 <Row gutter={24}>
-                    <Col xs={24} md={12} id="thao-luan-section">
-                        <Card title="Thảo Luận" bordered={false} bodyStyle={{ padding: 0 }} style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12, overflow: 'hidden', height: '100%' }}>
+                    <Col xs={24} lg={12}>
+                        <details id="thao-luan-section" className="portal-panel">
+                            <summary>Trao đổi với bên bán ({visibleComments.length})</summary>
                             <div style={{ height: 300, overflowY: 'auto', padding: 20, background: '#f9f9f9' }}>
                                 <List dataSource={visibleComments} renderItem={(item: any) => (
                                     <div style={{ display: 'flex', gap: 10, marginBottom: 15, flexDirection: item.sender_type === 'CUSTOMER' ? 'row-reverse' : 'row' }}>
@@ -1212,7 +1120,7 @@ const PortalQuotePage: React.FC = () => {
                                         value={commentText}
                                         onChange={setCommentText}
                                         placeholder="Nhập tin nhắn..."
-                                        style={{ background: 'white', flex: 1 }}
+                                        style={{ background: 'white', flex: 1, minWidth: 0 }}
                                         modules={{
                                             toolbar: [
                                                 ['bold', 'italic', 'underline'],
@@ -1221,14 +1129,20 @@ const PortalQuotePage: React.FC = () => {
                                             ]
                                         }}
                                     />
-                                    <Button type="primary" icon={<SendOutlined />} onClick={handleSendComment} />
+                                    <Button aria-label="Gửi tin nhắn" type="primary" icon={<SendOutlined />} onClick={handleSendComment} />
                                 </div>
                             </div>
-                        </Card>
+                        </details>
                     </Col>
 
-                    <Col xs={24} md={12}>
-                        {/* --- DELIVERY HISTORY --- */}
+                    <Col xs={24} lg={12}>
+                        <details className="portal-panel">
+                            <summary>Giao hàng</summary>
+                            {data.delivery_date && <p>Ngày giao hàng {dayjs(data.delivery_date).format('DD/MM/YYYY')}</p>}
+                            {data.shipping_address && <p>Địa chỉ nhận hàng · {data.shipping_address}</p>}
+                            {data.shipping_carrier && <p>Đơn vị vận chuyển · {data.shipping_carrier}</p>}
+                            {data.tracking_code && <p>Mã vận đơn · {data.tracking_code}</p>}
+                            {!data.delivery_date && !data.shipping_address && !data.shipping_carrier && !data.tracking_code && !data.deliveries?.length && <p>Chưa có thông tin giao hàng.</p>}
                         {data.deliveries && data.deliveries.length > 0 && (
                             <Card title={<span><CarOutlined /> Lịch Sử Giao Hàng</span>} size="small" style={{ marginBottom: 20, boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
                                 {isMobile ? (
@@ -1244,7 +1158,7 @@ const PortalQuotePage: React.FC = () => {
                                             <div style={{ background: '#fafafa', padding: 8, borderRadius: 4, fontSize: 12 }}>
                                                 {r.items?.map((item: any, idx: number) => {
                                                     const p = data.items.find((x: any) => x.sku === item.sku);
-                                                    const name = p ? (p.product_name_real || p.product?.name) : item.sku;
+                                                    const name = p ? portalProductName(p) : item.sku;
                                                     return (
                                                         <div key={idx} style={{ display: 'flex', justifyContent: 'space-between' }}>
                                                             <span>{name}</span>
@@ -1260,7 +1174,7 @@ const PortalQuotePage: React.FC = () => {
                                         </div>
                                     )} />
                                 ) : (
-                                    <Table
+                                    <Table scroll={{ x: "max-content" }}
                                         dataSource={data.deliveries}
                                         rowKey="id"
                                         pagination={false}
@@ -1291,7 +1205,7 @@ const PortalQuotePage: React.FC = () => {
                                                     <div style={{ fontSize: 12 }}>
                                                         {r.items?.map((item: any, idx: number) => {
                                                             const p = data.items.find((x: any) => x.sku === item.sku);
-                                                            const name = p ? (p.product_name_real || p.product?.name) : item.sku;
+                                                            const name = p ? portalProductName(p) : item.sku;
                                                             return (
                                                                 <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed #f0f0f0', padding: '3px 0' }}>
                                                                     <span style={{ color: '#444', marginRight: 5 }}>{name}</span>
@@ -1299,7 +1213,7 @@ const PortalQuotePage: React.FC = () => {
                                                                 </div>
                                                             );
                                                         })}
-                                                        {r.note && <div style={{ color: '#999', fontStyle: 'italic', marginTop: 4 }}>Example: {r.note}</div>}
+
                                                     </div>
                                                 )
                                             },
@@ -1308,7 +1222,7 @@ const PortalQuotePage: React.FC = () => {
                                 )}
                             </Card>
                         )}
-
+                        </details>
                         {/* --- PAYMENT HISTORY & QR --- */}
                         <Card title={<span><DollarOutlined /> Thanh Toán & Lịch Sử</span>} size="small" style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
                             {(() => {
@@ -1419,7 +1333,7 @@ const PortalQuotePage: React.FC = () => {
                                         );
                                     }} />
                                 ) : (
-                                    <Table
+                                    <Table scroll={{ x: "max-content" }}
                                         dataSource={data.payments}
                                         rowKey="id"
                                         pagination={false}
@@ -1464,7 +1378,7 @@ const PortalQuotePage: React.FC = () => {
                     <Row gutter={24} style={{ marginTop: 20 }}>
                         <Col span={24}>
                             <Card title={<span><EyeOutlined /> Thống Kê Lượt Xem Portal</span>} size="small" style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
-                                <Table
+                                <Table scroll={{ x: "max-content" }}
                                     dataSource={data.portal_view_logs.slice().reverse()}
                                     rowKey={(r: any) => r.viewed_at + r.ip}
                                     pagination={{ pageSize: 5, hideOnSinglePage: true }}
@@ -1508,25 +1422,35 @@ const PortalQuotePage: React.FC = () => {
                 )}
             </Modal>
             <Modal
-                title="Xác thực thông tin"
-                visible={isVerifyModalOpen}
-                onOk={handleVerifyAndAccept}
-                onCancel={() => setIsVerifyModalOpen(false)}
-                okText="Xác nhận & Đặt cọc"
+                title={pending === 'ACCEPT' ? 'Xác thực thông tin' : 'Xác nhận từ chối'}
+                open={!!pending}
+                onOk={submitDecision}
+                onCancel={() => !sending && setPending(null)}
+                confirmLoading={sending}
+                closable={!sending}
+                cancelButtonProps={{ disabled: sending, size: 'large' }}
+                okButtonProps={{ danger: pending === 'REJECT', disabled: sending, size: 'large' }}
+                okText={pending === 'ACCEPT' ? 'Xác nhận' : 'Từ chối'}
                 cancelText="Hủy"
             >
-                <div>
-                    <p>Vui lòng nhập <b>Số điện thoại</b> hoặc <b>Email</b> của bạn để xác nhận {isOrder ? 'đơn hàng' : 'báo giá'} này.</p>
+                <p>{pending === 'ACCEPT' ? 'Xác nhận' : 'Từ chối'} {subject}? Bên bán sẽ được thông báo.</p>
+                {pending === 'ACCEPT' && <div>
+                    <p>Nhập số điện thoại hoặc email bạn đã cung cấp cho bên bán.</p>
                     <Input
                         placeholder="Nhập SĐT hoặc Email..."
                         value={verifyInput}
                         onChange={e => setVerifyInput(e.target.value)}
-                        onPressEnter={handleVerifyAndAccept}
+                        size="large"
+                        disabled={sending}
+                        onPressEnter={submitDecision}
                     />
-                </div>
+                </div>}
             </Modal>
         </div >
     );
 };
 
-export default PortalQuotePage;
+export default function PortalQuotePage() {
+    const { uuid } = useParams();
+    return <PortalQuote key={uuid} />;
+}

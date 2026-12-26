@@ -1,0 +1,35 @@
+interface PortalItem {
+    product_name_real?: string | null;
+    product?: { name?: string | null } | null;
+    vat_content?: string | null;
+    sku?: string | null;
+}
+
+export function portalProductName(item: PortalItem) {
+    return [item.product_name_real, item.product?.name, item.vat_content, item.sku]
+        .map(value => value?.trim())
+        .find(value => value && value !== '-') || 'Chưa có tên sản phẩm';
+}
+
+const labels: Record<string, string> = {
+    QUOTATION: 'Chờ bạn xác nhận',
+    SO_PENDING: 'Đã chuyển thành đơn',
+    CANCELLED: 'Đã hủy',
+    DEPOSITED: 'Đã đặt cọc',
+    SAMPLE_APPROVED: 'Đã duyệt mẫu',
+    PLANNED: 'Đã lên kế hoạch sản xuất',
+    IN_PRODUCTION: 'Đang sản xuất',
+    MANUFACTURING_COMPLETED: 'Đã sản xuất xong',
+    PARTIAL_DELIVERY: 'Đã giao một phần',
+    DELIVERED: 'Đã giao hàng',
+    COMPLETED: 'Đã hoàn tất',
+    DEMO_SENT: 'Chờ bạn duyệt thiết kế',
+    DEMO_APPROVED: 'Đã duyệt thiết kế',
+    DEMO_REJECTED: 'Đã từ chối thiết kế',
+};
+
+export function portalStatus(status: string, decision?: 'ACCEPT' | 'REJECT') {
+    if (decision === 'REJECT' && status === 'CANCELLED') return 'Đã từ chối';
+    if (decision === 'ACCEPT' && status === 'SO_PENDING') return 'Đã xác nhận';
+    return labels[status] || 'Đang xử lý';
+}
