@@ -85,9 +85,9 @@
         "frontend/src/components/planning/PfoDetailTabs.tsx:330",
         "src/planning/planning.controller.ts:202",
         "src/planning/planning.controller.ts:203",
-        "frontend/src/components/sales/SalesDeliveries.tsx:1896",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2318",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2745",
+        "frontend/src/components/sales/SalesDeliveries.tsx:1949",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2371",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2798",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
         "frontend/src/App.tsx:589",
@@ -100,8 +100,8 @@
         "src/inventory/inventory.service.ts:1447",
         "src/inventory/inventory.service.ts:1741",
         "frontend/src/pages/InventoryPage.tsx:1075",
-        "frontend/src/components/sales/SalesPayments.tsx:559",
-        "frontend/src/components/sales/SalesPayments.tsx:664",
+        "frontend/src/components/sales/SalesPayments.tsx:560",
+        "frontend/src/components/sales/SalesPayments.tsx:670",
         "src/finance/finance.service.ts:415",
         "src/finance/finance.service.ts:885",
         "src/finance/finance.service.ts:983",
@@ -159,7 +159,7 @@
         {
           "image": "/help/screenshots/BP-001-step-05-vi.png",
           "title": "5. Ghi nhận tiền đã thu",
-          "description": "Trên SO, chọn “Thêm thanh toán” và “Lưu Đã Thu Tiền” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.",
+          "description": "Trên SO, chọn “Thêm thanh toán” và “Xác nhận đã thu” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.",
           "warning": "Khoản nháp chưa được tính là đã thu. Khi duyệt phiếu, hệ thống tự cập nhật trạng thái thanh toán. SO đã hoàn thành còn nợ vẫn lập và duyệt được phiếu thu mới."
         }
       ]
@@ -558,12 +558,12 @@
         "frontend/src/components/SalesOrderDetail.tsx:2080",
         "frontend/src/components/sales/SalesPayments.tsx:154",
         "frontend/src/components/sales/SalesPayments.tsx:159",
-        "frontend/src/components/sales/SalesPayments.tsx:479",
-        "frontend/src/components/sales/SalesPayments.tsx:191",
-        "frontend/src/components/sales/SalesPayments.tsx:528",
-        "frontend/src/components/sales/SalesPayments.tsx:545",
-        "frontend/src/components/sales/SalesPayments.tsx:762",
-        "frontend/src/components/sales/SalesPayments.tsx:765",
+        "frontend/src/components/sales/SalesPayments.tsx:480",
+        "frontend/src/components/sales/SalesPayments.tsx:192",
+        "frontend/src/components/sales/SalesPayments.tsx:529",
+        "frontend/src/components/sales/SalesPayments.tsx:546",
+        "frontend/src/components/sales/SalesPayments.tsx:768",
+        "frontend/src/components/sales/SalesPayments.tsx:771",
         "src/sales/sales.controller.ts:188",
         "src/sales/sales.controller.ts:190",
         "src/finance/finance.controller.ts:102",
@@ -598,8 +598,8 @@
         {
           "image": "/help/screenshots/BP-005-step-02-vi.png",
           "title": "2. Ghi đúng khoản đã nhận vào SO",
-          "description": "Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Lưu Đã Thu Tiền”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.",
-          "warning": "Nếu mới lập yêu cầu thu, dùng “Tạo Nháp (Lấy QR)”. Khoản nháp chưa được cộng vào số đã thu."
+          "description": "Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Xác nhận đã thu”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.",
+          "warning": "Nếu mới lập yêu cầu thu, dùng “Lưu nháp”. Khoản nháp chưa được cộng vào số đã thu."
         },
         {
           "image": "/help/screenshots/BP-005-step-03-vi.webp",
@@ -1933,7 +1933,7 @@
         "src/users/users.controller.ts:124",
         "frontend/src/utils/premiumGuards.ts:141",
         "frontend/src/utils/premiumGuards.ts:163",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2723",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2776",
         "frontend/src/App.tsx:722",
         "frontend/src/pages/RbacLogPage.tsx:1",
         "src/auth/permissions.guard.ts:41",
@@ -2424,9 +2424,9 @@
       },
       "evidence": [
         "frontend/src/App.tsx:614",
-        "frontend/src/components/sales/SalesDeliveries.tsx:1896",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2318",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2745",
+        "frontend/src/components/sales/SalesDeliveries.tsx:1949",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2371",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2798",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
         "src/sales/sales.service.ts:2079"
@@ -3084,10 +3084,10 @@
       "evidence": [
         "frontend/src/App.tsx:614",
         "frontend/src/components/sales/SalesPayments.tsx:163",
-        "frontend/src/components/sales/SalesPayments.tsx:191",
-        "frontend/src/components/sales/SalesPayments.tsx:248",
-        "frontend/src/components/sales/SalesPayments.tsx:528",
-        "frontend/src/components/sales/SalesPayments.tsx:545",
+        "frontend/src/components/sales/SalesPayments.tsx:192",
+        "frontend/src/components/sales/SalesPayments.tsx:249",
+        "frontend/src/components/sales/SalesPayments.tsx:529",
+        "frontend/src/components/sales/SalesPayments.tsx:546",
         "src/finance/finance.controller.ts:102",
         "src/finance/finance.controller.ts:104",
         "src/finance/finance.service.ts:376",
@@ -3097,7 +3097,7 @@
         "frontend/src/components/SalesOrderDetail.tsx:2079",
         "frontend/src/components/SalesOrderDetail.tsx:2080",
         "frontend/src/App.tsx:585",
-        "frontend/src/components/sales/SalesPayments.tsx:668",
+        "frontend/src/components/sales/SalesPayments.tsx:674",
         "src/finance/finance.service.ts:678",
         "src/finance/finance.service.ts:682",
         "src/finance/finance.service.ts:708",
@@ -3216,28 +3216,28 @@
       "evidence": [
         "frontend/src/App.tsx:614",
         "frontend/src/components/SalesOrderDetail.tsx:2079",
-        "frontend/src/components/sales/SalesPayments.tsx:191",
-        "frontend/src/components/sales/SalesPayments.tsx:217",
-        "frontend/src/components/sales/SalesPayments.tsx:219",
-        "frontend/src/components/sales/SalesPayments.tsx:229",
-        "frontend/src/components/sales/SalesPayments.tsx:248",
-        "frontend/src/components/sales/SalesPayments.tsx:528",
+        "frontend/src/components/sales/SalesPayments.tsx:192",
+        "frontend/src/components/sales/SalesPayments.tsx:218",
+        "frontend/src/components/sales/SalesPayments.tsx:220",
+        "frontend/src/components/sales/SalesPayments.tsx:230",
+        "frontend/src/components/sales/SalesPayments.tsx:249",
+        "frontend/src/components/sales/SalesPayments.tsx:529",
         "frontend/src/App.tsx:595",
         "frontend/src/components/SalesOrderDetail.tsx:2042",
-        "frontend/src/components/sales/SalesPayments.tsx:185",
-        "frontend/src/components/sales/SalesPayments.tsx:212",
-        "frontend/src/components/sales/SalesPayments.tsx:214",
-        "frontend/src/components/sales/SalesPayments.tsx:223",
-        "frontend/src/components/sales/SalesPayments.tsx:241",
-        "frontend/src/components/sales/SalesPayments.tsx:495",
+        "frontend/src/components/sales/SalesPayments.tsx:186",
+        "frontend/src/components/sales/SalesPayments.tsx:213",
+        "frontend/src/components/sales/SalesPayments.tsx:215",
+        "frontend/src/components/sales/SalesPayments.tsx:224",
+        "frontend/src/components/sales/SalesPayments.tsx:242",
+        "frontend/src/components/sales/SalesPayments.tsx:496",
         "frontend/src/App.tsx:585",
         "src/finance/finance.controller.ts:44",
         "src/finance/finance.controller.ts:102",
         "src/finance/finance.controller.ts:104",
-        "frontend/src/components/SalesOrderDetail.tsx:2045",
-        "frontend/src/components/sales/SalesPayments.tsx:528",
-        "frontend/src/components/sales/SalesPayments.tsx:545",
-        "frontend/src/components/sales/SalesPayments.tsx:668",
+        "frontend/src/components/SalesOrderDetail.tsx:2029",
+        "frontend/src/components/sales/SalesPayments.tsx:529",
+        "frontend/src/components/sales/SalesPayments.tsx:546",
+        "frontend/src/components/sales/SalesPayments.tsx:674",
         "src/finance/finance.service.ts:376",
         "src/finance/finance.service.ts:678",
         "src/finance/finance.service.ts:682",
@@ -3384,7 +3384,7 @@
         "frontend/src/App.tsx:614",
         "frontend/src/components/SalesOrderDetail.tsx:2079",
         "frontend/src/components/SalesOrderDetail.tsx:2080",
-        "frontend/src/components/sales/SalesPayments.tsx:705",
+        "frontend/src/components/sales/SalesPayments.tsx:711",
         "frontend/src/components/common/AttachmentUpload.tsx:45",
         "frontend/src/components/common/AttachmentUpload.tsx:57",
         "frontend/src/components/common/AttachmentUpload.tsx:66",
@@ -8181,14 +8181,14 @@
       "evidence": [
         "frontend/src/App.tsx:325",
         "frontend/src/App.tsx:614",
-        "frontend/src/components/SalesOrderDetail.tsx:2093",
+        "frontend/src/components/SalesOrderDetail.tsx:2066",
         "frontend/src/components/SalesOrderDetail.tsx:2117",
-        "frontend/src/components/sales/SalesDeliveries.tsx:653",
-        "frontend/src/components/sales/SalesDeliveries.tsx:685",
-        "frontend/src/components/sales/SalesDeliveries.tsx:717",
-        "frontend/src/components/sales/SalesDeliveries.tsx:750",
-        "frontend/src/components/sales/SalesDeliveries.tsx:762",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2599",
+        "frontend/src/components/sales/SalesDeliveries.tsx:659",
+        "frontend/src/components/sales/SalesDeliveries.tsx:691",
+        "frontend/src/components/sales/SalesDeliveries.tsx:723",
+        "frontend/src/components/sales/SalesDeliveries.tsx:756",
+        "frontend/src/components/sales/SalesDeliveries.tsx:768",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2652",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:169",
         "src/sales/sales.controller.ts:306",
@@ -8256,20 +8256,20 @@
       "evidence": [
         "frontend/src/App.tsx:325",
         "frontend/src/App.tsx:614",
-        "frontend/src/components/SalesOrderDetail.tsx:2093",
+        "frontend/src/components/SalesOrderDetail.tsx:2066",
         "frontend/src/components/SalesOrderDetail.tsx:2117",
-        "frontend/src/components/sales/SalesDeliveries.tsx:1033",
-        "frontend/src/components/sales/SalesDeliveries.tsx:1052",
+        "frontend/src/components/sales/SalesDeliveries.tsx:1039",
         "frontend/src/components/sales/SalesDeliveries.tsx:1058",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2697",
-        "frontend/src/components/sales/SalesDeliveries.tsx:4239",
-        "frontend/src/components/sales/SalesDeliveries.tsx:4246",
-        "frontend/src/components/sales/SalesDeliveries.tsx:4271",
-        "frontend/src/components/sales/SalesDeliveries.tsx:4279",
-        "frontend/src/components/sales/SalesDeliveries.tsx:4346",
-        "frontend/src/components/sales/SalesDeliveries.tsx:4378",
-        "frontend/src/components/sales/SalesDeliveries.tsx:4392",
-        "frontend/src/components/sales/SalesDeliveries.tsx:4396",
+        "frontend/src/components/sales/SalesDeliveries.tsx:1064",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2750",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4292",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4299",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4324",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4332",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4399",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4431",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4445",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4449",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:169",
         "src/sales/sales.controller.ts:306",
@@ -8867,9 +8867,9 @@
         "frontend/src/config/packages.ts:73",
         "frontend/src/config/packages.ts:93",
         "frontend/src/components/SalesOrderDetail.tsx:1347",
-        "frontend/src/components/SalesOrderDetail.tsx:2093",
+        "frontend/src/components/SalesOrderDetail.tsx:2066",
         "frontend/src/components/SalesOrderDetail.tsx:2145",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2697",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2750",
         "frontend/src/pages/PosPage.tsx:323",
         "frontend/src/pages/PosPage.tsx:483",
         "frontend/src/pages/PosPage.tsx:510",
@@ -14408,17 +14408,21 @@
         "frontend/src/pages/SalesPage.tsx:201",
         "frontend/src/pages/SalesPage.tsx:357",
         "src/sales/sales.controller.ts:13",
-        "frontend/src/components/SalesOrderDetail.tsx:2078",
+        "frontend/src/components/SalesOrderDetail.tsx:2069",
         "frontend/src/components/SalesOrderDetail.tsx:2079",
-        "frontend/src/components/sales/SalesPayments.tsx:99",
-        "frontend/src/components/sales/SalesPayments.tsx:163",
-        "frontend/src/components/sales/SalesPayments.tsx:191",
-        "frontend/src/components/sales/SalesPayments.tsx:233",
-        "frontend/src/components/sales/SalesPayments.tsx:248",
-        "frontend/src/components/sales/SalesPayments.tsx:545",
-        "frontend/src/components/sales/SalesPayments.tsx:623",
-        "frontend/src/components/sales/SalesPayments.tsx:765",
-        "frontend/src/components/sales/SalesPayments.tsx:779",
+        "frontend/src/components/sales/SalesPayments.tsx:100",
+        "frontend/src/components/sales/SalesPayments.tsx:175",
+        "frontend/src/components/sales/SalesPayments.tsx:196",
+        "frontend/src/components/sales/SalesPayments.tsx:241",
+        "frontend/src/components/sales/SalesPayments.tsx:375",
+        "frontend/src/components/sales/SalesPayments.tsx:472",
+        "frontend/src/components/sales/SalesPayments.tsx:532",
+        "frontend/src/components/sales/SalesPayments.tsx:552",
+        "frontend/src/components/sales/SalesPayments.tsx:640",
+        "frontend/src/components/sales/SalesPayments.tsx:716",
+        "frontend/src/components/sales/SalesPayments.tsx:866",
+        "frontend/src/components/sales/SalesPayments.tsx:870",
+        "frontend/src/components/sales/SalesPayments.tsx:988",
         "src/sales/sales.controller.ts:188",
         "src/sales/sales.controller.ts:190",
         "src/finance/finance.controller.ts:13",
@@ -14438,7 +14442,7 @@
       ],
       "summary": "Ghi một đợt thanh toán vào SO khi đã nhận cọc thực tế. Dùng số tiền thử dương, không vượt số còn lại.",
       "estimatedReadTime": "3 phút",
-      "updatedAt": "04/12/2026",
+      "updatedAt": "26/12/2026",
       "deepLink": {
         "label": "Mở Đơn Hàng (SO)",
         "path": "/orders"
@@ -14452,18 +14456,18 @@
         {
           "image": "/help/screenshots/SAL-020-step-01-vi.png",
           "title": "1. Mở lịch sử thanh toán",
-          "description": "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “3. Thanh toán” (màn hình nhỏ: “3. TT”), rồi chọn “Thêm thanh toán” hoặc “Thêm TT”."
+          "description": "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “3. Thanh toán” (màn hình nhỏ: “3. TT”), đối chiếu các chỉ số “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Nháp chờ xác nhận” và “Còn phải thu”, rồi chọn “Thêm thanh toán” hoặc “Thêm TT”."
         },
         {
           "image": "/help/screenshots/SAL-020-step-02-vi.png",
           "title": "2. Nhập số tiền và lưu",
-          "description": "Nhập “Số tiền” đã nhận, kiểm tra thông tin đợt thu rồi chọn “Lưu Đã Thu Tiền”.",
+          "description": "Kiểm tra phần tóm tắt Tổng đơn / Đã thu / Còn lại và chênh lệch sau giao dịch ngay trong hộp thoại. Nhập “Số tiền” đã nhận, chọn loại (Đặt Cọc, Thanh Toán hoặc Tất Toán theo mô tả), chọn quỹ nhận rồi chọn “Xác nhận đã thu” (hoặc “Lưu nháp” nếu mới tạo yêu cầu thu tiền chưa ghi sổ).",
           "warning": "Nếu thấy “Nhập số tiền hợp lệ”, nhập số lớn hơn 0. Không thể sửa số tiền, duyệt hoặc xóa giao dịch khi SO đã hủy (CANCELLED); nếu SO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm — sai số liệu cần lập bút toán điều chỉnh."
         },
         {
           "image": "/help/screenshots/SAL-020-step-03-vi.png",
           "title": "3. Kiểm tra khoản thu",
-          "description": "Sau “Đã lưu thanh toán!”, kiểm tra dòng “Đã Thu”, tổng “Đã TT” và trạng thái thanh toán do hệ thống cập nhật. Với khoản công nợ sau giao, xem FIN-006."
+          "description": "Sau “Đã xác nhận đã thu tiền!”, kiểm tra thẻ “Đã ghi sổ” trong lịch sử, tổng “Đã thu (đã ghi sổ)” và “Còn phải thu”. Các giao dịch “Nháp — chưa ghi sổ” và mã QR (“Mã QR chỉ để khách chuyển khoản — chưa ghi nhận tiền”) chưa được cộng vào số đã thu. Với khoản công nợ sau giao, xem FIN-006."
         }
       ]
     },
@@ -14507,7 +14511,9 @@
         "src/sales/sales.controller.ts:388",
         "src/sales/sales.controller.ts:389",
         "src/sales/sales.service.ts:2401",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2232"
+        "frontend/src/components/sales/SalesDeliveries.tsx:1373",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2401",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2421"
       ],
       "related": [
         "SAL-009",
@@ -14524,7 +14530,7 @@
       ],
       "summary": "Dùng một SO chưa hủy hoặc hoàn tất và có sản phẩm cần giữ kho.",
       "estimatedReadTime": "3 phút",
-      "updatedAt": "30/11/2026",
+      "updatedAt": "26/12/2026",
       "deepLink": {
         "label": "Mở Đơn Hàng (SO)",
         "path": "/orders"
@@ -14533,17 +14539,17 @@
         {
           "image": "/help/screenshots/SAL-021-step-00-vi.png",
           "title": "Quyền thao tác",
-          "description": "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm."
+          "description": "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu nút “Giữ kho” bị khóa, rê chuột để xem lý do (không đủ tồn, chưa chọn kho, không có quyền…)."
         },
         {
           "image": "/help/screenshots/SAL-021-step-01-vi.png",
           "title": "1. Mở thao tác giữ kho",
-          "description": "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Giữ Kho (Book)”. Nếu nút không hiện trực tiếp ở chân màn hình, mở “Thêm” trước."
+          "description": "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Giữ Kho (Book)” ở chân màn hình (hoặc mở “Thêm” trước), hoặc bấm nút “Giữ kho” ngay tại dòng hàng trong tab “4. Giao hàng”."
         },
         {
           "image": "/help/screenshots/SAL-021-step-02-vi.png",
           "title": "2. Xem kết quả",
-          "description": "Đọc thông báo trả về rồi mở “4. Giao hàng” để đối chiếu trạng thái giữ kho của các mặt hàng.",
+          "description": "Đọc thông báo trả về rồi mở “4. Giao hàng” để đối chiếu các cột “Có sẵn”, “Đặt”, “Đã giữ”, “Chờ xuất”, “Đã giao” và “Còn lại” (kèm đơn vị tính) của từng mặt hàng.",
           "warning": "Nếu gặp “Không thể giữ kho” hoặc lỗi tồn khả dụng, kiểm tra mặt hàng và tồn kho trước khi thử lại."
         }
       ]
@@ -14574,12 +14580,11 @@
       },
       "evidence": [
         "frontend/src/utils/premiumGuards.ts:163",
-        "frontend/src/components/sales/SalesDeliveries.tsx:127",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2678",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2688",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2723",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2862",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2863",
+        "frontend/src/components/sales/SalesDeliveries.tsx:97",
+        "frontend/src/components/sales/SalesDeliveries.tsx:148",
+        "frontend/src/components/sales/SalesDeliveries.tsx:150",
+        "frontend/src/components/sales/SalesDeliveries.tsx:161",
+        "frontend/src/components/sales/SalesDeliveries.tsx:167",
         "src/inventory/inventory.service.ts:1336",
         "src/sales/sales.service.ts:1987",
         "frontend/src/App.tsx:612",
@@ -14588,32 +14593,31 @@
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:190",
         "frontend/src/components/SalesOrderDetail.tsx:2172",
-        "frontend/src/components/sales/SalesDeliveries.tsx:348",
-        "frontend/src/components/sales/SalesDeliveries.tsx:1958",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2056",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2380",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2838",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2792",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2878",
-        "frontend/src/components/sales/SalesDeliveries.tsx:96",
-        "frontend/src/components/sales/SalesDeliveries.tsx:3777",
-        "frontend/src/components/sales/SalesDeliveries.tsx:3780",
+        "frontend/src/components/sales/SalesDeliveries.tsx:905",
+        "frontend/src/components/sales/SalesDeliveries.tsx:1679",
+        "frontend/src/components/sales/SalesDeliveries.tsx:1866",
+        "frontend/src/components/sales/SalesDeliveries.tsx:1991",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2134",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2169",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2556",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2576",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2786",
+        "frontend/src/components/sales/SalesDeliveries.tsx:3023",
         "src/sales/sales.controller.ts:169",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
         "src/sales/sales.service.ts:2008",
         "src/sales/sales.service.ts:2686",
         "frontend/src/App.tsx:605",
-        "frontend/src/components/sales/SalesDeliveries.tsx:316",
-        "frontend/src/components/sales/SalesDeliveries.tsx:1896",
-        "frontend/src/components/sales/SalesDeliveries.tsx:1994",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2318",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2745",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2792",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2793",
-        "frontend/src/components/sales/SalesDeliveries.tsx:2789",
-        "frontend/src/components/sales/SalesDeliveries.tsx:3685",
-        "frontend/src/components/sales/SalesDeliveries.tsx:3688",
+        "frontend/src/components/sales/SalesDeliveries.tsx:3076",
+        "frontend/src/components/sales/SalesDeliveries.tsx:3077",
+        "frontend/src/components/sales/SalesDeliveries.tsx:3162",
+        "frontend/src/components/sales/SalesDeliveries.tsx:3259",
+        "frontend/src/components/sales/SalesDeliveries.tsx:3443",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4000",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4013",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4494",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4499",
         "frontend/src/components/SalesOrderDetail.tsx:2175",
         "src/sales/sales.service.ts:2197",
         "src/sales/sales.service.ts:2625",
@@ -14635,7 +14639,7 @@
       ],
       "summary": "Chuẩn bị SO đã lưu, thông tin người nhận và số lượng cần giao.",
       "estimatedReadTime": "4 phút",
-      "updatedAt": "12/12/2026",
+      "updatedAt": "26/12/2026",
       "deepLink": {
         "label": "Mở Đơn Hàng (SO)",
         "path": "/orders"
@@ -14644,23 +14648,23 @@
         {
           "image": "/help/screenshots/SAL-022-step-00-vi.png",
           "title": "Quyền thao tác",
-          "description": "Kinh doanh tạo phiếu giao (nháp hoặc chờ xuất), duyệt phiếu nháp thành chính thức và cập nhật thông tin giao nhận khi phiếu chưa xuất với SALES:create / SALES:update (gửi email thông báo giao hàng cho khách cũng cần quyền SALES:update). Chỉ bộ phận Kho (tại /inventory) bấm xác nhận xuất kho mới chuyển phiếu sang đã xuất (SHIPPED), trừ tồn, giải phóng giữ kho và tự động cập nhật trạng thái đơn bán."
+          "description": "Kinh doanh tạo phiếu giao (nháp hoặc chính thức chờ xuất), duyệt phiếu nháp thành chính thức và cập nhật thông tin giao nhận khi phiếu chưa xuất với SALES:create / SALES:update (gửi email thông báo giao hàng cho khách cũng cần quyền SALES:update). Chỉ bộ phận Kho (tại /inventory) bấm xác nhận xuất kho mới chuyển phiếu sang “Chính thức — đã trừ kho” (SHIPPED), trừ tồn, giải phóng giữ kho và tự động cập nhật trạng thái đơn bán."
         },
         {
           "image": "/help/screenshots/SAL-022-step-01-vi.png",
           "title": "1. Mở phiếu xuất",
-          "description": "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “4. Giao hàng” (màn hình nhỏ: “4. GH”), rồi chọn “Tạo Phiếu Xuất Kho”."
+          "description": "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “4. Giao hàng” (màn hình nhỏ: “4. GH”), đối chiếu bảng tiến độ (Tổng số lượng tách riêng với Tổng tiền hàng) rồi chọn “Tạo Phiếu Xuất Kho”."
         },
         {
           "image": "/help/screenshots/SAL-022-step-02-vi.png",
           "title": "2. Chọn loại phiếu và số lượng",
-          "description": "Chọn “Chính thức (Xuất kho)” (PENDING_EXPORT) hoặc “Bản nháp (Chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho. Trong hộp thoại phiếu giao, “Trạng thái phiếu” hiển thị dưới dạng thẻ chỉ đọc.",
-          "warning": "Ưu tiên mặt hàng đã giữ kho. Phiếu nháp không trừ tồn kho. Hãng vận chuyển (GHTK/Lalamove) không tự chuyển phiếu chưa xuất kho sang đã giao; Kho phải xác nhận xuất tại /inventory."
+          "description": "Chọn “Chính thức — xuất kho (gửi Kho trừ tồn)” (PENDING_EXPORT) hoặc “Nháp — chưa trừ kho (chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng, mở các khối thu gọn (vận chuyển đa chặng, quy cách đóng gói) nếu cần và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho. Trong hộp thoại phiếu giao, “Trạng thái phiếu” hiển thị dưới dạng thẻ chỉ đọc.",
+          "warning": "Ưu tiên mặt hàng đã giữ kho. Phiếu nháp (“Nháp — chưa trừ kho”) không trừ tồn kho. Hãng vận chuyển (GHTK/Lalamove) không tự chuyển phiếu chưa xuất kho sang đã giao; Kho phải xác nhận xuất tại /inventory."
         },
         {
           "image": "/help/screenshots/SAL-022-step-03-vi.png",
-          "title": "3. Lưu, bàn giao kho và lưu ý khóa phiếu",
-          "description": "Xác nhận trong hộp thoại “Tạo Phiếu Xuất Kho” rồi kiểm tra phiếu trong danh sách giao hàng của đơn. Bàn giao phiếu chính thức cho Kho xác nhận xuất theo INV-019. Sau khi Kho xác nhận xuất, trạng thái đơn bán tự chuyển sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất. Nếu gặp “Lỗi lưu phiếu xuất kho”, kiểm tra số lượng và tồn khả dụng. Nút “Gửi Zalo ZNS Thông báo giao hàng” trên phiếu cần gói MARKETING và quyền SALES:update. Khi nút bị mờ, rê chuột để xem lý do.",
+          "title": "3. Lưu, xác nhận xuất chính thức và lưu ý khóa phiếu",
+          "description": "Khi tạo hoặc duyệt phiếu chính thức, kiểm tra hộp thoại xác nhận tóm tắt kho ảnh hưởng, số dòng và tổng số lượng rồi xác nhận. Trong danh sách giao hàng của đơn, đối chiếu thẻ trạng thái “Nháp — chưa trừ kho”, “Chính thức — chờ xuất kho” và “Chính thức — đã trừ kho”. Bàn giao phiếu chính thức cho Kho xác nhận xuất theo INV-019. Sau khi Kho xác nhận xuất, trạng thái đơn bán tự chuyển sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất. Nếu gặp “Lỗi lưu phiếu xuất kho”, kiểm tra số lượng và tồn khả dụng. Nút “Gửi Zalo ZNS Thông báo giao hàng” trên phiếu cần gói MARKETING và quyền cập nhật đơn bán. Khi nút bị mờ, rê chuột để xem lý do.",
           "warning": "Vì sao không xóa hoặc sửa được phiếu giao? Phiếu đã xuất kho (SHIPPED/COMPLETED) không thể xóa, không đổi trạng thái hay sửa danh sách/số lượng hàng (sai thì lập phiếu trả hàng theo quy trình kho). Khi đơn đã hủy (CANCELLED), chỉ xóa được phiếu nháp hoặc chờ xuất để dọn phiếu treo."
         },
         {
@@ -15896,11 +15900,11 @@
       "evidence": [
         "frontend/src/App.tsx:605",
         "frontend/src/components/SalesOrderDetail.tsx:2079",
-        "frontend/src/components/sales/SalesPayments.tsx:191",
-        "frontend/src/components/sales/SalesPayments.tsx:203",
-        "frontend/src/components/sales/SalesPayments.tsx:545",
-        "frontend/src/components/sales/SalesPayments.tsx:765",
-        "frontend/src/components/sales/SalesPayments.tsx:794",
+        "frontend/src/components/sales/SalesPayments.tsx:192",
+        "frontend/src/components/sales/SalesPayments.tsx:204",
+        "frontend/src/components/sales/SalesPayments.tsx:546",
+        "frontend/src/components/sales/SalesPayments.tsx:771",
+        "frontend/src/components/sales/SalesPayments.tsx:800",
         "src/customers/customers.controller.ts:105",
         "src/customers/customers.service.ts:640",
         "src/finance/finance.controller.ts:94",
@@ -15933,7 +15937,7 @@
         },
         {
           "title": "2. Xử lý tiền thu dư",
-          "description": "Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Lưu Đã Thu Tiền”."
+          "description": "Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Xác nhận đã thu”."
         },
         {
           "title": "3. Kiểm tra kết quả",
@@ -17172,8 +17176,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/components/sales/SalesPayments.tsx:227",
-        "frontend/src/components/sales/SalesPayments.tsx:833",
+        "frontend/src/components/sales/SalesPayments.tsx:228",
+        "frontend/src/components/sales/SalesPayments.tsx:839",
         "frontend/src/App.tsx:325",
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
@@ -17184,16 +17188,16 @@
         "src/sales/sales.controller.ts:188",
         "frontend/src/components/sales/SalesPayments.tsx:99",
         "frontend/src/components/sales/SalesPayments.tsx:153",
-        "frontend/src/components/sales/SalesPayments.tsx:180",
-        "frontend/src/components/sales/SalesPayments.tsx:191",
-        "frontend/src/components/sales/SalesPayments.tsx:318",
-        "frontend/src/components/sales/SalesPayments.tsx:371",
-        "frontend/src/components/sales/SalesPayments.tsx:545",
-        "frontend/src/components/sales/SalesPayments.tsx:620",
-        "frontend/src/components/sales/SalesPayments.tsx:668",
-        "frontend/src/components/sales/SalesPayments.tsx:761",
-        "frontend/src/components/sales/SalesPayments.tsx:770",
-        "frontend/src/components/sales/SalesPayments.tsx:808",
+        "frontend/src/components/sales/SalesPayments.tsx:181",
+        "frontend/src/components/sales/SalesPayments.tsx:192",
+        "frontend/src/components/sales/SalesPayments.tsx:319",
+        "frontend/src/components/sales/SalesPayments.tsx:372",
+        "frontend/src/components/sales/SalesPayments.tsx:546",
+        "frontend/src/components/sales/SalesPayments.tsx:626",
+        "frontend/src/components/sales/SalesPayments.tsx:674",
+        "frontend/src/components/sales/SalesPayments.tsx:767",
+        "frontend/src/components/sales/SalesPayments.tsx:776",
+        "frontend/src/components/sales/SalesPayments.tsx:814",
         "src/finance/finance.controller.ts:45",
         "src/finance/finance.controller.ts:102",
         "src/finance/finance.service.ts:376",
@@ -17205,7 +17209,7 @@
         "src/finance/finance.service.ts:1300",
         "src/finance/finance.service.ts:1386",
         "src/sales/sales.controller.ts:299",
-        "frontend/src/components/sales/SalesPayments.tsx:754"
+        "frontend/src/components/sales/SalesPayments.tsx:760"
       ],
       "related": [
         "FIN-009",
@@ -17242,16 +17246,16 @@
           "image": "/help/screenshots/FIN-006-step-02-vi.webp",
           "title": "2. Nhập khoản thu",
           "description": "Bấm “Thêm thanh toán” (trên điện thoại là “Thêm TT”). “Ngày thanh toán” mặc định hiện tại, hiển thị DD/MM/YYYY HH:mm. “Số tiền” mặc định là số còn lại nếu dương. Nhập số thực thu lớn hơn 0, ví dụ 300.000 ₫. “Ghi chú” và “Chứng từ kèm theo” là tùy chọn.",
-          "tip": "Nếu khách trả vượt số còn lại, chọn “Tạo Credit (cấn trừ đơn khác)” để ghi có cho khách đã có hồ sơ hoặc “Hoàn tiền mặt” để trả lại phần dư trước khi bấm “Lưu Đã Thu Tiền”. Sau khi lưu, đối chiếu khoản Credit hoặc phiếu hoàn theo FIN-010 và FIN-011."
+          "tip": "Nếu khách trả vượt số còn lại, chọn “Tạo Credit (cấn trừ đơn khác)” để ghi có cho khách đã có hồ sơ hoặc “Hoàn tiền mặt” để trả lại phần dư trước khi bấm “Xác nhận đã thu”. Sau khi lưu, đối chiếu khoản Credit hoặc phiếu hoàn theo FIN-010 và FIN-011."
         },
         {
           "image": "/help/screenshots/FIN-006-step-03-vi.webp",
           "title": "3. Chọn loại và lưu",
-          "description": "Trong “Loại”, chọn “Đặt Cọc”, “Thanh Toán” cho đợt tiếp theo hoặc “Tất Toán” cho đợt cuối. Chọn “Quỹ / Tài khoản nhận” và dùng ngày thuộc kỳ mở. Bấm “Lưu Đã Thu Tiền” khi đã nhận tiền. Nếu đang chờ thu, bấm “Tạo Nháp (Lấy QR)”. Sau khi nhận tiền, dùng “Xác nhận đã thu” trên dòng nháp."
+          "description": "Trong “Loại”, chọn “Đặt Cọc”, “Thanh Toán” cho đợt tiếp theo hoặc “Tất Toán” cho đợt cuối. Chọn “Quỹ / Tài khoản nhận” và dùng ngày thuộc kỳ mở. Bấm “Xác nhận đã thu” khi đã nhận tiền. Nếu đang chờ thu, bấm “Lưu nháp”. Sau khi nhận tiền, dùng “Xác nhận đã thu” trên dòng nháp."
         },
         {
           "title": "4. Kiểm tra số còn lại",
-          "description": "Trong “Lịch sử thanh toán”, giao dịch COMPLETED hiển thị “Đã Thu” và được cộng vào “Đã TT”. Dòng “Nháp (Chờ TT)” chưa được cộng. Nếu đây là khoản thu đầu tiên trên đơn 1.000.000 ₫, sau khi xác nhận 300.000 ₫ thì “Còn lại” là 700.000 ₫.",
+          "description": "Trong “Lịch sử thanh toán”, giao dịch COMPLETED hiển thị “Đã ghi sổ” và được cộng vào “Đã thu (đã ghi sổ)”. Dòng “Nháp — chưa ghi sổ” nằm riêng ở “Nháp chờ xác nhận” và chưa được cộng. Nếu đây là khoản thu đầu tiên trên đơn 1.000.000 ₫, sau khi xác nhận 300.000 ₫ thì “Còn phải thu” là 700.000 ₫.",
           "tip": "Nếu hiện “Lỗi lưu thanh toán” hoặc “Lỗi khi xác nhận thanh toán!”, kiểm tra lịch sử trước khi thử lại.",
           "warning": "Không thể sửa số tiền, duyệt hoặc xóa giao dịch khi SO đã hủy (CANCELLED). Nếu SO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm; sai số liệu cần lập bút toán điều chỉnh mới."
         }
@@ -17287,12 +17291,12 @@
         "src/sales/sales.controller.ts:188",
         "frontend/src/components/sales/SalesPayments.tsx:64",
         "frontend/src/components/sales/SalesPayments.tsx:126",
-        "frontend/src/components/sales/SalesPayments.tsx:459",
-        "frontend/src/components/sales/SalesPayments.tsx:483",
-        "frontend/src/components/sales/SalesPayments.tsx:549",
-        "frontend/src/components/sales/SalesPayments.tsx:583",
+        "frontend/src/components/sales/SalesPayments.tsx:460",
+        "frontend/src/components/sales/SalesPayments.tsx:484",
+        "frontend/src/components/sales/SalesPayments.tsx:550",
+        "frontend/src/components/sales/SalesPayments.tsx:589",
         "src/sales/sales.controller.ts:299",
-        "frontend/src/components/sales/SalesPayments.tsx:733",
+        "frontend/src/components/sales/SalesPayments.tsx:739",
         "src/finance/order-payment.ts:13"
       ],
       "related": [
@@ -17332,7 +17336,7 @@
         },
         {
           "title": "3. Kiểm tra tổng",
-          "description": "So “Tổng”, “Đã TT” và “Còn lại”. “Đã TT” tính khoản thu trực tiếp và phần thu phân bổ đã hoàn tất, cộng cấn trừ Credit và trừ đảo bù. Dòng “Nháp (Chờ TT)” chưa được cộng."
+          "description": "So “Tổng đơn”, “Đã thu (đã ghi sổ)”, “Nháp chờ xác nhận” và “Còn phải thu”. “Đã thu (đã ghi sổ)” tính khoản thu trực tiếp và phần thu phân bổ đã hoàn tất, cộng cấn trừ Credit và trừ đảo bù. Dòng “Nháp — chưa ghi sổ” chưa được cộng."
         }
       ]
     },
@@ -17454,11 +17458,11 @@
         "src/sales/sales.controller.ts:188",
         "frontend/src/components/sales/SalesPayments.tsx:99",
         "frontend/src/components/sales/SalesPayments.tsx:161",
-        "frontend/src/components/sales/SalesPayments.tsx:191",
-        "frontend/src/components/sales/SalesPayments.tsx:217",
-        "frontend/src/components/sales/SalesPayments.tsx:248",
-        "frontend/src/components/sales/SalesPayments.tsx:764",
-        "frontend/src/components/sales/SalesPayments.tsx:788",
+        "frontend/src/components/sales/SalesPayments.tsx:192",
+        "frontend/src/components/sales/SalesPayments.tsx:218",
+        "frontend/src/components/sales/SalesPayments.tsx:249",
+        "frontend/src/components/sales/SalesPayments.tsx:770",
+        "frontend/src/components/sales/SalesPayments.tsx:794",
         "src/finance/finance.controller.ts:44",
         "src/finance/finance.controller.ts:102",
         "src/finance/finance.service.ts:280",
@@ -17497,7 +17501,7 @@
         {
           "image": "/help/screenshots/FIN-011-step-03-vi.webp",
           "title": "3. Lưu khoản thu mới",
-          "description": "Bấm “Lưu Đã Thu Tiền”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.",
+          "description": "Bấm “Xác nhận đã thu”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.",
           "warning": "Nếu hiện “Lỗi lưu thanh toán”, kiểm tra khoản thu và phiếu chi với người có FINANCE:view trước khi thử lại. Phiếu thu được gửi trước phiếu chi. Nếu SO đã hủy không thể sửa/xóa giao dịch; nếu SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm."
         }
       ]
@@ -17616,8 +17620,8 @@
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
         "frontend/src/components/sales/SalesPayments.tsx:99",
-        "frontend/src/components/sales/SalesPayments.tsx:331",
-        "frontend/src/components/sales/SalesPayments.tsx:671",
+        "frontend/src/components/sales/SalesPayments.tsx:332",
+        "frontend/src/components/sales/SalesPayments.tsx:677",
         "frontend/src/pages/FinancePage.tsx:584",
         "src/finance/finance.controller.ts:46",
         "src/finance/finance.service.ts:714",
@@ -17626,7 +17630,7 @@
         "frontend/src/pages/FinancePage.tsx:577",
         "src/sales/sales.controller.ts:299",
         "frontend/src/components/SalesOrderDetail.tsx:2082",
-        "frontend/src/components/sales/SalesPayments.tsx:673",
+        "frontend/src/components/sales/SalesPayments.tsx:679",
         "src/finance/finance.service.ts:752",
         "src/finance/finance.service.ts:853"
       ],
@@ -17657,13 +17661,13 @@
         {
           "image": "/help/screenshots/FIN-016-step-02-vi.webp",
           "title": "2. Xóa khoản thu nháp thử nghiệm",
-          "description": "Tại dòng “Nháp (Chờ TT)”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.",
+          "description": "Tại dòng “Nháp — chưa ghi sổ”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.",
           "warning": "Kiểm tra mã SO và giao dịch trước khi xóa. Chỉ xóa phiếu thu nháp của SO còn cho phép xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành hoặc đã hủy bị khóa xóa. Nếu sai số liệu trên chứng từ đã hoàn thành hoặc giao dịch đã hạch toán, lập bút toán điều chỉnh mới."
         },
         {
           "image": "/help/screenshots/FIN-016-step-03-vi.webp",
           "title": "3. Kiểm tra kết quả",
-          "description": "Đối chiếu “Đã TT” và “Còn lại” của Test-SO-01. Một khoản nháp chưa được tính vào “Đã TT”. Nếu hiện “Lỗi khi xóa đợt thanh toán”, tải lại lịch sử và kiểm tra quyền xóa trước khi thử lại."
+          "description": "Đối chiếu “Đã thu (đã ghi sổ)” và “Còn phải thu” của Test-SO-01. Một khoản nháp chưa được tính vào “Đã thu (đã ghi sổ)”. Nếu hiện “Lỗi khi xóa đợt thanh toán”, tải lại lịch sử và kiểm tra quyền xóa trước khi thử lại."
         }
       ]
     },
@@ -18000,10 +18004,10 @@
       "evidence": [
         "frontend/src/components/SalesOrderDetail.tsx:2072",
         "frontend/src/components/sales/SalesPayments.tsx:169",
-        "frontend/src/components/sales/SalesPayments.tsx:482",
-        "frontend/src/components/sales/SalesPayments.tsx:620",
-        "frontend/src/components/sales/SalesPayments.tsx:821",
-        "frontend/src/components/sales/SalesPayments.tsx:867",
+        "frontend/src/components/sales/SalesPayments.tsx:483",
+        "frontend/src/components/sales/SalesPayments.tsx:626",
+        "frontend/src/components/sales/SalesPayments.tsx:827",
+        "frontend/src/components/sales/SalesPayments.tsx:873",
         "src/finance/finance.controller.ts:121",
         "src/finance/finance.service.ts:794",
         "src/finance/finance.service.ts:1641",
@@ -18034,7 +18038,7 @@
         {
           "image": "/help/screenshots/FIN-010-step-01-vi.webp",
           "title": "Tạo Credit từ khoản thu dư",
-          "description": "Mở SO của Khách hàng Test 01 và vào tab “3. Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Lưu Đã Thu Tiền”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư."
+          "description": "Mở SO của Khách hàng Test 01 và vào tab “3. Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Xác nhận đã thu”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư."
         },
         {
           "image": "/help/screenshots/FIN-010-step-02-vi.webp",
@@ -18043,11 +18047,11 @@
         },
         {
           "title": "Kiểm tra thanh toán",
-          "description": "Số cấn làm giảm Credit khả dụng và được cộng vào “Đã TT” (paid_amount), làm giảm số còn lại. Hệ thống tính lại trạng thái thanh toán theo tổng đã thanh toán. Ví dụ, SO còn nợ 300.000 ₫, cấn 100.000 ₫ thì còn nợ 200.000 ₫. Cấn trừ là bút toán công nợ, không phát sinh dòng tiền."
+          "description": "Số cấn làm giảm Credit khả dụng và được cộng vào “Đã thu (đã ghi sổ)” (paid_amount), làm giảm số còn phải thu. Hệ thống tính lại trạng thái thanh toán theo tổng đã thanh toán. Ví dụ, SO còn nợ 300.000 ₫, cấn 100.000 ₫ thì còn nợ 200.000 ₫. Cấn trừ là bút toán công nợ, không phát sinh dòng tiền."
         },
         {
           "title": "Đảo bù khi ghi sai",
-          "description": "Người có FINANCE:update chọn “Đảo bù” trên dòng cấn còn hiệu lực trong lịch sử thanh toán. Chọn ngày ghi bút toán bù thuộc kỳ mở, nhập lý do và bấm “Xác nhận đảo bù”. Bút toán gốc vẫn nằm trong lịch sử. Bút toán bù trả Credit, giảm “Đã TT” và tính lại trạng thái thanh toán theo số nợ đã khôi phục."
+          "description": "Người có FINANCE:update chọn “Đảo bù” trên dòng cấn còn hiệu lực trong lịch sử thanh toán. Chọn ngày ghi bút toán bù thuộc kỳ mở, nhập lý do và bấm “Xác nhận đảo bù”. Bút toán gốc vẫn nằm trong lịch sử. Bút toán bù trả Credit, giảm “Đã thu (đã ghi sổ)” và tính lại trạng thái thanh toán theo số nợ đã khôi phục."
         }
       ]
     },
@@ -23837,7 +23841,7 @@
         "src/finance/finance.service.ts:1135",
         "frontend/src/pages/FinancePage.tsx:1503",
         "frontend/src/pages/FinancePage.tsx:1527",
-        "frontend/src/components/sales/SalesPayments.tsx:543",
+        "frontend/src/components/sales/SalesPayments.tsx:544",
         "src/finance/accounting-periods.controller.ts:84"
       ],
       "related": [

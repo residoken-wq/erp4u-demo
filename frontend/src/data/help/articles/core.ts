@@ -519,11 +519,11 @@ export const CORE_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:605',
             'frontend/src/components/SalesOrderDetail.tsx:2079',
-            'frontend/src/components/sales/SalesPayments.tsx:191',
-            'frontend/src/components/sales/SalesPayments.tsx:203',
-            'frontend/src/components/sales/SalesPayments.tsx:545',
-            'frontend/src/components/sales/SalesPayments.tsx:765',
-            'frontend/src/components/sales/SalesPayments.tsx:794',
+            'frontend/src/components/sales/SalesPayments.tsx:192',
+            'frontend/src/components/sales/SalesPayments.tsx:204',
+            'frontend/src/components/sales/SalesPayments.tsx:546',
+            'frontend/src/components/sales/SalesPayments.tsx:771',
+            'frontend/src/components/sales/SalesPayments.tsx:800',
             'src/customers/customers.controller.ts:105',
             'src/customers/customers.service.ts:640',
             'src/finance/finance.controller.ts:94',
@@ -546,7 +546,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Xử lý tiền thu dư',
-                description: 'Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Lưu Đã Thu Tiền”.',
+                description: 'Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Xác nhận đã thu”.',
             },
             {
                 title: '3. Kiểm tra kết quả',
