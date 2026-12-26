@@ -39,10 +39,18 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
   Descriptions.Item = Box;
   const Avatar: any = Box;
   Avatar.Group = Box;
+  const Segmented = ({ options, onChange }: any) =>
+    h(
+      'div',
+      { 'data-segmented': 'true' },
+      options.map((opt: any) =>
+        h('button', { key: opt.value, type: 'button', 'data-mode': opt.value, onClick: () => onChange?.(opt.value) }, opt.label),
+      ),
+    );
   const antd = {
     Card: Box, Table: () => null, Button, Tag: Box, Tabs, Descriptions, Modal, Form, Input, DatePicker: () => null,
     message: { success() {}, error() {} }, Row: Box, Col: Box, Progress: () => null, Select,
-    Typography: { Title: Box, Text: Box }, Space: Box, Avatar, Tooltip: Box, Popconfirm: Box, Segmented: () => null,
+    Typography: { Title: Box, Text: Box }, Space: Box, Avatar, Tooltip: Box, Popconfirm: Box, Segmented,
   };
   const icons = new Proxy({}, { get: () => () => null });
   const modules: Record<string, unknown> = {
@@ -52,7 +60,7 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
     '../utils/api': { default: opts.api, __esModule: true },
     '../components/TaskTimer': { default: () => null, __esModule: true },
     '../components/ProjectGantt': { default: () => null, __esModule: true },
-    '../components/tasks/TaskKanbanBoard': { default: () => null, __esModule: true },
+    '../components/tasks/TaskKanbanBoard': { default: () => h('div', { 'data-kanban': 'true' }), __esModule: true },
     '../hooks/useMobile': { default: () => false, __esModule: true },
     '../hooks/usePermission': { default: () => ({ canCreate: true, canUpdate: true, canDelete: true }), __esModule: true },
   };
@@ -133,6 +141,23 @@ test('ProjectDetailPage: switching project resets modals and ignores late callba
       assert.doesNotMatch(text(), /Project A/);
       assert.equal(modals(), 1, 'B task modal must stay open');
       assert.equal(getCalls.slice(before).filter((u) => u === '/projects/A').length, 0);
+    });
+
+    await t.test('project task view mode uses project_tasks_view_mode without touching tasks_view_mode', async () => {
+      dom.window.localStorage.setItem('tasks_view_mode', 'list');
+      dom.window.localStorage.setItem('project_tasks_view_mode', 'kanban');
+      await act(async () => { root.render(h(Page, { key: 'initial' })); });
+      assert.ok(dom.window.document.querySelector('[data-kanban="true"]'));
+      await clickButton('Danh sách');
+      assert.equal(dom.window.document.querySelector('[data-kanban="true"]'), null);
+      assert.equal(dom.window.localStorage.getItem('project_tasks_view_mode'), 'list');
+      const kanbanBtn = dom.window.document.querySelector('button[data-mode="kanban"]') as HTMLButtonElement;
+      assert.ok(kanbanBtn, 'kanban mode button');
+      await act(async () => { kanbanBtn.click(); });
+      assert.equal(dom.window.localStorage.getItem('project_tasks_view_mode'), 'kanban');
+      assert.equal(dom.window.localStorage.getItem('tasks_view_mode'), 'list');
+      await act(async () => { root.render(h(Page, { key: 'reopened' })); });
+      assert.ok(dom.window.document.querySelector('[data-kanban="true"]'));
     });
 
     await act(async () => { root.unmount(); });

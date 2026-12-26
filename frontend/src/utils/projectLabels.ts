@@ -29,7 +29,7 @@ export const PROJECT_STATUS_COLORS: Record<string, string> = {
 
 export const TASK_STATUS_COLORS: Record<string, string> = {
     TODO: 'default',
-    IN_PROGRESS: 'processing',
+    IN_PROGRESS: 'blue',
     REVIEW: 'orange',
     DONE: 'green',
 };

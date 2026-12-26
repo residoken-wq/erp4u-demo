@@ -165,3 +165,40 @@ body {
   .ant-card .ant-card-head { padding: 0 12px; }
   .ant-card .ant-card-body { padding: 12px; }
 }
+
+/* ===== Thanh công cụ Công việc (P15 polish) ===== */
+.task-toolbar {
+  margin-bottom: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.task-toolbar-left {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.task-toolbar-cta {
+  flex: 0 0 auto;
+}
+.task-toolbar-search {
+  flex: 1 1 180px;
+  max-width: 260px;
+  min-width: 160px;
+}
+.task-toolbar.task-toolbar-mobile {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.task-toolbar.task-toolbar-mobile .task-toolbar-left {
+  gap: 8px;
+}
+.task-toolbar.task-toolbar-mobile .task-toolbar-search {
+  flex: 1 1 100%;
+  max-width: 100%;
+}
