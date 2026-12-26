@@ -379,7 +379,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:306',
             'frontend/src/pages/FinancePage.tsx:577',
             'src/sales/sales.controller.ts:299',
-            'frontend/src/components/SalesOrderDetail.tsx:2051',
+            'frontend/src/components/SalesOrderDetail.tsx:2082',
             'frontend/src/components/sales/SalesPayments.tsx:679',
             'src/finance/finance.service.ts:752',
             'src/finance/finance.service.ts:853',
