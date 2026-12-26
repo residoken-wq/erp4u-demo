@@ -2348,7 +2348,7 @@
         "frontend/src/pages/PortalQuotePage.tsx:199",
         "frontend/src/pages/PortalQuotePage.tsx:210",
         "src/public/public.controller.ts:234",
-        "src/public/public.controller.ts:394",
+        "src/public/public.controller.ts:377",
         "frontend/src/App.tsx:499"
       ],
       "related": [
@@ -14150,8 +14150,8 @@
         "frontend/src/pages/PortalQuotePage.tsx:1437",
         "frontend/src/pages/PortalQuotePage.tsx:28",
         "src/public/public.controller.ts:235",
-        "src/public/public.controller.ts:396",
-        "src/public/public.controller.ts:440",
+        "src/public/public.controller.ts:379",
+        "src/public/public.controller.ts:423",
         "src/sales/sales.service.ts:1518",
         "src/sales/sales.service.ts:1522",
         "src/sales/sales.service.ts:1749",
@@ -14161,8 +14161,8 @@
         "frontend/src/pages/PortalQuotePage.tsx:1239",
         "frontend/src/pages/PortalQuotePage.tsx:1337",
         "src/public/public.controller.ts:234",
-        "src/public/public.controller.ts:394",
-        "src/public/public.controller.ts:438"
+        "src/public/public.controller.ts:377",
+        "src/public/public.controller.ts:421"
       ],
       "related": [
         "SAL-003",
@@ -20613,7 +20613,7 @@
       },
       "evidence": [
         "frontend/src/pages/PortalQuotePage.tsx:324",
-        "src/public/public.controller.ts:469",
+        "src/public/public.controller.ts:452",
         "src/public/portal-design-status.ts:9",
         "frontend/src/components/designs/DesignDashboard.tsx:19",
         "frontend/src/components/designs/DesignOrderDetail.tsx:36",

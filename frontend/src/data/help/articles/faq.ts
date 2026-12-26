@@ -406,7 +406,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/PortalQuotePage.tsx:199',
             'frontend/src/pages/PortalQuotePage.tsx:210',
             'src/public/public.controller.ts:234',
-            'src/public/public.controller.ts:394',
+            'src/public/public.controller.ts:377',
             'frontend/src/App.tsx:499',
         ],
         related: ['SAL-005', 'GLO-006'],
