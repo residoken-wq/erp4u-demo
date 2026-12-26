@@ -41,7 +41,20 @@ describe('Portal không trả nội dung hợp đồng khi chưa được phép 
     it('chính thức nhưng tắt "Cho khách xem": bỏ nội dung', () => {
         const safe = (controller as any).toPublicQuote({ ...base, contract_status: 'OFFICIAL', contract_variables: { ...base.contract_variables, is_contract_visible: false } });
         expect(safe).not.toHaveProperty('contract_html');
+        expect(safe.contract_variables).toEqual({ is_contract_visible: false });
         expect(JSON.stringify(safe)).not.toMatch(/Noi dung hop dong Test/);
+    });
+
+    it.each(['', '   '])('chính thức và cho khách xem nhưng HTML là "%s": ẩn hợp đồng', (contract_html) => {
+        const safe = (controller as any).toPublicQuote({ ...base, contract_status: 'OFFICIAL', contract_html });
+        const json = JSON.parse(JSON.stringify(safe));
+        expect(json).not.toHaveProperty('contract_html');
+        expect(json.contract_variables).toEqual({ is_contract_visible: false });
+    });
+
+    it.each([{ contract_status: null }, {}])('đơn cũ chưa đặt cờ hiển thị với %j: giữ nội dung', (status) => {
+        const legacy = (controller as any).toPublicQuote({ ...base, ...status, contract_variables: { sign_date: base.contract_variables.sign_date } });
+        expect(legacy.contract_html).toBe(base.contract_html);
     });
 
     it('chính thức và cho khách xem (hoặc dữ liệu cũ chưa có cờ): giữ nội dung', () => {
