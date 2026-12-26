@@ -5,14 +5,18 @@ interface QuoteRow {
     assigned_to?: { id?: number } | null;
 }
 
-// transitionQuote changes status in place. Direct sales and website orders have SO codes.
+// transitionQuote keeps the original code. Only BG- identifies a quote after it leaves QUOTATION.
 const convertedStatuses = new Set([
     'SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'IN_PRODUCTION',
     'PLANNED', 'PARTIAL_DELIVERY', 'DELIVERED', 'COMPLETED',
 ]);
 
-export function isQuoteRow(row: QuoteRow) {
-    if (row.status === 'QUOTATION') return !/^SO[-_]/i.test(row.order_code ?? '');
+export function isQuoteRow(
+    row: { status?: string | null; order_code?: string | null },
+    scope: 'all' | 'open' = 'all',
+) {
+    if (row.status === 'QUOTATION') return true;
+    if (scope === 'open' || !row.status) return false;
     return /^BG-/i.test(row.order_code ?? '') &&
         (row.status === 'CANCELLED' || convertedStatuses.has(row.status));
 }

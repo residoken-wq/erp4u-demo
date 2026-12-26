@@ -3,8 +3,14 @@ import assert from 'node:assert/strict';
 import { isQuoteRow, quoteViews } from '../quoteViews.ts';
 import { readHiddenColumns, serializeHiddenColumns } from '../columnVisibility.ts';
 
+test('open quotations count regardless of the original order code', () => {
+    for (const order_code of ['SO-2601-0001', 'SO_Web_0001', 'BG-01', undefined]) {
+        assert.equal(isQuoteRow({ status: 'QUOTATION', order_code }), true);
+    }
+});
+
 test('CRM excludes direct orders, including cancelled SO and web orders', () => {
-    for (const status of ['QUOTATION', 'CANCELLED', 'SO_PENDING', 'COMPLETED']) {
+    for (const status of ['CANCELLED', 'SO_PENDING', 'COMPLETED']) {
         for (const order_code of ['SO-2601-0001', 'SO_Web_0001']) {
             assert.equal(isQuoteRow({ status, order_code }), false);
         }
@@ -19,7 +25,7 @@ test('converted quotes retain their code and membership follows current status a
         { status: 'COMPLETED', order_code: 'BG-03', assigned_to_id: 8 },
         { status: 'CANCELLED', order_code: 'BG-04' },
     ];
-    const views = quoteViews(rows.filter(isQuoteRow), 7);
+    const views = quoteViews(rows.filter(row => isQuoteRow(row)), 7);
     assert.deepEqual(views.all, rows);
     assert.deepEqual(views.mine, rows.slice(0, 2));
     assert.deepEqual(views.won, rows.slice(1, 3));
