@@ -1,3 +1,4 @@
+import { salesOrderStatus } from '../utils/salesOrderStatus';
 import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState } from 'react';
 import { Checkbox, List, Tag, Progress, Button, Input, message, Collapse, Tooltip, Spin, Empty } from 'antd';
@@ -165,7 +166,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
                     onClick={handleSyncStatus}
                     style={{ marginBottom: 12 }}
                 >
-                    Đồng bộ theo trạng thái ({orderStatus})
+                    Đồng bộ theo trạng thái ({salesOrderStatus(orderStatus).label})
                 </Button>
             )}
 
@@ -175,7 +176,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
                     const items = groupedByStage[stage];
                     if (!items || items.length === 0) return null;
 
-                    const stageInfo = STAGE_LABELS[stage] || { label: stage, color: 'default' };
+                    const stageInfo = STAGE_LABELS[stage] || salesOrderStatus(stage);
                     const stageCompleted = items.filter(i => i.is_completed).length;
 
                     return (

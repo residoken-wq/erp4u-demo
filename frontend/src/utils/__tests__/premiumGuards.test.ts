@@ -336,7 +336,7 @@ describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP3)', () => {
         isMarketingEnabled: true,
         canUpdateSales: false,
       }),
-      { allowed: false, reason: 'Cần quyền SALES:update để gửi ZNS Thông báo giao hàng.' },
+      { allowed: false, reason: 'Cần quyền cập nhật Bán hàng để gửi ZNS Thông báo giao hàng.' },
     );
     assert.deepEqual(
       getDeliveryZnsActionState({

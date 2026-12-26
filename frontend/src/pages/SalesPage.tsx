@@ -1,3 +1,4 @@
+import { salesOrderStatus } from '../utils/salesOrderStatus';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Button, message, Card, Input, Space, Row, Col, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
 // --- FIX: Thêm PlusOutlined đã bị thiếu trước đó ---
@@ -268,19 +269,7 @@ const SalesPage: React.FC = () => {
         {
             title: 'Trạng Thái', key: 'status', dataIndex: 'status', align: 'center' as const, width: 150,
             render: (t: any, r: any) => {
-                let color = 'default';
-                let label = t;
-                if (t === 'QUOTATION') { color = 'orange'; label = 'Báo Giá'; }
-                if (t === 'SO_PENDING') { color = 'processing'; label = 'Mới'; }
-                if (t === 'SAMPLE_APPROVED') { color = 'cyan'; label = 'Đã Duyệt'; }
-                if (t === 'DEPOSITED') { color = 'purple'; label = 'Đã Cọc'; }
-                if (t === 'PLANNED') { color = 'geekblue'; label = 'Kế Hoạch SX'; }
-                if (t === 'IN_PRODUCTION') { color = 'blue'; label = 'Đang SX'; }
-                if (t === 'MANUFACTURING_COMPLETED') { color = 'gold'; label = 'Xong SX'; }
-                if (t === 'COMPLETED') { color = 'success'; label = 'Hoàn Thành'; }
-                if (t === 'DELIVERED') { color = 'geekblue'; label = 'Đã Giao'; }
-                if (t === 'PARTIAL_DELIVERY') { color = 'cyan'; label = 'Giao 1 Phần'; }
-                if (t === 'CANCELLED') { color = 'error'; label = 'Hủy'; }
+                const { color, label } = salesOrderStatus(t);
                 const retTag = getOrderReturnProgressTag(r?.return_progress_status);
                 return (
                     <Space direction="vertical" size={2} align="center">
@@ -524,16 +513,7 @@ const SalesPage: React.FC = () => {
                             const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
 
                             // Status tag
-                            let color = 'default', label = r.status;
-                            if (r.status === 'QUOTATION') { color = 'orange'; label = 'Báo Giá'; }
-                            if (r.status === 'SO_PENDING') { color = 'processing'; label = 'Mới'; }
-                            if (r.status === 'SAMPLE_APPROVED') { color = 'cyan'; label = 'Đã Duyệt'; }
-                            if (r.status === 'DEPOSITED') { color = 'purple'; label = 'Đã Cọc'; }
-                            if (r.status === 'PLANNED') { color = 'geekblue'; label = 'Kế Hoạch SX'; }
-                            if (r.status === 'IN_PRODUCTION') { color = 'blue'; label = 'Đang SX'; }
-                            if (r.status === 'COMPLETED') { color = 'success'; label = 'Hoàn Thành'; }
-                            if (r.status === 'DELIVERED') { color = 'geekblue'; label = 'Đã Giao'; }
-                            if (r.status === 'CANCELLED') { color = 'error'; label = 'Hủy'; }
+                            const { color, label } = salesOrderStatus(r.status);
 
                             return (
                                 <List.Item style={{ padding: '12px 0', borderBottom: '1px solid #f0f0f0' }}>

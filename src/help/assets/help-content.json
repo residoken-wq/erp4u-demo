@@ -71,9 +71,9 @@
         "src/inventory/inventory.service.ts:1363",
         "src/inventory/inventory.service.ts:1480",
         "frontend/src/App.tsx:600",
-        "frontend/src/pages/CrmPage.tsx:386",
-        "frontend/src/pages/CrmPage.tsx:389",
-        "frontend/src/pages/CrmPage.tsx:881",
+        "frontend/src/pages/CrmPage.tsx:387",
+        "frontend/src/pages/CrmPage.tsx:390",
+        "frontend/src/pages/CrmPage.tsx:882",
         "frontend/src/App.tsx:605",
         "src/sales/sales.controller.ts:329",
         "src/sales/sales.controller.ts:330",
@@ -1093,7 +1093,7 @@
       "evidence": [
         "frontend/src/App.tsx:326",
         "frontend/src/pages/CustomersPage.tsx:420",
-        "frontend/src/pages/CrmPage.tsx:1030",
+        "frontend/src/pages/CrmPage.tsx:1031",
         "frontend/src/dashboard/widgetComponents.tsx:154",
         "frontend/src/components/crm/LeadCareModal.tsx:91",
         "frontend/src/components/crm/LeadCarePanel.tsx:121",
@@ -1103,8 +1103,8 @@
         "frontend/src/App.tsx:649",
         "frontend/src/App.tsx:656",
         "frontend/src/pages/CustomersPage.tsx:53",
-        "frontend/src/pages/CrmPage.tsx:391",
-        "frontend/src/pages/CrmPage.tsx:889",
+        "frontend/src/pages/CrmPage.tsx:392",
+        "frontend/src/pages/CrmPage.tsx:890",
         "src/customers/customers.controller.ts:70",
         "src/customers/customers.service.ts:39",
         "src/sales/sales.controller.ts:350",
@@ -1594,7 +1594,7 @@
       },
       "evidence": [
         "frontend/src/App.tsx:598",
-        "frontend/src/pages/CrmPage.tsx:382",
+        "frontend/src/pages/CrmPage.tsx:383",
         "src/system/system.controller.ts:149",
         "src/sales/sales.controller.ts:315"
       ],
@@ -2233,9 +2233,9 @@
       },
       "evidence": [
         "frontend/src/App.tsx:609",
-        "frontend/src/pages/CrmPage.tsx:386",
-        "frontend/src/pages/CrmPage.tsx:391",
-        "frontend/src/pages/CrmPage.tsx:881",
+        "frontend/src/pages/CrmPage.tsx:387",
+        "frontend/src/pages/CrmPage.tsx:392",
+        "frontend/src/pages/CrmPage.tsx:882",
         "frontend/src/App.tsx:614",
         "src/sales/sales.controller.ts:329",
         "src/sales/sales.controller.ts:330",
@@ -5591,9 +5591,9 @@
       },
       "evidence": [
         "frontend/src/App.tsx:605",
-        "frontend/src/pages/SalesPage.tsx:131",
-        "frontend/src/pages/SalesPage.tsx:527",
-        "frontend/src/pages/SalesPage.tsx:613",
+        "frontend/src/pages/SalesPage.tsx:129",
+        "frontend/src/pages/SalesPage.tsx:507",
+        "frontend/src/pages/SalesPage.tsx:582",
         "src/sales/sales.controller.ts:299",
         "src/auth/api-key.guard.ts:38",
         "src/auth/api-key.guard.ts:45"
@@ -6381,8 +6381,8 @@
       "evidence": [
         "frontend/src/App.tsx:620",
         "frontend/src/App.tsx:334",
-        "frontend/src/pages/CrmPage.tsx:119",
-        "frontend/src/pages/CrmPage.tsx:128",
+        "frontend/src/pages/CrmPage.tsx:120",
+        "frontend/src/pages/CrmPage.tsx:129",
         "src/customers/customers.controller.ts:70"
       ],
       "related": [
@@ -8873,8 +8873,8 @@
         "frontend/src/pages/PosPage.tsx:323",
         "frontend/src/pages/PosPage.tsx:483",
         "frontend/src/pages/PosPage.tsx:510",
-        "frontend/src/pages/SalesPage.tsx:515",
-        "frontend/src/pages/SalesPage.tsx:556",
+        "frontend/src/pages/SalesPage.tsx:496",
+        "frontend/src/pages/SalesPage.tsx:527",
         "frontend/src/components/sales/CreateSalesReturnModal.tsx:95",
         "frontend/src/components/sales/CreateSalesReturnModal.tsx:220",
         "frontend/src/components/sales/CreateSalesReturnModal.tsx:281",
@@ -13326,8 +13326,8 @@
         "src/customers/customers.controller.ts:70",
         "src/products/products.controller.ts:68",
         "frontend/src/App.tsx:620",
-        "frontend/src/pages/CrmPage.tsx:807",
-        "frontend/src/pages/CrmPage.tsx:874",
+        "frontend/src/pages/CrmPage.tsx:808",
+        "frontend/src/pages/CrmPage.tsx:875",
         "src/sales/sales.controller.ts:13",
         "frontend/src/pages/CrmPage.tsx:811",
         "frontend/src/components/SalesOrderDetail.tsx:1156",
@@ -13414,8 +13414,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:600",
-        "frontend/src/pages/CrmPage.tsx:807",
-        "frontend/src/pages/CrmPage.tsx:874",
+        "frontend/src/pages/CrmPage.tsx:808",
+        "frontend/src/pages/CrmPage.tsx:875",
         "src/sales/sales.controller.ts:13",
         "frontend/src/components/SalesOrderDetail.tsx:696",
         "frontend/src/components/SalesOrderDetail.tsx:1195",
@@ -13492,15 +13492,15 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/pages/CrmPage.tsx:435",
-        "frontend/src/App.tsx:600",
-        "frontend/src/pages/CrmPage.tsx:807",
-        "frontend/src/pages/CrmPage.tsx:874",
-        "src/sales/sales.controller.ts:13",
         "frontend/src/pages/CrmPage.tsx:436",
-        "frontend/src/pages/CrmPage.tsx:439",
-        "frontend/src/pages/CrmPage.tsx:571",
-        "frontend/src/pages/CrmPage.tsx:868",
+        "frontend/src/App.tsx:600",
+        "frontend/src/pages/CrmPage.tsx:808",
+        "frontend/src/pages/CrmPage.tsx:875",
+        "src/sales/sales.controller.ts:13",
+        "frontend/src/pages/CrmPage.tsx:437",
+        "frontend/src/pages/CrmPage.tsx:440",
+        "frontend/src/pages/CrmPage.tsx:572",
+        "frontend/src/pages/CrmPage.tsx:869",
         "frontend/src/App.tsx:489",
         "src/public/public.controller.ts:180",
         "src/sales/sales.controller.ts:299"
@@ -13562,8 +13562,8 @@
         "frontend/src/pages/PortalQuotePage.tsx:155",
         "frontend/src/pages/PortalQuotePage.tsx:215",
         "frontend/src/App.tsx:600",
-        "frontend/src/pages/CrmPage.tsx:807",
-        "frontend/src/pages/CrmPage.tsx:874",
+        "frontend/src/pages/CrmPage.tsx:808",
+        "frontend/src/pages/CrmPage.tsx:875",
         "src/sales/sales.controller.ts:13",
         "frontend/src/App.tsx:489",
         "frontend/src/pages/PortalQuotePage.tsx:182",
@@ -13746,6 +13746,7 @@
         "frontend/src/components/SalesOrderDetail.tsx:1499",
         "src/inventory/inventory.service.ts:1480",
         "frontend/src/pages/SalesPage.tsx:279",
+        "frontend/src/utils/salesOrderStatus.ts:9",
         "frontend/src/App.tsx:605",
         "frontend/src/pages/SalesPage.tsx:180",
         "frontend/src/pages/SalesPage.tsx:336",
@@ -14663,15 +14664,16 @@
       "evidence": [
         "frontend/src/App.tsx:602",
         "src/sales/sales.controller.ts:13",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:38",
         "frontend/src/pages/SalesStrategyDashboard.tsx:39",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:52",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:83",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:88",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:98",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:270",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:434",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:559",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:40",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:53",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:84",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:89",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:99",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:271",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:292",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:435",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:560",
         "src/sales/sales.controller.ts:63",
         "src/sales/sales.controller.ts:64"
       ],
@@ -14703,7 +14705,7 @@
         {
           "image": "/help/screenshots/SAL-025-step-02-vi.png",
           "title": "2. Đọc kết quả",
-          "description": "Đối chiếu “Tổng Lead”, “Tỷ lệ chuyển đổi” và “Doanh thu thực”. Mở các phần “Báo cáo 3: KPI Scorecard” và “Báo cáo 6: Top Sản Phẩm Bán Chạy” để xem chi tiết."
+          "description": "Đối chiếu “Tổng Lead”, “Tỷ lệ chuyển đổi” và “Doanh thu thực”. Trong số lead tạo trong kỳ, kể cả lead đã chuyển thành khách, tỷ lệ này cho biết bao nhiêu phần trăm có ít nhất một đơn cùng mã khách hàng trong kỳ. Mỗi lead chỉ tính một lần, bỏ qua báo giá và đơn hủy. Không có lead thì hiện N/A. Khi lọc theo người phụ trách, cả lead và đơn đều phải thuộc người đó. Bảng điểm hiển thị “Chưa đặt” cho từng chỉ tiêu chưa nhập hoặc bằng 0. Mở các phần “Báo cáo 3: KPI Scorecard” và “Báo cáo 6: Top Sản Phẩm Bán Chạy” để xem chi tiết."
         }
       ]
     },
@@ -14729,10 +14731,12 @@
       },
       "evidence": [
         "frontend/src/App.tsx:603",
-        "frontend/src/pages/BodDashboard.tsx:34",
-        "frontend/src/pages/BodDashboard.tsx:208",
-        "frontend/src/pages/BodDashboard.tsx:739",
-        "frontend/src/pages/BodDashboard.tsx:754",
+        "frontend/src/pages/BodDashboard.tsx:38",
+        "frontend/src/pages/BodDashboard.tsx:85",
+        "frontend/src/utils/salesKpiDefinitions.ts:16",
+        "frontend/src/pages/BodDashboard.tsx:221",
+        "frontend/src/pages/BodDashboard.tsx:751",
+        "frontend/src/pages/BodDashboard.tsx:766",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:65"
       ],
@@ -14762,7 +14766,7 @@
         {
           "image": "/help/screenshots/SAL-026-step-02-vi.webp",
           "title": "2. Đọc kết quả",
-          "description": "Đợi báo cáo tải xong rồi xem “Phễu Chuyển Đổi” và “Bảng điểm Sales”. Dùng “Làm mới” để tải lại theo bộ lọc hiện tại. Trên màn hình nhỏ, nút chỉ hiện biểu tượng tải lại.",
+          "description": "Mức thay đổi bằng chênh lệch chia cho giá trị kỳ trước, nhân 100%. Nếu kỳ trước bằng 0, kỳ này dương hiện “Mới”, cả hai bằng 0 hiện “—”. Xem “Phễu Chuyển Đổi” và “Bảng điểm Sales”. Dùng “Làm mới” để tải lại theo bộ lọc hiện tại. Trên màn hình nhỏ, nút chỉ hiện biểu tượng tải lại.",
           "tip": "Nếu báo cáo trống, thử bỏ lọc nhân viên và kiểm tra lại khoảng ngày."
         }
       ]
@@ -14788,15 +14792,15 @@
         "date": "2026-12-08"
       },
       "evidence": [
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:871",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:878",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:903",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:842",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:849",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:874",
         "frontend/src/utils/fetchFallback.ts:25",
         "frontend/src/App.tsx:624",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:83",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:84",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:710",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:719",
         "frontend/src/pages/sales/BodFollowUpPage.tsx:739",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:748",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:768",
         "src/sales/sales.controller.ts:308",
         "src/customers/customers.controller.ts:70"
       ],
@@ -14950,8 +14954,10 @@
       "evidence": [
         "frontend/src/App.tsx:328",
         "frontend/src/App.tsx:602",
-        "frontend/src/pages/SalesStrategyDashboard.tsx:596",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:292",
+        "frontend/src/utils/salesKpiDefinitions.ts:21",
         "frontend/src/pages/SalesStrategyDashboard.tsx:597",
+        "frontend/src/pages/SalesStrategyDashboard.tsx:598",
         "frontend/src/components/sales/SalesTargetEditor.tsx:9",
         "frontend/src/components/sales/SalesTargetEditor.tsx:47",
         "frontend/src/components/sales/SalesTargetEditor.tsx:70",
@@ -14983,7 +14989,7 @@
         {
           "image": "/help/screenshots/SAL-017-step-03-vi.png",
           "title": "Nhập và lưu",
-          "description": "Ví dụ nhập Doanh số (đồng) 50.000.000, Khách hàng tiềm năng mới 20 và Hoạt động 40. Điền cả ba ô bằng số không âm. Hai ô đếm cần số nguyên, doanh số có tối đa hai chữ số thập phân. Chọn Lưu chỉ tiêu. Khi thấy “Đã lưu chỉ tiêu bán hàng”, dashboard chuyển sang tháng vừa lưu. Mở lại cùng nhân viên và kỳ để kiểm tra."
+          "description": "Ví dụ nhập Doanh số (đồng) 50.000.000, Khách hàng tiềm năng mới 20 và Hoạt động 40. Điền cả ba ô bằng số không âm. Hai ô đếm cần số nguyên, doanh số có tối đa hai chữ số thập phân. Chọn Lưu chỉ tiêu. Khi thấy “Đã lưu chỉ tiêu bán hàng”, dashboard chuyển sang tháng vừa lưu. Mở lại cùng nhân viên và kỳ để kiểm tra. Trên bảng điểm, từng chỉ tiêu còn trống hoặc bằng 0 hiện “Chưa đặt”. Chỉ tiêu dương có kết quả bằng 0 hiện 0%."
         },
         {
           "title": "Xử lý khi bị chặn",
@@ -15560,12 +15566,14 @@
       },
       "evidence": [
         "frontend/src/App.tsx:620",
-        "frontend/src/pages/CrmPage.tsx:250",
-        "frontend/src/pages/CrmPage.tsx:341",
-        "frontend/src/pages/CrmPage.tsx:697",
-        "frontend/src/pages/CrmPage.tsx:937",
-        "frontend/src/pages/CrmPage.tsx:970",
-        "frontend/src/pages/CrmPage.tsx:1004",
+        "frontend/src/pages/CrmPage.tsx:251",
+        "frontend/src/pages/CrmPage.tsx:342",
+        "frontend/src/pages/CrmPage.tsx:677",
+        "frontend/src/utils/salesKpiDefinitions.ts:7",
+        "frontend/src/pages/CrmPage.tsx:698",
+        "frontend/src/pages/CrmPage.tsx:938",
+        "frontend/src/pages/CrmPage.tsx:971",
+        "frontend/src/pages/CrmPage.tsx:1005",
         "src/customers/customers.controller.ts:57"
       ],
       "related": [
@@ -15595,7 +15603,7 @@
         {
           "image": "/help/screenshots/COR-010-step-01-vi.webp",
           "title": "1. Mở biểu mẫu lead",
-          "description": "Mở “Leads & Báo giá”, chọn tab “Leads” rồi bấm “Tạo Lead Mới” hoặc “Tạo” trên di động. Bấm “+ Thêm KH Mới” ở cuối biểu mẫu để hiện hai trường nhập khách mới."
+          "description": "Mở “Leads & Báo giá”, chọn tab “Leads” rồi bấm “Tạo Lead Mới” hoặc “Tạo” trên di động. Ô “Leads” đếm hồ sơ còn thuộc loại lead. Ô “Chuyển đổi” tính cả lead đã chuyển thành khách. Trong số lead tạo trong kỳ, tỷ lệ này cho biết bao nhiêu phần trăm có ít nhất một đơn cùng mã khách hàng trong kỳ. Mỗi lead chỉ tính một lần, bỏ qua báo giá và đơn hủy. Không có lead thì hiện N/A. Bấm “+ Thêm KH Mới” ở cuối biểu mẫu để hiện hai trường nhập khách mới."
         },
         {
           "title": "2. Nhập thông tin lead",
@@ -17064,7 +17072,7 @@
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
         "src/finance/finance.controller.ts:13",
-        "frontend/src/pages/SalesPage.tsx:238",
+        "frontend/src/pages/SalesPage.tsx:260",
         "frontend/src/components/SalesOrderDetail.tsx:2076",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
@@ -17167,7 +17175,7 @@
         "frontend/src/App.tsx:325",
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
-        "frontend/src/pages/SalesPage.tsx:238",
+        "frontend/src/pages/SalesPage.tsx:260",
         "frontend/src/components/SalesOrderDetail.tsx:2076",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
@@ -17334,7 +17342,7 @@
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
         "src/finance/finance.controller.ts:13",
-        "frontend/src/pages/SalesPage.tsx:238",
+        "frontend/src/pages/SalesPage.tsx:260",
         "frontend/src/components/SalesOrderDetail.tsx:2076",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
@@ -17497,7 +17505,7 @@
         "frontend/src/App.tsx:605",
         "frontend/src/config/packages.ts:66",
         "src/finance/finance.controller.ts:13",
-        "frontend/src/pages/SalesPage.tsx:238",
+        "frontend/src/pages/SalesPage.tsx:260",
         "frontend/src/components/SalesOrderDetail.tsx:2076",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:188",
@@ -21696,12 +21704,12 @@
       },
       "evidence": [
         "frontend/src/App.tsx:609",
-        "frontend/src/pages/SalesPage.tsx:217",
-        "frontend/src/pages/SalesPage.tsx:500",
+        "frontend/src/pages/SalesPage.tsx:213",
+        "frontend/src/pages/SalesPage.tsx:487",
         "src/sales/sales.controller.ts:13",
         "frontend/src/App.tsx:612",
         "src/sales/sales.controller.ts:306",
-        "frontend/src/pages/SalesPage.tsx:131"
+        "frontend/src/pages/SalesPage.tsx:129"
       ],
       "related": [
         "SAL-006",
@@ -23091,8 +23099,8 @@
         "frontend/src/App.tsx:378",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:592",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:847",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:570",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:818",
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:22",
         "src/auth/permission-catalog.ts:28",
@@ -23984,8 +23992,8 @@
         "frontend/src/App.tsx:378",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:592",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:847",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:570",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:818",
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:23",
         "src/auth/default-group-templates.ts:44",
@@ -24105,8 +24113,8 @@
         "frontend/src/App.tsx:378",
         "frontend/src/pages/PriceListPage.tsx:95",
         "frontend/src/pages/PriceListPage.tsx:249",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:592",
-        "frontend/src/pages/sales/BodFollowUpPage.tsx:847",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:570",
+        "frontend/src/pages/sales/BodFollowUpPage.tsx:818",
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:24",
         "src/auth/permission-catalog.ts:22",

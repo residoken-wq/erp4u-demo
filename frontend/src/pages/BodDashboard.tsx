@@ -1,3 +1,4 @@
+import { periodChange, targetProgress } from '../utils/salesKpiDefinitions';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Row, Col, Card, Statistic, Table, Button, Select, DatePicker, Tag, Progress, Spin, Empty, Space, Tooltip } from 'antd';
 import {
@@ -30,7 +31,10 @@ const BodDashboard: React.FC = () => {
     const fetchData = useCallback(async () => {
         setLoading(true);
         try {
-            const [analyticsRes, usersRes] = await Promise.all([
+            // A 100% trend from analytics can mean either a zero base or a doubling.
+            const start = dateRange[0].startOf('day');
+            const days = dateRange[1].startOf('day').diff(start, 'day') + 1;
+            const [analyticsRes, usersRes, previousRes] = await Promise.all([
                 api.get('/sales/analytics', {
                     params: {
                         startDate: dateRange[0].format('YYYY-MM-DD'),
@@ -39,8 +43,15 @@ const BodDashboard: React.FC = () => {
                     }
                 }),
                 api.get('/lookups/users'),
+                api.get('/sales/analytics', {
+                    params: {
+                        startDate: start.subtract(days, 'day').format('YYYY-MM-DD'),
+                        endDate: start.subtract(1, 'day').format('YYYY-MM-DD'),
+                        assignedToId: salesRepFilter,
+                    }
+                }).catch(() => null),
             ]);
-            setData(analyticsRes.data);
+            setData({ ...analyticsRes.data, previousKpi: previousRes?.data?.kpi });
             setUsers(usersRes.data || []);
         } catch (e) {
             console.error('Error fetching analytics:', e);
@@ -70,7 +81,8 @@ const BodDashboard: React.FC = () => {
     };
 
     // === TREND BADGE ===
-    const TrendBadge = ({ value, suffix = '%' }: { value: number; suffix?: string }) => {
+    const TrendBadge = ({ value, suffix = '%' }: { value: ReturnType<typeof periodChange>; suffix?: string }) => {
+        if (typeof value === 'string') return <Tag color={value === 'Mới' ? 'success' : 'default'}>{value}</Tag>;
         if (value === 0) return <Tag icon={<MinusOutlined />} color="default">0{suffix}</Tag>;
         return value > 0
             ? <Tag icon={<ArrowUpOutlined />} color="success">+{value}{suffix}</Tag>
@@ -80,32 +92,33 @@ const BodDashboard: React.FC = () => {
     // === KPI CARDS ===
     const KpiCards = () => {
         const kpi = data?.kpi || {};
+        const previous = data?.previousKpi;
         const cards = [
             {
                 title: 'Doanh thu thực thu',
                 value: kpi.paidRevenue || 0,
-                trend: kpi.trends?.paidTrend || 0,
+                trend: periodChange(kpi.paidRevenue, previous?.paidRevenue),
                 gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
                 icon: <DollarOutlined />,
             },
             {
                 title: 'Doanh số thực tế',
                 value: kpi.actualRevenue || 0,
-                trend: kpi.trends?.actualTrend || 0,
+                trend: periodChange(kpi.actualRevenue, previous?.actualRevenue),
                 gradient: 'linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%)',
                 icon: <RiseOutlined />,
             },
             {
                 title: 'Doanh số dự kiến',
                 value: kpi.expectedRevenue || 0,
-                trend: kpi.trends?.expectedTrend || 0,
+                trend: periodChange(kpi.expectedRevenue, previous?.expectedRevenue),
                 gradient: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)',
                 icon: <FunnelPlotOutlined />,
             },
             {
                 title: 'Tỷ lệ Chốt',
                 value: kpi.conversionRate || 0,
-                trend: 0,
+                trend: periodChange(kpi.conversionRate, previous?.conversionRate),
                 gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
                 icon: <TrophyOutlined />,
                 isSuffix: '%',
@@ -113,7 +126,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Tổng Lead',
                 value: kpi.totalLeads || 0,
-                trend: kpi.trends?.leadsTrend || 0,
+                trend: periodChange(kpi.totalLeads, previous?.totalLeads),
                 gradient: 'linear-gradient(135deg, #475569 0%, #64748b 100%)',
                 icon: <TeamOutlined />,
                 isCount: true,
@@ -121,7 +134,7 @@ const BodDashboard: React.FC = () => {
             {
                 title: 'Giá trị Phễu',
                 value: kpi.pipelineValue || 0,
-                trend: kpi.trends?.pipelineTrend || 0,
+                trend: periodChange(kpi.pipelineValue, previous?.pipelineValue),
                 gradient: 'linear-gradient(135deg, #be185d 0%, #db2777 100%)',
                 icon: <FireOutlined />,
             },
@@ -243,7 +256,8 @@ const BodDashboard: React.FC = () => {
                 title: 'Tiến độ Doanh số',
                 key: 'progress',
                 render: (_: any, r: any) => {
-                    const pct = r.targetRevenue > 0 ? Math.min(100, Math.round((r.actualRevenue / r.targetRevenue) * 100)) : 0;
+                    const pct = targetProgress(r.actualRevenue, r.targetRevenue);
+                    if (pct === null) return <span>{fmtVND(r.actualRevenue)} / Chưa đặt</span>;
                     return (
                         <div>
                             <Progress
@@ -253,7 +267,7 @@ const BodDashboard: React.FC = () => {
                                 format={() => `${pct}%`}
                             />
                             <div style={{ fontSize: 11, color: '#888' }}>
-                                {fmtVND(r.actualRevenue)} / {r.targetRevenue > 0 ? fmtVND(r.targetRevenue) : 'N/A'}
+                                {fmtVND(r.actualRevenue)} / {fmtVND(r.targetRevenue)}
                             </div>
                         </div>
                     );
@@ -390,9 +404,7 @@ const BodDashboard: React.FC = () => {
                         {monthlyTrend.length > 0 && (() => {
                             const current = monthlyTrend[monthlyTrend.length - 1];
                             const prev = monthlyTrend.length > 1 ? monthlyTrend[monthlyTrend.length - 2] : null;
-                            const trend = prev && prev.actualRevenue > 0 
-                                ? Math.round(((current.actualRevenue - prev.actualRevenue) / prev.actualRevenue) * 100) 
-                                : 0;
+                            const trend = periodChange(current.actualRevenue, prev?.actualRevenue);
                             return (
                                 <>
                                     <Col xs={8}>

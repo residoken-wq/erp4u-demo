@@ -47,7 +47,7 @@ const PosShiftCashMovementModal: React.FC<Props> = ({
   const handleSubmit = async () => {
     if (!shift) return;
     if (!canCreate) {
-      message.error('Bạn không có quyền nộp/rút tiền giữa ca (POS_SHIFT:create)');
+      message.error('Bạn không có quyền nộp/rút tiền giữa ca');
       return;
     }
     try {
@@ -117,7 +117,7 @@ const PosShiftCashMovementModal: React.FC<Props> = ({
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message="Bạn chưa có quyền thực hiện nộp/rút tiền giữa ca (POS_SHIFT:create)"
+          message="Bạn chưa có quyền thực hiện nộp/rút tiền giữa ca"
         />
       )}
       {errorMsg && (

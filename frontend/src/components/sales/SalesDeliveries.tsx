@@ -372,7 +372,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             setPackingSpecs(Array.isArray(res.data) ? res.data : []);
         } catch (e: any) {
             setPackingSpecs([]);
-            setPackingError(e.response?.status === 403 ? 'Cần quyền PRODUCT:view để chọn mẫu đóng gói.' : 'Lỗi tải mẫu đóng gói.');
+            setPackingError(e.response?.status === 403 ? 'Cần quyền xem Sản phẩm để chọn mẫu đóng gói.' : 'Lỗi tải mẫu đóng gói.');
         }
     };
 
@@ -1526,7 +1526,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
     const handleConfirmSendDeliveryZns = async () => {
         if (!deliveryZnsGuard.allowed) {
-            message.error(deliveryZnsGuard.reason || 'Cần gói Marketing và quyền SALES:update để gửi tin nhắn ZNS thông báo giao hàng.');
+            message.error(deliveryZnsGuard.reason || 'Cần gói Marketing và quyền cập nhật Bán hàng để gửi tin nhắn ZNS thông báo giao hàng.');
             return;
         }
         if (!selectedDeliveryForZns?.id) return;
@@ -2937,7 +2937,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         </div>
                         {shippingCarrier === 'GHTK' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {!canUseShippingConfig ? <Tag>Cần quyền SYSTEM:view để xem cấu hình GHTK</Tag> : ghtkConfig?.isConfigured ? (
+                                {!canUseShippingConfig ? <Tag>Cần quyền xem Hệ thống để xem cấu hình GHTK</Tag> : ghtkConfig?.isConfigured ? (
                                     <Tag color="green" style={{ margin: 0 }} icon={<CheckCircleOutlined />}>
                                         GHTK API Đã kết nối {ghtkConfig.isSandbox ? '(Staging)' : '(Production)'}
                                     </Tag>
@@ -2960,7 +2960,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         )}
                         {shippingCarrier === 'LALAMOVE' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {!canUseShippingConfig ? <Tag>Cần quyền SYSTEM:view để xem cấu hình Lalamove</Tag> : lalamoveConfig?.isConfigured ? (
+                                {!canUseShippingConfig ? <Tag>Cần quyền xem Hệ thống để xem cấu hình Lalamove</Tag> : lalamoveConfig?.isConfigured ? (
                                     <Tag color="orange" style={{ margin: 0 }} icon={<CheckCircleOutlined />}>
                                         Lalamove API {lalamoveConfig.isSandbox ? '(Sandbox)' : '(Production)'}
                                     </Tag>
@@ -3195,7 +3195,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 style={{ width: '100%' }}
                                 size="small"
                                 allowClear
-                                placeholder={!canViewPackingSpecs ? "Cần quyền PRODUCT:view để chọn mẫu đóng gói." : packingError || "-- Chọn mẫu quy cách đóng gói --"}
+                                placeholder={!canViewPackingSpecs ? "Cần quyền xem Sản phẩm để chọn mẫu đóng gói." : packingError || "-- Chọn mẫu quy cách đóng gói --"}
                                 disabled={!canViewPackingSpecs || !!packingError}
                                 value={selectedPackingSpecId || undefined}
                                 onChange={(val) => handleSelectPackingSpec(val || null)}
@@ -3957,7 +3957,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     <Button 
                         key="save" 
                         disabled={!canSaveShippingConfig}
-                        title={!canSaveShippingConfig ? "Cần quyền SYSTEM:update để lưu cấu hình." : undefined}
+                        title={!canSaveShippingConfig ? "Cần quyền cập nhật Hệ thống để lưu cấu hình." : undefined}
                         type="primary" 
                         style={{ background: '#008444', borderColor: '#008444' }} 
                         loading={ghtkSaveLoading} 

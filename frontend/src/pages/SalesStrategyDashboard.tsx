@@ -1,3 +1,4 @@
+import { targetProgress } from '../utils/salesKpiDefinitions';
 import SalesTargetEditor from '../components/sales/SalesTargetEditor';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Row, Col, Card, Statistic, Table, Button, Select, DatePicker, Tag, Progress, Spin, Empty, Space, message, Popconfirm, Input, Tooltip } from 'antd';
@@ -85,7 +86,7 @@ const SalesStrategyDashboard: React.FC = () => {
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card bordered={false} style={{ borderRadius: 12, borderLeft: '4px solid #f59e0b' }}>
-                        <Statistic title="Tỷ lệ chuyển đổi" value={kpi.conversionRate || 0} suffix="%" prefix={<TrophyOutlined />} valueStyle={{ color: '#f59e0b', fontWeight: 700, fontSize: isMobile ? 20 : 28 }} />
+                        <Statistic title="Tỷ lệ chuyển đổi" value={kpi.conversionRate ?? 'N/A'} suffix={kpi.conversionRate == null ? undefined : '%'} prefix={<TrophyOutlined />} valueStyle={{ color: '#f59e0b', fontWeight: 700, fontSize: isMobile ? 20 : 28 }} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
@@ -273,9 +274,9 @@ const SalesStrategyDashboard: React.FC = () => {
             >
                 <Row gutter={[16, 16]}>
                     {scorecard.map((rep: any) => {
-                        const revPct = rep.targetRevenue > 0 ? Math.min(100, Math.round((rep.actualRevenue / rep.targetRevenue) * 100)) : 0;
-                        const leadPct = rep.targetLeads > 0 ? Math.min(100, Math.round((rep.newLeads / rep.targetLeads) * 100)) : 0;
-                        const actPct = rep.targetActivities > 0 ? Math.min(100, Math.round((rep.activities / rep.targetActivities) * 100)) : 0;
+                        const revPct = rep.hasTarget ? targetProgress(rep.actualRevenue, rep.targetRevenue) : null;
+                        const leadPct = rep.hasTarget ? targetProgress(rep.newLeads, rep.targetLeads) : null;
+                        const actPct = rep.hasTarget ? targetProgress(rep.activities, rep.targetActivities) : null;
 
                         return (
                             <Col xs={24} md={8} key={rep.userId}>
@@ -287,18 +288,18 @@ const SalesStrategyDashboard: React.FC = () => {
                                 >
                                     <div style={{ marginBottom: 12 }}>
                                         <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>Doanh số</div>
-                                        <Progress percent={revPct} strokeColor={revPct >= 80 ? '#10b981' : '#f59e0b'} size="small" />
-                                        <div style={{ fontSize: 11, color: '#888' }}>{fmtVND(rep.actualRevenue)} / {rep.hasTarget ? fmtVND(rep.targetRevenue) : 'Chưa đặt'}</div>
+                                        {revPct !== null && <Progress percent={revPct} strokeColor={revPct >= 80 ? '#10b981' : '#f59e0b'} size="small" />}
+                                        <div style={{ fontSize: 11, color: '#888' }}>{fmtVND(rep.actualRevenue)} / {revPct !== null ? fmtVND(rep.targetRevenue) : 'Chưa đặt'}</div>
                                     </div>
                                     <div style={{ marginBottom: 12 }}>
                                         <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>Lead mới</div>
-                                        <Progress percent={leadPct} strokeColor="#3b82f6" size="small" />
-                                        <div style={{ fontSize: 11, color: '#888' }}>{rep.newLeads} / {rep.hasTarget ? rep.targetLeads : 'Chưa đặt'}</div>
+                                        {leadPct !== null && <Progress percent={leadPct} strokeColor="#3b82f6" size="small" />}
+                                        <div style={{ fontSize: 11, color: '#888' }}>{rep.newLeads} / {leadPct !== null ? rep.targetLeads : 'Chưa đặt'}</div>
                                     </div>
                                     <div>
                                         <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>Hoạt động</div>
-                                        <Progress percent={actPct} strokeColor="#8b5cf6" size="small" />
-                                        <div style={{ fontSize: 11, color: '#888' }}>{rep.activities} / {rep.hasTarget ? rep.targetActivities : 'Chưa đặt'}</div>
+                                        {actPct !== null && <Progress percent={actPct} strokeColor="#8b5cf6" size="small" />}
+                                        <div style={{ fontSize: 11, color: '#888' }}>{rep.activities} / {actPct !== null ? rep.targetActivities : 'Chưa đặt'}</div>
                                     </div>
                                     <div style={{ marginTop: 12, textAlign: 'center' }}>
                                         <Tag icon={<ClockCircleOutlined />} color="default">TB {rep.avgDaysToClose} ngày chốt</Tag>

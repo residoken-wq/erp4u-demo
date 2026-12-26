@@ -134,7 +134,7 @@ const ClosePosShiftModal: React.FC<Props> = ({
   const handleConfirmClose = async () => {
     if (!summary || isClosed) return;
     if (!canClose) {
-      message.error('Bạn không có quyền đóng ca thu ngân (POS_SHIFT:update)');
+      message.error('Bạn không có quyền đóng ca thu ngân');
       return;
     }
     const key = closeRequestKey || generatePosShiftRequestKey('close-shift');
@@ -259,7 +259,7 @@ const ClosePosShiftModal: React.FC<Props> = ({
               type="warning"
               showIcon
               style={{ marginBottom: 12 }}
-              message="Bạn chưa có quyền đóng ca thu ngân (POS_SHIFT:update)"
+              message="Bạn chưa có quyền đóng ca thu ngân"
             />
           )}
 
