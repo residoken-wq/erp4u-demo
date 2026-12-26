@@ -1421,7 +1421,7 @@ export class UploadService {
         const itemNote = (row['itemnote'] || row['ghichusp'] || row['customernote'] || '').toString().trim() || null;
         const vatContent = (row['vatcontent'] || row['noidungvat'] || '').toString().trim() || null;
 
-        const dateKey = orderDate ? orderDate.toISOString().slice(0, 10) : `invalid:${String(rawOrderDate)}`;
+        const dateKey = orderDate ? toBusinessDate(orderDate) : `invalid:${String(rawOrderDate)}`;
         const key = `${customerCode}_${dateKey}_${shippingAddress || ''}_${orderNotes}`;
 
         // Dòng lặp y hệt trong file (so trên giá trị đã chuẩn hoá của mọi cột dùng để tạo đơn).
