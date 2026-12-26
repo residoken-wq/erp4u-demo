@@ -6,23 +6,30 @@ import {
     hasOrderReturnsOrAllowed,
     normalizeSalesOrderTabKey,
     shouldShowOrderDetailFooter,
+    shouldResetDetailTab,
     type OrderHistorySegment,
 } from '../utils/salesOrderDetailHelpers';
 import React, { useEffect, useState } from 'react';
 import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, Alert, Card, Space, Spin, Image, Segmented } from 'antd';
-import { Drawer } from 'antd';
+import { Drawer, Collapse } from 'antd';
+import QuoteRevisionBar from './sales/QuoteRevisionBar';
+import { buildQuoteComposerPath } from '../utils/quoteComposerNav';
 import { useNavigate } from 'react-router-dom';
 import { buildOrderWorkspacePath } from '../utils/orderWorkspaceNav';
-import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined, RollbackOutlined, ExpandOutlined } from '@ant-design/icons';
+import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined, RollbackOutlined, ExpandOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import api from '../utils/api';
 import dayjs from 'dayjs';
+import { useOrderPaymentHistory } from '../hooks/useOrderPaymentHistory';
+import { collectedDeposit } from '../utils/salesDeposit';
 import SalesPayments from './sales/SalesPayments';
 import SalesDeliveries from './sales/SalesDeliveries';
 import SalesComments from './sales/SalesComments';
 import SalesChecklistPanel from './SalesChecklistPanel';
 import SalesOrderItemsTable from './sales/SalesOrderItemsTable';
+import { formatCurrencyVND } from '../utils/alertsHelper';
+import { vndInputProps } from './sales/vndInputProps';
 import CancelOrderModal from './sales/CancelOrderModal';
 import RevisionHistoryModal from './sales/RevisionHistoryModal';
 import QuotationHistoryTab from './sales/QuotationHistoryTab';
@@ -60,15 +67,25 @@ interface Props {
     highlightCommentId?: string; // Comment to highlight/scroll to
     aiDraftId?: string;
     variant?: 'drawer' | 'page';
+    readOnly?: boolean;
 }
 
 interface ShellProps {
     isPage: boolean; open?: boolean; onClose: () => void; isMobile?: boolean;
-    orderCode?: string; title: React.ReactNode; expandButton: React.ReactNode; footer: React.ReactNode;
+    orderCode?: string; isQuotation?: boolean; title: React.ReactNode; expandButton: React.ReactNode; footer: React.ReactNode;
     children: React.ReactNode;
 }
 
-const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, orderCode, title, expandButton, footer, children }) => {
+const QuoteSect: React.FC<{ on: boolean; k: string; label: React.ReactNode; order?: number; children: React.ReactNode }> = ({ on, k, label, order, children }) => {
+    if (!on) return <>{children}</>;
+    return (
+        <div style={{ order, marginBottom: 8, minWidth: 0 }}>
+            <Collapse size="small" items={[{ key: k, label, forceRender: true, children }]} />
+        </div>
+    );
+};
+
+const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, orderCode, isQuotation, title, expandButton, footer, children }) => {
     if (!isPage) {
         return (
             <Drawer
@@ -92,7 +109,7 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
         <div style={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 120px)', maxWidth: '100%', overflowX: 'hidden', background: '#fff', borderRadius: 8 }}>
             <div style={{ padding: isMobile ? '8px 12px' : '12px 24px', borderBottom: '1px solid #f0f0f0' }}>
                 <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>
-                    <a onClick={onClose}>Đơn hàng</a> / {orderCode}
+                    <a onClick={onClose}>{isQuotation ? 'Báo giá' : 'Đơn hàng'}</a> / {orderCode || (isQuotation ? 'Tạo mới' : '')}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <Button size="small" icon={<RollbackOutlined />} onClick={onClose}>Quay lại danh sách</Button>
@@ -106,13 +123,35 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
 };
 
 
-const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, products, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer' }) => {
+const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, products, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
     const navigate = useNavigate();
     const isPage = variant === 'page';
-    // Chế độ trang: lưu/chuyển trạng thái xong ở lại trang (onSuccess nạp lại đơn), chỉ ngăn kéo mới đóng.
+    const composer = isPage && isQuotation;
+    // Trang đầy đủ (/orders/:id, /quotes/:id): thao tác xong ở lại trang và tải lại; ngăn kéo thì đóng như cũ.
     const closeAfterAction = () => { if (!isPage) onClose(); };
-    const [form] = Form.useForm();
+    const copyPortalLink = () => {
+        if (!initialData?.uuid) return;
+        const link = `${window.location.origin}/portal/quote/${initialData.uuid}`;
+        if (!navigator.clipboard) { message.info(link); return; }
+        navigator.clipboard.writeText(link)
+            .then(() => message.success('Đã sao chép link gửi khách'))
+            .catch(() => message.info(link));
+    };
     const [loading, setLoading] = useState(false);
+    const writing = React.useRef(false);
+    const configTurn = React.useRef(0);
+    const lockedQuote = (composer && readOnly) || (isQuotation && loading);
+    const quoteDirty = React.useRef(false);
+    const prevDetailKey = React.useRef<{ id: number | string | null; open: boolean } | null>(null);
+    const [narrow, setNarrow] = useState(typeof window !== 'undefined' && window.innerWidth <= 1366);
+    const [summaryOpen, setSummaryOpen] = useState(false);
+    const [form] = Form.useForm();
+    // setFieldsValue also runs during hydration. Only user edits should prompt on exit.
+    const markQuoteDirty = () => { if (!readOnly) quoteDirty.current = true; };
+    const editFields = (values: Record<string, unknown>) => {
+        markQuoteDirty();
+        form.setFieldsValue(values);
+    };
     const [activeTab, setActiveTab] = useState('1');
     const [historySegment, setHistorySegment] = useState<OrderHistorySegment>('quotation');
     // Giữ "Lịch sử hoạt động" đã mount sau lần xem đầu để đổi Segmented không gọi API lại.
@@ -151,6 +190,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const canUpdateSales = usePermission('SALES', 'update');
     const canUpdateFinance = usePermission('FINANCE', 'update');
     const canViewFinance = usePermission('FINANCE', 'view');
+    const payments = useOrderPaymentHistory(
+        open && !isQuotation && initialData?.id && canViewFinance ? initialData.order_code : undefined,
+    );
+    const depositReceived = payments.loaded ? collectedDeposit(payments.history) : undefined;
     const canViewSales = usePermission('SALES', 'view');
     const canFetchZnsLog = canFetchOrderZnsLog({
         open,
@@ -794,6 +837,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     }
 
     useEffect(() => {
+        const turn = ++configTurn.current;
         if (open) {
             if (initialData?.id || initialData?.isClone) {
                 // --- EDIT OR CLONE MODE ---
@@ -862,6 +906,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
                 const termPrefix = isQuotation ? 'QUOTE' : 'ORDER';
                 api.get(`/system/config/${termPrefix}_TERMS_LIST`).catch(() => ({ data: null })).then((listRes) => {
+                     if (turn !== configTurn.current) return;
                      if (listRes.data?.value) {
                         try { setQuoteTermsList(JSON.parse(listRes.data.value)); } catch(e) {}
                      }
@@ -883,7 +928,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     shipping_fee: 0,
                     // --- AUTO FILL FOR INTERNAL ---
                     customer_id: isInternal ? -1 : undefined, // Use -1 or handle effectively
-                    note: isInternal ? 'Đơn nhập kho (Make to Stock)' : '',
+                    ...(isInternal ? { note: 'Đơn nhập kho (Make to Stock)' } : {}),
                     require_invoice: true
                 });
 
@@ -895,7 +940,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         api.get(`/system/config/${termPrefix}_DEFAULT_TERMS`).catch(() => ({ data: null })),
                         api.get(`/system/config/${termPrefix}_DEFAULT_NOTE`).catch(() => ({ data: null })),
                     ]).then(([listRes, termsRes, noteRes]) => {
-                        const updates: any = {};
+                        if (turn !== configTurn.current) return;
+                        const updates: Record<string, string> = {};
                         let list: any[] = [];
                         if (listRes.data?.value) {
                             try { list = JSON.parse(listRes.data.value); } catch(e) {}
@@ -905,19 +951,21 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         }
                         setQuoteTermsList(list);
 
-                        const defaultTerm = list.find(t => t.isDefault);
-                        if (defaultTerm) {
-                            updates.terms_content = defaultTerm.content;
-                        } else if (termsRes.data?.value) {
-                            updates.terms_content = termsRes.data.value;
+                        const defaults = {
+                            terms_content: list.find(t => t.isDefault)?.content || termsRes.data?.value,
+                            note: noteRes.data?.value,
+                        };
+                        for (const [name, value] of Object.entries(defaults)) {
+                            if (value && !form.isFieldTouched(name) && !form.getFieldValue(name)) {
+                                updates[name] = value;
+                            }
                         }
-
-                        if (noteRes.data?.value) updates.note = noteRes.data.value;
                         if (Object.keys(updates).length > 0) form.setFieldsValue(updates);
                     });
                 } else {
                     // For internal orders, we still want to load terms list so users can change it
                     api.get(`/system/config/${termPrefix}_TERMS_LIST`).catch(() => ({ data: null })).then((listRes) => {
+                         if (turn !== configTurn.current) return;
                          if (listRes.data?.value) {
                             try { setQuoteTermsList(JSON.parse(listRes.data.value)); } catch(e) {}
                          }
@@ -932,10 +980,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 setOrderItems([]);
                 setTotalAmount(0);
             }
-            setActiveTab('1');
+            if (shouldResetDetailTab(prevDetailKey.current, { id: initialData?.id ?? null, open: !!open }, isPage)) setActiveTab('1');
+            prevDetailKey.current = { id: initialData?.id ?? null, open: !!open };
+            quoteDirty.current = false;
             setHistorySegment('quotation');
             setActivityLogsMounted(false);
         }
+        return () => { ++configTurn.current; };
     }, [open, initialData, isQuotation]);
 
     useEffect(() => {
@@ -980,10 +1031,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleAddItem = () => {
+        markQuoteDirty();
         setOrderItems([...orderItems, { key: Date.now(), sku: undefined, quantity: 1, unit_price: 0, total_price: 0 }]);
     };
 
     const handleFormValuesChange = (changedValues: any) => {
+        markQuoteDirty();
         if (changedValues.customer_id) {
             handleCustomerChange(changedValues.customer_id);
         }
@@ -1050,7 +1103,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             const legalAddress = customer.legal_address || customer.address || '';
             const einvoiceEmail = customer.einvoice_email || customer.email || '';
 
-            form.setFieldsValue({
+            editFields({
                 vat_company_name: legalName,
                 vat_tax_code: taxCode,
                 vat_address: legalAddress,
@@ -1134,7 +1187,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             });
             setOrderItems(items);
             calculateTotal(items);
-            form.setFieldsValue({
+            editFields({
                 delivery_date: fullQuotation.delivery_date ? dayjs(fullQuotation.delivery_date) : null,
                 note: fullQuotation.note || '',
                 internal_note: fullQuotation.internal_note || '',
@@ -1172,26 +1225,28 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         }
 
         newItems[index] = item;
+        markQuoteDirty();
         setOrderItems(newItems);
         calculateTotal(newItems);
     };
 
     const handleRemoveItem = (index: number) => {
         const newItems = orderItems.filter((_: any, i: number) => i !== index);
+        markQuoteDirty();
         setOrderItems(newItems);
         calculateTotal(newItems);
     };
 
     const handleReorderItems = (newItems: any[]) => {
+        markQuoteDirty();
         setOrderItems(newItems);
     };
 
-    const handleSave = async () => {
-        if (!(initialData?.id ? canUpdateSales : canCreateSales)) return;
+    const saveChanges = async (beforeRevision: boolean) => {
+        if (readOnly || !(initialData?.id ? canUpdateSales : canCreateSales)) return false;
         try {
             const { status: _status, is_production_sample_approved: _sampleApproval, ...values } = form.getFieldsValue(true);
 
-            setLoading(true);
             const { totalAmount: computedTotalAmount } = calculateOrderTotals({
                 items: orderItems,
                 discount_rate: values.discount_rate,
@@ -1226,18 +1281,41 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 return;
             }
 
+            let createdPath: string | null = null;
             if (initialData?.id) {
                 await api.put(`/sales/${initialData.id}`, payload);
                 message.success('Cập nhật thành công');
             } else {
-                await api.post('/sales', { ...payload, is_quotation: isQuotation });
+                const response = await api.post('/sales', { ...payload, is_quotation: isQuotation });
+                if (composer) createdPath = buildQuoteComposerPath(response.data?.id);
                 message.success(isQuotation ? 'Tạo báo giá thành công' : 'Tạo đơn hàng thành công');
+            }
+            quoteDirty.current = false;
+            if (beforeRevision) return true;
+            if (composer) {
+                if (initialData?.id) await onSuccess();
+                else if (createdPath) navigate(createdPath, { replace: true });
+                else message.warning('Đã lưu nhưng không nhận được mã báo giá. Vui lòng kiểm tra danh sách.');
+                return;
             }
             onSuccess();
             closeAfterAction();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu đơn hàng'); }
-        finally { setLoading(false); }
     };
+
+    const runWrite = async (operation: () => Promise<unknown>) => {
+        if (writing.current || loading) return;
+        writing.current = true;
+        setLoading(true);
+        try {
+            await operation();
+        } finally {
+            writing.current = false;
+            setLoading(false);
+        }
+    };
+
+    const handleSave = () => runWrite(() => saveChanges(false));
 
     // Status actions reload the order and close the drawer, so unsaved form edits would be lost.
     const confirmUnsavedChanges = (run: () => Promise<void>) => {
@@ -1265,8 +1343,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             content: (
                 <div>
                     <div>Mã đơn: <b>{initialData.order_code}</b></div>
-                    <div>Đã thu: <b>{paidAmt.toLocaleString('vi-VN')} ₫</b></div>
-                    <div>Còn phải thu: <b>{remainingAmt.toLocaleString('vi-VN')} ₫</b></div>
+                    <div>Đã thu: <b>{formatCurrencyVND(paidAmt)}</b></div>
+                    <div>Còn phải thu: <b>{formatCurrencyVND(remainingAmt)}</b></div>
                 </div>
             ),
             okText: 'Hoàn tất đơn hàng',
@@ -1289,6 +1367,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             else if (action === 'start-production') await api.post(`/sales/${id}/start-production`, { approved });
             else await api.post(`/sales/${id}/production-sample-approval`, { approved });
             message.success('Đã cập nhật trạng thái đơn hàng');
+            if (action === 'convert' && composer) {
+                const orderPath = buildOrderWorkspacePath(id);
+                if (orderPath) { navigate(orderPath, { replace: true }); return; }
+            }
             onSuccess();
             closeAfterAction();
         } catch (e: any) {
@@ -1349,18 +1431,33 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         }
     };
 
-    const handleCreateRevision = async () => {
-        if (!canCreateSales) return;
-        if (!initialData?.id) return;
-        try {
-            await api.post(`/sales/${initialData.id}/revision`, {}); // User info handled by interceptor/token
-            message.success('Đã tạo phiên bản mới');
-            // Reload data
-            onSuccess();
+    const handleCreateRevision = () => {
+        if (!canCreateSales || !initialData?.id || readOnly || writing.current) return;
+        const create = () => runWrite(async () => {
+            const dirty = quoteDirty.current;
+            if (dirty && !(await saveChanges(true))) return;
+            try {
+                await api.post(`/sales/${initialData.id}/revision`, {});
+                message.success('Đã tạo phiên bản mới');
+            } catch {
+                message.error('Lỗi tạo phiên bản');
+                if (dirty) await onSuccess();
+                return;
+            }
+            await onSuccess();
             closeAfterAction();
-        } catch (e) {
-            message.error('Lỗi tạo revision');
+        });
+        if (!quoteDirty.current) return create();
+        if (!canUpdateSales) {
+            message.warning('Bạn không có quyền lưu thay đổi trên báo giá này.');
+            return;
         }
+        Modal.confirm({
+            title: 'Báo giá có thay đổi chưa lưu',
+            okText: 'Lưu thay đổi rồi tạo phiên bản',
+            cancelText: 'Huỷ',
+            onOk: create,
+        });
     };
 
     const handleCreateProject = async () => {
@@ -1420,7 +1517,48 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         });
     };
 
-    const canSave = initialData?.id ? canUpdateSales : canCreateSales;
+    const canSave = !readOnly && (initialData?.id ? canUpdateSales : canCreateSales);
+    const openFullPage = (path: string) => {
+        const go = () => { onClose(); navigate(path); };
+        if (!quoteDirty.current) return go();
+        Modal.confirm({
+            title: 'Bỏ thay đổi và mở trang đầy đủ?',
+            okText: 'Bỏ thay đổi',
+            cancelText: 'Huỷ',
+            onOk: go,
+        });
+    };
+    const handleClose = () => {
+        if (!(composer && !readOnly && quoteDirty.current)) { onClose(); return; }
+        Modal.confirm({
+            title: 'Có thay đổi chưa lưu',
+            content: 'Các chỉnh sửa chưa lưu trên báo giá sẽ bị mất nếu rời trang. Rời trang?',
+            okText: 'Rời trang',
+            cancelText: 'Ở lại',
+            onOk: onClose,
+        });
+    };
+    useEffect(() => {
+        if (!composer) return undefined;
+        const onBefore = (e: BeforeUnloadEvent) => {
+            if (!readOnly && quoteDirty.current) { e.preventDefault(); e.returnValue = ''; }
+        };
+        const onResize = () => setNarrow(window.innerWidth <= 1366);
+        window.addEventListener('beforeunload', onBefore);
+        window.addEventListener('resize', onResize);
+        return () => { window.removeEventListener('beforeunload', onBefore); window.removeEventListener('resize', onResize); };
+    }, [composer, readOnly]);
+    const watchDiscountRate = Form.useWatch('discount_rate', form);
+    const watchDiscountAmount = Form.useWatch('discount_amount', form);
+    const watchVatRate = Form.useWatch('vat_rate', form);
+    const watchShipping = Form.useWatch('shipping_fee', form);
+    const quoteTotals = calculateOrderTotals({
+        items: orderItems,
+        discount_rate: watchDiscountRate,
+        discount_amount: watchDiscountAmount,
+        vat_rate: watchVatRate,
+        shipping_fee: watchShipping,
+    });
     const showConfirm = !isMobile && !isQuotation && canUpdateSales && !!initialData?.id
         && initialData.status === 'SO_PENDING' && !confirmedOrder?.confirmed_at;
     const canComplete = canUpdateSales && !isQuotation && initialData?.status === 'DELIVERED';
@@ -1434,7 +1572,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     }[] = [];
 
     if (initialData && isQuotation) {
-        if (canCreateSales) actions.push({ key: 'rev', label: 'Tạo Version Mới', icon: <CopyOutlined />, onClick: handleCreateRevision });
+        if (canCreateSales) actions.push({ key: 'rev', label: 'Tạo phiên bản mới', icon: <CopyOutlined />, disabled: loading, onClick: handleCreateRevision });
         actions.push({ key: 'hist', label: 'Lịch sử', icon: <HistoryOutlined />, onClick: () => setRevisionModalOpen(true) });
     }
     if (initialData && !isQuotation && initialData.status !== 'CANCELLED') {
@@ -1470,7 +1608,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const primaryCount = 1 + Number(canSave) + Number(showConfirm) + Number(!isMobile && canComplete);
     const { visible, menu } = splitSalesFooter(actions, primaryCount, Boolean(isMobile));
     const footerSize = isMobile ? 'small' : 'middle';
-    const showFooter = shouldShowOrderDetailFooter(activeTab);
+    const showFooter = !composer && shouldShowOrderDetailFooter(activeTab);
     const showSampleTab = shouldShowProductionSampleTab(initialData, isQuotation);
     const showReturnsTab = hasOrderReturnsOrAllowed(initialData, canReturnThisOrder, returnsRefreshKey > 0);
     const orderSummary = buildSalesOrderSummary({
@@ -1495,13 +1633,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         <DetailShell
             isPage={isPage}
             open={open}
-            onClose={onClose}
+            onClose={handleClose}
             isMobile={isMobile}
             orderCode={initialData?.order_code}
+            isQuotation={isQuotation}
             title={
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: isMobile ? 14 : 16 }}>
-                        {isQuotation ? 'Báo Giá' : 'Đơn Hàng'} #{initialData?.order_code}
+                        {initialData?.order_code ? `${isQuotation ? 'Báo Giá' : 'Đơn Hàng'} #${initialData.order_code}` : (isQuotation ? 'Báo giá mới' : 'Đơn hàng mới')}
                         {initialData?.version > 1 && <Tag color="orange" style={{ marginLeft: 5 }}>v{initialData?.version}</Tag>}
                         {initialData?.status === 'COMPLETED' && <Tag color="green" style={{ marginLeft: 5 }}>Hoàn tất</Tag>}
                         {returnProgressTag && <Tag color={returnProgressTag.color} style={{ marginLeft: 5 }}>{returnProgressTag.label}</Tag>}
@@ -1530,12 +1669,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     )}
                 </div>
             }
-            expandButton={!isPage && initialData?.id && !isQuotation && buildOrderWorkspacePath(initialData.id) ? (
-                <Button size="small" icon={<ExpandOutlined />} onClick={() => { onClose(); navigate(buildOrderWorkspacePath(initialData.id)!); }}>Mở trang đầy đủ</Button>
+            expandButton={!isPage && initialData?.id && isQuotation && buildQuoteComposerPath(initialData.id) ? (
+                <Button size="small" icon={<ExpandOutlined />} onClick={() => openFullPage(buildQuoteComposerPath(initialData.id)!)}>Mở trang soạn đầy đủ</Button>
+            ) : !isPage && initialData?.id && !isQuotation && buildOrderWorkspacePath(initialData.id) ? (
+                <Button size="small" icon={<ExpandOutlined />} onClick={() => openFullPage(buildOrderWorkspacePath(initialData.id)!)}>Mở trang đầy đủ</Button>
             ) : null}
             footer={showFooter ? (
                 <Space wrap size={6} style={{ width: '100%', justifyContent: 'flex-end' }}>
-                    <Button size={footerSize} onClick={onClose}>Đóng</Button>
+                    {!isPage && <Button size={footerSize} onClick={onClose}>Đóng</Button>}
                     {canSave && (
                         <Button size={footerSize} type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
                             {isMobile ? 'Lưu' : 'Lưu Thông Tin'}
@@ -1619,7 +1760,21 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     </div>
                 </div>
             </div>
-            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: isMobile ? 8 : 24 }}>
+            <div style={composer && !narrow ? { display: 'flex', alignItems: 'flex-start', gap: 16, padding: 24, flex: 1, minWidth: 0 } : { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 }}>
+            <div
+                style={composer
+                    ? {
+                        flex: 1,
+                        minWidth: 0,
+                        paddingTop: narrow ? (isMobile ? 8 : 16) : 0,
+                        paddingLeft: narrow ? (isMobile ? 8 : 16) : 0,
+                        // 72px = right (24) + width (48) của nút Copilot nổi trong CopilotPanel.tsx (nhánh chưa có config/layout.ts).
+                        paddingRight: narrow ? (isMobile ? 8 : 72) : 0,
+                        paddingBottom: narrow ? 8 : 0,
+                    }
+                    : { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: isMobile ? 8 : 24 }}
+            >
+            {composer && !lockedQuote && initialData?.id && <QuoteRevisionBar revisions={revisions} products={products} />}
             {aiDraftId && (
                 <Alert
                     type="warning"
@@ -1631,7 +1786,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             )}
             <Tabs activeKey={activeTab} onChange={handleTabChange} size={isMobile ? 'small' : 'middle'}>
                 <Tabs.TabPane tab={isMobile ? 'SP' : 'Thông tin & Sản phẩm'} key="1">
-                    <Form form={form} layout="vertical" onValuesChange={handleFormValuesChange}>
+                    <Form form={form} layout="vertical" onValuesChange={handleFormValuesChange} disabled={readOnly || lockedQuote} style={composer ? { display: 'flex', flexDirection: 'column' } : undefined}>
                         <Row gutter={[16, isMobile ? 0 : 16]}>
                             <Col xs={24} sm={8}><Form.Item name="order_code" label="Mã đơn"><Input disabled placeholder="Tự động" /></Form.Item></Col>
                             <Col xs={24} sm={8}>
@@ -1649,11 +1804,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                 initialData?.customer,
                                             )
                                         ]}
-                                        disabled={initialData?.isInternal}
+                                        disabled={lockedQuote || initialData?.isInternal}
                                         onChange={handleCustomerChange}
                                     />
                                 </Form.Item>
-                                {!initialData?.isInternal && (
+                                {!lockedQuote && !initialData?.isInternal && (
                                     <Button
                                         size="small"
                                         type="dashed"
@@ -1684,17 +1839,17 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     ]} />
                                 </Form.Item>
                                 {canCreateSales && initialData?.status === 'QUOTATION' && (
-                                    <Button onClick={() => handleOrderTransition('convert')}>Chuyển thành đơn hàng</Button>
+                                    <Button style={{ marginLeft: 12 }} onClick={() => handleOrderTransition('convert')}>Chuyển thành đơn hàng</Button>
                                 )}
-                                {canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED'].includes(initialData?.status) &&
+                                {!lockedQuote && canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED'].includes(initialData?.status) &&
                                     ['PARTIAL_PAID', 'PAID'].includes(initialData?.payment_status) && (
                                     <Button onClick={() => handleOrderTransition('mark-deposited')}>Ghi nhận đặt cọc</Button>
                                 )}
-                                {canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData?.status) &&
+                                {!lockedQuote && canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData?.status) &&
                                     initialData?.is_production_sample_approved && (
                                     <Button onClick={() => handleOrderTransition('start-production')}>Bắt đầu sản xuất</Button>
                                 )}
-                                {canRevertStatus && initialData?.status === 'DEPOSITED' && (
+                                {!lockedQuote && canRevertStatus && initialData?.status === 'DEPOSITED' && (
                                     <Button onClick={() => confirmUnsavedChanges(async () => { setRevertReason(''); setRevertDepositOpen(true); })}>Chuyển về chờ xử lý</Button>
                                 )}
                                 <Modal
@@ -1732,7 +1887,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 {initialData?.id && (
                                     <Checkbox
                                         checked={Boolean(initialData.is_production_sample_approved)}
-                                        disabled={loading || !canUpdateSales || !['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData.status)}
+                                        disabled={lockedQuote || loading || !canUpdateSales || !['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData.status)}
                                         onChange={e => handleOrderTransition('production-sample-approval', e.target.checked)}
                                         style={{ fontWeight: 600, color: '#272F72' }}
                                     >
@@ -1741,8 +1896,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 )}
                             </Col>
                         </Row>
-                        <Row gutter={16}>
-                            <Col xs={24} md={12}>
+                        <Row gutter={16} style={composer ? { order: 2 } : undefined}>
+                            <Col xs={24} md={composer ? 24 : 12}>
+<QuoteSect on={composer} k="note" label="Ghi chú gửi khách">
                                 <Form.Item
                                     name="note"
                                     label="Ghi chú gửi khách"
@@ -1750,8 +1906,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 >
                                     <Input.TextArea rows={2} placeholder="Nhập ghi chú cho khách hàng..." />
                                 </Form.Item>
+</QuoteSect>
                             </Col>
-                            <Col xs={24} md={12}>
+                            <Col xs={24} md={composer ? 24 : 12}>
+<QuoteSect on={composer} k="internal" label={<span>Ghi chú nội bộ <Tag color="gold" style={{ marginLeft: 6 }}>Chỉ nội bộ</Tag></span>}>
                                 <Form.Item
                                     name="internal_note"
                                     label="Ghi chú nội bộ"
@@ -1759,8 +1917,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 >
                                     <Input.TextArea rows={2} placeholder="Nhập ghi chú nội bộ..." />
                                 </Form.Item>
+</QuoteSect>
                             </Col>
                         </Row>
+<QuoteSect on={composer} k="terms" label="Điều khoản" order={2}>
                         <Row>
                             <Col span={24}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, alignItems: 'center' }}>
@@ -1773,7 +1933,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             onChange={(val) => {
                                                 const term = quoteTermsList.find(t => t.id === val);
                                                 if (term) {
-                                                    form.setFieldsValue({ terms_content: term.content });
+                                                    editFields({ terms_content: term.content });
                                                 }
                                             }}
                                         >
@@ -1786,6 +1946,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 </Form.Item>
                             </Col>
                         </Row>
+</QuoteSect>
 
                         {/* HIDDEN FIELDS TO REGISTER VALUES */}
                         <Form.Item name="discount_rate" hidden><InputNumber /></Form.Item>
@@ -1795,12 +1956,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         <Form.Item name="deposit_percent" hidden><InputNumber /></Form.Item>
                         <Form.Item name="deposit_amount" hidden><InputNumber /></Form.Item>
 
+<div style={composer ? { order: 1 } : undefined}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20, marginBottom: 12, borderBottom: '1px solid #f0f0f0', paddingBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                             <div style={{ fontWeight: 600, fontSize: 15, color: '#1f1f1f', display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <span>Danh sách sản phẩm</span>
                                 <Tag color="blue">{orderItems.length} mặt hàng</Tag>
                             </div>
-                            <Space>
+                            {!lockedQuote && <Space>
                                 <Button
                                     type="default"
                                     icon={<CopyOutlined style={{ color: '#0958d9' }} />}
@@ -1812,17 +1974,39 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 <Button type="primary" ghost onClick={handleAddItem} icon={<PlusOutlined />}>
                                     Thêm sản phẩm
                                 </Button>
-                            </Space>
+                            </Space>}
                         </div>
-                        <SalesOrderItemsTable
+                        {lockedQuote ? (
+                            <Table
+                                size="small" rowKey="key" pagination={false} scroll={{ x: 560 }}
+                                dataSource={orderItems}
+                                columns={[
+                                    { title: 'Sản phẩm', render: (_, item) => (
+                                        <div>
+                                            <strong>{item.product?.name || products.find(p => p.value === item.sku)?.label || item.sku}</strong>
+                                            <div>{item.sku} · {item.unit}</div>
+                                            {item.vat_content && <div>{item.vat_content}</div>}
+                                            {item.customer_note && <div>Ghi chú gửi khách: {item.customer_note}</div>}
+                                            {item.internal_note && <div>Chỉ nội bộ: {item.internal_note}</div>}
+                                            {item.price_ranges?.map((range: any, i: number) => (
+                                                <div key={i}>Từ {range.quantity}: {formatCurrencyVND(range.unit_price)}</div>
+                                            ))}
+                                        </div>
+                                    ) },
+                                    { title: 'SL', dataIndex: 'quantity', width: 80, minWidth: 80, align: 'right' },
+                                    { title: 'Đơn giá', dataIndex: 'unit_price', width: 138, align: 'right', render: formatCurrencyVND },
+                                    { title: 'Thành tiền', dataIndex: 'total_price', width: 134, fixed: 'right', align: 'right', render: formatCurrencyVND },
+                                ]}
+                            />
+                        ) : <SalesOrderItemsTable
                             items={orderItems}
                             products={products}
                             isMobile={isMobile ?? false}
                             onItemChange={handleItemChange}
                             onRemoveItem={handleRemoveItem}
                             onReorder={handleReorderItems}
-                        />
-                        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                        />}
+                        {!lockedQuote && <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                             <Button type="dashed" onClick={handleAddItem} style={{ flex: 1 }} icon={<PlusOutlined />}>Thêm sản phẩm</Button>
                             <Button 
                                 type="dashed" 
@@ -1832,11 +2016,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             >
                                 Copy từ Báo giá cũ
                             </Button>
-                        </div>
+                        </div>}
 
                         {/* NEW TOTALS SECTION */}
                         <Row justify="end" style={{ marginTop: 24 }}>
-                            <Col xs={24} md={10}>
+                            <Col xs={24} md={14} lg={12} xl={composer ? 12 : 10}>
                                 <div style={{ background: '#fafafa', padding: 16, borderRadius: 8 }}>
                                     <Form.Item shouldUpdate noStyle>
                                         {({ getFieldValue }) => {
@@ -1853,28 +2037,45 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             });
                                             const vatRate = Number(getFieldValue('vat_rate')) || 0;
 
+                                            const requiresDeposit = Number(getFieldValue('deposit_percent')) > 0 ||
+                                                Number(getFieldValue('deposit_amount')) > 0;
                                             // Common styles
                                             const labelStyle: React.CSSProperties = { color: '#666', fontSize: 13 };
                                             const valStyle: React.CSSProperties = { fontWeight: 500, fontSize: 13, textAlign: 'right' as const };
                                             const rowStyle: React.CSSProperties = { marginBottom: 12, alignItems: 'center' };
+                                            const dualLabelStyle: React.CSSProperties = {
+                                                ...labelStyle,
+                                                whiteSpace: isMobile ? undefined : 'nowrap',
+                                                marginRight: isMobile ? 0 : 8,
+                                                marginBottom: isMobile ? 4 : 0,
+                                            };
+                                            const dualInputsColStyle: React.CSSProperties = {
+                                                display: 'flex',
+                                                flexWrap: isMobile ? 'wrap' : 'nowrap',
+                                                justifyContent: 'flex-end',
+                                                gap: 8,
+                                                minWidth: 0,
+                                            };
+                                            const percentInputStyle: React.CSSProperties = { width: 64, flexShrink: 0 };
+                                            const amountInputStyle: React.CSSProperties = { flex: '1 1 110px', minWidth: 110, maxWidth: 138 };
 
                                             return (
                                                 <>
                                                     <Row style={rowStyle}>
                                                         <Col span={10} style={labelStyle}>Tổng tiền hàng:</Col>
-                                                        <Col span={14} style={valStyle}>{subtotal.toLocaleString()} ₫</Col>
+                                                        <Col span={14} style={valStyle}>{formatCurrencyVND(subtotal)}</Col>
                                                     </Row>
 
-                                                    <Row style={rowStyle}>
-                                                        <Col span={10} style={labelStyle}>Giảm giá:</Col>
-                                                        <Col span={14} style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                                                    <Row style={rowStyle} wrap={Boolean(isMobile)}>
+                                                        <Col flex={isMobile ? '100%' : 'none'} style={dualLabelStyle}>Giảm giá:</Col>
+                                                        <Col flex="auto" style={dualInputsColStyle}>
                                                             <InputNumber
                                                                 size="small"
                                                                 min={0} max={100}
                                                                 formatter={v => `${v}%`}
                                                                 parser={v => v!.replace('%', '')}
                                                                 placeholder="%"
-                                                                style={{ width: 60 }}
+                                                                style={percentInputStyle}
                                                                 value={getFieldValue('discount_rate')}
                                                                 onChange={(val) => {
                                                                     const rate = Number(val) || 0;
@@ -1883,20 +2084,19 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                         discount_rate: rate,
                                                                         discount_amount: 0,
                                                                     }).discountAmount;
-                                                                    form.setFieldsValue({ discount_rate: rate, discount_amount: amt });
+                                                                    editFields({ discount_rate: rate, discount_amount: amt });
                                                                     calculateTotal(orderItems);
                                                                 }}
                                                             />
                                                             <InputNumber
                                                                 size="small"
-                                                                style={{ width: 110 }}
+                                                                style={amountInputStyle}
                                                                 value={getFieldValue('discount_amount')}
-                                                                formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                                                                parser={v => v!.replace(/\$\s?|(,*)/g, '')}
+                                                                {...vndInputProps}
                                                                 onChange={(val) => {
                                                                     const amt = Math.round(Number(val) || 0);
                                                                     const rate = subtotal > 0 ? Number((amt / subtotal * 100).toFixed(2)) : 0;
-                                                                    form.setFieldsValue({ discount_amount: amt, discount_rate: rate });
+                                                                    editFields({ discount_amount: amt, discount_rate: rate });
                                                                     calculateTotal(orderItems);
                                                                 }}
                                                             />
@@ -1907,7 +2107,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                         <Col span={10} style={labelStyle}>VAT ({vatRate}%):</Col>
                                                         <Col span={14} style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
                                                             <div style={{ color: '#888', marginRight: 4 }}>
-                                                                {vatAmount.toLocaleString()} ₫
+                                                                {formatCurrencyVND(vatAmount)}
                                                             </div>
                                                             <InputNumber
                                                                 size="small"
@@ -1916,7 +2116,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 parser={v => v!.replace('%', '')}
                                                                 style={{ width: 60 }}
                                                                 value={getFieldValue('vat_rate')}
-                                                                onChange={(v) => { form.setFieldsValue({ vat_rate: v }); calculateTotal(orderItems); }}
+                                                                onChange={(v) => { editFields({ vat_rate: v }); calculateTotal(orderItems); }}
                                                             />
                                                         </Col>
                                                     </Row>
@@ -1927,11 +2127,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                             <InputNumber
                                                                 size="small"
                                                                 min={0}
-                                                                style={{ width: 110 }}
+                                                                style={{ width: 138, maxWidth: '100%' }}
                                                                 value={getFieldValue('shipping_fee')}
-                                                                formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                                                                parser={v => v!.replace(/\$\s?|(,*)/g, '')}
-                                                                onChange={(v) => { form.setFieldsValue({ shipping_fee: v }); calculateTotal(orderItems); }}
+                                                                {...vndInputProps}
+                                                                onChange={(v) => { editFields({ shipping_fee: v }); calculateTotal(orderItems); }}
                                                             />
                                                         </Col>
                                                     </Row>
@@ -1939,49 +2138,52 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                     <Divider style={{ margin: '12px 0' }} />
 
                                                     <Row style={{ alignItems: 'center' }}>
-                                                        <Col span={10} style={{ fontSize: 15, fontWeight: 700, color: '#333' }}>TỔNG CỘNG:</Col>
-                                                        <Col span={14} style={{ textAlign: 'right', fontSize: 18, fontWeight: 700, color: '#f5222d' }}>
-                                                            {total.toLocaleString()} ₫
+                                                        <Col flex="none" style={{ fontSize: 15, fontWeight: 700, color: '#333', whiteSpace: 'nowrap' }}>TỔNG CỘNG:</Col>
+                                                        <Col flex="auto" style={{ textAlign: 'right', fontSize: 18, fontWeight: 700, color: '#f5222d' }}>
+                                                            {formatCurrencyVND(total)}
                                                         </Col>
                                                     </Row>
 
                                                     {/* DEPOSIT SECTION */}
                                                     <Divider style={{ margin: '12px 0' }} dashed />
-                                                    <Row style={rowStyle}>
-                                                        <Col span={10} style={{ ...labelStyle, fontWeight: 500, color: '#722ed1' }}>Đặt cọc:</Col>
-                                                        <Col span={14} style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                                                            <InputNumber
-                                                                size="small"
-                                                                min={0} max={100}
-                                                                formatter={v => `${v}%`}
-                                                                parser={v => v!.replace('%', '')}
-                                                                placeholder="%"
-                                                                style={{ width: 70 }}
-                                                                value={getFieldValue('deposit_percent')}
-                                                                onChange={(val) => {
-                                                                    const rate = Number(val) || 0;
-                                                                    const amt = Math.round((total * rate) / 100);
-                                                                    form.setFieldsValue({ deposit_percent: rate, deposit_amount: amt });
-                                                                }}
-                                                            />
-                                                            <InputNumber
-                                                                size="small"
-                                                                style={{ width: 120 }}
-                                                                value={getFieldValue('deposit_amount')}
-                                                                formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                                                                parser={v => v!.replace(/\$\s?|(,*)/g, '')}
-                                                                onChange={(val) => {
-                                                                    const amt = Number(val) || 0;
-                                                                    const rate = total > 0 ? Number((amt / total * 100).toFixed(0)) : 0;
-                                                                    form.setFieldsValue({ deposit_amount: amt, deposit_percent: rate });
-                                                                }}
-                                                            />
-                                                        </Col>
-                                                    </Row>
-                                                    {getFieldValue('deposit_amount') > 0 && (
+                                                    {!canSave && !requiresDeposit ? (
+                                                        <div style={labelStyle}>Không yêu cầu đặt cọc</div>
+                                                    ) : (
+                                                        <Row style={rowStyle} wrap={Boolean(isMobile)}>
+                                                            <Col flex={isMobile ? '100%' : 'none'} style={{ ...dualLabelStyle, fontWeight: 500, color: '#722ed1' }}>Yêu cầu đặt cọc:</Col>
+                                                            <Col flex="auto" style={dualInputsColStyle}>
+                                                                <InputNumber
+                                                                    size="small"
+                                                                    min={0} max={100}
+                                                                    formatter={v => `${v}%`}
+                                                                    parser={v => v!.replace('%', '')}
+                                                                    placeholder="%"
+                                                                    style={percentInputStyle}
+                                                                    value={getFieldValue('deposit_percent')}
+                                                                    onChange={(val) => {
+                                                                        const rate = Number(val) || 0;
+                                                                        const amt = Math.round((total * rate) / 100);
+                                                                        editFields({ deposit_percent: rate, deposit_amount: amt });
+                                                                    }}
+                                                                />
+                                                                <InputNumber
+                                                                    size="small"
+                                                                    style={amountInputStyle}
+                                                                    value={getFieldValue('deposit_amount')}
+                                                                    {...vndInputProps}
+                                                                    onChange={(val) => {
+                                                                        const amt = Number(val) || 0;
+                                                                        const rate = total > 0 ? Number((amt / total * 100).toFixed(0)) : 0;
+                                                                        editFields({ deposit_amount: amt, deposit_percent: rate });
+                                                                    }}
+                                                                />
+                                                            </Col>
+                                                        </Row>
+                                                    )}
+                                                    {depositReceived !== undefined && (requiresDeposit || depositReceived > 0) && (
                                                         <Row style={{ marginTop: 4 }}>
                                                             <Col span={24} style={{ textAlign: 'right', fontSize: 12, color: '#722ed1', fontStyle: 'italic' }}>
-                                                                Yêu cầu đặt cọc: {Number(getFieldValue('deposit_amount') || 0).toLocaleString()} ₫
+                                                                Đã thu cọc: {formatCurrencyVND(depositReceived)}
                                                             </Col>
                                                         </Row>
                                                     )}
@@ -1991,11 +2193,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 </div>
                             </Col>
                         </Row>
+</div>
                     </Form>
                 </Tabs.TabPane>
                 <Tabs.TabPane tab={isMobile ? 'HĐ' : 'Hợp đồng & Hóa đơn'} key="invoice">
-                    <Form form={form} layout="vertical">
-                        <div style={{ padding: 10, background: '#fff', border: '1px solid #d9d9d9', borderRadius: 4, marginBottom: 15 }}>
+                    <Form form={form} layout="vertical" disabled={lockedQuote} onValuesChange={markQuoteDirty}>
+                        {!lockedQuote && <div style={{ padding: 10, background: '#fff', border: '1px solid #d9d9d9', borderRadius: 4, marginBottom: 15 }}>
                             <div style={{ fontWeight: 600, marginBottom: 10, color: '#272F72' }}><FileTextOutlined /> TẠO HỢP ĐỒNG</div>
                             <Row gutter={16} align="middle">
                                 <Col flex="auto">
@@ -2030,21 +2233,21 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     </Button>
                                 </Col>
                             </Row>
-                        </div>
+                        </div>}
 
                         <div style={{ padding: isMobile ? 6 : 10, background: '#f5f5f5', borderRadius: 4, marginBottom: 15 }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                                 <div style={{ fontStyle: 'italic', color: '#666', fontSize: 12 }}>
                                     <InfoCircleOutlined /> Lấy từ "Pháp Nhân" của KH
                                 </div>
-                                <Button
+                                {!lockedQuote && <Button
                                     size="small"
                                     icon={<SyncOutlined />}
                                     onClick={handleSyncCustomerLegalInfo}
                                     loading={syncingLegalInfo}
                                 >
                                     Đồng bộ từ Pháp nhân KH
-                                </Button>
+                                </Button>}
                             </div>
                             <Row gutter={16}>
                                 <Col span={12}>
@@ -2077,10 +2280,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             value={currentContactName ? `${currentContactPhone || ''} - ${currentContactName || ''}` : undefined}
                                             onChange={(val) => {
                                                 if (!val) {
-                                                    form.setFieldsValue({ contact_name: null, contact_phone: null });
+                                                    editFields({ contact_name: null, contact_phone: null });
                                                 } else {
                                                     const parts = val.split(' - ');
-                                                    form.setFieldsValue({ contact_phone: parts[0], contact_name: parts[1] });
+                                                    editFields({ contact_phone: parts[0], contact_name: parts[1] });
                                                 }
                                             }}
                                         >
@@ -2108,6 +2311,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             </Row>
                             
                             {/* EasyInvoice Section */}
+                            {!lockedQuote && <>
                             <Divider orientation="left">
                                 <Space>
                                     <span>Tích Hợp EasyInvoice</span>
@@ -2214,7 +2418,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                     align: 'right',
                                                     width: 120,
                                                     render: (val: number) => val !== undefined && val !== null
-                                                        ? <b style={{ color: '#d4380d' }}>{Number(val).toLocaleString()} ₫</b>
+                                                        ? <b style={{ color: '#d4380d' }}>{formatCurrencyVND(Number(val))}</b>
                                                         : '-'
                                                 },
                                                 {
@@ -2308,6 +2512,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     </>
                                 )}
                             </div>
+                            </>}
 
                         </div>
                     </Form>
@@ -2317,6 +2522,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         {canViewFinance && (
                             <Tabs.TabPane tab={isMobile ? 'TT' : 'Thanh toán'} key="2">
                                 <SalesPayments
+                                    payments={payments}
                                     orderId={initialData.id}
                                     orderCode={initialData.order_code}
                                     totalAmount={totalAmount}
@@ -2334,7 +2540,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 <div style={{ fontStyle: 'italic', color: '#666', marginBottom: 10, fontSize: 12 }}>
                                     <InfoCircleOutlined /> Lấy từ "Danh sách chi nhánh" của Khách hàng
                                 </div>
-                                <Form form={form} layout="vertical">
+                                <Form form={form} layout="vertical" disabled={lockedQuote} onValuesChange={markQuoteDirty}>
                                     <Form.Item label="Địa chỉ / Chi nhánh giao hàng (In trên báo giá/Đơn hàng)">
                                         <Select
                                             mode="multiple"
@@ -2342,7 +2548,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             allowClear
                                             value={currentShippingAddress ? currentShippingAddress.split('\n').filter((x: string) => x) : []}
                                             onChange={(val: string[]) => {
-                                                form.setFieldsValue({ shipping_address: val.join('\n') });
+                                                editFields({ shipping_address: val.join('\n') });
                                             }}
                                             options={(selectedCustomer?.delivery_addresses || []).map((addr: any) => ({
                                                 label: `${addr.name ? addr.name + ' - ' : ''}${addr.address}`,
@@ -2425,6 +2631,59 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     </>
                 )}
             </Tabs>
+            </div>
+            {composer && (() => {
+                const summaryBody = (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Tổng tiền hàng</span><span>{formatCurrencyVND(quoteTotals.itemsSubtotal)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Giảm giá</span><span>{formatCurrencyVND(quoteTotals.discountAmount)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>VAT</span><span>{formatCurrencyVND(quoteTotals.vatAmount)}</span></div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Phí vận chuyển</span><span>{formatCurrencyVND(quoteTotals.shippingFee)}</span></div>
+                        <Divider style={{ margin: '6px 0' }} />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: 16 }}><span>Tổng cộng</span><span>{formatCurrencyVND(quoteTotals.totalAmount)}</span></div>
+                    </div>
+                );
+                const summaryActions = (
+                    <Space direction={narrow ? 'horizontal' : 'vertical'} style={{ width: narrow ? undefined : '100%' }} size={8} wrap>
+                        {canSave && (
+                            <Button type="primary" block={!narrow} icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Lưu nháp</Button>
+                        )}
+                        {initialData?.id && <PrintButton data={initialData} type="QUOTATION" />}
+                        {initialData?.uuid && (
+                            <Button block={!narrow} icon={<LinkOutlined />} onClick={copyPortalLink}>Sao chép link gửi khách</Button>
+                        )}
+                        {!lockedQuote && actions.length > 0 && (
+                            <Dropdown
+                                trigger={['click']}
+                                placement={narrow ? 'topRight' : 'bottomLeft'}
+                                menu={{ items: actions.map(a => ({ key: a.key, label: a.label, icon: a.icon, danger: a.danger, disabled: a.disabled, onClick: a.onClick })) }}
+                            >
+                                <Button block={!narrow} icon={<MoreOutlined />}>Thao tác khác</Button>
+                            </Dropdown>
+                        )}
+                    </Space>
+                );
+                if (narrow) {
+                    return (
+                        <div style={{ position: 'sticky', bottom: 0, marginTop: 16, zIndex: 20, background: '#fff', borderTop: '1px solid #f0f0f0', padding: '8px 12px', boxShadow: '0 -2px 8px rgba(0,0,0,0.08)' }}>
+                            {summaryOpen && <div style={{ marginBottom: 8 }}>{summaryBody}</div>}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                                <a onClick={() => setSummaryOpen(o => !o)} style={{ fontWeight: 600 }}>
+                                    Tổng cộng {formatCurrencyVND(quoteTotals.totalAmount)} {summaryOpen ? <DownOutlined /> : <UpOutlined />}
+                                </a>
+                                {summaryActions}
+                            </div>
+                        </div>
+                    );
+                }
+                return (
+                    <aside style={{ width: 320, flexShrink: 0, position: 'sticky', top: 16, alignSelf: 'flex-start', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 8, padding: 16 }}>
+                        <div style={{ fontWeight: 600, marginBottom: 10 }}>Tóm tắt báo giá</div>
+                        {summaryBody}
+                        <div style={{ marginTop: 16 }}>{summaryActions}</div>
+                    </aside>
+                );
+            })()}
             </div>
 
             {/* CANCEL REASON MODAL */}
@@ -2579,8 +2838,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             { title: 'Tên SP / Mô tả', dataIndex: 'vat_content', render: (t: string, it: any) => t || it.product?.name || '-' },
                                             { title: 'Màu/Quy cách', dataIndex: 'variant_color', width: 130, render: (v: string) => v ? <Tag color="blue">{v}</Tag> : '-' },
                                             { title: 'SL', dataIndex: 'quantity', width: 60, align: 'center' as const, render: (q: any) => <b>{q}</b> },
-                                            { title: 'Đơn giá', dataIndex: 'unit_price', width: 110, align: 'right' as const, render: (p: any) => `${Number(p || 0).toLocaleString()} ₫` },
-                                            { title: 'Thành tiền', width: 120, align: 'right' as const, render: (it: any) => <b style={{ color: '#d4380d' }}>{((Number(it.quantity) || 1) * (Number(it.unit_price) || 0)).toLocaleString()} ₫</b> },
+                                            { title: 'Đơn giá', dataIndex: 'unit_price', width: 110, align: 'right' as const, render: formatCurrencyVND },
+                                            { title: 'Thành tiền', width: 120, align: 'right' as const, render: (it: any) => <b style={{ color: '#d4380d' }}>{formatCurrencyVND(((Number(it.quantity) || 1) * (Number(it.unit_price) || 0)))}</b> },
                                             { title: 'Ghi chú', dataIndex: 'customer_note', ellipsis: true, render: (n: string, it: any) => n || it.note || '-' }
                                         ]}
                                     />
@@ -2609,7 +2868,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         { title: 'Khách hàng', render: (r: any) => <span><b>{r.customer?.name || '-'}</b>{r.customer?.phone ? <div style={{ fontSize: 11, color: '#8c8c8c' }}>{r.customer.phone}</div> : null}</span> },
                         { title: 'Ngày', dataIndex: 'order_date', width: 100, render: (d: string) => dayjs(d).format('DD/MM/YYYY') },
                         { title: 'Trạng thái', dataIndex: 'status', width: 110, render: (v: string) => <Tag color={v === 'QUOTATION' ? 'orange' : 'green'}>{v === 'QUOTATION' ? 'Báo giá' : v}</Tag> },
-                        { title: 'Tổng tiền', dataIndex: 'total_amount', width: 130, align: 'right' as const, render: (v: number) => <b style={{ color: '#cf1322' }}>{Number(v || 0).toLocaleString()} ₫</b> },
+                        { title: 'Tổng tiền', dataIndex: 'total_amount', width: 130, align: 'right' as const, render: (v: number) => <b style={{ color: '#cf1322' }}>{formatCurrencyVND(Number(v || 0))}</b> },
                         {
                             title: 'Thao tác',
                             key: 'act',
@@ -2749,7 +3008,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 dataIndex: 'unit_price',
                                 align: 'right',
                                 width: 100,
-                                render: (val: number) => val ? val.toLocaleString() : '0'
+                                render: (val: number) => formatCurrencyVND(val)
                             },
                             {
                                 title: 'SL Đơn',
@@ -2801,7 +3060,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 width: 115,
                                 render: (_: any, record: any) => (
                                     <b style={{ color: '#096dd9' }}>
-                                        {((Number(record.quantity) || 0) * (Number(record.unit_price) || 0)).toLocaleString()} ₫
+                                        {formatCurrencyVND(((Number(record.quantity) || 0) * (Number(record.unit_price) || 0)))}
                                     </b>
                                 )
                             },
@@ -2839,31 +3098,31 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 <>
                                     <Table.Summary.Row>
                                         <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Cộng tiền hàng:</b></Table.Summary.Cell>
-                                        <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{totalAmount.toLocaleString()} ₫</b></Table.Summary.Cell>
+                                        <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{formatCurrencyVND(totalAmount)}</b></Table.Summary.Cell>
                                         <Table.Summary.Cell index={2} />
                                     </Table.Summary.Row>
                                     {discountAmt > 0 && (
                                         <Table.Summary.Row>
                                             <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Chiết khấu:</b></Table.Summary.Cell>
-                                            <Table.Summary.Cell index={1} colSpan={2} align="right"><b style={{ color: '#cf1322' }}>-{discountAmt.toLocaleString()} ₫</b></Table.Summary.Cell>
+                                            <Table.Summary.Cell index={1} colSpan={2} align="right"><b style={{ color: '#cf1322' }}>-{formatCurrencyVND(discountAmt)}</b></Table.Summary.Cell>
                                             <Table.Summary.Cell index={2} />
                                         </Table.Summary.Row>
                                     )}
                                     <Table.Summary.Row>
                                         <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Tiền thuế GTGT ({vatRate}%):</b></Table.Summary.Cell>
-                                        <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{vatAmount.toLocaleString()} ₫</b></Table.Summary.Cell>
+                                        <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{formatCurrencyVND(vatAmount)}</b></Table.Summary.Cell>
                                         <Table.Summary.Cell index={2} />
                                     </Table.Summary.Row>
                                     {shipping > 0 && (
                                         <Table.Summary.Row>
                                             <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Phí vận chuyển:</b></Table.Summary.Cell>
-                                            <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{shipping.toLocaleString()} ₫</b></Table.Summary.Cell>
+                                            <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{formatCurrencyVND(shipping)}</b></Table.Summary.Cell>
                                             <Table.Summary.Cell index={2} />
                                         </Table.Summary.Row>
                                     )}
                                     <Table.Summary.Row>
                                         <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Tổng tiền thanh toán:</b></Table.Summary.Cell>
-                                        <Table.Summary.Cell index={1} colSpan={2} align="right"><b style={{ color: '#d4380d', fontSize: 14 }}>{grandTotal.toLocaleString()} ₫</b></Table.Summary.Cell>
+                                        <Table.Summary.Cell index={1} colSpan={2} align="right"><b style={{ color: '#d4380d', fontSize: 14 }}>{formatCurrencyVND(grandTotal)}</b></Table.Summary.Cell>
                                         <Table.Summary.Cell index={2} />
                                     </Table.Summary.Row>
                                 </>
@@ -2891,7 +3150,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             <span>Số hóa đơn: <b>{viewingInvoice.invoiceNo || 'Bản nháp'}</b></span>
                             <span style={{ marginLeft: 20 }}>Mã tra cứu: <b>{viewingInvoice.lookupCode || '-'}</b></span>
                             <span style={{ marginLeft: 20 }}>Ngày lập: <b>{formatInvoiceDate(viewingInvoice.issueDate || viewingInvoice.issuedAt)}</b></span>
-                            <span style={{ marginLeft: 20 }}>Tổng tiền: <b style={{ color: '#d4380d' }}>{Number(viewingInvoice.grandTotal || 0).toLocaleString()} ₫</b></span>
+                            <span style={{ marginLeft: 20 }}>Tổng tiền: <b style={{ color: '#d4380d' }}>{formatCurrencyVND(Number(viewingInvoice.grandTotal || 0))}</b></span>
                         </div>
                         <Table
                             dataSource={viewingInvoice.items || []}
@@ -2905,8 +3164,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 { title: 'Tên sản phẩm', dataIndex: 'productName', key: 'productName' },
                                 { title: 'ĐVT', dataIndex: 'unit', key: 'unit', width: 70, align: 'center', render: (v: string) => v || 'Cái' },
                                 { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', width: 85, align: 'right', render: (v: number) => <b>{v}</b> },
-                                { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', width: 110, align: 'right', render: (v: number) => Number(v || 0).toLocaleString() },
-                                { title: 'Thành tiền', dataIndex: 'total', key: 'total', width: 120, align: 'right', render: (v: number) => <b>{Number(v || 0).toLocaleString()} ₫</b> },
+                                { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', width: 110, align: 'right', render: (v: number) => formatCurrencyVND(v) },
+                                { title: 'Thành tiền', dataIndex: 'total', key: 'total', width: 120, align: 'right', render: (v: number) => <b>{formatCurrencyVND(Number(v || 0))}</b> },
                             ]}
                         />
                     </>

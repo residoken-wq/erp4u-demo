@@ -1,0 +1,16 @@
+.sales-order-items .ant-table-content {
+    scrollbar-width: auto;
+}
+
+.sales-order-items .ant-table-content::-webkit-scrollbar {
+    height: 12px;
+}
+
+.sales-order-items .ant-table-content::-webkit-scrollbar-track {
+    background: #f0f0f0;
+}
+
+.sales-order-items .ant-table-content::-webkit-scrollbar-thumb {
+    background: #8c8c8c;
+    border-radius: 6px;
+}
