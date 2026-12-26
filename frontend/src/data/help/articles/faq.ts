@@ -391,9 +391,9 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:513',
-            'frontend/src/pages/PortalQuotePage.tsx:191',
-            'frontend/src/pages/PortalQuotePage.tsx:199',
-            'frontend/src/pages/PortalQuotePage.tsx:210',
+            'frontend/src/pages/PortalQuotePage.tsx:189',
+            'frontend/src/pages/PortalQuotePage.tsx:197',
+            'frontend/src/pages/PortalQuotePage.tsx:208',
             'src/public/public.controller.ts:231',
             'src/public/public.controller.ts:378',
         ],
