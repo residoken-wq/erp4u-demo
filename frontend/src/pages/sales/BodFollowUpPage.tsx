@@ -15,8 +15,8 @@ const salesOrderStatus = (status: string) => {
     const known = baseOrderStatus(status);
     return known.label === 'Chưa xác định' ? { ...known, label: `Chưa xác định (${status ?? ''})` } : known;
 };
-import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { Alert, Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic } from 'antd';
+import React, { useEffect, useState, useRef } from 'react';
+import { Alert, Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic, Segmented } from 'antd';
 import { EditOutlined, SearchOutlined, CalendarOutlined, DownloadOutlined, ProfileOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import { classifyListError } from '../../utils/fetchFallback';
@@ -30,13 +30,33 @@ import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { calculateOrderDebt } from '../../utils/orderMoneyDisplay';
 
+import { bodViews, classifyFollowUp, type BodView } from '../../utils/bodFollowUpViews';
+
 dayjs.extend(isBetween);
+
+const viewStorage = 'sales.bodFollowUp.view';
+const viewKeys = Object.keys(bodViews) as BodView[];
+
+function initialView(): BodView {
+    try {
+        const saved = localStorage.getItem(viewStorage);
+        return viewKeys.find(key => key === saved) ?? 'attention';
+    } catch {
+        return 'attention';
+    }
+}
+
+function ownerName(row: any) {
+    const owner = row.assigned_to || (!row.assigned_to_id && row.customer?.assigned_to);
+    const id = row.assigned_to_id || owner?.id || row.customer?.assigned_to_id;
+    return owner?.full_name || (id ? '#' + id : '');
+}
 
 const { Title } = Typography;
 const { RangePicker } = DatePicker;
 
 // Status cho tab đơn hàng đang rớt vào phễu sản xuất
-const VALID_STATUSES = ['DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PLANNED', 'PARTIAL_DELIVERY'];
+const VALID_STATUSES = ['DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PLANNED', 'PARTIAL_DELIVERY', 'COMPLETED'];
 
 type FollowUpKey = 'care' | 'design' | 'npl' | 'production' | 'debt' | 'photo' | 'delivery' | 'other' | 'other2';
 
@@ -55,12 +75,13 @@ export default function BodFollowUpPage() {
 
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
+    const [view, setView] = useState<BodView>(initialView);
     const [activeTab, setActiveTab] = useState('ORDERS');
 
     // Date Filter State
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
     const [selectedYear, setSelectedYear] = useState(dayjs().year());
-    const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+    const [selectedMonth, setSelectedMonth] = useState<number | null>();
 
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [currentOrder, setCurrentOrder] = useState<any>(null);
@@ -86,7 +107,7 @@ export default function BodFollowUpPage() {
 
     const handleYearChange = (val: number) => {
         setSelectedYear(val);
-        if (selectedMonth !== null) {
+        if (selectedMonth != null) {
             const start = dayjs().year(val).month(selectedMonth - 1).startOf('month');
             const end = dayjs().year(val).month(selectedMonth - 1).endOf('month');
             setDateRange([start, end]);
@@ -152,8 +173,8 @@ export default function BodFollowUpPage() {
 
         if (dateRange[0] && dateRange[1]) {
             filtered = filtered.filter(x => {
-                const date = dayjs(x.order_date || x.created_at);
-                if (!date.isValid()) return true;
+                const date = dayjs(x.order_date || x.created_at || null);
+                if (!date.isValid()) return false;
                 return date.isBetween(dateRange[0], dateRange[1], 'day', '[]');
             });
         }
@@ -161,7 +182,15 @@ export default function BodFollowUpPage() {
     };
 
     const currentData = activeTab === 'ORDERS' ? ordersData : leadsData;
-    const filteredData = filterByDateAndSearch(currentData);
+    const today = dayjs().format('YYYY-MM-DD');
+    const rows = filterByDateAndSearch(currentData).map(row => ({
+        row, groups: classifyFollowUp(row, today),
+    }));
+    const viewOptions = viewKeys.map(key => ({
+        value: key,
+        label: bodViews[key] + ' (' + rows.filter(item => item.groups[key]).length + ')',
+    }));
+    const filteredData = rows.filter(item => item.groups[view]).map(item => item.row);
 
     const totalRevenue = filteredData.reduce((acc, curr) => acc + (Number(curr.total_amount) || 0), 0);
     const totalPaid = filteredData.reduce((acc, curr) => acc + (Number(curr.paid_amount) || 0), 0);
@@ -255,7 +284,12 @@ export default function BodFollowUpPage() {
                 form.setFieldsValue({ debt_note: fup.debt_note || '' });
                 break;
             case 'care':
-                form.setFieldsValue({ care_note: fup.care_note || '' });
+                form.setFieldsValue({
+                    care_note: fup.care_note || '',
+                    next_action: fup.next_action || '',
+                    due_date: fup.due_date ? dayjs(fup.due_date) : null,
+                    blocker: fup.blocker || '',
+                });
                 break;
             case 'photo':
                 form.setFieldsValue({ photo_note: fup.photo_note || '' });
@@ -280,6 +314,11 @@ export default function BodFollowUpPage() {
         try {
             const currentFup = currentOrder.bod_follow_up || {};
             const newFup = { ...currentFup, ...values };
+            if (currentColumn === 'care') {
+                newFup.due_date = values.due_date?.format('YYYY-MM-DD') ?? null;
+                newFup.next_action = values.next_action?.trim() || '';
+                newFup.blocker = values.blocker?.trim() || '';
+            }
 
             // Phân biệt lưu cho Lead (Customer) hay lưu cho Đơn hàng/Báo giá (Sales)
             if (currentOrder.is_customer_record) {
@@ -350,6 +389,23 @@ export default function BodFollowUpPage() {
         );
     };
 
+    const renderAction = (row: any) => (
+        <div style={{ overflowWrap: 'anywhere' }}>
+            {row.bod_follow_up?.next_action || '—'}
+            {canUpdate && checkPermissionForCol('care') && (
+                <Button type="link" size="small" aria-label="Sửa hành động kế tiếp"
+                    icon={<EditOutlined />} onClick={() => handleOpenEdit(row, 'care')} />
+            )}
+        </div>
+    );
+
+    const renderDue = (row: any) => {
+        const due = row.bod_follow_up?.due_date;
+        if (!due) return '—';
+        const { overdue, soon } = classifyFollowUp(row, today);
+        return <Tag color={overdue ? 'red' : soon ? 'orange' : undefined}>{dayjs(due).format('DD/MM/YYYY')}</Tag>;
+    };
+
     const columns = [
         {
             title: 'Mã Đơn', dataIndex: 'order_code', width: 140, fixed: 'left' as const,
@@ -365,19 +421,23 @@ export default function BodFollowUpPage() {
             }
         },
         {
-            title: 'Khách Hàng', width: 180, fixed: 'left' as const,
+            title: 'Khách Hàng', width: 180,
             render: (r: any) => <span style={{ fontWeight: 500 }}>{r.customer?.name || r.customer_name || 'Khách lẻ'}</span>
         },
+        { title: 'Người phụ trách', key: 'owner', width: 160, render: (r: any) => ownerName(r) || '—' },
+        { title: 'Hành động kế tiếp', key: 'next_action', width: 220, render: renderAction },
+        { title: 'Hạn', key: 'due_date', width: 125, render: renderDue },
+        { title: 'Vướng mắc', key: 'blocker', width: 190, render: (r: any) => r.bod_follow_up?.blocker || '—' },
         {
             title: 'Ngày Tạo / Cọc', width: 120,
             render: (r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <Tooltip title="Ngày tạo đơn">
-                        <span style={{ color: '#666', fontSize: 13 }}>{r.order_date || r.created_at ? dayjs(r.order_date || r.created_at).format('DD/MM/YY') : '-'}</span>
+                        <span style={{ color: '#666', fontSize: 13 }}>{r.order_date || r.created_at ? dayjs(r.order_date || r.created_at).format('DD/MM/YYYY') : '-'}</span>
                     </Tooltip>
                     {r.deposit_date && (
                         <Tooltip title="Ngày đặt cọc (Thanh toán lần đầu)">
-                            <Tag color="purple" style={{ margin: 0, fontSize: 11, padding: '0 4px', alignSelf: 'flex-start' }}>Cọc: {dayjs(r.deposit_date).format('DD/MM/YY')}</Tag>
+                            <Tag color="purple" style={{ margin: 0, fontSize: 11, padding: '0 4px', alignSelf: 'flex-start' }}>Cọc: {dayjs(r.deposit_date).format('DD/MM/YYYY')}</Tag>
                         </Tooltip>
                     )}
                 </div>
@@ -389,19 +449,17 @@ export default function BodFollowUpPage() {
         },
         {
             title: 'Doanh Thu', dataIndex: 'total_amount', align: 'right' as const, width: 110,
-            render: (v: any) => <b style={{ color: '#cf1322' }}>{Number(v).toLocaleString()}</b>
+            render: (v: any) => <b style={{ color: '#cf1322' }}>{(Number(v) || 0).toLocaleString('vi-VN')}</b>
         },
         {
             title: 'Đã Thu', dataIndex: 'paid_amount', align: 'right' as const, width: 110,
-            render: (v: any) => <span style={{ color: '#389e0d' }}>{Number(v).toLocaleString()}</span>
+            render: (v: any) => <span style={{ color: '#389e0d' }}>{(Number(v) || 0).toLocaleString('vi-VN')}</span>
         },
         {
             title: 'Còn Lại', key: 'remaining', align: 'right' as const, width: 110,
             render: (r: any) => {
-                const total = Number(r.total_amount) || 0;
-                const paid = Number(r.paid_amount) || 0;
-                const remain = total - paid;
-                return <span style={{ color: remain > 0 ? '#fa541c' : '#999' }}>{remain.toLocaleString()}</span>
+                const remain = calculateOrderDebt(r);
+                return <span style={{ color: remain > 0 ? '#fa541c' : '#999' }}>{remain.toLocaleString('vi-VN')}</span>
             }
         },
         {
@@ -470,6 +528,10 @@ export default function BodFollowUpPage() {
         sheet.columns = [
             { header: 'Mã Đơn', key: 'order_code', width: 15 },
             { header: 'Khách Hàng', key: 'customer', width: 25 },
+            { header: 'Người phụ trách', key: 'owner', width: 24 },
+            { header: 'Hành động kế tiếp', key: 'next_action', width: 35 },
+            { header: 'Hạn', key: 'due_date', width: 15 },
+            { header: 'Vướng mắc', key: 'blocker', width: 35 },
             { header: 'Ngày Tạo', key: 'created_date', width: 15 },
             { header: 'Ngày Cọc', key: 'deposit_date', width: 15 },
             { header: 'Ngày Giao', key: 'delivery_date', width: 15 },
@@ -501,7 +563,7 @@ export default function BodFollowUpPage() {
             const fup = r.bod_follow_up || {};
             const total = Number(r.total_amount) || 0;
             const paid = Number(r.paid_amount) || 0;
-            const remain = total - paid;
+            const remain = calculateOrderDebt(r);
             const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
 
             const designCbs = (fup.design_checkboxes || []) as string[];
@@ -519,6 +581,10 @@ export default function BodFollowUpPage() {
             const row = sheet.addRow({
                 order_code: r.order_code,
                 customer: r.customer?.name || r.customer_name || 'Khách lẻ',
+                owner: ownerName(r),
+                next_action: fup.next_action || '',
+                due_date: fup.due_date ? dayjs(fup.due_date).format('DD/MM/YYYY') : '',
+                blocker: fup.blocker || '',
                 created_date: r.order_date || r.created_at ? dayjs(r.order_date || r.created_at).format('DD/MM/YYYY') : '',
                 deposit_date: r.deposit_date ? dayjs(r.deposit_date).format('DD/MM/YYYY') : '',
                 delivery_date: r.delivery_date ? dayjs(r.delivery_date).format('DD/MM/YYYY') : '',
@@ -580,7 +646,7 @@ export default function BodFollowUpPage() {
                 {filteredData.map(r => {
                     const total = Number(r.total_amount) || 0;
                     const paid = Number(r.paid_amount) || 0;
-                    const remain = total - paid;
+                    const remain = calculateOrderDebt(r);
                     const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
                     
                     const { color: statusColor, label: statusLabel } = salesOrderStatus(r.status);
@@ -618,15 +684,15 @@ export default function BodFollowUpPage() {
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16, background: '#fafafa', padding: 12, borderRadius: 8, border: '1px solid #f0f0f0' }}>
                                 <div>
                                     <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 2 }}>Doanh thu</div>
-                                    <div style={{ fontWeight: 600, color: '#cf1322' }}>{total.toLocaleString()} đ</div>
+                                    <div style={{ fontWeight: 600, color: '#cf1322' }}>{total.toLocaleString('vi-VN')} đ</div>
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 2 }}>Đã thu ({pct}%)</div>
-                                    <div style={{ fontWeight: 600, color: '#389e0d' }}>{paid.toLocaleString()} đ</div>
+                                    <div style={{ fontWeight: 600, color: '#389e0d' }}>{paid.toLocaleString('vi-VN')} đ</div>
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 2 }}>Còn lại</div>
-                                    <div style={{ fontWeight: 600, color: remain > 0 ? '#fa541c' : '#8c8c8c' }}>{remain.toLocaleString()} đ</div>
+                                    <div style={{ fontWeight: 600, color: remain > 0 ? '#fa541c' : '#8c8c8c' }}>{remain.toLocaleString('vi-VN')} đ</div>
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 2 }}>Ngày giao</div>
@@ -634,6 +700,13 @@ export default function BodFollowUpPage() {
                                 </div>
                             </div>
 
+                            <div style={{ marginBottom: 12, overflowWrap: 'anywhere' }}>
+                                <div>Người phụ trách: {ownerName(r) || '—'}</div>
+                                <b>Hành động kế tiếp</b>
+                                {renderAction(r)}
+                                <div>Hạn: {renderDue(r)}</div>
+                                <div>Vướng mắc: {r.bod_follow_up?.blocker || '—'}</div>
+                            </div>
                             <div style={{ fontWeight: 600, color: '#595959', marginBottom: 8, fontSize: 14 }}>
                                 Tương tác & Follow-up:
                             </div>
@@ -655,10 +728,10 @@ export default function BodFollowUpPage() {
     };
 
     return (
-        <div>
+        <div style={{ minWidth: 0, maxWidth: '100%', overflowX: 'clip' }}>
             <div style={{ marginBottom: 16 }}>
                 {/* FILTER BAR - MOBILE FRIENDLY */}
-                <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: 16, gap: isMobile ? 12 : 0 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: 16, gap: isMobile ? 12 : 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: isMobile ? 14 : 16, fontWeight: 600, color: '#555', whiteSpace: 'nowrap' }}><CalendarOutlined />  Thống kê:</span>
 
@@ -714,26 +787,27 @@ export default function BodFollowUpPage() {
                                     onMouseEnter={(e) => { if (selectedMonth !== null) e.currentTarget.style.borderColor = '#b37feb'; }}
                                     onMouseLeave={(e) => { if (selectedMonth !== null) e.currentTarget.style.borderColor = '#d9d9d9'; }}
                                 >
-                                    All
+                                    Cả năm
                                 </div>
                             </div>
                         )}
                     </div>
 
                     <RangePicker
+                        format="DD/MM/YYYY"
                         style={{ width: isMobile ? '100%' : 260 }}
                         placeholder={['Từ ngày', 'Đến ngày']}
                         value={dateRange as any}
                         onChange={(dates) => {
-                            setDateRange(dates as any);
-                            if (dates) setSelectedMonth(null);
+                            setDateRange(dates ?? [null, null]);
+                            setSelectedMonth(undefined);
                         }}
                     />
                 </div>
             </div>
 
             <Card bodyStyle={{ padding: '16px 24px' }}>
-                <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: 16, gap: 12 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: 16, gap: 12 }}>
                     <Title level={4} style={{ margin: 0, color: '#fa8c16' }}>BOD Follow Up: Tiến độ Công việc</Title>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <Input prefix={<SearchOutlined />} placeholder="Tìm mã, tên khách..." value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: isMobile ? '100%' : 250 }} />
@@ -745,22 +819,32 @@ export default function BodFollowUpPage() {
                     activeKey={activeTab}
                     onChange={setActiveTab}
                     items={[
-                        { key: 'ORDERS', label: 'Đơn Hàng (Đang SX)' },
+                        { key: 'ORDERS', label: 'Đơn hàng' },
                         { key: 'LEADS', label: 'Tab Lead (Báo giá & Chưa cọc)' }
                     ]}
                     style={{ marginBottom: 16 }}
                 />
 
-                {/* THỐNG KÊ */}
+                <div style={{ overflowX: 'auto', marginBottom: 12 }}>
+                    <Segmented<BodView>
+                        options={viewOptions}
+                        value={view}
+                        onChange={key => {
+                            setView(key);
+                            try { localStorage.setItem(viewStorage, key); } catch { /* Storage unavailable */ }
+                        }}
+                    />
+                </div>
+                <Typography.Paragraph strong>Tổng tiền theo bộ lọc hiện tại</Typography.Paragraph>
                 <div style={{ display: 'flex', gap: 16, marginBottom: 24, overflowX: 'auto' }}>
                     <Card size="small" style={{ minWidth: 200, flex: 1, borderLeft: '4px solid #272F72' }}>
-                        <Statistic title="Tổng G.Trị" value={totalRevenue} precision={0} valueStyle={{ color: '#272F72', fontWeight: 'bold' }} suffix="đ" />
+                        <Statistic title="Tổng G.Trị" value={totalRevenue} precision={0} groupSeparator="." decimalSeparator="," valueStyle={{ color: '#272F72', fontWeight: 'bold' }} suffix="đ" />
                     </Card>
                     <Card size="small" style={{ minWidth: 200, flex: 1, borderLeft: '4px solid #52c41a' }}>
-                        <Statistic title="Thực Thu" value={totalPaid} precision={0} valueStyle={{ color: '#52c41a', fontWeight: 'bold' }} suffix="đ" />
+                        <Statistic title="Thực Thu" value={totalPaid} precision={0} groupSeparator="." decimalSeparator="," valueStyle={{ color: '#52c41a', fontWeight: 'bold' }} suffix="đ" />
                     </Card>
                     <Card size="small" style={{ minWidth: 200, flex: 1, borderLeft: '4px solid #f5222d' }}>
-                        <Statistic title="Công Nợ" value={totalDebt > 0 ? totalDebt : 0} precision={0} valueStyle={{ color: '#f5222d', fontWeight: 'bold' }} suffix="đ" />
+                        <Statistic title="Công Nợ" value={totalDebt > 0 ? totalDebt : 0} precision={0} groupSeparator="." decimalSeparator="," valueStyle={{ color: '#f5222d', fontWeight: 'bold' }} suffix="đ" />
                     </Card>
                 </div>
 
@@ -770,7 +854,7 @@ export default function BodFollowUpPage() {
                         dataSource={filteredData}
                         rowKey={(r) => r.is_customer_record ? `cust_${r.id}` : `sale_${r.id}`}
                         loading={loading}
-                        scroll={{ x: 2600 }}
+                        scroll={{ x: columns.reduce((sum, column) => sum + column.width, 0) }}
                         sticky={true}
                         size="middle"
                         bordered
@@ -788,6 +872,19 @@ export default function BodFollowUpPage() {
                 destroyOnClose
             >
                 <Form form={form} layout="vertical" onFinish={handleSaveFollowUp}>
+                    {currentColumn === 'care' && (
+                        <>
+                            <Form.Item name="next_action" label="Hành động kế tiếp">
+                                <Input allowClear />
+                            </Form.Item>
+                            <Form.Item name="due_date" label="Hạn">
+                                <DatePicker format="DD/MM/YYYY" placeholder="Chọn ngày" />
+                            </Form.Item>
+                            <Form.Item name="blocker" label="Vướng mắc">
+                                <Input.TextArea autoSize={{ minRows: 2 }} />
+                            </Form.Item>
+                        </>
+                    )}
                     {currentColumn === 'design' && (
                         <Card size="small" style={{ marginBottom: 16, background: '#e6f7ff' }}>
                             <Form.Item name="design_checkboxes" label={<b>Checklist Các khâu</b>}>
@@ -870,7 +967,7 @@ export default function BodFollowUpPage() {
                                             { title: 'Mã PO', dataIndex: 'po_code', key: 'po_code' },
                                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (val: string) => <Tag color="blue">{val}</Tag> },
                                             { title: 'Nhà cung cấp', dataIndex: ['supplier', 'name'], key: 'supplier' },
-                                            { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{Number(val).toLocaleString()} ₫</b> }
+                                            { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{Number(val).toLocaleString('vi-VN')} ₫</b> }
                                         ]}
                                         dataSource={pfoBodDetails.pos?.pos_npl || []} 
                                         size="small" 
@@ -878,7 +975,7 @@ export default function BodFollowUpPage() {
                                         expandable={{ 
                                             expandedRowRender: (record: any) => {
                                                 if (!record.items || record.items.length === 0) return <Typography.Text type="secondary" style={{ marginLeft: 32 }}>Không có chi tiết</Typography.Text>;
-                                                return <Table columns={[{ title: 'Vật tư / SP', dataIndex: 'product_name', key: 'product_name', render: (val: any, rec: any) => val || rec.material?.name || rec.product?.name || 'N/A' }, { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', align: 'right' as const, render: (val: any) => Number(val || 0).toLocaleString() }, { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', align: 'right' as const, render: (val: any) => `${Number(val || 0).toLocaleString()} ₫` }, { title: 'Thành tiền', dataIndex: 'total_price', key: 'total_price', align: 'right' as const, render: (val: any, rec: any) => `${(Number(rec.quantity || 0) * Number(rec.unit_price || 0)).toLocaleString()} ₫` }]} dataSource={record.items} pagination={false} size="small" rowKey="id" bordered />;
+                                                return <Table columns={[{ title: 'Vật tư / SP', dataIndex: 'product_name', key: 'product_name', render: (val: any, rec: any) => val || rec.material?.name || rec.product?.name || 'N/A' }, { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', align: 'right' as const, render: (val: any) => Number(val || 0).toLocaleString('vi-VN') }, { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', align: 'right' as const, render: (val: any) => `${Number(val || 0).toLocaleString('vi-VN')} ₫` }, { title: 'Thành tiền', dataIndex: 'total_price', key: 'total_price', align: 'right' as const, render: (val: any, rec: any) => `${(Number(rec.quantity || 0) * Number(rec.unit_price || 0)).toLocaleString('vi-VN')} ₫` }]} dataSource={record.items} pagination={false} size="small" rowKey="id" bordered />;
                                             }
                                         }}
                                     />
@@ -903,7 +1000,7 @@ export default function BodFollowUpPage() {
                                         expandable={{ 
                                             expandedRowRender: (record: any) => {
                                                 if (!record.items || record.items.length === 0) return <Typography.Text type="secondary" style={{ marginLeft: 32 }}>Không có chi tiết</Typography.Text>;
-                                                return <Table columns={[{ title: 'Vật tư / SP', dataIndex: 'product_name', key: 'product_name', render: (val: any, rec: any) => val || rec.material?.name || rec.product?.name || 'N/A' }, { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', align: 'right' as const, render: (val: any) => Number(val || 0).toLocaleString() }, { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', align: 'right' as const, render: (val: any) => `${Number(val || 0).toLocaleString()} ₫` }, { title: 'Thành tiền', dataIndex: 'total_price', key: 'total_price', align: 'right' as const, render: (val: any, rec: any) => `${(Number(rec.quantity || 0) * Number(rec.unit_price || 0)).toLocaleString()} ₫` }]} dataSource={record.items} pagination={false} size="small" rowKey="id" bordered />;
+                                                return <Table columns={[{ title: 'Vật tư / SP', dataIndex: 'product_name', key: 'product_name', render: (val: any, rec: any) => val || rec.material?.name || rec.product?.name || 'N/A' }, { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', align: 'right' as const, render: (val: any) => Number(val || 0).toLocaleString('vi-VN') }, { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', align: 'right' as const, render: (val: any) => `${Number(val || 0).toLocaleString('vi-VN')} ₫` }, { title: 'Thành tiền', dataIndex: 'total_price', key: 'total_price', align: 'right' as const, render: (val: any, rec: any) => `${(Number(rec.quantity || 0) * Number(rec.unit_price || 0)).toLocaleString('vi-VN')} ₫` }]} dataSource={record.items} pagination={false} size="small" rowKey="id" bordered />;
                                             }
                                         }}
                                     />
@@ -930,7 +1027,7 @@ export default function BodFollowUpPage() {
                                             { title: 'Mã PO', dataIndex: 'po_code', key: 'po_code' },
                                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (val: string) => <Tag color="blue">{val}</Tag> },
                                             { title: 'Nhà cung cấp', dataIndex: ['supplier', 'name'], key: 'supplier' },
-                                            { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{Number(val).toLocaleString()} ₫</b> }
+                                            { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{Number(val).toLocaleString('vi-VN')} ₫</b> }
                                         ]}
                                         dataSource={pfoBodDetails.pos?.pos_gc || []} 
                                         size="small" 
@@ -938,7 +1035,7 @@ export default function BodFollowUpPage() {
                                         expandable={{ 
                                             expandedRowRender: (record: any) => {
                                                 if (!record.items || record.items.length === 0) return <Typography.Text type="secondary" style={{ marginLeft: 32 }}>Không có chi tiết</Typography.Text>;
-                                                return <Table columns={[{ title: 'Vật tư / SP', dataIndex: 'product_name', key: 'product_name', render: (val: any, rec: any) => val || rec.material?.name || rec.product?.name || 'N/A' }, { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', align: 'right' as const, render: (val: any) => Number(val || 0).toLocaleString() }, { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', align: 'right' as const, render: (val: any) => `${Number(val || 0).toLocaleString()} ₫` }, { title: 'Thành tiền', dataIndex: 'total_price', key: 'total_price', align: 'right' as const, render: (val: any, rec: any) => `${(Number(rec.quantity || 0) * Number(rec.unit_price || 0)).toLocaleString()} ₫` }]} dataSource={record.items} pagination={false} size="small" rowKey="id" bordered />;
+                                                return <Table columns={[{ title: 'Vật tư / SP', dataIndex: 'product_name', key: 'product_name', render: (val: any, rec: any) => val || rec.material?.name || rec.product?.name || 'N/A' }, { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', align: 'right' as const, render: (val: any) => Number(val || 0).toLocaleString('vi-VN') }, { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', align: 'right' as const, render: (val: any) => `${Number(val || 0).toLocaleString('vi-VN')} ₫` }, { title: 'Thành tiền', dataIndex: 'total_price', key: 'total_price', align: 'right' as const, render: (val: any, rec: any) => `${(Number(rec.quantity || 0) * Number(rec.unit_price || 0)).toLocaleString('vi-VN')} ₫` }]} dataSource={record.items} pagination={false} size="small" rowKey="id" bordered />;
                                             }
                                         }}
                                     />
@@ -963,7 +1060,7 @@ export default function BodFollowUpPage() {
                                         expandable={{ 
                                             expandedRowRender: (record: any) => {
                                                 if (!record.items || record.items.length === 0) return <Typography.Text type="secondary" style={{ marginLeft: 32 }}>Không có chi tiết</Typography.Text>;
-                                                return <Table columns={[{ title: 'Vật tư / SP', dataIndex: 'product_name', key: 'product_name', render: (val: any, rec: any) => val || rec.material?.name || rec.product?.name || 'N/A' }, { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', align: 'right' as const, render: (val: any) => Number(val || 0).toLocaleString() }, { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', align: 'right' as const, render: (val: any) => `${Number(val || 0).toLocaleString()} ₫` }, { title: 'Thành tiền', dataIndex: 'total_price', key: 'total_price', align: 'right' as const, render: (val: any, rec: any) => `${(Number(rec.quantity || 0) * Number(rec.unit_price || 0)).toLocaleString()} ₫` }]} dataSource={record.items} pagination={false} size="small" rowKey="id" bordered />;
+                                                return <Table columns={[{ title: 'Vật tư / SP', dataIndex: 'product_name', key: 'product_name', render: (val: any, rec: any) => val || rec.material?.name || rec.product?.name || 'N/A' }, { title: 'Số lượng', dataIndex: 'quantity', key: 'quantity', align: 'right' as const, render: (val: any) => Number(val || 0).toLocaleString('vi-VN') }, { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', align: 'right' as const, render: (val: any) => `${Number(val || 0).toLocaleString('vi-VN')} ₫` }, { title: 'Thành tiền', dataIndex: 'total_price', key: 'total_price', align: 'right' as const, render: (val: any, rec: any) => `${(Number(rec.quantity || 0) * Number(rec.unit_price || 0)).toLocaleString('vi-VN')} ₫` }]} dataSource={record.items} pagination={false} size="small" rowKey="id" bordered />;
                                             }
                                         }}
                                     />
