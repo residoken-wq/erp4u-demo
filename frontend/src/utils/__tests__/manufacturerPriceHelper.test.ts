@@ -13,6 +13,7 @@ describe('manufacturerPriceHelper', () => {
         code: 'ROUTING_STEP_MISSING',
         productName: 'Áo thun Demo',
         processName: 'May vắt sổ',
+        stepOrder: 4,
       },
       'Xưởng May Demo 01',
       25000,
@@ -20,6 +21,7 @@ describe('manufacturerPriceHelper', () => {
 
     assert.ok(prompt);
     assert.match(prompt.content, /Sản phẩm Áo thun Demo chưa có công đoạn May vắt sổ/);
+    assert.match(prompt.content, /thêm vào cuối quy trình \(bước 4\)/);
     assert.match(prompt.content, /xưởng Xưởng May Demo 01/);
     assert.match(prompt.content, /25[.,]000 ₫/);
     assert.match(prompt.content, /Giá thành sản phẩm sẽ tính thêm chi phí này/);
@@ -83,11 +85,13 @@ describe('manufacturerPriceHelper', () => {
     assert.equal(extractSupplierPriceErrorMessage(new Error('Network Error')), 'Lỗi thêm giá');
   });
 
-  it('parseVndInput luôn trả về số từ chuỗi có dấu phẩy hoặc ký tự tiền tệ', () => {
+  it('parseVndInput chỉ giữ chữ số từ chuỗi có dấu phẩy/ký tự khác và trả về rỗng khi trống', () => {
     assert.equal(parseVndInput('25,000'), 25000);
     assert.equal(parseVndInput('1,250,000 ₫'), 1250000);
-    assert.equal(parseVndInput(''), 0);
-    assert.equal(parseVndInput(undefined), 0);
+    assert.equal(parseVndInput('-12.345'), 12345);
+    assert.equal(parseVndInput('abc'), '');
+    assert.equal(parseVndInput(''), '');
+    assert.equal(parseVndInput(undefined), '');
     assert.equal(parseVndInput(32000), 32000);
   });
 });

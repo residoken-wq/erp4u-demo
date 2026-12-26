@@ -47,7 +47,7 @@ const ManufacturersPage: React.FC = () => {
   const [activePriceTab, setActivePriceTab] = useState('PROCESS');
   const [selItemId, setSelItemId] = useState(null);
   const [selProductId, setSelProductId] = useState(null);
-  const [inputPrice, setInputPrice] = useState(0);
+  const [inputPrice, setInputPrice] = useState<number | null>(null);
   const [dateRange, setDateRange] = useState<any>([]);
 
   // Tồn kho NPL (Supplier Stock)
@@ -180,13 +180,14 @@ const ManufacturersPage: React.FC = () => {
       message.success('Đã lưu giá');
       loadPrices(currentManu.id);
       // Giữ lại một số field để nhập tiếp cho nhanh
-      setSelItemId(null); setInputPrice(0);
+      setSelItemId(null); setInputPrice(null);
   };
 
   const handleAddPrice = async () => {
       if (!canCreate) return;
       if(!selItemId) return message.warning('Chọn hạng mục');
       if(activePriceTab === 'PROCESS' && !selProductId) return message.warning('Chọn Sản phẩm áp dụng');
+      if (!Number.isFinite(Number(inputPrice)) || Number(inputPrice) <= 0) return message.warning('Nhập giá lớn hơn 0');
 
       try {
           await submitSupplierPrice(false);
@@ -371,7 +372,7 @@ const ManufacturersPage: React.FC = () => {
                                 {canViewProcesses && <>
                                     <Select showSearch placeholder="2. Chọn Sản phẩm áp dụng (SKU)" style={{width:'100%', marginBottom:8}} options={products} value={selProductId} onChange={setSelProductId} filterOption={(input, option:any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
                                     <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                    <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(Number(v) || 0)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
+                                    <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v ?? null)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput as any} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
                                 </>}
                             </div>}
                             {renderPriceTable('PROCESS')}
@@ -385,7 +386,7 @@ const ManufacturersPage: React.FC = () => {
                             <div style={{background: '#e6f7ff', padding: 10, marginBottom: 15, borderRadius: 6}}>
                                 <Select showSearch placeholder="Chọn NPL..." style={{width:'100%', marginBottom:8}} options={materials} value={selItemId} onChange={setSelItemId} />
                                 <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(Number(v) || 0)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput} /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu</Button>}</Col></Row>
+                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v ?? null)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput as any} /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu</Button>}</Col></Row>
                             </div>
                             {renderPriceTable('MATERIAL')}
                         </div>

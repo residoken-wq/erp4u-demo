@@ -3,6 +3,7 @@ export interface RoutingConflictPayload {
   productName?: string;
   processName?: string;
   currentSupplierName?: string;
+  stepOrder?: number;
   message?: string | string[];
 }
 
@@ -17,11 +18,11 @@ export function formatVndAmount(price: number | string | null | undefined): stri
   return num.toLocaleString('vi-VN');
 }
 
-export function parseVndInput(value: string | number | undefined | null): number {
-  const raw = String(value ?? '').replace(/,/g, '').replace(/[^\d.-]/g, '');
-  if (!raw || raw === '-' || raw === '.') return 0;
+export function parseVndInput(value: string | number | undefined | null): string | number {
+  const raw = String(value ?? '').replace(/[^\d]/g, '');
+  if (!raw) return '';
   const parsed = Number(raw);
-  return Number.isFinite(parsed) ? parsed : 0;
+  return Number.isFinite(parsed) ? parsed : '';
 }
 
 export function buildRoutingConfirmPrompt(
@@ -46,9 +47,15 @@ export function buildRoutingConfirmPrompt(
     };
   }
 
+  const stepOrder = Number(payload?.stepOrder);
+  const stepOrderClause =
+    Number.isFinite(stepOrder) && stepOrder > 0
+      ? `thêm vào cuối quy trình (bước ${stepOrder})`
+      : 'thêm vào cuối quy trình sản phẩm';
+
   return {
     title: 'Xác nhận thêm công đoạn vào quy trình sản phẩm',
-    content: `Sản phẩm ${productLabel} chưa có công đoạn ${processLabel}. Thêm vào quy trình sản phẩm với xưởng ${supplierLabel}, giá ${priceText} ₫? Giá thành sản phẩm sẽ tính thêm chi phí này.`,
+    content: `Sản phẩm ${productLabel} chưa có công đoạn ${processLabel}. Xác nhận ${stepOrderClause} với xưởng ${supplierLabel}, giá ${priceText} ₫? Giá thành sản phẩm sẽ tính thêm chi phí này.`,
   };
 }
 

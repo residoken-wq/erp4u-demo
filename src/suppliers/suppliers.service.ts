@@ -23,8 +23,8 @@ export class SuppliersService {
         @InjectRepository(Material) private materialRepo: Repository<Material>,
         @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
         @Optional() @Inject(forwardRef(() => CostFormulasService)) private costFormulasService?: CostFormulasService,
-        @Optional() @InjectRepository(Process) private processRepo?: Repository<Process>,
-        @Optional() @InjectRepository(Product) private productRepo?: Repository<Product>,
+        @InjectRepository(Process) private processRepo?: Repository<Process>,
+        @InjectRepository(Product) private productRepo?: Repository<Product>,
         @Optional() private readonly permCacheService?: PermissionCacheService,
     ) { }
 
@@ -233,48 +233,26 @@ export class SuppliersService {
             const prodId = Number(productId);
             const confirmed = Boolean(confirmRouting);
 
-            const runInTx = async <T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> => {
-                if (typeof this.routingRepo?.manager?.transaction === 'function') {
-                    return this.routingRepo.manager.transaction(fn);
-                }
-                const fallbackManager = {
-                    getRepository: (entity: any) => {
-                        if (entity === ProductRouting || entity === 'ProductRouting') return this.routingRepo;
-                        if (entity === Product || entity === 'Product') return this.productRepo;
-                        if (entity === Process || entity === 'Process') return this.processRepo;
-                        if (entity === Supplier || entity === 'Supplier') return this.supplierRepo;
-                        return null;
-                    },
-                } as unknown as EntityManager;
-                return fn(fallbackManager);
-            };
-
-            return runInTx(async (manager) => {
+            return this.routingRepo.manager.transaction(async (manager) => {
                 const txRoutingRepo = manager.getRepository(ProductRouting);
                 const txProductRepo = manager.getRepository(Product);
                 const txProcessRepo = manager.getRepository(Process);
                 const txSupplierRepo = manager.getRepository(Supplier);
 
-                const product = txProductRepo
-                    ? await txProductRepo.findOne({
-                        where: { id: prodId },
-                        ...(confirmed ? { lock: { mode: 'pessimistic_write' as const } } : {}),
-                    })
-                    : null;
+                const product = await txProductRepo.findOne({
+                    where: { id: prodId },
+                    ...(confirmed ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+                });
                 if (!product) {
                     throw new NotFoundException('Sản phẩm không tồn tại.');
                 }
 
-                const process = txProcessRepo
-                    ? await txProcessRepo.findOne({ where: { id: procId } })
-                    : null;
+                const process = await txProcessRepo.findOne({ where: { id: procId } });
                 if (!process) {
                     throw new NotFoundException('Công đoạn không tồn tại.');
                 }
 
-                const supplier = txSupplierRepo
-                    ? await txSupplierRepo.findOne({ where: { id: supId } })
-                    : null;
+                const supplier = await txSupplierRepo.findOne({ where: { id: supId } });
                 if (!supplier) {
                     throw new NotFoundException('Nhà gia công không tồn tại.');
                 }
@@ -296,7 +274,7 @@ export class SuppliersService {
                     return raw == null ? null : Number(raw);
                 };
 
-                // 1. Có dòng (supplier, product, process) => cập nhật cost như cũ
+                // 1. Có dòng (supplier, product, process) => cập nhật cost như cũ (không kiểm PRODUCT:update)
                 const ownRouting = routings.find((r) => getRoutingSupplierId(r) === supId);
                 if (ownRouting) {
                     ownRouting.cost = numericPrice;
@@ -306,6 +284,13 @@ export class SuppliersService {
                 // 2. Có dòng (product, process) với supplier_id IS NULL
                 const unassignedRouting = routings.find((r) => getRoutingSupplierId(r) === null);
                 if (unassignedRouting) {
+                    await assertPermission(
+                        user,
+                        this.permCacheService,
+                        'PRODUCT',
+                        'update',
+                        `Công đoạn ${processName} của sản phẩm ${productName} chưa gắn xưởng. Cần người có quyền sửa sản phẩm thêm công đoạn này trong Sản phẩm → Quy trình trước.`,
+                    );
                     if (!confirmed) {
                         throw new ConflictException({
                             code: 'ROUTING_STEP_UNASSIGNED',
@@ -314,13 +299,6 @@ export class SuppliersService {
                             message: `Công đoạn ${processName} của sản phẩm ${productName} chưa gắn xưởng gia công.`,
                         });
                     }
-                    await assertPermission(
-                        user,
-                        this.permCacheService,
-                        'PRODUCT',
-                        'update',
-                        'Bạn không có quyền sửa quy trình sản phẩm (cần quyền PRODUCT:update) để gán xưởng gia công.',
-                    );
                     unassignedRouting.supplier_id = supId;
                     unassignedRouting.supplier = { id: supId } as Supplier;
                     unassignedRouting.cost = numericPrice;
@@ -335,7 +313,7 @@ export class SuppliersService {
                     const otherRouting = routings[0];
                     const otherSupplierId = getRoutingSupplierId(otherRouting);
                     let currentSupplierName = otherRouting.supplier?.name;
-                    if (!currentSupplierName && otherSupplierId != null && txSupplierRepo) {
+                    if (!currentSupplierName && otherSupplierId != null) {
                         const otherSupplier = await txSupplierRepo.findOne({ where: { id: otherSupplierId } });
                         currentSupplierName = otherSupplier?.name;
                     }
@@ -350,38 +328,41 @@ export class SuppliersService {
                 }
 
                 // 3. Sản phẩm chưa có công đoạn này (không dòng nào cho product+process)
-                if (!confirmed) {
-                    throw new ConflictException({
-                        code: 'ROUTING_STEP_MISSING',
-                        productName,
-                        processName,
-                        message: `Sản phẩm ${productName} chưa có công đoạn ${processName} trong quy trình sản phẩm.`,
-                    });
-                }
-
                 await assertPermission(
                     user,
                     this.permCacheService,
                     'PRODUCT',
                     'update',
-                    'Bạn không có quyền sửa quy trình sản phẩm (cần quyền PRODUCT:update) để thêm công đoạn vào quy trình.',
+                    `Sản phẩm ${productName} chưa có công đoạn ${processName}. Cần người có quyền sửa sản phẩm thêm công đoạn này trong Sản phẩm → Quy trình trước.`,
                 );
 
-                const productRoutings = await txRoutingRepo.find({
+                const productRoutings = (await txRoutingRepo.find({
                     where: { product_id: prodId },
                     select: ['id', 'step_order'],
-                });
+                })) || [];
                 const maxStepOrder = productRoutings.reduce(
                     (max, r) => Math.max(max, Number(r.step_order) || 0),
                     0,
                 );
+                const stepOrder = maxStepOrder + 1;
+
+                if (!confirmed) {
+                    throw new ConflictException({
+                        code: 'ROUTING_STEP_MISSING',
+                        productName,
+                        processName,
+                        stepOrder,
+                        message: `Sản phẩm ${productName} chưa có công đoạn ${processName} trong quy trình sản phẩm.`,
+                    });
+                }
+
                 const newRouting = txRoutingRepo.create({
                     product_id: prodId,
                     process_id: procId,
                     supplier_id: supId,
                     step_name: process.name,
                     cost: numericPrice,
-                    step_order: maxStepOrder + 1,
+                    step_order: stepOrder,
                     is_required: true,
                 });
                 return txRoutingRepo.save(newRouting);

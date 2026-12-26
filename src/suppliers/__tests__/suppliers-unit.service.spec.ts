@@ -235,6 +235,11 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
         });
 
         expect(h.routingRepo.manager.transaction).toHaveBeenCalled();
+        expect(h.routingRepo.find).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { product_id: 12, process_id: 1 },
+          }),
+        );
         expect(res).toMatchObject({ id: 22, cost: 25000 });
         expect(h.permCacheService.hasAny).not.toHaveBeenCalled();
       });
@@ -268,6 +273,11 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
           productName: 'Áo thun Demo',
           processName: 'May vắt sổ',
         });
+        expect(h.routingRepo.find).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { product_id: 12, process_id: 1 },
+          }),
+        );
         expect(h.routingRepo.save).not.toHaveBeenCalled();
 
         h.routingRepo.find.mockResolvedValueOnce([{ ...unassigned }]);
@@ -292,15 +302,32 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
         });
       });
 
-      it('branch 2: returns 403 ForbiddenException when confirmRouting=true without PRODUCT:update', async () => {
-        const h = createHarness({ hasProductUpdate: false });
-        setupBaseEntities(h);
-        h.routingRepo.find.mockResolvedValueOnce([
+      it('branch 2: returns 403 ForbiddenException before 409 when lacking PRODUCT:update or when user is undefined', async () => {
+        const hNoPerm = createHarness({ hasProductUpdate: false });
+        setupBaseEntities(hNoPerm);
+        hNoPerm.routingRepo.find.mockResolvedValue([
           { id: 33, product_id: 12, process_id: 1, supplier_id: null, supplier: null },
         ]);
 
+        const errNoPerm: any = await hNoPerm.service
+          .addSupplierPrice(
+            {
+              supplierId: 12,
+              itemId: 1,
+              itemType: 'PROCESS',
+              productId: 12,
+              price: 25000,
+            },
+            { id: 2, groupId: 5 },
+          )
+          .catch((e) => e);
+        expect(errNoPerm).toBeInstanceOf(ForbiddenException);
+        expect(errNoPerm.getStatus()).toBe(403);
+        expect(errNoPerm.message).toContain('chưa gắn xưởng');
+        expect(errNoPerm.message).toContain('Sản phẩm → Quy trình');
+
         await expect(
-          h.service.addSupplierPrice(
+          hNoPerm.service.addSupplierPrice(
             {
               supplierId: 12,
               itemId: 1,
@@ -312,13 +339,32 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
             { id: 2, groupId: 5 },
           ),
         ).rejects.toThrow(ForbiddenException);
-        expect(h.routingRepo.save).not.toHaveBeenCalled();
+
+        const hNoUser = createHarness({ hasProductUpdate: true });
+        setupBaseEntities(hNoUser);
+        hNoUser.routingRepo.find.mockResolvedValue([
+          { id: 33, product_id: 12, process_id: 1, supplier_id: null, supplier: null },
+        ]);
+        await expect(
+          hNoUser.service.addSupplierPrice({
+            supplierId: 12,
+            itemId: 1,
+            itemType: 'PROCESS',
+            productId: 12,
+            price: 25000,
+          }),
+        ).rejects.toThrow(ForbiddenException);
+
+        expect(hNoPerm.routingRepo.save).not.toHaveBeenCalled();
+        expect(hNoUser.routingRepo.save).not.toHaveBeenCalled();
       });
 
-      it('branch 3: returns 409 ROUTING_STEP_MISSING without confirmRouting, and creates step_order=max+1, is_required=true when confirmed', async () => {
+      it('branch 3: returns 409 ROUTING_STEP_MISSING with stepOrder without confirmRouting, and creates step_order=max+1, is_required=true when confirmed', async () => {
         const h = createHarness({ hasProductUpdate: true });
         setupBaseEntities(h);
-        h.routingRepo.find.mockResolvedValueOnce([]);
+        h.routingRepo.find
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([{ id: 1, step_order: 1 }, { id: 2, step_order: 3 }]);
 
         const err: any = await h.service
           .addSupplierPrice(
@@ -332,7 +378,13 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
           code: 'ROUTING_STEP_MISSING',
           productName: 'Áo thun Demo',
           processName: 'May vắt sổ',
+          stepOrder: 4,
         });
+        expect(h.routingRepo.find).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { product_id: 12, process_id: 1 },
+          }),
+        );
         expect(h.routingRepo.save).not.toHaveBeenCalled();
 
         h.routingRepo.find
@@ -362,13 +414,30 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
         });
       });
 
-      it('branch 3: returns 403 ForbiddenException when confirmRouting=true without PRODUCT:update', async () => {
-        const h = createHarness({ hasProductUpdate: false });
-        setupBaseEntities(h);
-        h.routingRepo.find.mockResolvedValueOnce([]);
+      it('branch 3: returns 403 ForbiddenException before 409 when lacking PRODUCT:update or when user is undefined', async () => {
+        const hNoPerm = createHarness({ hasProductUpdate: false });
+        setupBaseEntities(hNoPerm);
+        hNoPerm.routingRepo.find.mockResolvedValue([]);
+
+        const errNoPerm: any = await hNoPerm.service
+          .addSupplierPrice(
+            {
+              supplierId: 12,
+              itemId: 1,
+              itemType: 'PROCESS',
+              productId: 12,
+              price: 25000,
+            },
+            { id: 2, groupId: 5 },
+          )
+          .catch((e) => e);
+        expect(errNoPerm).toBeInstanceOf(ForbiddenException);
+        expect(errNoPerm.getStatus()).toBe(403);
+        expect(errNoPerm.message).toContain('chưa có công đoạn');
+        expect(errNoPerm.message).toContain('Sản phẩm → Quy trình');
 
         await expect(
-          h.service.addSupplierPrice(
+          hNoPerm.service.addSupplierPrice(
             {
               supplierId: 12,
               itemId: 1,
@@ -380,7 +449,22 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
             { id: 2, groupId: 5 },
           ),
         ).rejects.toThrow(ForbiddenException);
-        expect(h.routingRepo.save).not.toHaveBeenCalled();
+
+        const hNoUser = createHarness({ hasProductUpdate: true });
+        setupBaseEntities(hNoUser);
+        hNoUser.routingRepo.find.mockResolvedValue([]);
+        await expect(
+          hNoUser.service.addSupplierPrice({
+            supplierId: 12,
+            itemId: 1,
+            itemType: 'PROCESS',
+            productId: 12,
+            price: 25000,
+          }),
+        ).rejects.toThrow(ForbiddenException);
+
+        expect(hNoPerm.routingRepo.save).not.toHaveBeenCalled();
+        expect(hNoUser.routingRepo.save).not.toHaveBeenCalled();
       });
 
       it('branch 4: returns 409 ROUTING_STEP_OTHER_SUPPLIER and never modifies even with confirmRouting=true', async () => {
@@ -420,6 +504,11 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
               'Công đoạn May vắt sổ của sản phẩm Áo thun Demo đang giao cho xưởng Xưởng Khác Demo. Đổi xưởng trong Sản phẩm → Quy trình.',
           });
         }
+        expect(h.routingRepo.find).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { product_id: 12, process_id: 1 },
+          }),
+        );
         expect(h.routingRepo.save).not.toHaveBeenCalled();
       });
     });
