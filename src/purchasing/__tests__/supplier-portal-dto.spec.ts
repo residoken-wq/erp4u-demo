@@ -258,6 +258,27 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
                 description: 'Vải gộp',
                 material: { ...fullMaterial },
               },
+              {
+                id: 2223,
+                product_id: 102,
+                quantity: 7,
+                description: 'Gia công: May',
+                product: { ...fullProduct, id: 102 },
+              },
+              {
+                id: 2224,
+                material_id: 202,
+                quantity: 8,
+                description: 'Vải gộp',
+                material: { ...fullMaterial, id: 202 },
+              },
+              {
+                id: 2225,
+                product_id: 101,
+                quantity: 9,
+                description: 'Gia công: Thêu',
+                product: { ...fullProduct },
+              },
             ],
           },
         ],
@@ -277,8 +298,13 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     expect(stdItem.material.unit).toBe('m');
 
     const pooledItems = result.pos[1].items;
-    expect(pooledItems).toHaveLength(2);
-    expect(pooledItems[0].quantity).toBe(40);
+    expect(pooledItems).toMatchObject([
+      { product_id: 101, description: 'Gia công: May', quantity: 40 },
+      { material_id: 201, description: 'Vải gộp', quantity: 40 },
+      { product_id: 102, description: 'Gia công: May', quantity: 7 },
+      { material_id: 202, description: 'Vải gộp', quantity: 8 },
+      { product_id: 101, description: 'Gia công: Thêu', quantity: 9 },
+    ]);
     expect(pooledItems[0].product.name).toBe('Áo Demo 01');
     expect(pooledItems[0].product.sku).toBe('SP-DEMO-01');
     expect(pooledItems[0].product.unit).toBe('Cái');
@@ -319,7 +345,17 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     ]);
 
     mockManager.find
-      .mockResolvedValueOnce([]) // GoodsIssue
+      .mockResolvedValueOnce([
+        {
+          code: 'PXK-DEMO-01',
+          issue_date: '2026-12-01',
+          status: 'CONFIRMED',
+          items: [
+            { material_id: 201, quantity: 16 },
+            { product_id: 102, quantity: 6 },
+          ],
+        },
+      ]) // GoodsIssue
       .mockResolvedValueOnce([
         {
           quantity: 1,
@@ -337,7 +373,20 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     const portalResult = await service.getSupplierPortalOutsourcingMaterials('sup-uuid-7', 30);
 
     expectNoSensitivePriceFields(portalResult);
-    expect(portalResult).toHaveLength(2);
+    expect(portalResult).toMatchObject([
+      {
+        quantity: 20,
+        delivered_quantity: 16,
+        used_quantity: 4,
+        pxks: [{ code: 'PXK-DEMO-01', date: '2026-12-01', qty: 16 }],
+      },
+      {
+        quantity: 10,
+        delivered_quantity: 6,
+        used_quantity: 2,
+        pxks: [{ code: 'PXK-DEMO-01', date: '2026-12-01', qty: 6 }],
+      },
+    ]);
     expect(portalResult[0].name).toBe('Vải Cotton Demo');
     expect(portalResult[0].sku).toBe('MAT-DEMO-01');
     expect(portalResult[0].unit).toBe('m');
