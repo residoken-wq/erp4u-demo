@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { toVnDateString } from './dateUtils.ts';
+import { formatVnDate, toVnDateString } from './dateUtils.ts';
 
 export const bodViews = {
     attention: 'Cần chú ý',
@@ -159,4 +159,159 @@ export function isWithinBodDateRange(
     const start = range[0].format('YYYY-MM-DD');
     const end = range[1].format('YYYY-MM-DD');
     return vnDate >= start && vnDate <= end;
+}
+
+export type FollowUpColumnKey =
+    | 'care'
+    | 'design'
+    | 'npl'
+    | 'production'
+    | 'debt'
+    | 'photo'
+    | 'delivery'
+    | 'other'
+    | 'other2';
+
+const FOLLOW_UP_COLUMN_FIELDS: Record<FollowUpColumnKey, readonly string[]> = {
+    care: ['care_note', 'next_action', 'due_date', 'blocker'],
+    design: ['design_note', 'design_checkboxes'],
+    npl: ['npl_note', 'npl_checkboxes'],
+    production: ['prod_note', 'prod_checkboxes'],
+    debt: ['debt_note'],
+    photo: ['photo_note'],
+    delivery: ['delivery_note'],
+    other: ['other_note'],
+    other2: ['other2_note'],
+};
+
+/**
+ * Parses a stored BOD due_date value into a valid Dayjs instance or null.
+ */
+export function parseValidBodDueDate(value: unknown): dayjs.Dayjs | null {
+    if (!value) return null;
+    if (dayjs.isDayjs(value)) {
+        return value.isValid() ? value : null;
+    }
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed) return null;
+        if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+            const validDate = toVnDateString(trimmed);
+            if (!validDate) return null;
+            const parsed = dayjs(validDate);
+            return parsed.isValid() ? parsed : null;
+        }
+    }
+    const parsed = dayjs(value as dayjs.ConfigType);
+    return parsed.isValid() ? parsed : null;
+}
+
+/**
+ * Formats a stored BOD due_date value to DD/MM/YYYY only when valid.
+ */
+export function formatBodDueDate(value: unknown, fallback = '—'): string {
+    if (!value) return fallback;
+    if (dayjs.isDayjs(value)) {
+        return value.isValid() ? formatVnDate(value.toDate(), fallback) : fallback;
+    }
+    const parsed = dayjs(value as dayjs.ConfigType);
+    if (!parsed.isValid()) return fallback;
+    return formatVnDate(value, fallback);
+}
+
+function normalizeFollowUpText(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function normalizeFollowUpDueDate(value: unknown): string | null {
+    const parsed = parseValidBodDueDate(value);
+    return parsed ? parsed.format('YYYY-MM-DD') : null;
+}
+
+function normalizeChecklistKeyList(value: unknown): string[] {
+    if (Array.isArray(value)) {
+        return Array.from(new Set(value.map(String))).sort();
+    }
+    if (value && typeof value === 'object') {
+        return Object.keys(value)
+            .filter(k => Boolean((value as Record<string, unknown>)[k]))
+            .sort();
+    }
+    return [];
+}
+
+function normalizeChecklistOutput(value: unknown): unknown {
+    if (typeof value === 'boolean') return value;
+    if (Array.isArray(value)) return Array.from(new Set(value.map(String)));
+    if (value && typeof value === 'object') {
+        return Object.fromEntries(
+            Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, Boolean(v)]),
+        );
+    }
+    return [];
+}
+
+function areChecklistsEqual(nextVal: unknown, prevVal: unknown): boolean {
+    if (typeof nextVal === 'boolean' || typeof prevVal === 'boolean') {
+        return Boolean(nextVal) === Boolean(prevVal);
+    }
+    const nextKeys = normalizeChecklistKeyList(nextVal);
+    const prevKeys = normalizeChecklistKeyList(prevVal);
+    return nextKeys.length === prevKeys.length && nextKeys.every((item, idx) => item === prevKeys[idx]);
+}
+
+function normalizeFollowUpField(key: string, value: unknown): unknown {
+    if (key === 'due_date') return normalizeFollowUpDueDate(value);
+    if (key.endsWith('_checkboxes')) return normalizeChecklistOutput(value);
+    return normalizeFollowUpText(value);
+}
+
+function areFollowUpFieldsEqual(key: string, nextVal: unknown, prevVal: unknown): boolean {
+    if (key === 'due_date') {
+        return normalizeFollowUpDueDate(nextVal) === normalizeFollowUpDueDate(prevVal);
+    }
+    if (key.endsWith('_checkboxes')) {
+        return areChecklistsEqual(nextVal, prevVal);
+    }
+    return normalizeFollowUpText(nextVal) === normalizeFollowUpText(prevVal);
+}
+
+/**
+ * Builds a minimal bod_follow_up patch containing only changed fields belonging to the edited column.
+ */
+export function buildBodFollowUpPatch(
+    column: FollowUpColumnKey | null,
+    values: Record<string, any> | null | undefined,
+    initialValues?: Record<string, any> | null,
+): Record<string, any> {
+    if (!column || !values || typeof values !== 'object') return {};
+    const allowedFields = FOLLOW_UP_COLUMN_FIELDS[column] || [];
+    const patch: Record<string, any> = {};
+
+    if (initialValues === undefined) {
+        for (const key of allowedFields) {
+            if (values[key] !== undefined) {
+                patch[key] = normalizeFollowUpField(key, values[key]);
+            }
+        }
+
+        if (column === 'care') {
+            patch.due_date = normalizeFollowUpDueDate(values.due_date);
+            patch.next_action = normalizeFollowUpText(values.next_action);
+            patch.blocker = normalizeFollowUpText(values.blocker);
+        }
+
+        return patch;
+    }
+
+    const baseline = initialValues && typeof initialValues === 'object' ? initialValues : {};
+    for (const key of allowedFields) {
+        const hasField = Object.prototype.hasOwnProperty.call(values, key);
+        if (!hasField) continue;
+        if (!areFollowUpFieldsEqual(key, values[key], baseline[key])) {
+            patch[key] = normalizeFollowUpField(key, values[key]);
+        }
+    }
+
+    return patch;
 }

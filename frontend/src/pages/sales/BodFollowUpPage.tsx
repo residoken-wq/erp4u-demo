@@ -11,7 +11,7 @@ import RichTextEditor from '../../components/common/RichTextEditor';
 import useMobile from '../../hooks/useMobile';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
-import { calculateOrderDebt } from '../../utils/orderMoneyDisplay';
+import { calculateOrderDebt, calculateOrderNetAmount } from '../../utils/orderMoneyDisplay';
 import { formatVnDate, toVnDateString } from '../../utils/dateUtils';
 
 import {
@@ -20,18 +20,22 @@ import {
     bodViews,
     bodYearPeriodLabel,
     bodYearPeriodTooltip,
+    buildBodFollowUpPatch,
     changeBodYear,
     classifyFollowUp,
     createInitialBodPeriod,
+    formatBodDueDate,
     goodsIssueStatus,
     isWithinBodDateRange,
     ownerName,
+    parseValidBodDueDate,
     purchaseOrderStatus,
     selectBodAllTime,
     selectBodMonth,
     selectBodYearScope,
     setBodCustomRange,
     type BodView,
+    type FollowUpColumnKey,
 } from '../../utils/bodFollowUpViews';
 
 const viewStorage = 'sales.bodFollowUp.view';
@@ -52,7 +56,7 @@ const { RangePicker } = DatePicker;
 // Status cho tab đơn hàng đang rớt vào phễu sản xuất
 const VALID_STATUSES = ['DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PLANNED', 'PARTIAL_DELIVERY', 'COMPLETED'];
 
-type FollowUpKey = 'care' | 'design' | 'npl' | 'production' | 'debt' | 'photo' | 'delivery' | 'other' | 'other2';
+type FollowUpKey = FollowUpColumnKey;
 
 export default function BodFollowUpPage() {
     const isMobile = useMobile();
@@ -79,6 +83,7 @@ export default function BodFollowUpPage() {
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [currentOrder, setCurrentOrder] = useState<any>(null);
     const [currentColumn, setCurrentColumn] = useState<FollowUpKey | null>(null);
+    const [initialFollowUpValues, setInitialFollowUpValues] = useState<Record<string, any>>({});
 
     const [form] = Form.useForm();
 
@@ -154,7 +159,7 @@ export default function BodFollowUpPage() {
     }));
     const filteredData = rows.filter(item => item.groups[view]).map(item => item.row);
 
-    const totalRevenue = filteredData.reduce((acc, curr) => acc + (Number(curr.total_amount) || 0), 0);
+    const totalRevenue = filteredData.reduce((acc, curr) => acc + calculateOrderNetAmount(curr), 0);
     const totalPaid = filteredData.reduce((acc, curr) => acc + (Number(curr.paid_amount) || 0), 0);
     const totalDebt = filteredData.reduce((acc, curr) => acc + calculateOrderDebt(curr), 0);
 
@@ -223,71 +228,80 @@ export default function BodFollowUpPage() {
             }
         }
 
+        let initialFields: Record<string, any> = {};
         switch (colKey) {
             case 'design':
-                form.setFieldsValue({
+                initialFields = {
                     design_note: fup.design_note || '',
                     design_checkboxes: fup.design_checkboxes || []
-                });
+                };
                 break;
             case 'npl':
-                form.setFieldsValue({
+                initialFields = {
                     npl_note: fup.npl_note || '',
                     npl_checkboxes: fup.npl_checkboxes || []
-                });
+                };
                 break;
             case 'production':
-                form.setFieldsValue({
+                initialFields = {
                     prod_note: fup.prod_note || '',
                     prod_checkboxes: fup.prod_checkboxes || []
-                });
+                };
                 break;
             case 'debt':
-                form.setFieldsValue({ debt_note: fup.debt_note || '' });
+                initialFields = { debt_note: fup.debt_note || '' };
                 break;
             case 'care':
-                form.setFieldsValue({
+                initialFields = {
                     care_note: fup.care_note || '',
                     next_action: fup.next_action || '',
-                    due_date: fup.due_date ? dayjs(fup.due_date) : null,
+                    due_date: parseValidBodDueDate(fup.due_date),
                     blocker: fup.blocker || '',
-                });
+                };
                 break;
             case 'photo':
-                form.setFieldsValue({ photo_note: fup.photo_note || '' });
+                initialFields = { photo_note: fup.photo_note || '' };
                 break;
             case 'delivery':
-                form.setFieldsValue({ delivery_note: fup.delivery_note || '' });
+                initialFields = { delivery_note: fup.delivery_note || '' };
                 break;
             case 'other':
-                form.setFieldsValue({ other_note: fup.other_note || '' });
+                initialFields = { other_note: fup.other_note || '' };
                 break;
             case 'other2':
-                form.setFieldsValue({ other2_note: fup.other2_note || '' });
+                initialFields = { other2_note: fup.other2_note || '' };
                 break;
         }
 
+        setInitialFollowUpValues(initialFields);
+        form.setFieldsValue(initialFields);
         setDrawerOpen(true);
     };
 
     const handleSaveFollowUp = async (values: any) => {
         if (!canUpdate) return;
-        if (!currentOrder) return;
+        if (!currentOrder || !currentColumn) return;
         try {
             const currentFup = currentOrder.bod_follow_up || {};
-            const newFup = { ...currentFup, ...values };
-            if (currentColumn === 'care') {
-                newFup.due_date = values.due_date?.format('YYYY-MM-DD') ?? null;
-                newFup.next_action = values.next_action?.trim() || '';
-                newFup.blocker = values.blocker?.trim() || '';
+            const patch = buildBodFollowUpPatch(currentColumn, values, initialFollowUpValues);
+            if (Object.keys(patch).length === 0) {
+                message.info('Không có thay đổi');
+                setDrawerOpen(false);
+                return;
             }
 
             // Phân biệt lưu cho Lead (Customer) hay lưu cho Đơn hàng/Báo giá (Sales)
+            let savedBodFollowUp: any = null;
             if (currentOrder.is_customer_record) {
-                await api.put(`/customers/${currentOrder.id}/bod-follow-up`, newFup);
+                const res = await api.put(`/customers/${currentOrder.id}/bod-follow-up`, patch);
+                savedBodFollowUp = res?.data?.bod_follow_up;
             } else {
-                await api.put(`/sales/${currentOrder.id}/bod-follow-up`, newFup);
+                const res = await api.put(`/sales/${currentOrder.id}/bod-follow-up`, patch);
+                savedBodFollowUp = res?.data?.bod_follow_up;
             }
+            const mergedFup = savedBodFollowUp && typeof savedBodFollowUp === 'object'
+                ? savedBodFollowUp
+                : { ...currentFup, ...patch };
 
             message.success('Đã cập nhật tiến độ!');
 
@@ -295,12 +309,12 @@ export default function BodFollowUpPage() {
             if (activeTab === 'ORDERS') {
                 const newData = [...ordersData];
                 const idx = newData.findIndex(o => o.id === currentOrder.id);
-                if (idx > -1) { newData[idx].bod_follow_up = newFup; setOrdersData(newData); }
+                if (idx > -1) { newData[idx].bod_follow_up = mergedFup; setOrdersData(newData); }
             } else {
                 const newData = [...leadsData];
                 // So sánh thêm is_customer_record để tránh trùng ID giữa 2 bảng
                 const idx = newData.findIndex(o => o.id === currentOrder.id && o.is_customer_record === currentOrder.is_customer_record);
-                if (idx > -1) { newData[idx].bod_follow_up = newFup; setLeadsData(newData); }
+                if (idx > -1) { newData[idx].bod_follow_up = mergedFup; setLeadsData(newData); }
             }
 
             setDrawerOpen(false);
@@ -363,9 +377,10 @@ export default function BodFollowUpPage() {
 
     const renderDue = (row: any) => {
         const due = row.bod_follow_up?.due_date;
-        if (!due) return '—';
+        const formatted = formatBodDueDate(due, '');
+        if (!formatted) return '—';
         const { overdue, soon } = classifyFollowUp(row, today);
-        return <Tag color={overdue ? 'red' : soon ? 'orange' : undefined}>{formatVnDate(due, '—')}</Tag>;
+        return <Tag color={overdue ? 'red' : soon ? 'orange' : undefined}>{formatted}</Tag>;
     };
 
     const columns = [
@@ -545,7 +560,7 @@ export default function BodFollowUpPage() {
                 customer: r.customer?.name || r.customer_name || 'Khách lẻ',
                 owner: ownerName(r),
                 next_action: fup.next_action || '',
-                due_date: formatVnDate(fup.due_date, ''),
+                due_date: formatBodDueDate(fup.due_date, ''),
                 blocker: fup.blocker || '',
                 created_date: formatVnDate(r.order_date || r.created_at, ''),
                 deposit_date: formatVnDate(r.deposit_date, ''),
@@ -954,7 +969,7 @@ export default function BodFollowUpPage() {
                                             { title: 'Mã PO', dataIndex: 'po_code', key: 'po_code' },
                                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (val: string) => { const st = purchaseOrderStatus(val); return <Tag color={st.color}>{st.label}</Tag>; } },
                                             { title: 'Nhà cung cấp', dataIndex: ['supplier', 'name'], key: 'supplier' },
-                                            { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{Number(val).toLocaleString('vi-VN')} ₫</b> }
+                                            { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{(Number(val) || 0).toLocaleString('vi-VN')} ₫</b> }
                                         ]}
                                         dataSource={pfoBodDetails.pos?.pos_npl || []} 
                                         size="small" 
@@ -1008,7 +1023,7 @@ export default function BodFollowUpPage() {
                                             { title: 'Mã PO', dataIndex: 'po_code', key: 'po_code' },
                                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (val: string) => { const st = purchaseOrderStatus(val); return <Tag color={st.color}>{st.label}</Tag>; } },
                                             { title: 'Nhà cung cấp', dataIndex: ['supplier', 'name'], key: 'supplier' },
-                                            { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{Number(val).toLocaleString('vi-VN')} ₫</b> }
+                                            { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{(Number(val) || 0).toLocaleString('vi-VN')} ₫</b> }
                                         ]}
                                         dataSource={pfoBodDetails.pos?.pos_gc || []} 
                                         size="small" 

@@ -97,6 +97,21 @@ export function resolveOrderDisplayTotals(input?: OrderMoneyDisplayInput | null)
 }
 
 /**
+ * Computes net order amount (after returns, clamped to >= 0).
+ * Uses server-provided `net_order_amount` when present, otherwise
+ * `max(0, total_amount - returned_amount)`.
+ */
+export function calculateOrderNetAmount(order?: OrderDebtInput | null): number {
+  if (!order) return 0;
+
+  const totalAmount = Number(order.total_amount) || 0;
+  const returnedAmount = Number(order.returned_amount) || 0;
+
+  const serverNetAmount = parseFiniteNumber(order.net_order_amount);
+  return serverNetAmount !== null ? Math.max(0, serverNetAmount) : Math.max(0, totalAmount - returnedAmount);
+}
+
+/**
  * Computes remaining debt for a single order (clamped to >= 0).
  * Uses server-provided `remaining_debt` / `debt` if present, otherwise
  * `max(0, net_order_amount - paid_amount)` with `net_order_amount = max(0, total_amount - returned_amount)`.
@@ -109,13 +124,8 @@ export function calculateOrderDebt(order?: OrderDebtInput | null): number {
     return Math.max(0, Math.round(serverDebt));
   }
 
-  const totalAmount = Number(order.total_amount) || 0;
   const paidAmount = Number(order.paid_amount) || 0;
-  const returnedAmount = Number(order.returned_amount) || 0;
-
-  const serverNetAmount = parseFiniteNumber(order.net_order_amount);
-  const netOrderAmount =
-    serverNetAmount !== null ? Math.max(0, serverNetAmount) : Math.max(0, totalAmount - returnedAmount);
+  const netOrderAmount = calculateOrderNetAmount(order);
 
   return Math.max(0, Math.round(netOrderAmount - paidAmount));
 }
