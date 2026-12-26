@@ -609,13 +609,16 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                 contract_html: finalHtmlToSave,
                 contract_variables: { ...values, is_contract_visible: visible, sign_date, appendixImages },
                 create_version: createVersion,
-            });
+            }, { timeout: 60000 });
             if (!active.current) return;
             message.success(createVersion ? "Đã lưu hợp đồng và tạo phiên bản mới!" : "Đã lưu bản nháp hợp đồng thành công!");
 
             if (onSuccess) onSuccess();
         } catch(e) {
-            if (active.current) message.error("Lỗi khi lưu hợp đồng");
+            if (!active.current) return;
+            const code = (e as { code?: string })?.code;
+            message.error(code === 'ECONNABORTED' || code === 'ETIMEDOUT'
+                ? 'Lưu quá thời gian, vui lòng thử lại' : 'Lỗi khi lưu hợp đồng');
         } finally {
             saveLock.current = false;
             setSaving(false);

@@ -809,7 +809,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "5. Lưu & tạo phiên bản",
-                description: "Cần thêm quyền SALES:create. Chọn “Lưu & tạo phiên bản” để phát hành hợp đồng và tạo bản lưu trữ không thể chỉnh sửa. Nếu có lỗi, hệ thống hủy cả hai thao tác. Khi có lịch sử khớp, nhãn “Lưu cùng phiên bản đơn” cho biết phiên bản đơn gần nhất chứa hợp đồng này và thời điểm lưu đơn. Tạo phiên bản đơn mới có thể làm nhãn thay đổi dù hợp đồng chưa được phát hành lại.",
+                description: "Cần thêm quyền SALES:create. Chọn “Lưu & tạo phiên bản” để phát hành hợp đồng và tạo bản lưu trữ không thể chỉnh sửa. Nếu có lỗi, hệ thống hủy cả hai thao tác. Khi có lịch sử khớp, nhãn “Đã phát hành · phiên bản đơn” cho biết phiên bản đơn gần nhất chứa hợp đồng này và thời điểm lưu đơn; nếu đã tắt “Cho khách xem”, nhãn có thêm “đang ẩn với khách”. Tạo phiên bản đơn mới có thể làm nhãn thay đổi dù hợp đồng chưa được phát hành lại.",
             },
         ],
     },

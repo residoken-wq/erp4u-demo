@@ -242,7 +242,7 @@ const CrmPage: React.FC = () => {
     };
 
     const loadTurn = React.useRef(0);
-    const fetchData = async () => {
+    const fetchData = async (errorMessage = 'Có lỗi khi tải dữ liệu.') => {
         const turn = ++loadTurn.current;
         setLoading(true);
         try {
@@ -287,7 +287,7 @@ const CrmPage: React.FC = () => {
         } catch (error) {
             if (!isCurrentRequest(turn, loadTurn.current)) return;
             console.error("Error fetching data:", error);
-            message.error("Có lỗi khi tải dữ liệu.");
+            message.error(errorMessage);
         } finally {
             if (isCurrentRequest(turn, loadTurn.current)) setLoading(false);
         }
@@ -518,8 +518,12 @@ const CrmPage: React.FC = () => {
         setSavingStatus(true);
         try {
             await api.put(`/customers/${id}`, { lead_status: status });
+            const updateStage = (rows: any[]) => rows.map(row =>
+                row.id === id ? { ...row, lead_status: status } : row);
+            setAllCustomers(updateStage);
+            setLeads(updateStage);
             message.success('Đã cập nhật trạng thái');
-            await fetchData();
+            await fetchData('Không tải lại được danh sách');
         } catch {
             message.error('Không thể cập nhật trạng thái lead. Vui lòng thử lại.');
         } finally {
@@ -880,11 +884,11 @@ const CrmPage: React.FC = () => {
                 }
                 extra={
                     isMobile ? (
-                        <Button icon={<ReloadOutlined />} onClick={fetchData} />
+                        <Button icon={<ReloadOutlined />} onClick={() => fetchData()} />
                     ) : (
                         <Space>
                             <Button icon={<UnorderedListOutlined />} onClick={() => navigate('/sales/pricelist')}>Bảng Giá</Button>
-                            <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>
+                            <Button icon={<ReloadOutlined />} onClick={() => fetchData()}>Làm mới</Button>
                         </Space>
                     )
                 }

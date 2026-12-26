@@ -36,9 +36,6 @@ export function contractStatus(order?: ContractData | null, revisions: ContractR
         return 'Chưa có hợp đồng';
     }
     if (order?.contract_status === 'DRAFT') return 'Bản nháp (chưa tạo phiên bản)';
-    if (order?.contract_status !== 'OFFICIAL' && !isContractPublishable(order)) {
-        return 'Bản nháp (chưa tạo phiên bản)';
-    }
 
     // Lịch sử là của cả đơn. Chỉ lấy bản có cùng HTML và đã được phát hành.
     const match = html?.trim() && revisions
@@ -48,11 +45,14 @@ export function contractStatus(order?: ContractData | null, revisions: ContractR
         .sort((a, b) => b.version_number - a.version_number)[0];
     if (match) {
         const saved = match.created_at && dayjs(match.created_at);
-        return `Lưu cùng phiên bản đơn ${match.version_number}` + (saved && saved.isValid()
-            ? ` · ${saved.format('HH:mm DD/MM/YYYY')}` : '');
+        return `Đã phát hành · phiên bản đơn ${match.version_number}`
+            + (saved && saved.isValid() ? ` · ${saved.format('HH:mm DD/MM/YYYY')}` : '')
+            + (isContractPublishable(order) ? '' : ' · đang ẩn với khách');
     }
     if (order?.contract_status === 'OFFICIAL') {
         return 'Đã phát hành (chưa có thông tin phiên bản)';
     }
+    if (!html?.trim()) return 'Bản nháp (chưa tạo phiên bản)';
+    if (!isContractPublishable(order)) return 'Đang ẩn với khách · chưa rõ phiên bản';
     return 'Chính thức · đang cho khách xem (chưa có thông tin phiên bản)';
 }

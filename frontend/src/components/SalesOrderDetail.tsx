@@ -46,6 +46,7 @@ import { confirmDraft } from './copilot/draftApi';
 import { mapDraftValidationErrors } from './copilot/draftRoutes';
 import { calculateOrderTotals } from '../utils/salesCalculation';
 import { contractStatus } from '../utils/contractStatus';
+import { isCurrentRequest } from '../utils/requestGuard';
 
 const { Option } = Select;
 
@@ -130,7 +131,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [cancelReason, setCancelReason] = useState('');
 
     // Revisions State
-    const [revisions, setRevisions] = useState<any[]>([]);
+    const revisionTurn = React.useRef(0);
+    const [historyData, setHistoryData] = useState<{ id: number; rows: any[] } | null>(null);
+    const revisionId = open && !initialData?.isClone ? initialData?.id : null;
+    const revisions = historyData && historyData.id === revisionId ? historyData.rows : [];
     const [revisionModalOpen, setRevisionModalOpen] = useState(false);
 
     // Copy Quotation State
@@ -788,12 +792,19 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
     useEffect(() => { fetchContractTemplates(); }, []);
 
-    const fetchRevisions = async (id: number) => {
-        try {
-            const res = await api.get(`/sales/${id}/revisions`);
-            setRevisions(res.data);
-        } catch (e) { console.error('Failed to load revisions'); }
-    }
+    React.useLayoutEffect(() => {
+        const turn = ++revisionTurn.current;
+        setHistoryData(null);
+        if (!revisionId) return;
+        api.get(`/sales/${revisionId}/revisions`).then(({ data }) => {
+            if (isCurrentRequest(turn, revisionTurn.current) && Array.isArray(data)) {
+                setHistoryData({ id: revisionId, rows: data });
+            }
+        }).catch(() => {
+            if (isCurrentRequest(turn, revisionTurn.current)) console.error('Failed to load revisions');
+        });
+        return () => { ++revisionTurn.current; };
+    }, [revisionId, initialData]);
 
     useEffect(() => {
         if (open) {
@@ -848,11 +859,6 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
                 setOrderItems(items);
                 calculateTotal(items);
-
-                // Fetch Revisions only if not clone
-                if (!initialData?.isClone && initialData?.id) {
-                    fetchRevisions(initialData.id);
-                }
 
                 const custId = initialData?.customer_id || initialData?.customer?.id;
                 if (custId && custId !== -1) {
