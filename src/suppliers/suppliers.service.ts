@@ -1,14 +1,18 @@
-import { Injectable, NotFoundException, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, Not } from 'typeorm';
 import { Supplier } from './supplier.entity';
 import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
+import { Product } from '../products/product.entity';
+import { Process } from '../processes/process.entity';
 import { Material } from '../materials/material.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { CatalogActor, removeCatalogRecord, setCatalogActive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
 import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
+import { PermissionCacheService } from '../auth/permission-cache.service';
+import { assertPermission } from '../auth/rbac-assert.helper';
 
 @Injectable()
 export class SuppliersService {
@@ -19,6 +23,9 @@ export class SuppliersService {
         @InjectRepository(Material) private materialRepo: Repository<Material>,
         @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
         @Optional() @Inject(forwardRef(() => CostFormulasService)) private costFormulasService?: CostFormulasService,
+        @Optional() @InjectRepository(Process) private processRepo?: Repository<Process>,
+        @Optional() @InjectRepository(Product) private productRepo?: Repository<Product>,
+        @Optional() private readonly permCacheService?: PermissionCacheService,
     ) { }
 
     // --- HÀM CRUD CƠ BẢN (KHÔNG THỂ THIẾU) ---
@@ -202,39 +209,183 @@ export class SuppliersService {
 
 
     // --- LOGIC GIÁ CHUNG (cho ManufacturersPage) ---
-    async addSupplierPrice(data: any) {
-        const { supplierId, itemId, itemType, productId, price, isPreferred, validFrom, validTo } = data;
+    async addSupplierPrice(data: any, user?: any) {
+        const { supplierId, itemId, itemType, productId, price, isPreferred, validFrom, validTo, confirmRouting } = data || {};
 
-        if (!supplierId || !itemId || !price) {
-            throw new BadRequestException('Missing required fields: supplierId, itemId, price');
+        const numericPrice = Number(price);
+        if (!supplierId || !itemId || !price || !Number.isFinite(numericPrice) || numericPrice <= 0) {
+            throw new BadRequestException('Thiếu thông tin bắt buộc hoặc giá không hợp lệ (supplierId, itemId, price).');
         }
 
         if (itemType === 'MATERIAL') {
             // Xử lý thông qua hàm chuyên biệt (Upsert)
             return this.addMaterialPrice(supplierId, {
-                material_id: itemId, price, valid_from: validFrom, valid_to: validTo, is_preferred: isPreferred
+                material_id: itemId, price: numericPrice, valid_from: validFrom, valid_to: validTo, is_preferred: isPreferred
             });
 
         } else if (itemType === 'PROCESS') {
-            // LOGIC XỬ LÝ GIÁ GIA CÔNG (Sản phẩm + Công đoạn)
+            if (!productId) {
+                throw new BadRequestException('Vui lòng chọn sản phẩm áp dụng.');
+            }
 
-            // FIX: Dùng quan hệ process_id (itemId) và supplier_id
-            const existingRouting = await this.routingRepo.findOne({
-                where: {
-                    supplier: { id: supplierId },
-                    product: { id: productId || null },
-                    process: { id: itemId } // Dùng quan hệ process đã fix ở Bước 1
+            const supId = Number(supplierId);
+            const procId = Number(itemId);
+            const prodId = Number(productId);
+            const confirmed = Boolean(confirmRouting);
+
+            const runInTx = async <T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> => {
+                if (typeof this.routingRepo?.manager?.transaction === 'function') {
+                    return this.routingRepo.manager.transaction(fn);
                 }
+                const fallbackManager = {
+                    getRepository: (entity: any) => {
+                        if (entity === ProductRouting || entity === 'ProductRouting') return this.routingRepo;
+                        if (entity === Product || entity === 'Product') return this.productRepo;
+                        if (entity === Process || entity === 'Process') return this.processRepo;
+                        if (entity === Supplier || entity === 'Supplier') return this.supplierRepo;
+                        return null;
+                    },
+                } as unknown as EntityManager;
+                return fn(fallbackManager);
+            };
+
+            return runInTx(async (manager) => {
+                const txRoutingRepo = manager.getRepository(ProductRouting);
+                const txProductRepo = manager.getRepository(Product);
+                const txProcessRepo = manager.getRepository(Process);
+                const txSupplierRepo = manager.getRepository(Supplier);
+
+                const product = txProductRepo
+                    ? await txProductRepo.findOne({
+                        where: { id: prodId },
+                        ...(confirmed ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+                    })
+                    : null;
+                if (!product) {
+                    throw new NotFoundException('Sản phẩm không tồn tại.');
+                }
+
+                const process = txProcessRepo
+                    ? await txProcessRepo.findOne({ where: { id: procId } })
+                    : null;
+                if (!process) {
+                    throw new NotFoundException('Công đoạn không tồn tại.');
+                }
+
+                const supplier = txSupplierRepo
+                    ? await txSupplierRepo.findOne({ where: { id: supId } })
+                    : null;
+                if (!supplier) {
+                    throw new NotFoundException('Nhà gia công không tồn tại.');
+                }
+
+                const productName = product.name || product.sku || `SP #${prodId}`;
+                const processName = process.name || `Công đoạn #${procId}`;
+
+                const routings = await txRoutingRepo.find({
+                    where: {
+                        product_id: prodId,
+                        process_id: procId,
+                    },
+                    relations: ['supplier'],
+                    order: { id: 'ASC' },
+                });
+
+                const getRoutingSupplierId = (r: ProductRouting): number | null => {
+                    const raw = r.supplier_id ?? r.supplier?.id ?? null;
+                    return raw == null ? null : Number(raw);
+                };
+
+                // 1. Có dòng (supplier, product, process) => cập nhật cost như cũ
+                const ownRouting = routings.find((r) => getRoutingSupplierId(r) === supId);
+                if (ownRouting) {
+                    ownRouting.cost = numericPrice;
+                    return txRoutingRepo.save(ownRouting);
+                }
+
+                // 2. Có dòng (product, process) với supplier_id IS NULL
+                const unassignedRouting = routings.find((r) => getRoutingSupplierId(r) === null);
+                if (unassignedRouting) {
+                    if (!confirmed) {
+                        throw new ConflictException({
+                            code: 'ROUTING_STEP_UNASSIGNED',
+                            productName,
+                            processName,
+                            message: `Công đoạn ${processName} của sản phẩm ${productName} chưa gắn xưởng gia công.`,
+                        });
+                    }
+                    await assertPermission(
+                        user,
+                        this.permCacheService,
+                        'PRODUCT',
+                        'update',
+                        'Bạn không có quyền sửa quy trình sản phẩm (cần quyền PRODUCT:update) để gán xưởng gia công.',
+                    );
+                    unassignedRouting.supplier_id = supId;
+                    unassignedRouting.supplier = { id: supId } as Supplier;
+                    unassignedRouting.cost = numericPrice;
+                    if (!unassignedRouting.step_name) {
+                        unassignedRouting.step_name = processName;
+                    }
+                    return txRoutingRepo.save(unassignedRouting);
+                }
+
+                // 4. Công đoạn đã có nhưng gắn xưởng khác => không đổi, không tạo trùng (kể cả khi confirmRouting = true)
+                if (routings.length > 0) {
+                    const otherRouting = routings[0];
+                    const otherSupplierId = getRoutingSupplierId(otherRouting);
+                    let currentSupplierName = otherRouting.supplier?.name;
+                    if (!currentSupplierName && otherSupplierId != null && txSupplierRepo) {
+                        const otherSupplier = await txSupplierRepo.findOne({ where: { id: otherSupplierId } });
+                        currentSupplierName = otherSupplier?.name;
+                    }
+                    currentSupplierName = currentSupplierName || `Xưởng #${otherSupplierId ?? '?'}`;
+                    throw new ConflictException({
+                        code: 'ROUTING_STEP_OTHER_SUPPLIER',
+                        productName,
+                        processName,
+                        currentSupplierName,
+                        message: `Công đoạn ${processName} của sản phẩm ${productName} đang giao cho xưởng ${currentSupplierName}. Đổi xưởng trong Sản phẩm → Quy trình.`,
+                    });
+                }
+
+                // 3. Sản phẩm chưa có công đoạn này (không dòng nào cho product+process)
+                if (!confirmed) {
+                    throw new ConflictException({
+                        code: 'ROUTING_STEP_MISSING',
+                        productName,
+                        processName,
+                        message: `Sản phẩm ${productName} chưa có công đoạn ${processName} trong quy trình sản phẩm.`,
+                    });
+                }
+
+                await assertPermission(
+                    user,
+                    this.permCacheService,
+                    'PRODUCT',
+                    'update',
+                    'Bạn không có quyền sửa quy trình sản phẩm (cần quyền PRODUCT:update) để thêm công đoạn vào quy trình.',
+                );
+
+                const productRoutings = await txRoutingRepo.find({
+                    where: { product_id: prodId },
+                    select: ['id', 'step_order'],
+                });
+                const maxStepOrder = productRoutings.reduce(
+                    (max, r) => Math.max(max, Number(r.step_order) || 0),
+                    0,
+                );
+                const newRouting = txRoutingRepo.create({
+                    product_id: prodId,
+                    process_id: procId,
+                    supplier_id: supId,
+                    step_name: process.name,
+                    cost: numericPrice,
+                    step_order: maxStepOrder + 1,
+                    is_required: true,
+                });
+                return txRoutingRepo.save(newRouting);
             });
-
-            // Tương tự, nếu không tồn tại thì báo lỗi (chờ người dùng định nghĩa routing)
-            if (!existingRouting) throw new NotFoundException('Vui lòng định nghĩa quy trình sản phẩm trước khi thêm giá gia công.');
-
-            existingRouting.cost = price;
-            // Cập nhật các trường ngày nếu Entity ProductRouting có
-            // existingRouting.valid_from = validFrom;
-            // existingRouting.valid_to = validTo; 
-            return this.routingRepo.save(existingRouting);
         }
 
         throw new BadRequestException('Invalid itemType');

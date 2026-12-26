@@ -4,6 +4,7 @@ import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutl
 import api from '../utils/api';
 import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import { fetchLookup } from '../utils/lookups';
+import { buildRoutingConfirmPrompt, extractSupplierPriceErrorMessage, parseVndInput } from '../utils/manufacturerPriceHelper';
 import usePermission from '../hooks/usePermission';
 import dayjs, { type Dayjs } from 'dayjs';
 
@@ -163,27 +164,58 @@ const ManufacturersPage: React.FC = () => {
       }
   };
 
+  const submitSupplierPrice = async (confirmRouting = false) => {
+      const payload = {
+          supplierId: currentManu.id,
+          itemId: selItemId,
+          itemType: activePriceTab,
+          productId: activePriceTab === 'PROCESS' ? selProductId : null,
+          price: Number(inputPrice),
+          isPreferred: true,
+          validFrom: dateRange && dateRange[0] ? dateRange[0].toISOString() : null,
+          validTo: dateRange && dateRange[1] ? dateRange[1].toISOString() : null,
+          ...(confirmRouting ? { confirmRouting: true } : {}),
+      };
+      await api.post(`/suppliers/price`, payload);
+      message.success('Đã lưu giá');
+      loadPrices(currentManu.id);
+      // Giữ lại một số field để nhập tiếp cho nhanh
+      setSelItemId(null); setInputPrice(0);
+  };
+
   const handleAddPrice = async () => {
       if (!canCreate) return;
       if(!selItemId) return message.warning('Chọn hạng mục');
       if(activePriceTab === 'PROCESS' && !selProductId) return message.warning('Chọn Sản phẩm áp dụng');
 
       try {
-          await api.post(`/suppliers/price`, {
-              supplierId: currentManu.id,
-              itemId: selItemId,
-              itemType: activePriceTab,
-              productId: activePriceTab === 'PROCESS' ? selProductId : null,
-              price: inputPrice,
-              isPreferred: true,
-              validFrom: dateRange && dateRange[0] ? dateRange[0].toISOString() : null,
-              validTo: dateRange && dateRange[1] ? dateRange[1].toISOString() : null
-          });
-          message.success('Đã lưu giá');
-          loadPrices(currentManu.id);
-          // Giữ lại một số field để nhập tiếp cho nhanh
-          setSelItemId(null); setInputPrice(0);
-      } catch(e) { message.error('Lỗi thêm giá'); }
+          await submitSupplierPrice(false);
+      } catch(e: any) {
+          if (e?.response?.status === 409) {
+              const confirmPrompt = buildRoutingConfirmPrompt(
+                  e?.response?.data,
+                  currentManu?.name,
+                  Number(inputPrice),
+              );
+              if (confirmPrompt) {
+                  Modal.confirm({
+                      title: confirmPrompt.title,
+                      content: confirmPrompt.content,
+                      okText: 'Đồng ý',
+                      cancelText: 'Hủy',
+                      onOk: async () => {
+                          try {
+                              await submitSupplierPrice(true);
+                          } catch (confirmErr: any) {
+                              message.error(extractSupplierPriceErrorMessage(confirmErr));
+                          }
+                      },
+                  });
+                  return;
+              }
+          }
+          message.error(extractSupplierPriceErrorMessage(e));
+      }
   };
 
   const handleRemovePrice = async (priceId: number) => {
@@ -339,7 +371,7 @@ const ManufacturersPage: React.FC = () => {
                                 {canViewProcesses && <>
                                     <Select showSearch placeholder="2. Chọn Sản phẩm áp dụng (SKU)" style={{width:'100%', marginBottom:8}} options={products} value={selProductId} onChange={setSelProductId} filterOption={(input, option:any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
                                     <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                    <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
+                                    <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(Number(v) || 0)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
                                 </>}
                             </div>}
                             {renderPriceTable('PROCESS')}
@@ -353,7 +385,7 @@ const ManufacturersPage: React.FC = () => {
                             <div style={{background: '#e6f7ff', padding: 10, marginBottom: 15, borderRadius: 6}}>
                                 <Select showSearch placeholder="Chọn NPL..." style={{width:'100%', marginBottom:8}} options={materials} value={selItemId} onChange={setSelItemId} />
                                 <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu</Button>}</Col></Row>
+                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(Number(v) || 0)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput} /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu</Button>}</Col></Row>
                             </div>
                             {renderPriceTable('MATERIAL')}
                         </div>

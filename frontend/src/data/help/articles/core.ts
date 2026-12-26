@@ -804,10 +804,10 @@ export const CORE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:588',
-            'frontend/src/pages/ManufacturersPage.tsx:63',
-            'frontend/src/pages/ManufacturersPage.tsx:114',
-            'frontend/src/pages/ManufacturersPage.tsx:312',
-            'frontend/src/pages/ManufacturersPage.tsx:318',
+            'frontend/src/pages/ManufacturersPage.tsx:64',
+            'frontend/src/pages/ManufacturersPage.tsx:115',
+            'frontend/src/pages/ManufacturersPage.tsx:344',
+            'frontend/src/pages/ManufacturersPage.tsx:350',
             'src/suppliers/suppliers.controller.ts:19',
             'src/suppliers/suppliers.controller.ts:25',
         ],
@@ -829,6 +829,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Khai báo và kiểm tra xưởng',
                 description: 'Nhập “Mã” XUONG-TEST-01 và “Tên” Công ty Test 01. Chọn “Loại Hình” tương ứng, mặc định “Chuyên Gia Công”, hoặc “Hỗn Hợp (Vừa bán NPL)”. Xác nhận và đối chiếu dòng xưởng mới.',
+                tip: 'Khi bấm “Giá” → tab “Giá Gia Công” để lưu giá công đoạn cho sản phẩm, nếu sản phẩm chưa có công đoạn hoặc công đoạn chưa gắn xưởng, hệ thống sẽ hỏi xác nhận thêm vào quy trình sản phẩm (cần quyền sửa sản phẩm).',
             },
         ],
     },

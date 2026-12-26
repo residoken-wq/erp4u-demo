@@ -1,8 +1,12 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { SuppliersService } from '../suppliers.service';
+import { ProductRouting } from '../../products/product-routing.entity';
+import { Product } from '../../products/product.entity';
+import { Process } from '../../processes/process.entity';
+import { Supplier } from '../supplier.entity';
 
 describe('SuppliersService unit tests (TEST-COV15)', () => {
-  function createHarness() {
+  function createHarness(options?: { hasProductUpdate?: boolean }) {
     const supplierRepo: any = {
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (d) => ({ id: d.id ?? 1, ...d })),
@@ -19,13 +23,37 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
     };
     const routingRepo: any = {
       findOne: jest.fn(),
-      save: jest.fn(async (d) => d),
+      find: jest.fn(),
+      create: jest.fn((d) => ({ ...d })),
+      save: jest.fn(async (d) => ({ id: d.id ?? 100, ...d })),
     };
     const materialRepo: any = {
       update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     const poRepo: any = {
       createQueryBuilder: jest.fn(),
+    };
+    const processRepo: any = {
+      findOne: jest.fn(),
+    };
+    const productRepo: any = {
+      findOne: jest.fn(),
+    };
+    const permCacheService: any = {
+      hasAny: jest.fn().mockResolvedValue(options?.hasProductUpdate ?? true),
+    };
+
+    const txManager: any = {
+      getRepository: jest.fn((entity: any) => {
+        if (entity === ProductRouting || entity === 'ProductRouting') return routingRepo;
+        if (entity === Product || entity === 'Product') return productRepo;
+        if (entity === Process || entity === 'Process') return processRepo;
+        if (entity === Supplier || entity === 'Supplier') return supplierRepo;
+        return null;
+      }),
+    };
+    routingRepo.manager = {
+      transaction: jest.fn(async (cb: (m: any) => Promise<any>) => cb(txManager)),
     };
 
     const service = new SuppliersService(
@@ -34,6 +62,10 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
       routingRepo,
       materialRepo,
       poRepo,
+      undefined,
+      processRepo,
+      productRepo,
+      permCacheService,
     );
 
     return {
@@ -43,6 +75,10 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
       routingRepo,
       materialRepo,
       poRepo,
+      processRepo,
+      productRepo,
+      permCacheService,
+      txManager,
     };
   }
 
@@ -142,7 +178,7 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
       expect(supplierMaterialRepo.delete).toHaveBeenCalledWith(12);
     });
 
-    it('addSupplierPrice validates required fields and invalid itemType', async () => {
+    it('addSupplierPrice validates required fields, productId for PROCESS, and invalid itemType', async () => {
       const { service } = createHarness();
       await expect(service.addSupplierPrice({ supplierId: 1, itemId: 2, price: 0 })).rejects.toThrow(
         BadRequestException,
@@ -151,11 +187,14 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
         BadRequestException,
       );
       await expect(
+        service.addSupplierPrice({ supplierId: 1, itemId: 2, itemType: 'PROCESS', price: 100 }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
         service.addSupplierPrice({ supplierId: 1, itemId: 2, itemType: 'UNKNOWN', price: 100 }),
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('addSupplierPrice delegates MATERIAL and handles PROCESS routing update or 404', async () => {
+    it('addSupplierPrice delegates MATERIAL without touching PROCESS routing logic', async () => {
       const { service, supplierMaterialRepo, routingRepo } = createHarness();
       supplierMaterialRepo.findOne.mockResolvedValueOnce(null);
       const matRes = await service.addSupplierPrice({
@@ -166,26 +205,223 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
         isPreferred: false,
       });
       expect(matRes).toMatchObject({ price: 5000 });
+      expect(routingRepo.find).not.toHaveBeenCalled();
+    });
 
-      routingRepo.findOne.mockResolvedValueOnce(null);
-      await expect(
-        service.addSupplierPrice({
-          supplierId: 1,
-          itemId: 4,
+    describe('addSupplierPrice PROCESS routing branches', () => {
+      const adminUser = { id: 1, groupId: 1 };
+      const product = { id: 12, sku: 'SP-012', name: 'Áo thun Demo' };
+      const process = { id: 1, code: 'P_MAY', name: 'May vắt sổ' };
+      const supplier = { id: 12, name: 'Xưởng May Demo 01' };
+
+      function setupBaseEntities(h: ReturnType<typeof createHarness>) {
+        h.productRepo.findOne.mockResolvedValue(product);
+        h.processRepo.findOne.mockResolvedValue(process);
+        h.supplierRepo.findOne.mockResolvedValue(supplier);
+      }
+
+      it('branch 1: updates cost when (supplier, product, process) routing already exists', async () => {
+        const h = createHarness();
+        setupBaseEntities(h);
+        const existing = { id: 22, product_id: 12, process_id: 1, supplier_id: 12, cost: 1000 };
+        h.routingRepo.find.mockResolvedValueOnce([existing]);
+
+        const res = await h.service.addSupplierPrice({
+          supplierId: 12,
+          itemId: 1,
           itemType: 'PROCESS',
-          productId: 9,
-          price: 8000,
-        }),
-      ).rejects.toThrow(NotFoundException);
+          productId: 12,
+          price: 25000,
+        });
 
-      routingRepo.findOne.mockResolvedValueOnce({ id: 22, cost: 1000 });
-      const procRes = await service.addSupplierPrice({
-        supplierId: 1,
-        itemId: 4,
-        itemType: 'PROCESS',
-        price: 8500,
+        expect(h.routingRepo.manager.transaction).toHaveBeenCalled();
+        expect(res).toMatchObject({ id: 22, cost: 25000 });
+        expect(h.permCacheService.hasAny).not.toHaveBeenCalled();
       });
-      expect((procRes as any).cost).toBe(8500);
+
+      it('branch 2: returns 409 ROUTING_STEP_UNASSIGNED without confirmRouting, and assigns supplier + cost when confirmed with PRODUCT:update', async () => {
+        const h = createHarness({ hasProductUpdate: true });
+        setupBaseEntities(h);
+        const unassigned = {
+          id: 33,
+          product_id: 12,
+          process_id: 1,
+          supplier_id: null,
+          supplier: null,
+          step_name: 'May vắt sổ',
+          cost: 0,
+          step_order: 2,
+          is_required: false,
+        };
+        h.routingRepo.find.mockResolvedValueOnce([unassigned]);
+
+        const err: any = await h.service
+          .addSupplierPrice(
+            { supplierId: 12, itemId: 1, itemType: 'PROCESS', productId: 12, price: 25000 },
+            adminUser,
+          )
+          .catch((e) => e);
+        expect(err).toBeInstanceOf(ConflictException);
+        expect(err.getStatus()).toBe(409);
+        expect(err.getResponse()).toMatchObject({
+          code: 'ROUTING_STEP_UNASSIGNED',
+          productName: 'Áo thun Demo',
+          processName: 'May vắt sổ',
+        });
+        expect(h.routingRepo.save).not.toHaveBeenCalled();
+
+        h.routingRepo.find.mockResolvedValueOnce([{ ...unassigned }]);
+        const saved = await h.service.addSupplierPrice(
+          {
+            supplierId: 12,
+            itemId: 1,
+            itemType: 'PROCESS',
+            productId: 12,
+            price: 25000,
+            confirmRouting: true,
+          },
+          adminUser,
+        );
+        expect(h.permCacheService.hasAny).toHaveBeenCalledWith(1, [{ module: 'PRODUCT', action: 'update' }]);
+        expect(saved).toMatchObject({
+          id: 33,
+          supplier_id: 12,
+          cost: 25000,
+          step_order: 2,
+          is_required: false,
+        });
+      });
+
+      it('branch 2: returns 403 ForbiddenException when confirmRouting=true without PRODUCT:update', async () => {
+        const h = createHarness({ hasProductUpdate: false });
+        setupBaseEntities(h);
+        h.routingRepo.find.mockResolvedValueOnce([
+          { id: 33, product_id: 12, process_id: 1, supplier_id: null, supplier: null },
+        ]);
+
+        await expect(
+          h.service.addSupplierPrice(
+            {
+              supplierId: 12,
+              itemId: 1,
+              itemType: 'PROCESS',
+              productId: 12,
+              price: 25000,
+              confirmRouting: true,
+            },
+            { id: 2, groupId: 5 },
+          ),
+        ).rejects.toThrow(ForbiddenException);
+        expect(h.routingRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('branch 3: returns 409 ROUTING_STEP_MISSING without confirmRouting, and creates step_order=max+1, is_required=true when confirmed', async () => {
+        const h = createHarness({ hasProductUpdate: true });
+        setupBaseEntities(h);
+        h.routingRepo.find.mockResolvedValueOnce([]);
+
+        const err: any = await h.service
+          .addSupplierPrice(
+            { supplierId: 12, itemId: 1, itemType: 'PROCESS', productId: 12, price: 25000 },
+            adminUser,
+          )
+          .catch((e) => e);
+        expect(err).toBeInstanceOf(ConflictException);
+        expect(err.getStatus()).toBe(409);
+        expect(err.getResponse()).toMatchObject({
+          code: 'ROUTING_STEP_MISSING',
+          productName: 'Áo thun Demo',
+          processName: 'May vắt sổ',
+        });
+        expect(h.routingRepo.save).not.toHaveBeenCalled();
+
+        h.routingRepo.find
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([{ id: 1, step_order: 1 }, { id: 2, step_order: 3 }]);
+
+        const created = await h.service.addSupplierPrice(
+          {
+            supplierId: 12,
+            itemId: 1,
+            itemType: 'PROCESS',
+            productId: 12,
+            price: 25000,
+            confirmRouting: true,
+          },
+          adminUser,
+        );
+        expect(h.permCacheService.hasAny).toHaveBeenCalledWith(1, [{ module: 'PRODUCT', action: 'update' }]);
+        expect(created).toMatchObject({
+          product_id: 12,
+          process_id: 1,
+          supplier_id: 12,
+          step_name: 'May vắt sổ',
+          cost: 25000,
+          step_order: 4,
+          is_required: true,
+        });
+      });
+
+      it('branch 3: returns 403 ForbiddenException when confirmRouting=true without PRODUCT:update', async () => {
+        const h = createHarness({ hasProductUpdate: false });
+        setupBaseEntities(h);
+        h.routingRepo.find.mockResolvedValueOnce([]);
+
+        await expect(
+          h.service.addSupplierPrice(
+            {
+              supplierId: 12,
+              itemId: 1,
+              itemType: 'PROCESS',
+              productId: 12,
+              price: 25000,
+              confirmRouting: true,
+            },
+            { id: 2, groupId: 5 },
+          ),
+        ).rejects.toThrow(ForbiddenException);
+        expect(h.routingRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('branch 4: returns 409 ROUTING_STEP_OTHER_SUPPLIER and never modifies even with confirmRouting=true', async () => {
+        const h = createHarness({ hasProductUpdate: true });
+        setupBaseEntities(h);
+        const otherRow = {
+          id: 44,
+          product_id: 12,
+          process_id: 1,
+          supplier_id: 99,
+          supplier: { id: 99, name: 'Xưởng Khác Demo' },
+        };
+        h.routingRepo.find.mockResolvedValue([otherRow]);
+
+        for (const confirmRouting of [false, true]) {
+          const err: any = await h.service
+            .addSupplierPrice(
+              {
+                supplierId: 12,
+                itemId: 1,
+                itemType: 'PROCESS',
+                productId: 12,
+                price: 25000,
+                confirmRouting,
+              },
+              adminUser,
+            )
+            .catch((e) => e);
+          expect(err).toBeInstanceOf(ConflictException);
+          expect(err.getStatus()).toBe(409);
+          expect(err.getResponse()).toMatchObject({
+            code: 'ROUTING_STEP_OTHER_SUPPLIER',
+            productName: 'Áo thun Demo',
+            processName: 'May vắt sổ',
+            currentSupplierName: 'Xưởng Khác Demo',
+            message:
+              'Công đoạn May vắt sổ của sản phẩm Áo thun Demo đang giao cho xưởng Xưởng Khác Demo. Đổi xưởng trong Sản phẩm → Quy trình.',
+          });
+        }
+        expect(h.routingRepo.save).not.toHaveBeenCalled();
+      });
     });
 
     it('checkPrice returns default zero price', async () => {

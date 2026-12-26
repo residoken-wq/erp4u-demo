@@ -13,6 +13,7 @@ import useMobile from '../hooks/useMobile';
 import RichTextEditor from '../components/common/RichTextEditor';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import { aggregateSupplierReturnMetrics } from '../utils/purchaseReturnHelper';
+import { parseVndInput } from '../utils/manufacturerPriceHelper';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 
@@ -636,7 +637,7 @@ const SuppliersPage: React.FC = () => {
                                         <div style={{ fontWeight: 'bold', color: '#0050b3', marginBottom: 10 }}><PlusOutlined /> Thêm giá mới</div>
                                         <Select showSearch placeholder="Chọn Nguyên Liệu..." style={{ width: '100%', marginBottom: 10 }} options={materials} value={selectedMatId} onChange={setSelectedMatId} filterOption={(input, option: any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
                                         <Row gutter={10} style={{ marginBottom: 10 }}>
-                                            <Col span={12}><InputNumber style={{ width: '100%' }} placeholder="Giá nhập" addonAfter="₫" value={inputPrice} onChange={(v: any) => setInputPrice(v)} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Col>
+                                            <Col span={12}><InputNumber style={{ width: '100%' }} placeholder="Giá nhập" addonAfter="₫" value={inputPrice} onChange={(v: any) => setInputPrice(Number(v) || 0)} formatter={v => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={parseVndInput} /></Col>
                                             <Col span={12}><RangePicker style={{ width: '100%' }} value={dateRange} onChange={setDateRange} format="DD/MM/YY" /></Col>
                                         </Row>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

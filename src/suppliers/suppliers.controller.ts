@@ -85,8 +85,8 @@ export class SuppliersController {
   // --- QUẢN LÝ BẢNG GIÁ CHUNG (ManufacturersPage.tsx) ---
   @AnyPerm(['INVENTORY', 'create'], ['PURCHASE', 'create'])
   @Post('price')
-  async addSupplierPrice(@Body() b: any) {
-    return await this.s.addSupplierPrice(b); // Dùng await
+  async addSupplierPrice(@Body() b: any, @Req() req?: any) {
+    return await this.s.addSupplierPrice(b, req?.user); // Dùng await
   }
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
