@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Upload, Button, message, Alert, List, Typography, Progress, Table, Space } from 'antd';
 import { InboxOutlined, DownloadOutlined, CheckCircleOutlined, CloseCircleOutlined, WarningOutlined, FileExcelOutlined, ReloadOutlined } from '@ant-design/icons';
 import api from '../utils/api';
@@ -179,6 +179,20 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
         setSelectedFile(null);
     }
 
+    // Đang xem trước / đang gửi nhập thật: không cho đóng (tránh mất kết quả nhập).
+    const busy = uploading || submitting;
+    const handleClose = () => {
+        if (busy) return;
+        reset();
+        onClose();
+    };
+
+    // Reset khi mở modal để không thấy biên nhận/xem trước cũ.
+    useEffect(() => {
+        if (open) reset();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
+
     const previewSummary = summarizeSalesImportPreview(preview);
     const previewColumns = [
         {
@@ -325,9 +339,12 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
         <Modal
             title={title || "Import Excel"}
             open={open}
-            onCancel={() => { reset(); onClose(); }}
+            onCancel={handleClose}
+            maskClosable={!busy}
+            keyboard={!busy}
+            closable={!busy}
             footer={[
-                <Button key="close" onClick={() => { reset(); onClose(); }}>Đóng</Button>
+                <Button key="close" disabled={busy} onClick={handleClose}>Đóng</Button>
             ]}
             width={700}
         >

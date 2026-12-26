@@ -41,10 +41,14 @@ export function parseUploadModules(raw: unknown): string[] {
   }
   return unique;
 }
-/** `?dryRun=1|true|yes` ⇒ chế độ xem trước (không ghi DB). */
+/**
+ * Fail-safe: tham số `dryRun` có mặt và không thuộc `0|false|no|off` ⇒ xem trước (không ghi DB).
+ * Tham số vắng mặt ⇒ nhập thật.
+ */
 export function isDryRunFlag(raw: unknown): boolean {
-  const value = String(Array.isArray(raw) ? raw[0] : raw ?? '').trim().toLowerCase();
-  return value === '1' || value === 'true' || value === 'yes';
+  if (raw === undefined || raw === null) return false;
+  const value = String(Array.isArray(raw) ? raw[0] ?? '' : raw).trim().toLowerCase();
+  return !['0', 'false', 'no', 'off'].includes(value);
 }
 
 const TEMPLATE_MODULES = new Map<string, string[]>([

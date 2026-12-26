@@ -64,9 +64,10 @@ describe('POST /upload/sales ?dryRun (P16)', () => {
         return { controller, uploadService };
     }
 
-    it('isDryRunFlag chỉ bật với 1/true/yes', () => {
-        expect(['1', 'true', 'TRUE', 'yes', ['1']].map(isDryRunFlag)).toEqual([true, true, true, true, true]);
-        expect([undefined, '', '0', 'false', 'no'].map(isDryRunFlag)).toEqual([false, false, false, false, false]);
+    it('isDryRunFlag fail-safe: có mặt và không phải 0/false/no/off ⇒ xem trước', () => {
+        expect(['1', 'true', 'TRUE', 'yes', ['1'], 'on', 'y', 'enable', '', ' '].map(isDryRunFlag)).toEqual(Array(10).fill(true));
+        expect(['0', 'false', ' FALSE ', 'no', 'off', 'Off', ['0']].map(isDryRunFlag)).toEqual(Array(7).fill(false));
+        expect([undefined, null].map(isDryRunFlag)).toEqual([false, false]);
     });
 
     it('dryRun=1 gọi xem trước, không gọi nhập thật', async () => {
