@@ -102,4 +102,41 @@ describe('SystemSubscriptionController', () => {
     expect(res.subscription).toBeNull();
     expect(res.users).toEqual({ used: 3, max: 10 });
   });
+
+  describe('listInvoices', () => {
+    const invoice = {
+      id: 'inv-1', number: 'INV-0001', status: 'open', amount: 1000000, currency: 'VND',
+      issued_at: '2026-12-01T00:00:00.000Z', due_at: '2026-12-15T00:00:00.000Z', paid_at: null,
+      payment_instructions: 'Chuyen khoan Demo',
+    };
+    const make = (provider: SubscriptionInfoProvider) =>
+      new SystemSubscriptionController(provider, mockQuotaService, mockEntitlementProvider, mockDemoModeService);
+
+    it('requires SYSTEM.update or FINANCE.view permission', () => {
+      const keys = Reflect.getMetadataKeys(SystemSubscriptionController.prototype.listInvoices);
+      const metas = keys.map((k) => Reflect.getMetadata(k, SystemSubscriptionController.prototype.listInvoices));
+      expect(metas).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ tier: 'PERM', any: [{ module: 'SYSTEM', action: 'update' }, { module: 'FINANCE', action: 'view' }] }),
+        ]),
+      );
+    });
+
+    it('returns provider invoices', async () => {
+      const c = make({ getCurrent: async () => null, listInvoices: async () => [invoice] });
+      expect(await c.listInvoices()).toEqual([invoice]);
+    });
+
+    it('returns [] in demo mode without calling provider', async () => {
+      mockDemoModeService.isDemoMode.mockReturnValue(true);
+      const listInvoices = jest.fn().mockResolvedValue([invoice]);
+      const c = make({ getCurrent: async () => null, listInvoices });
+      expect(await c.listInvoices()).toEqual([]);
+      expect(listInvoices).not.toHaveBeenCalled();
+    });
+
+    it('returns [] when provider has no listInvoices', async () => {
+      expect(await make(new NullSubscriptionInfoProvider()).listInvoices()).toEqual([]);
+    });
+  });
 });
