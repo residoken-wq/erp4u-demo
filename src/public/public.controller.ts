@@ -188,16 +188,19 @@ export class PublicController {
                 applied_at: candidate.applied_at,
                 job_post: jobPost,
             },
-            job_post: jobPost,
-            assessment: assessment ? {
+            assessment: assessment && assessment.candidate_id === candidate.id ? {
                 status: assessment.status,
-                questions_json: Array.isArray(assessment.questions_json)
-                    ? assessment.questions_json.map(item => ({ question: item?.question }))
+                questions_json: assessment.status === 'PENDING' && Array.isArray(assessment.questions_json)
+                    ? assessment.questions_json.map(item => ({ question: typeof item?.question === 'string' ? item.question : '' }))
                     : [],
             } : null,
-            interviews: interviews.map(({ id, scheduled_at, location, meeting_link, result_status }) => ({
-                id, scheduled_at, location, meeting_link, result_status,
-            })),
+            interviews: interviews
+                .filter(row => row.candidate_id === candidate.id)
+                .map(({ id, scheduled_at, location, meeting_link, result_status }) => ({
+                    id, scheduled_at, location, result_status,
+                    // Chủ dự án 27/12: link họp luôn hiện cho ứng viên khi buổi phỏng vấn có link.
+                    ...(meeting_link ? { meeting_link } : {}),
+                })),
         };
     }
 
