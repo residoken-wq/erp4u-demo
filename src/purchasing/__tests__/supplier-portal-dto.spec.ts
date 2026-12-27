@@ -133,8 +133,9 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     expect(dto.items[0].print_design.layout_image_url).toMatch(/^\/api\/files\/s\//);
     expect(dto.items[1].print_design.layout_image_url).toBe(publicUrl);
     expect(dto.items[2].print_design.layout_image_url).toBeNull();
-    expect(dto.items[0].print_design.tech_pack).toBe(sales);
-    expect(dto.items[0].product.image_url).toBe(sales);
+    // Whitelist #640: tech_pack và ảnh sản phẩm không lộ ra ở trang chi tiết PO portal.
+    expect(dto.items[0].print_design.tech_pack).toBeUndefined();
+    expect(dto.items[0].product.image_url).toBeUndefined();
     expect(items[0].print_design.layout_image_url).toBe(sales);
     expect(toSupplierPortalPo({ items }).items[0].print_design.layout_image_url).toBeNull();
   });
