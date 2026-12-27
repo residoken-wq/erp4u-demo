@@ -1,4 +1,5 @@
 import { computeOrderReceivableFromPayments, resolveOrderReturnSummaryLoader } from './order-receivable';
+import { isInternalProductionOrder } from '../sales/internal-production-order';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { createHash } from 'node:crypto';
 import { lockFinanceRow, lockFinanceRows } from './finance-locks';
@@ -1979,11 +1980,12 @@ export class FinanceService {
         }
 
         // Lấy danh sách SO (bỏ QUOTATION, CANCELLED) - load relation customer để fallback tên
-        const sos = await this.orderRepo.find({
+        // Đơn "Sản xuất nội bộ" chỉ đặt hàng vào tồn kho (không khách, không doanh thu) → không thuộc báo cáo lợi nhuận SO.
+        const sos = (await this.orderRepo.find({
             where: { ...whereCondition, ...(actorId ? { assigned_to_id: actorId } : {}) },
             relations: ['customer', 'items', 'items.product'],
             order: { order_date: 'DESC' }
-        });
+        })).filter(so => !isInternalProductionOrder(so));
         if (sos.length === 0) return [];
 
         // Lấy Cost Breakdowns cho tất cả productIds
