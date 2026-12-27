@@ -232,7 +232,7 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
       SalesOrderStatus.DELIVERED,
       SalesOrderStatus.COMPLETED,
       SalesOrderStatus.CANCELLED,
-    ])('chặn xóa đơn hàng khi trạng thái là %s (chỉ cho phép SO_PENDING)', async (status) => {
+    ])('chặn xóa đơn hàng khi trạng thái là %s (chỉ cho phép SO_PENDING hoặc SO_CONFIRMED)', async (status) => {
       mockOrderRepo.findOne.mockResolvedValue({
         id: 20,
         order_code: 'SO-TEST-01',
@@ -339,6 +339,18 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
       mockOrderRepo.delete.mockRejectedValue(new Error('RESTRICT sales_returns'));
 
       await expect(service.deleteOrder(23)).rejects.toThrow(BadRequestException);
+    });
+
+    it('cho phép xóa đơn hàng ở trạng thái SO_CONFIRMED khi thỏa điều kiện', async () => {
+      mockOrderRepo.findOne.mockResolvedValue({
+        id: 24,
+        order_code: 'SO-TEST-CONFIRMED',
+        status: SalesOrderStatus.SO_CONFIRMED,
+      });
+      mockItemRepo.find.mockResolvedValue([]);
+
+      await expect(service.deleteOrder(24, false)).resolves.toEqual({ affected: 1 });
+      expect(mockOrderRepo.delete).toHaveBeenCalledWith(24);
     });
 
     it.skip('BUG: phải kiểm tra trực tiếp phiếu thu/hoàn tiền, hóa đơn VAT và tình trạng phiếu giao trước khi cho phép xóa SO/báo giá', () => {});

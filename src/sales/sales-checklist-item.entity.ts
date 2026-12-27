@@ -20,7 +20,7 @@ export class SalesChecklistItem {
     task_name: string;
 
     @Column({ length: 50 })
-    stage: string; // QUOTATION, SO_PENDING, IN_PRODUCTION, DELIVERED, POST_SALE
+    stage: string; // QUOTATION, SO_PENDING, SO_CONFIRMED, IN_PRODUCTION, DELIVERED, POST_SALE
 
     @Column({ default: false })
     is_completed: boolean;

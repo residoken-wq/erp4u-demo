@@ -379,7 +379,7 @@ export class PortalController {
                 .filter(o => o.status !== 'CANCELLED')
                 .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
             const activeOrders = orders.filter(o =>
-                ['SO_PENDING', 'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'PLANNED', 'MANUFACTURING_COMPLETED'].includes(o.status)
+                ['SO_PENDING', 'SO_CONFIRMED', 'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'PLANNED', 'MANUFACTURING_COMPLETED'].includes(o.status)
             ).length;
 
             const watermarkConfig = await this.configRepo.findOne({ where: { key: 'PORTAL_WATERMARK_IMAGE' } });

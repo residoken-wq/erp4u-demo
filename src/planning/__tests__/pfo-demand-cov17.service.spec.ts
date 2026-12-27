@@ -182,6 +182,20 @@ describe('PfoDemandService (TEST-COV17)', () => {
             expect(res).toEqual({ message: 'Đã xóa Lệnh SX thành công' });
         });
 
+        it('reverts linked SalesOrder to SO_CONFIRMED when confirmed_at is set', async () => {
+            const so = { id: 31, status: SalesOrderStatus.PLANNED, confirmed_at: new Date('2026-12-20T00:00:00Z') };
+            const pfo = { id: 15, sales_order: so };
+            pfoRepo.findOne.mockResolvedValue(pfo);
+            pfoRepo.manager.count.mockResolvedValue(0);
+
+            const res = await service.deletePfo(15);
+
+            expect(so.status).toBe(SalesOrderStatus.SO_CONFIRMED);
+            expect(orderRepo.save).toHaveBeenCalledWith(so);
+            expect(pfoRepo.remove).toHaveBeenCalledWith(pfo);
+            expect(res).toEqual({ message: 'Đã xóa Lệnh SX thành công' });
+        });
+
         it('deletes PFO cleanly when sales_order is null', async () => {
             const pfo = { id: 13, sales_order: null };
             pfoRepo.findOne.mockResolvedValue(pfo);

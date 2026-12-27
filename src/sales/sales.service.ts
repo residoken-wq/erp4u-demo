@@ -223,6 +223,20 @@ export function escapeSqlLikePattern(value: string): string {
     return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 // --- CHECKLIST TEMPLATES ---
+const EARLY_ORDER_CHECKLIST_TASKS: Array<{ code: string; name: string; sort: number }> = [
+    { code: 'SO_SAMPLE', name: 'Xác nhận mẫu (Upload hình, khách duyệt)', sort: 5 },
+    { code: 'SO_DEPOSIT', name: 'Thu đặt cọc (30-50%)', sort: 6 },
+    { code: 'SO_PLAN', name: 'Lập kế hoạch sản xuất', sort: 7 },
+];
+
+const PRE_PRODUCTION_STATUSES = [
+    SalesOrderStatus.SO_PENDING,
+    SalesOrderStatus.SO_CONFIRMED,
+    SalesOrderStatus.SAMPLE_APPROVED,
+    SalesOrderStatus.DEPOSITED,
+    SalesOrderStatus.PLANNED,
+];
+
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
     QUOTATION: [
         { code: 'QUOTE_CONTACT', name: 'Liên hệ khách hàng xác nhận yêu cầu', sort: 1 },
@@ -230,11 +244,8 @@ const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; so
         { code: 'QUOTE_FOLLOWUP', name: 'Follow-up báo giá (2-3 ngày)', sort: 3 },
         { code: 'QUOTE_CONFIRM', name: 'Xác nhận chốt đơn', sort: 4 },
     ],
-    SO_PENDING: [
-        { code: 'SO_SAMPLE', name: 'Xác nhận mẫu (Upload hình, khách duyệt)', sort: 5 },
-        { code: 'SO_DEPOSIT', name: 'Thu đặt cọc (30-50%)', sort: 6 },
-        { code: 'SO_PLAN', name: 'Lập kế hoạch sản xuất', sort: 7 },
-    ],
+    SO_PENDING: EARLY_ORDER_CHECKLIST_TASKS,
+    SO_CONFIRMED: EARLY_ORDER_CHECKLIST_TASKS,
     IN_PRODUCTION: [
         { code: 'PROD_UPDATE', name: 'Cập nhật tiến độ cho khách', sort: 8 },
         { code: 'PROD_QC', name: 'Kiểm tra chất lượng (QC) trước hoàn thành', sort: 9 },
@@ -2453,7 +2464,7 @@ export class SalesService {
                 throw new BadRequestException('Vui lòng dùng thao tác duyệt mẫu sản xuất riêng.');
             }
             if (sampleApproval !== undefined &&
-                ![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED, SalesOrderStatus.PLANNED].includes(order.status)) {
+                !PRE_PRODUCTION_STATUSES.includes(order.status)) {
                 throw new BadRequestException('Trạng thái hiện tại không cho phép thay đổi duyệt mẫu sản xuất.');
             }
 
@@ -2479,12 +2490,12 @@ export class SalesService {
                 throw new BadRequestException('Chỉ được hoàn tất đơn hàng đã giao đủ.');
             }
             if (transition === SalesOrderStatus.DEPOSITED &&
-                (![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED].includes(order.status) ||
+                (![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SO_CONFIRMED, SalesOrderStatus.SAMPLE_APPROVED].includes(order.status) ||
                     ![PaymentStatus.PARTIAL_PAID, PaymentStatus.PAID].includes(order.payment_status))) {
                 throw new BadRequestException('Chỉ được ghi nhận đặt cọc cho đơn đã có thanh toán và đang chờ hoặc đã duyệt mẫu.');
             }
             if (transition === SalesOrderStatus.IN_PRODUCTION &&
-                (![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED, SalesOrderStatus.PLANNED].includes(order.status) ||
+                (!PRE_PRODUCTION_STATUSES.includes(order.status) ||
                     !order.is_production_sample_approved)) {
                 throw new BadRequestException('Chỉ được bắt đầu sản xuất đơn đã duyệt mẫu và ở trạng thái phù hợp.');
             }
@@ -2851,6 +2862,7 @@ export class SalesService {
                 if (order.status !== SalesOrderStatus.SO_PENDING) {
                     throw new BadRequestException('Chỉ có thể xác nhận đơn hàng đang chờ xác nhận');
                 }
+                order.status = SalesOrderStatus.SO_CONFIRMED;
                 order.confirmed_at = new Date();
                 const items = manager.getRepository(SalesOrderItem);
                 const lines = await items.find({
@@ -2870,11 +2882,12 @@ export class SalesService {
                 await this.systemService.logAction(
                     'SALES_ORDERS', 'CONFIRM_ORDER', 'Xác nhận đơn hàng ' + order.order_code,
                     actor.id, actor.username, String(order.id),
-                    { old: { confirmed_at: null }, new: { confirmed_at: order.confirmed_at } },
+                    { old: { confirmed_at: null, status: SalesOrderStatus.SO_PENDING }, new: { confirmed_at: order.confirmed_at, status: order.status } },
                     undefined, order.confirmed_by_name, manager,
                 );
             }
             return {
+                status: order.status,
                 confirmed_at: order.confirmed_at,
                 confirmed_by_id: order.confirmed_by_id,
                 confirmed_by_name: order.confirmed_by_name,
@@ -2970,7 +2983,7 @@ export class SalesService {
         return this.updateOrderFields(id, {}, SalesOrderStatus.IN_PRODUCTION);
     }
 
-    /** Move a DEPOSITED order back to SO_PENDING; payments are kept as recorded. */
+    /** Move a DEPOSITED order back to SO_CONFIRMED (when confirmed) or SO_PENDING; payments are kept as recorded. */
     async revertOrderDeposit(id: number, reason: string, actor?: any) {
         const text = typeof reason === 'string' ? reason.trim() : '';
         const run = async (manager?: EntityManager) => {
@@ -2978,7 +2991,8 @@ export class SalesService {
             const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
             const order = await orders.findOne({ where: { id }, ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
             if (!order) throw new NotFoundException('Order Not Found');
-            if (order.status === SalesOrderStatus.SO_PENDING) return order;
+            const targetStatus = order.confirmed_at ? SalesOrderStatus.SO_CONFIRMED : SalesOrderStatus.SO_PENDING;
+            if (order.status === targetStatus) return order;
             if (!text) throw new BadRequestException('Vui lòng nhập lý do chuyển trạng thái đơn hàng.');
             if (order.status !== SalesOrderStatus.DEPOSITED) {
                 throw new BadRequestException('Chỉ được chuyển về chờ xử lý đơn hàng đang ở trạng thái đã đặt cọc.');
@@ -3003,14 +3017,14 @@ export class SalesService {
                 if (!checkReceiptPeriods) throw new BadRequestException('Không thể kiểm tra kỳ kế toán của phiếu thu.');
                 await checkReceiptPeriods(receipts.map(receipt => receipt.date), 'lùi trạng thái đơn bán có phiếu thu');
             }
-            order.status = SalesOrderStatus.SO_PENDING;
+            order.status = targetStatus;
             const saved = await orders.save(order);
             if (this.systemService && typeof this.systemService.logAction === 'function') {
                 await this.systemService.logAction(
                     'SALES', 'REVERT_STATUS',
-                    `Chuyển đơn ${order.order_code} từ DEPOSITED về SO_PENDING: ${text}`,
+                    `Chuyển đơn ${order.order_code} từ DEPOSITED về ${targetStatus}: ${text}`,
                     actor?.id ?? actor?.userId, actor?.username, order.order_code,
-                    { from: SalesOrderStatus.DEPOSITED, to: SalesOrderStatus.SO_PENDING, reason: text },
+                    { from: SalesOrderStatus.DEPOSITED, to: targetStatus, reason: text },
                     undefined, actor?.full_name, manager,
                 );
             }
@@ -3362,7 +3376,9 @@ export class SalesService {
         const order = await this.orderRepo.findOne({ where: { id }, relations: ['items'] });
         if (!order) throw new NotFoundException();
         for (const item of order.items) { item.is_sample_approved = true; await this.orderRepo.manager.save(item); }
-        if (order.status === SalesOrderStatus.SO_PENDING) order.status = SalesOrderStatus.SAMPLE_APPROVED;
+        if ([SalesOrderStatus.SO_PENDING, SalesOrderStatus.SO_CONFIRMED].includes(order.status)) {
+            order.status = SalesOrderStatus.SAMPLE_APPROVED;
+        }
         const saved = await this.orderRepo.save(order);
         await this.applyChecklistStage(saved.id, saved.status);
         return saved;
@@ -3482,7 +3498,7 @@ export class SalesService {
         return applyMerge(this.orderRepo, false);
     }
 
-    // --- DELETE ORDER (Only SO_PENDING status allowed) ---
+    // --- DELETE ORDER (Only SO_PENDING or SO_CONFIRMED status allowed) ---
     async deleteOrder(id: number, cascade: boolean = false) {
         const transactionHost = this.dataSource ?? this.orderRepo.manager;
         return transactionHost.transaction(async manager => {
@@ -3490,8 +3506,8 @@ export class SalesService {
             const order = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
             if (!order) throw new NotFoundException('Order not found');
 
-            if (order.status !== SalesOrderStatus.SO_PENDING) {
-                throw new BadRequestException('Chỉ có thể xóa đơn hàng ở trạng thái "Mới"');
+            if (![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SO_CONFIRMED].includes(order.status)) {
+                throw new BadRequestException('Chỉ có thể xóa đơn hàng ở trạng thái "Mới" hoặc "Đã xác nhận"');
             }
 
             const vouchers = manager.getRepository<Transaction>('Transaction');

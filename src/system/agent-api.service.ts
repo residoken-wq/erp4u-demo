@@ -25,6 +25,7 @@ export class AgentApiService {
         switch (systemStatus) {
             case SalesOrderStatus.QUOTATION:
             case SalesOrderStatus.SO_PENDING:
+            case SalesOrderStatus.SO_CONFIRMED:
             case SalesOrderStatus.SAMPLE_APPROVED:
                 return 'pending';
             case SalesOrderStatus.DEPOSITED:
@@ -53,7 +54,14 @@ export class AgentApiService {
             // Support both system status and bot simplified status
             if (['pending', 'processing', 'ready', 'delivered', 'cancelled'].includes(filters.status)) {
                 let systemStatuses = [];
-                if (filters.status === 'pending') systemStatuses = [SalesOrderStatus.QUOTATION, SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED];
+                if (filters.status === 'pending') {
+                    systemStatuses = [
+                        SalesOrderStatus.QUOTATION,
+                        SalesOrderStatus.SO_PENDING,
+                        SalesOrderStatus.SO_CONFIRMED,
+                        SalesOrderStatus.SAMPLE_APPROVED,
+                    ];
+                }
                 if (filters.status === 'processing') systemStatuses = [SalesOrderStatus.DEPOSITED, SalesOrderStatus.IN_PRODUCTION];
                 if (filters.status === 'ready') systemStatuses = [SalesOrderStatus.PLANNED, SalesOrderStatus.PARTIAL_DELIVERY];
                 if (filters.status === 'delivered') systemStatuses = [SalesOrderStatus.DELIVERED, SalesOrderStatus.COMPLETED];

@@ -47,7 +47,12 @@ export class PlanningService {
     async getSuggestion() {
         const rawOrders = await this.orderRepo.find({
             where: {
-                status: In([SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED]),
+                status: In([
+                    SalesOrderStatus.SO_PENDING,
+                    SalesOrderStatus.SO_CONFIRMED,
+                    SalesOrderStatus.SAMPLE_APPROVED,
+                    SalesOrderStatus.DEPOSITED,
+                ]),
             },
             relations: ['customer', 'items', 'items.product', 'deliveries', 'pfos'],
             order: { delivery_date: 'ASC' }

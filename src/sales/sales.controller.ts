@@ -499,7 +499,7 @@ export class SalesController {
         return this.s.deleteDelivery(deliveryId);
     }
 
-    // --- DELETE ORDER (Only SO_PENDING status allowed) ---
+    // --- DELETE ORDER (Only SO_PENDING or SO_CONFIRMED status allowed) ---
     @Perm('SALES', 'delete')
     @Delete(':id')
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
