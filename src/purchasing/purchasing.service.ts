@@ -427,7 +427,7 @@ export class PurchasingService {
             };
         };
 
-        const results: any[] = directTrans.map(t => {
+        const results: any[] = directTrans.filter(t => !t.is_external_order).map(t => {
             let allocAmount = Number(t.amount || 0);
             if (t.allocations && Array.isArray(t.allocations)) {
                 const matchAlloc = t.allocations.find((a: any) => a.poCode === po.po_code || a.po_id === po.id);
@@ -460,6 +460,7 @@ export class PurchasingService {
                 const siblingChildren = parentPo.child_pos?.length ? parentPo.child_pos : [po];
 
                 for (const pt of parentTrans) {
+                    if (pt.is_external_order) continue;
                     if (!results.some(r => r.id === pt.id)) {
                         let allocatedForThis: number | null = null;
                         if (pt.allocations && Array.isArray(pt.allocations)) {
@@ -510,6 +511,7 @@ export class PurchasingService {
                     .getMany();
 
                 for (const ct of childTrans) {
+                    if (ct.is_external_order) continue;
                     if (!results.some(r => r.id === ct.id)) {
                         results.push(mapPaymentHistoryItem(ct, Number(ct.amount || 0), {
                             source: 'CHILD_PO',
@@ -533,6 +535,7 @@ export class PurchasingService {
             parent_po: po.parent_po ? { id: po.parent_po.id, po_code: po.parent_po.po_code, total_amount: Number(po.parent_po.total_amount || 0), paid_amount: Number(po.parent_po.paid_amount || 0) } : null,
             child_pos: po.child_pos?.map((c: any) => ({ id: c.id, po_code: c.po_code, total_amount: Number(c.total_amount || 0), paid_amount: Number(c.paid_amount || 0) })) || [],
             remaining_amount: Math.max(0, await this.getPoNetPayable(po)),
+            external_vouchers: directTrans.filter(t => t.is_external_order).map(t => ({ ...t, cash_account: toSafeCashAccountDto(t.cash_account) })),
             history: results
         };
     }

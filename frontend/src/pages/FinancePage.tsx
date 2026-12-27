@@ -1,3 +1,4 @@
+import { defaultExternalOrder, orderKind } from '../utils/orderVoucher';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import usePendingActions from '../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../utils/paymentVoucherNumber';
@@ -101,6 +102,16 @@ const FinancePage: React.FC = () => {
     const [formTrans] = Form.useForm();
     const [formCat] = Form.useForm();
 
+    const linkedKind = orderKind(Form.useWatch('reference_code', formTrans), salesOrders);
+    const externalOrder = Form.useWatch('is_external_order', formTrans);
+    const resetOrderMode = (codes: string[], type: string) => {
+        const kind = orderKind(codes, salesOrders);
+        const external = editingTransaction ? !!editingTransaction.is_external_order : defaultExternalOrder(type, kind);
+        formTrans.setFieldsValue({
+            is_external_order: external,
+            allocations: external ? [] : buildReceiptAllocations(codes || [], formTrans.getFieldValue('amount'), salesOrders),
+        });
+    };
     const currentTransType = Form.useWatch('type', formTrans);
     const isRetail = Form.useWatch('is_retail', formTrans); // <--- Watch checkbox Income
     const isOtherExpense = Form.useWatch('is_other_expense', formTrans); // <--- Watch checkbox Expense
@@ -242,7 +253,8 @@ const FinancePage: React.FC = () => {
                         : normalizedRefCodes.join(', ') || null)
                 : values.reference_code;
 
-            const allocationError = receiptAllocationError(values.type, normalizedRefCodes, values.allocations);
+            const external = !!linkedKind && values.is_external_order === true;
+            const allocationError = !external && receiptAllocationError(values.type, normalizedRefCodes, values.allocations);
             if (allocationError) {
                 message.error(allocationError);
                 return;
@@ -251,6 +263,12 @@ const FinancePage: React.FC = () => {
             const payload = {
                 ...restValues,
                 reference_code: resolvedRefCode,
+                ...(!editingTransaction && linkedKind ? {
+                    reference_type: !external && linkedKind === 'SALES' && values.type === 'EXPENSE' ? 'SALES_REFUND' : linkedKind,
+                    is_external_order: external,
+                } : {}),
+                ...(external ? { allocations: null } : !editingTransaction && linkedKind === 'PURCHASE'
+                    ? { allocations: [{ poCode: resolvedRefCode, amount: values.amount }] } : {}),
                 ...(values.type === 'INCOME' && normalizedRefCodes.length > 1 ? { order_codes: normalizedRefCodes } : {}),
                 date: values.date.format('YYYY-MM-DD'),
                 type: values.type,
@@ -275,7 +293,12 @@ const FinancePage: React.FC = () => {
             setEditingTransaction(null);
             formTrans.resetFields();
             fetchData();
-        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi lưu'); }
+        } catch (e: any) {
+            const reason = e?.response?.data?.message || 'Lỗi lưu';
+            message.error(linkedKind === 'PURCHASE' && !externalOrder && String(reason).includes('vượt quá công nợ')
+                ? reason + ' Nếu là khoản phát sinh, chọn “Thu/chi ngoài gắn đơn”.'
+                : reason);
+        }
     };
 
     const handleEditTransaction = (record: any) => {
@@ -1668,7 +1691,10 @@ const FinancePage: React.FC = () => {
                     <Form.Item name="type" label="Loại phiếu" rules={[{ required: true }]}>
                         <Radio.Group
                             buttonStyle="solid"
-                            onChange={() => formTrans.setFieldsValue({ category_id: undefined })}
+                            onChange={event => {
+                                formTrans.setFieldsValue({ category_id: undefined });
+                                resetOrderMode(formTrans.getFieldValue('reference_code'), event.target.value);
+                            }}
                         >
                             <Radio.Button value="INCOME" style={{ color: 'green' }}>PHIẾU THU (+)</Radio.Button>
                             <Radio.Button value="EXPENSE" style={{ color: 'red' }}>PHIẾU CHI (-)</Radio.Button>
@@ -1739,7 +1765,7 @@ const FinancePage: React.FC = () => {
                                     onChange={(v: any) => {
                                         // Nhập số tiền sau khi đã chọn đơn: chia lại phân bổ cho các đơn đã chọn
                                         const codes = formTrans.getFieldValue('reference_code');
-                                        if (Array.isArray(codes) && codes.length > 0) {
+                                        if (!externalOrder && Array.isArray(codes) && codes.length > 0) {
                                             formTrans.setFieldsValue({ allocations: buildReceiptAllocations(codes, v, salesOrders) });
                                         }
                                     }}
@@ -1812,6 +1838,7 @@ const FinancePage: React.FC = () => {
                         <Form.Item name="reference_code" label="Mã tham chiếu (SO, PO, Hợp đồng...)">
                             <Select
                                 mode="tags"
+                                disabled={!!editingTransaction?.is_external_order}
                                 style={{ width: '100%' }}
                                 placeholder="Chọn đơn hàng SO hoặc nhập mã (PO, Hợp đồng...)"
                                 showSearch
@@ -1827,16 +1854,27 @@ const FinancePage: React.FC = () => {
                                         label: `${so.order_code}${custPart}${amountPart}`
                                     };
                                 })}
-                                onChange={(val: string[]) => {
-                                    // Tự động chia allocations theo giá trị đơn nếu đã nhập số tiền
-                                    formTrans.setFieldsValue({
-                                        allocations: buildReceiptAllocations(val, formTrans.getFieldValue('amount'), salesOrders),
-                                    });
-                                }}
+                                onChange={(val: string[]) => resetOrderMode(val, currentTransType)}
                             />
                         </Form.Item>
-                        
-                        <Form.List name="allocations">
+                        {linkedKind && (
+                            <Form.Item name="is_external_order" label="Liên kết đơn hàng">
+                                <Radio.Group disabled={!!editingTransaction} onChange={event => {
+                                    formTrans.setFieldsValue({
+                                        allocations: event.target.value ? [] : buildReceiptAllocations(
+                                            formTrans.getFieldValue('reference_code'), formTrans.getFieldValue('amount'), salesOrders),
+                                    });
+                                }}>
+                                    <Space direction="vertical">
+                                        <Radio value={false} disabled={linkedKind === 'PURCHASE' && currentTransType === 'INCOME'}>
+                                            Thanh toán cho đơn (tính vào công nợ)
+                                        </Radio>
+                                        <Radio value={true}>Thu/chi ngoài gắn đơn (không tính công nợ)</Radio>
+                                    </Space>
+                                </Radio.Group>
+                            </Form.Item>
+                        )}
+                        {!externalOrder && <Form.List name="allocations">
                             {(fields, { add, remove }) => (
                                 <>
                                     {fields.length > 0 && (
@@ -1878,7 +1916,7 @@ const FinancePage: React.FC = () => {
                                     )}
                                 </>
                             )}
-                        </Form.List>
+                        </Form.List>}
                     </div>
 
                     <Button type="primary" htmlType="submit" block size="large">Lưu Phiếu</Button>

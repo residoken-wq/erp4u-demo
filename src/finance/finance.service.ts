@@ -291,13 +291,13 @@ export class FinanceService {
                 .setFindOptions({ where, relations: { cash_account: true } })
                 .orderBy('tx.id', 'ASC')
                 .setLock('pessimistic_read', undefined, ['tx'])
-                .getMany();
+                .getMany().then(rows => rows.filter(row => !row.is_external_order));
         }
         return repo.find({
             where,
             ...(options?.forPosRefund ? { relations: { cash_account: true } } : {}),
             order: { date: 'DESC', created_at: 'DESC' },
-        });
+        }).then(rows => rows.filter(row => !row.is_external_order));
     }
 
     async getTransactionsForPoReferences(
@@ -311,6 +311,7 @@ export class FinanceService {
 
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
         const matchesPo = (tx: Transaction) => {
+            if (tx.is_external_order) return false;
             if (tx.reference_code && cleanCodes.includes(String(tx.reference_code).trim())) {
                 return true;
             }
@@ -481,7 +482,7 @@ export class FinanceService {
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
         }
-        if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || isOrderRefundTransaction(data) || this.isPurchasePayment(data) || this.accountingPeriodService)) {
+        if (!manager && (data.is_external_order || data.type === 'INCOME' || data.reference_type === 'SALES' || isOrderRefundTransaction(data) || this.isPurchasePayment(data) || this.accountingPeriodService)) {
             return this.runInTransaction(tx => this.saveNewTransaction(data, tx, actor));
         }
         return this.saveNewTransaction(data, manager, actor);
@@ -513,12 +514,29 @@ export class FinanceService {
     private static readonly NON_SALES_INCOME_RETURN_REF_TYPES = NON_SALES_INCOME_REFERENCE_TYPES;
 
     private isSalesReceiptPayload(data: Partial<Transaction>): boolean {
+        if (data.is_external_order) return false;
         const refTypeNorm = normalizeReferenceType(data.reference_type);
         if (refTypeNorm === 'SALES') return true;
         return data.type === 'INCOME' && !FinanceService.NON_SALES_INCOME_RETURN_REF_TYPES.has(String(refTypeNorm));
     }
 
     private async saveNewTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null) {
+        if (data.is_external_order !== undefined && typeof data.is_external_order !== 'boolean') {
+            throw new BadRequestException('Chế độ liên kết đơn không hợp lệ');
+        }
+        if (data.is_external_order) {
+            const code = String(data.reference_code ?? '').trim();
+            const kind = normalizeReferenceType(data.reference_type) || (/^PO[-_]/i.test(code) ? 'PURCHASE' : 'SALES');
+            if (!code || code.includes(',') || !['SALES', 'PURCHASE'].includes(kind) ||
+                !['INCOME', 'EXPENSE'].includes(data.type) || data.order_codes?.length > 1) {
+                throw new BadRequestException('Phiếu ngoài cần tham chiếu một đơn SO hoặc PO');
+            }
+            const order = kind === 'SALES'
+                ? await (manager?.getRepository(SalesOrder) ?? this.orderRepo).findOne({ where: { order_code: code } })
+                : await this.purchasingService.getPOByCode(code);
+            if (!order || order.status === 'CANCELLED') throw new BadRequestException('Không tìm thấy đơn hoặc đơn đã hủy');
+            data = { ...data, reference_type: kind, reference_code: code, allocations: null };
+        }
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
         const {
             account_id: _accAlias,
@@ -936,7 +954,7 @@ export class FinanceService {
                 const remaining = await this.getOrderRemainingReceivable(order, manager, options?.excludeTransactionId);
                 if (allocatedCents > Math.round(remaining * 100)) {
                     throw new BadRequestException(
-                        `Số tiền phân bổ cho đơn ${code} (${(allocatedCents / 100).toLocaleString()}đ) vượt quá số còn phải thu của đơn (${remaining.toLocaleString()}đ).`,
+                        `Số tiền phân bổ cho đơn ${code} (${(allocatedCents / 100).toLocaleString()}đ) vượt quá số còn phải thu của đơn (${remaining.toLocaleString()}đ). Nếu là khoản phát sinh, chọn “Thu/chi ngoài gắn đơn”.`,
                     );
                 }
             }
@@ -951,7 +969,7 @@ export class FinanceService {
         const receiptAmount = Number(trans.amount || 0);
         if (Math.round(receiptAmount * 100) > Math.round(remaining * 100)) {
             throw new BadRequestException(
-                `Số tiền thu cho đơn ${code} (${receiptAmount.toLocaleString()}đ) vượt quá số còn phải thu của đơn (${remaining.toLocaleString()}đ).`,
+                `Số tiền thu cho đơn ${code} (${receiptAmount.toLocaleString()}đ) vượt quá số còn phải thu của đơn (${remaining.toLocaleString()}đ). Nếu là khoản phát sinh, chọn “Thu/chi ngoài gắn đơn”.`,
             );
         }
     }
@@ -1012,6 +1030,7 @@ export class FinanceService {
     }
 
     private async syncReceiptOrders(receipt: Transaction, manager?: EntityManager) {
+        if (receipt.is_external_order) return;
         for (const code of [...new Set(this.referenceCodes(receipt))].sort()) {
             await this.syncSOPaymentStatus(code, manager);
         }
@@ -1164,7 +1183,7 @@ export class FinanceService {
     }
 
     private isPurchasePayment(trans: Transaction | null) {
-        return trans?.type === 'EXPENSE' && ['PURCHASE', 'BULK_PURCHASE'].includes(normalizeReferenceType(trans.reference_type));
+        return !trans?.is_external_order && trans?.type === 'EXPENSE' && ['PURCHASE', 'BULK_PURCHASE'].includes(normalizeReferenceType(trans.reference_type));
     }
 
     private purchasePaymentRefs(splits: any[]) {
@@ -1364,13 +1383,13 @@ export class FinanceService {
         if ([...salesOrders, ...purchaseOrders].some(parent => parent?.status === 'CANCELLED')) {
             throw new BadRequestException('Không thể thay đổi giao dịch của chứng từ đã hủy');
         }
-        const salesReceipt = trans.type === 'INCOME' && (trans.reference_type === 'SALES' || salesOrders.length > 0);
+        const salesReceipt = !trans.is_external_order && trans.type === 'INCOME' && (trans.reference_type === 'SALES' || salesOrders.length > 0);
         const approvingSalesDraft = approving && (salesReceipt || isOrderRefundTransaction(trans)) && trans.status === 'DRAFT';
         const isApprovingDraftPurchaseRefund =
             approving &&
             trans.reference_type === 'PURCHASE_RETURN_REFUND' &&
             trans.status === 'DRAFT';
-        if (!metadataOnly && ((!isApprovingDraftPurchaseRefund && purchaseOrders.some(parent => parent?.status === 'COMPLETED'))
+        if (!trans.is_external_order && !metadataOnly && ((!isApprovingDraftPurchaseRefund && purchaseOrders.some(parent => parent?.status === 'COMPLETED'))
             || (!approvingSalesDraft && salesOrders.some(order => order.status === SalesOrderStatus.COMPLETED)))) {
             throw new BadRequestException('Chứng từ đã hoàn thành — lập bút toán điều chỉnh');
         }
@@ -1408,7 +1427,7 @@ export class FinanceService {
         if (locked) {
             const trans = locked.row;
             const payslip = await this.lockPayslipForVoucher(trans, manager);
-            if (trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
+            if (!trans.is_external_order && trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
                 const rawSplits = Array.isArray(trans.allocations) ? trans.allocations : [];
                 const splits = rawSplits.length
                     ? rawSplits
@@ -1660,7 +1679,7 @@ export class FinanceService {
             where: { reference_code: order.order_code, type: 'INCOME' },
         });
         const legacyReceipt = existingReceipts.find(tx => {
-            if (tx.type !== 'INCOME' || tx.reference_code !== order.order_code) {
+            if (tx.is_external_order || tx.type !== 'INCOME' || tx.reference_code !== order.order_code) {
                 return false;
             }
             const desc = String(tx.description || '').trim();
@@ -1751,7 +1770,15 @@ export class FinanceService {
         }
         const metadataOnly = account || this.isMetadataOnly(data);
 
-        const isPurchaseExpense =
+        if (data.is_external_order !== undefined && data.is_external_order !== Boolean(trans.is_external_order)) {
+            throw new BadRequestException('Không thể đổi chế độ liên kết của phiếu đã lưu');
+        }
+        if (trans.is_external_order && ((data.reference_code !== undefined && data.reference_code !== trans.reference_code) ||
+            (data.reference_type !== undefined && data.reference_type !== trans.reference_type) ||
+            (data.allocations != null && (!Array.isArray(data.allocations) || data.allocations.length)))) {
+            throw new BadRequestException('Không thể đổi đơn hoặc phân bổ công nợ cho phiếu ngoài');
+        }
+        const isPurchaseExpense = !trans.is_external_order &&
             trans.type === 'EXPENSE' &&
             (normalizeReferenceType(trans.reference_type) === 'PURCHASE' ||
                 normalizeReferenceType(trans.reference_type) === 'BULK_PURCHASE' ||
@@ -1779,7 +1806,7 @@ export class FinanceService {
         const nextType = data.type !== undefined ? data.type : trans.type;
         const nextMerged = { ...trans, ...data, type: nextType, reference_type: nextReferenceType };
         const isCashFlow = isCashFlowReferenceType(nextReferenceType);
-        if (!metadataOnly && isCashFlow) {
+        if (!metadataOnly && isCashFlow && !trans.is_external_order) {
             this.assertReceiptAllocationTotal(nextMerged);
             if (this.isSalesReceiptPayload(nextMerged)) {
                 await this.assertSalesReceiptParent(nextMerged, manager, {
@@ -1936,7 +1963,7 @@ export class FinanceService {
             .innerJoin(q => q.select('v.id', 'voucher_id')
                 .addSelect('jsonb_array_elements(' + lines + ')', 'line')
                 .from('transactions', 'v')
-                .where('v.status = :status')
+                .where('v.status = :status AND v.is_external_order = false')
                 .andWhere(`(v.reference_code = ANY(:codes) OR
                     jsonb_path_query_array(v.allocations, '$[*].refCode') ?| CAST(:codes AS text[]))`),
                 'parts', 'parts.voucher_id = t.id')
