@@ -378,7 +378,7 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
 
   it.each([
     { receiptBasis: null, shipping: 0, expected: 1_100_000 },
-    { receiptBasis: 'PRE_VAT', shipping: 25_000, expected: 1_025_000 },
+    { receiptBasis: 'PRE_VAT', shipping: 25_000, expected: 1_000_000 },
   ])('recalculates a legacy direct receipt using PO VAT and the stored basis ($receiptBasis)', async ({
     receiptBasis, shipping, expected,
   }) => {
@@ -397,7 +397,7 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
     });
   });
 
-  it('attributes pooled receipt value, shipping and returns to the linked child items', async () => {
+  it('attributes pooled receipt value and returns to the linked child items without adding receipt shipping', async () => {
     const { service, poRepo, receiptRepo, returnRepo } = makeService();
     poRepo.findOne.mockResolvedValueOnce({
       id: 101, parent_po_id: 100, po_code: 'PO-C1', type: POType.MATERIAL, vat_rate: 10,
@@ -417,7 +417,7 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
     }]);
 
     await expect(service.getPurchaseReversalBalance(101, undefined, true)).resolves.toMatchObject({
-      received_payable_amount: 236,
+      received_payable_amount: 216,
       returned_payable_amount: 100,
     });
   });

@@ -110,17 +110,17 @@ describe('Supplier purchase balances', () => {
         const aggregates = { createQueryBuilder: query, find: async () => [] } as any;
         const cashFlow = new CashFlowService(aggregates, aggregates, inventory, null);
         const summary = await cashFlow.getCashFlowSummary();
-        expect(summary).toMatchObject({ payablesTotal: 796, forecast7Days: -1396 });
-        expect(await supplierService.findAll()).toEqual([expect.objectContaining({ debt: 796 })]);
+        expect(summary).toMatchObject({ payablesTotal: 781, forecast7Days: -1396 });
+        expect(await supplierService.findAll()).toEqual([expect.objectContaining({ debt: 781 })]);
         expect(await cashFlow.getPayables()).toEqual([expect.objectContaining({
-            remaining: 796,
+            remaining: 781,
             orders: [
-                expect.objectContaining({ po_code: partial.po_code, remaining: 316 }),
+                expect.objectContaining({ po_code: partial.po_code, remaining: 301 }),
                 expect.objectContaining({ po_code: child.po_code, remaining: 480 }),
             ],
         })]);
 
-        for (const [po, expected] of [[partial, 316], [child, 480], [refunded, 0], [cancelled, 0]] as const) {
+        for (const [po, expected] of [[partial, 301], [child, 480], [refunded, 0], [cancelled, 0]] as const) {
             const balance = await inventory.getPurchaseReversalBalance(po.id, undefined, po.id === child.id);
             expect(calculatePurchasePayable(
                 po.total_amount, po.paid_amount, balance.received_payable_amount, balance.returned_payable_amount,

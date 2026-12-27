@@ -34,6 +34,9 @@ import { acquireClientRequestLock, canonicalClientRequestFingerprint, normalizeC
 import {
     PurchaseVatBasis,
     calculatePurchaseAmountByVatBasis,
+    calculatePurchaseItemsSubtotal,
+    calculatePurchaseLineSubtotal,
+    calculatePurchaseOrderTotals,
     getPurchaseVatBasis,
     inferPurchaseVatBasis,
     pickPurchaseVatBasis,
@@ -191,7 +194,6 @@ export class PurchasingService {
             paid_amount: 0
         });
 
-        let total = 0;
         po.items = [];
         if (data.items) {
             for (const i of data.items) {
@@ -205,16 +207,15 @@ export class PurchasingService {
                 item.back_color = i.back_color || ''; // --- MỚI: Màu NPL ---
                 item.quantity = Number(i.quantity);
                 item.unit_price = Number(i.unit_price);
-                item.subtotal = item.quantity * item.unit_price;
-                total += item.subtotal;
+                item.subtotal = calculatePurchaseLineSubtotal(item.quantity, item.unit_price);
                 po.items.push(item);
             }
         }
         // Chốt cơ sở VAT tại lúc tạo PO; đổi cài đặt sau này không tính lại PO này
         const vatBasis = await this.getPurchaseVatBasis();
         po.vat_basis = vatBasis;
-        po.total_amount = calculatePurchaseAmountByVatBasis({
-            preVatGoodsAmount: total,
+        po.total_amount = calculatePurchaseOrderTotals({
+            items: po.items,
             vatRate: po.vat_rate,
             shippingFee: Number(data.shipping_fee || 0),
             vatBasis,
@@ -344,7 +345,49 @@ export class PurchasingService {
             }
         }
         // ------------------------------------------------
-        return { ...po, remaining_amount: Math.max(0, await this.getPoNetPayable(po)) };
+        const completedReceipts = typeof this.grRepo?.find === 'function'
+            ? await this.grRepo.find({
+                where: {
+                    po_id: po.type === POType.POOLED
+                        ? In([po.id, ...(po.child_pos || []).filter(c => c.status !== POStatus.CANCELLED).map(c => c.id)])
+                        : po.id,
+                    status: GoodsReceiptStatus.COMPLETED,
+                },
+            })
+            : [];
+        const receiptShippingFee = Math.round(
+            (completedReceipts || []).reduce(
+                (sum, r) => sum + Number(r.shipping_fee || 0),
+                0,
+            ),
+        );
+        const itemsPreVat = calculatePurchaseItemsSubtotal(po.items);
+        const vatBasis = pickPurchaseVatBasis(
+            [po.vat_basis],
+            inferPurchaseVatBasis(
+                Number(po.total_amount || 0),
+                Math.round(itemsPreVat),
+                Number(po.vat_rate || 0),
+            ),
+        );
+        const breakdown = po.type === POType.POOLED
+            ? {
+                preVatAmount: Math.round(Number(po.total_amount || 0)),
+                vatAmount: 0,
+            }
+            : calculatePurchaseOrderTotals({
+                items: po.items,
+                vatRate: po.vat_rate,
+                vatBasis,
+            });
+        return {
+            ...po,
+            vat_basis: po.vat_basis ?? vatBasis,
+            items_subtotal: breakdown.preVatAmount,
+            vat_amount: breakdown.vatAmount,
+            receipt_shipping_fee: receiptShippingFee,
+            remaining_amount: Math.max(0, await this.getPoNetPayable(po)),
+        };
     }
 
     async getPOPaymentHistory(poId: number) {
@@ -617,7 +660,7 @@ export class PurchasingService {
                 }
             }
 
-            return this.applyAndSavePoUpdate(po, data, poRepo, poItemRepo, manager.getRepository(GoodsReceipt));
+            return this.applyAndSavePoUpdate(po, data, poRepo, poItemRepo);
         });
     }
 
@@ -694,7 +737,7 @@ export class PurchasingService {
     }
 
     /**
-     * Net payable of a PO: value actually received (capped at the PO total plus pooled shipping)
+     * Net payable of a PO: value actually received (capped at the PO total)
      * minus completed purchase returns/debt offsets minus amount paid.
      * Mirrors the payable formula used when applying supplier credit.
      */
@@ -717,14 +760,12 @@ export class PurchasingService {
         received_payable_amount?: number | null;
         returned_payable_amount?: number;
         debt_allocated_payable_amount?: number;
-        pooled_receipt_shipping_amount?: number;
     }) {
         return calculatePurchasePayable(
             po.total_amount,
             po.paid_amount,
             balance.received_payable_amount ?? po.delivery_info?.short_close?.received_payable_amount ?? null,
             Number(balance.returned_payable_amount || 0) + Number(balance.debt_allocated_payable_amount || 0),
-            balance.pooled_receipt_shipping_amount,
         );
     }
 
@@ -790,7 +831,6 @@ export class PurchasingService {
             const remainingAmount = this.calculatePurchasePayable(po, balance);
             const receivedValue = this.calculatePurchasePayable({ ...po, paid_amount: 0 }, {
                 received_payable_amount: balance.received_payable_amount,
-                pooled_receipt_shipping_amount: balance.pooled_receipt_shipping_amount,
             });
             const closedAt = new Date().toISOString();
             const who = this.actorOf(actor);
@@ -884,45 +924,36 @@ export class PurchasingService {
         data: any,
         poRepo: Repository<PurchaseOrder>,
         poItemRepo: Repository<PurchaseOrderItem>,
-        grRepo?: Repository<GoodsReceipt>,
     ) {
         const hasItemsUpdate = Boolean(data.items && Array.isArray(data.items));
         const hasVatUpdate = data.vat_rate !== undefined;
         const hasShippingUpdate = data.shipping_fee !== undefined;
 
-        const previousItemsTotal = (po.items || []).reduce((sum, i) => sum + Number(i.subtotal || 0), 0);
+        const previousItemsTotal = calculatePurchaseItemsSubtotal(po.items);
         const previousVatRate = po.vat_rate;
         this.applyPoUpdateFields(po, data);
         if (hasItemsUpdate) {
             this.applyPoItemsUpdate(po, data.items);
+            for (const item of po.items || []) {
+                item.subtotal = calculatePurchaseLineSubtotal(item.quantity, item.unit_price);
+            }
             await poItemRepo.save(po.items);
         }
 
-        if ((hasItemsUpdate || hasVatUpdate || hasShippingUpdate) && po.type !== POType.POOLED) {
-            const itemsTotal = (po.items || []).reduce((sum, i) => sum + Number(i.subtotal || 0), 0);
-            let previousShippingFee = 0;
-            if ((!hasShippingUpdate || !po.vat_basis) && po.id && typeof grRepo?.find === 'function') {
-                const receipts = await grRepo.find({
-                    where: { po_id: po.id, status: GoodsReceiptStatus.COMPLETED },
-                });
-                previousShippingFee = (receipts || []).reduce(
-                    (sum, r) => sum + Number(r.shipping_fee || 0),
-                    0,
-                );
-            }
+        if ((hasItemsUpdate || hasVatUpdate || hasShippingUpdate || (po.items?.length ?? 0) > 0) && po.type !== POType.POOLED) {
             const vatBasis = pickPurchaseVatBasis(
                 [po.vat_basis],
                 inferPurchaseVatBasis(
                     po.total_amount,
-                    Math.round(previousItemsTotal) + Math.round(previousShippingFee),
+                    Math.round(previousItemsTotal),
                     previousVatRate,
                 ),
             );
             if (!po.vat_basis) po.vat_basis = vatBasis;
-            po.total_amount = calculatePurchaseAmountByVatBasis({
-                preVatGoodsAmount: itemsTotal,
+            po.total_amount = calculatePurchaseOrderTotals({
+                items: po.items,
                 vatRate: po.vat_rate,
-                shippingFee: hasShippingUpdate ? Number(data.shipping_fee || 0) : previousShippingFee,
+                ...(hasShippingUpdate ? { shippingFee: Number(data.shipping_fee || 0) } : {}),
                 vatBasis,
             }).totalAmount;
         }
@@ -969,7 +1000,7 @@ export class PurchasingService {
                     poItem.print_design_id = itemDTO.print_design_id;
                     poItem.print_design = { id: itemDTO.print_design_id } as any;
                 }
-                poItem.subtotal = Number(poItem.quantity) * Number(poItem.unit_price);
+                poItem.subtotal = calculatePurchaseLineSubtotal(poItem.quantity, poItem.unit_price);
             }
         }
     }

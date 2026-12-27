@@ -3594,7 +3594,7 @@ export class PurchaseReturnsService {
       }
     }
 
-    const { returned: priorReturnedByPo, pooledShipping } = this.getPurchaseAmounts(
+    const { returned: priorReturnedByPo } = this.getPurchaseAmounts(
       parentReceipts, priorReturns.filter(prev => prev.id !== ret.id), [...poById.values()], true,
     );
 
@@ -3637,7 +3637,7 @@ export class PurchaseReturnsService {
       const returnAmount = round2(v.total_with_vat + shipShare);
       const priorReturned = priorReturnedByPo.get(pid) || 0;
       const committed = Number(targetPo.total_amount || 0);
-      const poTotal = round2(committed + (pooledShipping.get(pid) ?? 0));
+      const poTotal = round2(committed);
 
       let effectivePaid = round2(Number(targetPo.paid_amount || 0));
       if (
@@ -4374,7 +4374,6 @@ export class PurchaseReturnsService {
     for (const receipt of receipts) {
       if (receipt.status !== GoodsReceiptStatus.COMPLETED) continue;
       const items = [...(receipt.items || [])].sort((a, b) => a.id - b.id);
-      const shipping = Math.round(Number(receipt.shipping_fee || 0));
       const weightsByItem = new Map<number, number>();
       let subtotal = 0;
       let snapshotVatRate = 0;
@@ -4401,7 +4400,6 @@ export class PurchaseReturnsService {
           ? calculatePurchaseAmountByVatBasis({
             preVatGoodsAmount: subtotal,
             vatRate: isDirectReceipt ? Number(po.vat_rate || 0) : snapshotVatRate,
-            shippingFee: shipping,
             vatBasis,
           }).totalAmount
           : NaN;
@@ -4412,15 +4410,12 @@ export class PurchaseReturnsService {
         .sort((a, b) => a.key - b.key);
       const ownWeights = weights.filter(({ key }) => childByItem.get(key)?.parent_po_id === receipt.po_id);
       if (!ownWeights.length) continue;
-      // Giữ tổng công nợ đã chốt trên phiếu gộp, kể cả khi chỉ đang xem một PO con.
-      const goodsByItem = this.distributeAmountProportionally(amount - shipping, weights);
-      const shippingByItem = this.distributeAmountProportionally(shipping, weights);
+      // Phí vận chuyển trên phiếu nhập kho không tính vào công nợ NCC, chỉ phân bổ giá trị hàng (+ VAT).
+      const goodsByItem = this.distributeAmountProportionally(amount, weights);
       for (const { key } of ownWeights) {
         const id = childByItem.get(key)!.id;
-        const freight = shippingByItem.get(key) ?? 0;
-        const share = Number.isFinite(subtotal) ? (goodsByItem.get(key) ?? 0) + freight : NaN;
+        const share = Number.isFinite(subtotal) ? (goodsByItem.get(key) ?? 0) : NaN;
         received.set(id, (received.get(id) ?? 0) + share);
-        pooledShipping.set(id, (pooledShipping.get(id) ?? 0) + freight);
       }
     }
     for (const ret of returns) {
@@ -4571,10 +4566,9 @@ export class PurchaseReturnsService {
       const reduced = inputs.reduced.get(order.id) ?? 0;
       const paidBefore = inputs.paid.get(order.id) ?? Number(order.paid_amount || 0);
       const paidAfter = round2(paidBefore - (paidReducedByPo.get(order.id) || 0));
-      const shipping = inputs.pooledShipping.get(order.id);
-      const before = calculatePurchasePayable(order.total_amount, paidBefore, received, reduced, shipping);
+      const before = calculatePurchasePayable(order.total_amount, paidBefore, received, reduced);
       const after = calculatePurchasePayable(
-        order.total_amount, paidAfter, received, round2(reduced + Number(b.return_amount || 0)), shipping,
+        order.total_amount, paidAfter, received, round2(reduced + Number(b.return_amount || 0)),
       );
       return { po_id: order.id, capacity: Math.max(0, round2(before - after)) };
     });
@@ -4589,7 +4583,6 @@ export class PurchaseReturnsService {
         capacity: calculatePurchasePayable(
           order.total_amount, inputs.paid.get(order.id) ?? order.paid_amount,
           inputs.received.get(order.id) ?? 0, inputs.reduced.get(order.id) ?? 0,
-          inputs.pooledShipping.get(order.id),
         ),
       }));
     const { allocations } = allocatePurchaseDebtReduction(debtReduced, sources, others);
@@ -4648,7 +4641,7 @@ export class PurchaseReturnsService {
         ))`, { ids, receiptPoIds })
         .getMany(),
     ]);
-    const { received, returned, pooledShipping } = this.getPurchaseAmounts(receipts, returns, orders, true);
+    const { received, returned } = this.getPurchaseAmounts(receipts, returns, orders, true);
     const allocated = await this.loadDebtAllocationsByPo(ids, manager);
     return orders.map(order => {
       const committedAmount = Number(order.total_amount);
@@ -4663,7 +4656,6 @@ export class PurchaseReturnsService {
           committedAmount, order.paid_amount,
           forecast ? committedAmount : received.get(order.id) ?? 0,
           round2((returned.get(order.id) ?? 0) + (allocated.get(order.id) ?? 0)),
-          pooledShipping.get(order.id),
         ),
       };
     });

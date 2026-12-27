@@ -304,7 +304,7 @@ describe('InventoryService — Transfer, AdjustStock (KHO_MAU) & ConfirmReceipt 
   });
 
   describe('confirmReceipt (debt, shipping fee, return_snapshot, BOM NPL deduction)', () => {
-    it('snapshots unit_price + vat_rate, adds shipping_fee to supplier debt & PO total, deducts BOM NPL, and routes BTP to KHO_BTP', async () => {
+    it('snapshots unit_price + vat_rate, keeps shipping_fee out of supplier debt & PO total, deducts BOM NPL, and routes BTP to KHO_BTP', async () => {
       const po = {
         id: 50,
         po_code: 'PO-GC-50',
@@ -363,9 +363,11 @@ describe('InventoryService — Transfer, AdjustStock (KHO_MAU) & ConfirmReceipt 
         product_id: 10,
       });
 
-      // Supplier debt += 5 * 100000 + 8% VAT (40000) + 50000 = 590000 (100000 + 590000 = 690000)
-      expect(suppliers[0].debt).toBe(690000);
-      expect(pos[0].total_amount).toBe(1050000);
+      // Supplier debt += 5 * 100000 + 8% VAT (40000) = 540000 (100000 + 540000 = 640000); shipping_fee is NOT added to debt/PO
+      expect(result.receipt.shipping_fee).toBe(50000);
+      expect(result.receipt.payable_amount).toBe(540000);
+      expect(suppliers[0].debt).toBe(640000);
+      expect(pos[0].total_amount).toBe(1000000);
 
       // Supplier NPL consumed: (5 + 2) * 1.5 = 10.5 from 30 -> 19.5
       expect(supplierStocks[0].quantity).toBe(19.5);
@@ -405,6 +407,58 @@ describe('InventoryService — Transfer, AdjustStock (KHO_MAU) & ConfirmReceipt 
       expect(supplierStocks[0]?.quantity ?? 0).toBe(available);
       expect(supplierTxs).toHaveLength(0);
       expect(histories.some((history) => history.warehouse === 'NCC:1')).toBe(false);
+    });
+
+    it('keeps po.total_amount at 2,460,000 and excludes 175,000 receipt shipping_fee from supplier.debt and payable_amount', async () => {
+      const po = {
+        id: 60,
+        po_code: 'PO-GC-PFO1-V1-7084693',
+        type: 'OUTSOURCING',
+        status: POStatus.ORDERED,
+        supplier_id: 1,
+        vat_rate: 0,
+        vat_basis: 'POST_VAT',
+        total_amount: 2460000,
+      };
+      const poItems = [
+        { id: 601, po_id: 60, product_id: 10, quantity: 30, unit_price: 24000 },
+        { id: 602, po_id: 60, product_id: 10, quantity: 28, unit_price: 30000 },
+        { id: 603, po_id: 60, product_id: 10, quantity: 30, unit_price: 30000 },
+      ];
+      const receipt: any = {
+        id: 80,
+        code: 'PN-80',
+        po_id: 60,
+        status: GoodsReceiptStatus.DRAFT,
+        shipping_fee: 0,
+        purchase_order: po,
+        items: [
+          { id: 801, receipt_id: 80, product_id: 10, po_item_id: 601, quantity: 30 },
+          { id: 802, receipt_id: 80, product_id: 10, po_item_id: 602, quantity: 28 },
+          { id: 803, receipt_id: 80, product_id: 10, po_item_id: 603, quantity: 30 },
+        ],
+      };
+
+      const { service, suppliers, pos } = createHarness({
+        pos: [po],
+        poItems,
+        receipts: [receipt],
+        suppliers: [{ id: 1, name: 'NCC Demo 01', debt: 0 }],
+        bomsBySku: {},
+      });
+
+      const result = await service.confirmReceipt(
+        80,
+        { actual_receive_date: '2026-12-27', shipping_fee: 175000 },
+        'KHO_NPL',
+        'kho.demo',
+      );
+
+      expect(result.receipt.status).toBe(GoodsReceiptStatus.COMPLETED);
+      expect(result.receipt.shipping_fee).toBe(175000);
+      expect(result.receipt.payable_amount).toBe(2460000);
+      expect(pos[0].total_amount).toBe(2460000);
+      expect(suppliers[0].debt).toBe(2460000);
     });
   });
 });

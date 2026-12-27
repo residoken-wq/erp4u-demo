@@ -62,6 +62,47 @@ function pickStoredPurchaseVatBasis(
 }
 
 /**
+ * Thành tiền một dòng PO = quantity * unit_price (công thức dùng chung BE & FE).
+ * Giữ tích thô để tổng header làm tròn theo đồng ở calculatePurchaseAmountByVatBasis.
+ */
+export function calculatePurchaseLineSubtotal(
+  quantity: number | string | null | undefined,
+  unitPrice: number | string | null | undefined,
+): number {
+  const qty = Number(quantity);
+  const price = Number(unitPrice);
+  const safeQty = Number.isFinite(qty) ? qty : 0;
+  const safePrice = Number.isFinite(price) ? price : 0;
+  return safeQty * safePrice;
+}
+
+/**
+ * Tổng tiền hàng trước VAT của danh sách dòng PO.
+ * Mặc định tính lại từ quantity * unit_price; chỉ dùng subtotal lưu sẵn khi preferStoredSubtotal=true (PO gộp đã cộng dồn).
+ */
+export function calculatePurchaseItemsSubtotal(
+  items?: Array<{
+    quantity?: number | string | null;
+    unit_price?: number | string | null;
+    subtotal?: number | string | null;
+  }> | null,
+  options?: { preferStoredSubtotal?: boolean },
+): number {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+  return items.reduce((sum, item) => {
+    if (
+      options?.preferStoredSubtotal &&
+      item?.subtotal !== undefined &&
+      item?.subtotal !== null
+    ) {
+      const sub = Number(item.subtotal);
+      return sum + (Number.isFinite(sub) ? sub : 0);
+    }
+    return sum + calculatePurchaseLineSubtotal(item?.quantity, item?.unit_price);
+  }, 0);
+}
+
+/**
  * Tính tổng tiền PO / công nợ NCC làm tròn theo đồng dựa trên cơ sở VAT.
  * - POST_VAT: tiền hàng làm tròn theo đồng + VAT làm tròn theo đồng + phí ship làm tròn theo đồng.
  * - PRE_VAT: tiền hàng làm tròn theo đồng + phí ship làm tròn theo đồng (không cộng VAT).
@@ -91,6 +132,45 @@ export function calculatePurchaseAmountByVatBasis(params: {
     shippingFee,
     totalAmount: preVatAmount + vatAmount + shippingFee,
   };
+}
+
+/**
+ * Công thức thống nhất tính chi tiết & tổng tiền PO từ danh sách dòng, VAT % và phí vận chuyển.
+ */
+export function calculatePurchaseOrderTotals(params: {
+  items?: Array<{
+    quantity?: number | string | null;
+    unit_price?: number | string | null;
+    subtotal?: number | string | null;
+  }> | null;
+  vatRate?: number | string | null;
+  shippingFee?: number | string | null;
+  vatBasis?: PurchaseVatBasis | null;
+  preferStoredSubtotal?: boolean;
+}): {
+  preVatAmount: number;
+  vatAmount: number;
+  shippingFee: number;
+  totalAmount: number;
+} {
+  const preVatGoodsAmount = calculatePurchaseItemsSubtotal(params.items, {
+    preferStoredSubtotal: params.preferStoredSubtotal,
+  });
+  const parsedVatRate =
+    params.vatRate !== undefined && params.vatRate !== null
+      ? Number(params.vatRate)
+      : 0;
+  const parsedShipping =
+    params.shippingFee !== undefined && params.shippingFee !== null
+      ? Number(params.shippingFee)
+      : 0;
+
+  return calculatePurchaseAmountByVatBasis({
+    preVatGoodsAmount,
+    vatRate: Number.isFinite(parsedVatRate) ? parsedVatRate : 0,
+    shippingFee: Number.isFinite(parsedShipping) ? parsedShipping : 0,
+    vatBasis: params.vatBasis ?? 'POST_VAT',
+  });
 }
 
 export function inferPurchaseVatBasis(

@@ -23,6 +23,12 @@ import ScanReviewPurchaseOrderModal from '../components/documents/ScanReviewPurc
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
+import {
+    calculatePurchaseItemsSubtotal,
+    calculatePurchaseLineSubtotal,
+    calculatePurchaseOrderTotals,
+    sumCompletedPoReceiptsShippingFee,
+} from '../utils/poCalculation';
 
 const { RangePicker } = DatePicker;
 
@@ -441,6 +447,7 @@ const PurchasingPage: React.FC = () => {
 
     const viewDetail = async (record: any) => {
         try {
+            setPoReceipts([]);
             // Gọi API để lấy data enriched thay vì dùng record từ list
             const res = await api.get(`/purchasing/${record.id}`);
             const poDetail = res.data;
@@ -1032,7 +1039,7 @@ const PurchasingPage: React.FC = () => {
                 }
             },
             { title: 'Đơn giá (Gốc)', dataIndex: 'unit_price', align: 'right' as const, render: (v: number) => Number(v || 0).toLocaleString() },
-            { title: 'Thành tiền', align: 'right' as const, render: (r: any) => <b>{Number((r.quantity || 0) * (r.unit_price || 0)).toLocaleString()}</b> }
+            { title: 'Thành tiền', align: 'right' as const, render: (r: any) => <b>{calculatePurchaseLineSubtotal(r.quantity, r.unit_price).toLocaleString()}</b> }
         ];
 
         return (
@@ -1062,6 +1069,43 @@ const PurchasingPage: React.FC = () => {
         }
         return attr?.back_color;
     }).filter(Boolean)));
+
+    const receiptShippingFee = poReceipts.length > 0
+        ? sumCompletedPoReceiptsShippingFee(poReceipts)
+        : Math.round(Number(currentPO?.receipt_shipping_fee || 0));
+
+    const modalPoTotals = (() => {
+        if (currentPO?.type === 'POOLED') {
+            const preVatAmount = Math.round(
+                calculatePurchaseItemsSubtotal(editingItems, { preferStoredSubtotal: true }),
+            );
+            const hasChildVat = Array.isArray(currentPO?.child_pos) && currentPO.child_pos.length > 0
+                ? currentPO.child_pos.some((c: any) => Number(c?.vat_rate || 0) > 0)
+                : Number(currentPO?.vat_rate || 0) > 0;
+            const vatAmount = hasChildVat
+                ? Math.max(0, Math.round(Number(currentPO?.total_amount || 0)) - preVatAmount)
+                : 0;
+            return {
+                preVatAmount,
+                vatAmount,
+                shippingFee: 0,
+                totalAmount: preVatAmount + vatAmount,
+            };
+        }
+        return calculatePurchaseOrderTotals({
+            items: editingItems,
+            vatRate: currentPO?.vat_rate,
+            vatBasis: currentPO?.vat_basis,
+        });
+    })();
+
+    const modalRemainingAmount =
+        currentPO?.remaining_amount !== undefined && currentPO?.remaining_amount !== null
+            ? Math.min(
+                  Number(currentPO.remaining_amount),
+                  Math.max(0, modalPoTotals.totalAmount - Number(currentPO?.paid_amount || 0)),
+              )
+            : Math.max(0, modalPoTotals.totalAmount - Number(currentPO?.paid_amount || 0));
 
     return (
         <div>
@@ -1392,9 +1436,11 @@ const PurchasingPage: React.FC = () => {
                             ]}
                         />
                     </Descriptions.Item>
-                    <Descriptions.Item label="Tổng tiền">
+                    <Descriptions.Item label="Tiền hàng">
+                        <b>{modalPoTotals.preVatAmount.toLocaleString()} ₫</b>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Thuế VAT">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <b style={{ fontSize: 16 }}>{Number(currentPO?.total_amount || 0).toLocaleString()} ₫</b>
                             <InputNumber 
                                 size="small"
                                 addonBefore="VAT %" 
@@ -1403,10 +1449,22 @@ const PurchasingPage: React.FC = () => {
                                 value={currentPO?.vat_rate} 
                                 onChange={v => setCurrentPO({...currentPO, vat_rate: v})} 
                             />
+                            <span>= <b>{modalPoTotals.vatAmount.toLocaleString()} ₫</b></span>
+                            {currentPO?.vat_basis === 'PRE_VAT' && <Tag color="default">Trước VAT</Tag>}
+                        </div>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Tổng tiền" span={2}>
+                        <div>
+                            <b style={{ fontSize: 16 }}>{modalPoTotals.totalAmount.toLocaleString()} ₫</b>
+                            {receiptShippingFee > 0 && (
+                                <div style={{ color: '#8c8c8c', fontSize: 12, marginTop: 2 }}>
+                                    Phí vận chuyển (phiếu nhập kho): {receiptShippingFee.toLocaleString()} ₫ — không tính vào công nợ NCC
+                                </div>
+                            )}
                         </div>
                     </Descriptions.Item>
                     <Descriptions.Item label="Đã trả" contentStyle={{ color: 'green', fontWeight: 'bold' }}>{Number(currentPO?.paid_amount).toLocaleString()} ₫</Descriptions.Item>
-                    <Descriptions.Item label="Còn lại" contentStyle={{ color: 'red' }}>{Number(currentPO?.remaining_amount ?? 0).toLocaleString()} ₫</Descriptions.Item>
+                    <Descriptions.Item label="Còn lại" contentStyle={{ color: 'red' }}>{modalRemainingAmount.toLocaleString()} ₫</Descriptions.Item>
                     <Descriptions.Item label="Ngày giao hàng">
                         <DatePicker
                             style={{ width: '100%' }}
@@ -1462,6 +1520,7 @@ const PurchasingPage: React.FC = () => {
                 <Tabs defaultActiveKey="1" items={[
                     {
                         key: '1', label: 'Chi tiết Đơn hàng', children: (
+                            <>
                             <Table
                                 dataSource={editingItems}
                                 rowKey="id"
@@ -1661,7 +1720,7 @@ const PurchasingPage: React.FC = () => {
                                                     const newItems = [...editingItems];
                                                     newItems[index].quantity = newQ;
                                                     // Note: Giữ nguyên logic subtotal = SL Gốc * Đơn giá (gốc)
-                                                    newItems[index].subtotal = newQ * Number(newItems[index].unit_price);
+                                                    newItems[index].subtotal = calculatePurchaseLineSubtotal(newQ, newItems[index].unit_price);
                                                     setEditingItems(newItems);
                                                 }}
                                                 addonAfter={unit}
@@ -1678,7 +1737,7 @@ const PurchasingPage: React.FC = () => {
                                                 onChange={(v) => {
                                                     const newItems = [...editingItems];
                                                     newItems[index].unit_price = Number(v);
-                                                    newItems[index].subtotal = Number(newItems[index].quantity) * Number(v);
+                                                    newItems[index].subtotal = calculatePurchaseLineSubtotal(newItems[index].quantity, v);
                                                     setEditingItems(newItems);
                                                 }}
                                             />
@@ -1711,11 +1770,30 @@ const PurchasingPage: React.FC = () => {
                                             </div>
                                         )
                                     },
-                                    { title: 'Thành tiền', render: (r: any) => <b>{Number(r.subtotal).toLocaleString()}</b> }
+                                    {
+                                        title: 'Thành tiền',
+                                        render: (r: any) => {
+                                            const lineSubtotal = currentPO?.type === 'POOLED' && r.subtotal !== undefined && r.subtotal !== null
+                                                ? Number(r.subtotal)
+                                                : calculatePurchaseLineSubtotal(r.quantity, r.unit_price);
+                                            return <b>{lineSubtotal.toLocaleString()}</b>;
+                                        }
+                                    }
 
                                 ]}
 
                             />
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 24, marginTop: 12, padding: '8px 12px', background: '#fafafa', borderRadius: 4, border: '1px solid #f0f0f0' }}>
+                                <span>Tiền hàng: <b>{modalPoTotals.preVatAmount.toLocaleString()} ₫</b></span>
+                                <span>VAT: <b>{modalPoTotals.vatAmount.toLocaleString()} ₫</b></span>
+                                <span>Tổng tiền PO: <b style={{ color: '#cf1322' }}>{modalPoTotals.totalAmount.toLocaleString()} ₫</b></span>
+                                {receiptShippingFee > 0 && (
+                                    <span style={{ color: '#8c8c8c' }}>
+                                        Phí vận chuyển (phiếu nhập kho): {receiptShippingFee.toLocaleString()} ₫ — không tính vào công nợ NCC
+                                    </span>
+                                )}
+                            </div>
+                            </>
                         )
                     },
                     // Renamed from key '3' to '2' effectively in the UI flow, or just keep key logic simpler
@@ -2137,8 +2215,10 @@ const PurchasingPage: React.FC = () => {
                                                                     // Quy đổi cm sang m nếu cần
                                                                     const meters = maxH > 100 ? maxH / 100 : maxH;
                                                                     if (currentPO?.type === 'OUTSOURCING' || newItems[index].material?.unit?.toLowerCase().includes('m') || !newItems[index].material) {
-                                                                        newItems[index].quantity = Number(meters.toFixed(2));
-                                                                        newItems[index].qty = Number(meters.toFixed(2));
+                                                                        const nextQty = Number(meters.toFixed(2));
+                                                                        newItems[index].quantity = nextQty;
+                                                                        newItems[index].qty = nextQty;
+                                                                        newItems[index].subtotal = calculatePurchaseLineSubtotal(nextQty, newItems[index].unit_price);
                                                                     }
                                                                 }
                                                             }

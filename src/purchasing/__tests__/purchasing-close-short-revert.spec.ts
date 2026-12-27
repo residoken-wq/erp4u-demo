@@ -137,7 +137,7 @@ describe('PurchasingService — close short-shipped PO, revert to draft, net pay
       expect(await service.getPoNetPayable(saved)).toBe(netPayable);
     });
 
-    it('accounts for pooled shipping in the received value cap and net payable', async () => {
+    it('does not add pooled receipt shipping to the received value cap or net payable', async () => {
       po.paid_amount = 100;
       balance = {
         received_payable_amount: 1200,
@@ -146,11 +146,11 @@ describe('PurchasingService — close short-shipped PO, revert to draft, net pay
         pooled_receipt_shipping_amount: 80,
       };
       const netPayable = await service.getPoNetPayable(po);
-      expect(netPayable).toBe(905);
+      expect(netPayable).toBe(825);
 
       const saved = await service.closeShortPO(10, 'NCC hết hàng', actor);
       expect(saved.remaining_amount).toBe(netPayable);
-      expect(saved.delivery_info.short_close.received_payable_amount).toBe(1080);
+      expect(saved.delivery_info.short_close.received_payable_amount).toBe(1000);
     });
   });
 
