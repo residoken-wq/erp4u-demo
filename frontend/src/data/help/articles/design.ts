@@ -243,8 +243,8 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên thiết kế', 'Nhân viên sản xuất'],
         verifiedAt: { sha: 'fb9cf46864b08869ed1592ceab335e10b659bb95', date: '2026-12-07' },
         evidence: [
-            'frontend/src/pages/PortalQuotePage.tsx:322',
-            'src/public/public.controller.ts:497',
+            'frontend/src/pages/PortalQuotePage.tsx:311',
+            'src/public/public.controller.ts:523',
             'src/public/portal-design-status.ts:9',
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderDetail.tsx:37',
