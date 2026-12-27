@@ -3,7 +3,15 @@ import React, { useEffect, useState, useMemo } from 'react';
 import SafeHtml from '../common/SafeHtml';
 import { Grid, Switch, Tag, Tooltip, Modal, Form, Select, Button, Checkbox, Row, Col, Input, DatePicker, Divider, Card, AutoComplete, message, Spin, Alert } from 'antd';
 import { PrinterOutlined, ReloadOutlined, SaveOutlined, FileSyncOutlined, EyeOutlined, SyncOutlined } from '@ant-design/icons';
-import { contractStatus, hasSavedContract, type ContractRevision } from '../../utils/contractStatus';
+import { contractStatus, type ContractRevision } from '../../utils/contractStatus';
+import {
+    getPortalSaveConfirmContent,
+    getPortalSwitchConfirmContent,
+    nextPortalConfirmedOnToggle,
+    shouldPromptPortalSave,
+    type PortalConfirmAction,
+    type PortalContractState,
+} from '../../utils/contractPortalConfirm';
 import { formatVndAmount } from '../../utils/manufacturerPriceHelper';
 import dayjs from 'dayjs';
 import { parseContractSignDate, serializeContractSignDate } from '../../utils/contractSignDate';
@@ -107,13 +115,15 @@ function TemplatePicker({ templates, value, onChange, hasContent }: {
     />;
 }
 
-function PortalSwitch({ value, onChange, html }: {
+function PortalSwitch({ value, onChange, html, order }: {
     value?: boolean;
     onChange?: (visible: boolean) => void;
     html: string;
+    order?: PortalContractState | null;
 }) {
     const [confirming, setConfirming] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
+    const content = getPortalSwitchConfirmContent(order);
     return <>
         <Switch checked={!!value} aria-label="Cho khách xem hợp đồng trên Portal"
             onChange={checked => {
@@ -121,11 +131,11 @@ function PortalSwitch({ value, onChange, html }: {
                 setShowPreview(false);
                 setConfirming(true);
             }} /> Cho khách xem hợp đồng trên Portal
-        <Modal open={confirming} title="Cho khách xem hợp đồng trên Portal?"
-            width={showPreview ? 840 : 480} okText="Bật hiển thị" cancelText="Hủy"
+        <Modal open={confirming} title={content.title}
+            width={showPreview ? 840 : 480} okText={content.okText} cancelText={content.cancelText}
             onCancel={() => setConfirming(false)}
             onOk={() => { onChange?.(true); setConfirming(false); }}>
-            <p>Khách sẽ thấy bản hiện tại sau khi lưu, kể cả bản nháp.</p>
+            <p>{content.description}</p>
             <Button icon={<EyeOutlined />} onClick={() => setShowPreview(!showPreview)}>
                 {showPreview ? 'Ẩn xem trước' : 'Xem trước'}
             </Button>
@@ -135,23 +145,23 @@ function PortalSwitch({ value, onChange, html }: {
     </>;
 }
 
-function confirmPortalSave(publishNow: boolean) {
+function confirmPortalSave(publishNow: boolean, order?: PortalContractState | null) {
+    const content = getPortalSaveConfirmContent(publishNow, order);
     return new Promise<boolean | null>(resolve => {
         const dialog = Modal.confirm({
             // Bản nháp không hiện trên portal; khách chỉ thấy khi phát hành phiên bản (Lưu & tạo phiên bản).
-            title: publishNow
-                ? 'Khách sẽ xem được hợp đồng này trên Portal ngay sau khi lưu. Tiếp tục?'
-                : 'Bản nháp chưa hiện cho khách. Khi phát hành phiên bản, khách sẽ xem được hợp đồng trên Portal. Giữ cho khách xem?',
+            title: content.title,
+            content: content.description,
             width: 580,
-            okText: 'Lưu và cho khách xem',
-            cancelText: 'Huỷ',
+            okText: content.okText,
+            cancelText: content.cancelText,
             onOk: () => resolve(true),
             onCancel: () => resolve(null),
             footer: (_, { OkBtn, CancelBtn }) => (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
                     <CancelBtn />
                     <Button onClick={() => { resolve(false); dialog.destroy(); }}>
-                        Lưu, chưa cho khách xem
+                        {content.turnOffText}
                     </Button>
                     <OkBtn />
                 </div>
@@ -179,7 +189,8 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
         return () => { active.current = false; };
     }, []);
     const saveLock = React.useRef(false);
-    const portalConfirmed = React.useRef(false);
+    const portalConfirmedAction = React.useRef<PortalConfirmAction | null>(null);
+    const [revisionSeq, setRevisionSeq] = useState(0);
     const [revisions, setRevisions] = useState<ContractRevision[]>([]);
     useEffect(() => {
         setRevisions([]);
@@ -191,7 +202,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             })
             .catch(() => { /* Giữ trạng thái từ đơn nếu không tải được lịch sử. */ });
         return () => controller.abort();
-    }, [open, initialData?.id, initialData?.contract_html, initialData?.contract_status]);
+    }, [open, initialData?.id, initialData?.contract_html, initialData?.contract_status, initialData?.version, revisionSeq]);
     const status = useMemo(() => contractStatus(initialData, revisions), [initialData, revisions]);
     const [autoFillValues, setAutoFillValues] = useState<boolean>(true);
     const [sellerInfo, setSellerInfo] = useState<Record<string, string>>({});
@@ -237,7 +248,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
 
             const initialVars = initialData.contract_variables || {};
             
-            portalConfirmed.current = false;
+            portalConfirmedAction.current = null;
             form.resetFields();
             const templateId = initialData.contract_template_id || (templates.length > 0 ? templates[0].id : undefined);
             form.setFieldsValue({
@@ -594,11 +605,16 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                 return;
             }
             let visible = values.is_contract_visible;
-            if (visible && !portalConfirmed.current && !hasSavedContract(initialData)) {
-                const choice = await confirmPortalSave(createVersion);
+            if (shouldPromptPortalSave({
+                visible,
+                confirmedAction: portalConfirmedAction.current,
+                publishNow: createVersion,
+                order: initialData,
+            })) {
+                const choice = await confirmPortalSave(createVersion, initialData);
                 if (!active.current || choice === null) return;
                 visible = choice;
-                portalConfirmed.current = true; // đã chọn trong hộp thoại: lần lưu sau (khi lỗi API, chưa nạp lại) không hỏi lại
+                portalConfirmedAction.current = createVersion ? 'publish' : 'draft'; // đã chọn cho hành động lưu này: lần thử lại cùng hành động không hỏi lại
                 form.setFieldValue('is_contract_visible', visible);
             }
             const sign_date = serializeContractSignDate(values.sign_date);
@@ -611,6 +627,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                 create_version: createVersion,
             }, { timeout: 60000 });
             if (!active.current) return;
+            if (createVersion) setRevisionSeq(seq => seq + 1);
             message.success(createVersion ? "Đã lưu hợp đồng và tạo phiên bản mới!" : "Đã lưu bản nháp hợp đồng thành công!");
 
             if (onSuccess) onSuccess();
@@ -712,7 +729,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             <Row gutter={isMobile ? 0 : 24} style={isMobile ? undefined : { height: '70vh' }}>
                 <Col xs={24} md={7} style={isMobile ? { marginBottom: 12 } : { borderRight: '1px solid #f0f0f0', height: '100%', overflowY: 'auto', overflowWrap: 'anywhere', paddingRight: 10 }}>
                     <Form form={form} layout="vertical" disabled={saving} onValuesChange={changed => {
-                        if ('is_contract_visible' in changed) portalConfirmed.current = changed.is_contract_visible;
+                        if ('is_contract_visible' in changed) portalConfirmedAction.current = nextPortalConfirmedOnToggle();
                         else handleGeneratePreview();
                     }}>
                         <Card title="Thông Tin Chung" size="small" bordered={false}>
@@ -723,7 +740,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                                 <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} placeholder="Chọn ngày ký" />
                             </Form.Item>
                             <Form.Item name="is_contract_visible" style={{ marginBottom: 0 }}>
-                                <PortalSwitch html={finalHtmlToSave} />
+                                <PortalSwitch html={finalHtmlToSave} order={initialData} />
                             </Form.Item>
                         </Card>
 
