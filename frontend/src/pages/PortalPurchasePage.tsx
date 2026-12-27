@@ -1,3 +1,5 @@
+import PrivateImage from '../components/common/PrivateImage';
+import { isPrivateFileUrl, openFileUrl } from '../utils/privateFile';
 import React, { useEffect, useState } from 'react';
 import SafeHtml from '../components/common/SafeHtml';
 import { useParams } from 'react-router-dom';
@@ -347,7 +349,19 @@ const PortalPurchasePage: React.FC = () => {
                             },
                             {
                                 title: 'Sơ đồ Bố cục',
-                                render: (r: any) => r.print_design?.layout_image_url ? <a href={r.print_design.layout_image_url} target="_blank" rel="noreferrer"><img src={r.print_design.layout_image_url} style={{height: 50, objectFit: 'contain'}} alt="layout" /></a> : 'Chưa có'
+                                render: (r: any) => {
+                                    const url = r.print_design?.layout_image_url;
+                                    if (!url) return 'Chưa có';
+                                    // Anonymous suppliers cannot call the authenticated signing endpoint.
+                                    if (isPrivateFileUrl(url) && !localStorage.getItem('token')) {
+                                        return 'Chưa có liên kết xem sơ đồ';
+                                    }
+                                    return (
+                                        <Button type="link" style={{ height: 'auto' }} onClick={() => void openFileUrl(url)}>
+                                            <PrivateImage src={url} style={{ height: 50, objectFit: 'contain' }} alt="Sơ đồ bố cục" />
+                                        </Button>
+                                    );
+                                }
                             },
                             {
                                 title: 'Loại',

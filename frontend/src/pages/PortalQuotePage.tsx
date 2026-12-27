@@ -1,3 +1,6 @@
+import { normalizeSignedUrlsForStorage } from '../utils/privateFile';
+import SignedHtml from '../components/common/SignedHtml';
+import PrivateImage from '../components/common/PrivateImage';
 import { PrintButton } from '../components/QuotationTemplate';
 import React, { useEffect, useRef, useState } from 'react';
 import { portalHeader } from '../utils/portalOrder';
@@ -107,7 +110,7 @@ const fixContractImageUrls = (html: string): string => {
     );
     // Fix relative URLs in img src (e.g. src="/uploads/...")
     fixed = fixed.replace(
-        /src="(\/[^"]+)"/g,
+        /src="(\/(?!api\/files\/)[^"]+)"/g,
         `src="${window.location.origin}$1"`
     );
     return fixed;
@@ -255,7 +258,7 @@ const PortalQuote: React.FC = () => {
     const handleSendComment = async () => {
         if (!commentText) return;
         try {
-            await axios.post(`${API_URL}/public/portal/quote/${uuid}/comment`, { content: commentText, name: data?.customer_name || 'Khách hàng' });
+            await axios.post(`${API_URL}/public/portal/quote/${uuid}/comment`, { content: normalizeSignedUrlsForStorage(commentText), name: data?.customer_name || 'Khách hàng' });
             setCommentText(''); fetchQuote(); message.success('Đã gửi tin nhắn');
         } catch (e: any) {
             if (e?.response?.status === 429) {
@@ -818,8 +821,6 @@ const PortalQuote: React.FC = () => {
                                             const openMatch = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
                                             if (openMatch) {
                                                 imgSrc = `https://drive.google.com/thumbnail?id=${openMatch[1]}&sz=w1000`;
-                                            } else if (url.startsWith('/api/files/')) {
-                                                imgSrc = `${API_URL.replace(/\/api\/?$/, '')}${url}`;
                                             }
                                             return (
                                                 <div
@@ -837,17 +838,11 @@ const PortalQuote: React.FC = () => {
                                                     onClick={() => handlePreview(imgSrc)}
                                                 >
                                                     <Watermark {...getWatermarkProps('rgba(0,0,0,0.2)', 16)}>
-                                                        <img
+                                                        <PrivateImage
                                                             src={imgSrc}
                                                             alt={`Mẫu ${index + 1}`}
                                                             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                                            onError={(e) => {
-                                                                const target = e.target as HTMLImageElement;
-                                                                target.style.display = 'none';
-                                                                if (target.parentElement && target.parentElement.parentElement) {
-                                                                    target.parentElement.parentElement.innerHTML = '<div style="color:#999;text-align:center;padding:20px;font-size:12px;">Lỗi tải hình</div>';
-                                                                }
-                                                            }}
+                                                            fallback={<span>Lỗi tải hình</span>}
                                                         />
                                                     </Watermark>
                                                 </div>
@@ -1011,7 +1006,7 @@ const PortalQuote: React.FC = () => {
                                     </Button>
                                 }
                             >
-                                <SafeHtml
+                                <SignedHtml
                                     profile="rich"
                                     html={fixContractImageUrls(data.contract_html)}
                                     style={{
@@ -1053,7 +1048,7 @@ const PortalQuote: React.FC = () => {
                                                 color: '#333',
                                                 position: 'relative'
                                             }}>
-                                                <SafeHtml html={item.content} />
+                                                <SignedHtml html={item.content} />
                                                 {item.sender_type === 'CUSTOMER' && (
                                                     <Button
                                                         type="text"
@@ -1380,7 +1375,7 @@ const PortalQuote: React.FC = () => {
             >
                 {previewImage && (
                     <Watermark {...getWatermarkProps('rgba(255,255,255,0.3)', 32)}>
-                        <img
+                        <PrivateImage
                             alt="preview"
                             style={{ width: '100%', borderRadius: 8, display: 'block' }}
                             src={previewImage}
