@@ -3,6 +3,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Alert, Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic, Segmented, Radio } from 'antd';
 import { EditOutlined, SearchOutlined, CalendarOutlined, DownloadOutlined, ProfileOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { isCurrentRequest } from '../../utils/requestGuard';
 import { classifyListError } from '../../utils/fetchFallback';
 import OrderReferenceLookup from '../../components/common/OrderReferenceLookup';
 import usePermission from '../../hooks/usePermission';
@@ -72,6 +73,7 @@ export default function BodFollowUpPage() {
     const pfoRequestId = useRef(0);
 
     const [loading, setLoading] = useState(false);
+    const fetchTurn = useRef(0);
     const [searchText, setSearchText] = useState('');
     const [view, setView] = useState<BodView>(initialView);
     const [activeTab, setActiveTab] = useState('ORDERS');
@@ -90,9 +92,11 @@ export default function BodFollowUpPage() {
     const years = Array.from({ length: 5 }, (_, i) => dayjs().year() - 2 + i);
 
     const fetchData = async () => {
+        const turn = ++fetchTurn.current;
         setLoading(true);
         try {
             const resSales = await api.get('/sales');
+            if (!isCurrentRequest(turn, fetchTurn.current)) return;
             const salesArr = Array.isArray(resSales.data) ? resSales.data : [];
 
             // Orders Tab Data
@@ -107,9 +111,9 @@ export default function BodFollowUpPage() {
             setOrdersData(activeOrders.sort(sortFn));
             setLeadsData(quotesAndNew.sort(sortFn));
         } catch (e) {
-            message.error('Lỗi tải dữ liệu');
+            if (isCurrentRequest(turn, fetchTurn.current)) message.error('Lỗi tải dữ liệu');
         } finally {
-            setLoading(false);
+            if (isCurrentRequest(turn, fetchTurn.current)) setLoading(false);
         }
     };
 
