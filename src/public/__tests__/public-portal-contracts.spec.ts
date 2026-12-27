@@ -87,13 +87,13 @@ describe('Public portal contracts', () => {
             id: 3, location: 'Online', scheduled_at: '2027-01-10', result_status: 'PENDING',
             meeting_link: 'https://example.com/demo',
         });
-        for (const row of portal.interviews.slice(1)) expect(row).not.toHaveProperty('meeting_link');
+        for (const row of portal.interviews) expect(row).toHaveProperty('meeting_link', 'https://example.com/demo');
         for (const key of ['hr_interviewer', 'interviewer_phone', 'notes', 'candidate_id', 'portal_token', 'intent']) {
             expect(JSON.stringify(portal)).not.toContain(JSON.stringify(key));
         }
         candidate.status = 'REJECTED';
         const closed = await controller.getCandidatePortal('demo');
-        expect(JSON.stringify(closed)).not.toContain('meeting_link');
+        expect(closed.interviews.every(row => row.meeting_link === 'https://example.com/demo')).toBe(true);
     });
 
     it('accepts bounded assessment answers with the expected fields', async () => {

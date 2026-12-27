@@ -198,9 +198,8 @@ export class PublicController {
                 .filter(row => row.candidate_id === candidate.id)
                 .map(({ id, scheduled_at, location, meeting_link, result_status }) => ({
                     id, scheduled_at, location, result_status,
-                    // createInterview marks the candidate scheduled while the result is pending.
-                    ...(candidate.status === 'INTERVIEW_SCHEDULED' && result_status === 'PENDING' && scheduled_at && meeting_link
-                        ? { meeting_link } : {}),
+                    // Chủ dự án 27/12: link họp luôn hiện cho ứng viên khi buổi phỏng vấn có link.
+                    ...(meeting_link ? { meeting_link } : {}),
                 })),
         };
     }
