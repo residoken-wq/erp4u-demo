@@ -7,7 +7,7 @@ interface QuoteRow {
 
 // transitionQuote keeps the original code. Only BG- identifies a quote after it leaves QUOTATION.
 const convertedStatuses = new Set([
-    'SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'IN_PRODUCTION',
+    'SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'IN_PRODUCTION',
     'PLANNED', 'MANUFACTURING_COMPLETED', 'PARTIAL_DELIVERY', 'DELIVERED', 'COMPLETED',
 ]);
 

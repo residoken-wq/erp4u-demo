@@ -192,6 +192,7 @@ describe('salesInbox helpers', () => {
 
     describe('getSalesOrderStatusMeta', () => {
         it('reuses shared salesOrderStatus labels', () => {
+            assert.equal(getSalesOrderStatusMeta('SO_CONFIRMED').label, 'Đã xác nhận');
             assert.equal(getSalesOrderStatusMeta('SO_PENDING').label, salesOrderStatus('SO_PENDING').label);
             assert.equal(getSalesOrderStatusMeta('PARTIAL_DELIVERY').label, salesOrderStatus('PARTIAL_DELIVERY').label);
             assert.equal(getSalesOrderStatusMeta('IN_PRODUCTION').label, salesOrderStatus('IN_PRODUCTION').label);

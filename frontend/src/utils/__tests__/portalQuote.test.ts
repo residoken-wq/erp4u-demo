@@ -15,6 +15,7 @@ test('Tên sản phẩm ưu tiên tên trên báo giá rồi đến danh mục k
 test('Phân biệt phản hồi vừa gửi với trạng thái đơn khi mở lại liên kết', () => {
     assert.equal(portalStatus('QUOTATION'), 'Chờ bạn xác nhận');
     assert.equal(portalStatus('SO_PENDING', 'ACCEPT'), 'Đã xác nhận');
+    assert.equal(portalStatus('SO_CONFIRMED'), 'Đã xác nhận');
     assert.equal(portalStatus('SO_PENDING'), 'Đã chuyển thành đơn');
     assert.equal(portalStatus('CANCELLED', 'REJECT'), 'Đã từ chối');
     assert.equal(portalStatus('CANCELLED'), 'Đã hủy');

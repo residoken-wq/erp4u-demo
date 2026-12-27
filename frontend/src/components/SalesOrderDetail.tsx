@@ -234,11 +234,16 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
     const [confirmation, setConfirmation] = useState<{
         id: number;
+        status: string;
         confirmed_at: string;
         confirmed_by_name: string;
     } | null>(null);
     const [confirmingOrder, setConfirmingOrder] = useState(false);
-    const confirmedOrder = confirmation?.id === initialData?.id ? confirmation : initialData;
+    const pendingConfirmation = initialData?.status === 'SO_PENDING' && confirmation?.id === initialData?.id
+        ? confirmation : null;
+    const confirmedOrder = pendingConfirmation ?? initialData;
+    const orderStatus = confirmedOrder?.status;
+    const revertStatus = confirmedOrder?.confirmed_at ? 'SO_CONFIRMED' : 'SO_PENDING';
 
     const handleConfirmOrder = async () => {
         const id = initialData?.id;
@@ -246,7 +251,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         setConfirmingOrder(true);
         try {
             const { data } = await api.post(`/sales/${id}/confirm`);
-            setConfirmation({ ...data, id });
+            setConfirmation({ ...data, id, status: data.status ?? 'SO_CONFIRMED' });
             message.success('Đã xác nhận đơn hàng');
             safeOnSuccess();
         } catch (error: any) {
@@ -1018,6 +1023,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     }, [open, initialData, isQuotation]);
 
     useEffect(() => {
+        if (open && pendingConfirmation) form.setFieldValue('status', pendingConfirmation.status);
+    }, [open, initialData, pendingConfirmation, form]);
+
+    useEffect(() => {
         if (historySegment === 'activity') setActivityLogsMounted(true);
     }, [historySegment]);
 
@@ -1431,8 +1440,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         }
         setRevertSubmitting(true);
         try {
-            await api.post(`/sales/${initialData.id}/revert-deposit`, { reason });
-            message.success('Đã chuyển đơn hàng về trạng thái ' + salesOrderStatus('SO_PENDING').label);
+            const { data } = await api.post(`/sales/${initialData.id}/revert-deposit`, { reason });
+            message.success('Đã chuyển đơn hàng về trạng thái ' + salesOrderStatus(data?.status ?? revertStatus).label);
             setRevertDepositOpen(false);
             await refreshAndClose();
         } catch (e: any) {
@@ -1605,7 +1614,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         shipping_fee: watchShipping,
     });
     const showConfirm = !isMobile && !isQuotation && canUpdateSales && !!initialData?.id
-        && initialData.status === 'SO_PENDING' && !confirmedOrder?.confirmed_at;
+        && orderStatus === 'SO_PENDING' && !confirmedOrder?.confirmed_at;
     const canComplete = canUpdateSales && !isQuotation && initialData?.status === 'DELIVERED';
     const actions: {
         key: string;
@@ -1646,7 +1655,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     if (canDeleteSales && initialData && isQuotation) {
         actions.push({ key: 'del_q', label: 'Xóa Báo Giá', icon: <DeleteOutlined />, danger: true, onClick: () => confirmDelete('quote', initialData.id) });
     }
-    if (canDeleteSales && !isQuotation && initialData?.status === 'SO_PENDING') {
+    if (canDeleteSales && !isQuotation && ['SO_PENDING', 'SO_CONFIRMED'].includes(orderStatus)) {
         actions.push({ key: 'del_o', label: 'Xóa đơn hàng', icon: <DeleteOutlined />, danger: true, onClick: () => confirmDelete('order', initialData.id) });
     }
 
@@ -1657,7 +1666,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const showSampleTab = shouldShowProductionSampleTab(initialData, isQuotation);
     const showReturnsTab = hasOrderReturnsOrAllowed(initialData, canReturnThisOrder, returnsRefreshKey > 0);
     const orderSummary = buildSalesOrderSummary({
-        order: initialData,
+        order: pendingConfirmation ? { ...initialData, status: orderStatus } : initialData,
         items: editedItems,
         deliveries: Array.isArray(summaryDeliveries) ? summaryDeliveries : undefined,
         liveTotalAmount: totalAmount,
@@ -1691,7 +1700,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         {returnProgressTag && <Tag color={returnProgressTag.color} style={{ marginLeft: 5 }}>{returnProgressTag.label}</Tag>}
                     </span>
                     {!isQuotation && confirmedOrder?.confirmed_at && (
-                        <Tooltip title="Dấu xác nhận nội bộ và chốt ước tính chi phí ban đầu; không tự chuyển trạng thái vòng đời đơn hàng.">
+                        <Tooltip title="Xác nhận nội bộ và chốt ước tính chi phí ban đầu.">
                             <Tag color="cyan" icon={<CheckCircleOutlined />}>
                                 Xác nhận nội bộ · {confirmedOrder.confirmed_by_name} · {dayjs(confirmedOrder.confirmed_at).format('HH:mm DD/MM/YYYY')}
                             </Tag>
@@ -1875,11 +1884,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 {canCreateSales && initialData?.status === 'QUOTATION' && (
                                     <Button style={{ marginLeft: 12 }} onClick={() => handleOrderTransition('convert')}>Chuyển thành đơn hàng</Button>
                                 )}
-                                {!lockedQuote && canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED'].includes(initialData?.status) &&
+                                {!lockedQuote && canUpdateSales && ['SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED'].includes(orderStatus) &&
                                     ['PARTIAL_PAID', 'PAID'].includes(initialData?.payment_status) && (
                                     <Button onClick={() => handleOrderTransition('mark-deposited')}>Ghi nhận đặt cọc</Button>
                                 )}
-                                {!lockedQuote && canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData?.status) &&
+                                {!lockedQuote && canUpdateSales && ['SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(orderStatus) &&
                                     initialData?.is_production_sample_approved && (
                                     <Button onClick={() => handleOrderTransition('start-production')}>Bắt đầu sản xuất</Button>
                                 )}
@@ -1897,7 +1906,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     onCancel={() => setRevertDepositOpen(false)}
                                     destroyOnClose
                                 >
-                                    <Alert type="info" showIcon style={{ marginBottom: 12 }} message={'Thanh toán đã ghi nhận được giữ nguyên. Trạng thái đơn quay về ' + salesOrderStatus('SO_PENDING').label + '.'} />
+                                    <Alert type="info" showIcon style={{ marginBottom: 12 }} message={'Thanh toán đã ghi nhận được giữ nguyên. Trạng thái đơn quay về ' + salesOrderStatus(revertStatus).label + '.'} />
                                     <Input.TextArea rows={3} maxLength={500} placeholder="Lý do (bắt buộc)" value={revertReason} onChange={(e) => setRevertReason(e.target.value)} />
                                 </Modal>
                             </Col>
@@ -1921,7 +1930,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 {initialData?.id && (
                                     <Checkbox
                                         checked={Boolean(initialData.is_production_sample_approved)}
-                                        disabled={lockedQuote || loading || !canUpdateSales || !['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData.status)}
+                                        disabled={lockedQuote || loading || !canUpdateSales || !['SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(orderStatus)}
                                         onChange={e => handleOrderTransition('production-sample-approval', e.target.checked)}
                                         style={{ fontWeight: 600, color: '#272F72' }}
                                     >
@@ -2564,7 +2573,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     paidAmount={initialData.paid_amount || 0}
                                     customerName={initialData?.customer?.name || initialData?.customer_name}
                                     customerId={initialData?.customer_id ?? initialData?.customer?.id}
-                                    orderStatus={initialData.status}
+                                    orderStatus={orderStatus}
                                     order={initialData}
                                     onSuccess={safeOnSuccess}
                                 />
@@ -2613,7 +2622,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         {open && <SalesChecklistPanel
                                             key={initialData.id}
                                             orderId={initialData.id}
-                                            orderStatus={initialData.status}
+                                            orderStatus={orderStatus}
                                             assigneeName={initialData?.assigned_to?.full_name || initialData?.assigned_to?.username}
                                             onRefresh={safeOnSuccess}
                                         />}

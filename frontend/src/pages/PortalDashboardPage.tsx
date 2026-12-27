@@ -94,7 +94,8 @@ interface DashboardData {
 
 const STATUS_LABELS: Record<string, { label: string; color: string; bg: string }> = {
     QUOTATION: { label: 'Báo giá', color: '#272F72', bg: '#e6f7ff' },
-    SO_PENDING: { label: 'Chờ xử lý', color: '#fa8c16', bg: '#fff7e6' },
+    SO_PENDING: { label: 'Chờ xác nhận', color: '#fa8c16', bg: '#fff7e6' },
+    SO_CONFIRMED: { label: 'Đã xác nhận', color: '#1677ff', bg: '#e6f4ff' },
     DEPOSITED: { label: 'Đã cọc', color: '#52c41a', bg: '#f6ffed' },
     SAMPLE_APPROVED: { label: 'Duyệt mẫu', color: '#13c2c2', bg: '#e6fffb' },
     IN_PRODUCTION: { label: 'Sản xuất', color: '#722ed1', bg: '#f9f0ff' },
@@ -116,7 +117,7 @@ const TRACKING_STEPS = [
 
 const getTrackingStep = (status: string): number => {
     const map: Record<string, number> = {
-        QUOTATION: 0, SO_PENDING: 0,
+        QUOTATION: 0, SO_PENDING: 0, SO_CONFIRMED: 0,
         DEPOSITED: 1, SAMPLE_APPROVED: 2,
         IN_PRODUCTION: 2, PLANNED: 2,
         MANUFACTURING_COMPLETED: 3,

@@ -10,11 +10,12 @@ test('open quotations count regardless of the original order code', () => {
 });
 
 test('CRM excludes direct orders, including cancelled SO and web orders', () => {
-    for (const status of ['CANCELLED', 'SO_PENDING', 'COMPLETED']) {
+    for (const status of ['CANCELLED', 'SO_PENDING', 'SO_CONFIRMED', 'COMPLETED']) {
         for (const order_code of ['SO-2601-0001', 'SO_Web_0001']) {
             assert.equal(isQuoteRow({ status, order_code }), false);
         }
     }
+    assert.equal(isQuoteRow({ status: 'SO_CONFIRMED', order_code: 'BG-01' }), true);
     assert.equal(isQuoteRow({ status: 'UNKNOWN', order_code: 'BG-01' }), false);
 });
 

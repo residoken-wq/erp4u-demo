@@ -663,6 +663,7 @@ const FinancePage: React.FC = () => {
 
     const soColors: Record<string, string> = {
         SO_PENDING: 'blue',
+        SO_CONFIRMED: 'blue',
         SAMPLE_APPROVED: 'cyan',
         DEPOSITED: 'gold',
         IN_PRODUCTION: 'orange',

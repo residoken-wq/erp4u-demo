@@ -124,9 +124,10 @@ const DocsPage: React.FC = () => {
 
                         <Card title="Sales Order Lifecycle">
                             <pre style={{ background: '#f5f5f5', padding: 15, borderRadius: 5, overflow: 'auto' }}>
-                                {`QUOTATION → SO_PENDING → DEPOSITED → SAMPLE_APPROVED
-                                          ↓
-COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ← IN_PRODUCTION`}
+                                {`QUOTATION → SO_PENDING ──────────→ DEPOSITED → SAMPLE_APPROVED
+                └→ SO_CONFIRMED ──────┘
+                                                     ↓
+COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ←────────── IN_PRODUCTION`}
                             </pre>
                         </Card>
                     </div>

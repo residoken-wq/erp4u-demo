@@ -1,7 +1,8 @@
 const statuses: Record<string, { color: string; label: string }> = {
     LEAD: { color: 'geekblue', label: 'Khách tiềm năng' },
     QUOTATION: { color: 'orange', label: 'Báo giá' },
-    SO_PENDING: { color: 'processing', label: 'Mới' },
+    SO_PENDING: { color: 'processing', label: 'Chờ xác nhận' },
+    SO_CONFIRMED: { color: 'blue', label: 'Đã xác nhận' },
     SAMPLE_APPROVED: { color: 'cyan', label: 'Đã duyệt mẫu' },
     DEPOSITED: { color: 'purple', label: 'Đã cọc' },
     PLANNED: { color: 'geekblue', label: 'Kế hoạch SX' },

@@ -23,7 +23,7 @@ export type SalesGroup = typeof salesGroups[number]['value'];
 
 const groupStatuses: Record<Exclude<SalesGroup, 'ALL'>, ReadonlySet<string>> = {
     QUOTATION: new Set(['QUOTATION']),
-    PROCESSING: new Set(['SO_PENDING', 'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'PLANNED', 'MANUFACTURING_COMPLETED']),
+    PROCESSING: new Set(['SO_PENDING', 'SO_CONFIRMED', 'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'PLANNED', 'MANUFACTURING_COMPLETED']),
     DELIVERED: new Set(['DELIVERED', 'PARTIAL_DELIVERY']),
     COMPLETED: new Set(['COMPLETED']),
 };

@@ -35,8 +35,16 @@ it('counts each group and keeps cancelled orders in All', () => {
     assert.deepEqual(countGroups(orders).map(g => g.count), [11, 1, 6, 2, 1]);
     assert.deepEqual(filterOrders(orders, 'PROCESSING', [], 'ALL'), orders.slice(1, 7));
     assert.deepEqual(statusOptions('PROCESSING').map(d => d.value),
-        ['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED']);
+        ['SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED']);
     assert.deepEqual(filterOrders(orders, 'ALL', ['CANCELLED'], 'ALL'), [orders[10]]);
+});
+
+it('keeps confirmed orders in processing and filters them separately from pending orders', () => {
+    const confirmed = { status: 'SO_CONFIRMED', order_source: 'WEBSITE' };
+    const rows = [orders[1], confirmed];
+    assert.equal(countGroup(rows, 'PROCESSING'), 2);
+    assert.equal(calculateSalesKpiMetrics(rows).processingCount, 2);
+    assert.deepEqual(filterOrders(rows, 'PROCESSING', ['SO_CONFIRMED'], 'ALL'), [confirmed]);
 });
 
 it('matches only selected statuses within the group', () => {

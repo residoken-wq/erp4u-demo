@@ -1,9 +1,9 @@
 import { DataSource, QueryRunner } from 'typeorm';
 import { ENTITIES } from '../entities';
 import { SalesOrderStatus } from '../../sales/sales-order.entity';
-import { SalesOrderConfirmedStatus1796038820000 } from '../migrations/1796038820000-SalesOrderConfirmedStatus';
+import { SalesOrderConfirmedStatus1796048820000 } from '../migrations/1796048820000-SalesOrderConfirmedStatus';
 
-describe('Migration 1796038820000 (SalesOrderConfirmedStatus)', () => {
+describe('Migration 1796048820000 (SalesOrderConfirmedStatus)', () => {
   it('places SO_CONFIRMED immediately after SO_PENDING in SalesOrderStatus entity enum', async () => {
     const ds = new DataSource({ type: 'postgres', entities: ENTITIES });
     await (ds as any).buildMetadatas();
@@ -27,7 +27,7 @@ describe('Migration 1796038820000 (SalesOrderConfirmedStatus)', () => {
   });
 
   it('recreates sales_orders_status_enum safely and backfills confirmed pending orders on up, and reverts cleanly on down', async () => {
-    const migration = new SalesOrderConfirmedStatus1796038820000();
+    const migration = new SalesOrderConfirmedStatus1796048820000();
     const upQueries: string[] = [];
     const downQueries: string[] = [];
 

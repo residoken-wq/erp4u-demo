@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class SalesOrderConfirmedStatus1796038820000 implements MigrationInterface {
-  name = 'SalesOrderConfirmedStatus1796038820000';
+export class SalesOrderConfirmedStatus1796048820000 implements MigrationInterface {
+  name = 'SalesOrderConfirmedStatus1796048820000';
 
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`ALTER TYPE "sales_orders_status_enum" RENAME TO "sales_orders_status_enum_old"`);

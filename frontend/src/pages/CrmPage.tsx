@@ -708,7 +708,7 @@ const CrmPage: React.FC = () => {
 
                 let pct = 10, status = 'normal', text = 'Mới tiếp cận';
                 if (myQuotes.length > 0) { pct = 50; status = 'active'; text = 'Đang báo giá'; }
-                if (myOrders.some((o: any) => o.status === 'SO_PENDING')) { pct = 70; status = 'active'; text = 'Chốt đơn/HĐ'; }
+                if (myOrders.some((o: any) => ['SO_PENDING', 'SO_CONFIRMED'].includes(o.status))) { pct = 70; status = 'active'; text = 'Chốt đơn/HĐ'; }
                 if (myOrders.some((o: any) => o.status === 'DEPOSITED')) { pct = 90; status = 'success'; text = 'Đang sản xuất'; }
 
                 return <Tooltip title={text}><Progress percent={pct} size="small" status={status as any} showInfo={false} strokeColor={pct === 90 ? '#52c41a' : '#272F72'} /></Tooltip>

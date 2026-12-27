@@ -14,6 +14,7 @@ export function portalProductName(item: PortalItem) {
 const labels: Record<string, string> = {
     QUOTATION: 'Chờ bạn xác nhận',
     SO_PENDING: 'Đã chuyển thành đơn',
+    SO_CONFIRMED: 'Đã xác nhận',
     CANCELLED: 'Đã hủy',
     DEPOSITED: 'Đã đặt cọc',
     SAMPLE_APPROVED: 'Đã duyệt mẫu',

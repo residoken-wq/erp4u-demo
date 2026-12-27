@@ -390,7 +390,7 @@ const PortalQuote: React.FC = () => {
         currentStep = statusList.indexOf(data.status);
 
         // Map status to steps
-        if (data.status === 'SO_PENDING') currentStep = 0; // Still Quotation/Pending
+        if (['SO_PENDING', 'SO_CONFIRMED'].includes(data.status)) currentStep = 0;
         if (data.status === 'PLANNED') currentStep = 3; // Planned -> Production
         if (data.status === 'PARTIAL_DELIVERY') currentStep = 5; // Partial -> Delivery
         if (data.status === 'COMPLETED') currentStep = 6;
