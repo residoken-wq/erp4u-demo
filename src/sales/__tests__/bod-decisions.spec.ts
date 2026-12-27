@@ -216,6 +216,8 @@ describe('BOD Dashboard 7 decisions (BOD-DECISIONS)', () => {
       return qb;
     };
     const tailQb = buildQb([], { orderCount: '3' }); // 2 danh mục cuối cùng chung 1 đơn nên distinct = 3 thay vì 2+2=4
+    // Repo thật chọn mọi cột của alias i theo mặc định; truy vấn dòng Khác phải xoá chúng (chỉ hàm tổng hợp, không GROUP BY).
+    const tailSelect = jest.spyOn(tailQb, 'select');
     const itemRepo = {
       createQueryBuilder: jest.fn(() => {
         qbCall += 1;
@@ -238,6 +240,7 @@ describe('BOD Dashboard 7 decisions (BOD-DECISIONS)', () => {
       orderCount: 3,
     });
     expect(tailQb.getQuery()).toContain('NOT IN');
+    expect(tailSelect).toHaveBeenCalledWith([]);
   });
 
   it('Q4 Lọc nhân viên & Q7 Tốc độ: Forecast/MonthlyTrend/LostReasons nhận assignedToId; Scorecard giữ team; AR giữ spec; trả previousKpi', async () => {

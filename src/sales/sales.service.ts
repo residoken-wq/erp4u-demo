@@ -5492,7 +5492,9 @@ export class SalesService {
             const tail = mapped.slice(10);
             const categoryKeyExpr = `CASE WHEN cat.id IS NOT NULL THEN CONCAT('id:', CAST(cat.id AS text)) ELSE CONCAT('legacy:', ${TOP_CATEGORY_EXPR}) END`;
             const topCategoryKeys = top10.map(r => (r.categoryId != null ? `id:${r.categoryId}` : `legacy:${r.category}`));
+            // select([]) bỏ cột mặc định của alias i: truy vấn chỉ có hàm tổng hợp, không GROUP BY.
             const tailOrderQuery = this.itemRepo.createQueryBuilder('i')
+                .select([])
                 .innerJoin('i.order', 'o')
                 .leftJoin('i.product', 'p')
                 .leftJoin('p.category_link', 'cat');
@@ -5530,7 +5532,8 @@ export class SalesService {
             const query = this.orderRepo.createQueryBuilder('o')
                 .select(provinceExpr, 'province')
                 .addSelect(districtExpr, 'district')
-                .innerJoin('o.customer', 'c');
+                // LEFT JOIN: đơn bán lẻ không gắn khách vẫn vào "Chưa cập nhật" để tổng khớp KPI doanh số.
+                .leftJoin('o.customer', 'c');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue');
             query.addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN c.id END)`, 'customerCount')
                 .addSelect(`COUNT(CASE WHEN ${salesInPeriod} THEN o.id END)`, 'orderCount');

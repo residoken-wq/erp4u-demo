@@ -1,5 +1,5 @@
 import { periodChange, targetProgress } from '../utils/salesKpiDefinitions';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Row, Col, Card, Statistic, Table, Button, Select, DatePicker, Tag, Progress, Spin, Empty, Space, Tooltip } from 'antd';
 import {
     DollarOutlined, FunnelPlotOutlined, TrophyOutlined, TeamOutlined,
@@ -32,7 +32,10 @@ const BodDashboard: React.FC = () => {
     const [salesRepFilter, setSalesRepFilter] = useState<number | undefined>(undefined);
     const [users, setUsers] = useState<any[]>([]);
 
+    // Chỉ phản hồi của lần tải mới nhất được ghi dữ liệu (đổi bộ lọc nhanh không bị phản hồi cũ đè).
+    const requestSeq = useRef(0);
     const fetchData = useCallback(async () => {
+        const seq = ++requestSeq.current;
         setLoading(true);
         try {
             // A 100% trend from analytics can mean either a zero base or a doubling.
@@ -46,13 +49,18 @@ const BodDashboard: React.FC = () => {
                 }),
                 api.get('/lookups/users'),
             ]);
+            if (seq !== requestSeq.current) return;
             setData(analyticsRes.data);
             setUsers(usersRes.data || []);
             setFetchedAt(new Date());
         } catch (e) {
+            if (seq !== requestSeq.current) return;
             console.error('Error fetching analytics:', e);
+            // Không giữ số liệu của bộ lọc cũ dưới nhãn bộ lọc mới.
+            setData(null);
+        } finally {
+            if (seq === requestSeq.current) setLoading(false);
         }
-        setLoading(false);
     }, [dateRange, salesRepFilter]);
 
     useEffect(() => { fetchData(); }, [fetchData]);
