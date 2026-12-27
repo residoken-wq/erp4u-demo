@@ -76,6 +76,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Chi tiết đơn không hiển thị nhầm dữ liệu khi chuyển nhanh giữa các đơn; tải lại lỗi thì giữ nguyên dữ liệu đang xem, báo rõ khi danh mục sản phẩm chưa tải được và cho thử lại. (#632)
 - Chi tiết đơn chỉ gửi lại danh sách dòng hàng khi thực sự thay đổi, giữ phí vận chuyển trong dải tóm tắt tiền khi xóa hết dòng và hỏi xác nhận trước khi rời trang khi đang sửa. (#634)
 - Hộp "Cho khách xem" của hợp đồng giải thích đúng quy tắc bản nháp/bản phát hành (khách vẫn xem bản hiện tại cho tới khi phát hành bản mới), lịch sử phiên bản tải lại sau khi lưu, nút POS nổi không chồng lên nút Copilot. (#631)
+- Danh sách đơn hàng, khách hàng, trang Việc cần xử lý và BOD Follow Up không để kết quả tải cũ (đổi bộ lọc hoặc làm mới khi mạng chậm) ghi đè danh sách mới. (#641, #645, #646, #647)
+- Trình soạn hợp đồng giữ nguyên nội dung đang gõ trong lúc lưu; khi tải lại đơn sau lưu thất bại hoặc quá 15 giây chỉ cảnh báo "đã lưu nhưng chưa tải lại" thay vì báo lỗi lưu, nút lưu không bị kẹt. (#643)
+- Tab Giao hàng báo rõ khi không tải được lịch sử giao hàng (kèm nút Thử lại); chi tiết đơn báo khi chưa tải được trạng thái gửi ZNS mới nhất. (#648)
 
 ### Security
 - Link báo giá công khai (`/public/portal/quote/:uuid`) loại bỏ trường giá vốn dự kiến (`expected_cost_snapshot`) và các trường giá vốn khỏi phản hồi JSON. (#588)
