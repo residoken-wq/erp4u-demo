@@ -1,3 +1,4 @@
+import { todayVN } from '../common/business-date';
 import { price as snapshotPrice } from '../common/cost-snapshot/snapshot';
 import { settleProductionCost } from './production-cost';
 import type { Charge } from '../common/cost-snapshot/settlement';
@@ -2292,7 +2293,7 @@ export class InventoryService {
       const entry = await deliveries.findOne({ where: { id: deliveryId } });
       if (!entry) throw new BadRequestException('Phiếu xuất không tồn tại');
 
-      const businessDate = new Date().toISOString().split('T')[0];
+      const businessDate = todayVN();
       const accounting = await this.financeService.resolveAccountingDate?.(businessDate, manager);
       // Serialize exports for the same order, then lock the delivery before reading its items.
       const order = await lockFinanceRow(orders, { id: entry.order_id });

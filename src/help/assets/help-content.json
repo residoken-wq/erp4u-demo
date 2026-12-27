@@ -932,11 +932,11 @@
         "frontend/src/components/planning/PfoDetailTabs.tsx:321",
         "src/planning/planning.service.ts:600",
         "src/planning/planning.service.ts:648",
-        "src/inventory/inventory.service.ts:1363",
-        "src/inventory/inventory.service.ts:1370",
-        "src/inventory/inventory.service.ts:3189",
-        "src/inventory/inventory.service.ts:3225",
-        "src/inventory/inventory.service.ts:3283",
+        "src/inventory/inventory.service.ts:1364",
+        "src/inventory/inventory.service.ts:1371",
+        "src/inventory/inventory.service.ts:3190",
+        "src/inventory/inventory.service.ts:3226",
+        "src/inventory/inventory.service.ts:3284",
         "src/production/production.service.ts:684",
         "src/production/production.service.ts:2265",
         "frontend/src/App.tsx:648",
@@ -3753,7 +3753,7 @@
         "frontend/src/components/hr/LeaveTab.tsx:187",
         "src/hr/hr.controller.ts:142",
         "src/hr/hr.controller.ts:202",
-        "src/hr/hr.service.ts:334"
+        "src/hr/hr.service.ts:354"
       ],
       "related": [
         "HR-011",
@@ -3815,9 +3815,9 @@
         "frontend/src/components/hr/PayslipTab.tsx:332",
         "frontend/src/components/hr/PayslipTab.tsx:407",
         "frontend/src/utils/payslipHelpers.ts:124",
-        "src/hr/hr.service.ts:667",
-        "src/hr/hr.service.ts:867",
-        "src/hr/hr.service.ts:1194",
+        "src/hr/hr.service.ts:687",
+        "src/hr/hr.service.ts:887",
+        "src/hr/hr.service.ts:1214",
         "src/hr/hr.controller.ts:91",
         "src/hr/hr.controller.ts:243",
         "src/hr/hr.controller.ts:258"
@@ -4267,8 +4267,8 @@
       },
       "evidence": [
         "src/hr/hr.controller.ts:403",
-        "src/hr/hr.service.ts:782",
-        "src/hr/hr.service.ts:828",
+        "src/hr/hr.service.ts:802",
+        "src/hr/hr.service.ts:848",
         "frontend/src/components/hr/RecruitmentTab.tsx:585"
       ],
       "related": [
@@ -9290,19 +9290,19 @@
         "src/sales/sales-return.controller.ts:182",
         "src/sales/sales-return.controller.ts:193",
         "src/sales/sales-return.service.ts:71",
-        "src/sales/sales-return.service.ts:1090",
-        "src/sales/sales-return.service.ts:1161",
-        "src/sales/sales-return.service.ts:1799",
-        "src/sales/sales-return.service.ts:2545",
-        "src/sales/sales-return.service.ts:2596",
-        "src/sales/sales-return.service.ts:2728",
-        "src/sales/sales-return.service.ts:3000",
+        "src/sales/sales-return.service.ts:1102",
+        "src/sales/sales-return.service.ts:1173",
+        "src/sales/sales-return.service.ts:1811",
+        "src/sales/sales-return.service.ts:2557",
+        "src/sales/sales-return.service.ts:2591",
+        "src/sales/sales-return.service.ts:2740",
+        "src/sales/sales-return.service.ts:3012",
         "src/sales/sales-return-source.service.ts:214",
         "src/sales/sales-return-source.service.ts:644",
         "src/inventory/inventory.controller.ts:309",
-        "src/sales/sales-return.service.ts:2875",
-        "src/sales/sales-return.service.ts:2896",
-        "src/sales/sales-return.service.ts:2906",
+        "src/sales/sales-return.service.ts:2887",
+        "src/sales/sales-return.service.ts:2885",
+        "src/sales/sales-return.service.ts:2918",
         "src/finance/accounting-periods.service.ts:235",
         "src/finance/accounting-periods.service.ts:241"
       ],
@@ -10998,8 +10998,8 @@
         "src/production/production.service.ts:684",
         "src/production/production.service.ts:2265",
         "src/planning/planning.service.ts:648",
-        "src/inventory/inventory.service.ts:3225",
-        "src/inventory/inventory.service.ts:3553",
+        "src/inventory/inventory.service.ts:3226",
+        "src/inventory/inventory.service.ts:3554",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:645",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:872",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1436",
@@ -19511,8 +19511,8 @@
         "src/hr/hr.controller.ts:91",
         "src/hr/hr.controller.ts:106",
         "src/hr/hr.controller.ts:113",
-        "src/hr/hr.service.ts:124",
-        "src/hr/hr.service.ts:167"
+        "src/hr/hr.service.ts:144",
+        "src/hr/hr.service.ts:187"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -19802,8 +19802,8 @@
         "src/hr/hr.controller.ts:48",
         "src/hr/hr.controller.ts:142",
         "src/hr/hr.controller.ts:156",
-        "src/hr/hr.service.ts:272",
-        "src/hr/hr.service.ts:334"
+        "src/hr/hr.service.ts:292",
+        "src/hr/hr.service.ts:354"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -19870,7 +19870,7 @@
         "src/hr/hr.controller.ts:48",
         "src/hr/hr.controller.ts:142",
         "src/hr/hr.controller.ts:202",
-        "src/hr/hr.service.ts:334"
+        "src/hr/hr.service.ts:354"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -19948,10 +19948,10 @@
         "src/hr/hr.controller.ts:91",
         "src/hr/hr.controller.ts:243",
         "src/hr/hr.controller.ts:258",
-        "src/hr/hr.service.ts:315",
-        "src/hr/hr.service.ts:667",
-        "src/hr/hr.service.ts:867",
-        "src/hr/hr.service.ts:1194"
+        "src/hr/hr.service.ts:335",
+        "src/hr/hr.service.ts:687",
+        "src/hr/hr.service.ts:887",
+        "src/hr/hr.service.ts:1214"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20040,8 +20040,8 @@
         "src/hr/hr.controller.ts:12",
         "src/hr/hr.controller.ts:48",
         "src/hr/hr.controller.ts:243",
-        "src/hr/hr.service.ts:667",
-        "src/hr/hr.service.ts:867"
+        "src/hr/hr.service.ts:687",
+        "src/hr/hr.service.ts:887"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20120,9 +20120,9 @@
         "src/hr/hr.controller.ts:12",
         "src/hr/hr.controller.ts:48",
         "src/hr/hr.controller.ts:243",
-        "src/hr/hr.service.ts:667",
-        "src/hr/hr.service.ts:867",
-        "src/hr/hr.service.ts:1194"
+        "src/hr/hr.service.ts:687",
+        "src/hr/hr.service.ts:887",
+        "src/hr/hr.service.ts:1214"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20341,7 +20341,7 @@
         "src/hr/hr.controller.ts:485",
         "src/hr/hr.controller.ts:492",
         "src/hr/hr.controller.ts:499",
-        "src/hr/hr.service.ts:917"
+        "src/hr/hr.service.ts:937"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20408,9 +20408,9 @@
         "src/hr/hr.service.ts:654",
         "src/hr/hr.controller.ts:397",
         "src/hr/hr.controller.ts:403",
-        "src/hr/hr.service.ts:739",
-        "src/hr/hr.service.ts:782",
-        "src/hr/hr.service.ts:828",
+        "src/hr/hr.service.ts:759",
+        "src/hr/hr.service.ts:802",
+        "src/hr/hr.service.ts:848",
         "frontend/src/components/hr/RecruitmentTab.tsx:578",
         "frontend/src/components/hr/RecruitmentTab.tsx:625"
       ],
@@ -25220,8 +25220,8 @@
         "src/auth/permission-catalog.ts:30",
         "src/auth/default-group-templates.ts:90",
         "src/hr/hr.controller.ts:156",
-        "src/hr/hr.service.ts:667",
-        "src/hr/hr.service.ts:867"
+        "src/hr/hr.service.ts:687",
+        "src/hr/hr.service.ts:887"
       ],
       "related": [
         "HR-007",
