@@ -3993,8 +3993,8 @@
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:343",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:358",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:570",
-        "src/shipping/shipping.controller.ts:279",
-        "src/shipping/shipping.controller.ts:431"
+        "src/shipping/shipping.controller.ts:280",
+        "src/shipping/shipping.controller.ts:434"
       ],
       "related": [
         "ADM-022",
@@ -5474,8 +5474,8 @@
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:74",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:89",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:598",
-        "src/shipping/shipping.controller.ts:426",
-        "src/shipping/shipping.controller.ts:586"
+        "src/shipping/shipping.controller.ts:429",
+        "src/shipping/shipping.controller.ts:589"
       ],
       "related": [
         "ADM-022",
@@ -5615,10 +5615,10 @@
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:55",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:566",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:69",
-        "src/shipping/shipping.controller.ts:257",
-        "src/shipping/shipping.controller.ts:274",
-        "src/shipping/shipping.controller.ts:403",
-        "src/shipping/shipping.controller.ts:426",
+        "src/shipping/shipping.controller.ts:258",
+        "src/shipping/shipping.controller.ts:275",
+        "src/shipping/shipping.controller.ts:406",
+        "src/shipping/shipping.controller.ts:429",
         "src/shipping/webhook-token.ts:4",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:370",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:543",
@@ -5694,8 +5694,8 @@
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:570",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:589",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:598",
-        "src/shipping/shipping.controller.ts:279",
-        "src/shipping/shipping.controller.ts:431"
+        "src/shipping/shipping.controller.ts:280",
+        "src/shipping/shipping.controller.ts:434"
       ],
       "related": [
         "ADM-022",
@@ -8464,8 +8464,8 @@
         "frontend/src/pages/DeliveriesManagementPage.tsx:839",
         "frontend/src/pages/DeliveriesManagementPage.tsx:854",
         "frontend/src/pages/DeliveriesManagementPage.tsx:872",
-        "src/shipping/shipping.controller.ts:22",
-        "src/shipping/shipping.controller.ts:50"
+        "src/shipping/shipping.controller.ts:23",
+        "src/shipping/shipping.controller.ts:51"
       ],
       "related": [
         "INV-019",
@@ -8545,8 +8545,8 @@
         "frontend/src/components/SalesOrderDetail.tsx:2295",
         "frontend/src/components/SalesOrderDetail.tsx:2468",
         "frontend/src/components/SalesOrderDetail.tsx:2500",
-        "src/shipping/shipping.controller.ts:22",
-        "src/shipping/shipping.controller.ts:303"
+        "src/shipping/shipping.controller.ts:23",
+        "src/shipping/shipping.controller.ts:304"
       ],
       "related": [
         "INV-019",
@@ -8634,9 +8634,9 @@
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:169",
         "src/sales/sales.controller.ts:306",
-        "src/shipping/shipping.controller.ts:22",
-        "src/shipping/shipping.controller.ts:449",
-        "src/shipping/shipping.controller.ts:461"
+        "src/shipping/shipping.controller.ts:23",
+        "src/shipping/shipping.controller.ts:452",
+        "src/shipping/shipping.controller.ts:464"
       ],
       "related": [
         "INV-019",
@@ -18863,9 +18863,9 @@
         "frontend/src/pages/DeliveriesManagementPage.tsx:497",
         "frontend/src/pages/FinancePage.tsx:1009",
         "frontend/src/pages/FinancePage.tsx:1044",
-        "src/shipping/shipping.controller.ts:28",
-        "src/shipping/shipping.controller.ts:64",
-        "src/shipping/shipping.controller.ts:494",
+        "src/shipping/shipping.controller.ts:29",
+        "src/shipping/shipping.controller.ts:65",
+        "src/shipping/shipping.controller.ts:497",
         "src/finance/finance.service.ts:1152",
         "src/finance/finance.service.ts:1272"
       ],
