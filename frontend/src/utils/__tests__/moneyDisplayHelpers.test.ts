@@ -133,4 +133,16 @@ describe('moneyDisplayHelpers - #17 FinancePage SO profit summation', () => {
     assert.equal(summary.totalProfit, 180000);
     assert.equal(summary.totalMargin, 60);
   });
+
+  it('sums order value and confirmed estimate for the footer columns (SO-2612 footer shift)', () => {
+    const summary = summarizeSoProfitRows([
+      { total_amount: 0, real_income: 0, confirmed_estimate: { total: 2554000, label: 'dự toán đã chốt' } },
+      { total_amount: 2550000, real_income: 2550000, confirmed_estimate: null, real_expense: 2554000 },
+    ]);
+    assert.equal(summary.totalOrderValue, 2550000);
+    assert.equal(summary.totalIncome, 2550000);
+    assert.equal(summary.totalConfirmedEstimate, 2554000);
+    assert.equal(summary.hasConfirmedEstimate, true);
+    assert.equal(summarizeSoProfitRows([{ real_income: 1 }]).hasConfirmedEstimate, false);
+  });
 });

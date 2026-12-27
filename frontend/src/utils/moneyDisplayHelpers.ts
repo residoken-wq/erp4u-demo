@@ -123,6 +123,9 @@ export function calculateRevisionTotals(snapshot: any): {
 }
 
 export interface SoProfitSummary {
+  totalOrderValue: number;
+  totalConfirmedEstimate: number;
+  hasConfirmedEstimate: boolean;
   totalIncome: number;
   totalExpense: number;
   totalBomCost: number;
@@ -140,6 +143,9 @@ export interface SoProfitSummary {
  */
 export function summarizeSoProfitRows(rows: any[] | null | undefined): SoProfitSummary {
   const list = Array.isArray(rows) ? rows : [];
+  let totalOrderValue = 0;
+  let totalConfirmedEstimate = 0;
+  let hasConfirmedEstimate = false;
   let totalIncome = 0;
   let totalExpense = 0;
   let totalBomCost = 0;
@@ -149,6 +155,11 @@ export function summarizeSoProfitRows(rows: any[] | null | undefined): SoProfitS
   let totalExpectedProfit = 0;
 
   for (const r of list) {
+    totalOrderValue += roundVnd(r?.total_amount);
+    if (r?.confirmed_estimate?.total != null) {
+      hasConfirmedEstimate = true;
+      totalConfirmedEstimate += roundVnd(r.confirmed_estimate.total);
+    }
     totalIncome += roundVnd(r?.real_income);
     totalExpense += roundVnd(r?.real_expense);
     totalBomCost += roundVnd(r?.expected_bom_cost);
@@ -163,6 +174,9 @@ export function summarizeSoProfitRows(rows: any[] | null | undefined): SoProfitS
   const totalMargin = totalIncome > 0 ? (totalProfit / totalIncome) * 100 : 0;
 
   return {
+    totalOrderValue,
+    totalConfirmedEstimate,
+    hasConfirmedEstimate,
     totalIncome,
     totalExpense,
     totalBomCost,
