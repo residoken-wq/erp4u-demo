@@ -385,6 +385,11 @@ export class UploadService {
     return { url: putResult.url, key: putResult.key };
   }
 
+  private isPublicFilename(name: string): boolean {
+    return !!name && !/[\\/:\x00]|%[0-9a-f]{2}/i.test(name)
+      && !/^[. ]+$/.test(name) && !/^_originals[. ]*$/i.test(name);
+  }
+
   private async existsInPrivateStorage(key: string): Promise<boolean> {
     if (!this.privateFileStorage || !key || key === '.' || key === '..') {
       return false;
@@ -411,8 +416,8 @@ export class UploadService {
   // Helper to serve file
   async serveFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
-    // Security: Prevent path traversal
-    const safeName = path.basename(filename);
+    if (!this.isPublicFilename(filename)) return res.status(404).send('File not found');
+    const safeName = filename;
 
     if (await this.isBlockedLegacyFile(safeName)) {
       return res.status(404).send('File not found');
@@ -586,29 +591,10 @@ export class UploadService {
     return result;
   }
 
-  async serveOriginalFile(filename: string, res: any) {
-    res.set('X-Content-Type-Options', 'nosniff');
-    const safeName = path.basename(filename);
-    if (await this.isBlockedLegacyFile(safeName)) return res.status(404).send('File not found');
-    const stored = await this.fileStorage.get(`_originals/${safeName}`);
-
-    if (stored) {
-      res.set('Content-Type', stored.contentType || 'application/octet-stream');
-      if (stored.size !== undefined) {
-        res.set('Content-Length', stored.size);
-      }
-      res.set('Cache-Control', 'public, max-age=86400');
-      res.set('Access-Control-Allow-Origin', '*');
-      return stored.stream.pipe(res);
-    }
-
-    // Fallback to regular file if no original
-    return this.serveFile(filename, res);
-  }
-
   async serveB2BFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
-    const safeName = path.basename(filename);
+    if (!this.isPublicFilename(filename)) return res.status(404).send('File not found');
+    const safeName = filename;
     if (await this.isBlockedLegacyFile(safeName)) return res.status(404).send('File not found');
     const stored = await this.fileStorage.get(`_b2b/${safeName}`);
 

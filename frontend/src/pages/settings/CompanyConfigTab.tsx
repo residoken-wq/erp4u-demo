@@ -56,7 +56,7 @@ export const CompanyConfigTab: React.FC = () => {
     const fetchCompanyInfo = async () => {
         setLoading(true);
         try {
-            const res = await api.get(`/system/company`);
+            const res = await api.get(`/system/company/internal`);
             form.setFieldsValue(res.data);
             if (res.data) {
                 setBankValues({

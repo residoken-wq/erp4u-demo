@@ -59,7 +59,7 @@ export default function QuotationTemplate({ data, type, portal, close }: Props &
   useEffect(() => {
     if (portal) return;
     let active = true;
-    api.get('/system/company').then(res => {
+    api.get('/system/company/internal').then(res => {
       if (active) setCompany(res.data);
     }).catch(() => {
       if (active) {

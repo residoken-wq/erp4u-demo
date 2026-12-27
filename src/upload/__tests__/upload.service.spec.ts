@@ -225,7 +225,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     expect(fileStorage.put).toHaveBeenCalledWith('_b2b/anh_mau.png', expect.any(Buffer), expect.any(Object));
   });
 
-  it('serveFile, serveOriginalFile, serveB2BFile and deleteFile handle stored, fallback, and 404 branches', async () => {
+  it('serveFile, serveB2BFile and deleteFile handle stored, fallback, and 404 branches', async () => {
     const { service, fileStorage } = createHarness();
 
     const makeStream = () => {
@@ -240,18 +240,9 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       stream: makeStream(),
     });
     const resDoc = createMockRes();
-    await service.serveFile('../secret/test.pdf', resDoc);
+    await service.serveFile('test.pdf', resDoc);
     expect(resDoc.headers['X-Content-Type-Options']).toBe('nosniff');
     expect(resDoc.headers['Content-Disposition']).toBe('attachment; filename="test.pdf"');
-
-    fileStorage.get.mockResolvedValueOnce({
-      contentType: 'image/png',
-      size: 50,
-      stream: makeStream(),
-    });
-    const resOrig = createMockRes();
-    await service.serveOriginalFile('photo.png', resOrig);
-    expect(fileStorage.get).toHaveBeenCalledWith('_originals/photo.png');
 
     fileStorage.get.mockResolvedValueOnce(null).mockResolvedValueOnce({
       contentType: 'image/png',
