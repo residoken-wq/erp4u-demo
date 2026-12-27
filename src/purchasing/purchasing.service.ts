@@ -5,6 +5,7 @@ import {
     toSupplierPortalDashboard,
     toSupplierPortalOutsourcingMaterial,
 } from './supplier-portal.dto';
+import { FilesService } from '../files/files.service';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Raw, EntityManager } from 'typeorm';
@@ -171,6 +172,7 @@ export class PurchasingService {
         @InjectRepository(ProductionFulfillmentOrder) private planRepo: Repository<ProductionFulfillmentOrder>,
         @Optional() private systemService?: SystemService,
         @Optional() @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturnsService?: PurchaseReturnsService,
+        @Optional() private readonly filesService?: FilesService,
     ) { }
 
     async getPurchaseVatBasis(): Promise<PurchaseVatBasis> {
@@ -1547,7 +1549,7 @@ export class PurchasingService {
             relations: ['supplier', 'items', 'items.product', 'items.material', 'items.print_design']
         });
         if (!po) throw new NotFoundException('Đơn hàng không tồn tại hoặc link đã hết hạn');
-        return toSupplierPortalPo(po);
+        return toSupplierPortalPo(po, false, this.filesService);
     }
 
     async supplierAction(uuid: string, action: SupplierAction) {

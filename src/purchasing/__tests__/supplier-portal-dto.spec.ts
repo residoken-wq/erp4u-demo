@@ -1,4 +1,5 @@
 import { PurchasingService } from '../purchasing.service';
+import { FilesService } from '../../files/files.service';
 import { POType } from '../entities/purchase-order.entity';
 import {
   toSupplierPortalMaterial,
@@ -115,7 +116,27 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
       mockPlanRepo,
       {} as any,
       {} as any,
+      new FilesService({} as any, {} as any, { get: () => 'demo' } as any),
     );
+  });
+
+  it('signs only SALES layout images for a PO resolved by UUID', async () => {
+    const sales = '/api/files/m.sales/layout.png';
+    const publicUrl = 'https://example.com/layout.png';
+    const items = [sales, publicUrl, '/api/files/m.hr/layout.png'].map(layout_image_url => ({
+      print_design: { layout_image_url, tech_pack: sales },
+      product: { image_url: sales },
+    }));
+    mockPoRepo.findOne.mockResolvedValue({ items });
+
+    const dto = await service.getByUuid('demo-po');
+    expect(dto.items[0].print_design.layout_image_url).toMatch(/^\/api\/files\/s\//);
+    expect(dto.items[1].print_design.layout_image_url).toBe(publicUrl);
+    expect(dto.items[2].print_design.layout_image_url).toBeNull();
+    expect(dto.items[0].print_design.tech_pack).toBe(sales);
+    expect(dto.items[0].product.image_url).toBe(sales);
+    expect(items[0].print_design.layout_image_url).toBe(sales);
+    expect(toSupplierPortalPo({ items }).items[0].print_design.layout_image_url).toBeNull();
   });
 
   it('pure DTO mappers whitelist only display fields and drop price/internal fields', () => {

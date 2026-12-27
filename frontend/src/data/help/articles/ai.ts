@@ -538,7 +538,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "frontend/src/utils/aiErrorMessages.ts:17",
             "frontend/src/components/copilot/draftApi.ts:52",
             "frontend/src/components/documents/documentScanTransformers.ts:581",
-            "frontend/src/components/crm/LeadCarePanel.tsx:97",
+            "frontend/src/components/crm/LeadCarePanel.tsx:98",
             "frontend/src/components/copilot/CopilotPanel.tsx:553",
             "frontend/src/components/copilot/CopilotPanel.tsx:854",
             "frontend/src/components/copilot/copilotApi.ts:431",
