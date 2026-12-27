@@ -1,6 +1,6 @@
 jest.mock('../../inventory/inventory-lock.helper', () => require('../../inventory/__tests__/mock-warehouse-locks').mockWarehouseLockQueries());
 
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { SalesService } from '../sales.service';
 import { SalesOrder } from '../sales-order.entity';
 import { SalesOrderItem } from '../sales-order-item.entity';
@@ -754,6 +754,119 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
         (service as any).promotionRepo = { createQueryBuilder: jest.fn(() => qb) };
         await service.getActivePromotions();
         expect(params).toContainEqual({ today: '2027-01-01' });
+      });
+    });
+
+    describe('promotion dates at 2027-01-04T18:30:00Z (= 2027-01-05 01:30 VN)', () => {
+      beforeEach(() => {
+        jest.useFakeTimers().setSystemTime(new Date('2027-01-04T18:30:00Z'));
+      });
+      afterEach(() => jest.useRealTimers());
+
+      it('applies promotion starting 2027-01-05 and expires promotion ending 2027-01-04 in getPromotionWithProducts', async () => {
+        promoStore.set(21, {
+          id: 21,
+          name: 'KM Bắt đầu 05/01',
+          description: '',
+          discount_type: DiscountType.FIXED_AMOUNT,
+          discount_value: 10000,
+          start_date: '2027-01-05' as any,
+          end_date: '2027-01-31' as any,
+          is_active: true,
+          applicable_customer_ids: [],
+          applicable_product_ids: [],
+          min_quantity: null as any,
+          min_order_value: null as any,
+          max_uses: null as any,
+          used_count: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        });
+        promoStore.set(22, {
+          id: 22,
+          name: 'KM Kết thúc 04/01',
+          description: '',
+          discount_type: DiscountType.FIXED_AMOUNT,
+          discount_value: 10000,
+          start_date: '2027-01-01' as any,
+          end_date: '2027-01-04' as any,
+          is_active: true,
+          applicable_customer_ids: [],
+          applicable_product_ids: [],
+          min_quantity: null as any,
+          min_order_value: null as any,
+          max_uses: null as any,
+          used_count: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        });
+
+        const active = await service.getPromotionWithProducts(21, 10);
+        expect(active.promotion.id).toBe(21);
+
+        await expect(service.getPromotionWithProducts(22, 10)).rejects.toThrow(NotFoundException);
+      });
+
+      it('applies promotion starting 2027-01-05 and rejects promotion ending 2027-01-04 in posCheckout', async () => {
+        promoStore.set(23, {
+          id: 23,
+          name: 'KM POS 05/01',
+          description: '',
+          discount_type: DiscountType.FIXED_AMOUNT,
+          discount_value: 10000,
+          start_date: '2027-01-05' as any,
+          end_date: '2027-01-31' as any,
+          is_active: true,
+          applicable_customer_ids: [],
+          applicable_product_ids: [],
+          min_quantity: null as any,
+          min_order_value: null as any,
+          max_uses: null as any,
+          used_count: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        });
+        promoStore.set(24, {
+          id: 24,
+          name: 'KM POS 04/01',
+          description: '',
+          discount_type: DiscountType.FIXED_AMOUNT,
+          discount_value: 10000,
+          start_date: '2027-01-01' as any,
+          end_date: '2027-01-04' as any,
+          is_active: true,
+          applicable_customer_ids: [],
+          applicable_product_ids: [],
+          min_quantity: null as any,
+          min_order_value: null as any,
+          max_uses: null as any,
+          used_count: 0,
+          created_at: new Date(),
+          updated_at: new Date(),
+        });
+
+        const order = await service.posCheckout(
+          {
+            client_request_id: 'REQ-PROMO-0105-OK',
+            items: [{ product_id: 101, quantity: 2 }],
+            promotion_id: 23,
+            payments: [{ method: 'CASH', amount: 90000, cash_account_id: 1 }],
+          },
+          { id: 5, username: 'cashier1' },
+        );
+        expect(order.total_amount).toBe(90000);
+
+        await expect(
+          service.posCheckout(
+            {
+              client_request_id: 'REQ-PROMO-0104-EXPIRED',
+              items: [{ product_id: 101, quantity: 2 }],
+              promotion_id: 24,
+              payments: [{ method: 'CASH', amount: 90000, cash_account_id: 1 }],
+            },
+            { id: 5, username: 'cashier1' },
+          ),
+        ).rejects.toThrow(/hết hạn/);
       });
     });
   });
