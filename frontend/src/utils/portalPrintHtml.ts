@@ -141,7 +141,9 @@ export function buildPortalQuotePrintHtml({
   qrAmount = roundVietQRAmount(qrAmount);
 
   const rawBankCode = getVietQRBankCode(sellerBankName);
-  const rawQrLink = buildVietQRImageSrc(rawBankCode, sellerBankAccount, { amount: qrAmount, addInfo: data.order_code });
+  const rawQrLink = qrAmount > 0
+    ? buildVietQRImageSrc(rawBankCode, sellerBankAccount, { amount: qrAmount, addInfo: data.order_code })
+    : null;
   const qrLink = sanitizePrintImageUrl(rawQrLink);
   const qrNoteHtml = `<div style="font-size: 11px; color: #d48806;">${VIETQR_UNSUPPORTED_NOTE}</div>`;
 
@@ -224,8 +226,8 @@ export function buildPortalQuotePrintHtml({
             <span>${paidAmount.toLocaleString('vi-VN')}đ</span>
         </div>` : ''}
         ${sellerBankAccount ? `<div style="text-align: center; margin-top: 20px;">
-            ${qrLink ? `<div style="margin-bottom: 5px; font-size: 12px;">Quét mã để thanh toán / Chuyển khoản</div>
-            <img src="${escapeHtml(qrLink)}" alt="VietQR" style="width: 180px; height: 180px;" />` : qrNoteHtml}
+            ${qrAmount > 0 ? (qrLink ? `<div style="margin-bottom: 5px; font-size: 12px;">Quét mã để thanh toán / Chuyển khoản</div>
+            <img src="${escapeHtml(qrLink)}" alt="VietQR" style="width: 180px; height: 180px;" />` : qrNoteHtml) : (paidAmount > 0 ? `<div style="margin-bottom: 5px; font-size: 12px; color: #389e0d;">Đã thanh toán đủ</div>` : '')}
             ${buildPosBankLinesHtml({ bankName: sellerBankName, bankAccount: sellerBankAccount, bankHolder: sellerBankHolder })}
         </div>` : ''}
         <div style="text-align: center; margin-top: 15px; font-size: 12px; border-top: 1px dashed #000; padding-top: 10px;">
@@ -500,10 +502,10 @@ export function buildPortalQuotePrintHtml({
                     ${buildQuoteBankInfoHtml({ bankName: sellerBankName, bankAccount: sellerBankAccount, bankHolder: sellerBankHolder, transferContent: data.order_code }, primaryColor)}
                 </div>
                 
-                <div class="qr-box">
+                ${qrAmount > 0 ? `<div class="qr-box">
                     ${qrLink ? `<img src="${escapeHtml(qrLink)}" alt="QR" />
                     <div class="qr-label">ERP4U PAYMENT</div>` : qrNoteHtml}
-                </div>
+                </div>` : ''}
             </div>
             ` : ''}
         </div>

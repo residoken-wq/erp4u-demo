@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
+import { buildVietQRImageSrc } from '../companyBankHelper.ts';
 import {
   buildPortalPurchasePrintHtml,
   buildPortalQuotePrintHtml,
@@ -259,6 +260,51 @@ describe('portalPrintHtml & print template escaping', () => {
         { COMPANY_NAME: `CTY ${XSS_SCRIPT}`, COMPANY_ADDRESS: `ĐC ${XSS_IMG}` },
       );
       assertNoInjectedXssDom(html, `PO template ${tpl}`);
+    }
+  });
+
+  it('buildPortalQuotePrintHtml dùng số còn phải trả cho QR và ẩn QR khi còn <= 0', () => {
+    const bank = {
+      COMPANY_BANK_NAME: 'Vietcombank',
+      COMPANY_BANK_ACCOUNT: '0123456789',
+      COMPANY_BANK_HOLDER: 'CONG TY DEMO',
+    };
+    const baseOrder = {
+      status: 'CONFIRMED',
+      order_code: 'POS-99',
+      total_amount: 100000,
+      company_info: bank,
+      items: [{ sku: 'SP1', product: { name: 'Áo Demo' }, quantity: 1, unit_price: 100000, subtotal: 100000 }],
+    };
+
+    const expectedRemainingQr = buildVietQRImageSrc('VCB', '0123456789', { amount: 40000, addInfo: 'POS-99' })!;
+    const totalQr = buildVietQRImageSrc('VCB', '0123456789', { amount: 100000, addInfo: 'POS-99' })!;
+
+    for (const mode of ['pos', 'standard'] as const) {
+      const partialHtml = buildPortalQuotePrintHtml({
+        apiUrl: 'https://api.example.com',
+        origin: 'https://app.example.com',
+        mode,
+        data: { ...baseOrder, paid_amount: 60000 },
+      });
+      assert.ok(partialHtml.includes(expectedRemainingQr), `${mode}: phải dùng số còn lại (40.000) cho QR`);
+      assert.ok(!partialHtml.includes(totalQr), `${mode}: không được dùng tổng đơn (100.000) cho QR`);
+
+      const paidHtml = buildPortalQuotePrintHtml({
+        apiUrl: 'https://api.example.com',
+        origin: 'https://app.example.com',
+        mode,
+        data: { ...baseOrder, paid_amount: 100000 },
+      });
+      assert.ok(!paidHtml.includes('data:image/svg+xml'), `${mode}: đã thu đủ (remaining = 0) không được vẽ QR`);
+
+      const overpaidHtml = buildPortalQuotePrintHtml({
+        apiUrl: 'https://api.example.com',
+        origin: 'https://app.example.com',
+        mode,
+        data: { ...baseOrder, paid_amount: 120000 },
+      });
+      assert.ok(!overpaidHtml.includes('data:image/svg+xml'), `${mode}: thu dư (remaining <= 0) không được vẽ QR`);
     }
   });
 });
