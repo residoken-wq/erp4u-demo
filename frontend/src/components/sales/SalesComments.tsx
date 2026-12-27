@@ -12,7 +12,66 @@ import 'react-quill/dist/quill.snow.css';
 import api from '../../utils/api';
 import useMobile from '../../hooks/useMobile';
 import usePermission from '../../hooks/usePermission';
+import {
+    isPrivateFileUrl,
+    normalizeSignedUrlsForStorage,
+    resolveFileHref,
+} from '../../utils/privateFile';
 import './SalesComments.css';
+
+const PRIVATE_IMG_SRC_RE = /(<img\b[^>]*?\bsrc=["'])([^"']+)(["'])/gi;
+
+async function resolveHtmlPrivateImages(html: string): Promise<string> {
+    if (!html) return html;
+    const targets = new Set<string>();
+    html.replace(PRIVATE_IMG_SRC_RE, (_m, _pre, src) => {
+        if (isPrivateFileUrl(src)) targets.add(src);
+        return _m;
+    });
+    if (targets.size === 0) return html;
+
+    const resolved = new Map<string, string>();
+    await Promise.all(
+        [...targets].map(async (src) => {
+            try {
+                const href = await resolveFileHref(src);
+                if (href) resolved.set(src, href);
+            } catch {
+                // Keep empty placeholder below on error
+            }
+        }),
+    );
+
+    return html.replace(PRIVATE_IMG_SRC_RE, (full, pre, src, post) => {
+        if (!isPrivateFileUrl(src)) return full;
+        const href = resolved.get(src);
+        return href ? `${pre}${href}${post}` : `${pre}${post}`;
+    });
+}
+
+function stripUnresolvedPrivateImgSrc(html: string): string {
+    if (!html) return html;
+    return html.replace(PRIVATE_IMG_SRC_RE, (full, pre, src, post) =>
+        isPrivateFileUrl(src) ? `${pre}${post}` : full,
+    );
+}
+
+const CommentSafeHtml: React.FC<{ className?: string; html: string }> = ({ className, html }) => {
+    const [displayHtml, setDisplayHtml] = useState<string>(() => stripUnresolvedPrivateImgSrc(html));
+
+    useEffect(() => {
+        let cancelled = false;
+        setDisplayHtml(stripUnresolvedPrivateImgSrc(html));
+        void resolveHtmlPrivateImages(html).then((resolved) => {
+            if (!cancelled) setDisplayHtml(resolved);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [html]);
+
+    return <SafeHtml className={className} html={displayHtml} />;
+};
 
 interface User {
     id: number;
@@ -138,9 +197,11 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
         // Extract mentioned users from content
         const mentionIds = extractMentionedUserIds(text);
 
+        const payloadContent = normalizeSignedUrlsForStorage(text);
+
         try {
             if (editingId) {
-                await api.put(`/sales/comment/${editingId}`, { content: text });
+                await api.put(`/sales/comment/${editingId}`, { content: payloadContent });
                 message.success('Cập nhật tin nhắn thành công');
                 setEditingId(null);
             } else {
@@ -148,7 +209,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                 const allMentionIds = [...new Set([...mentionIds, ...mentionedUserIds])];
 
                 await api.post(`/sales/${orderId}/comment`, {
-                    content: text,
+                    content: payloadContent,
                     sender: 'STAFF',
                     name: currentUser?.full_name || 'Nhân viên',
                     comment_type: activeTab,
@@ -176,8 +237,11 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
 
     // Edit comment
     const handleEdit = (item: Comment) => {
-        setText(item.content);
         setEditingId(item.id);
+        setText(stripUnresolvedPrivateImgSrc(item.content));
+        void resolveHtmlPrivateImages(item.content).then((resolved) => {
+            setText(resolved);
+        });
     };
 
     // Cancel edit
@@ -262,11 +326,14 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                 if (file) {
                     const url = await uploadImage(file);
                     if (url) {
+                        const displayUrl = isPrivateFileUrl(url)
+                            ? await resolveFileHref(url).catch(() => url)
+                            : url;
                         const quill = (quillRef.current as any)?.getEditor();
                         const range = quill?.getSelection();
                         if (quill) {
                             const index = range ? range.index : quill.getLength();
-                            quill.insertEmbed(index, 'image', url);
+                            quill.insertEmbed(index, 'image', displayUrl || url);
                             quill.setSelection(index + 1);
                         }
                     }
@@ -288,10 +355,13 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
             if (file) {
                 const url = await uploadImage(file);
                 if (url) {
+                    const displayUrl = isPrivateFileUrl(url)
+                        ? await resolveFileHref(url).catch(() => url)
+                        : url;
                     const quill = (quillRef.current as any)?.getEditor();
                     const range = quill?.getSelection();
                     if (quill && range) {
-                        quill.insertEmbed(range.index, 'image', url);
+                        quill.insertEmbed(range.index, 'image', displayUrl || url);
                     }
                 }
             }
@@ -367,7 +437,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                                         {item.edited_at && <span style={{ marginLeft: 6, fontStyle: 'italic', fontSize: 11, color: '#888' }}>(đã sửa)</span>}
                                     </span>
                                 </div>
-                                <SafeHtml
+                                <CommentSafeHtml
                                     className="comment-content"
                                     html={item.content}
                                 />

@@ -16,6 +16,7 @@ import { EmailService } from '../common/services/email.service';
 import { DemoModeService } from '../common/services/demo-mode.service';
 import { PortalWriteRequest } from './entities/portal-write-request.entity';
 import { PortalWriteCleanupService } from './portal-write-cleanup.service';
+import { FilesModule } from '../files/files.module';
 
 @Module({
     imports: [
@@ -28,6 +29,7 @@ import { PortalWriteCleanupService } from './portal-write-cleanup.service';
         SystemModule,
         PrintTemplatesModule,
         HrModule,
+        FilesModule,
     ],
     controllers: [PublicController, PortalController],
     providers: [EmailService, DemoModeService, PortalWriteCleanupService]

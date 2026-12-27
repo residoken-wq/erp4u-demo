@@ -82,6 +82,11 @@ test('save validation rejects markup, external images and invalid limits, warns 
     photo.props.url = url;
     assert.ok(check().errors.length);
   }
+  for (const privateUrl of ['/api/files/demo.png', '/api/files/tenant_a/demo.png', '/api/files/s/demo.png?exp=1&sig=abc']) {
+    photo.props.url = privateUrl;
+    const res = check();
+    assert.ok(res.errors.includes('Chọn ảnh tải lên của doanh nghiệp'), `Expected clear message for ${privateUrl}`);
+  }
   photo.props.url = '/uploads/demo.png';
   assert.deepEqual(check().errors,[]);
   draft.schema.margin_mm = {...draft.schema.margin_mm,left:31};

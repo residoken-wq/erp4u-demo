@@ -50,10 +50,12 @@ test('renders escaped variables, Vietnamese totals, brand and safe text only', (
     id: 'r', columns: [{ id: 'c', span: 12, blocks: [
       { id: 't', type: 'text', props: { content: '<script>{{customer.name}} {{unknown.demo}} {{order.total_in_words}}' } },
       { id: 'i', type: 'image', props: { url: 'https://example.com/unsafe', width_mm: 20 } },
+      { id: 'p', type: 'image', props: { url: '/api/files/tenant_a/private.png', width_mm: 20 } },
     ] }],
   }] }, data, { print_footer_note: '<script>', print_primary_color: '#115599' });
   assert.ok(!html.includes('<script>'));
   assert.ok(!html.includes('example.com/unsafe'));
+  assert.ok(!html.includes('/api/files/'));
   assert.ok(html.includes('&lt;script&gt;&lt;script&gt;'));
   assert.ok(html.includes('{{unknown.demo}}'));
   assert.ok(html.includes(numberToWords(123000)));

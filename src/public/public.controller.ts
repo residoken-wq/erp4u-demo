@@ -1,5 +1,6 @@
 import { PrintTemplatesService } from '../print-templates/print-templates.service';
 import { publicPrintOption } from '../common/print-template/public-option';
+import { FilesService } from '../files/files.service';
 import { filterPublicContractVariables, isContractPublishable } from '../sales/contract.helper';
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
@@ -78,6 +79,7 @@ export class PublicController {
         private readonly designsService: DesignOrderHooks | undefined,
         private readonly demoModeService: DemoModeService,
         @Optional() private readonly printTemplates?: PrintTemplatesService,
+        @Optional() private readonly filesService?: FilesService,
     ) {
     }
 
@@ -374,6 +376,14 @@ export class PublicController {
                 safeQuote[key] = quote[key];
             }
         }
+        if (safeQuote.sample_image_url !== undefined) {
+            safeQuote.sample_image_url = this.signPortalSampleUrl(safeQuote.sample_image_url);
+        }
+        if (Array.isArray(safeQuote.approved_sample_images)) {
+            safeQuote.approved_sample_images = safeQuote.approved_sample_images
+                .map((url: unknown) => this.signPortalSampleUrl(url))
+                .filter((url: unknown) => typeof url === 'string' && url.length > 0);
+        }
         if (quote.contract_variables !== undefined) {
             safeQuote.contract_variables = filterPublicContractVariables(quote.contract_variables);
         }
@@ -500,6 +510,20 @@ export class PublicController {
         // portalAddComment tự khoá dòng đơn + trả DTO công khai (không có order/customer) trước khi lưu phát lại.
         return runPortalWrite(this.configRepo?.manager, ['quote-comment', uuid.toLowerCase()], body, requestKey,
             manager => this.salesService.portalAddComment(uuid, body, manager), toPublicQuoteComment);
+    }
+
+    private signPortalSampleUrl(rawUrl: unknown): unknown {
+        if (typeof rawUrl !== 'string') return rawUrl;
+        const trimmed = rawUrl.trim();
+        if (!trimmed.startsWith('/api/files/') || trimmed.startsWith('/api/files/s/')) {
+            return rawUrl;
+        }
+        if (!this.filesService) return rawUrl;
+        try {
+            return this.filesService.signFile(trimmed).url;
+        } catch {
+            return null;
+        }
     }
 
     @Public()

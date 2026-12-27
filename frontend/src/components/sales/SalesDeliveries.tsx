@@ -22,6 +22,8 @@ import { API_URL } from '../../config';
 import dayjs from 'dayjs';
 import { escapeHtml } from '../../utils/sanitizeHtml';
 import AttachmentUpload from '../common/AttachmentUpload';
+import PrivateImage from '../common/PrivateImage';
+import { openFileUrl } from '../../utils/privateFile';
 import { parseWebsiteOrderNote, ParsedShippingInfo, smartParseVietnameseAddress, VIETNAM_PROVINCES } from '../../utils/orderNoteParser';
 import {
     calculateDeliveryItemsValue,
@@ -4831,15 +4833,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             >
                 {selectedLalamovePodImage ? (
                     <div style={{ textAlign: 'center', padding: '10px 0' }}>
-                        <img 
+                        <PrivateImage 
                             src={selectedLalamovePodImage} 
                             alt="Proof of Delivery" 
                             style={{ maxWidth: '100%', maxHeight: 420, borderRadius: 8, border: '1px solid #e2e8f0', objectFit: 'contain' }} 
                         />
                         <div style={{ marginTop: 12 }}>
-                            <a href={selectedLalamovePodImage} target="_blank" rel="noreferrer">
-                                <Button icon={<EyeOutlined />}>Mở ảnh gốc trong tab mới</Button>
-                            </a>
+                            <Button icon={<EyeOutlined />} onClick={() => void openFileUrl(selectedLalamovePodImage)}>Mở ảnh gốc trong tab mới</Button>
                         </div>
                     </div>
                 ) : (
