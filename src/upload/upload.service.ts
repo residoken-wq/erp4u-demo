@@ -3,6 +3,7 @@ import { resolveContainedFile } from '../common/storage/resolve-contained-file';
 import { CustomerOpeningBalancesService } from '../customers/customer-opening-balances.service';
 import { dayBoundsVN, toBusinessDate } from '../common/business-date';
 import { Injectable, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Readable } from 'stream';
@@ -23,7 +24,7 @@ import { customerPhoneHash, normalizeCustomerPhone } from '../customers/customer
 import { normalizeCustomerEmail } from '../customers/customers.service';
 import { Supplier, SupplierType } from '../suppliers/supplier.entity';
 import { SystemConfig } from '../system/system-config.entity';
-import { FILE_STORAGE, FileStorage } from '../common/storage/file-storage.interface';
+import { FILE_STORAGE, FileStorage, PRIVATE_FILE_STORAGE } from '../common/storage/file-storage.interface';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { resolveCoreAsset } from '../common/utils/asset-path.util';
 import { InventoryService } from '../inventory/inventory.service';
@@ -103,6 +104,7 @@ export function countImportErrorRows(errors: SalesImportError[]): number {
 }
 
 export const DEFAULT_IMPORT_MAX_ROWS = 5000;
+const PRIVATE_IMAGE_MODULES = new Set(['FINANCE', 'HR', 'PRODUCTION', 'PURCHASE', 'DISCUSSION']);
 
 export function getImportMaxRows(): number {
   const envVal = process.env.IMPORT_MAX_ROWS;
@@ -130,6 +132,8 @@ export class UploadService {
     @Optional() @Inject(forwardRef(() => InventoryService)) private readonly inventoryService?: InventoryService,
     @Optional() @Inject(forwardRef(() => WarehousesService)) private readonly warehousesService?: WarehousesService,
     @Optional() private readonly customerOpeningBalancesService?: CustomerOpeningBalancesService,
+    @Optional() @Inject(PRIVATE_FILE_STORAGE) private readonly privateFileStorage?: FileStorage,
+    @Optional() private readonly configService?: ConfigService,
   ) { }
 
   private removeDiacritics(str: string): string {
@@ -216,18 +220,44 @@ export class UploadService {
       );
   }
 
+  private isPrivateUploadsEnabled(): boolean {
+    const val = this.configService?.get<string | boolean>('PRIVATE_UPLOADS_ENABLED');
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'string') return val.trim().toLowerCase() === 'true';
+    return false;
+  }
+
+  private shouldUsePrivateStorage(kind: 'file' | 'image', moduleParam?: string, source?: string): boolean {
+    if (!this.isPrivateUploadsEnabled()) return false;
+    if (kind === 'file') return true;
+    const modules = String(moduleParam ?? '')
+      .split(',')
+      .map((m) => m.trim().toUpperCase())
+      .filter(Boolean);
+    const normalizedSource = String(source ?? '').trim().toLowerCase();
+    return modules.some(
+      (m) => PRIVATE_IMAGE_MODULES.has(m) || (m === 'SALES' && normalizedSource === 'erp'),
+    );
+  }
+
   // 0. UPLOAD IMAGE
-  async uploadImage(file: Express.Multer.File, source?: string) {
+  async uploadImage(file: Express.Multer.File, source?: string, module?: string) {
     const prefix = source === 'erp' ? 'erp' : 'img';
-    return this.saveFile(file, prefix, true); // compress images
+    const usePrivate = this.shouldUsePrivateStorage('image', module, source);
+    return this.saveFile(file, prefix, true, usePrivate); // compress images
   }
 
-  async uploadFile(file: Express.Multer.File, source?: string) {
+  async uploadFile(file: Express.Multer.File, source?: string, module?: string) {
     const prefix = source === 'erp' ? 'erp' : 'file';
-    return this.saveFile(file, prefix, true); // compress if image
+    const usePrivate = this.shouldUsePrivateStorage('file', module, source);
+    return this.saveFile(file, prefix, true, usePrivate); // compress if image
   }
 
-  private async saveFile(file: Express.Multer.File, prefix: string, compressImages = true) {
+  private async saveFile(file: Express.Multer.File, prefix: string, compressImages = true, usePrivate = false) {
+    const targetStorage = usePrivate ? this.privateFileStorage : this.fileStorage;
+    if (!targetStorage) {
+      throw new Error('Private file storage is not configured');
+    }
     // Check if file is an image
     const ext = path.extname(file.originalname).toLowerCase();
     const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext);
@@ -288,7 +318,7 @@ export class UploadService {
     let filename = `${safeName}${finalExt}`;
 
     // If file already exists in current tenant storage, append timestamp to avoid overwrite
-    if (this.fileStorage.exists && (await this.fileStorage.exists(filename))) {
+    if (targetStorage.exists && (await targetStorage.exists(filename))) {
       filename = `${safeName}_${Date.now()}${finalExt}`;
     }
 
@@ -297,9 +327,14 @@ export class UploadService {
       originalName: file.originalname,
     };
 
+    if (usePrivate) {
+      const putResult = await targetStorage.put(filename, buffer, meta);
+      return { url: putResult.url, key: putResult.key };
+    }
+
     // Save original to _originals/ (for watermark regeneration)
     if (isWatermarkable) {
-      await this.fileStorage.put(`_originals/${filename}`, buffer, meta);
+      await targetStorage.put(`_originals/${filename}`, buffer, meta);
     }
 
     let putResult: { key: string; url: string };
@@ -313,7 +348,7 @@ export class UploadService {
       } catch (err) {
         console.warn('General watermark failed, using original:', err.message);
       }
-      putResult = await this.fileStorage.put(filename, generalBuffer, meta);
+      putResult = await targetStorage.put(filename, generalBuffer, meta);
 
       // 2. B2B watermark
       let b2bBuffer = buffer;
@@ -322,9 +357,9 @@ export class UploadService {
       } catch (err) {
         console.warn('B2B watermark failed, using original:', err.message);
       }
-      await this.fileStorage.put(`_b2b/${filename}`, b2bBuffer, meta);
+      await targetStorage.put(`_b2b/${filename}`, b2bBuffer, meta);
     } else {
-      putResult = await this.fileStorage.put(filename, buffer, meta);
+      putResult = await targetStorage.put(filename, buffer, meta);
     }
 
     return { url: putResult.url, key: putResult.key };

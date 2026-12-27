@@ -5,6 +5,7 @@ import {
 } from '../tenancy/tenant-context';
 
 export const FILE_STORAGE = Symbol('FILE_STORAGE');
+export const PRIVATE_FILE_STORAGE = Symbol('PRIVATE_FILE_STORAGE');
 
 export interface FilePutMeta {
   contentType?: string;

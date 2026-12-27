@@ -45,13 +45,15 @@ dc stop backend < /dev/null >/dev/null 2>&1 || true
 # shellcheck disable=SC2016
 dc exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' < /dev/null > "$DEST/database.dump"
 dc run --rm --no-deps -T --entrypoint tar backend -C /app/uploads -czf - . < /dev/null > "$DEST/uploads.tar.gz"
+dc run --rm --no-deps -T --entrypoint sh backend -c 'mkdir -p /app/private && exec tar -C /app/private -czf - .' < /dev/null > "$DEST/private.tar.gz"
 dc start backend < /dev/null
 trap - EXIT
 
 # Verify the copies are readable before trusting them.
 dc exec -T postgres sh -c 'pg_restore --list' < "$DEST/database.dump" > "$DEST/database-list.txt"
 tar -tzf "$DEST/uploads.tar.gz" > /dev/null
-(cd "$DEST" && sha256sum database.dump uploads.tar.gz > SHA256SUMS)
+tar -tzf "$DEST/private.tar.gz" > /dev/null
+(cd "$DEST" && sha256sum database.dump uploads.tar.gz private.tar.gz > SHA256SUMS)
 
 # Only folders this script created (YYYYMMDD-HHMMSS) are rotated.
 find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*-[0-9]*' -mtime +"$KEEP_DAYS" -exec rm -rf -- {} +

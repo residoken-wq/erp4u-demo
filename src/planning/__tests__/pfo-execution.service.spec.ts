@@ -3,6 +3,7 @@ import { PfoExecutionService } from '../pfo-execution.service';
 import { PfoStatus, ProductionFulfillmentOrder } from '../pfo.entity';
 import { MilestoneStatus, PfoMilestone, PfoMilestoneType } from '../pfo-milestone.entity';
 import { PfoQcRecord, QcResult, QcStage } from '../pfo-qc-record.entity';
+import { TenantContext } from '../../common/tenancy/tenant-context';
 
 describe('PfoExecutionService (TEST-COV16)', () => {
   let service: PfoExecutionService;
@@ -213,6 +214,45 @@ describe('PfoExecutionService (TEST-COV16)', () => {
           attachment_url: 'javascript:alert(1)',
         }),
       ).rejects.toThrow(BadRequestException);
+
+      // Cross-tenant and path-traversal /api/files/ URLs must be rejected
+      await expect(
+        TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+          service.submitQcRecord(10, {
+            stage: QcStage.FINAL_INCOMING,
+            result: QcResult.PASS,
+            inspected: 5,
+            passed: 5,
+            rejected: 0,
+            attachment_url: '/api/files/tenant_b/erp_qc.png',
+          }),
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.submitQcRecord(10, {
+          stage: QcStage.FINAL_INCOMING,
+          result: QcResult.PASS,
+          inspected: 5,
+          passed: 5,
+          rejected: 0,
+          attachment_url: '/api/files/../secret.png',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // Same-tenant /api/files/ URLs are accepted
+      await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, async () => {
+        pfoRepo.findOne.mockResolvedValueOnce({ id: 10, status: PfoStatus.QC });
+        const savedTenant = await service.submitQcRecord(10, {
+          stage: QcStage.FINAL_INCOMING,
+          result: QcResult.PASS,
+          inspected: 5,
+          passed: 5,
+          rejected: 0,
+          attachment_url: '/api/files/tenant_a/erp_qc.png',
+        });
+        expect(savedTenant.attachment_url).toBe('/api/files/tenant_a/erp_qc.png');
+      });
     });
 
     it('rejects non-matching quantities (inspected <= 0, sum mismatch, REJECT with 0 rejected)', async () => {

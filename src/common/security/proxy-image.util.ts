@@ -128,6 +128,20 @@ export async function handleProxyImage(url: string, res: Response): Promise<void
     throw new BadRequestException('URL không hợp lệ');
   }
 
+  // Never allow proxy-image to read private storage or /api/files/* endpoints
+  const lowerTrimmed = trimmed.toLowerCase();
+  const lowerDecoded = decodedUrl.toLowerCase();
+  if (
+    lowerTrimmed.startsWith('/api/files/') ||
+    lowerDecoded.startsWith('/api/files/') ||
+    lowerTrimmed.startsWith('/private/') ||
+    lowerDecoded.startsWith('/private/') ||
+    lowerTrimmed.startsWith('private/') ||
+    lowerDecoded.startsWith('private/')
+  ) {
+    throw new BadRequestException('Không được phép truy cập đường dẫn private');
+  }
+
   const isUploadPath = trimmed.startsWith('/uploads/') || decodedUrl.startsWith('/uploads/');
   if (isUploadPath) {
     // Check path segments before and after normalization: block any 'private' segment
