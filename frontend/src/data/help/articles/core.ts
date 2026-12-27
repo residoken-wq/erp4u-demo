@@ -844,10 +844,10 @@ export const CORE_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:600',
             'frontend/src/App.tsx:606',
-            'frontend/src/pages/ManufacturersPage.tsx:64',
-            'frontend/src/pages/ManufacturersPage.tsx:115',
-            'frontend/src/pages/ManufacturersPage.tsx:345',
-            'frontend/src/pages/ManufacturersPage.tsx:351',
+            'frontend/src/pages/ManufacturersPage.tsx:71',
+            'frontend/src/pages/ManufacturersPage.tsx:122',
+            'frontend/src/pages/ManufacturersPage.tsx:407',
+            'frontend/src/pages/ManufacturersPage.tsx:413',
             'src/suppliers/suppliers.controller.ts:19',
             'src/suppliers/suppliers.controller.ts:25',
         ],
@@ -869,7 +869,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Khai báo và kiểm tra xưởng',
                 description: 'Nhập “Mã” XUONG-TEST-01 và “Tên” Công ty Test 01. Chọn “Loại Hình” tương ứng, mặc định “Chuyên Gia Công”, hoặc “Hỗn Hợp (Vừa bán NPL)”. Xác nhận và đối chiếu dòng xưởng mới.',
-                tip: 'Khi bấm “Giá” → tab “Giá Gia Công” để lưu giá công đoạn cho sản phẩm, nếu sản phẩm chưa có công đoạn hoặc công đoạn chưa gắn xưởng, hệ thống sẽ hỏi xác nhận thêm vào quy trình sản phẩm (cần quyền sửa sản phẩm).',
+                tip: 'Khi bấm “Giá” → tab “Giá Gia Công” để lưu giá công đoạn cho sản phẩm, nếu sản phẩm chưa có công đoạn hoặc công đoạn chưa gắn xưởng, hệ thống sẽ hỏi xác nhận thêm vào quy trình sản phẩm (cần quyền sửa sản phẩm). Có thể nhập thời hạn (Từ ngày - Đến ngày) cho giá; mỗi dòng giá hiển thị “Hiệu lực” và nhãn “Hết hạn” hoặc “Chưa hiệu lực” khi ngoài thời hạn (khi lập lệnh sản xuất, hệ thống chỉ cảnh báo, không chặn). Bấm “Sửa” trên dòng để đổi giá và thời hạn; bấm “Xóa” để gỡ xưởng khỏi công đoạn của sản phẩm (công đoạn vẫn nằm trong quy trình sản phẩm, cần quyền sửa sản phẩm).',
             },
         ],
     },

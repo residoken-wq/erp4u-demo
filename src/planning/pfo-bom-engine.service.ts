@@ -9,6 +9,8 @@ import { ProductComponent } from '../products/product-component.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
 import { PfoMilestone } from './pfo-milestone.entity';
+import { routingPriceValidity } from '../common/routing-price-validity';
+import { todayVN } from '../common/business-date';
 
 @Injectable()
 export class PfoBomEngineService {
@@ -252,6 +254,8 @@ export class PfoBomEngineService {
             await this.milestoneRepo.remove(obsoleteMilestones);
         }
 
+        const routingPriceWarnings: string[] = [];
+        const priceDay = todayVN();
         for (const [prodId, data] of processedProducts.entries()) {
             const product = data.product;
             const existingForProd = oldMilestones.filter(m => m.product_id === prodId);
@@ -271,6 +275,11 @@ export class PfoBomEngineService {
                 });
 
                 for (const routing of routings) {
+                    const validity = routingPriceValidity(routing.valid_from, routing.valid_to, priceDay);
+                    if (validity === 'EXPIRED' || validity === 'NOT_STARTED') {
+                        const label = `${product.sku || product.name} - ${routing.step_name || 'gia công'}`;
+                        routingPriceWarnings.push(`${label} (${validity === 'EXPIRED' ? 'hết hạn' : 'chưa hiệu lực'})`);
+                    }
                     const milestone = this.milestoneRepo.create({
                         pfo_id: id,
                         product_id: product.id,
@@ -359,9 +368,14 @@ export class PfoBomEngineService {
             warning = 'Đơn hàng chưa có sản phẩm hoặc chưa khai báo BOM NPL — chưa tính được nhu cầu NPL';
         }
 
+        const priceWarning = routingPriceWarnings.length > 0
+            ? `Giá gia công ngoài thời hạn hiệu lực: ${routingPriceWarnings.join(', ')} — vẫn dùng giá này, vui lòng kiểm tra lại bảng giá nhà gia công`
+            : undefined;
+        const allWarnings = [warning, priceWarning].filter(Boolean).join('. ') || undefined;
+
         return {
             message: warning || `Đã nổ BOM thành công cho Lệnh SX #${pfo.code}`,
-            ...(warning ? { warning } : {}),
+            ...(allWarnings ? { warning: allWarnings } : {}),
             total_materials: requirements.length,
             requirements
         };

@@ -5,6 +5,7 @@ import api from '../utils/api';
 import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import { fetchLookup } from '../utils/lookups';
 import { buildRoutingConfirmPrompt, extractSupplierPriceErrorMessage, parseVndInput } from '../utils/manufacturerPriceHelper';
+import { formatRoutingValidityText, getRoutingPriceValidity, routingValidityTag } from '../utils/routingPriceValidity';
 import usePermission from '../hooks/usePermission';
 import dayjs, { type Dayjs } from 'dayjs';
 
@@ -49,6 +50,12 @@ const ManufacturersPage: React.FC = () => {
   const [selProductId, setSelProductId] = useState(null);
   const [inputPrice, setInputPrice] = useState<number | null>(null);
   const [dateRange, setDateRange] = useState<any>([]);
+
+  // Sửa giá công đoạn trên từng dòng định tuyến
+  const [editRouting, setEditRouting] = useState<any>(null);
+  const [editPrice, setEditPrice] = useState<number | null>(null);
+  const [editRange, setEditRange] = useState<any>([]);
+  const [editSaving, setEditSaving] = useState(false);
 
   // Tồn kho NPL (Supplier Stock)
   const [supplierStocks, setSupplierStocks] = useState<any[]>([]);
@@ -172,8 +179,9 @@ const ManufacturersPage: React.FC = () => {
           productId: activePriceTab === 'PROCESS' ? selProductId : null,
           price: Number(inputPrice),
           isPreferred: true,
-          validFrom: dateRange && dateRange[0] ? dateRange[0].toISOString() : null,
-          validTo: dateRange && dateRange[1] ? dateRange[1].toISOString() : null,
+          // Giá công đoạn lưu ngày nghiệp vụ YYYY-MM-DD; giá NPL giữ định dạng cũ
+          validFrom: dateRange && dateRange[0] ? (activePriceTab === 'PROCESS' ? dateRange[0].format('YYYY-MM-DD') : dateRange[0].toISOString()) : null,
+          validTo: dateRange && dateRange[1] ? (activePriceTab === 'PROCESS' ? dateRange[1].format('YYYY-MM-DD') : dateRange[1].toISOString()) : null,
           ...(confirmRouting ? { confirmRouting: true } : {}),
       };
       await api.post(`/suppliers/price`, payload);
@@ -235,6 +243,46 @@ const ManufacturersPage: React.FC = () => {
       }
   };
 
+  const openEditRouting = (item: any) => {
+      setEditRouting(item);
+      setEditPrice(Number(item.cost ?? item.price) || null);
+      setEditRange([
+          item.valid_from ? dayjs(String(item.valid_from).slice(0, 10)) : null,
+          item.valid_to ? dayjs(String(item.valid_to).slice(0, 10)) : null,
+      ]);
+  };
+
+  const handleSaveRouting = async () => {
+      if (!canUpdate || !editRouting || !currentManu?.id) return;
+      if (!Number.isFinite(Number(editPrice)) || Number(editPrice) <= 0) return message.warning('Nhập giá lớn hơn 0');
+      setEditSaving(true);
+      try {
+          await api.patch(`/suppliers/${currentManu.id}/routings/${editRouting.id}`, {
+              price: Number(editPrice),
+              validFrom: editRange?.[0] ? editRange[0].format('YYYY-MM-DD') : null,
+              validTo: editRange?.[1] ? editRange[1].format('YYYY-MM-DD') : null,
+          });
+          message.success('Đã cập nhật giá công đoạn');
+          setEditRouting(null);
+          loadPrices(currentManu.id);
+      } catch (e: any) {
+          if (e?.response?.status !== 403) message.error(extractSupplierPriceErrorMessage(e)); // 403 đã có thông báo từ api interceptor
+      } finally {
+          setEditSaving(false);
+      }
+  };
+
+  const handleRemoveRouting = async (item: any) => {
+      if (!canUpdate || !currentManu?.id) return;
+      try {
+          await api.delete(`/suppliers/${currentManu.id}/routings/${item.id}`);
+          message.success('Đã gỡ xưởng khỏi công đoạn');
+          loadPrices(currentManu.id);
+      } catch (e: any) {
+          if (e?.response?.status !== 403) message.error(extractSupplierPriceErrorMessage(e)); // 403 đã có thông báo từ api interceptor
+      }
+  };
+
   // --- FIX: RENDER TABLE AN TOÀN HƠN ---
   const renderPriceTable = (type: 'MATERIAL' | 'PROCESS') => {
       if (type === 'PROCESS') {
@@ -243,7 +291,7 @@ const ManufacturersPage: React.FC = () => {
                   <Alert
                     type="info"
                     showIcon
-                    message="Giá gia công quản lý tại định tuyến sản phẩm"
+                    message="Giá gia công lưu theo định tuyến sản phẩm. Có thể sửa giá, thời hạn hoặc gỡ xưởng ngay tại từng dòng."
                     style={{ marginBottom: 12 }}
                   />
                   <List
@@ -253,9 +301,19 @@ const ManufacturersPage: React.FC = () => {
                         const matchedProcess = processes.find((p: any) => p.value === item.process_id);
                         const processLabel = item.process?.name || matchedProcess?.label || item.step_name || (item.process_id ? `Công đoạn #${item.process_id}` : 'Công đoạn');
                         const costText = formatCurrencyValue(item.cost ?? item.price);
+                        const validity = getRoutingPriceValidity(item.valid_from, item.valid_to);
+                        const validityTag = routingValidityTag(validity);
+                        const rowActions = canUpdate
+                            ? [
+                                <Button key="edit" type="link" size="small" icon={<EditOutlined />} onClick={() => openEditRouting(item)}>Sửa</Button>,
+                                <Popconfirm key="remove" title="Gỡ xưởng khỏi công đoạn này của sản phẩm?" description="Công đoạn vẫn nằm trong quy trình sản phẩm, chỉ bỏ xưởng và giá." okText="Gỡ" cancelText="Hủy" onConfirm={() => handleRemoveRouting(item)}>
+                                    <Button type="link" size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
+                                </Popconfirm>,
+                              ]
+                            : undefined;
 
                         return (
-                          <List.Item>
+                          <List.Item actions={rowActions}>
                             <List.Item.Meta
                               title={
                                 <div>
@@ -271,6 +329,10 @@ const ManufacturersPage: React.FC = () => {
                                   : <span style={{fontSize:12,color:'#888'}}>Định tuyến sản phẩm</span>
                               }
                             />
+                            <div style={{marginRight: 16, fontSize: 12, color: '#666'}}>
+                                <CalendarOutlined /> {formatRoutingValidityText(item.valid_from, item.valid_to)}{' '}
+                                {validityTag && <Tag color={validityTag.color}>{validityTag.label}</Tag>}
+                            </div>
                             <div style={{fontWeight: 'bold', color: '#272F72', fontSize: 16}}>
                                 {costText}
                             </div>
@@ -355,6 +417,26 @@ const ManufacturersPage: React.FC = () => {
                 <Form.Item name="legal_name" label="Tên Pháp Nhân VAT"><Input prefix={<BankOutlined />} /></Form.Item>
                 <Row gutter={16}><Col span={12}><Form.Item name="tax_code" label="MST"><Input /></Form.Item></Col><Col span={12}><Form.Item name="address" label="Địa Chỉ"><Input /></Form.Item></Col></Row>
             </Form>
+        </Modal>
+
+        <Modal
+            title="Sửa giá công đoạn"
+            open={Boolean(editRouting) && canUpdate}
+            onCancel={() => setEditRouting(null)}
+            onOk={handleSaveRouting}
+            okText="Lưu"
+            cancelText="Hủy"
+            confirmLoading={editSaving}
+            destroyOnClose
+        >
+            <div style={{marginBottom: 8, fontWeight: 'bold'}}>
+                {editRouting?.process?.name || editRouting?.step_name || 'Công đoạn'}
+                {editRouting?.product ? ` - ${editRouting.product.sku || editRouting.product.name}` : ''}
+            </div>
+            <div style={{marginBottom: 8}}>
+                <InputNumber style={{width:'100%'}} placeholder="Giá" value={editPrice} onChange={(v:any)=>setEditPrice(v ?? null)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput as any} addonAfter="₫" />
+            </div>
+            <div><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={editRange} onChange={setEditRange} allowEmpty={[true, true]} /></div>
         </Modal>
 
         {/* DRAWER CHI TIẾT NHÀ GIA CÔNG */}
