@@ -36,7 +36,6 @@ import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PurchaseOrder, POStatus, POType } from '../purchasing/entities/purchase-order.entity';
-import { recomputePooledParentTotal } from '../purchasing/pooled-po-total.util';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import { EXPORTED_DELIVERY_STATUSES } from '../sales/delivery-status';
 // Trạng thái đơn bán (gói SALES) — dùng chuỗi để không import entity chéo gói (module-boundaries).
@@ -2010,7 +2009,7 @@ export class InventoryService {
       }
     }
 
-    // 2. Update Supplier Debt
+    // 2. Update Supplier Debt (không cộng phí vận chuyển của phiếu nhập kho vào tổng PO và công nợ NCC)
     const vatBasis = pickPurchaseVatBasis(
       [receipt.vat_basis, receipt.purchase_order?.vat_basis],
       'POST_VAT',
@@ -2019,7 +2018,6 @@ export class InventoryService {
     const { totalAmount: totalDebt } = calculatePurchaseAmountByVatBasis({
       preVatGoodsAmount: totalValue,
       vatRate,
-      shippingFee: Number(receipt.shipping_fee || 0),
       vatBasis,
     });
 
@@ -2031,19 +2029,6 @@ export class InventoryService {
       if (supplier) {
         supplier.debt = Math.round(Number(supplier.debt || 0) + totalDebt);
         await supplierRepo.save(supplier);
-      }
-    }
-
-    // Cập nhật thông tin vào PO
-    if (receipt.po_id) {
-      const po = await poRepo.findOne({ where: { id: receipt.po_id } });
-      if (po) {
-        const shippingFee = Number(receipt.shipping_fee || 0);
-        po.total_amount = Math.round(Number(po.total_amount || 0) + shippingFee);
-        await poRepo.save(po);
-        if (po.parent_po_id && shippingFee !== 0) {
-          await recomputePooledParentTotal(poRepo, po.parent_po_id, [po]);
-        }
       }
     }
 

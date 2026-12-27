@@ -935,7 +935,7 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       );
     });
 
-    it('32-06A: confirmReceipt on a child PO with shipping_fee updates parent pooled PO total_amount', async () => {
+    it('32-06A: confirmReceipt on a child PO with shipping_fee keeps child and parent pooled PO total_amount unchanged', async () => {
       const childPo = {
         id: 201,
         po_code: 'PO-CHILD-1',
@@ -982,14 +982,11 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
 
       await service.confirmReceipt(500, { shipping_fee: 25000 }, 'KHO_NPL', 'kho01');
 
-      expect(childPo.total_amount).toBe(125000);
-      expect(parentPo.total_amount).toBe(325000);
-      expect(savedPos).toEqual(
-        expect.arrayContaining([
-          { id: 201, total_amount: 125000 },
-          { id: 200, total_amount: 325000 },
-        ]),
-      );
+      expect(receipt.shipping_fee).toBe(25000);
+      expect((receipt as any).payable_amount).toBe(100000);
+      expect(childPo.total_amount).toBe(100000);
+      expect(parentPo.total_amount).toBe(300000);
+      expect(savedPos).toEqual([]);
     });
 
     it('32-09: saves DELIVERED only when every line is fully received net of vendor returns', async () => {
