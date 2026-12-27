@@ -16,6 +16,7 @@ import { CreateVariantDto } from './dto/create-variant.dto';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
 import { WEBSITE_SERVICE, WebsiteProductConfigBridge } from '../common/extension-points';
+import { INTERNAL_PRODUCTION_CUSTOMER_NAME, excludeInternalProductionSql } from '../sales/internal-production-order';
 
 @Injectable()
 export class ProductsService implements OnModuleInit {
@@ -1092,10 +1093,11 @@ export class ProductsService implements OnModuleInit {
             FROM sales_order_items soi
             JOIN sales_orders so ON soi.order_id = so.id
             LEFT JOIN customers c ON so.customer_id = c.id
-            WHERE soi.product_id = $1 OR soi.sku = $2
+            WHERE (soi.product_id = $1 OR soi.sku = $2)
+              AND ${excludeInternalProductionSql('so', '$3')}
             ORDER BY so.order_date DESC NULLS LAST, so.id DESC
         `;
-        return this.productRepo.manager.query(sql, [product.id, product.sku]);
+        return this.productRepo.manager.query(sql, [product.id, product.sku, INTERNAL_PRODUCTION_CUSTOMER_NAME]);
     }
 
     // ==========================================

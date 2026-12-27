@@ -1,5 +1,10 @@
 import { unsignedFileUrl } from '../common/storage/unsigned-file-url';
-import { INTERNAL_PRODUCTION_CUSTOMER_NAME } from './internal-production-order';
+import {
+    INTERNAL_PRODUCTION_CUSTOMER_NAME,
+    INTERNAL_PRODUCTION_CUSTOMER_PARAM,
+    excludeInternalProductionSql,
+    isInternalProductionOrder,
+} from './internal-production-order';
 import { confirmedEstimate } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
 import { loadParts } from '../common/cost-snapshot/load-parts';
@@ -4818,7 +4823,10 @@ export class SalesService {
                 netSalesStart: start,
                 netSalesEnd: end,
             })
-            .andWhere(`(${saleInPeriod} OR returned.source_id IS NOT NULL)`);
+            .andWhere(`(${saleInPeriod} OR returned.source_id IS NOT NULL)`)
+            .andWhere(excludeInternalProductionSql('o'), {
+                [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+            });
         if (assignedToId !== undefined) query.andWhere('o.assigned_to_id = :revenueOwnerId', { revenueOwnerId: assignedToId });
         return saleInPeriod;
     }
@@ -4863,7 +4871,10 @@ export class SalesService {
         const expectedResult = await this.orderRepo.createQueryBuilder('o')
             .select('COALESCE(SUM(o.total_amount), 0)', 'total')
             .where('o.status = :status', { status: 'QUOTATION' })
-            .andWhere('o.order_date BETWEEN :start AND :end', { start, end });
+            .andWhere('o.order_date BETWEEN :start AND :end', { start, end })
+            .andWhere(excludeInternalProductionSql('o'), {
+                [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+            });
         if (assignedToId) expectedResult.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
         const expectedRevenue = Number((await expectedResult.getRawOne())?.total || 0);
 
@@ -4888,7 +4899,10 @@ export class SalesService {
         const prevExpectedQuery = this.orderRepo.createQueryBuilder('o')
             .select('COALESCE(SUM(o.total_amount), 0)', 'total')
             .where('o.status = :status', { status: 'QUOTATION' })
-            .andWhere('o.order_date BETWEEN :start AND :end', { start: prevStart, end: prevEnd });
+            .andWhere('o.order_date BETWEEN :start AND :end', { start: prevStart, end: prevEnd })
+            .andWhere(excludeInternalProductionSql('o'), {
+                [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+            });
         if (assignedToId) prevExpectedQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
         const prevExpected = Number((await prevExpectedQuery.getRawOne())?.total || 0);
 
@@ -4944,10 +4958,10 @@ export class SalesService {
         const dateRange = { start: toBusinessDate(start), end: toBusinessDate(end) };
         const orders = await this.orderRepo.find({
             where: assignedToId ? { assigned_to_id: assignedToId } : {},
-            select: ['order_code', 'status'],
+            select: ['order_code', 'status', 'customer_id', 'customer_name'],
         });
         const codes = [...new Set(orders
-            .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED)
+            .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED && !isInternalProductionOrder(o))
             .map(o => o.order_code))];
         const monthlyCents = new Map<string, number>();
         for (let offset = 0; offset < codes.length; offset += 1000) {
@@ -5098,7 +5112,10 @@ export class SalesService {
         const closedOrdersQuery = this.orderRepo.createQueryBuilder('o')
             .where('o.status = :s', { s: 'COMPLETED' })
             .andWhere('o.order_date BETWEEN :start AND :end', { start, end })
-            .andWhere('o.assigned_to_id IS NOT NULL');
+            .andWhere('o.assigned_to_id IS NOT NULL')
+            .andWhere(excludeInternalProductionSql('o'), {
+                [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+            });
         if (assignedToId) closedOrdersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
         const closedOrders = await closedOrdersQuery.getMany();
         const closedDaysMap = new Map<number, { totalDays: number, count: number }>();
@@ -5378,6 +5395,9 @@ export class SalesService {
             const ordersQuery = this.orderRepo.createQueryBuilder('o')
                 .leftJoinAndSelect('o.customer', 'c')
                 .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
+                .andWhere(excludeInternalProductionSql('o'), {
+                    [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+                })
                 .orderBy('o.order_date', 'ASC');
             if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
             const orders = await ordersQuery.getMany();
@@ -5470,7 +5490,10 @@ export class SalesService {
                 .select('o.order_date', 'date')
                 .addSelect('o.status', 'status')
                 .addSelect('o.total_amount', 'amount')
-                .where('o.order_date BETWEEN :start AND :end', { start: startDate, end: endDate });
+                .where('o.order_date BETWEEN :start AND :end', { start: startDate, end: endDate })
+                .andWhere(excludeInternalProductionSql('o'), {
+                    [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+                });
             if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
             const orders = await ordersQuery.getRawMany();
 

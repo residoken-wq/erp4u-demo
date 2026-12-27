@@ -1358,7 +1358,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-025-step-02-vi.png',
                 title: "2. Đọc kết quả",
-                description: "Đối chiếu “Tổng Lead”, “Tỷ lệ chuyển đổi” và “Doanh thu thực”. Trong số lead tạo trong kỳ, kể cả lead đã chuyển thành khách, tỷ lệ này cho biết bao nhiêu phần trăm có ít nhất một đơn cùng mã khách hàng trong kỳ. Mỗi lead chỉ tính một lần, bỏ qua báo giá và đơn hủy. Không có lead thì hiện N/A. Khi lọc theo người phụ trách, cả lead và đơn đều phải thuộc người đó. Bảng điểm hiển thị “Chưa đặt” cho từng chỉ tiêu chưa nhập hoặc bằng 0. Mở các phần “Báo cáo 3: KPI Scorecard” và “Báo cáo 6: Top Sản Phẩm Bán Chạy” để xem chi tiết.",
+                description: "Đối chiếu “Tổng Lead”, “Tỷ lệ chuyển đổi” và “Doanh thu thực”. Trong số lead tạo trong kỳ, kể cả lead đã chuyển thành khách, tỷ lệ này cho biết bao nhiêu phần trăm có ít nhất một đơn cùng mã khách hàng trong kỳ. Mỗi lead chỉ tính một lần, bỏ qua báo giá và đơn hủy. Không có lead thì hiện N/A. Khi lọc theo người phụ trách, cả lead và đơn đều phải thuộc người đó. Bảng điểm hiển thị “Chưa đặt” cho từng chỉ tiêu chưa nhập hoặc bằng 0. Mở các phần “Báo cáo 3: KPI Scorecard” và “Báo cáo 6: Top Sản Phẩm Bán Chạy” để xem chi tiết. Đơn Sản Xuất Nội Bộ không được tính.",
             },
         ],
     },
@@ -1405,7 +1405,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-026-step-02-vi.webp',
                 title: "2. Đọc kết quả",
-                description: "Mức thay đổi bằng chênh lệch chia cho giá trị kỳ trước, nhân 100%. Nếu kỳ trước bằng 0, kỳ này dương hiện “Mới”, cả hai bằng 0 hiện “—”. Dòng dưới tiêu đề cho biết thời điểm dữ liệu, kỳ và nhân viên đang xem; nhãn so với kỳ trước ghi rõ khoảng ngày được so sánh. Mỗi thẻ có biểu tượng thông tin, rê chuột để xem định nghĩa. Số tiền viết tắt (tr, tỷ) và rê chuột vào số để xem đầy đủ; “—” là chưa có dữ liệu, khác với 0. Bảng “Leads Giá trị cao cần Win” có gợi ý việc kế tiếp và nút “Mở lead”. Xem “Phễu Chuyển Đổi” và “Bảng điểm Sales”. Dùng “Làm mới” để tải lại theo bộ lọc hiện tại. Trên màn hình nhỏ, nút chỉ hiện biểu tượng tải lại.",
+                description: "Mức thay đổi bằng chênh lệch chia cho giá trị kỳ trước, nhân 100%. Nếu kỳ trước bằng 0, kỳ này dương hiện “Mới”, cả hai bằng 0 hiện “—”. Dòng dưới tiêu đề cho biết thời điểm dữ liệu, kỳ và nhân viên đang xem; nhãn so với kỳ trước ghi rõ khoảng ngày được so sánh. Mỗi thẻ có biểu tượng thông tin, rê chuột để xem định nghĩa. Số tiền viết tắt (tr, tỷ) và rê chuột vào số để xem đầy đủ; “—” là chưa có dữ liệu, khác với 0. Bảng “Leads Giá trị cao cần Win” có gợi ý việc kế tiếp và nút “Mở lead”. Xem “Phễu Chuyển Đổi” và “Bảng điểm Sales”. Dùng “Làm mới” để tải lại theo bộ lọc hiện tại. Trên màn hình nhỏ, nút chỉ hiện biểu tượng tải lại. Đơn Sản Xuất Nội Bộ không được tính.",
                 tip: "Nếu báo cáo trống, thử bỏ lọc nhân viên và kiểm tra lại khoảng ngày.",
             },
         ],

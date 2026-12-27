@@ -3,9 +3,14 @@ import { Perm } from '../auth/permissions.decorator';
 import { Controller, Get, Req, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, Not } from 'typeorm';
+import { Repository } from 'typeorm';
 import { SalesService } from '../sales/sales.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
+import {
+    INTERNAL_PRODUCTION_CUSTOMER_NAME,
+    INTERNAL_PRODUCTION_CUSTOMER_PARAM,
+    excludeInternalProductionSql,
+} from '../sales/internal-production-order';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
 import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
@@ -44,13 +49,16 @@ export class DashboardController {
 
         const excludedStatuses = [SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED];
 
-        const ordersToday = await this.orderRepo.count({
-            where: {
-                ...owner,
-                order_date: Between(todayStart, todayEnd),
-                status: Not(In(excludedStatuses)),
-            }
-        });
+        const ordersTodayQb = this.orderRepo.createQueryBuilder('order')
+            .where('order.order_date BETWEEN :todayStart AND :todayEnd', { todayStart, todayEnd })
+            .andWhere('order.status NOT IN (:...excludedStatuses)', { excludedStatuses })
+            .andWhere(excludeInternalProductionSql('order'), {
+                [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+            });
+        if (scope) {
+            ordersTodayQb.andWhere('order.assigned_to_id = :ownerId', { ownerId: owner.assigned_to_id });
+        }
+        const ordersToday = await ordersTodayQb.getCount();
 
         const revenueMonth = await this.salesService().getNetSalesRevenue(
             startOfMonth, todayEnd, scope ? owner.assigned_to_id : undefined,
