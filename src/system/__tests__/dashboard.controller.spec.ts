@@ -1,3 +1,8 @@
+import {
+  INTERNAL_PRODUCTION_CUSTOMER_NAME,
+  INTERNAL_PRODUCTION_CUSTOMER_PARAM,
+  excludeInternalProductionSql,
+} from '../../sales/internal-production-order';
 import { SalesOrderStatus } from '../../sales/sales-order.entity';
 import { DashboardController } from '../dashboard.controller';
 
@@ -13,15 +18,35 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
     }
   });
 
+  function createOrderQb(onCount?: (state: { wheres: Array<{ clause: string; params: any }> }) => number) {
+    const state = { wheres: [] as Array<{ clause: string; params: any }> };
+    const qb: any = {
+      where: jest.fn((clause: string, params?: any) => {
+        state.wheres.push({ clause, params });
+        return qb;
+      }),
+      andWhere: jest.fn((clause: string, params?: any) => {
+        state.wheres.push({ clause, params });
+        return qb;
+      }),
+      getCount: jest.fn(async () => (onCount ? onCount(state) : 3)),
+    };
+    return { qb, state };
+  }
+
   function createHarness() {
     const getNetSalesRevenue = jest.fn().mockResolvedValue(100000);
-    const orderRepo = { count: jest.fn().mockResolvedValue(3) };
+    const { qb, state } = createOrderQb();
+    const orderRepo = {
+      createQueryBuilder: jest.fn(() => qb),
+      count: jest.fn().mockResolvedValue(1),
+    };
     const stockRepo: any = { count: jest.fn().mockResolvedValue(0) };
     const receiptRepo: any = { count: jest.fn().mockResolvedValue(0) };
     const poRepo: any = { count: jest.fn().mockResolvedValue(0) };
 
     const controller = new DashboardController(orderRepo as any, stockRepo, receiptRepo, poRepo, { getNetSalesRevenue } as any);
-    return { controller, orderRepo, getNetSalesRevenue };
+    return { controller, orderRepo, qbState: state, getNetSalesRevenue };
   }
 
   it.each(['UTC', 'Asia/Ho_Chi_Minh'])(
@@ -34,8 +59,8 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
       const morning = createHarness();
       await morning.controller.getStats();
 
-      const morningOrderDateFilter = morning.orderRepo.count.mock.calls[0][0].where.order_date;
-      expect(morningOrderDateFilter.value).toEqual([
+      const morningDateWhere = morning.qbState.wheres.find((w) => w.clause.includes('BETWEEN'));
+      expect([morningDateWhere?.params.todayStart, morningDateWhere?.params.todayEnd]).toEqual([
         new Date('2026-11-30T17:00:00.000Z'),
         new Date('2026-12-01T16:59:59.999Z'),
       ]);
@@ -48,8 +73,8 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
       const lateNight = createHarness();
       await lateNight.controller.getStats();
 
-      const lateOrderDateFilter = lateNight.orderRepo.count.mock.calls[0][0].where.order_date;
-      expect(lateOrderDateFilter.value).toEqual([
+      const lateDateWhere = lateNight.qbState.wheres.find((w) => w.clause.includes('BETWEEN'));
+      expect([lateDateWhere?.params.todayStart, lateDateWhere?.params.todayEnd]).toEqual([
         new Date('2026-12-30T17:00:00.000Z'),
         new Date('2026-12-31T16:59:59.999Z'),
       ]);
@@ -59,27 +84,36 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
     },
   );
 
-  it('excludes quotations and cancelled orders from the count and uses scoped net revenue', async () => {
+  it('excludes quotations, cancelled, and internal production orders from ordersToday while keeping packingOrders', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-12-10T05:00:00.000Z'));
 
     const sampleOrders = [
-      { id: 1, status: SalesOrderStatus.QUOTATION, total_amount: 500000 },
-      { id: 2, status: SalesOrderStatus.CANCELLED, total_amount: 300000 },
-      { id: 3, status: SalesOrderStatus.SO_PENDING, total_amount: 200000 },
-      { id: 4, status: SalesOrderStatus.COMPLETED, total_amount: 450000 },
+      { id: 1, status: SalesOrderStatus.QUOTATION, customer_id: 10, customer_name: 'Khách hàng Demo 01', total_amount: 500000, assigned_to_id: 7 },
+      { id: 2, status: SalesOrderStatus.CANCELLED, customer_id: 10, customer_name: 'Khách hàng Demo 01', total_amount: 300000, assigned_to_id: 7 },
+      { id: 3, status: SalesOrderStatus.SO_PENDING, customer_id: 10, customer_name: 'Khách hàng Demo 01', total_amount: 200000, assigned_to_id: 7 },
+      { id: 4, status: SalesOrderStatus.COMPLETED, customer_id: 11, customer_name: 'Khách hàng Demo 02', total_amount: 450000, assigned_to_id: 7 },
+      { id: 5, status: SalesOrderStatus.IN_PRODUCTION, customer_id: null, customer_name: INTERNAL_PRODUCTION_CUSTOMER_NAME, total_amount: 0, assigned_to_id: 7 },
+      { id: 6, status: SalesOrderStatus.SO_CONFIRMED, customer_id: null, customer_name: ` ${INTERNAL_PRODUCTION_CUSTOMER_NAME} `, total_amount: 0, assigned_to_id: 7 },
     ];
 
+    const { qb, state } = createOrderQb((qbState) => {
+      const statusWhere = qbState.wheres.find((w) => w.clause.includes('excludedStatuses'));
+      const excluded = new Set<SalesOrderStatus>(statusWhere?.params?.excludedStatuses ?? []);
+      const internalWhere = qbState.wheres.find((w) => w.clause === excludeInternalProductionSql('order'));
+      const internalName = internalWhere?.params?.[INTERNAL_PRODUCTION_CUSTOMER_PARAM];
+      const ownerWhere = qbState.wheres.find((w) => w.clause.includes('ownerId'));
+      const ownerId = ownerWhere?.params?.ownerId;
+      return sampleOrders.filter((o) => {
+        if (excluded.has(o.status)) return false;
+        if (internalName && o.customer_id == null && String(o.customer_name ?? '').trim() === internalName) return false;
+        if (ownerId !== undefined && o.assigned_to_id !== ownerId) return false;
+        return true;
+      }).length;
+    });
+
     const orderRepo: any = {
-      count: jest.fn(async (opts?: any) => {
-        if (!opts?.where?.order_date) return 0;
-        const statusOp = opts.where.status;
-        // TypeORM Not(In([...])) produces FindOperator(type='not', child=FindOperator(type='in', value=[...]))
-        const inner = statusOp?.type === 'not' ? statusOp.child : undefined;
-        const excluded = new Set<SalesOrderStatus>(
-          inner?.type === 'in' && Array.isArray(inner.value) ? inner.value : [],
-        );
-        return sampleOrders.filter((o) => !excluded.has(o.status)).length;
-      }),
+      createQueryBuilder: jest.fn(() => qb),
+      count: jest.fn(async (opts?: any) => sampleOrders.filter((o) => o.status === opts?.where?.status).length),
     };
     const stockRepo: any = { count: jest.fn().mockResolvedValue(0) };
     const receiptRepo: any = { count: jest.fn().mockResolvedValue(0) };
@@ -92,7 +126,9 @@ describe('DashboardController — VN Date Boundaries (FIX-RPT1)', () => {
     );
     const result = await controller.getStats({ user: { id: 7 } });
 
+    expect(state.wheres.some((w) => w.clause === excludeInternalProductionSql('order'))).toBe(true);
     expect(result.sales.ordersToday).toBe(2);
+    expect(result.sales.packingOrders).toBe(1);
     expect(result.sales.revenueMonth).toBe(550000);
     expect(getNetSalesRevenue).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), 7);
   });

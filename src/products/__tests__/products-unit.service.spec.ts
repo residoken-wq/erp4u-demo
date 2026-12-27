@@ -516,6 +516,29 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
       productRepo.manager.query.mockResolvedValueOnce([{ order_code: 'SO-01' }]);
       expect(await service.getSalesHistory(1)).toEqual([{ order_code: 'SO-01' }]);
     });
+
+    it('getSalesHistory excludes internal production orders in SQL while keeping customer orders', async () => {
+      const { service, productRepo } = createHarness();
+      const rows = [
+        { order_code: 'SO-CUST-01', customer_id: 10, customer_name: 'Khách hàng Demo 01', quantity: 5 },
+        { order_code: 'SO-INT-01', customer_id: null, customer_name: 'Sản Xuất Nội Bộ', quantity: 50 },
+        { order_code: 'SO-INT-02', customer_id: null, customer_name: '  Sản Xuất Nội Bộ  ', quantity: 20 },
+      ];
+      productRepo.findOne.mockResolvedValueOnce({ id: 1, sku: 'SP-01' });
+      productRepo.manager.query.mockImplementationOnce(async (sql: string, params: any[]) => {
+        expect(sql).toContain('WHERE (soi.product_id = $1 OR soi.sku = $2)');
+        expect(sql).toContain("AND NOT (so.customer_id IS NULL AND TRIM(COALESCE(so.customer_name, '')) = $3)");
+        expect(params).toEqual([1, 'SP-01', 'Sản Xuất Nội Bộ']);
+        return rows.filter(
+          (r) => !(r.customer_id == null && String(r.customer_name ?? '').trim() === params[2]),
+        );
+      });
+
+      const history = await service.getSalesHistory(1);
+      expect(history).toEqual([
+        { order_code: 'SO-CUST-01', customer_id: 10, customer_name: 'Khách hàng Demo 01', quantity: 5 },
+      ]);
+    });
   });
 
   describe('packing specs', () => {
