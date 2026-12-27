@@ -21,6 +21,11 @@ import {
     STREAM_RECONNECT_INTERVAL_MS,
     HIDDEN_TAB_DISCONNECT_MS,
 } from '../utils/notificationStreamHelper';
+import {
+    NotificationStreamLeaderHandle,
+    readNotificationAuthScope,
+    startNotificationStreamLeader,
+} from '../utils/notificationStreamLeader';
 
 dayjs.extend(relativeTime);
 
@@ -35,12 +40,19 @@ const HeaderNotifications: React.FC = () => {
     const [hasNew, setHasNew] = useState(false);
     const [isConnected, setIsConnected] = useState(false);
 
-    // Get user ID from localStorage
-    const userStr = localStorage.getItem('user');
-    const userId = userStr ? JSON.parse(userStr).id : null;
+    // Theo dõi thay đổi user/tenant để tách khoá & kênh BroadcastChannel theo tài khoản
+    const [, setAuthVersion] = useState(0);
+    const { userId, scopeName } = readNotificationAuthScope(
+        typeof localStorage !== 'undefined' ? localStorage : null,
+        typeof window !== 'undefined' ? window.location?.host : null,
+    );
 
     // Refs for lifecycle, timers, and abort control
     const abortControllerRef = useRef<AbortController | null>(null);
+    const leaderHandleRef = useRef<NotificationStreamLeaderHandle | null>(null);
+    const leaderSignalRef = useRef<AbortSignal | null>(null);
+    const publishNotificationRef = useRef<(item: NotificationItem) => void>(() => {});
+    const publishConnectionRef = useRef<(connected: boolean) => void>(() => {});
     const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
     const fallbackPollTimerRef = useRef<NodeJS.Timeout | null>(null);
     const retryStreamTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -50,6 +62,22 @@ const HeaderNotifications: React.FC = () => {
     const connectStreamRef = useRef<() => void>(() => {});
     const isMountedRef = useRef<boolean>(true);
     const isUnloadingRef = useRef<boolean>(false);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const bumpAuthVersion = () => setAuthVersion((v) => v + 1);
+        const handleStorage = (event: StorageEvent) => {
+            if (event.key === null || event.key === 'user' || event.key === 'token') {
+                bumpAuthVersion();
+            }
+        };
+        window.addEventListener('erp4u:auth-updated', bumpAuthVersion);
+        window.addEventListener('storage', handleStorage);
+        return () => {
+            window.removeEventListener('erp4u:auth-updated', bumpAuthVersion);
+            window.removeEventListener('storage', handleStorage);
+        };
+    }, []);
 
     // Sound notification
     const playNotificationSound = useCallback(() => {
@@ -100,15 +128,30 @@ const HeaderNotifications: React.FC = () => {
         }
     }, []);
 
+    const handleIncomingNotification = useCallback((noti: NotificationItem) => {
+        if (!isMountedRef.current) return;
+        setList((prev) => {
+            const next = mergeNotificationItem(prev, noti);
+            setUnreadCount(countUnreadNotifications(next));
+            return next;
+        });
+        setHasNew(true);
+        playNotificationSound();
+        setTimeout(() => {
+            if (isMountedRef.current) setHasNew(false);
+        }, 3000);
+    }, [playNotificationSound]);
+
     // Handle stream state transitions and actions via pure helper
     const handleStreamEvent = useCallback(async (event: StreamEvent) => {
-        if (!isMountedRef.current || !userId || isClosedDueToHiddenRef.current) return;
+        if (!isMountedRef.current || !userId || isClosedDueToHiddenRef.current || leaderSignalRef.current?.aborted) return;
 
         const decision = decideStreamTransition(streamStateRef.current, event);
         streamStateRef.current = decision.nextState;
 
         if (decision.action === 'open') {
             setIsConnected(true);
+            publishConnectionRef.current(true);
             if (reconnectTimerRef.current) {
                 clearTimeout(reconnectTimerRef.current);
                 reconnectTimerRef.current = null;
@@ -125,6 +168,7 @@ const HeaderNotifications: React.FC = () => {
         }
 
         setIsConnected(false);
+        publishConnectionRef.current(false);
 
         if (decision.action === 'backoff_reconnect') {
             if (reconnectTimerRef.current) {
@@ -146,7 +190,7 @@ const HeaderNotifications: React.FC = () => {
             try {
                 await fetchNotifications();
                 const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
-                if (isMountedRef.current && token) {
+                if (isMountedRef.current && token && !leaderSignalRef.current?.aborted) {
                     connectStreamRef.current();
                 }
             } catch (e) {
@@ -176,7 +220,7 @@ const HeaderNotifications: React.FC = () => {
 
     // Main stream connector
     const connectStream = useCallback(() => {
-        if (!isMountedRef.current || !userId) return;
+        if (!isMountedRef.current || !userId || leaderSignalRef.current?.aborted) return;
 
         // Abort any active stream before starting a new one
         if (abortControllerRef.current) {
@@ -185,6 +229,18 @@ const HeaderNotifications: React.FC = () => {
 
         const controller = new AbortController();
         abortControllerRef.current = controller;
+
+        const leaderSignal = leaderSignalRef.current;
+        const onLeaderAbort = () => {
+            controller.abort();
+        };
+        if (leaderSignal) {
+            if (leaderSignal.aborted) {
+                controller.abort();
+                return;
+            }
+            leaderSignal.addEventListener('abort', onLeaderAbort, { once: true });
+        }
 
         const streamUrl = `${API_URL}/notifications/stream`;
 
@@ -200,17 +256,9 @@ const HeaderNotifications: React.FC = () => {
                 handleStreamEvent({ type: 'evicted' });
             },
             onNotification: (noti: NotificationItem) => {
-                if (!isMountedRef.current) return;
-                setList((prev) => {
-                    const next = mergeNotificationItem(prev, noti);
-                    setUnreadCount(countUnreadNotifications(next));
-                    return next;
-                });
-                setHasNew(true);
-                playNotificationSound();
-                setTimeout(() => {
-                    if (isMountedRef.current) setHasNew(false);
-                }, 3000);
+                if (!isMountedRef.current || controller.signal.aborted) return;
+                handleIncomingNotification(noti);
+                publishNotificationRef.current(noti);
             },
         })
             .then(() => {
@@ -232,8 +280,11 @@ const HeaderNotifications: React.FC = () => {
                 }
                 const status = (err && typeof err === 'object' && 'status' in err) ? (err as any).status : undefined;
                 handleStreamEvent({ type: 'failed', status });
+            })
+            .finally(() => {
+                leaderSignal?.removeEventListener('abort', onLeaderAbort);
             });
-    }, [userId, playNotificationSound, handleStreamEvent]);
+    }, [userId, handleIncomingNotification, handleStreamEvent]);
 
     useEffect(() => {
         connectStreamRef.current = connectStream;
@@ -243,22 +294,67 @@ const HeaderNotifications: React.FC = () => {
     useEffect(() => {
         isMountedRef.current = true;
         isUnloadingRef.current = false;
-        if (!userId) {
+        isClosedDueToHiddenRef.current = false;
+        if (!userId || !scopeName) {
             setList([]);
             setUnreadCount(0);
+            setIsConnected(false);
             setLoading(false);
             return;
         }
 
+        const stopLeaderSession = () => {
+            clearAllTimers();
+            if (leaderHandleRef.current) {
+                leaderHandleRef.current.stop();
+                leaderHandleRef.current = null;
+            }
+            leaderSignalRef.current = null;
+            publishNotificationRef.current = () => {};
+            publishConnectionRef.current = () => {};
+            if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+                abortControllerRef.current = null;
+            }
+            if (isMountedRef.current) {
+                setIsConnected(false);
+            }
+        };
+
+        const startLeaderSession = () => {
+            stopLeaderSession();
+            const startedAt = Date.now();
+            streamStateRef.current = { ...INITIAL_STREAM_STATE };
+            leaderHandleRef.current = startNotificationStreamLeader({
+                scopeName,
+                onBecomeLeader: ({ signal, isShared, publishNotification, publishConnectionState }) => {
+                    if (!isMountedRef.current || signal.aborted || isClosedDueToHiddenRef.current) return;
+                    leaderSignalRef.current = signal;
+                    publishNotificationRef.current = publishNotification;
+                    publishConnectionRef.current = publishConnectionState;
+                    streamStateRef.current = { ...INITIAL_STREAM_STATE };
+                    if (isShared && Date.now() - startedAt > 500) {
+                        fetchNotifications();
+                    }
+                    connectStream();
+                },
+                onNotification: (noti) => {
+                    handleIncomingNotification(noti);
+                },
+                onConnectionStateChange: (connected) => {
+                    if (isMountedRef.current) {
+                        setIsConnected(connected);
+                    }
+                },
+            });
+        };
+
         fetchNotifications();
-        connectStream();
+        startLeaderSession();
 
         const handlePageHide = () => {
             isUnloadingRef.current = true;
-            clearAllTimers();
-            if (abortControllerRef.current) {
-                abortControllerRef.current.abort();
-            }
+            stopLeaderSession();
         };
 
         // Trang được khôi phục từ bfcache (nút Back): mở lại luồng đã đóng ở pagehide.
@@ -266,19 +362,15 @@ const HeaderNotifications: React.FC = () => {
             if (!event.persisted || !isUnloadingRef.current) return;
             isUnloadingRef.current = false;
             fetchNotifications();
-            connectStream();
+            startLeaderSession();
         };
 
-        // Handle tab visibility (hidden > 5 minutes -> close stream)
+        // Handle tab visibility (hidden > 5 minutes -> close stream & release leader lock)
         const handleVisibilityChange = () => {
             if (document.hidden) {
                 hiddenTimerRef.current = setTimeout(() => {
                     isClosedDueToHiddenRef.current = true;
-                    if (abortControllerRef.current) {
-                        abortControllerRef.current.abort();
-                    }
-                    clearAllTimers();
-                    setIsConnected(false);
+                    stopLeaderSession();
                 }, HIDDEN_TAB_DISCONNECT_MS);
             } else {
                 if (hiddenTimerRef.current) {
@@ -287,12 +379,9 @@ const HeaderNotifications: React.FC = () => {
                 }
                 if (isClosedDueToHiddenRef.current) {
                     isClosedDueToHiddenRef.current = false;
-                    streamStateRef.current = { ...INITIAL_STREAM_STATE };
-                    clearAllTimers();
-                    // Catch up missed events
+                    // Catch up missed events & rejoin leader election
                     fetchNotifications();
-                    // Reopen stream
-                    connectStream();
+                    startLeaderSession();
                 }
             }
         };
@@ -306,12 +395,9 @@ const HeaderNotifications: React.FC = () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('pagehide', handlePageHide);
             window.removeEventListener('pageshow', handlePageShow);
-            clearAllTimers();
-            if (abortControllerRef.current) {
-                abortControllerRef.current.abort();
-            }
+            stopLeaderSession();
         };
-    }, [userId, fetchNotifications, connectStream, clearAllTimers]);
+    }, [userId, scopeName, fetchNotifications, connectStream, handleIncomingNotification, clearAllTimers]);
 
     const handleRead = async (item: NotificationItem) => {
         if (!item.is_read) {

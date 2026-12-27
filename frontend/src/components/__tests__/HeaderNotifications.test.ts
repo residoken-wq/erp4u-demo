@@ -6,6 +6,7 @@ import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as streamHelper from '../../utils/notificationStreamHelper.ts';
+import * as streamLeader from '../../utils/notificationStreamLeader.ts';
 
 const noop = () => {};
 
@@ -63,6 +64,7 @@ async function setupHeaderNotifications(
       ...streamHelper,
       openNotificationStream: openNotificationStreamImpl,
     },
+    '../utils/notificationStreamLeader': streamLeader,
   };
 
   const compiled = { exports: { default: null } };
