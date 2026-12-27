@@ -39,6 +39,43 @@ export function resolveTrustProxy(raw?: string): boolean | number | string {
   return value;
 }
 
+export function isPrivateUploadsBlockLegacyEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = env.PRIVATE_UPLOADS_BLOCK_LEGACY;
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'true';
+}
+
+export function createLegacyUploadsBlockMiddleware(
+  isBlocked: () => boolean = () => isPrivateUploadsBlockLegacyEnabled(),
+) {
+  return (req: any, res: any, next: () => void) => {
+    if (!isBlocked()) {
+      return next();
+    }
+    const rawPath = String(req?.path ?? req?.url ?? '').split('?')[0];
+    let decodedPath = rawPath;
+    try {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch {
+      return next();
+    }
+    const normalized = decodedPath.replace(/\\/g, '/');
+    if (normalized === '/uploads' || normalized.startsWith('/uploads/')) {
+      const segments = normalized.slice('/uploads'.length).split('/').filter(Boolean);
+      const basename = segments[segments.length - 1] ?? '';
+      if (/^erp_/i.test(basename)) {
+        if (typeof res?.status === 'function') {
+          return res.status(404).send('File not found');
+        }
+        res.statusCode = 404;
+        return res.end('File not found');
+      }
+    }
+    return next();
+  };
+}
+
 /**
  * Common configuration for ERP4U core application.
  * Used by both standalone core (main.ts) and cloud wrapper (erp4u-cloud).
@@ -61,6 +98,9 @@ export async function configureCoreApp(
   if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
   }
+
+  // Block legacy static /uploads/.../erp_* when PRIVATE_UPLOADS_BLOCK_LEGACY=true
+  app.use(createLegacyUploadsBlockMiddleware());
 
   // Serve Static Assets (Uploads)
   app.useStaticAssets(uploadDir, {

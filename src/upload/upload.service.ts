@@ -227,6 +227,15 @@ export class UploadService {
     return false;
   }
 
+  private isPrivateUploadsBlockLegacy(): boolean {
+    const val = this.configService
+      ? this.configService.get<string | boolean>('PRIVATE_UPLOADS_BLOCK_LEGACY')
+      : process.env.PRIVATE_UPLOADS_BLOCK_LEGACY;
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'string') return val.trim().toLowerCase() === 'true';
+    return false;
+  }
+
   private shouldUsePrivateStorage(kind: 'file' | 'image', moduleParam?: string, source?: string): boolean {
     if (!this.isPrivateUploadsEnabled()) return false;
     if (kind === 'file') return true;
@@ -375,6 +384,10 @@ export class UploadService {
     res.set('X-Content-Type-Options', 'nosniff');
     // Security: Prevent path traversal
     const safeName = path.basename(filename);
+
+    if (this.isPrivateUploadsBlockLegacy() && /^erp_/i.test(safeName)) {
+      return res.status(404).send('File not found');
+    }
 
     const stored = await this.fileStorage.get(safeName);
     if (stored) {
