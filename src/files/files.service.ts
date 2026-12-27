@@ -184,6 +184,27 @@ export class FilesService {
     };
   }
 
+  /**
+   * Replaces `/api/files/<key>` references (excluding already-signed `/api/files/s/`)
+   * inside an HTML/text string with short-lived signed URLs for the active TenantContext.
+   * Invalid or cross-tenant keys are left unchanged.
+   */
+  signPrivateUrlsInHtml(html: string, ttlSeconds?: number): string {
+    if (typeof html !== 'string' || !html || !html.includes('/api/files/')) {
+      return html;
+    }
+    return html.replace(
+      /\/api\/files\/(?!s\/)([^\s"'<>()\\`]+)/g,
+      (full, rawKey: string) => {
+        try {
+          return this.signFile(rawKey, ttlSeconds).url;
+        } catch {
+          return full;
+        }
+      },
+    );
+  }
+
   verifySignedQuery(key: string, expParam: unknown, sigParam: unknown): void {
     if (
       typeof expParam !== 'string' ||

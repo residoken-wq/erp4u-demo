@@ -1,7 +1,16 @@
 import * as fs from 'fs';
-import { join } from 'path';
+import { join, posix } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { validateSecurityConfig } from '../common/security/secrets';
+import {
+  FileStorage,
+  PRIVATE_FILE_STORAGE,
+} from '../common/storage/file-storage.interface';
+import { resolveContainedFile } from '../common/storage/resolve-contained-file';
+import {
+  DEFAULT_TENANT_CONTEXT,
+  TenantContext,
+} from '../common/tenancy/tenant-context';
 import { isCorsOriginAllowed } from '../common/utils/cors.util';
 import { getPublicAppUrl } from '../common/utils/url.util';
 
@@ -19,6 +28,8 @@ export function resolveBodyLimit(override?: string): string {
 export interface ConfigureCoreAppOptions {
   corsOrigins?: string[];
   uploadDir?: string;
+  privateDir?: string;
+  privateFileStorage?: FileStorage;
   bodyLimit?: string;
   globalPrefix?: string;
   trustProxy?: boolean | number | string;
@@ -46,33 +57,87 @@ export function isPrivateUploadsBlockLegacyEnabled(
   return typeof raw === 'string' && raw.trim().toLowerCase() === 'true';
 }
 
+export type ExistsInPrivateStorageFn = (key: string) => boolean | Promise<boolean>;
+
+async function storageKeyExists(storage: FileStorage, key: string): Promise<boolean> {
+  return TenantContext.run(DEFAULT_TENANT_CONTEXT, async () => {
+    try {
+      if (typeof storage.exists === 'function') {
+        return await storage.exists(key);
+      }
+      const stored = await storage.get(key);
+      if (stored) {
+        stored.stream?.destroy?.();
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  });
+}
+
+function createPrivateStorageExistsChecker(
+  app: NestExpressApplication,
+  opts?: ConfigureCoreAppOptions,
+): ExistsInPrivateStorageFn {
+  if (opts?.privateFileStorage) {
+    const storage = opts.privateFileStorage;
+    return (key: string) => storageKeyExists(storage, key);
+  }
+  if (opts?.privateDir) {
+    const privateDir = opts.privateDir;
+    return async (key: string) => Boolean(await resolveContainedFile(privateDir, key));
+  }
+  let resolvedStorage: FileStorage | undefined;
+  try {
+    resolvedStorage = app.get<FileStorage>(PRIVATE_FILE_STORAGE, { strict: false });
+  } catch {
+    resolvedStorage = undefined;
+  }
+  if (resolvedStorage) {
+    const storage = resolvedStorage;
+    return (key: string) => storageKeyExists(storage, key);
+  }
+  const fallbackPrivateDir = join(process.cwd(), 'private');
+  return async (key: string) => Boolean(await resolveContainedFile(fallbackPrivateDir, key));
+}
+
 export function createLegacyUploadsBlockMiddleware(
   isBlocked: () => boolean = () => isPrivateUploadsBlockLegacyEnabled(),
+  existsInPrivateStorage: ExistsInPrivateStorageFn = async (key: string) =>
+    Boolean(await resolveContainedFile(join(process.cwd(), 'private'), key)),
 ) {
-  return (req: any, res: any, next: () => void) => {
-    if (!isBlocked()) {
-      return next();
-    }
-    const rawPath = String(req?.path ?? req?.url ?? '').split('?')[0];
-    let decodedPath = rawPath;
+  return async (req: any, res: any, next: (err?: any) => void) => {
     try {
-      decodedPath = decodeURIComponent(rawPath);
-    } catch {
-      return next();
-    }
-    const normalized = decodedPath.replace(/\\/g, '/');
-    if (normalized === '/uploads' || normalized.startsWith('/uploads/')) {
-      const segments = normalized.slice('/uploads'.length).split('/').filter(Boolean);
-      const basename = segments[segments.length - 1] ?? '';
-      if (/^erp_/i.test(basename)) {
-        if (typeof res?.status === 'function') {
-          return res.status(404).send('File not found');
-        }
-        res.statusCode = 404;
-        return res.end('File not found');
+      if (!isBlocked()) {
+        return next();
       }
+      const rawPath = String(req?.path ?? req?.url ?? '').split('?')[0];
+      let decodedPath = rawPath;
+      try {
+        decodedPath = decodeURIComponent(rawPath);
+      } catch {
+        return next();
+      }
+      const normalized = posix.normalize(decodedPath.replace(/\\/g, '/'));
+      if (normalized.startsWith('/uploads/')) {
+        const segments = normalized.slice('/uploads/'.length).split('/').filter(Boolean);
+        if (segments.length > 0) {
+          const key = segments.join('/');
+          if (await existsInPrivateStorage(key)) {
+            if (typeof res?.status === 'function') {
+              return res.status(404).send('File not found');
+            }
+            res.statusCode = 404;
+            return res.end('File not found');
+          }
+        }
+      }
+      return next();
+    } catch (err) {
+      return next(err);
     }
-    return next();
   };
 }
 
@@ -99,8 +164,13 @@ export async function configureCoreApp(
     fs.mkdirSync(uploadDir, { recursive: true });
   }
 
-  // Block legacy static /uploads/.../erp_* when PRIVATE_UPLOADS_BLOCK_LEGACY=true
-  app.use(createLegacyUploadsBlockMiddleware());
+  // Block legacy static /uploads/<key> when PRIVATE_UPLOADS_BLOCK_LEGACY=true and same key exists in private storage
+  app.use(
+    createLegacyUploadsBlockMiddleware(
+      undefined,
+      createPrivateStorageExistsChecker(app, opts),
+    ),
+  );
 
   // Serve Static Assets (Uploads)
   app.useStaticAssets(uploadDir, {

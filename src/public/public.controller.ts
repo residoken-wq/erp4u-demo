@@ -392,6 +392,13 @@ export class PublicController {
         if (!isContractPublishable(quote)) {
             delete safeQuote.contract_html;
             if (safeQuote.contract_variables) safeQuote.contract_variables = { is_contract_visible: false };
+        } else {
+            if (typeof safeQuote.contract_html === 'string' && this.filesService) {
+                safeQuote.contract_html = this.filesService.signPrivateUrlsInHtml(safeQuote.contract_html);
+            }
+            if (safeQuote.contract_variables && this.filesService) {
+                safeQuote.contract_variables = this.signPrivateUrlsInValue(safeQuote.contract_variables);
+            }
         }
         if (quote.assigned_to !== undefined) {
             safeQuote.assigned_to = quote.assigned_to
@@ -409,6 +416,9 @@ export class PublicController {
         if (Array.isArray(quote.items)) {
             safeQuote.items = quote.items.map(({ internal_note, product, ...item }: any) => ({
                 ...item,
+                ...(item.finalized_design_file !== undefined
+                    ? { finalized_design_file: this.signPortalSampleUrl(item.finalized_design_file) }
+                    : {}),
                 ...(product === undefined ? {} : {
                     product: product && {
                         name: product.name,
@@ -423,7 +433,12 @@ export class PublicController {
         if (Array.isArray(quote.comments)) {
             safeQuote.comments = quote.comments
                 .filter((c: any) => !c?.deleted_at && (c?.sender_type === 'CUSTOMER' || (c?.comment_type === 'CUSTOMER' && c?.is_visible)))
-                .map(({ mentioned_user_ids, ...comment }: any) => comment);
+                .map(({ mentioned_user_ids, ...comment }: any) => ({
+                    ...comment,
+                    ...(typeof comment.content === 'string' && this.filesService
+                        ? { content: this.filesService.signPrivateUrlsInHtml(comment.content) }
+                        : {}),
+                }));
         }
         if (Array.isArray(quote.deliveries)) {
             safeQuote.deliveries = quote.deliveries.map((d: any) => ({
@@ -510,7 +525,34 @@ export class PublicController {
     ) {
         // portalAddComment tự khoá dòng đơn + trả DTO công khai (không có order/customer) trước khi lưu phát lại.
         return runPortalWrite(this.configRepo?.manager, ['quote-comment', uuid.toLowerCase()], body, requestKey,
-            manager => this.salesService.portalAddComment(uuid, body, manager), toPublicQuoteComment);
+            async manager => this.toPublicQuoteComment(await this.salesService.portalAddComment(uuid, body, manager)),
+            c => this.toPublicQuoteComment(c));
+    }
+
+    private toPublicQuoteComment(c: any) {
+        const dto = toPublicQuoteComment(c);
+        if (typeof dto.content === 'string' && this.filesService) {
+            dto.content = this.filesService.signPrivateUrlsInHtml(dto.content);
+        }
+        return dto;
+    }
+
+    private signPrivateUrlsInValue(val: unknown): unknown {
+        if (!this.filesService) return val;
+        if (typeof val === 'string') {
+            return this.filesService.signPrivateUrlsInHtml(val);
+        }
+        if (Array.isArray(val)) {
+            return val.map((item) => this.signPrivateUrlsInValue(item));
+        }
+        if (val && typeof val === 'object') {
+            const out: Record<string, any> = {};
+            for (const key of Object.keys(val)) {
+                out[key] = this.signPrivateUrlsInValue((val as Record<string, any>)[key]);
+            }
+            return out;
+        }
+        return val;
     }
 
     private signPortalSamples(quote: any) {

@@ -432,4 +432,41 @@ describe('FilesController & FilesService (private uploads)', () => {
       ),
     ).not.toThrow();
   });
+
+  it('signPrivateUrlsInHtml signs multiple /api/files/<key> URLs for current tenant, preserves /uploads/* and /api/files/s/*, and leaves cross-tenant or invalid keys untouched', () => {
+    const html = [
+      '<p><img src="/api/files/tenant_a/erp_img1.png" /></p>',
+      '<p><img src="/api/files/tenant_a/erp_img2.jpg" /></p>',
+      '<p><img src="/uploads/tenant_a/public_logo.png" /></p>',
+      '<p><img src="/api/files/s/tenant_a/already.png?exp=9999999999&sig=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" /></p>',
+      '<p><img src="/api/files/tenant_b/secret.png" /></p>',
+      '<p><img src="/api/files/../etc/passwd" /></p>',
+    ].join('');
+
+    const signedHtml = TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      filesService.signPrivateUrlsInHtml(html),
+    );
+
+    const signedMatches = signedHtml.match(/\/api\/files\/s\/tenant_a\/erp_img[12]\.(?:png|jpg)\?exp=\d+&sig=[0-9a-f]{64}/g) ?? [];
+    expect(signedMatches).toHaveLength(2);
+
+    for (const signedUrl of signedMatches) {
+      const parsed = new URL(signedUrl, 'http://localhost');
+      const key = parsed.pathname.replace(/^\/api\/files\/s\//, '');
+      expect(() =>
+        TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+          filesService.verifySignedQuery(
+            key,
+            parsed.searchParams.get('exp'),
+            parsed.searchParams.get('sig'),
+          ),
+        ),
+      ).not.toThrow();
+    }
+
+    expect(signedHtml).toContain('src="/uploads/tenant_a/public_logo.png"');
+    expect(signedHtml).toContain('src="/api/files/s/tenant_a/already.png?exp=9999999999&sig=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"');
+    expect(signedHtml).toContain('src="/api/files/tenant_b/secret.png"');
+    expect(signedHtml).toContain('src="/api/files/../etc/passwd"');
+  });
 });

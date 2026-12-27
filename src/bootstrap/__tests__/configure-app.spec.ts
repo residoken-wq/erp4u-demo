@@ -147,6 +147,7 @@ describe('production startup configuration', () => {
 describe('PRIVATE_UPLOADS_BLOCK_LEGACY static /uploads middleware', () => {
   let tmpDir: string;
   let uploadDir: string;
+  let privateDir: string;
   let app: NestExpressApplication;
   const originalFlag = process.env.PRIVATE_UPLOADS_BLOCK_LEGACY;
 
@@ -166,10 +167,19 @@ describe('PRIVATE_UPLOADS_BLOCK_LEGACY static /uploads middleware', () => {
   beforeAll(async () => {
     tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'erp4u-static-'));
     uploadDir = path.join(tmpDir, 'uploads');
+    privateDir = path.join(tmpDir, 'private');
     await fs.promises.mkdir(path.join(uploadDir, 'tenant_a'), { recursive: true });
+    await fs.promises.mkdir(path.join(privateDir, 'tenant_a'), { recursive: true });
+    // Legacy migrated files (exist in both uploads/ and private/)
     await fs.promises.writeFile(path.join(uploadDir, 'erp_secret.txt'), 'default-erp-secret');
-    await fs.promises.writeFile(path.join(uploadDir, 'public_logo.txt'), 'default-public-logo');
+    await fs.promises.writeFile(path.join(privateDir, 'erp_secret.txt'), 'default-erp-secret');
     await fs.promises.writeFile(path.join(uploadDir, 'tenant_a', 'erp_secret.txt'), 'tenant-erp-secret');
+    await fs.promises.writeFile(path.join(privateDir, 'tenant_a', 'erp_secret.txt'), 'tenant-erp-secret');
+    // Unmigrated erp_* product/CMS images (exist ONLY in uploads/)
+    await fs.promises.writeFile(path.join(uploadDir, 'erp_product.png'), 'default-erp-product');
+    await fs.promises.writeFile(path.join(uploadDir, 'tenant_a', 'erp_product.png'), 'tenant-erp-product');
+    // Public non-erp assets (exist ONLY in uploads/)
+    await fs.promises.writeFile(path.join(uploadDir, 'public_logo.txt'), 'default-public-logo');
     await fs.promises.writeFile(path.join(uploadDir, 'tenant_a', 'public_logo.txt'), 'tenant-public-logo');
 
     const moduleRef = await Test.createTestingModule({
@@ -179,6 +189,7 @@ describe('PRIVATE_UPLOADS_BLOCK_LEGACY static /uploads middleware', () => {
     app = moduleRef.createNestApplication<NestExpressApplication>();
     await configureCoreApp(app, {
       uploadDir,
+      privateDir,
       skipSecurityValidation: true,
       corsOrigins: ['http://localhost:5173'],
     });
@@ -210,14 +221,23 @@ describe('PRIVATE_UPLOADS_BLOCK_LEGACY static /uploads middleware', () => {
     expect(resTenant.text).toBe('tenant-erp-secret');
   });
 
-  it('returns 404 for erp_* static /uploads when PRIVATE_UPLOADS_BLOCK_LEGACY=true while keeping non-erp files accessible', async () => {
+  it('returns 404 only when same key exists in private storage, keeping unmigrated erp_* product images and public files 200', async () => {
     process.env.PRIVATE_UPLOADS_BLOCK_LEGACY = 'true';
     expect(isPrivateUploadsBlockLegacyEnabled()).toBe(true);
 
+    // Migrated files present in private/ -> 404
     await request(app.getHttpServer()).get('/uploads/erp_secret.txt').expect(404);
     await request(app.getHttpServer()).get('/uploads/tenant_a/erp_secret.txt').expect(404);
     await request(app.getHttpServer()).get('/uploads/%65rp_secret.txt').expect(404);
 
+    // Unmigrated erp_* product/CMS images not in private/ -> 200
+    const prodDefault = await request(app.getHttpServer()).get('/uploads/erp_product.png').expect(200);
+    expect(Buffer.from(prodDefault.body).toString('utf8')).toBe('default-erp-product');
+
+    const prodTenant = await request(app.getHttpServer()).get('/uploads/tenant_a/erp_product.png').expect(200);
+    expect(Buffer.from(prodTenant.body).toString('utf8')).toBe('tenant-erp-product');
+
+    // Public non-erp assets -> 200
     const pubDefault = await request(app.getHttpServer()).get('/uploads/public_logo.txt').expect(200);
     expect(pubDefault.text).toBe('default-public-logo');
 

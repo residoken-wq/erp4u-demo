@@ -379,13 +379,32 @@ export class UploadService {
     return { url: putResult.url, key: putResult.key };
   }
 
+  private async existsInPrivateStorage(key: string): Promise<boolean> {
+    if (!this.privateFileStorage || !key || key === '.' || key === '..') {
+      return false;
+    }
+    try {
+      if (typeof this.privateFileStorage.exists === 'function') {
+        return await this.privateFileStorage.exists(key);
+      }
+      const stored = await this.privateFileStorage.get(key);
+      if (stored) {
+        stored.stream?.destroy?.();
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
   // Helper to serve file
   async serveFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
     // Security: Prevent path traversal
     const safeName = path.basename(filename);
 
-    if (this.isPrivateUploadsBlockLegacy() && /^erp_/i.test(safeName)) {
+    if (this.isPrivateUploadsBlockLegacy() && (await this.existsInPrivateStorage(safeName))) {
       return res.status(404).send('File not found');
     }
 
