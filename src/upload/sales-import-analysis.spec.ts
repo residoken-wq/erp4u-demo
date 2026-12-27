@@ -68,6 +68,8 @@ describe('Sales order Excel analysis', () => {
         expect(result.orders).toEqual([expect.objectContaining({
             rows: [4], estimated_total: 120, order_date: '2026-03-01', existing_order_codes: [],
         })]);
+        // Ngày thuần truyền sang createOrder để lưu 00:00 giờ VN, không phải Date 00:00 UTC.
+        expect((result.orders[0] as any).payload.order_date).toBe('2026-03-01');
     });
 
     it('groups orders by Vietnam business date, not UTC date, when Excel dates carry a time', async () => {

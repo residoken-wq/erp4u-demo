@@ -21,7 +21,7 @@ describe('businessDateStartVN', () => {
     expect(businessDateStartVN(instant)).toEqual(instant);
   });
 
-  it.each(['', '05/01/2027', '2027-02-30', '2027-02-30T12:00:00Z', new Date(NaN)])(
+  it.each(['', '05/01/2027', '2027-02-30', '2027-13-01', '2027-02-30T12:00:00Z', new Date(NaN)])(
     'rejects %s',
     input => expect(() => businessDateStartVN(input)).toThrow(RangeError),
   );
