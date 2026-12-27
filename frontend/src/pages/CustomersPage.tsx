@@ -12,6 +12,7 @@ import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
 import { catalogListParams } from '../utils/catalogLifecycle';
+import { isCurrentRequest } from '../utils/requestGuard';
 import { calculateOrderDebt } from '../utils/orderMoneyDisplay';
 
 const { Option } = Select;
@@ -60,18 +61,24 @@ const CustomersPage: React.FC = () => {
     });
 
     // Fetch Data
+    const listTurn = React.useRef(0);
     const fetchData = async () => {
+        const turn = ++listTurn.current;
         setLoading(true);
         try {
             const [res, resUsers] = await Promise.all([
                 api.get('/customers', { params: catalogListParams(showInactive) }),
                 api.get('/lookups/users').catch(() => ({ data: [] }))
             ]);
+            if (!isCurrentRequest(turn, listTurn.current)) return;
             setCustomers(res.data);
             setUsers(resUsers.data);
             setFilteredData(res.data);
-        } catch (e) { message.error('Lỗi tải dữ liệu'); }
-        setLoading(false);
+        } catch {
+            if (isCurrentRequest(turn, listTurn.current)) message.error('Lỗi tải dữ liệu');
+        } finally {
+            if (isCurrentRequest(turn, listTurn.current)) setLoading(false);
+        }
     };
 
     useEffect(() => { fetchData(); }, [showInactive]);
