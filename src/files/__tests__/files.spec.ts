@@ -89,7 +89,8 @@ describe('FilesController & FilesService (private uploads)', () => {
         },
         {
           provide: PermissionCacheService,
-          useValue: { hasAny: jest.fn().mockResolvedValue(true) },
+          useValue: { hasAny: async (group: number, [perm]: any[]) =>
+            perm.action === 'view' && perm.module === ['', 'SYSTEM', 'SALES', 'FINANCE', 'HR'][group] },
         },
         {
           provide: APP_GUARD,
@@ -127,9 +128,16 @@ describe('FilesController & FilesService (private uploads)', () => {
     const publicStorage = moduleRef.get<LocalFileStorage>(FILE_STORAGE);
 
     await TenantContext.run(DEFAULT_TENANT_CONTEXT, async () => {
+      await privateStorage.put('m.sales/a.png', Buffer.from('default-sales'));
+      await privateStorage.put('m.hr/cv.pdf', Buffer.from('demo-cv'));
+      await privateStorage.put('m.finance/demo.pdf', Buffer.from('demo'));
       await privateStorage.put('ảnh mẫu.png', Buffer.from('demo'));
       await privateStorage.put('erp_default_doc.pdf', Buffer.from('default-private-pdf'));
       await publicStorage.put('erp_default_legacy.txt', Buffer.from('default-legacy-upload'));
+    });
+
+    await TenantContext.run({ tenantId: 'sales', schema: 'sales' }, async () => {
+      await privateStorage.put('a.png', Buffer.from('legacy-sales'));
     });
 
     await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, async () => {
@@ -147,24 +155,84 @@ describe('FilesController & FilesService (private uploads)', () => {
     if (tmpRoot) await fs.promises.rm(tmpRoot, { recursive: true, force: true });
   });
 
-  function bearerFor(tenantId?: string): string {
+  function bearerFor(tenantId?: string, group = 1): string {
     const payload: Record<string, any> = {
       sub: 1,
       username: 'demo-user',
       full_name: 'Demo User',
-      group_id: 1,
+      group_id: group,
     };
     if (tenantId) payload.tid = tenantId;
     return `Bearer ${jwtService.sign(payload)}`;
   }
+
+  it.each(['m.hr/cv.pdf', 'm.finance/demo.pdf', 'm.finance/missing.pdf', 'erp_default_doc.pdf'])(
+    'denies SALES view and signing before looking up %s', async path => {
+      const server = app.getHttpServer();
+      const url = '/api/files/' + path;
+      await request(server).get(url).set('Authorization', bearerFor(undefined, 2)).expect(403);
+      await request(server).post('/api/files/sign').send({ url })
+        .set('Authorization', bearerFor(undefined, 2)).expect(403);
+    },
+  );
+
+  it('allows HR:view to read and sign a private CV', async () => {
+    const server = app.getHttpServer();
+    const url = '/api/files/m.hr/cv.pdf';
+    await request(server).get(url).set('Authorization', bearerFor(undefined, 4))
+      .expect(200, Buffer.from('demo-cv'));
+    await request(server).post('/api/files/sign').send({ url })
+      .set('Authorization', bearerFor(undefined, 4)).expect(201);
+  });
+
+  it('isolates legacy sales tenant files from default SALES files', async () => {
+    const server = app.getHttpServer();
+    const legacy = '/api/files/sales/a.png';
+    const current = '/api/files/m.sales/a.png';
+    await request(server).get(legacy).set('X-Test-Tenant', 'sales')
+      .set('Authorization', bearerFor('sales')).expect(200, Buffer.from('legacy-sales'));
+    await request(server).get(legacy).set('X-Test-Tenant', 'sales')
+      .set('Authorization', bearerFor('sales', 2)).expect(403);
+    await request(server).get(legacy).set('Authorization', bearerFor(undefined, 2)).expect(404);
+    await request(server).post('/api/files/sign').send({ url: legacy })
+      .set('Authorization', bearerFor(undefined, 2)).expect(404);
+    await request(server).get(current).set('Authorization', bearerFor(undefined, 2))
+      .expect(200, Buffer.from('default-sales'));
+    await request(server).get(current).set('Authorization', bearerFor(undefined, 3)).expect(403);
+  });
+
+  it.each(['finance/demo.pdf', 'm.FINANCE/demo.pdf', 'm.other/demo.pdf', 'other/demo.pdf', 'sales/m.finance/demo.pdf'])(
+    'rejects invalid module paths %s even for SYSTEM', async path => {
+      await request(app.getHttpServer()).post('/api/files/sign')
+        .set('Authorization', bearerFor()).send({ key: path }).expect(404);
+    },
+  );
+
+  it('checks the module after the tenant prefix for both operations', async () => {
+    const server = app.getHttpServer();
+    const url = '/api/files/tenant_a/m.finance/demo.pdf';
+    await request(server).get(url).set('X-Test-Tenant', 'tenant_a')
+      .set('Authorization', bearerFor('tenant_a', 2)).expect(403);
+    await request(server).post('/api/files/sign').send({ url }).set('X-Test-Tenant', 'tenant_a')
+      .set('Authorization', bearerFor('tenant_a', 3)).expect(201);
+  });
+
+  it('allows FINANCE view and signing, then serves the signed URL anonymously', async () => {
+    const server = app.getHttpServer();
+    const url = '/api/files/m.finance/demo.pdf';
+    await request(server).get(url).set('Authorization', bearerFor(undefined, 3)).expect(200);
+    const signed = await request(server).post('/api/files/sign').send({ url })
+      .set('Authorization', bearerFor(undefined, 3)).expect(201);
+    await request(server).get(signed.body.url).expect(200);
+  });
 
   it('requires authentication on GET /api/files/* via guard even when exp/sig are passed', async () => {
     await request(app.getHttpServer())
       .get('/api/files/erp_default_doc.pdf')
       .expect(401);
 
-    const signed = TenantContext.run(DEFAULT_TENANT_CONTEXT, () =>
-      filesService.signFile('erp_default_doc.pdf'),
+    const signed = await TenantContext.run(DEFAULT_TENANT_CONTEXT, () =>
+      filesService.signFile({ groupId: 1 }, 'erp_default_doc.pdf'),
     );
     await request(app.getHttpServer())
       .get(`/api/files/erp_default_doc.pdf?exp=${signed.exp}&sig=${signed.sig}`)
@@ -247,7 +315,7 @@ describe('FilesController & FilesService (private uploads)', () => {
   it('serves legacy Unicode names with printable ASCII and UTF-8 disposition fields', async () => {
     const name = 'ảnh mẫu.png';
     const url = '/api/files/' + encodeURIComponent(name);
-    const signed = TenantContext.run(DEFAULT_TENANT_CONTEXT, () => filesService.signFile(url));
+    const signed = await TenantContext.run(DEFAULT_TENANT_CONTEXT, () => filesService.signFile({ groupId: 1 }, url));
     for (const target of [url, signed.url]) {
       const res = await request(app.getHttpServer()).get(target).set('Authorization', bearerFor()).expect(200);
       expect(res.headers['content-disposition']).toBe(
@@ -256,12 +324,12 @@ describe('FilesController & FilesService (private uploads)', () => {
     }
   });
 
-  it('rejects fractional TTL below one second and expires exactly at exp', () => {
+  it('rejects fractional TTL below one second and expires exactly at exp', async () => {
     const clock = jest.spyOn(Date, 'now').mockReturnValue(100000);
     try {
-      TenantContext.run(DEFAULT_TENANT_CONTEXT, () => {
-        expect(() => filesService.signFile('demo.png', 0.5)).toThrow(expect.objectContaining({ status: 400 }));
-        const signed = filesService.signFile('demo.png', 1);
+      await TenantContext.run(DEFAULT_TENANT_CONTEXT, async () => {
+        await expect(filesService.signFile({ groupId: 1 }, 'demo.png', 0.5)).rejects.toMatchObject({ status: 400 });
+        const signed = await filesService.signFile({ groupId: 1 }, 'demo.png', 1);
         clock.mockReturnValue(101000);
         expect(() => filesService.verifySignedQuery(signed.key, String(signed.exp), signed.sig)).toThrow(/hết hạn/);
       });
@@ -392,7 +460,7 @@ describe('FilesController & FilesService (private uploads)', () => {
       .expect(404);
   });
 
-  it('derives signing key via HMAC-SHA256(jwtSecret, erp4u-file-sign-v1) when FILE_SIGNING_SECRET is unset', () => {
+  it('derives signing key via HMAC-SHA256(jwtSecret, erp4u-file-sign-v1) when FILE_SIGNING_SECRET is unset', async () => {
     const runtimeJwtBytes = crypto.randomBytes(32).toString('hex');
     const derivedConfig = {
       get: jest.fn((name: string) => {
@@ -403,10 +471,10 @@ describe('FilesController & FilesService (private uploads)', () => {
 
     const privateStorage = new LocalFileStorage({ baseDir: privateDir, publicPrefix: '/api/files' });
     const publicStorage = new LocalFileStorage({ baseDir: publicDir, publicPrefix: '/uploads' });
-    const derivedService = new FilesService(privateStorage, publicStorage, derivedConfig);
+    const derivedService = new FilesService(privateStorage, publicStorage, derivedConfig, app.get(PermissionCacheService));
 
-    const signed = TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
-      derivedService.signFile('tenant_a/erp_invoice_a.pdf'),
+    const signed = await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      derivedService.signFile({ groupId: 1 }, 'tenant_a/erp_invoice_a.pdf'),
     );
 
     const payload = `tenant_a\ntenant_a/erp_invoice_a.pdf\n${signed.exp}`;
@@ -435,11 +503,12 @@ describe('FilesController & FilesService (private uploads)', () => {
 
   it('signPrivateUrlsInHtml signs multiple /api/files/<key> URLs for current tenant, preserves /uploads/* and /api/files/s/*, and leaves cross-tenant or invalid keys untouched', () => {
     const html = [
-      '<p><img src="/api/files/tenant_a/erp_img1.png" /></p>',
-      '<p><img src="/api/files/tenant_a/erp_img2.jpg" /></p>',
+      '<p><img src="/api/files/tenant_a/m.sales/erp_img1.png" /></p>',
+      '<p><img src="/api/files/tenant_a/m.sales/erp_img2.jpg" /></p>',
       '<p><img src="/uploads/tenant_a/public_logo.png" /></p>',
       '<p><img src="/api/files/s/tenant_a/already.png?exp=9999999999&sig=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" /></p>',
-      '<p><img src="/api/files/tenant_b/secret.png" /></p>',
+      '<p><img src="/api/files/tenant_b/m.sales/secret.png" /></p>',
+      '<p><img src="/api/files/tenant_a/m.finance/invoice.png" /></p>',
       '<p><img src="/api/files/../etc/passwd" /></p>',
     ].join('');
 
@@ -447,7 +516,7 @@ describe('FilesController & FilesService (private uploads)', () => {
       filesService.signPrivateUrlsInHtml(html),
     );
 
-    const signedMatches = signedHtml.match(/\/api\/files\/s\/tenant_a\/erp_img[12]\.(?:png|jpg)\?exp=\d+&sig=[0-9a-f]{64}/g) ?? [];
+    const signedMatches = signedHtml.match(/\/api\/files\/s\/tenant_a\/m\.sales\/erp_img[12]\.(?:png|jpg)\?exp=\d+&sig=[0-9a-f]{64}/g) ?? [];
     expect(signedMatches).toHaveLength(2);
 
     for (const signedUrl of signedMatches) {
@@ -466,7 +535,8 @@ describe('FilesController & FilesService (private uploads)', () => {
 
     expect(signedHtml).toContain('src="/uploads/tenant_a/public_logo.png"');
     expect(signedHtml).toContain('src="/api/files/s/tenant_a/already.png?exp=9999999999&sig=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"');
-    expect(signedHtml).toContain('src="/api/files/tenant_b/secret.png"');
+    expect(signedHtml).toContain('src="/api/files/tenant_b/m.sales/secret.png"');
+    expect(signedHtml).toContain('src="/api/files/tenant_a/m.finance/invoice.png"');
     expect(signedHtml).toContain('src="/api/files/../etc/passwd"');
   });
 });

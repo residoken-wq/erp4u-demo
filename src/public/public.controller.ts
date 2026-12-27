@@ -579,7 +579,7 @@ export class PublicController {
         if (imagesOnly && !/\.(?:jpe?g|png|webp|gif)$/i.test(trimmed.split(/[?#]/)[0])) return null;
         if (!this.filesService || trimmed.startsWith('/api/files/s/') || /[?#]/.test(trimmed)) return null;
         try {
-            return this.filesService.signFile(trimmed).url;
+            return this.filesService.signPortalSample(trimmed).url;
         } catch {
             return null;
         }

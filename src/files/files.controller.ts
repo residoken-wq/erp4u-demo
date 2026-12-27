@@ -20,10 +20,10 @@ export class FilesController {
 
   @AuthOnly()
   @Post('sign')
-  signFile(@Body() body: { key?: string; url?: string; ttlSeconds?: number; ttl?: number }) {
+  signFile(@Req() req: any, @Body() body: { key?: string; url?: string; ttlSeconds?: number; ttl?: number }) {
     const target = body?.key ?? body?.url ?? '';
     const ttl = body?.ttlSeconds ?? body?.ttl;
-    return this.filesService.signFile(target, ttl);
+    return this.filesService.signFile(req.user, target, ttl);
   }
 
   /**
@@ -46,7 +46,7 @@ export class FilesController {
   @Get('*')
   async getFile(@Req() req: any, @Res() res: Response) {
     const rawKey = this.extractRawKey(req, /^\/?(?:api\/)?files\//);
-    return this.filesService.serveAuthenticatedFile(rawKey, res);
+    return this.filesService.serveAuthenticatedFile(req.user, rawKey, res);
   }
 
   private extractRawKey(req: any, prefixPattern: RegExp): string {

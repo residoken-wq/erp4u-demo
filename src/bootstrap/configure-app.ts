@@ -1,3 +1,4 @@
+import { hasPrivateUpload } from '../files/private-file-modules';
 import * as fs from 'fs';
 import { join, posix } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -125,7 +126,7 @@ export function createLegacyUploadsBlockMiddleware(
         const segments = normalized.slice('/uploads/'.length).split('/').filter(Boolean);
         if (segments.length > 0) {
           const key = segments.join('/');
-          if (await existsInPrivateStorage(key)) {
+          if (await hasPrivateUpload(key, existsInPrivateStorage)) {
             if (typeof res?.status === 'function') {
               return res.status(404).send('File not found');
             }

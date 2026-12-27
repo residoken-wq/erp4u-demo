@@ -169,12 +169,14 @@ describe('PRIVATE_UPLOADS_BLOCK_LEGACY static /uploads middleware', () => {
     uploadDir = path.join(tmpDir, 'uploads');
     privateDir = path.join(tmpDir, 'private');
     await fs.promises.mkdir(path.join(uploadDir, 'tenant_a'), { recursive: true });
-    await fs.promises.mkdir(path.join(privateDir, 'tenant_a'), { recursive: true });
+    await fs.promises.mkdir(path.join(privateDir, 'm.finance'), { recursive: true });
+    await fs.promises.mkdir(path.join(privateDir, 'tenant_a', 'm.sales'), { recursive: true });
+    await fs.promises.writeFile(path.join(privateDir, 'tenant_a', 'm.sales', 'default_only.txt'), 'tenant-only');
     // Legacy migrated files (exist in both uploads/ and private/)
     await fs.promises.writeFile(path.join(uploadDir, 'erp_secret.txt'), 'default-erp-secret');
-    await fs.promises.writeFile(path.join(privateDir, 'erp_secret.txt'), 'default-erp-secret');
+    await fs.promises.writeFile(path.join(privateDir, 'm.finance', 'erp_secret.txt'), 'default-erp-secret');
     await fs.promises.writeFile(path.join(uploadDir, 'tenant_a', 'erp_secret.txt'), 'tenant-erp-secret');
-    await fs.promises.writeFile(path.join(privateDir, 'tenant_a', 'erp_secret.txt'), 'tenant-erp-secret');
+    await fs.promises.writeFile(path.join(privateDir, 'tenant_a', 'm.sales', 'erp_secret.txt'), 'tenant-erp-secret');
     // Unmigrated erp_* product/CMS images (exist ONLY in uploads/)
     await fs.promises.writeFile(path.join(uploadDir, 'erp_product.png'), 'default-erp-product');
     await fs.promises.writeFile(path.join(uploadDir, 'tenant_a', 'erp_product.png'), 'tenant-erp-product');
@@ -221,7 +223,7 @@ describe('PRIVATE_UPLOADS_BLOCK_LEGACY static /uploads middleware', () => {
     expect(resTenant.text).toBe('tenant-erp-secret');
   });
 
-  it('returns 404 only when same key exists in private storage, keeping unmigrated erp_* product images and public files 200', async () => {
+  it('returns 404 for migrated files in private module folders, keeping unmigrated erp_* product images and public files 200', async () => {
     process.env.PRIVATE_UPLOADS_BLOCK_LEGACY = 'true';
     expect(isPrivateUploadsBlockLegacyEnabled()).toBe(true);
 
@@ -236,6 +238,9 @@ describe('PRIVATE_UPLOADS_BLOCK_LEGACY static /uploads middleware', () => {
 
     const prodTenant = await request(app.getHttpServer()).get('/uploads/tenant_a/erp_product.png').expect(200);
     expect(Buffer.from(prodTenant.body).toString('utf8')).toBe('tenant-erp-product');
+
+    await fs.promises.writeFile(path.join(uploadDir, 'default_only.txt'), 'default-only');
+    await request(app.getHttpServer()).get('/uploads/default_only.txt').expect(200, 'default-only');
 
     // Public non-erp assets -> 200
     const pubDefault = await request(app.getHttpServer()).get('/uploads/public_logo.txt').expect(200);
