@@ -3,7 +3,8 @@ import { isQuoteRow, quoteLabels, quoteViews } from '../utils/quoteViews';
 import type { MenuProps } from 'antd';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { leadConversion } from '../utils/salesKpiDefinitions';
-import { isCurrentRequest, refreshOrder } from '../utils/requestGuard';
+import { isCurrentRequest, isCurrentOrderRequest, refreshOrder } from '../utils/requestGuard';
+import { orderRefreshWarning } from '../utils/salesRefresh';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Dropdown, Table, Button, message, Card, Modal, Form, Input, Select, Space, Timeline, Drawer, Row, Col, Statistic, Divider, Popconfirm, Tooltip, Progress, Avatar, Tag, Badge, Tabs, InputNumber, Typography, DatePicker, List, Checkbox, Empty } from 'antd'; // <--- Đã thêm Tabs, Empty
 import { EllipsisOutlined, UserOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SendOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PrinterOutlined, LinkOutlined, CopyOutlined, UnorderedListOutlined, BellOutlined, SearchOutlined, FilterOutlined, RiseOutlined, TagOutlined, CalendarOutlined, RightOutlined, PhoneOutlined, MailOutlined, EnvironmentOutlined, InfoCircleOutlined } from '@ant-design/icons';
@@ -784,6 +785,7 @@ const CrmPage: React.FC = () => {
     ];
     const { visibleColumns, pickerProps } = useColumnVisibility('crm_quotes_visible_columns', quoteColumns);
 
+    const detailSession = editTurn.current;
     return (
         <div style={{ minWidth: 0, maxWidth: '100%' }}>
             {/* FILTER BAR - MOBILE FRIENDLY */}
@@ -1110,16 +1112,20 @@ const CrmPage: React.FC = () => {
             <SalesOrderDetail 
                 open={detailModalOpen} 
                 onClose={() => { editTurn.current++; refreshTurn.current++; setDetailModalOpen(false); setAiDraftQuotationId(null); }} 
-                onSuccess={() => {
+                onSuccess={async () => {
+                    if (!isCurrentRequest(detailSession, editTurn.current)) return false;
                     fetchData();
                     if (editingOrder && editingOrder.order_code) {
                         const turn = ++refreshTurn.current;
+                        const currentRequest = () => isCurrentOrderRequest(detailSession, editTurn.current, turn, refreshTurn.current);
                         return api.get(`/sales/${editingOrder.order_code}`, { timeout: 15000 }).then(res => {
-                            if (isCurrentRequest(turn, refreshTurn.current)) {
-                                setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
-                            }
-                        }).catch(error => {
-                            if (isCurrentRequest(turn, refreshTurn.current)) throw error;
+                            if (!currentRequest()) return false;
+                            setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
+                            return true;
+                        }).catch(() => {
+                            const warning = orderRefreshWarning(currentRequest());
+                            if (warning) message.warning(warning);
+                            return false;
                         });
                     }
                 }} 

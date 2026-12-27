@@ -1,3 +1,5 @@
+import { deliveryHistory } from '../../utils/salesRefresh';
+import { isCurrentRequest } from '../../utils/requestGuard';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Table, Button, Input, Modal, message, InputNumber, Tooltip, Select, DatePicker, Tag, Alert, Checkbox, Radio, Divider, Spin, Dropdown, Space, Badge, Collapse } from 'antd';
 import { 
@@ -120,7 +122,9 @@ function warehouseStockLine(item: any, productInfo: any, components: Record<stri
 const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess, onDeliveryChange }) => {
     const [history, setHistory] = useState<any[]>([]);
     const [historyErrorOrderId, setHistoryErrorOrderId] = useState<number | null>(null);
+    const [historyLoadedOrderId, setHistoryLoadedOrderId] = useState<number | null>(null);
     const historyRequest = useRef(0);
+    const historyOrder = useRef(order?.id);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const { pending, start, finish } = usePendingActions<number | 'save-delivery'>();
     const savingDelivery = pending.has('save-delivery');
@@ -364,14 +368,22 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const contactList = fullCustomer?.contacts || [];
 
     const fetchHistory = async () => {
+        if (!order?.id || order.id !== historyOrder.current) return;
+        const orderId = order.id;
         const request = ++historyRequest.current;
         try {
-            const res = await api.get(`/sales/${order.id}/deliveries`);
-            if (request !== historyRequest.current) return;
-            setHistory(Array.isArray(res.data) ? res.data : []);
+            const res = await api.get(`/sales/${orderId}/deliveries`, { timeout: 15000 });
+            if (!isCurrentRequest(request, historyRequest.current)) return;
+            const rows = deliveryHistory(res.data);
+            if (!rows) {
+                setHistoryErrorOrderId(orderId);
+                return;
+            }
+            setHistory(rows);
+            setHistoryLoadedOrderId(orderId);
             setHistoryErrorOrderId(null);
         } catch {
-            if (request === historyRequest.current) setHistoryErrorOrderId(order.id);
+            if (isCurrentRequest(request, historyRequest.current)) setHistoryErrorOrderId(orderId);
         }
     };
 
@@ -1195,7 +1207,17 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [comboComponentsMap, setComboComponentsMap] = useState<Record<string, any[]>>({});
 
     useEffect(() => {
-        if (order?.id) fetchHistory();
+        if (historyOrder.current !== order?.id) {
+            historyOrder.current = order?.id;
+            setHistory([]);
+            setHistoryLoadedOrderId(null);
+            setHistoryErrorOrderId(null);
+        }
+        if (order?.id) void fetchHistory();
+        return () => { ++historyRequest.current; };
+    }, [order]);
+
+    useEffect(() => {
         fetchCarriers();
         fetchGhtkConfig();
         fetchGhtkPickAddresses();
@@ -2360,17 +2382,23 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         printWindow.document.close();
     };
 
+    const historyLoaded = !order?.id || (historyOrder.current === order?.id && historyLoadedOrderId === order?.id);
+    const historyFailed = historyErrorOrderId !== null && historyErrorOrderId === order?.id;
+    const historyAlert = historyFailed ? (
+        <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 8 }}
+            message="Không tải được lịch sử giao hàng, số đã giao có thể chưa đúng."
+            action={<Button size="small" onClick={() => { setHistoryErrorOrderId(null); void fetchHistory(); }}>Thử lại</Button>}
+        />
+    ) : null;
+
+    if (!historyLoaded) return historyAlert || <Spin />;
+
     return (
         <div>
-            {historyErrorOrderId !== null && historyErrorOrderId === order?.id && (
-                <Alert
-                    type="warning"
-                    showIcon
-                    style={{ marginBottom: 8 }}
-                    message="Không tải được lịch sử giao hàng, số đã giao có thể chưa đúng."
-                    action={<Button size="small" onClick={fetchHistory}>Thử lại</Button>}
-                />
-            )}
+            {historyAlert}
             <div style={{ marginBottom: 20, background: '#f0f5ff', padding: 10, borderRadius: 6, border: '1px solid #adc6ff' }}>
                 <div style={{ fontWeight: 'bold', marginBottom: 5, color: '#1d39c4' }}>Tiến độ giao hàng:</div>
                 <Table dataSource={summaryData} rowKey="sku" pagination={false} size="small" bordered scroll={{ x: 900 }}
