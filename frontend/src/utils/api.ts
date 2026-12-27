@@ -2,9 +2,11 @@ import axios from 'axios';
 import { API_URL } from '../config';
 import { getPackageLabel } from '../config/packages';
 import { handleUnauthorized } from './authSession';
+import { shouldShowPackageWarning } from './packageWarning';
 
 export { handleUnauthorized };
 
+const last402ByPackage = new Map<string, number>();
 let last403ToastTime = 0;
 const THROTTLE_403_MS = 3000;
 
@@ -45,9 +47,12 @@ api.interceptors.response.use(
             const msg = pkgLabel
                 ? `Tính năng thuộc gói ${pkgLabel} chưa được kích hoạt. Liên hệ quản trị viên để nâng cấp.`
                 : (error.response?.data?.message || 'Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.');
-            import('antd').then(({ message }) =>
-                message.warning(msg)
-            );
+            const now = Date.now();
+            const pkg = String(rawPkg || '');
+            if (shouldShowPackageWarning(last402ByPackage, pkg, now)) {
+                last402ByPackage.set(pkg, now);
+                import('antd').then(({ message }) => message.warning(msg));
+            }
         }
         if (error.response?.status === 403) {
             // Permission denied - show server message (gộp nhiều 403 cùng lúc thành 1 thông báo trong ~3s)
