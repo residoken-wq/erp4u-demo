@@ -246,6 +246,30 @@ describe('PublicController portal sample image signing', () => {
     expect(res.comments[0].content).toContain('/api/files/tenant_b/other.png');
   });
 
+  it('keeps public non-image sample URLs and signs private PDF design files', async () => {
+    const quote = {
+      id: 15,
+      uuid: 'quote-uuid-15',
+      order_code: 'TK-015',
+      status: 'DEMO_SENT',
+      sample_image_url: '/uploads/erp_sample_no_ext',
+      approved_sample_images: ['https://cdn.example.com/sample', '/api/files/tenant_a/erp_internal.pdf'],
+      items: [{ id: 1, face_name: 'Mặt trước', finalized_design_file: '/api/files/tenant_a/erp_face_1.pdf' }],
+      portal_view_logs: [],
+    };
+    const controller = createController(quote);
+
+    const res: any = await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      controller.getPortalQuote('quote-uuid-15', { headers: {}, ip: '127.0.0.1' }),
+    );
+
+    expect(res.sample_image_url).toBe('/uploads/erp_sample_no_ext');
+    expect(res.approved_sample_images).toEqual(['https://cdn.example.com/sample']);
+    expect(res.items[0].finalized_design_file).toMatch(
+      /^\/api\/files\/s\/tenant_a\/erp_face_1\.pdf\?exp=\d+&sig=[0-9a-f]{64}$/,
+    );
+  });
+
   it('signs finalized_design_file on design order items and private URLs in portalAddComment', async () => {
     const quote = {
       id: 14,

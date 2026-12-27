@@ -417,7 +417,7 @@ export class PublicController {
             safeQuote.items = quote.items.map(({ internal_note, product, ...item }: any) => ({
                 ...item,
                 ...(item.finalized_design_file !== undefined
-                    ? { finalized_design_file: this.signPortalSampleUrl(item.finalized_design_file) }
+                    ? { finalized_design_file: this.signPortalSampleUrl(item.finalized_design_file, false) }
                     : {}),
                 ...(product === undefined ? {} : {
                     product: product && {
@@ -570,12 +570,13 @@ export class PublicController {
         return safeQuote;
     }
 
-    private signPortalSampleUrl(rawUrl: unknown): unknown {
-        if (typeof rawUrl !== 'string') return null;
+    private signPortalSampleUrl(rawUrl: unknown, imagesOnly = true): unknown {
+        if (typeof rawUrl !== 'string') return rawUrl ?? null;
         // Older replay entries can contain an expired signed URL.
         const trimmed = unsignedFileUrl(rawUrl.trim());
-        if (!/\.(?:jpe?g|png|webp|gif)$/i.test(trimmed.split(/[?#]/)[0])) return null;
+        // URL công khai (/uploads, http) giữ nguyên như trước; chỉ lọc/ký URL private.
         if (!trimmed.startsWith('/api/files/')) return rawUrl;
+        if (imagesOnly && !/\.(?:jpe?g|png|webp|gif)$/i.test(trimmed.split(/[?#]/)[0])) return null;
         if (!this.filesService || trimmed.startsWith('/api/files/s/') || /[?#]/.test(trimmed)) return null;
         try {
             return this.filesService.signFile(trimmed).url;
