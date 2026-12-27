@@ -11,6 +11,7 @@ import {
   getPosCheckoutShiftBlockReason,
   isPosShiftCheckoutError,
   isShiftFromPreviousDay,
+  shiftBusinessDateVN,
 } from '../../../utils/posShiftHelpers.ts';
 
 async function setupDomEnvironment() {
@@ -395,6 +396,12 @@ test('posShiftHelpers computes denominations, differences, and checkout block re
     isShiftFromPreviousDay({ status: 'OPEN', business_date: '2026-12-09' }, '2026-12-09'),
     false,
   );
+  // API trả thời điểm UTC của 00:30 VN ngày 01/03 vẫn là ca hôm nay.
+  assert.equal(shiftBusinessDateVN('2026-02-28T17:30:00Z'), '2026-03-01');
+  assert.equal(shiftBusinessDateVN('2026-03-01T00:30:00+07:00'), '2026-03-01');
+  assert.equal(shiftBusinessDateVN('2026-03-01'), '2026-03-01');
+  assert.equal(shiftBusinessDateVN(new Date('2026-02-28T17:30:00Z')), '2026-03-01');
+  assert.equal(isShiftFromPreviousDay({ status: 'OPEN', business_date: '2026-02-28T17:30:00Z' }, '2026-03-01'), false);
   assert.equal(isPosShiftCheckoutError(400, 'Chưa mở ca thu ngân. Vui lòng mở ca'), true);
   assert.equal(isPosShiftCheckoutError(400, 'Sản phẩm hết tồn kho'), false);
   assert.match(generatePosShiftRequestKey('close-shift'), /^[A-Za-z0-9_-]{1,64}$/);
