@@ -501,6 +501,17 @@ describe('FilesController & FilesService (private uploads)', () => {
     ).not.toThrow();
   });
 
+  it('refreshes expired image and PDF links on replay and never signs other extensions', () => {
+    const html = '<img src="/api/files/s/tenant_a/m.sales/a%20b.png?exp=1&sig=old">' +
+      '<a href="/api/files/tenant_a/m.sales/demo.PDF">Demo</a><img src="/api/files/tenant_a/m.sales/x.svg">';
+    const result = TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      filesService.signPrivateUrlsInHtml(html));
+    expect(result).not.toContain('sig=old');
+    expect(result).toContain('/api/files/s/tenant_a/m.sales/a%20b.png?exp=');
+    expect(result).toContain('/api/files/s/tenant_a/m.sales/demo.PDF?exp=');
+    expect(result).toContain('src="/api/files/tenant_a/m.sales/x.svg"');
+  });
+
   it('signPrivateUrlsInHtml signs multiple /api/files/<key> URLs for current tenant, preserves /uploads/* and /api/files/s/*, and leaves cross-tenant or invalid keys untouched', () => {
     const html = [
       '<p><img src="/api/files/tenant_a/m.sales/erp_img1.png" /></p>',

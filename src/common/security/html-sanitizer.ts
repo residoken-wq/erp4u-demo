@@ -77,3 +77,25 @@ export function sanitizeHtmlContent(content: string | null | undefined): string 
   if (!content) return '';
   return sanitizeHtml(content, SANITIZER_OPTIONS).trim();
 }
+
+// Apply the same policy to stored comments and legacy portal responses.
+export function sanitizeCustomerComment(content: string): string {
+  return sanitizeHtml(content, {
+    ...SANITIZER_OPTIONS,
+    transformTags: {
+      ...SANITIZER_OPTIONS.transformTags,
+      '*': (tagName, attribs) => {
+        for (const attr of ['src', 'href']) {
+          if (!attribs[attr]) continue;
+          try {
+            const url = new URL(attribs[attr], 'https://example.com');
+            if (url.pathname.toLowerCase().startsWith('/api/files/')) delete attribs[attr];
+          } catch {
+            delete attribs[attr];
+          }
+        }
+        return { tagName, attribs };
+      },
+    },
+  }).trim();
+}

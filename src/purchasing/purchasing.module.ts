@@ -16,6 +16,7 @@ import { SuppliersModule } from '../suppliers/suppliers.module';
 import { PlanningModule } from '../planning/planning.module';
 import { SystemModule } from '../system/system.module';
 import { AuthModule } from '../auth/auth.module';
+import { FilesModule } from '../files/files.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { AuthModule } from '../auth/auth.module';
     forwardRef(() => SuppliersModule),
     PlanningModule,
     SystemModule,
+    FilesModule,
     AuthModule
   ],
   controllers: [PurchasingController],

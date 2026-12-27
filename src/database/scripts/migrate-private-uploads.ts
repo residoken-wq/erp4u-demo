@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import { privateModuleFolder } from '../../files/private-file-modules';
+import { createHash } from 'crypto';
+import { Parser } from 'htmlparser2';
 import * as fs from 'fs';
 import * as path from 'path';
 import { resolveContainedFile } from '../../common/storage/resolve-contained-file';
@@ -121,6 +123,7 @@ export interface TenantMigrationReport {
   missingFiles: MissingFileReport[];
   skippedUrls: SkippedUrlReport[];
   sourceFilesDeleted: number;
+  retainedSources: string[];
   totals: {
     rowsScanned: number;
     rowsEligible: number;
@@ -334,6 +337,14 @@ function resolveSafeTargetPath(baseDir: string, key: string): string {
   return target;
 }
 
+async function sha256(file: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+class DestinationConflict extends Error {}
+
 async function resolveAndCopyFile(
   key: string,
   tenantId: string,
@@ -350,37 +361,34 @@ async function resolveAndCopyFile(
     return { status: 'missing' };
   }
 
-  if (!apply) {
-    return { status: 'ok', srcPath: contained.path };
-  }
-
   const dstPath = resolveSafeTargetPath(privateDir, key);
-  await fs.promises.mkdir(path.dirname(dstPath), { recursive: true });
-
-  let alreadyCopied = false;
+  let exists = true;
   try {
-    const existing = await fs.promises.stat(dstPath);
-    if (existing.isFile() && existing.size === contained.stat.size) {
-      alreadyCopied = true;
-    }
+    if (!(await fs.promises.lstat(dstPath)).isFile()) throw new DestinationConflict();
   } catch (err: any) {
     if (err?.code !== 'ENOENT') throw err;
+    exists = false;
   }
 
-  if (!alreadyCopied) {
-    const tmpPath = `${dstPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  if (!exists && apply) {
+    await fs.promises.mkdir(path.dirname(dstPath), { recursive: true });
+    const tmpPath = dstPath + '.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2);
     try {
-      await fs.promises.copyFile(contained.path, tmpPath);
-      await fs.promises.rename(tmpPath, dstPath);
-    } catch (err) {
-      await fs.promises.rm(tmpPath, { force: true }).catch(() => {});
-      throw err;
+      await fs.promises.copyFile(contained.path, tmpPath, fs.constants.COPYFILE_EXCL);
+      // Publish atomically without replacing a destination created during the copy.
+      try {
+        await fs.promises.link(tmpPath, dstPath);
+      } catch (err: any) {
+        if (err?.code !== 'EEXIST') throw err;
+      }
+    } finally {
+      await fs.promises.rm(tmpPath, { force: true });
     }
-    const verifyStat = await fs.promises.stat(dstPath);
-    if (!verifyStat.isFile() || verifyStat.size !== contained.stat.size) {
-      throw new Error(
-        `Size verification failed for "${key}": expected ${contained.stat.size}, got ${verifyStat.size}`,
-      );
+  }
+  if (exists || apply) {
+    if (!(await fs.promises.lstat(dstPath)).isFile() ||
+        (await sha256(contained.path)) !== (await sha256(dstPath))) {
+      throw new DestinationConflict();
     }
   }
 
@@ -458,7 +466,10 @@ async function processCandidateUrl(
     ctx.uploadsDir,
     ctx.privateDir,
     ctx.apply,
-  );
+  ).catch((err) => {
+    if (err instanceof DestinationConflict) err.message = rawUrl;
+    throw err;
+  });
   if (copyRes.status === 'missing') {
     ctx.stats.filesMissing++;
     ctx.missingFiles.push({
@@ -483,7 +494,7 @@ async function walkJsonValue(
 ): Promise<{ changed: boolean; value: any }> {
   if (typeof val === 'string') {
     const trimmed = val.trim();
-    if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/api/files/')) {
+    if (val === trimmed && !/\s/.test(val) && (val.startsWith('/uploads/') || val.startsWith('/api/files/'))) {
       return processCandidateUrl(val, ctx);
     }
     return { changed: false, value: val };
@@ -511,41 +522,47 @@ async function walkJsonValue(
   return { changed: false, value: val };
 }
 
-const HTML_UPLOAD_URL_RE = /(^|["'\s(=>])(\/uploads\/[^"'\s<>()\\]+|\/api\/files\/[^"'\s<>()\\]+)/g;
-
 async function transformHtmlValue(
   html: string,
   ctx: RowProcessContext,
 ): Promise<{ changed: boolean; value: string }> {
-  const matches: Array<{ index: number; full: string; prefix: string; url: string }> = [];
-  HTML_UPLOAD_URL_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = HTML_UPLOAD_URL_RE.exec(html)) !== null) {
-    matches.push({
-      index: m.index,
-      full: m[0],
-      prefix: m[1],
-      url: m[2],
-    });
-  }
+  const matches: Array<{ start: number; end: number; url: string; quoted: boolean }> = [];
+  let tag = '';
+  let codeDepth = 0;
+  const parser = new Parser({
+    onopentagname(name) {
+      tag = name;
+      if (name === 'code') codeDepth++;
+    },
+    onclosetag(name) {
+      if (name === 'code') codeDepth--;
+    },
+    onattribute(name, url, quote) {
+      if (codeDepth || !url || !((tag === 'img' && name === 'src') ||
+          (tag === 'a' && name === 'href'))) return;
+      // Locate only this parser-confirmed attribute, preserving original markup.
+      const offset = parser.startIndex;
+      const attr = html.slice(offset, parser.endIndex + 1);
+      const prefix = /^[^\s=]+\s*=\s*["']?/.exec(attr);
+      if (!prefix) return;
+      const start = offset + prefix[0].length;
+      const end = quote ? html.indexOf(quote, start) : start + /^[^\s>]*/.exec(html.slice(start))![0].length;
+      if (end > start) matches.push({ start, end, url, quoted: !!quote });
+    },
+  });
+  parser.end(html);
 
-  if (matches.length === 0) {
-    return { changed: false, value: html };
-  }
-
-  let anyChanged = false;
   let cursor = 0;
   let output = '';
   for (const match of matches) {
     const res = await processCandidateUrl(match.url, ctx);
-    output += html.slice(cursor, match.index);
-    output += match.prefix + (res.changed ? res.value : match.url);
-    cursor = match.index + match.full.length;
-    if (res.changed) anyChanged = true;
+    if (!res.changed) continue;
+    const value = res.value.replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+    output += html.slice(cursor, match.start) +
+      (!match.quoted && /[\s=`]/.test(value) ? '"' + value + '"' : value);
+    cursor = match.end;
   }
-  output += html.slice(cursor);
-
-  return { changed: anyChanged, value: anyChanged ? output : html };
+  return { changed: cursor > 0, value: output + html.slice(cursor) };
 }
 
 async function transformRowColumnValue(
@@ -595,19 +612,20 @@ async function transformRowColumnValue(
     if (typeof rawValue === 'string') {
       const trimmed = rawValue.trim();
       if (!trimmed) return { changed: false, serializedValue: rawValue };
-      if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      if (trimmed.startsWith('[') || trimmed.startsWith('{') || trimmed.startsWith('"')) {
+        let parsed: unknown;
         try {
-          const parsed = JSON.parse(trimmed);
-          const res = await walkJsonValue(parsed, ctx);
-          return {
-            changed: res.changed,
-            serializedValue: res.changed ? JSON.stringify(res.value) : rawValue,
-          };
+          parsed = JSON.parse(trimmed);
         } catch {
           return { changed: false, serializedValue: rawValue };
         }
+        const res = await walkJsonValue(parsed, ctx);
+        return {
+          changed: res.changed,
+          serializedValue: res.changed ? JSON.stringify(res.value) : rawValue,
+        };
       }
-      const res = await processCandidateUrl(rawValue, ctx);
+      const res = await walkJsonValue(rawValue, ctx);
       return { changed: res.changed, serializedValue: res.value };
     }
     return { changed: false, serializedValue: rawValue };
@@ -632,15 +650,8 @@ async function transformRowColumnValue(
   }
 
   if (kind === 'jsonb') {
-    let parsed = rawValue;
-    if (typeof rawValue === 'string') {
-      try {
-        parsed = JSON.parse(rawValue);
-      } catch {
-        return { changed: false, serializedValue: rawValue };
-      }
-    }
-    const res = await walkJsonValue(parsed, ctx);
+    // The pg driver already decodes JSONB, including top-level string values.
+    const res = await walkJsonValue(rawValue, ctx);
     return {
       changed: res.changed,
       serializedValue: res.changed ? JSON.stringify(res.value) : rawValue,
@@ -730,6 +741,7 @@ export async function migrateTenantUploads(
     uploadsDir: string;
     privateDir: string;
   },
+  pendingCleanup?: Set<string>,
 ): Promise<TenantMigrationReport> {
   const quotedSchema = quoteSchemaIdentifier(tenant.schema);
   const existingColumns = await loadExistingColumns(client, tenant.schema);
@@ -777,54 +789,78 @@ export async function migrateTenantUploads(
         break;
       }
 
-      const updates: Array<{ id: number; value: any }> = [];
-      const batchSrcPaths = new Set<string>();
-
-      for (const row of batchRes.rows) {
-        const rowId = Number(row.id);
-        if (rowId > lastId) lastId = rowId;
-        stats.rowsScanned++;
-
-        const rowMigratedSrcPaths = new Set<string>();
-        const res = await transformRowColumnValue(row.val, target.kind, {
-          module: target.module,
-          tenantId: tenant.tenantId,
-          table: target.table,
-          column: target.column,
-          rowId,
-          apply: options.apply,
-          uploadsDir: options.uploadsDir,
-          privateDir: options.privateDir,
-          stats,
-          missingFiles,
-          skippedUrls,
-          migratedSrcPaths: rowMigratedSrcPaths,
-        });
-
-        if (res.changed) {
-          stats.rowsEligible++;
-          updates.push({ id: rowId, value: res.serializedValue });
-          for (const p of rowMigratedSrcPaths) {
-            batchSrcPaths.add(p);
+      const prepare = async (rowId: number, old: any) => {
+        const paths = new Set<string>();
+        const attempt = { ...stats, filesEligible: 0, filesAlreadyPrivate: 0, filesMissing: 0,
+          skippedNonErp: 0, skippedCrossTenant: 0, skippedInvalid: 0 };
+        const missing: MissingFileReport[] = [];
+        const skipped: SkippedUrlReport[] = [];
+        const location = { tenantId: tenant.tenantId, table: target.table, column: target.column, rowId };
+        try {
+          const result = await transformRowColumnValue(old, target.kind, {
+            ...location, module: target.module, apply: options.apply,
+            uploadsDir: options.uploadsDir, privateDir: options.privateDir,
+            stats: attempt, missingFiles: missing, skippedUrls: skipped, migratedSrcPaths: paths,
+          });
+          const record = () => {
+            if (result.changed) stats.rowsEligible++;
+            for (const field of ['filesEligible', 'filesAlreadyPrivate', 'filesMissing',
+              'skippedNonErp', 'skippedCrossTenant', 'skippedInvalid'] as const) {
+              stats[field] += attempt[field];
+            }
+            missingFiles.push(...missing);
+            skippedUrls.push(...skipped);
+          };
+          if (options.apply && result.changed) {
+            return { id: rowId, old, value: result.serializedValue, paths, record };
           }
+          record();
+        } catch (err) {
+          if (!(err instanceof DestinationConflict)) throw err;
+          skippedUrls.push({ ...location, url: err.message, reason: 'destination_content_conflict' });
         }
+        return null;
+      };
+
+      const updates = [];
+      for (const row of batchRes.rows) {
+        lastId = Number(row.id);
+        stats.rowsScanned++;
+        const update = await prepare(lastId, row.val);
+        if (update) updates.push(update);
       }
 
-      if (options.apply && updates.length > 0) {
-        const valueCast = target.kind === 'jsonb' ? '$1::jsonb' : '$1';
+      if (updates.length) {
+        const cast = target.kind === 'jsonb' ? '::jsonb' : '';
+        const table = quotedSchema + '.' + quotedTable;
         await client.query('BEGIN');
         try {
           await client.query(`SET LOCAL search_path TO ${quotedSchema}, pg_catalog`);
-          for (const upd of updates) {
-            await client.query(
-              `UPDATE ${quotedSchema}.${quotedTable} SET ${quotedColumn} = ${valueCast} WHERE id = $2`,
-              [upd.value, upd.id],
-            );
+          for (const initial of updates) {
+            let upd = initial;
+            for (let retries = 0; upd; retries++) {
+              const result = await client.query(
+                `UPDATE ${table} SET ${quotedColumn} = $1${cast} WHERE id = $2 AND ${quotedColumn} IS NOT DISTINCT FROM $3${cast}`,
+                [upd.value, upd.id, cast ? JSON.stringify(upd.old) : upd.old],
+              );
+              if (result.rowCount === 1) {
+                upd.record();
+                for (const src of upd.paths) candidateDeletePaths.add(src);
+                break;
+              }
+              if (retries === 3) {
+                skippedUrls.push({ tenantId: tenant.tenantId, table: target.table,
+                  column: target.column, rowId: upd.id, url: '', reason: 'concurrent_update' });
+                break;
+              }
+              const latest = await client.query(
+                `SELECT ${quotedColumn} AS val FROM ${table} WHERE id = $1`, [upd.id],
+              );
+              if (!latest.rows.length) break;
+              upd = await prepare(upd.id, latest.rows[0].val);
+            }
           }
           await client.query('COMMIT');
-          for (const p of batchSrcPaths) {
-            candidateDeletePaths.add(p);
-          }
         } catch (err) {
           await client.query('ROLLBACK').catch(() => {});
           throw err;
@@ -837,20 +873,6 @@ export async function migrateTenantUploads(
     }
 
     columns.push(stats);
-  }
-
-  let sourceFilesDeleted = 0;
-  if (options.apply && options.deleteSource) {
-    // Only delete source files after all tables in this tenant succeeded,
-    // and never delete a path that still has a missing/unmigrated reference elsewhere.
-    for (const srcPath of candidateDeletePaths) {
-      try {
-        await fs.promises.unlink(srcPath);
-        sourceFilesDeleted++;
-      } catch (err: any) {
-        if (err?.code !== 'ENOENT') throw err;
-      }
-    }
   }
 
   const totals = columns.reduce(
@@ -877,7 +899,7 @@ export async function migrateTenantUploads(
     },
   );
 
-  return {
+  const report: TenantMigrationReport = {
     tenantId: tenant.tenantId,
     schema: tenant.schema,
     apply: options.apply,
@@ -885,9 +907,116 @@ export async function migrateTenantUploads(
     columns,
     missingFiles,
     skippedUrls,
-    sourceFilesDeleted,
+    sourceFilesDeleted: 0,
+    retainedSources: [],
     totals,
   };
+  if (options.apply && options.deleteSource) {
+    if (pendingCleanup) {
+      for (const src of candidateDeletePaths) pendingCleanup.add(src);
+    } else {
+      await cleanupSources(client, options, [report], [candidateDeletePaths]);
+    }
+  }
+  return report;
+}
+
+function collectReferences(value: unknown, kind: ColumnKind, refs: Set<string>) {
+  if (value == null) return;
+  if (typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      collectReferences(key, 'string', refs);
+      collectReferences(item, 'string', refs);
+    }
+    return;
+  }
+  if (typeof value !== 'string') return;
+  if (kind === 'simple_json' || kind === 'simple_json_obj') {
+    try {
+      collectReferences(JSON.parse(value), 'string', refs);
+      return;
+    } catch {
+      // Legacy plain strings and malformed JSON still need a conservative scan.
+    }
+  }
+  if (kind === 'html') {
+    let text = '';
+    const parser = new Parser({
+      onattribute: (_, url) => collectReferences(url, 'string', refs),
+      ontext: chunk => { text += chunk; },
+    });
+    parser.end(value);
+    collectReferences(text, 'string', refs);
+  }
+  // Inspect every occurrence, including URLs embedded in text or skipped markup.
+  for (const suffix of value.replace(/\\\//g, '/').split(/\/uploads\//i).slice(1)) {
+    const raw = suffix.split(/["<>?#\r\n]/, 1)[0];
+    const decoded = raw.replace(/(?:%[a-f0-9]{2})+/gi, encoded => {
+      try { return decodeURIComponent(encoded); } catch { return encoded; }
+    });
+    for (const name of new Set([raw, decoded])) {
+      // Include punctuation boundaries as well as the full name (spaces are legal).
+      for (const boundary of name.matchAll(/[\s,;:!.'\x60)\]}>]|$/g)) {
+        refs.add(path.posix.normalize('/' + name.slice(0, boundary.index)).toLowerCase());
+      }
+    }
+  }
+}
+
+async function cleanupSources(
+  client: DbClient,
+  options: Pick<CliOptions, 'uploadsDir' | 'batchSize'>,
+  reports: TenantMigrationReport[],
+  candidates: Set<string>[],
+) {
+  if (!candidates.some(paths => paths.size)) return;
+  const root = await fs.promises.realpath(options.uploadsDir);
+  const refs = new Set<string>();
+  // Finish every scan before unlinking anything, including cross-tenant references.
+  for (const report of reports) {
+    const schema = quoteSchemaIdentifier(report.schema);
+    const columns = await loadExistingColumns(client, report.schema);
+    for (const { table, column, kind } of MIGRATION_TARGETS) {
+      if (!columns.has(table + '.' + column)) continue;
+      let lastId = 0;
+      while (true) {
+        const { rows } = await client.query(
+          `SELECT id, "${column}" AS val FROM ${schema}."${table}"
+           WHERE id > $1 AND "${column}" IS NOT NULL ORDER BY id ASC LIMIT $2`,
+          [lastId, options.batchSize],
+        );
+        for (const row of rows) {
+          lastId = Number(row.id);
+          collectReferences(row.val, kind, refs);
+        }
+        if (rows.length < options.batchSize) break;
+      }
+    }
+  }
+  for (const [index, paths] of candidates.entries()) {
+    for (const src of paths) {
+      const relative = path.relative(root, src).split(path.sep).join('/');
+      if (refs.has('/' + relative.toLowerCase())) {
+        reports[index].retainedSources.push('/uploads/' + relative);
+        continue;
+      }
+      for (const folder of ['', '_originals', '_b2b']) {
+        const name = path.posix.join(path.posix.dirname(relative), folder, path.posix.basename(relative));
+        const file = await resolveContainedFile(root, name);
+        if (!file) continue;
+        if (refs.has('/' + name.toLowerCase())) {
+          reports[index].retainedSources.push('/uploads/' + name);
+          continue;
+        }
+        try {
+          await fs.promises.unlink(file.path);
+          reports[index].sourceFilesDeleted++;
+        } catch (err: any) {
+          if (err?.code !== 'ENOENT') throw err;
+        }
+      }
+    }
+  }
 }
 
 export async function migratePrivateUploads(
@@ -896,16 +1025,22 @@ export async function migratePrivateUploads(
 ): Promise<MigrationRunReport> {
   const tenants = await discoverTenantContexts(client, options.tenant);
   const reports: TenantMigrationReport[] = [];
+  const candidates: Set<string>[] = [];
 
   for (const tenant of tenants) {
+    const paths = new Set<string>();
+    candidates.push(paths);
     const report = await migrateTenantUploads(client, tenant, {
       apply: options.apply,
       deleteSource: options.deleteSource,
       batchSize: options.batchSize,
       uploadsDir: options.uploadsDir,
       privateDir: options.privateDir,
-    });
+    }, paths);
     reports.push(report);
+  }
+  if (options.apply && options.deleteSource) {
+    await cleanupSources(client, options, reports, candidates);
   }
 
   return {
@@ -955,6 +1090,7 @@ export function formatMigrationReport(report: MigrationRunReport): string[] {
       `  TOTAL (${tenant.tenantId}): rows=${t.rowsEligible}/${t.rowsScanned}, files=${t.filesEligible}, already_private=${t.filesAlreadyPrivate}, missing=${t.filesMissing}, skip_non_erp=${t.skippedNonErp}, skip_cross_tenant=${t.skippedCrossTenant}, skip_invalid=${t.skippedInvalid}, deleted_sources=${tenant.sourceFilesDeleted}`,
     );
 
+    for (const src of tenant.retainedSources) lines.push('  Retained source (still referenced): ' + src);
     if (tenant.missingFiles.length > 0) {
       lines.push(`  Missing files (${tenant.missingFiles.length}):`);
       for (const m of tenant.missingFiles.slice(0, 50)) {

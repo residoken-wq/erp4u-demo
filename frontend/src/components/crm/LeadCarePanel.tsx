@@ -1,6 +1,7 @@
+import { normalizeSignedUrlsForStorage } from '../../utils/privateFile';
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState } from 'react';
-import SafeHtml from '../common/SafeHtml';
+import SignedHtml from '../common/SignedHtml';
 import { List, Avatar, Button, Input, message, Tag, Spin, Empty, Divider, Tooltip } from 'antd';
 import { UserOutlined, RobotOutlined, SendOutlined, MessageOutlined, ShopOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
@@ -62,7 +63,7 @@ const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName 
 
         try {
             await api.post(`/customers/${customerId}/comment`, {
-                content: text,
+                content: normalizeSignedUrlsForStorage(text),
                 sender: 'STAFF',
                 name: 'Nhân viên',
                 comment_type: 'CUSTOMER'
@@ -170,7 +171,7 @@ const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName 
                                                 </div>
                                             }
                                             description={
-                                                <SafeHtml style={{ color: '#333', fontSize: 13 }} html={item.content} />
+                                                <SignedHtml style={{ color: '#333', fontSize: 13 }} html={item.content} />
                                             }
                                         />
                                     </List.Item>

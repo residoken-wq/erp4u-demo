@@ -1,3 +1,4 @@
+import PrivateImage from '../common/PrivateImage';
 import usePermission from '../../hooks/usePermission';
 import React, { useState, useEffect } from 'react';
 import { Input, Button, Space, message, Carousel, Empty, Popconfirm, Typography, Card } from 'antd';
@@ -170,17 +171,11 @@ const SampleImagesTab: React.FC<SampleImagesTabProps> = ({
                                         background: '#f0f0f0',
                                         borderRadius: 8
                                     }}>
-                                        <img
+                                        <PrivateImage
                                             src={getDirectImageUrl(url)}
                                             alt={`Mẫu ${index + 1}`}
                                             style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
-                                            onError={(e) => {
-                                                const target = e.target as HTMLImageElement;
-                                                target.style.display = 'none';
-                                                if (target.parentElement) {
-                                                    target.parentElement.innerHTML = '<div style="color:#999;text-align:center;padding:20px;">Không tải được hình<br/><small>Kiểm tra lại URL Google Drive</small></div>';
-                                                }
-                                            }}
+                                            fallback={<span>Không tải được hình</span>}
                                         />
                                     </div>
                                 </div>

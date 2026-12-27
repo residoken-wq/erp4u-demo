@@ -122,9 +122,13 @@ export function createLegacyUploadsBlockMiddleware(
         return next();
       }
       const normalized = posix.normalize(decodedPath.replace(/\\/g, '/'));
-      if (normalized.startsWith('/uploads/')) {
+      if (normalized.toLowerCase().startsWith('/uploads/')) {
         const segments = normalized.slice('/uploads/'.length).split('/').filter(Boolean);
         if (segments.length > 0) {
+          const variant = segments.length - 2;
+          if (variant >= 0 && /^(_originals|_b2b)$/i.test(segments[variant])) {
+            segments.splice(variant, 1);
+          }
           const key = segments.join('/');
           if (await hasPrivateUpload(key, existsInPrivateStorage)) {
             if (typeof res?.status === 'function') {

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
-import SafeHtml from '../common/SafeHtml';
+import SignedHtml, { signHtml } from '../common/SignedHtml';
 import { List, Avatar, Button, message, Tabs, Tag, Empty, Mentions } from 'antd';
 import { UserOutlined, MessageOutlined, EyeInvisibleOutlined, EyeOutlined, TeamOutlined, CustomerServiceOutlined, SendOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -19,59 +19,6 @@ import {
 } from '../../utils/privateFile';
 import './SalesComments.css';
 
-const PRIVATE_IMG_SRC_RE = /(<img\b[^>]*?\bsrc=["'])([^"']+)(["'])/gi;
-
-async function resolveHtmlPrivateImages(html: string): Promise<string> {
-    if (!html) return html;
-    const targets = new Set<string>();
-    html.replace(PRIVATE_IMG_SRC_RE, (_m, _pre, src) => {
-        if (isPrivateFileUrl(src)) targets.add(src);
-        return _m;
-    });
-    if (targets.size === 0) return html;
-
-    const resolved = new Map<string, string>();
-    await Promise.all(
-        [...targets].map(async (src) => {
-            try {
-                const href = await resolveFileHref(src);
-                if (href) resolved.set(src, href);
-            } catch {
-                // Keep empty placeholder below on error
-            }
-        }),
-    );
-
-    return html.replace(PRIVATE_IMG_SRC_RE, (full, pre, src, post) => {
-        if (!isPrivateFileUrl(src)) return full;
-        const href = resolved.get(src);
-        return href ? `${pre}${href}${post}` : `${pre}${post}`;
-    });
-}
-
-function stripUnresolvedPrivateImgSrc(html: string): string {
-    if (!html) return html;
-    return html.replace(PRIVATE_IMG_SRC_RE, (full, pre, src, post) =>
-        isPrivateFileUrl(src) ? `${pre}${post}` : full,
-    );
-}
-
-const CommentSafeHtml: React.FC<{ className?: string; html: string }> = ({ className, html }) => {
-    const [displayHtml, setDisplayHtml] = useState<string>(() => stripUnresolvedPrivateImgSrc(html));
-
-    useEffect(() => {
-        let cancelled = false;
-        setDisplayHtml(stripUnresolvedPrivateImgSrc(html));
-        void resolveHtmlPrivateImages(html).then((resolved) => {
-            if (!cancelled) setDisplayHtml(resolved);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [html]);
-
-    return <SafeHtml className={className} html={displayHtml} />;
-};
 
 interface User {
     id: number;
@@ -236,16 +183,21 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
     };
 
     // Edit comment
+    const editRequest = useRef(0);
     const handleEdit = (item: Comment) => {
-        setEditingId(item.id);
-        setText(stripUnresolvedPrivateImgSrc(item.content));
-        void resolveHtmlPrivateImages(item.content).then((resolved) => {
+        const request = ++editRequest.current;
+        void signHtml(item.content, true).then((resolved) => {
+            if (request !== editRequest.current) return;
+            setEditingId(item.id);
             setText(resolved);
+        }).catch(() => {
+            if (request === editRequest.current) message.error('Không tải được tệp trong bình luận.');
         });
     };
 
     // Cancel edit
     const cancelEdit = () => {
+        editRequest.current += 1;
         setText('');
         setEditingId(null);
     };
@@ -437,7 +389,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                                         {item.edited_at && <span style={{ marginLeft: 6, fontStyle: 'italic', fontSize: 11, color: '#888' }}>(đã sửa)</span>}
                                     </span>
                                 </div>
-                                <CommentSafeHtml
+                                <SignedHtml
                                     className="comment-content"
                                     html={item.content}
                                 />

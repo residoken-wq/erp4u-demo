@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import * as os from 'os';
+jest.mock('dotenv/config', () => ({}));
 import * as path from 'path';
 import {
   DbClient,
@@ -15,6 +15,7 @@ type SchemaTables = Record<string, RowRecord[]>;
 
 class InMemoryMigrationDb implements DbClient {
   public updateQueries: Array<{ sql: string; params: any[] }> = [];
+  public beforeUpdate?: (row: RowRecord, column: string) => void;
   public beginCount = 0;
   public commitCount = 0;
   public rollbackCount = 0;
@@ -117,9 +118,16 @@ class InMemoryMigrationDb implements DbClient {
       return { rows: tableRows };
     }
 
+    const reread = trimmed.match(/^SELECT "([^"]+)" AS val FROM "([^"]+)"\."([^"]+)" WHERE id = \$1$/);
+    if (reread) {
+      const [, col, schema, table] = reread;
+      const row = this.getRow(schema, table, params[0]);
+      return { rows: row ? [{ val: row[col] }] : [] };
+    }
+
     // UPDATE
     const updateMatch = trimmed.match(
-      /^UPDATE "([^"]+)"\."([^"]+)" SET "([^"]+)" = \$1(?:::jsonb)? WHERE id = \$2$/,
+      /^UPDATE "([^"]+)"\."([^"]+)" SET "([^"]+)" = \$1(?:::jsonb)? WHERE id = \$2 AND "\3" IS NOT DISTINCT FROM \$3(?:::jsonb)?$/,
     );
     if (updateMatch) {
       const [, schema, table, col] = updateMatch;
@@ -129,6 +137,9 @@ class InMemoryMigrationDb implements DbClient {
       this.updateQueries.push({ sql: trimmed, params: [...params] });
       const row = this.schemas[schema]?.[table]?.find((r) => r.id === Number(params[1]));
       if (!row) return { rows: [], rowCount: 0 };
+      this.beforeUpdate?.(row, col);
+      const current = trimmed.includes('$3::jsonb') ? JSON.stringify(row[col]) : row[col];
+      if (current !== params[2]) return { rows: [], rowCount: 0 };
       const rawVal = params[0];
       row[col] = trimmed.includes('$1::jsonb') && typeof rawVal === 'string' ? JSON.parse(rawVal) : rawVal;
       return { rows: [], rowCount: 1 };
@@ -144,7 +155,7 @@ describe('migrate-private-uploads', () => {
   let privateDir: string;
 
   beforeEach(async () => {
-    tmpRoot = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'erp4u-mig-'));
+    tmpRoot = await fs.promises.mkdtemp(path.join(process.cwd(), 'erp4u-mig-'));
     uploadsDir = path.join(tmpRoot, 'uploads');
     privateDir = path.join(tmpRoot, 'private');
     await fs.promises.mkdir(uploadsDir, { recursive: true });
@@ -599,5 +610,132 @@ describe('migrate-private-uploads', () => {
     expect(dbFail.rollbackCount).toBe(1);
     expect(fs.existsSync(srcFail)).toBe(true);
     expect(dbFail.getRow('public', 'candidates', 1)!.cv_url).toBe('/uploads/erp_fail.pdf');
+  });
+
+  function applyOptions() {
+    return { apply: true, deleteSource: true, batchSize: 1, uploadsDir, privateDir };
+  }
+
+  it('removes tenant variants except those still referenced', async () => {
+    const name = 'erp_demo.png';
+    const src = await writeUpload('tenant_a/' + name, 'demo');
+    const original = await writeUpload('tenant_a/_originals/' + name, 'demo');
+    const b2b = await writeUpload('tenant_a/_b2b/' + name, 'demo');
+    const db = new InMemoryMigrationDb({
+      public: { sales_orders: [{ id: 1, contract_html: '<code>/uploads/tenant_a/_b2b/erp_demo.png</code>' }] },
+      tenant_a: { sales_orders: [{ id: 1, sample_image_url: '/uploads/tenant_a/erp_demo.png' }] },
+    });
+    await migratePrivateUploads(db, applyOptions());
+    expect(fs.existsSync(src)).toBe(false);
+    expect(fs.existsSync(original)).toBe(false);
+    expect(fs.existsSync(b2b)).toBe(true);
+  });
+
+  it('rescans all tenants and retains normalized references in code and JSON text', async () => {
+    const src = await writeUpload('erp_doc.pdf', 'demo');
+    const variant = await writeUpload('_originals/erp_doc.pdf', 'demo');
+    const other = await writeUpload('erp_two.pdf', 'demo');
+    const db = new InMemoryMigrationDb({
+      public: {
+        sales_orders: [{ id: 1, contract_variables: { note: 'see /uploads/other.pdf and /uploads/erp_two.pdf.' } }],
+        candidates: [{ id: 1, cv_url: '/uploads/erp_doc.pdf' }, { id: 2, cv_url: '/uploads/erp_two.pdf' }],
+      },
+      tenant_a: { sales_orders: [{ id: 1, contract_html: '<code>/uploads/./erp_%64oc.pdf?v=1</code>' }] },
+    });
+    const report = await migratePrivateUploads(db, applyOptions());
+    expect(report.tenants[0].retainedSources).toEqual(['/uploads/erp_doc.pdf', '/uploads/erp_two.pdf']);
+    expect(report.tenants[0].sourceFilesDeleted).toBe(0);
+    expect(fs.existsSync(variant)).toBe(true);
+    expect(fs.existsSync(src) && fs.existsSync(other)).toBe(true);
+    expect(formatMigrationReport(report).join(' ')).toContain('still referenced');
+  });
+
+  it('does not start cleanup when a later tenant fails', async () => {
+    const src = await writeUpload('erp_first.pdf', 'demo');
+    await writeUpload('tenant_a/erp_next.pdf', 'demo');
+    const db = new InMemoryMigrationDb({
+      public: { sales_orders: [], candidates: [{ id: 1, cv_url: '/uploads/erp_first.pdf' }] },
+      tenant_a: { sales_orders: [{ id: 1, sample_image_url: '/uploads/tenant_a/erp_next.pdf' }] },
+    });
+    db.failOnUpdateTable = 'sales_orders';
+    await expect(migratePrivateUploads(db, applyOptions())).rejects.toThrow('Simulated DB failure');
+    expect(fs.existsSync(src)).toBe(true);
+  });
+
+  it('rejects the whole row on same-size SHA-256 mismatch and reuses identical content', async () => {
+    await writeUpload('erp_a.pdf', 'aaaa');
+    const src = await writeUpload('erp_b.pdf', 'bbbb');
+    const dst = path.join(privateDir, 'm.finance', 'erp_b.pdf');
+    await fs.promises.mkdir(path.dirname(dst));
+    await fs.promises.writeFile(dst, 'xxxx');
+    const attachments = JSON.stringify(['/uploads/erp_a.pdf', '/uploads/erp_b.pdf']);
+    const db = new InMemoryMigrationDb({ public: { sales_orders: [], transactions: [{ id: 1, attachments }] } });
+    const report = await migratePrivateUploads(db, applyOptions());
+    expect(report.tenants[0].skippedUrls[0].reason).toBe('destination_content_conflict');
+    expect(db.updateQueries).toHaveLength(0);
+    expect(fs.readFileSync(dst, 'utf8')).toBe('xxxx');
+    expect(fs.existsSync(src)).toBe(true);
+    await fs.promises.writeFile(dst, 'bbbb');
+    await migratePrivateUploads(db, applyOptions());
+    expect(db.updateQueries).toHaveLength(1);
+    expect(fs.existsSync(src)).toBe(false);
+  });
+
+  it('retries from fresh JSONB without losing edits or changing embedded URLs', async () => {
+    const url = '/uploads/erp_a.pdf';
+    await writeUpload('erp_a.pdf', 'demo');
+    const db = new InMemoryMigrationDb({ public: {
+      sales_orders: [{ id: 1, contract_variables: [{ url }] }],
+    } });
+    db.beforeUpdate = (row, col) => {
+      db.beforeUpdate = undefined;
+      row[col] = [{ url, note: 'see ' + url, literal: url + ' ', [url]: 'key' }];
+    };
+    const report = await migratePrivateUploads(db, applyOptions());
+    expect(db.updateQueries).toHaveLength(2);
+    expect(db.getRow('public', 'sales_orders', 1).contract_variables).toEqual([
+      { url: '/api/files/m.sales/erp_a.pdf', note: 'see ' + url, literal: url + ' ', [url]: 'key' },
+    ]);
+    expect(report.tenants[0].totals.filesEligible).toBe(1);
+  });
+
+  it('changes exact top-level JSON strings and preserves a JSONB string containing prose', async () => {
+    const url = '/uploads/erp_a.pdf';
+    await writeUpload('erp_a.pdf', 'demo');
+    const db = new InMemoryMigrationDb({ public: {
+      sales_orders: [{ id: 1, contract_variables: url }, { id: 2, contract_variables: 'see ' + url }],
+      transactions: [{ id: 1, attachments: JSON.stringify(url) }],
+    } });
+    await migratePrivateUploads(db, applyOptions());
+    expect(db.getRow('public', 'sales_orders', 1).contract_variables).toBe('/api/files/m.sales/erp_a.pdf');
+    expect(db.getRow('public', 'sales_orders', 2).contract_variables).toBe('see ' + url);
+    expect(db.getRow('public', 'transactions', 1).attachments).toBe(JSON.stringify('/api/files/m.finance/erp_a.pdf'));
+  });
+
+  it('stops after three retries and leaves the latest HTML and source intact', async () => {
+    const src = await writeUpload('erp_a.pdf', 'demo');
+    const html = '<a href="/uploads/erp_a.pdf">doc</a>';
+    const db = new InMemoryMigrationDb({ public: { sales_orders: [{ id: 1, contract_html: html }] } });
+    db.beforeUpdate = (row, col) => { row[col] += '!'; };
+    const report = await migratePrivateUploads(db, applyOptions());
+    expect(db.updateQueries).toHaveLength(4);
+    expect(db.getRow('public', 'sales_orders', 1).contract_html).toBe(html + '!!!!');
+    expect(report.tenants[0].skippedUrls[0].reason).toBe('concurrent_update');
+    expect(report.tenants[0].totals.rowsEligible).toBe(0);
+    expect(fs.existsSync(src)).toBe(true);
+  });
+
+  it('edits only img src and a href outside code, preserving markup byte for byte', async () => {
+    const url = '/uploads/erp_a.pdf';
+    const src = await writeUpload('erp_a.pdf', 'demo');
+    const keep = `<code>${url}<img src="${url}"></code><!-- ${url} --><b>${url}</b>`;
+    const markup = (link: string) =>
+      `${keep}<IMG alt="${url}" SRC = '${link}'><a data-url="${url}" href=${link}>${url}</a>`;
+    const db = new InMemoryMigrationDb({ public: {
+      sales_orders: [{ id: 1, contract_html: markup(url) }],
+    } });
+    await migratePrivateUploads(db, applyOptions());
+    expect(db.getRow('public', 'sales_orders', 1).contract_html).toBe(markup('/api/files/m.sales/erp_a.pdf'));
+    expect(fs.existsSync(src)).toBe(true);
   });
 });

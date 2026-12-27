@@ -250,6 +250,20 @@ describe('PRIVATE_UPLOADS_BLOCK_LEGACY static /uploads middleware', () => {
     expect(pubTenant.text).toBe('tenant-public-logo');
   });
 
+  it.each([
+    '/UPLOADS/x', '/Uploads/x', '/uploads//x', '/uploads/./x',
+    '/uploads/_originals/x', '/uploads/_b2b/x',
+    '/uploads/Tenant/_originals/x', '/uploads/Tenant/_b2b/x',
+  ])('blocks migrated path %s without changing tenant case', async rawPath => {
+    const prefix = rawPath.includes('Tenant/') ? 'Tenant/' : '';
+    const mw = createLegacyUploadsBlockMiddleware(() => true, async key => key === prefix + 'm.sales/x');
+    const next = jest.fn();
+    const res = { status: jest.fn().mockReturnThis(), send: jest.fn() };
+    await mw({ path: rawPath }, res, next);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it('createLegacyUploadsBlockMiddleware leaves non-/uploads paths untouched', () => {
     const mw = createLegacyUploadsBlockMiddleware(() => true);
     const next = jest.fn();

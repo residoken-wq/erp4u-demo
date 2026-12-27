@@ -1,3 +1,4 @@
+import { unsignedFileUrl } from '../common/storage/unsigned-file-url';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
 import { PRIVATE_FOLDER_PERMISSIONS } from './private-file-modules';
@@ -211,7 +212,7 @@ export class FilesService {
   }
 
   /**
-   * Replaces `/api/files/<key>` references (excluding already-signed `/api/files/s/`)
+   * Replaces `/api/files/<key>` references (including replayed links)
    * inside an HTML/text string with short-lived signed URLs for the active TenantContext.
    * Invalid or cross-tenant keys are left unchanged.
    */
@@ -221,10 +222,12 @@ export class FilesService {
       return html;
     }
     return html.replace(
-      /\/api\/files\/(?!s\/)([^\s"'<>()\\`]+)/g,
-      (full, rawKey: string) => {
+      /\/api\/files\/[^\s"'<>()\\`]+/g,
+      (full) => {
+        const url = unsignedFileUrl(full);
+        if (!/\.(?:jpe?g|png|webp|gif|pdf)$/i.test(url)) return full;
         try {
-          return this.signPortalSample(rawKey).url;
+          return this.signPortalSample(url).url;
         } catch {
           return full;
         }

@@ -1,6 +1,7 @@
+import { isPrivateFileUrl, normalizeSignedUrlsForStorage } from '../../utils/privateFile';
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
-import SafeHtml from '../common/SafeHtml';
+import SignedHtml, { signHtml } from '../common/SignedHtml';
 import { Grid, Switch, Tag, Tooltip, Modal, Form, Select, Button, Checkbox, Row, Col, Input, DatePicker, Divider, Card, AutoComplete, message, Spin, Alert } from 'antd';
 import { PrinterOutlined, ReloadOutlined, SaveOutlined, FileSyncOutlined, EyeOutlined, SyncOutlined } from '@ant-design/icons';
 import { contractStatus, type ContractRevision } from '../../utils/contractStatus';
@@ -56,6 +57,7 @@ const formatImgUrl = (url?: string) => {
             return `https://drive.google.com/thumbnail?id=${id}&sz=w1000`;
         }
     }
+    if (isPrivateFileUrl(url)) return url;
     return sanitizePrintImageUrl(url, { origin: window.location.origin, uploadsMode: 'origin' });
 };
 
@@ -145,7 +147,7 @@ function PortalSwitch({ value, onChange, html, order }: {
             <Button icon={<EyeOutlined />} onClick={() => setShowPreview(!showPreview)}>
                 {showPreview ? 'Ẩn xem trước' : 'Xem trước'}
             </Button>
-            {showPreview && <SafeHtml profile="rich" html={html}
+            {showPreview && <SignedHtml profile="rich" html={html}
                 style={{ maxHeight: '55vh', overflow: 'auto', padding: 16, overflowWrap: 'anywhere' }} />}
         </Modal>
     </>;
@@ -663,8 +665,8 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             // Một lệnh duy nhất: server lưu hợp đồng và (nếu cần) tạo version trong cùng giao dịch.
             await api.put(`/sales/${initialData.id}/contract`, {
                 contract_template_id: values.template_id,
-                contract_html: finalHtmlToSave,
-                contract_variables: { ...values, is_contract_visible: visible, sign_date, appendixImages },
+                contract_html: normalizeSignedUrlsForStorage(finalHtmlToSave),
+                contract_variables: { ...values, is_contract_visible: visible, sign_date, appendixImages: appendixImages.map(url => normalizeSignedUrlsForStorage(url)) },
                 create_version: createVersion,
             }, { timeout: 60000 });
             if (!active.current) return;
@@ -691,10 +693,19 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
         }
     };
 
-    const handlePrint = () => {
+    const handlePrint = async () => {
         const printWindow = window.open('', '_blank');
         if (printWindow) {
-            printWindow.document.write(buildContractPrintDocument(`In Hợp Đồng - ${initialData.order_code || ''}`, previewHtml, `
+            let printable: string;
+            try {
+                printable = await signHtml(previewHtml, true);
+            } catch {
+                printWindow.close();
+                message.error('Không tải được tệp trong hợp đồng.');
+                return;
+            }
+            if (printWindow.closed) return;
+            printWindow.document.write(buildContractPrintDocument(`In Hợp Đồng - ${initialData.order_code || ''}`, printable, `
                             @page { 
                                 size: A4 portrait; 
                                 margin: 10mm 12mm 10mm 12mm; 
@@ -940,7 +951,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                         </div>
                     )}
                     {(saving || sellerLoading) && <Spin spinning style={{position: 'absolute', top: '50%', left: '50%', zIndex: 10}}/>}
-                    <SafeHtml
+                    <SignedHtml
                         profile="rich"
                         html={previewHtml}
                         style={{

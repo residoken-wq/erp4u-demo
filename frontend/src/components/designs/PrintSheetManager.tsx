@@ -1,3 +1,4 @@
+import { openFileUrl } from '../../utils/privateFile';
 import React, { useState, useEffect } from 'react';
 import { Table, Button, Space, DatePicker, Select, Tag, message, Alert } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
@@ -56,7 +57,7 @@ const PrintSheetManager: React.FC = () => {
         { 
             title: 'File chốt thiết kế', 
             dataIndex: 'final_design_file', 
-            render: (url: string) => url ? <a href={url} target="_blank" rel="noreferrer">Tải file</a> : <span style={{color: 'red'}}>Thiếu file</span> 
+            render: (url: string) => url ? <Button type="link" onClick={() => void openFileUrl(url)}>Tải file</Button> : <span style={{color: 'red'}}>Thiếu file</span> 
         },
         { title: 'Màu nền', dataIndex: 'background_color' },
         { title: 'Màu chữ', dataIndex: 'print_text_color' },
