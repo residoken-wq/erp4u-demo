@@ -13243,8 +13243,8 @@
           "description": "Chọn “Ngày giao dịch” (DD/MM/YYYY), nhập “Số tiền” bằng đồng và điền “Chọn Danh mục (Lọc theo Loại phiếu)”. Ba trường này bắt buộc. Có thể thêm “Diễn giải / Lý do” và “Mã tham chiếu (SO, PO, Hợp đồng...)”."
         },
         {
-          "title": "4. Kiểm tra phân bổ khi thu theo đơn bán",
-          "description": "Chọn mã SO ở “Mã tham chiếu (SO, PO, Hợp đồng...)” và nhập “Số tiền”. Hệ thống tự chia theo giá trị đơn. Rà từng dòng trong “Phân bổ số tiền (Nhập tay nếu cần chỉnh sửa)” sau khi đổi mã hoặc số tiền. Ví dụ, phiếu thu 500.000 ₫ có thể chia 300.000 ₫ và 200.000 ₫ cho hai đơn còn đủ công nợ.",
+          "title": "4. Chọn cách liên kết đơn và kiểm tra phân bổ",
+          "description": "Chọn mã SO ở “Mã tham chiếu (SO, PO, Hợp đồng...)” và nhập “Số tiền”. Thu cho SO hoặc chi cho PO mặc định là “Thanh toán cho đơn (tính vào công nợ)”. Khi thu hoa hồng, chi phí ngoài hoặc ghi thưởng, chọn “Thu/chi ngoài gắn đơn (không tính công nợ)” cho một mã SO hoặc PO. Đây là mặc định khi chi cho SO hoặc thu cho PO. Phiếu ngoài vẫn vào sổ quỹ và hiện riêng trong lịch sử đơn, không phân bổ và không đổi công nợ. Khi thanh toán SO, hệ thống tự chia theo giá trị đơn. Rà từng dòng trong “Phân bổ số tiền (Nhập tay nếu cần chỉnh sửa)” sau khi đổi mã hoặc số tiền. Ví dụ, phiếu thu 500.000 ₫ có thể chia 300.000 ₫ và 200.000 ₫ cho hai đơn còn đủ công nợ.",
           "warning": "Tổng phân bổ sau khi làm tròn đến đồng phải bằng số tiền phiếu thu, kể cả khi chỉ có một dòng. Nếu lệch, sửa số tiền từng dòng trước khi lưu. Khi khách trả vượt công nợ, mở thanh toán trên đơn để tạo Credit hoặc hoàn tiền mặt theo FIN-006."
         },
         {

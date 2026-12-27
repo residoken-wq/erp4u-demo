@@ -1,3 +1,4 @@
+import ExternalOrderVouchers from '../ExternalOrderVouchers';
 import usePendingActions from '../../hooks/usePendingActions';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, Statistic, Row, Col, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Alert, Tooltip, Popconfirm, Card, Space } from 'antd';
@@ -59,7 +60,8 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                     po_code: po.po_code,
                     total_amount: Number(po.total_amount || 0),
                     paid_amount: Number(po.paid_amount || 0),
-                    history: (res.data || []).map((t: any) => ({
+                    external_vouchers: (res.data || []).filter((t: any) => t.is_external_order),
+                    history: (res.data || []).filter((t: any) => !t.is_external_order).map((t: any) => ({
                         ...t,
                         source: 'DIRECT',
                         source_label: 'Trực tiếp',
@@ -524,7 +526,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 </Col>
             </Row>
 
-            {/* HEADER VÀ NÚT TẠO THANH TOÁN */}
+            <ExternalOrderVouchers rows={historyData?.external_vouchers || []} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <div style={{ fontWeight: 'bold', fontSize: 14 }}>
                     <DollarOutlined style={{ marginRight: 6, color: '#272F72' }} />

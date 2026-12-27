@@ -6,6 +6,7 @@ import { isActiveHistoryOrder } from '../utils/paymentCreditGuard';
 
 export function useOrderPaymentHistory(orderCode?: string) {
     const [history, setHistory] = useState<any[]>([]);
+    const [externalVouchers, setExternalVouchers] = useState<any[]>([]);
     const [refundHistory, setRefundHistory] = useState<any[]>([]);
     const [loadedCode, setLoadedCode] = useState<string>();
     const [failedCode, setFailedCode] = useState<string>();
@@ -19,7 +20,8 @@ export function useOrderPaymentHistory(orderCode?: string) {
             const res = await api.get(`/sales/${orderCode}/payment-history`);
             if (!isCurrentRequest(id, request.current)) return;
             if (!Array.isArray(res.data)) throw new Error('Invalid payment history');
-            const rows: any[] = res.data;
+            const rows: any[] = res.data.filter((item: any) => !item.is_external_order);
+            setExternalVouchers(res.data.filter((item: any) => item.is_external_order));
             setHistory(rows.filter(item =>
                 (item.type === 'INCOME' && item.reference_type !== 'SALES_RETURN_COGS_REVERSAL') || isOrderRefundItem(item),
             ));
@@ -56,5 +58,5 @@ export function useOrderPaymentHistory(orderCode?: string) {
 
     const loaded = !!orderCode && loadedCode === orderCode;
     const failed = !!orderCode && failedCode === orderCode;
-    return { loaded, failed, history: loaded ? history : [], refundHistory: loaded ? refundHistory : [], setHistory: setOrderHistory, fetchHistory };
+    return { loaded, failed, externalVouchers: loaded ? externalVouchers : [], history: loaded ? history : [], refundHistory: loaded ? refundHistory : [], setHistory: setOrderHistory, fetchHistory };
 }

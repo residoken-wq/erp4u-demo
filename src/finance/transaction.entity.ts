@@ -144,4 +144,7 @@ export class Transaction {
 
   @Column({ type: 'int', nullable: true })
   stocktake_voucher_id: number | null;
+
+  @Column({ type: 'boolean', default: false })
+  is_external_order: boolean;
 }

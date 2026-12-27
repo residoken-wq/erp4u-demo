@@ -1,3 +1,4 @@
+import ExternalOrderVouchers from '../ExternalOrderVouchers';
 import usePendingActions from '../../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
 import usePermission from '../../hooks/usePermission';
@@ -684,6 +685,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 />
             )}
 
+            <ExternalOrderVouchers rows={payments.externalVouchers} />
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                 <b>Lịch sử thanh toán & cấn trừ công nợ:</b>
                 <Space>

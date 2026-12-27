@@ -31,7 +31,7 @@ export class SuppliersService {
     async create(data: any) { return this.supplierRepo.save(this.supplierRepo.create(data)); }
     async findAll(options?: { includeInactive?: boolean }) {
         const qb = this.supplierRepo.createQueryBuilder('s')
-            .leftJoin('s.transactions', 't', 't.type = :type', { type: 'EXPENSE' })
+            .leftJoin('s.transactions', 't', 't.type = :type AND t.is_external_order = false', { type: 'EXPENSE' })
             .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active'])
             .addSelect('SUM(CASE WHEN t.reference_code LIKE :poPrefix OR t.reference_code LIKE :bulkPrefix THEN t.amount ELSE 0 END)', 'paid_po')
             .addSelect('SUM(CASE WHEN t.reference_code IS NULL OR (t.reference_code NOT LIKE :poPrefix AND t.reference_code NOT LIKE :bulkPrefix) THEN t.amount ELSE 0 END)', 'paid_other')

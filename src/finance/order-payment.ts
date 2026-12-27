@@ -19,6 +19,7 @@ export const NON_SALES_INCOME_REFERENCE_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export function isNonSalesIncome(payment: Partial<Transaction>): boolean {
+    if (payment.is_external_order) return true;
     if (payment.type === 'EXPENSE') return false;
     return NON_SALES_INCOME_REFERENCE_TYPES.has(String(normalizeReferenceType(payment.reference_type)));
 }
@@ -73,6 +74,7 @@ export function allocationCents(amount: unknown): number {
 }
 
 export function getOrderAllocatedCents(payment: Partial<Transaction>, code: string): number {
+    if (payment.is_external_order) return 0;
     if (!code) return 0;
     const allocations = Array.isArray(payment.allocations) ? payment.allocations : [];
     if (allocations.length > 0) {
@@ -137,7 +139,7 @@ export function findPortalOrderPayments(repo: Repository<Transaction>, code: str
             { reference_type, allocations: matchOrderAllocation([code]) },
         ],
         order: { date: 'DESC', id: 'DESC' },
-    });
+    }).then(rows => rows.filter(row => !row.is_external_order));
 }
 
 export async function findOrderPayments(
