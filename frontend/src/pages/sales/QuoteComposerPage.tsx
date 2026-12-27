@@ -47,7 +47,7 @@ const QuoteEditor: React.FC<{ id?: string }> = ({ id }) => {
         }
         try {
             if (id) {
-                const res = await api.get(`/sales/${id}`);
+                const res = await api.get(`/sales/${id}`, { timeout: 15000 });
                 if (!current()) return false;
                 if (!res.data) {
                     setError('notfound');
@@ -132,7 +132,9 @@ const QuoteEditor: React.FC<{ id?: string }> = ({ id }) => {
                 variant="page"
                 open
                 onClose={goBack}
-                onSuccess={() => loadOrder()}
+                onSuccess={async () => {
+                    if (!(await loadOrder())) throw new Error('reload failed');
+                }}
                 initialData={order || undefined}
                 customers={customers}
                 products={products}

@@ -11,7 +11,7 @@ import {
     shouldResetDetailTab,
     type OrderHistorySegment,
 } from '../utils/salesOrderDetailHelpers';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, Alert, Card, Space, Spin, Image, Segmented } from 'antd';
 import { Drawer, Collapse } from 'antd';
 import QuoteRevisionBar from './sales/QuoteRevisionBar';
@@ -55,6 +55,7 @@ import { mapDraftValidationErrors } from './copilot/draftRoutes';
 import { calculateOrderTotals } from '../utils/salesCalculation';
 import { contractStatus } from '../utils/contractStatus';
 import { isCurrentRequest } from '../utils/requestGuard';
+import { waitWithTimeout } from '../utils/contractSaveState';
 import { FLOATING_ACTION_RIGHT, FLOATING_ACTION_SIZE } from '../config/layout';
 
 const { Option } = Select;
@@ -62,7 +63,7 @@ const { Option } = Select;
 interface Props {
     open: boolean;
     onClose: () => void;
-    onSuccess: () => void;
+    onSuccess: () => void | Promise<unknown>;
     initialData?: any;
     customers: any[];
     products: any[];
@@ -134,6 +135,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const composer = isPage && isQuotation;
     // Trang đầy đủ (/orders/:id, /quotes/:id): thao tác xong ở lại trang và tải lại; ngăn kéo thì đóng như cũ.
     const closeAfterAction = () => { if (!isPage) onClose(); };
+    // Tải lại sau thao tác: lỗi tải lại chỉ cảnh báo nhẹ, không thành unhandled rejection, không báo thao tác chính thất bại.
+    const safeOnSuccess = useCallback(() => Promise.resolve().then(() => onSuccess()).then(() => undefined, () => {
+        message.warning('Đã cập nhật nhưng chưa tải lại được đơn. Tải lại trang để xem bản mới nhất.');
+    }), [onSuccess]);
     const copyPortalLink = () => {
         if (!initialData?.uuid) return;
         const link = `${window.location.origin}/portal/quote/${initialData.uuid}`;
@@ -237,7 +242,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             const { data } = await api.post(`/sales/${id}/confirm`);
             setConfirmation({ ...data, id });
             message.success('Đã xác nhận đơn hàng');
-            onSuccess();
+            safeOnSuccess();
         } catch (error: any) {
             message.error(error.response?.data?.message || 'Không xác nhận được đơn hàng');
         } finally {
@@ -451,7 +456,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     form.setFieldsValue({ vat_invoice_link: latestWithLink.linkView });
                 }
                 setIssueInvoiceModalOpen(false);
-                onSuccess(); // Refresh list
+                safeOnSuccess(); // Refresh list
             } else {
                 message.error(res.data.message || 'Lỗi khi tạo hóa đơn nháp');
             }
@@ -480,7 +485,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 if (latestWithLink?.linkView) {
                     form.setFieldsValue({ vat_invoice_link: latestWithLink.linkView });
                 }
-                onSuccess();
+                safeOnSuccess();
             }
         } catch (error: any) {
             message.error(error.response?.data?.message || 'Lỗi khi kiểm tra trạng thái');
@@ -564,7 +569,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 setVatDataList(updatedList);
                 const latestWithLink = [...updatedList].reverse().find(i => i.linkView);
                 form.setFieldsValue({ vat_invoice_link: latestWithLink?.linkView || '' });
-                onSuccess();
+                safeOnSuccess();
             }
         } catch (error: any) {
             message.error(error.response?.data?.message || 'Lỗi khi xóa hóa đơn nháp');
@@ -1293,7 +1298,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             if (aiDraftId) {
                 await confirmDraft(aiDraftId, { ...payload, is_quotation: isQuotation });
                 message.success(isQuotation ? 'Xác nhận nháp báo giá thành công' : 'Xác nhận nháp đơn hàng thành công');
-                onSuccess();
+                safeOnSuccess();
                 onClose();
                 return;
             }
@@ -1313,12 +1318,17 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             quoteDirty.current = false;
             if (beforeRevision) return true;
             if (composer) {
-                if (initialData?.id) await onSuccess();
+                if (initialData?.id) {
+                    const r = await waitWithTimeout(Promise.resolve().then(() => onSuccess()), 15000);
+                    if (r === 'timeout' || r === 'error') {
+                        message.warning('Đã lưu thay đổi nhưng chưa tải lại được báo giá. Tải lại trang để xem bản mới nhất.');
+                    }
+                }
                 else if (createdPath) navigate(createdPath, { replace: true });
                 else message.warning('Đã lưu nhưng không nhận được mã báo giá. Vui lòng kiểm tra danh sách.');
                 return;
             }
-            onSuccess();
+            safeOnSuccess();
             closeAfterAction();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu đơn hàng'); }
     };
@@ -1372,7 +1382,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             onOk: async () => {
                 try {
                     await api.post(`/sales/${initialData.id}/complete`);
-                    message.success('Đã hoàn tất đơn hàng'); onSuccess(); closeAfterAction();
+                    message.success('Đã hoàn tất đơn hàng'); safeOnSuccess(); closeAfterAction();
                 } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
             },
         });
@@ -1391,7 +1401,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 const orderPath = buildOrderWorkspacePath(id);
                 if (orderPath) { navigate(orderPath, { replace: true }); return; }
             }
-            onSuccess();
+            safeOnSuccess();
             closeAfterAction();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
@@ -1414,7 +1424,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             await api.post(`/sales/${initialData.id}/revert-deposit`, { reason });
             message.success('Đã chuyển đơn hàng về trạng thái ' + salesOrderStatus('SO_PENDING').label);
             setRevertDepositOpen(false);
-            onSuccess();
+            safeOnSuccess();
             closeAfterAction();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
@@ -1429,7 +1439,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         try {
             await api.post(`/sales/${initialData.id}/approve-samples`);
             message.success('Đã duyệt mẫu thành công');
-            onSuccess();
+            safeOnSuccess();
             closeAfterAction();
         } catch (e) {
             message.error('Lỗi khi duyệt mẫu');
@@ -1444,7 +1454,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             message.success('Đã hủy đơn hàng');
             setCancelModalOpen(false);
             setCancelReason('');
-            onSuccess();
+            safeOnSuccess();
             closeAfterAction();
         } catch {
             message.error('Lỗi khi hủy đơn');
@@ -1461,10 +1471,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 message.success('Đã tạo phiên bản mới');
             } catch {
                 message.error('Lỗi tạo phiên bản');
-                if (dirty) await onSuccess();
+                if (dirty) {
+                    const r = await waitWithTimeout(Promise.resolve().then(() => onSuccess()), 15000);
+                    if (r === 'timeout' || r === 'error') {
+                        message.warning('Đã lưu thay đổi nhưng chưa tải lại được đơn. Đóng và mở lại để xem bản mới nhất.');
+                    }
+                }
                 return;
             }
-            await onSuccess();
+            const r = await waitWithTimeout(Promise.resolve().then(() => onSuccess()), 15000);
+            if (r === 'timeout' || r === 'error') {
+                message.warning('Đã tạo phiên bản mới nhưng chưa tải lại được đơn. Đóng và mở lại để xem bản mới nhất.');
+            }
             closeAfterAction();
         });
         if (!quoteDirty.current) return create();
@@ -1487,7 +1505,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             setLoading(true);
             await api.post(`/projects/from-so/${initialData.id}`);
             message.success('Đã tạo/cập nhật dự án thành công');
-            onSuccess();
+            safeOnSuccess();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Có lỗi khi tạo dự án');
         } finally {
@@ -1505,7 +1523,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 message.error(res.data.errors?.join(', ') || 'Không thể giữ kho');
             } else {
                 message.success(res.data?.message || 'Đã giữ kho (Booking) thành công cho các sản phẩm');
-                onSuccess(); // Nạp lại dữ liệu đơn hàng
+                safeOnSuccess(); // Nạp lại dữ liệu đơn hàng
             }
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi khi giữ kho (có thể do hết tồn kho khả dụng)');
@@ -1528,7 +1546,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     if (!canDeleteSales) return;
                     await api.delete(`/sales/${type === 'quote' ? 'quote/' : ''}${id}`);
                     message.success('Đã xóa thành công');
-                    if (!isPage) onSuccess();
+                    if (!isPage) safeOnSuccess();
                     onClose();
                 } catch (e: any) {
                     message.error(e?.response?.data?.message || 'Lỗi khi xóa');
@@ -2541,7 +2559,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     customerId={initialData?.customer_id ?? initialData?.customer?.id}
                                     orderStatus={initialData.status}
                                     order={initialData}
-                                    onSuccess={onSuccess}
+                                    onSuccess={safeOnSuccess}
                                 />
                             </Tabs.TabPane>
                         )}
@@ -2569,7 +2587,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     </Form.Item>
                                 </Form>
                             </div>
-                            <SalesDeliveries order={initialData} products={products} customers={customers} onSuccess={onSuccess}
+                            <SalesDeliveries order={initialData} products={products} customers={customers} onSuccess={safeOnSuccess}
                                 onDeliveryChange={() => setDeliveryRevision(revision => revision + 1)} />
                         </Tabs.TabPane>
                         <Tabs.TabPane tab={isMobile ? 'Việc' : 'Công việc & Trao đổi'} key="4">
@@ -2590,7 +2608,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             orderId={initialData.id}
                                             orderStatus={initialData.status}
                                             assigneeName={initialData?.assigned_to?.full_name || initialData?.assigned_to?.username}
-                                            onRefresh={onSuccess}
+                                            onRefresh={safeOnSuccess}
                                         />}
                                     </Card>
                                 </Col>
@@ -2637,7 +2655,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 <SalesReturnListPanel
                                     salesOrderId={initialData.id}
                                     onCreateReturn={canReturnThisOrder ? () => setReturnModalOpen(true) : undefined}
-                                    onChanged={onSuccess}
+                                    onChanged={safeOnSuccess}
                                     refreshTrigger={returnsRefreshKey}
                                 />
                             </Tabs.TabPane>
@@ -3218,7 +3236,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 onSuccess={() => {
                     setReturnsRefreshKey((k) => k + 1);
                     handleTabChange('returns');
-                    onSuccess();
+                    safeOnSuccess();
                 }}
             />
 

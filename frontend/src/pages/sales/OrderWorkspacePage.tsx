@@ -81,8 +81,8 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
         else navigate(target.path);
     }, [navigate]);
 
-    const loadOrder = useCallback(async (currentOrder: { id: number | string } | null) => {
-        if (!active.current) return;
+    const loadOrder = useCallback(async (currentOrder: { id: number | string } | null): Promise<boolean> => {
+        if (!active.current) return true;
         const turn = ++request.current;
         const reportFailure = (status?: number) => {
             const failure = orderLoadFailure(currentOrder, status);
@@ -93,17 +93,19 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
             }
         };
         try {
-            const res = await api.get(`/sales/${id}`);
-            if (!isCurrentRequest(turn, request.current)) return;
+            const res = await api.get(`/sales/${id}`, { timeout: 15000 });
+            if (!isCurrentRequest(turn, request.current)) return true;
             if (!matchesOrderRoute(id, res.data)) {
                 reportFailure(404);
-                return;
+                return false;
             }
             setOrder(res.data);
             setError(null);
+            return true;
         } catch (e: any) {
-            if (!isCurrentRequest(turn, request.current)) return;
+            if (!isCurrentRequest(turn, request.current)) return true;
             reportFailure(e?.response?.status);
+            return false;
         } finally {
             if (isCurrentRequest(turn, request.current)) setLoading(false);
         }
@@ -152,7 +154,9 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
                 variant="page"
                 open
                 onClose={goBack}
-                onSuccess={reloadOrder}
+                onSuccess={async () => {
+                    if (!(await reloadOrder())) throw new Error('reload failed');
+                }}
                 initialData={order}
                 customers={customers.items}
                 products={products.items}
