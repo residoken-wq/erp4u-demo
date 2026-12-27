@@ -1002,7 +1002,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'frontend/src/components/planning/PfoQcPanel.tsx:77',
             'frontend/src/components/planning/PfoQcPanel.tsx:105',
             'frontend/src/components/planning/PfoQcPanel.tsx:130',
-            'src/planning/pfo-execution.service.ts:129',
+            'src/planning/pfo-execution.service.ts:130',
             'src/planning/planning.controller.ts:188',
             'src/planning/planning.controller.ts:194',
         ],
