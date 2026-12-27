@@ -87,7 +87,7 @@ const SuppliersPage: React.FC = () => {
             setDraftRefundTxIds(draftIds);
             setRefundUnavailableMessage(txRes.unavailableMessage);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
-        setLoading(false);
+        finally { setLoading(false); }
     };
 
     const supplierReturnMetrics = React.useMemo(

@@ -75,7 +75,7 @@ const TasksPage: React.FC = () => {
             setUsers(resUsers.data);
             setProjects(resProjects.data);
         } catch (e) { }
-        setLoading(false);
+        finally { setLoading(false); }
     };
 
     useEffect(() => { fetchData(); }, []);

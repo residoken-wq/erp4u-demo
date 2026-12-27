@@ -59,7 +59,7 @@ const ProjectsPage: React.FC = () => {
             setProjects(resProjects.data);
             setManagers(resUsers.data);
         } catch (e) { message.error(getApiErrorMessage(e, 'Không thể tải danh sách dự án')); }
-        setLoading(false);
+        finally { setLoading(false); }
     };
 
     useEffect(() => {

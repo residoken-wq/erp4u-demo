@@ -4,6 +4,7 @@ import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutl
 import api from '../utils/api';
 import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import { fetchLookup } from '../utils/lookups';
+import { SAVED_BUT_RELOAD_FAILED_MESSAGE } from '../utils/requestTimeout';
 import { buildRoutingConfirmPrompt, extractSupplierPriceErrorMessage, parseVndInput } from '../utils/manufacturerPriceHelper';
 import { formatRoutingValidityText, getRoutingPriceValidity, routingValidityTag } from '../utils/routingPriceValidity';
 import usePermission from '../hooks/usePermission';
@@ -65,7 +66,8 @@ const ManufacturersPage: React.FC = () => {
   const [form] = Form.useForm();
 
   // 1. Fetch Data
-  const fetchData = async () => {
+  // Trả về true nếu tải được; silent = true khi caller tự báo lỗi (vd: sau khi lưu)
+  const fetchData = async (silent = false): Promise<boolean> => {
     setLoading(true);
     try {
         const res = await api.get(`/suppliers`);
@@ -73,9 +75,13 @@ const ManufacturersPage: React.FC = () => {
             ? res.data.filter((s:any) => s.type === 'PROCESSING' || s.type === 'MIX') 
             : [];
         setData(manufacturers);
-
-    } catch(e) { message.error('Lỗi tải dữ liệu'); }
-    setLoading(false);
+        return true;
+    } catch(e) {
+        if (!silent) message.error('Lỗi tải dữ liệu');
+        return false;
+    } finally {
+        setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -120,13 +126,15 @@ const ManufacturersPage: React.FC = () => {
           const payload = { ...values };
           if(editingItem) await api.put(`/suppliers/${editingItem.id}`, payload);
           else await api.post(`/suppliers`, payload);
-          message.success('Thành công'); setIsModalOpen(false); fetchData();
-      } catch(e) { message.error('Lỗi lưu'); }
+      } catch(e) { message.error('Lỗi lưu'); return; }
+      message.success('Thành công'); setIsModalOpen(false);
+      if (!(await fetchData(true))) message.warning(SAVED_BUT_RELOAD_FAILED_MESSAGE);
   };
 
   const handleDelete = async (id: number) => {
       if (!canDelete) return;
-      try { await api.delete(`/suppliers/${id}`); fetchData(); } catch(e: any) { message.error(catalogDeleteErrorMessage(e, 'Lỗi xóa')); }
+      try { await api.delete(`/suppliers/${id}`); } catch(e: any) { message.error(catalogDeleteErrorMessage(e, 'Lỗi xóa')); return; }
+      if (!(await fetchData(true))) message.warning('Đã xóa, nhưng tải lại danh sách lỗi — bấm Làm mới');
   };
 
   // 3. Price List Logic
@@ -143,14 +151,16 @@ const ManufacturersPage: React.FC = () => {
       loadSupplierStocks(manu.id, null);
   };
 
-  const loadPrices = async (id: number) => {
+  const loadPrices = async (id: number): Promise<boolean> => {
       try {
           const res = await api.get(`/suppliers/${id}`);
           setPriceList(Array.isArray(res.data?.price_list) ? res.data.price_list : []);
           setRoutingPrices(Array.isArray(res.data?.routings) ? res.data.routings : []);
+          return true;
       } catch (e) {
           setPriceList([]);
           setRoutingPrices([]);
+          return false;
       }
   };
 
@@ -186,7 +196,7 @@ const ManufacturersPage: React.FC = () => {
       };
       await api.post(`/suppliers/price`, payload);
       message.success('Đã lưu giá');
-      loadPrices(currentManu.id);
+      if (!(await loadPrices(currentManu.id))) message.warning(SAVED_BUT_RELOAD_FAILED_MESSAGE);
       // Giữ lại một số field để nhập tiếp cho nhanh
       setSelItemId(null); setInputPrice(null);
   };
@@ -404,7 +414,10 @@ const ManufacturersPage: React.FC = () => {
 
   return (
     <div>
-        <Card title="Quản Lý Nhà Gia Công & Xưởng Phụ" extra={canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={()=>{setEditingItem(null); form.resetFields(); setIsModalOpen(true)}}>Thêm Xưởng</Button>}>
+        <Card title="Quản Lý Nhà Gia Công & Xưởng Phụ" extra={<Space>
+            <Button icon={<ReloadOutlined />} loading={loading} onClick={() => fetchData()}>Làm mới</Button>
+            {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={()=>{setEditingItem(null); form.resetFields(); setIsModalOpen(true)}}>Thêm Xưởng</Button>}
+        </Space>}>
             <Table dataSource={data} columns={columns} rowKey="id" loading={loading} />
         </Card>
 
