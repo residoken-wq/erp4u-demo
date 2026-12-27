@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isCurrentRequest } from '../../utils/requestGuard';
 import {
     Alert,
     Badge,
@@ -201,36 +202,47 @@ const SalesInboxPage: React.FC = () => {
     const [attentionState, setAttentionState] = useState<EndpointState<PostCreateAttentionItem>>(() => createInitialState());
 
     const effectiveScope: SalesInboxScope = canScopeAll ? scope : 'MINE';
+    const customersRequest = useRef(0);
+    const salesRequest = useRef(0);
+    const attentionRequest = useRef(0);
 
     const fetchCustomers = useCallback(async () => {
         if (!canViewSales) return;
+        const turn = ++customersRequest.current;
         setCustomersState((prev) => ({ ...prev, loading: true, unavailableMessage: null, errorMessage: null }));
         try {
             const res = await api.get('/customers');
+            if (!isCurrentRequest(turn, customersRequest.current)) return;
             const items = Array.isArray(res.data) ? res.data : [];
             setCustomersState({ loading: false, items, unavailableMessage: null, errorMessage: null });
         } catch (err) {
+            if (!isCurrentRequest(turn, customersRequest.current)) return;
             setCustomersState(resolveEndpointError<InboxLeadRecord>(err, 'Không thể tải danh sách khách hàng tiềm năng'));
         }
     }, [canViewSales]);
 
     const fetchSales = useCallback(async () => {
         if (!canViewSales) return;
+        const turn = ++salesRequest.current;
         setSalesState((prev) => ({ ...prev, loading: true, unavailableMessage: null, errorMessage: null }));
         try {
             const res = await api.get('/sales');
+            if (!isCurrentRequest(turn, salesRequest.current)) return;
             const items = Array.isArray(res.data) ? res.data : [];
             setSalesState({ loading: false, items, unavailableMessage: null, errorMessage: null });
         } catch (err) {
+            if (!isCurrentRequest(turn, salesRequest.current)) return;
             setSalesState(resolveEndpointError<InboxOrderRecord>(err, 'Không thể tải đơn hàng và báo giá'));
         }
     }, [canViewSales]);
 
     const fetchAttention = useCallback(async () => {
         if (!canViewSales) return;
+        const turn = ++attentionRequest.current;
         setAttentionState((prev) => ({ ...prev, loading: true, unavailableMessage: null, errorMessage: null }));
         try {
             const res = await api.get('/sales/post-create/attention');
+            if (!isCurrentRequest(turn, attentionRequest.current)) return;
             const normalized = normalizeAttentionResponse(res.data);
             setAttentionState({
                 loading: false,
@@ -240,6 +252,7 @@ const SalesInboxPage: React.FC = () => {
                 errorMessage: null,
             });
         } catch (err) {
+            if (!isCurrentRequest(turn, attentionRequest.current)) return;
             setAttentionState(resolveEndpointError<PostCreateAttentionItem>(err, 'Không thể tải đơn lỗi sau tạo'));
         }
     }, [canViewSales]);
