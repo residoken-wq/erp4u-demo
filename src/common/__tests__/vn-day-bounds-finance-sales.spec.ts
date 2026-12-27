@@ -46,13 +46,17 @@ describe('Vietnam business dates in finance and sales', () => {
       groupBy: jest.fn().mockReturnThis(), getRawMany: async () => [], getMany: async () => [],
     };
     const repo = { createQueryBuilder: () => query, find: async () => [] };
-    const find = jest.fn().mockResolvedValue([{ user_id: 1, target_revenue: 100 }]);
+    const find = jest.fn().mockResolvedValue([
+      { user_id: 1, year, month, target_revenue: 100 },
+      { user_id: 1, year, month: Number(month) + 1, target_revenue: 999 },
+    ]);
     const service = Object.assign(Object.create(SalesService.prototype), {
       userRepo: { find: async () => [{ id: 1 }] }, targetRepo: { find },
       orderRepo: repo, customerRepo: repo, addNetSalesRevenue: jest.fn(),
     });
     const result = await service.calculateScorecardData(new Date(start), new Date(Date.parse(start) + 86400000));
-    expect(find).toHaveBeenCalledWith(expect.objectContaining({ where: { year, month } }));
+    // Chỉ tiêu tra theo năm VN rồi chỉ cộng các tháng VN nằm trong kỳ (tháng khác không tính)
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ where: { year } }));
     expect(result).toMatchObject([{ userId: 1, targetRevenue: 100 }]);
   });
 
