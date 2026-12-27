@@ -119,6 +119,8 @@ function warehouseStockLine(item: any, productInfo: any, components: Record<stri
 
 const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess, onDeliveryChange }) => {
     const [history, setHistory] = useState<any[]>([]);
+    const [historyErrorOrderId, setHistoryErrorOrderId] = useState<number | null>(null);
+    const historyRequest = useRef(0);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const { pending, start, finish } = usePendingActions<number | 'save-delivery'>();
     const savingDelivery = pending.has('save-delivery');
@@ -362,10 +364,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const contactList = fullCustomer?.contacts || [];
 
     const fetchHistory = async () => {
+        const request = ++historyRequest.current;
         try {
             const res = await api.get(`/sales/${order.id}/deliveries`);
+            if (request !== historyRequest.current) return;
             setHistory(Array.isArray(res.data) ? res.data : []);
-        } catch (e) { }
+            setHistoryErrorOrderId(null);
+        } catch {
+            if (request === historyRequest.current) setHistoryErrorOrderId(order.id);
+        }
     };
 
     const refreshAfterDeliveryChange = () => {
@@ -2355,6 +2362,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
     return (
         <div>
+            {historyErrorOrderId !== null && historyErrorOrderId === order?.id && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 8 }}
+                    message="Không tải được lịch sử giao hàng, số đã giao có thể chưa đúng."
+                    action={<Button size="small" onClick={fetchHistory}>Thử lại</Button>}
+                />
+            )}
             <div style={{ marginBottom: 20, background: '#f0f5ff', padding: 10, borderRadius: 6, border: '1px solid #adc6ff' }}>
                 <div style={{ fontWeight: 'bold', marginBottom: 5, color: '#1d39c4' }}>Tiến độ giao hàng:</div>
                 <Table dataSource={summaryData} rowKey="sku" pagination={false} size="small" bordered scroll={{ x: 900 }}

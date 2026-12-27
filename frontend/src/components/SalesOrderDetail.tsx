@@ -2931,7 +2931,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         if (canFetchZnsLog && initialData?.id) {
                             api.get(`/zns/orders/${initialData.id}/latest-log`)
                                 .then(res => setLatestZnsLog(res.data))
-                                .catch(() => {});
+                                .catch(() => {
+                                    message.warning('Chưa tải được trạng thái gửi ZNS mới nhất.');
+                                });
                         }
                     }}
                     order={initialData}
