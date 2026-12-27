@@ -120,4 +120,29 @@ describe('Sales checklist integrity', () => {
             checklist_id: checklistId, task_name: 'Demo task', due_date: '2028-02-29', sort_order: 5,
         });
     });
+
+    it('shares SO_PENDING checklist tasks for SO_CONFIRMED without duplicating existing task codes', async () => {
+        const checklist = { id: checklistId, order_id: orderId, items: [] };
+        checklistRepo.findOne.mockResolvedValue(checklist);
+        (checklistItemRepo as any).find = jest.fn()
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([
+                { task_code: 'SO_SAMPLE' },
+                { task_code: 'SO_DEPOSIT' },
+                { task_code: 'SO_PLAN' },
+            ]);
+        checklistItemRepo.create.mockImplementation(item => item);
+        checklistItemRepo.save.mockImplementation(async items => items);
+
+        await controller.syncChecklist(orderId, SalesOrderStatus.SO_CONFIRMED);
+        expect(checklistItemRepo.save).toHaveBeenCalledTimes(1);
+        expect(checklistItemRepo.save.mock.calls[0][0].map((i: any) => i.task_code)).toEqual([
+            'SO_SAMPLE',
+            'SO_DEPOSIT',
+            'SO_PLAN',
+        ]);
+
+        await controller.syncChecklist(orderId, SalesOrderStatus.SO_CONFIRMED);
+        expect(checklistItemRepo.save).toHaveBeenCalledTimes(1);
+    });
 });

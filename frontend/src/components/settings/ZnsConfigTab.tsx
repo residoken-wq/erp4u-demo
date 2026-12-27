@@ -285,7 +285,7 @@ export const ZnsConfigTab: React.FC = () => {
           <Space direction="vertical" style={{ width: '100%' }}>
             <Form.Item name="auto_send_on_order_confirm" valuePropName="checked" style={{ margin: 0 }}>
               <Checkbox>
-                <b>Tự động gửi ZNS khi xác nhận đơn hàng:</b> Hệ thống sẽ tự động gửi ZNS mẫu 632184 ngay khi đơn hàng chuyển sang trạng thái Xác nhận (SO_PENDING).
+                <b>Tự động gửi ZNS khi xác nhận đơn hàng</b> (Đã xác nhận – SO_CONFIRMED)
               </Checkbox>
             </Form.Item>
             <Form.Item name="auto_send_on_delivery_shipped" valuePropName="checked" style={{ margin: 0 }}>

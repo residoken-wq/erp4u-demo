@@ -277,7 +277,8 @@ describe('salesOrderDetailHelpers tab, footer, and visibility rules', () => {
   });
 
   it('maps order statuses to Vietnamese labels', () => {
-    assert.equal(getSalesOrderStatusMeta('SO_PENDING').label, 'Mới');
+    assert.equal(getSalesOrderStatusMeta('SO_PENDING').label, 'Chờ xác nhận');
+    assert.equal(getSalesOrderStatusMeta('SO_CONFIRMED').label, 'Đã xác nhận');
     assert.equal(getSalesOrderStatusMeta('IN_PRODUCTION').label, 'Đang SX');
     assert.equal(getSalesOrderStatusMeta('COMPLETED').label, salesOrderStatus('COMPLETED').label);
     assert.equal(getSalesOrderStatusMeta('CUSTOM').label, 'Tùy chỉnh');

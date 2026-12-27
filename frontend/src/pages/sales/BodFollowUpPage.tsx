@@ -102,8 +102,8 @@ export default function BodFollowUpPage() {
             // Orders Tab Data
             const activeOrders = salesArr.filter(o => VALID_STATUSES.includes(o.status));
 
-            // Leads Tab Data: Sales where QUOTATION or SO_PENDING
-            const quotesAndNew = salesArr.filter(o => ['QUOTATION', 'SO_PENDING'].includes(o.status));
+            // Leads Tab Data: Quotes and orders before sample approval or deposit
+            const quotesAndNew = salesArr.filter(o => ['QUOTATION', 'SO_PENDING', 'SO_CONFIRMED'].includes(o.status));
 
             // Sort by Date
             const sortFn = (a: any, b: any) => new Date(b.order_date || b.created_at).getTime() - new Date(a.order_date || a.created_at).getTime();

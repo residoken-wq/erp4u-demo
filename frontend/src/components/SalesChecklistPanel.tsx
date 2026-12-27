@@ -44,7 +44,8 @@ interface Props {
 
 const STAGE_LABELS: Record<string, { label: string; color: string }> = {
     QUOTATION: { label: 'Báo giá', color: 'blue' },
-    SO_PENDING: { label: 'Chờ xử lý', color: 'orange' },
+    SO_PENDING: { label: 'Chờ xác nhận', color: 'orange' },
+    SO_CONFIRMED: { label: 'Đã xác nhận', color: 'blue' },
     SAMPLE_APPROVED: { label: 'Đã duyệt mẫu SX', color: 'cyan' },
     DEPOSITED: { label: 'Đã đặt cọc', color: 'purple' },
     PLANNED: { label: 'Đã lập kế hoạch', color: 'geekblue' },
@@ -168,7 +169,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, assigneeNa
         return acc;
     }, {} as Record<string, ChecklistItem[]>);
 
-    const stageOrder = ['QUOTATION', 'SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PARTIAL_DELIVERY', 'DELIVERED', 'COMPLETED', 'CUSTOM'];
+    const stageOrder = ['QUOTATION', 'SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PARTIAL_DELIVERY', 'DELIVERED', 'COMPLETED', 'CUSTOM'];
     const orderStatusLabel = getSalesOrderStatusMeta(orderStatus).label;
 
     return (

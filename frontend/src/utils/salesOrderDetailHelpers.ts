@@ -55,7 +55,7 @@ export function normalizeSalesOrderTabKey(key: string): {
 }
 
 /**
- * Tab "Mẫu SX" là nơi duy nhất thêm ảnh mẫu và duyệt mẫu (SO_PENDING -> SAMPLE_APPROVED),
+ * Tab "Mẫu SX" là nơi duy nhất thêm ảnh mẫu và duyệt mẫu (SO_PENDING hoặc SO_CONFIRMED -> SAMPLE_APPROVED),
  * nên luôn hiện cho đơn đã lưu (có id) và không phải báo giá — giống trước P16.
  */
 export function shouldShowProductionSampleTab(order: any, isQuotation = false): boolean {

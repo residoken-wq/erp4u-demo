@@ -61,6 +61,7 @@ const ProductSalesHistoryTab: React.FC<ProductSalesHistoryTabProps> = ({ editing
         const soColors: Record<string, string> = {
             QUOTATION: 'default',
             SO_PENDING: 'orange',
+            SO_CONFIRMED: 'blue',
             SAMPLE_APPROVED: 'blue',
             DEPOSITED: 'cyan',
             IN_PRODUCTION: 'geekblue',

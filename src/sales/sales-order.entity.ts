@@ -10,6 +10,7 @@ import { PosShift } from './pos-shifts/pos-shift.entity';
 export enum SalesOrderStatus {
   QUOTATION = 'QUOTATION',
   SO_PENDING = 'SO_PENDING',
+  SO_CONFIRMED = 'SO_CONFIRMED',
   SAMPLE_APPROVED = 'SAMPLE_APPROVED',
   DEPOSITED = 'DEPOSITED',
   IN_PRODUCTION = 'IN_PRODUCTION',

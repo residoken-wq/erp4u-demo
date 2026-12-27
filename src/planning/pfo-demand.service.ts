@@ -23,10 +23,15 @@ export class PfoDemandService {
      */
     async getDemandSuggestions() {
         // Find orders that are ready but don't have PFO yet, or are partially fulfilled
-        // Here we just fetch SO_PENDING, SAMPLE_APPROVED, DEPOSITED
+        // Here we just fetch SO_PENDING, SO_CONFIRMED, SAMPLE_APPROVED, DEPOSITED
         const orders = await this.orderRepo.find({
             where: {
-                status: In([SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED]),
+                status: In([
+                    SalesOrderStatus.SO_PENDING,
+                    SalesOrderStatus.SO_CONFIRMED,
+                    SalesOrderStatus.SAMPLE_APPROVED,
+                    SalesOrderStatus.DEPOSITED,
+                ]),
             },
             relations: ['customer', 'items', 'items.product', 'pfos', 'deliveries', 'deliveries.items'],
             order: { delivery_date: 'ASC' }
@@ -198,7 +203,12 @@ export class PfoDemandService {
         const saved = await this.pfoRepo.save(pfo);
 
         // Update SO status to PLANNED if it was in earlier stage
-        if ([SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED].includes(order.status)) {
+        if ([
+            SalesOrderStatus.SO_PENDING,
+            SalesOrderStatus.SO_CONFIRMED,
+            SalesOrderStatus.SAMPLE_APPROVED,
+            SalesOrderStatus.DEPOSITED,
+        ].includes(order.status)) {
             order.status = SalesOrderStatus.PLANNED;
             await this.orderRepo.save(order);
         }
@@ -296,8 +306,8 @@ export class PfoDemandService {
 
         const so = pfo.sales_order;
         if (so) {
-            // Revert Sales Order status to SO_PENDING to show back in the planning list
-            so.status = SalesOrderStatus.SO_PENDING;
+            // Revert Sales Order status to SO_CONFIRMED when confirmed, otherwise SO_PENDING, to show back in the planning list
+            so.status = so.confirmed_at ? SalesOrderStatus.SO_CONFIRMED : SalesOrderStatus.SO_PENDING;
             await this.orderRepo.save(so);
         }
 

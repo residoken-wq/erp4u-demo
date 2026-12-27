@@ -59,6 +59,7 @@ describe('AgentApiService (cov23)', () => {
     it.each([
       [SalesOrderStatus.QUOTATION, 'pending'],
       [SalesOrderStatus.SO_PENDING, 'pending'],
+      [SalesOrderStatus.SO_CONFIRMED, 'pending'],
       [SalesOrderStatus.SAMPLE_APPROVED, 'pending'],
       [SalesOrderStatus.DEPOSITED, 'processing'],
       [SalesOrderStatus.IN_PRODUCTION, 'processing'],

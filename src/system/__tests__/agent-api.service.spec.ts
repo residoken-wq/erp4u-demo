@@ -55,7 +55,7 @@ describe('AgentApiService', () => {
 
   describe('getOrders', () => {
     it.each([
-      ['pending', [SalesOrderStatus.QUOTATION, SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED]],
+      ['pending', [SalesOrderStatus.QUOTATION, SalesOrderStatus.SO_PENDING, SalesOrderStatus.SO_CONFIRMED, SalesOrderStatus.SAMPLE_APPROVED]],
       ['processing', [SalesOrderStatus.DEPOSITED, SalesOrderStatus.IN_PRODUCTION]],
       ['ready', [SalesOrderStatus.PLANNED, SalesOrderStatus.PARTIAL_DELIVERY]],
       ['delivered', [SalesOrderStatus.DELIVERED, SalesOrderStatus.COMPLETED]],

@@ -219,6 +219,7 @@ describe('PfoDemandService', () => {
 
         it.each([
             SalesOrderStatus.SO_PENDING,
+            SalesOrderStatus.SO_CONFIRMED,
             SalesOrderStatus.SAMPLE_APPROVED,
             SalesOrderStatus.DEPOSITED,
         ])('creates DRAFT PFO and transitions order from %s to PLANNED', async (initialStatus) => {

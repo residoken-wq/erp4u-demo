@@ -153,4 +153,24 @@ describe('SalesService order status', () => {
     await expect(service.startOrderProduction(1)).rejects.toThrow(BadRequestException);
     expect(mockOrderRepo.save).not.toHaveBeenCalled();
   });
+
+  it('allows sample approval, deposit marking, and production start from SO_CONFIRMED', async () => {
+    mockOrderRepo.findOne.mockResolvedValue(
+      makeOrder({ status: SalesOrderStatus.SO_CONFIRMED, is_production_sample_approved: false }),
+    );
+    await expect(service.setProductionSampleApproval(1, true))
+      .resolves.toMatchObject({ status: SalesOrderStatus.SO_CONFIRMED, is_production_sample_approved: true });
+
+    mockOrderRepo.findOne.mockResolvedValue(
+      makeOrder({ status: SalesOrderStatus.SO_CONFIRMED, payment_status: 'PARTIAL_PAID' }),
+    );
+    await expect(service.markOrderDeposited(1))
+      .resolves.toMatchObject({ status: SalesOrderStatus.DEPOSITED });
+
+    mockOrderRepo.findOne.mockResolvedValue(
+      makeOrder({ status: SalesOrderStatus.SO_CONFIRMED, is_production_sample_approved: true }),
+    );
+    await expect(service.startOrderProduction(1))
+      .resolves.toMatchObject({ status: SalesOrderStatus.IN_PRODUCTION });
+  });
 });

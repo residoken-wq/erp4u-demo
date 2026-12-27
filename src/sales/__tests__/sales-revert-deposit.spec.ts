@@ -93,4 +93,19 @@ describe('SalesService.revertOrderDeposit', () => {
       await expect(service.revertOrderDeposit(5, 'Khách đổi mẫu', { id: 1 })).rejects.toThrow(BadRequestException);
     },
   );
+
+  it('moves DEPOSITED back to SO_CONFIRMED when confirmed_at is set and is idempotent on retry', async () => {
+    order.confirmed_at = new Date('2026-12-20T00:00:00Z');
+    const saved = await service.revertOrderDeposit(5, 'Khách đổi mẫu', { id: 1, username: 'test.user01' });
+    expect(saved.status).toBe(SalesOrderStatus.SO_CONFIRMED);
+    expect(service.systemService.logAction).toHaveBeenCalledWith(
+      'SALES', 'REVERT_STATUS', expect.stringContaining('SO_CONFIRMED'), 1, 'test.user01', 'SO-TEST-01',
+      expect.objectContaining({ from: SalesOrderStatus.DEPOSITED, to: SalesOrderStatus.SO_CONFIRMED, reason: 'Khách đổi mẫu' }),
+      undefined, undefined, expect.anything(),
+    );
+    expect(service.applyChecklistStage).toHaveBeenCalledWith(5, SalesOrderStatus.SO_CONFIRMED, expect.anything());
+
+    await expect(service.revertOrderDeposit(5, '')).resolves.toMatchObject({ status: SalesOrderStatus.SO_CONFIRMED });
+    expect(orders.save).toHaveBeenCalledTimes(1);
+  });
 });
