@@ -29,8 +29,17 @@ function makeFakeJwt(payload: Record<string, unknown>): string {
   return `${header}.${body}.sig`;
 }
 
-function createMockWebLocks(): LockManagerLike {
-  const queues = new Map<string, Array<() => void>>();
+interface MockWebLocks extends LockManagerLike {
+  /** Số yêu cầu đang chờ (chưa được cấp) cho một tên khoá. */
+  pendingCount(name: string): number;
+}
+
+function createMockWebLocks(): MockWebLocks {
+  interface Waiter {
+    run: () => void;
+    cancel: (reason: unknown) => void;
+  }
+  const queues = new Map<string, Waiter[]>();
   const held = new Set<string>();
 
   const runNext = (name: string) => {
@@ -40,12 +49,22 @@ function createMockWebLocks(): LockManagerLike {
       return;
     }
     const next = queue.shift()!;
-    queueMicrotask(next);
+    queueMicrotask(next.run);
   };
 
   return {
-    request<T>(name: string, callback: (lock: { name: string; mode: string } | null) => Promise<T> | T): Promise<T> {
+    pendingCount: (name: string) => queues.get(name)?.length ?? 0,
+    request<T>(
+      name: string,
+      options: { signal?: AbortSignal },
+      callback: (lock: { name: string; mode: string } | null) => Promise<T> | T,
+    ): Promise<T> {
       return new Promise<T>((resolve, reject) => {
+        const signal = options?.signal;
+        if (signal?.aborted) {
+          reject(new DOMException('The lock request is aborted', 'AbortError'));
+          return;
+        }
         const execute = () => {
           Promise.resolve()
             .then(() => callback({ name, mode: 'exclusive' }))
@@ -66,13 +85,31 @@ function createMockWebLocks(): LockManagerLike {
           queueMicrotask(execute);
         } else {
           const queue = queues.get(name) ?? [];
-          queue.push(execute);
+          const waiter: Waiter = {
+            run: execute,
+            cancel: (reason) => reject(reason),
+          };
+          queue.push(waiter);
           queues.set(name, queue);
+          // Như Web Locks thật: abort chỉ huỷ yêu cầu đang chờ, không ảnh hưởng khoá đã cấp.
+          signal?.addEventListener(
+            'abort',
+            () => {
+              const q = queues.get(name);
+              const idx = q ? q.indexOf(waiter) : -1;
+              if (q && idx >= 0) {
+                q.splice(idx, 1);
+                waiter.cancel(new DOMException('The lock request is aborted', 'AbortError'));
+              }
+            },
+            { once: true },
+          );
         }
       });
     },
   };
 }
+
 
 function createMockBroadcastChannelBus(): {
   BroadcastChannelCtor: BroadcastChannelConstructorLike;
@@ -415,5 +452,194 @@ describe('notificationStreamLeader', () => {
 
     tab3.stop();
     await flushMicrotasks();
+  });
+});
+
+describe('notificationStreamLeader — đồng bộ tab phụ, đã đọc, hỏi trạng thái, huỷ chờ khoá', () => {
+  const noop = () => {};
+
+  it('tab chủ phát danh sách đồng bộ: tab phụ nhận qua onSync, chủ không nhận lại', async () => {
+    const locks = createMockWebLocks();
+    const { BroadcastChannelCtor } = createMockBroadcastChannelBus();
+    const scopeName = 'erp4u-notification-stream:t1:u1';
+    const received: number[][] = [];
+    const leaderReceived: number[][] = [];
+    let publishSync: ((items: NotificationItem[]) => void) | null = null;
+
+    startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: (ctx) => {
+        publishSync = ctx.publishSync;
+      },
+      onNotification: noop,
+      onSync: (items) => leaderReceived.push(items.map((i) => i.id)),
+    });
+    await flushMicrotasks();
+    startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: noop,
+      onNotification: () => assert.fail('đồng bộ không được đi qua onNotification (sẽ phát âm thanh)'),
+      onSync: (items) => received.push(items.map((i) => i.id)),
+    });
+    await flushMicrotasks();
+
+    publishSync!([makeNotification(1), makeNotification(2)]);
+    assert.deepEqual(received, [[1, 2]]);
+    assert.deepEqual(leaderReceived, []);
+  });
+
+  it('đã đọc theo ID hoặc all từ bất kỳ tab nào đến mọi tab khác cùng scope (kể cả chủ), không tới scope khác', async () => {
+    const locks = createMockWebLocks();
+    const { BroadcastChannelCtor } = createMockBroadcastChannelBus();
+    const scopeName = 'erp4u-notification-stream:t1:u1';
+    const leaderReads: unknown[] = [];
+    const secondaryReads: unknown[] = [];
+    const otherScopeReads: unknown[] = [];
+
+    startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: noop,
+      onNotification: noop,
+      onRead: (p) => leaderReads.push(p),
+    });
+    await flushMicrotasks();
+    const secondary = startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: noop,
+      onNotification: noop,
+      onRead: (p) => secondaryReads.push(p),
+    });
+    const otherScope = startNotificationStreamLeader({
+      scopeName: 'erp4u-notification-stream:t1:u2',
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: noop,
+      onNotification: noop,
+      onRead: (p) => otherScopeReads.push(p),
+    });
+    await flushMicrotasks();
+
+    secondary.publishRead({ ids: [5] });
+    secondary.publishRead({ all: true });
+    secondary.publishRead({ ids: [] }); // rỗng: không phát
+    assert.deepEqual(leaderReads, [{ ids: [5] }, { all: true }]);
+    assert.deepEqual(secondaryReads, []); // người gửi không nhận lại
+    assert.deepEqual(otherScopeReads, []);
+    secondary.stop();
+    otherScope.stop();
+  });
+
+  it('tab phụ gia nhập sau hỏi trạng thái: tab chủ trả lời đúng một lần', async () => {
+    const locks = createMockWebLocks();
+    const { BroadcastChannelCtor, sentMessages } = createMockBroadcastChannelBus();
+    const scopeName = 'erp4u-notification-stream:t1:u1';
+    let publishConnectionState: ((c: boolean) => void) | null = null;
+
+    startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: (ctx) => {
+        publishConnectionState = ctx.publishConnectionState;
+      },
+      onNotification: noop,
+    });
+    await flushMicrotasks();
+    publishConnectionState!(true);
+
+    const statuses: boolean[] = [];
+    const before = sentMessages.filter((m) => (m.data as { type: string }).type === 'status').length;
+    startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: noop,
+      onNotification: noop,
+      onConnectionStateChange: (c) => statuses.push(c),
+    });
+    await flushMicrotasks();
+
+    assert.deepEqual(statuses, [true]);
+    const after = sentMessages.filter((m) => (m.data as { type: string }).type === 'status').length;
+    assert.equal(after - before, 1);
+  });
+
+  it('stop() huỷ yêu cầu đang chờ khoá: không tích luỹ callback chờ khi chủ giữ khoá lâu', async () => {
+    const locks = createMockWebLocks();
+    const { BroadcastChannelCtor } = createMockBroadcastChannelBus();
+    const scopeName = 'erp4u-notification-stream:t1:u1';
+    let leaderCount = 0;
+
+    const leader = startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: () => {
+        leaderCount += 1;
+      },
+      onNotification: noop,
+    });
+    await flushMicrotasks();
+    assert.equal(leaderCount, 1);
+
+    // Tab phụ ẩn quá hạn rồi hiện lại nhiều lần: mỗi lần stop() rồi start lại.
+    for (let i = 0; i < 5; i += 1) {
+      const secondary = startNotificationStreamLeader({
+        scopeName,
+        locks,
+        BroadcastChannelCtor,
+        onBecomeLeader: () => {
+          leaderCount += 1;
+        },
+        onNotification: noop,
+      });
+      await flushMicrotasks();
+      assert.equal(locks.pendingCount(scopeName), 1);
+      secondary.stop();
+      await flushMicrotasks();
+      assert.equal(locks.pendingCount(scopeName), 0);
+    }
+
+    // Tab chủ nhả khoá: không có callback cũ nào chiếm khoá/mở stream.
+    leader.stop();
+    await flushMicrotasks();
+    assert.equal(leaderCount, 1);
+  });
+
+  it('yêu cầu chờ bị huỷ do stop() không kích hoạt fallback mở SSE riêng', async () => {
+    const locks = createMockWebLocks();
+    const { BroadcastChannelCtor } = createMockBroadcastChannelBus();
+    const scopeName = 'erp4u-notification-stream:t1:u1';
+    let secondaryLeader = 0;
+
+    startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: noop,
+      onNotification: noop,
+    });
+    await flushMicrotasks();
+    const secondary = startNotificationStreamLeader({
+      scopeName,
+      locks,
+      BroadcastChannelCtor,
+      onBecomeLeader: () => {
+        secondaryLeader += 1;
+      },
+      onNotification: noop,
+    });
+    await flushMicrotasks();
+    secondary.stop();
+    await flushMicrotasks();
+    assert.equal(secondaryLeader, 0);
   });
 });

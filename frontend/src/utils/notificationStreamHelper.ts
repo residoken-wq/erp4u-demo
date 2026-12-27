@@ -399,3 +399,35 @@ export async function openNotificationStream(params: {
     reader.releaseLock();
   }
 }
+
+export const ANNOUNCED_ID_LIMIT = 200;
+
+export interface AnnouncedIdTracker {
+  /** Trả true nếu ID chưa được báo (và ghi nhận nó); false nếu đã báo trước đó. */
+  markIfNew: (id: number) => boolean;
+  reset: () => void;
+  size: () => number;
+}
+
+/**
+ * Theo dõi ID thông báo đã phát âm báo/hiệu ứng trong một scope, có giới hạn kích thước
+ * (loại ID cũ nhất khi vượt giới hạn) để tránh báo lặp khi cùng ID được phát lại.
+ */
+export function createAnnouncedIdTracker(limit: number = ANNOUNCED_ID_LIMIT): AnnouncedIdTracker {
+  const ids = new Set<number>();
+  return {
+    markIfNew(id: number): boolean {
+      if (ids.has(id)) return false;
+      ids.add(id);
+      while (ids.size > limit) {
+        const oldest = ids.values().next().value as number;
+        ids.delete(oldest);
+      }
+      return true;
+    },
+    reset(): void {
+      ids.clear();
+    },
+    size: () => ids.size,
+  };
+}

@@ -7,9 +7,15 @@ export interface LockLike {
   mode?: string;
 }
 
+export interface LockRequestOptionsLike {
+  mode?: string;
+  signal?: AbortSignal;
+}
+
 export interface LockManagerLike {
   request<T = unknown>(
     name: string,
+    options: LockRequestOptionsLike,
     callback: (lock: LockLike | null) => Promise<T> | T,
   ): Promise<T>;
 }
@@ -36,15 +42,28 @@ export interface NotificationAuthScope {
   scopeName: string | null;
 }
 
+export interface NotificationReadPayload {
+  ids?: number[];
+  all?: boolean;
+}
+
+export const MAX_BROADCAST_SYNC_ITEMS = 200;
+export const MAX_BROADCAST_READ_IDS = 500;
+
 export type NotificationBroadcastMessage =
   | { type: 'notification'; item: NotificationItem }
-  | { type: 'status'; connected: boolean };
+  | { type: 'status'; connected: boolean }
+  | { type: 'status-request' }
+  | { type: 'sync'; items: NotificationItem[] }
+  | ({ type: 'read' } & NotificationReadPayload);
 
 export interface NotificationStreamLeaderContext {
   signal: AbortSignal;
   isShared: boolean;
   publishNotification: (item: NotificationItem) => void;
   publishConnectionState: (connected: boolean) => void;
+  /** Tab chủ phát danh sách đã đồng bộ (GET bù/poll); tab phụ cập nhật im lặng. */
+  publishSync: (items: NotificationItem[]) => void;
 }
 
 export interface NotificationStreamLeaderOptions {
@@ -52,6 +71,10 @@ export interface NotificationStreamLeaderOptions {
   onBecomeLeader: (ctx: NotificationStreamLeaderContext) => void;
   onNotification: (item: NotificationItem) => void;
   onConnectionStateChange?: (connected: boolean) => void;
+  /** Nhận danh sách đồng bộ từ tab chủ (tab phụ). */
+  onSync?: (items: NotificationItem[]) => void;
+  /** Nhận sự kiện đã đọc từ tab khác cùng scope (mọi vai trò). */
+  onRead?: (payload: NotificationReadPayload) => void;
   locks?: LockManagerLike | null;
   BroadcastChannelCtor?: BroadcastChannelConstructorLike | null;
 }
@@ -60,6 +83,8 @@ export interface NotificationStreamLeaderHandle {
   readonly scopeName: string;
   readonly mode: 'shared' | 'fallback';
   isLeader: () => boolean;
+  /** Phát sự kiện đã đọc (theo ID hoặc all) cho mọi tab cùng scope; mọi vai trò đều gọi được. */
+  publishRead: (payload: NotificationReadPayload) => void;
   stop: () => void;
 }
 
@@ -183,6 +208,12 @@ export function readNotificationAuthScope(
   };
 }
 
+function isNotificationItemLike(value: unknown): boolean {
+  return Boolean(
+    value && typeof value === 'object' && typeof (value as Record<string, unknown>).id === 'number',
+  );
+}
+
 export function isNotificationBroadcastMessage(
   data: unknown,
 ): data is NotificationBroadcastMessage {
@@ -191,9 +222,28 @@ export function isNotificationBroadcastMessage(
   if (record.type === 'status') {
     return typeof record.connected === 'boolean';
   }
+  if (record.type === 'status-request') {
+    return true;
+  }
   if (record.type === 'notification') {
-    const item = record.item as Record<string, unknown> | undefined;
-    return Boolean(item && typeof item === 'object' && typeof item.id === 'number');
+    return isNotificationItemLike(record.item);
+  }
+  if (record.type === 'sync') {
+    return (
+      Array.isArray(record.items) &&
+      record.items.length <= MAX_BROADCAST_SYNC_ITEMS &&
+      record.items.every(isNotificationItemLike)
+    );
+  }
+  if (record.type === 'read') {
+    if (record.all === true) return true;
+    const ids = record.ids;
+    return (
+      Array.isArray(ids) &&
+      ids.length > 0 &&
+      ids.length <= MAX_BROADCAST_READ_IDS &&
+      ids.every((id) => typeof id === 'number' && Number.isFinite(id))
+    );
   }
   return false;
 }
@@ -227,6 +277,35 @@ export function startNotificationStreamLeader(
   let leaderController: AbortController | null = null;
   let channel: BroadcastChannelLike | null = null;
   let releaseLock: (() => void) | null = null;
+  // Huỷ yêu cầu chờ khoá khi stop để không tích luỹ callback chờ trong trình duyệt.
+  const lockRequestController = new AbortController();
+  // Trạng thái kết nối gần nhất của tab chủ — dùng để trả lời tab phụ mới gia nhập.
+  let lastConnected = false;
+
+  const postToChannel = (message: NotificationBroadcastMessage) => {
+    if (stopped || !channel) return;
+    try {
+      channel.postMessage(message);
+    } catch {
+      // Bỏ qua lỗi gửi channel
+    }
+  };
+
+  const publishRead = (payload: NotificationReadPayload) => {
+    if (payload.all === true) {
+      postToChannel({ type: 'read', all: true });
+    } else if (Array.isArray(payload.ids) && payload.ids.length > 0) {
+      postToChannel({ type: 'read', ids: payload.ids.slice(0, MAX_BROADCAST_READ_IDS) });
+    }
+  };
+
+  const makeHandle = (mode: 'shared' | 'fallback'): NotificationStreamLeaderHandle => ({
+    scopeName: options.scopeName,
+    mode,
+    isLeader: () => leader,
+    publishRead,
+    stop,
+  });
 
   const startDirectFallback = () => {
     if (stopped) return;
@@ -237,6 +316,7 @@ export function startNotificationStreamLeader(
       isShared: false,
       publishNotification: () => {},
       publishConnectionState: () => {},
+      publishSync: () => {},
     });
   };
 
@@ -251,22 +331,24 @@ export function startNotificationStreamLeader(
     channel = null;
   };
 
-  const stop = () => {
+  function stop() {
     if (stopped) return;
-    stopped = true;
     const wasLeader = leader;
+    if (wasLeader) {
+      // Báo tab phụ trước khi đóng kênh (postToChannel bỏ qua khi stopped = true).
+      postToChannel({ type: 'status', connected: false });
+    }
+    stopped = true;
     leader = false;
+    lastConnected = false;
 
     if (leaderController && !leaderController.signal.aborted) {
       leaderController.abort();
     }
 
-    if (wasLeader && channel) {
-      try {
-        channel.postMessage({ type: 'status', connected: false } satisfies NotificationBroadcastMessage);
-      } catch {
-        // Bỏ qua lỗi nếu channel đã đóng
-      }
+    // Huỷ yêu cầu đang chờ khoá (không ảnh hưởng khoá đã được cấp).
+    if (!lockRequestController.signal.aborted) {
+      lockRequestController.abort();
     }
 
     closeChannel();
@@ -276,18 +358,13 @@ export function startNotificationStreamLeader(
       releaseLock = null;
       resolve();
     }
-  };
+  }
 
   const canShare = Boolean(locks && typeof locks.request === 'function' && BroadcastChannelCtor);
 
   if (!canShare) {
     startDirectFallback();
-    return {
-      scopeName: options.scopeName,
-      mode: 'fallback',
-      isLeader: () => leader,
-      stop,
-    };
+    return makeHandle('fallback');
   }
 
   try {
@@ -295,62 +372,77 @@ export function startNotificationStreamLeader(
   } catch {
     channel = null;
     startDirectFallback();
-    return {
-      scopeName: options.scopeName,
-      mode: 'fallback',
-      isLeader: () => leader,
-      stop,
-    };
+    return makeHandle('fallback');
   }
 
   channel.onmessage = (event) => {
-    if (stopped || leader) return;
-    if (!isNotificationBroadcastMessage(event?.data)) return;
-    if (event.data.type === 'notification') {
-      options.onNotification(event.data.item);
-    } else if (event.data.type === 'status') {
-      options.onConnectionStateChange?.(event.data.connected);
+    if (stopped) return;
+    const data = event?.data;
+    if (!isNotificationBroadcastMessage(data)) return;
+    switch (data.type) {
+      case 'status-request':
+        // Chỉ tab chủ trả lời, đúng một lần cho mỗi yêu cầu.
+        if (leader) postToChannel({ type: 'status', connected: lastConnected });
+        return;
+      case 'read':
+        options.onRead?.(data.all === true ? { all: true } : { ids: data.ids });
+        return;
+      case 'notification':
+        if (!leader) options.onNotification(data.item);
+        return;
+      case 'sync':
+        if (!leader) options.onSync?.(data.items);
+        return;
+      case 'status':
+        if (!leader) options.onConnectionStateChange?.(data.connected);
+        return;
+      default:
+        return;
     }
   };
 
   const publishNotification = (item: NotificationItem) => {
-    if (stopped || !leader || !channel) return;
-    try {
-      channel.postMessage({ type: 'notification', item } satisfies NotificationBroadcastMessage);
-    } catch {
-      // Bỏ qua lỗi gửi channel
-    }
+    if (!leader) return;
+    postToChannel({ type: 'notification', item });
   };
 
   const publishConnectionState = (connected: boolean) => {
-    if (stopped || !leader || !channel) return;
-    try {
-      channel.postMessage({ type: 'status', connected } satisfies NotificationBroadcastMessage);
-    } catch {
-      // Bỏ qua lỗi gửi channel
-    }
+    if (stopped || !leader) return;
+    lastConnected = connected;
+    postToChannel({ type: 'status', connected });
+  };
+
+  const publishSync = (items: NotificationItem[]) => {
+    if (!leader) return;
+    postToChannel({ type: 'sync', items: items.slice(0, MAX_BROADCAST_SYNC_ITEMS) });
   };
 
   try {
-    const lockPromise = locks!.request(options.scopeName, () => {
-      if (stopped) {
-        return Promise.resolve();
-      }
-      leader = true;
-      leaderController = new AbortController();
-      const heldPromise = new Promise<void>((resolve) => {
-        releaseLock = resolve;
-      });
-      options.onBecomeLeader({
-        signal: leaderController.signal,
-        isShared: true,
-        publishNotification,
-        publishConnectionState,
-      });
-      return heldPromise;
-    });
+    const lockPromise = locks!.request(
+      options.scopeName,
+      { signal: lockRequestController.signal },
+      () => {
+        if (stopped) {
+          return Promise.resolve();
+        }
+        leader = true;
+        leaderController = new AbortController();
+        const heldPromise = new Promise<void>((resolve) => {
+          releaseLock = resolve;
+        });
+        options.onBecomeLeader({
+          signal: leaderController.signal,
+          isShared: true,
+          publishNotification,
+          publishConnectionState,
+          publishSync,
+        });
+        return heldPromise;
+      },
+    );
 
     Promise.resolve(lockPromise).catch(() => {
+      // Yêu cầu chờ bị huỷ do stop (AbortError) hoặc đã là chủ: không fallback.
       if (stopped || leader) return;
       closeChannel();
       startDirectFallback();
@@ -358,18 +450,11 @@ export function startNotificationStreamLeader(
   } catch {
     closeChannel();
     startDirectFallback();
-    return {
-      scopeName: options.scopeName,
-      mode: 'fallback',
-      isLeader: () => leader,
-      stop,
-    };
+    return makeHandle('fallback');
   }
 
-  return {
-    scopeName: options.scopeName,
-    mode: 'shared',
-    isLeader: () => leader,
-    stop,
-  };
+  // Tab mới gia nhập hỏi trạng thái kết nối; tab chủ (nếu có) trả lời một lần.
+  postToChannel({ type: 'status-request' });
+
+  return makeHandle('shared');
 }

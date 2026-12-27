@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Badge, Popover, List, Avatar, Button, Typography, Empty, Spin } from 'antd';
 import { BellOutlined, CheckCircleOutlined, InfoCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -20,8 +20,11 @@ import {
     FALLBACK_POLL_INTERVAL_MS,
     STREAM_RECONNECT_INTERVAL_MS,
     HIDDEN_TAB_DISCONNECT_MS,
+    AnnouncedIdTracker,
+    createAnnouncedIdTracker,
 } from '../utils/notificationStreamHelper';
 import {
+    NotificationReadPayload,
     NotificationStreamLeaderHandle,
     readNotificationAuthScope,
     startNotificationStreamLeader,
@@ -31,14 +34,40 @@ dayjs.extend(relativeTime);
 
 const { Text } = Typography;
 
+interface NotificationViewState {
+    scope: string | null;
+    list: NotificationItem[];
+    loading: boolean;
+    hasNew: boolean;
+    connected: boolean;
+}
+
+// State thông báo luôn gắn với scope tenant+user; scope khác -> trạng thái rỗng.
+const createEmptyView = (scope: string | null): NotificationViewState => ({
+    scope,
+    list: [],
+    loading: scope !== null,
+    hasNew: false,
+    connected: false,
+});
+
+// Đọc scope hiện tại trực tiếp từ storage (phát hiện đăng xuất / đổi user trước khi React kịp render lại).
+const readLiveScopeName = (): string | null =>
+    readNotificationAuthScope(
+        typeof localStorage !== 'undefined' ? localStorage : null,
+        typeof window !== 'undefined' ? window.location?.host : null,
+    ).scopeName;
+
+const markRead = (list: NotificationItem[], payload: NotificationReadPayload): NotificationItem[] =>
+    list.map((n) =>
+        !n.is_read && (payload.all === true || payload.ids?.includes(n.id) === true)
+            ? { ...n, is_read: true }
+            : n,
+    );
+
 const HeaderNotifications: React.FC = () => {
     const navigate = useNavigate();
-    const [list, setList] = useState<NotificationItem[]>([]);
-    const [unreadCount, setUnreadCount] = useState(0);
     const [open, setOpen] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [hasNew, setHasNew] = useState(false);
-    const [isConnected, setIsConnected] = useState(false);
 
     // Theo dõi thay đổi user/tenant để tách khoá & kênh BroadcastChannel theo tài khoản
     const [, setAuthVersion] = useState(0);
@@ -47,21 +76,34 @@ const HeaderNotifications: React.FC = () => {
         typeof window !== 'undefined' ? window.location?.host : null,
     );
 
+    const [rawView, setView] = useState<NotificationViewState>(() => createEmptyView(scopeName));
+    // Chỉ hiển thị dữ liệu thuộc scope hiện tại: đổi scope -> rỗng ngay ở lần render đầu tiên.
+    const view = rawView.scope === scopeName ? rawView : createEmptyView(scopeName);
+    const { list, loading, hasNew, connected: isConnected } = view;
+    const unreadCount = useMemo(() => countUnreadNotifications(list), [list]);
+
     // Refs for lifecycle, timers, and abort control
     const abortControllerRef = useRef<AbortController | null>(null);
     const leaderHandleRef = useRef<NotificationStreamLeaderHandle | null>(null);
     const leaderSignalRef = useRef<AbortSignal | null>(null);
     const publishNotificationRef = useRef<(item: NotificationItem) => void>(() => {});
     const publishConnectionRef = useRef<(connected: boolean) => void>(() => {});
+    const publishSyncRef = useRef<(items: NotificationItem[]) => void>(() => {});
     const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
     const fallbackPollTimerRef = useRef<NodeJS.Timeout | null>(null);
     const retryStreamTimerRef = useRef<NodeJS.Timeout | null>(null);
     const hiddenTimerRef = useRef<NodeJS.Timeout | null>(null);
+    const hasNewTimerRef = useRef<NodeJS.Timeout | null>(null);
     const isClosedDueToHiddenRef = useRef<boolean>(false);
     const streamStateRef = useRef<StreamState>({ ...INITIAL_STREAM_STATE });
     const connectStreamRef = useRef<() => void>(() => {});
     const isMountedRef = useRef<boolean>(true);
     const isUnloadingRef = useRef<boolean>(false);
+    // Phiên theo scope: epoch tăng mỗi khi vào/ra một scope; GET/POST chỉ áp dụng nếu scope + epoch còn trùng lúc gửi.
+    const scopeRef = useRef<string | null>(null);
+    const epochRef = useRef<number>(0);
+    const fetchControllersRef = useRef<Set<AbortController>>(new Set());
+    const announcedRef = useRef<AnnouncedIdTracker>(createAnnouncedIdTracker());
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -79,34 +121,61 @@ const HeaderNotifications: React.FC = () => {
         };
     }, []);
 
+    const updateView = useCallback((scope: string, fn: (v: NotificationViewState) => NotificationViewState) => {
+        setView((prev) => fn(prev.scope === scope ? prev : createEmptyView(scope)));
+    }, []);
+
+    const isScopeCurrent = useCallback(
+        (scope: string, epoch: number) =>
+            isMountedRef.current &&
+            epochRef.current === epoch &&
+            scopeRef.current === scope &&
+            readLiveScopeName() === scope,
+        [],
+    );
+
     // Sound notification
     const playNotificationSound = useCallback(() => {
         try {
-            const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdG+Bg4l8cXl/g4OHfn1+g4aDh4KAfn+CgoOEfn5+goOEg4B/f4GCgoOFg4CAgICBgYOCgoKBgIGBgYGCgYGBgYGBgoKBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgQ==');
+            const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdG+Bg4l8cXl/g4OHfn1+g4aDh4KAfn+CgoOEfn5+goOEg4B/f4GCgoOFg4CAgICBgYOCgoKBgIGBgYGCgYGBgYGBgoKBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgQ==');
             audio.volume = 0.5;
             audio.play().catch(() => { });
         } catch (e) { }
     }, []);
 
-    const fetchNotifications = useCallback(async () => {
-        try {
-            const res = await api.get('/notifications');
-            const data: NotificationItem[] = Array.isArray(res.data) ? res.data : [];
-            if (isMountedRef.current) {
-                setList((prev) => {
-                    const merged = prev.length === 0 ? data : mergeNotificationLists(prev, data);
-                    setUnreadCount(countUnreadNotifications(merged));
-                    return merged;
-                });
-                setLoading(false);
-            }
-        } catch (e) {
-            console.error('[HeaderNotifications] Failed to fetch notifications:', e);
-            if (isMountedRef.current) {
-                setLoading(false);
-            }
+    const clearHasNewTimer = useCallback(() => {
+        if (hasNewTimerRef.current) {
+            clearTimeout(hasNewTimerRef.current);
+            hasNewTimerRef.current = null;
         }
     }, []);
+
+    const fetchNotifications = useCallback(async () => {
+        const scope = scopeRef.current;
+        const epoch = epochRef.current;
+        if (!scope || !isMountedRef.current) return;
+        const controller = new AbortController();
+        fetchControllersRef.current.add(controller);
+        try {
+            const res = await api.get('/notifications', { signal: controller.signal });
+            // Bỏ kết quả nếu đã đổi scope / phiên (đăng xuất, đổi user, unmount) trong lúc chờ.
+            if (controller.signal.aborted || !isScopeCurrent(scope, epoch)) return;
+            const data: NotificationItem[] = Array.isArray(res.data) ? res.data : [];
+            updateView(scope, (v) => ({
+                ...v,
+                list: v.list.length === 0 ? data : mergeNotificationLists(v.list, data),
+                loading: false,
+            }));
+            // Chỉ tab chủ có publishSync thật; tab phụ cập nhật im lặng.
+            if (data.length > 0) publishSyncRef.current(data);
+        } catch (e) {
+            if (controller.signal.aborted || !isScopeCurrent(scope, epoch)) return;
+            console.error('[HeaderNotifications] Failed to fetch notifications:', e);
+            updateView(scope, (v) => ({ ...v, loading: false }));
+        } finally {
+            fetchControllersRef.current.delete(controller);
+        }
+    }, [isScopeCurrent, updateView]);
 
     // Helper to stop all timers
     const clearAllTimers = useCallback(() => {
@@ -128,29 +197,60 @@ const HeaderNotifications: React.FC = () => {
         }
     }, []);
 
+    const setConnected = useCallback((connected: boolean) => {
+        const scope = scopeRef.current;
+        if (!scope || !isMountedRef.current) return;
+        updateView(scope, (v) => (v.connected === connected ? v : { ...v, connected }));
+    }, [updateView]);
+
     const handleIncomingNotification = useCallback((noti: NotificationItem) => {
-        if (!isMountedRef.current) return;
-        setList((prev) => {
-            const next = mergeNotificationItem(prev, noti);
-            setUnreadCount(countUnreadNotifications(next));
-            return next;
-        });
-        setHasNew(true);
+        const scope = scopeRef.current;
+        if (!isMountedRef.current || !scope) return;
+        // Cùng ID phát lại: chỉ cập nhật danh sách, không báo âm thanh/hiệu ứng lần nữa.
+        const isNew = announcedRef.current.markIfNew(noti.id);
+        updateView(scope, (v) => ({
+            ...v,
+            list: mergeNotificationItem(v.list, noti),
+            hasNew: isNew ? true : v.hasNew,
+        }));
+        if (!isNew) return;
         playNotificationSound();
-        setTimeout(() => {
-            if (isMountedRef.current) setHasNew(false);
+        clearHasNewTimer();
+        hasNewTimerRef.current = setTimeout(() => {
+            hasNewTimerRef.current = null;
+            if (isMountedRef.current && scopeRef.current === scope) {
+                updateView(scope, (v) => (v.hasNew ? { ...v, hasNew: false } : v));
+            }
         }, 3000);
-    }, [playNotificationSound]);
+    }, [playNotificationSound, clearHasNewTimer, updateView]);
+
+    // Danh sách đồng bộ từ tab chủ: cập nhật im lặng (không âm thanh, không hiệu ứng).
+    const handleSyncedList = useCallback((items: NotificationItem[]) => {
+        const scope = scopeRef.current;
+        if (!isMountedRef.current || !scope) return;
+        updateView(scope, (v) => ({
+            ...v,
+            list: v.list.length === 0 ? items : mergeNotificationLists(v.list, items),
+            loading: false,
+        }));
+    }, [updateView]);
+
+    const applyRead = useCallback((scope: string, payload: NotificationReadPayload) => {
+        if (!isMountedRef.current || scopeRef.current !== scope) return;
+        updateView(scope, (v) => ({ ...v, list: markRead(v.list, payload) }));
+    }, [updateView]);
 
     // Handle stream state transitions and actions via pure helper
     const handleStreamEvent = useCallback(async (event: StreamEvent) => {
-        if (!isMountedRef.current || !userId || isClosedDueToHiddenRef.current || leaderSignalRef.current?.aborted) return;
+        if (!isMountedRef.current || !userId || isClosedDueToHiddenRef.current) return;
+        const leaderSignal = leaderSignalRef.current;
+        if (!leaderSignal || leaderSignal.aborted) return;
 
         const decision = decideStreamTransition(streamStateRef.current, event);
         streamStateRef.current = decision.nextState;
 
         if (decision.action === 'open') {
-            setIsConnected(true);
+            setConnected(true);
             publishConnectionRef.current(true);
             if (reconnectTimerRef.current) {
                 clearTimeout(reconnectTimerRef.current);
@@ -167,7 +267,7 @@ const HeaderNotifications: React.FC = () => {
             return;
         }
 
-        setIsConnected(false);
+        setConnected(false);
         publishConnectionRef.current(false);
 
         if (decision.action === 'backoff_reconnect') {
@@ -187,10 +287,20 @@ const HeaderNotifications: React.FC = () => {
                 clearTimeout(reconnectTimerRef.current);
                 reconnectTimerRef.current = null;
             }
+            // Chụp signal của phiên leader + scope TRƯỚC mọi await; sau await chỉ mở SSE nếu phiên đó còn nguyên.
+            const sessionScope = scopeRef.current;
+            const sessionEpoch = epochRef.current;
             try {
                 await fetchNotifications();
                 const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
-                if (isMountedRef.current && token && !leaderSignalRef.current?.aborted) {
+                const sessionStillValid =
+                    !!sessionScope &&
+                    isScopeCurrent(sessionScope, sessionEpoch) &&
+                    leaderSignalRef.current === leaderSignal &&
+                    !leaderSignal.aborted &&
+                    !isClosedDueToHiddenRef.current &&
+                    !isUnloadingRef.current;
+                if (token && sessionStillValid) {
                     connectStreamRef.current();
                 }
             } catch (e) {
@@ -216,11 +326,16 @@ const HeaderNotifications: React.FC = () => {
                 }, STREAM_RECONNECT_INTERVAL_MS);
             }
         }
-    }, [userId, fetchNotifications]);
+    }, [userId, fetchNotifications, isScopeCurrent, setConnected]);
 
     // Main stream connector
     const connectStream = useCallback(() => {
-        if (!isMountedRef.current || !userId || leaderSignalRef.current?.aborted) return;
+        if (!isMountedRef.current || !userId) return;
+        // Từ chối mở SSE ngoài khoá: phải có signal của phiên leader còn sống;
+        // không mở khi tab đã bị đóng do ẩn quá hạn hoặc đang pagehide.
+        const leaderSignal = leaderSignalRef.current;
+        if (!leaderSignal || leaderSignal.aborted) return;
+        if (isClosedDueToHiddenRef.current || isUnloadingRef.current) return;
 
         // Abort any active stream before starting a new one
         if (abortControllerRef.current) {
@@ -230,17 +345,10 @@ const HeaderNotifications: React.FC = () => {
         const controller = new AbortController();
         abortControllerRef.current = controller;
 
-        const leaderSignal = leaderSignalRef.current;
         const onLeaderAbort = () => {
             controller.abort();
         };
-        if (leaderSignal) {
-            if (leaderSignal.aborted) {
-                controller.abort();
-                return;
-            }
-            leaderSignal.addEventListener('abort', onLeaderAbort, { once: true });
-        }
+        leaderSignal.addEventListener('abort', onLeaderAbort, { once: true });
 
         const streamUrl = `${API_URL}/notifications/stream`;
 
@@ -282,7 +390,7 @@ const HeaderNotifications: React.FC = () => {
                 handleStreamEvent({ type: 'failed', status });
             })
             .finally(() => {
-                leaderSignal?.removeEventListener('abort', onLeaderAbort);
+                leaderSignal.removeEventListener('abort', onLeaderAbort);
             });
     }, [userId, handleIncomingNotification, handleStreamEvent]);
 
@@ -295,12 +403,17 @@ const HeaderNotifications: React.FC = () => {
         isMountedRef.current = true;
         isUnloadingRef.current = false;
         isClosedDueToHiddenRef.current = false;
+        // Vào scope mới: phiên mới, xoá state cũ, quên các ID đã báo.
+        epochRef.current += 1;
+        scopeRef.current = userId && scopeName ? scopeName : null;
+        announcedRef.current.reset();
+        clearHasNewTimer();
+        setView(createEmptyView(scopeRef.current));
         if (!userId || !scopeName) {
-            setList([]);
-            setUnreadCount(0);
-            setIsConnected(false);
-            setLoading(false);
-            return;
+            return () => {
+                epochRef.current += 1;
+                scopeRef.current = null;
+            };
         }
 
         const stopLeaderSession = () => {
@@ -312,13 +425,25 @@ const HeaderNotifications: React.FC = () => {
             leaderSignalRef.current = null;
             publishNotificationRef.current = () => {};
             publishConnectionRef.current = () => {};
+            publishSyncRef.current = () => {};
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
                 abortControllerRef.current = null;
             }
             if (isMountedRef.current) {
-                setIsConnected(false);
+                setConnected(false);
             }
+        };
+
+        // Đặt timer nhả khoá nếu tab đang ẩn (kể cả khi khởi tạo/khôi phục phiên lúc tab đã ẩn sẵn).
+        const armHiddenTimer = () => {
+            if (typeof document === 'undefined' || !document.hidden) return;
+            if (hiddenTimerRef.current || isClosedDueToHiddenRef.current) return;
+            hiddenTimerRef.current = setTimeout(() => {
+                hiddenTimerRef.current = null;
+                isClosedDueToHiddenRef.current = true;
+                stopLeaderSession();
+            }, HIDDEN_TAB_DISCONNECT_MS);
         };
 
         const startLeaderSession = () => {
@@ -327,11 +452,19 @@ const HeaderNotifications: React.FC = () => {
             streamStateRef.current = { ...INITIAL_STREAM_STATE };
             leaderHandleRef.current = startNotificationStreamLeader({
                 scopeName,
-                onBecomeLeader: ({ signal, isShared, publishNotification, publishConnectionState }) => {
-                    if (!isMountedRef.current || signal.aborted || isClosedDueToHiddenRef.current) return;
+                onBecomeLeader: ({ signal, isShared, publishNotification, publishConnectionState, publishSync }) => {
+                    if (
+                        !isMountedRef.current ||
+                        signal.aborted ||
+                        isClosedDueToHiddenRef.current ||
+                        isUnloadingRef.current
+                    ) {
+                        return;
+                    }
                     leaderSignalRef.current = signal;
                     publishNotificationRef.current = publishNotification;
                     publishConnectionRef.current = publishConnectionState;
+                    publishSyncRef.current = publishSync;
                     streamStateRef.current = { ...INITIAL_STREAM_STATE };
                     if (isShared && Date.now() - startedAt > 500) {
                         fetchNotifications();
@@ -341,12 +474,24 @@ const HeaderNotifications: React.FC = () => {
                 onNotification: (noti) => {
                     handleIncomingNotification(noti);
                 },
+                onSync: handleSyncedList,
+                onRead: (payload) => {
+                    const scope = scopeRef.current;
+                    if (scope) applyRead(scope, payload);
+                },
                 onConnectionStateChange: (connected) => {
-                    if (isMountedRef.current) {
-                        setIsConnected(connected);
-                    }
+                    setConnected(connected);
                 },
             });
+            armHiddenTimer();
+        };
+
+        const rejoinIfClosed = () => {
+            if (!isClosedDueToHiddenRef.current) return;
+            isClosedDueToHiddenRef.current = false;
+            // Catch up missed events & rejoin leader election
+            fetchNotifications();
+            startLeaderSession();
         };
 
         fetchNotifications();
@@ -368,46 +513,60 @@ const HeaderNotifications: React.FC = () => {
         // Handle tab visibility (hidden > 5 minutes -> close stream & release leader lock)
         const handleVisibilityChange = () => {
             if (document.hidden) {
-                hiddenTimerRef.current = setTimeout(() => {
-                    isClosedDueToHiddenRef.current = true;
-                    stopLeaderSession();
-                }, HIDDEN_TAB_DISCONNECT_MS);
+                armHiddenTimer();
             } else {
                 if (hiddenTimerRef.current) {
                     clearTimeout(hiddenTimerRef.current);
                     hiddenTimerRef.current = null;
                 }
-                if (isClosedDueToHiddenRef.current) {
-                    isClosedDueToHiddenRef.current = false;
-                    // Catch up missed events & rejoin leader election
-                    fetchNotifications();
-                    startLeaderSession();
-                }
+                rejoinIfClosed();
             }
         };
 
+        // Tab bị đóng băng (Page Lifecycle): nhả khoá ngay để tab khác tiếp quản; khi resume mà đang hiển thị thì vào lại.
+        const handleFreeze = () => {
+            isClosedDueToHiddenRef.current = true;
+            stopLeaderSession();
+        };
+        const handleResume = () => {
+            if (!document.hidden) rejoinIfClosed();
+        };
+
         document.addEventListener('visibilitychange', handleVisibilityChange);
+        document.addEventListener('freeze', handleFreeze);
+        document.addEventListener('resume', handleResume);
         window.addEventListener('pagehide', handlePageHide);
         window.addEventListener('pageshow', handlePageShow);
 
         return () => {
             isMountedRef.current = false;
+            // Kết thúc phiên scope: huỷ mọi GET đang chờ, vô hiệu hoá kết quả muộn.
+            epochRef.current += 1;
+            scopeRef.current = null;
+            fetchControllersRef.current.forEach((c) => c.abort());
+            fetchControllersRef.current.clear();
+            announcedRef.current.reset();
+            clearHasNewTimer();
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            document.removeEventListener('freeze', handleFreeze);
+            document.removeEventListener('resume', handleResume);
             window.removeEventListener('pagehide', handlePageHide);
             window.removeEventListener('pageshow', handlePageShow);
             stopLeaderSession();
         };
-    }, [userId, scopeName, fetchNotifications, connectStream, handleIncomingNotification, clearAllTimers]);
+    }, [userId, scopeName, fetchNotifications, connectStream, handleIncomingNotification, handleSyncedList, applyRead, setConnected, clearAllTimers, clearHasNewTimer]);
 
     const handleRead = async (item: NotificationItem) => {
         if (!item.is_read) {
+            const scope = scopeRef.current;
+            const epoch = epochRef.current;
             try {
                 await api.post(`/notifications/${item.id}/read`);
-                setList((prev) => {
-                    const next = prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n));
-                    setUnreadCount(countUnreadNotifications(next));
-                    return next;
-                });
+                // Chỉ áp dụng nếu scope + phiên còn trùng lúc gửi (tránh áp kết quả của tài khoản cũ).
+                if (scope && isScopeCurrent(scope, epoch)) {
+                    applyRead(scope, { ids: [item.id] });
+                    leaderHandleRef.current?.publishRead({ ids: [item.id] });
+                }
             } catch (e) {
                 console.error('[HeaderNotifications] Failed to mark read:', e);
             }
@@ -424,10 +583,14 @@ const HeaderNotifications: React.FC = () => {
     };
 
     const handleReadAll = async () => {
+        const scope = scopeRef.current;
+        const epoch = epochRef.current;
         try {
             await api.post('/notifications/read-all');
-            setList((prev) => prev.map((n) => ({ ...n, is_read: true })));
-            setUnreadCount(0);
+            if (scope && isScopeCurrent(scope, epoch)) {
+                applyRead(scope, { all: true });
+                leaderHandleRef.current?.publishRead({ all: true });
+            }
         } catch (e) {
             console.error('[HeaderNotifications] Failed to read all:', e);
         }
