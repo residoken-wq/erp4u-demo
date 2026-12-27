@@ -1,3 +1,7 @@
+export function needsStaffConfirmation(quote: { is_design_order?: boolean; has_verification_contact?: boolean }) {
+    return !quote.is_design_order && quote.has_verification_contact === false;
+}
+
 interface PortalItem {
     product_name_real?: string | null;
     product?: { name?: string | null } | null;

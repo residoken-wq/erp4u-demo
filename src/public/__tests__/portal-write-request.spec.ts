@@ -105,6 +105,29 @@ describe('Portal write idempotency', () => {
         expect(customerAction).toHaveBeenCalledWith('demo', 'ACCEPT', expect.any(Object), manager);
     });
 
+    it('requires staff confirmation when no sales contact exists but still allows REJECT', async () => {
+        const { host, manager } = makeTransactionHost();
+        const customer = { id: 12, phone: null, email: ' ', contacts: [{ phone: '', email: null }] };
+        manager.findOne = jest.fn(async (entity: unknown) =>
+            entity === 'SalesOrder' ? { id: 1, customer_id: 12 } : customer) as any;
+        const customerAction = jest.fn().mockResolvedValue({ status: 'CANCELLED' });
+        const controller = new PublicController({ manager: host } as any, { customerAction } as any, null, null, undefined, null);
+        for (const verification of [undefined, '0900000001']) {
+            await expect(controller.portalQuoteAction('demo', { action: 'ACCEPT', verification }, { headers: {} }))
+                .rejects.toMatchObject({
+                    status: HttpStatus.BAD_REQUEST,
+                    response: {
+                        code: 'CONTACT_REQUIRED',
+                        message: 'Vui lòng liên hệ nhân viên phụ trách để xác nhận báo giá.',
+                    },
+                });
+        }
+        expect(customerAction).not.toHaveBeenCalled();
+        await expect(controller.portalQuoteAction('demo', { action: 'REJECT' }, { headers: {} }))
+            .resolves.toEqual({ status: 'CANCELLED' });
+        expect(customerAction).toHaveBeenCalledTimes(1);
+    });
+
     it('rejects sales quote ACCEPT with missing or wrong verification without calling customerAction, and allows retry', async () => {
         const { host, manager } = makeTransactionHost();
         manager.findOne = jest.fn(async (entity: unknown) => {

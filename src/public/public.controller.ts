@@ -59,6 +59,11 @@ const PORTAL_VERIFICATION_ERROR = 'Không xác thực được thông tin. Vui l
 type PortalContact = { id?: number; phone?: string | null; email?: string | null };
 type PortalCustomer = PortalContact & { id?: number; contacts?: PortalContact[] };
 
+function hasPortalContact(customer?: PortalCustomer | null): boolean {
+    return !!customer && [customer, ...(customer.contacts ?? [])].some(contact =>
+        decryptRawPii(contact.phone).trim() || decryptRawPii(contact.email).trim());
+}
+
 function matchesPortalContact(customer: PortalCustomer, input: string): boolean {
     const contacts = [customer, ...(customer.contacts ?? [])];
     if (input.includes('@')) {
@@ -347,6 +352,8 @@ export class PublicController {
         return {
             ...this.signPortalSamples(this.toPublicQuote(quote)),
             is_design_order: isDesignOrder,
+            ...(!isDesignOrder && quote.status === 'QUOTATION'
+                ? { has_verification_contact: hasPortalContact(quote.customer) } : {}),
             company_info: companyInfo,
             watermark_image: watermarkConfig?.value || '',
             print_header_banner: bannerConfig?.value || '',
@@ -466,17 +473,24 @@ export class PublicController {
     private async verifyPortalCustomerContact(
         customerId: number | null | undefined,
         verification: string | undefined,
+        kind: 'sales' | 'design',
         manager?: EntityManager,
     ) {
         const input = typeof verification === 'string' ? verification.trim() : '';
-        const customer = customerId && input && typeof manager?.findOne === 'function'
+        const customer = customerId && (input || kind === 'sales') && typeof manager?.findOne === 'function'
             ? await manager.findOne<PortalCustomer>('Customer', {
                 where: { id: customerId },
                 relations: ['contacts'],
                 select: { id: true, phone: true, email: true, contacts: { id: true, phone: true, email: true } },
             })
             : null;
-        if (!customer || !matchesPortalContact(customer, input)) {
+        if (kind === 'sales' && !hasPortalContact(customer)) {
+            throw new HttpException({
+                code: 'CONTACT_REQUIRED',
+                message: 'Vui lòng liên hệ nhân viên phụ trách để xác nhận báo giá.',
+            }, HttpStatus.BAD_REQUEST);
+        }
+        if (!input || !customer || !matchesPortalContact(customer, input)) {
             throw new HttpException(PORTAL_VERIFICATION_ERROR, HttpStatus.BAD_REQUEST);
         }
     }
@@ -504,7 +518,7 @@ export class PublicController {
                     assertPortalDesignRespondable(designOrder.status);
                     if (body.action === 'ACCEPT') {
                         const customerId = designOrder.customer_id ?? designOrder.customer?.id;
-                        await this.verifyPortalCustomerContact(customerId, body.verification, manager);
+                        await this.verifyPortalCustomerContact(customerId, body.verification, 'design', manager);
                     }
                     const status = portalDesignStatus(body.action);
                     if (manager) {
@@ -522,10 +536,6 @@ export class PublicController {
                 }
             }
             if (body.action === 'ACCEPT') {
-                const input = typeof body.verification === 'string' ? body.verification.trim() : '';
-                if (!input) {
-                    throw new HttpException(PORTAL_VERIFICATION_ERROR, HttpStatus.BAD_REQUEST);
-                }
                 let salesOrder: { id: number; customer_id?: number | null; customer?: PortalCustomer | null } | null = null;
                 if (typeof manager?.findOne === 'function') {
                     try {
@@ -544,7 +554,7 @@ export class PublicController {
                     }
                 }
                 const customerId = salesOrder?.customer_id ?? salesOrder?.customer?.id;
-                await this.verifyPortalCustomerContact(customerId, input, manager);
+                await this.verifyPortalCustomerContact(customerId, body.verification, 'sales', manager);
             }
             return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata, manager));
         });

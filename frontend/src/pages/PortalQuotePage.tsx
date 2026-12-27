@@ -1,7 +1,7 @@
 import { PrintButton } from '../components/QuotationTemplate';
 import React, { useEffect, useRef, useState } from 'react';
 import { portalHeader } from '../utils/portalOrder';
-import { isValidPortalContactFormat, portalProductName, portalStatus } from '../utils/portalQuote';
+import { isValidPortalContactFormat, needsStaffConfirmation, portalProductName, portalStatus } from '../utils/portalQuote';
 import { formatCurrencyVND } from '../utils/alertsHelper';
 import './PortalQuotePage.css';
 import SafeHtml from '../components/common/SafeHtml';
@@ -198,7 +198,7 @@ const PortalQuote: React.FC = () => {
 
     const submitDecision = async () => {
         if (!pending || submitting.current || decision) return;
-        if (pending === 'ACCEPT' && !validContact()) return;
+        if (pending === 'ACCEPT' && (needsStaffConfirmation(data) || !validContact())) return;
         submitting.current = true;
         setSending(true);
         try {
@@ -230,7 +230,11 @@ const PortalQuote: React.FC = () => {
             window.scrollTo(0, 0);
             await fetchQuote();
         } catch (error) {
-            if (axios.isAxiosError(error) && error.response?.status === 409) {
+            if (pending === 'ACCEPT' && axios.isAxiosError(error) && error.response?.data?.code === 'CONTACT_REQUIRED') {
+                setPending(null);
+                setVerifyInput('');
+                setData({ ...data, has_verification_contact: false });
+            } else if (axios.isAxiosError(error) && error.response?.status === 409) {
                 setPending(null);
                 const serverMessage = data.is_design_order ? (error.response?.data as any)?.message : undefined;
                 message.error(typeof serverMessage === 'string' && serverMessage
@@ -307,6 +311,7 @@ const PortalQuote: React.FC = () => {
     const canRespond = !decision && (data.is_design_order
         ? ['DEMO_SENT', 'CUSTOMER_REVIEWING'].includes(data.status)
         : data.status === 'QUOTATION');
+    const staffConfirmation = needsStaffConfirmation(data);
     const subject = data.is_design_order ? 'bản thiết kế' : `báo giá ${version} với tổng tiền ${formatCurrencyVND(totals.totalAmount)}`;
 
     let currentStep = 0;
@@ -614,9 +619,13 @@ const PortalQuote: React.FC = () => {
                 {canRespond && (
                     <div className="portal-actions no-print">
                         <Button danger disabled={sending} onClick={() => handleAction('REJECT')}>Từ chối</Button>
-                        <Button type="primary" disabled={sending} onClick={() => handleAction('ACCEPT')}>
-                            {data.is_design_order ? 'Duyệt thiết kế' : 'Xác nhận'}
-                        </Button>
+                        {staffConfirmation ? (
+                            <span role="status" style={{ flex: 2 }}>Vui lòng liên hệ nhân viên phụ trách để xác nhận báo giá.</span>
+                        ) : (
+                            <Button type="primary" disabled={sending} onClick={() => handleAction('ACCEPT')}>
+                                {data.is_design_order ? 'Duyệt thiết kế' : 'Xác nhận'}
+                            </Button>
+                        )}
                     </div>
                 )}
                 <details className="portal-panel no-print">
@@ -1381,7 +1390,7 @@ const PortalQuote: React.FC = () => {
             </Modal>
             <Modal
                 title={pending === 'ACCEPT' ? 'Xác thực thông tin' : 'Xác nhận từ chối'}
-                open={!!pending}
+                open={!!pending && !(pending === 'ACCEPT' && staffConfirmation)}
                 onOk={submitDecision}
                 onCancel={() => !sending && setPending(null)}
                 confirmLoading={sending}
@@ -1392,7 +1401,7 @@ const PortalQuote: React.FC = () => {
                 cancelText="Hủy"
             >
                 <p>{pending === 'ACCEPT' ? 'Xác nhận' : 'Từ chối'} {subject}? Bên bán sẽ được thông báo.</p>
-                {pending === 'ACCEPT' && <div>
+                {pending === 'ACCEPT' && !staffConfirmation && <div>
                     <p>Nhập số điện thoại hoặc email bạn đã cung cấp cho bên bán.</p>
                     <Input
                         placeholder="Nhập SĐT hoặc Email..."

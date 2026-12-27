@@ -108,6 +108,7 @@ describe('public route security', () => {
         );
         const result: any = await controller.getPortalQuote('demo', { headers: {}, socket: {} });
         expect(result.note).toBe('Ghi chú gửi khách');
+        expect(result.has_verification_contact).toBe(false);
         expect(result).not.toHaveProperty('internal_note');
         expect(result.items[0]).not.toHaveProperty('internal_note');
     });
@@ -164,6 +165,7 @@ describe('public route security', () => {
         );
 
         const quoteRes: any = await controller.getPortalQuote('demo', { headers: {}, socket: {} });
+        expect(quoteRes.has_verification_contact).toBe(true);
         expect(quoteRes.customer).toEqual({
             name: 'Công ty Demo 01',
             address: '123 Đường Demo',

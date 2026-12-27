@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidPortalContactFormat, portalProductName, portalStatus } from '../portalQuote.ts';
+import { isValidPortalContactFormat, needsStaffConfirmation, portalProductName, portalStatus } from '../portalQuote.ts';
+
+test('Chỉ yêu cầu nhân viên xác nhận khi báo giá bán được đánh dấu thiếu liên hệ', () => {
+    assert.equal(needsStaffConfirmation({ has_verification_contact: false }), true);
+    assert.equal(needsStaffConfirmation({ has_verification_contact: true }), false);
+    assert.equal(needsStaffConfirmation({ is_design_order: true, has_verification_contact: false }), false);
+    assert.equal(needsStaffConfirmation({}), false);
+});
 
 test('Tên sản phẩm ưu tiên tên trên báo giá rồi đến danh mục khi thiếu nội dung VAT', () => {
     const item = { product: { name: 'Sản phẩm Demo' }, sku: 'DEMO' };
