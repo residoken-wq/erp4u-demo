@@ -258,7 +258,7 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
 
     // Flag true -> returns 404 ONLY for files present in private/, still serves unmigrated erp_* product images and public files
     const { service: blockedService } = createService(undefined, 'true');
-    for (const [folder, method] of [['_originals', 'serveOriginalFile'], ['_b2b', 'serveB2BFile']] as const) {
+    for (const [folder, method] of [['_b2b', 'serveB2BFile']] as const) { // #637: route ảnh gốc _originals đã gỡ
       await fs.promises.mkdir(path.join(publicDir, folder), { recursive: true });
       await fs.promises.writeFile(path.join(publicDir, folder, 'erp_legacy_doc.pdf'), 'demo');
       const res = makeRes();

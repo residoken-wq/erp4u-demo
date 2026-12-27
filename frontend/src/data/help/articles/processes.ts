@@ -1068,7 +1068,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/CrmPage.tsx:253",
             "src/sales/sales.controller.ts:315",
             "frontend/src/pages/CrmPage.tsx:254",
-            "src/system/system.controller.ts:161",
+            "src/system/system.controller.ts:167",
         ],
         related: ['WEB-001', 'WEB-002', 'WEB-003', 'WEB-004', 'WEB-006', 'WEB-008', 'SAL-006', 'SAL-022', 'BP-001', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/orders' },
