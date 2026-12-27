@@ -1,3 +1,4 @@
+import { unsignedFileUrl } from '../storage/unsigned-file-url';
 import * as sanitizeHtml from 'sanitize-html';
 
 export const ALLOWED_TAGS = [
@@ -39,8 +40,9 @@ export const SANITIZER_OPTIONS: sanitizeHtml.IOptions = {
       };
     },
     img: (tagName, attribs) => {
-      const src = (attribs.src || '').trim();
+      const src = unsignedFileUrl((attribs.src || '').trim());
       if (
+        src.startsWith('/api/files/') ||
         src.startsWith('/uploads/') ||
         src.startsWith('http://') ||
         src.startsWith('https://')

@@ -34,12 +34,12 @@ describe('PublicController portal sample image signing', () => {
     if (tmpRoot) await fs.promises.rm(tmpRoot, { recursive: true, force: true });
   });
 
-  function createController(quoteData: any) {
+  function createController(quoteData: any, requests = {}) {
     const configRepo = {
       findOne: jest.fn().mockResolvedValue(null),
       manager: {
         connection: { options: { type: 'sqlite' } },
-        transaction: (cb: (tx: any) => Promise<unknown>) => cb({ getRepository: () => ({}) }),
+        transaction: (cb: (tx: any) => Promise<unknown>) => cb({ connection: { options: { type: 'sqlite' } }, getRepository: () => requests }),
       },
     } as any;
 
@@ -138,6 +138,32 @@ describe('PublicController portal sample image signing', () => {
     expect(res.approved_sample_images[0]).toMatch(
       /^\/api\/files\/s\/erp_default_ok\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
     );
+  });
+
+  it('stores unsigned samples and re-signs only images on replay', async () => {
+    const requests = { findOneBy: jest.fn().mockResolvedValue(null), insert: jest.fn() };
+    const controller = createController({
+      id: 13, sample_image_url: '/api/files/internal.pdf',
+      approved_sample_images: ['/api/files/s/a.JPG?exp=1&sig=abc', '/api/files/b.svg', '/api/files/c.pdf?x=.png'],
+    }, requests);
+    const action = () => TenantContext.run(DEFAULT_TENANT_CONTEXT, () =>
+      controller.portalQuoteAction('quote-13', { action: 'REJECT' }, { headers: {} }, 'demo-request-13'));
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(100000);
+    try {
+      const first = await action();
+      expect(first.sample_image_url).toBeNull();
+      expect(first.approved_sample_images).toEqual([expect.stringMatching(/^\/api\/files\/s\/a\.JPG\?/)]);
+      const stored = requests.insert.mock.calls[0][0];
+      expect(stored.response.approved_sample_images[0]).toBe('/api/files/a.JPG');
+      requests.findOneBy.mockResolvedValue(stored);
+      clock.mockReturnValue(2000000);
+      const replay = await action();
+      expect(replay.approved_sample_images[0]).not.toBe(first.approved_sample_images[0]);
+      expect(requests.insert).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(stored.response)).not.toContain('sig=');
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('preserves /uploads/* sample URLs unchanged when private uploads flag is off', async () => {

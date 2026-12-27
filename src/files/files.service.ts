@@ -90,6 +90,7 @@ export class FilesService {
       rawKey.includes('\0') ||
       rawKey.includes('\\') ||
       rawKey.includes('..') ||
+      lowerRaw.includes('%2f') ||
       lowerRaw.includes('%2e') ||
       lowerRaw.includes('%5c') ||
       lowerRaw.includes('%00')
@@ -109,9 +110,10 @@ export class FilesService {
       decoded.includes('\0') ||
       decoded.includes('\\') ||
       decoded.includes('..') ||
+      decoded.includes('%') ||
       decoded.startsWith('/') ||
       decoded.endsWith('/') ||
-      /[\x00-\x1f\x7f<>:"|?*\s]/.test(decoded)
+      /[\x00-\x1f\x7f<>:"|?*#]/.test(decoded)
     ) {
       throw new NotFoundException('File not found');
     }
@@ -120,7 +122,7 @@ export class FilesService {
     if (
       segments.some(
         (seg) =>
-          !seg ||
+          !seg || seg.trim() !== seg ||
           seg === '.' ||
           seg === '..' ||
           RESERVED_PREFIX_SEGMENTS.has(seg.toLowerCase()),
@@ -151,13 +153,15 @@ export class FilesService {
     let candidate = rawInput.trim();
     if (candidate.startsWith('/api/files/')) {
       candidate = candidate.slice('/api/files/'.length);
+    } else if (candidate.includes('%')) {
+      throw new NotFoundException('File not found');
     }
     const key = this.validateTenantScopedKey(candidate);
 
     let ttl = DEFAULT_FILE_SIGN_TTL_SECONDS;
     if (ttlSeconds !== undefined && ttlSeconds !== null) {
       const parsed = Number(ttlSeconds);
-      if (!Number.isFinite(parsed) || parsed <= 0) {
+      if (!Number.isFinite(parsed) || parsed < 1) {
         throw new BadRequestException('TTL không hợp lệ');
       }
       ttl = Math.min(MAX_FILE_SIGN_TTL_SECONDS, Math.floor(parsed));
@@ -196,7 +200,7 @@ export class FilesService {
     }
 
     const nowSeconds = Math.floor(Date.now() / 1000);
-    if (exp < nowSeconds || exp - nowSeconds > MAX_FILE_SIGN_TTL_SECONDS) {
+    if (exp <= nowSeconds || exp - nowSeconds > MAX_FILE_SIGN_TTL_SECONDS) {
       throw new ForbiddenException('Liên kết tệp đã hết hạn');
     }
 
@@ -257,8 +261,8 @@ export class FilesService {
     const dispositionType = INLINE_SAFE_EXTENSIONS.has(ext)
       ? 'inline'
       : 'attachment';
-    const asciiFallback = filename.replace(/["\\\r\n]/g, '_');
-    const encodedName = encodeURIComponent(filename);
+    const asciiFallback = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
+    const encodedName = encodeURIComponent(filename).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Cache-Control', 'private, no-store');

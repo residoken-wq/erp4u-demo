@@ -243,6 +243,10 @@ test('normalizeSignedUrlsForStorage strips signature query params back to canoni
 
   const html =
     '<p><img src="http://localhost:3000/api/files/s/tenant_a/erp_img.png?exp=123&sig=abc"><img src="/api/files/s/erp_root.jpg?exp=456&sig=def"><img src="/uploads/pub.png"></p>';
+  assert.equal(
+    mod.normalizeSignedUrlsForStorage(`<img src="/api/files/s/demo'01.png?exp=1&amp;sig=abc"><img src='/api/files/s/demo.png?exp=2&sig=a'>`),
+    `<img src="/api/files/demo'01.png"><img src='/api/files/demo.png'>`,
+  );
   const normalized = mod.normalizeSignedUrlsForStorage(html, 'http://localhost:3000/api');
   assert.equal(
     normalized,

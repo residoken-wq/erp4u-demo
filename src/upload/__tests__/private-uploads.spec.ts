@@ -80,6 +80,15 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
     buffer: Buffer.from('small-png-bytes'),
   } as Express.Multer.File;
 
+  it.each(['100%.pdf', 'a..b.pdf', 'ảnh mẫu.png'])('stores a safe private key for %s', async originalname => {
+    const { service } = createService(true);
+    const result = await service.uploadFile({ ...samplePdf, originalname }, 'erp', 'FINANCE');
+    expect(result.key).toMatch(/^[A-Za-z0-9._-]+$/);
+    expect(result.key).not.toContain('..');
+    expect(result.url).toBe('/api/files/' + result.key);
+    expect(fs.existsSync(path.join(privateDir, result.key))).toBe(true);
+  });
+
   it('keeps legacy /uploads behavior 100% unchanged when PRIVATE_UPLOADS_ENABLED is false or unset', async () => {
     for (const flag of [undefined, false, 'false']) {
       const { service } = createService(flag);
@@ -106,7 +115,7 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
       expect(fs.existsSync(path.join(privateDir, 'tenant_a', 'erp_chung_tu_01.pdf'))).toBe(true);
       expect(fs.existsSync(path.join(publicDir, 'tenant_a', 'erp_chung_tu_01.pdf'))).toBe(false);
 
-      for (const mod of ['FINANCE', 'HR', 'PRODUCTION', 'PURCHASE', 'DISCUSSION', 'PRODUCT,PRODUCTION']) {
+      for (const mod of ['FINANCE', 'PRODUCTION', 'PURCHASE', 'PRODUCT,PRODUCTION']) {
         const imgRes = await service.uploadImage(samplePng, 'erp', mod);
         expect(imgRes.url.startsWith('/api/files/tenant_a/')).toBe(true);
         expect(fs.existsSync(path.join(privateDir, imgRes.key))).toBe(true);
@@ -119,6 +128,8 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
       // SALES without source='erp', CMS, PRODUCT, SYSTEM stay public
       for (const [mod, src] of [
         ['SALES', undefined],
+        ['HR', 'erp'],
+        ['DISCUSSION', 'erp'],
         ['CMS', 'cms'],
         ['PRODUCT', undefined],
         ['SYSTEM', undefined],

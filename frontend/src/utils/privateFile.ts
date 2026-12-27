@@ -266,6 +266,6 @@ export function normalizeSignedUrlsForStorage(html: string, apiUrl: string = API
   const apiBase = getApiBase(apiUrl);
   const escapedBase = apiBase ? apiBase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
   const prefix = escapedBase ? `(?:${escapedBase})?` : '';
-  const signedPattern = new RegExp(`${prefix}/api/files/s/([^"'\\s?#<>]+)\\?[^"'\\s<>]*`, 'g');
+  const signedPattern = new RegExp(`${prefix}/api/files/s/([^"\\s?#<>]+)\\?[^"'\\s<>]*`, 'g');
   return html.replace(signedPattern, '/api/files/$1');
 }

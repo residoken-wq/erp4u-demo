@@ -1,3 +1,4 @@
+import { unsignedFileUrl } from '../common/storage/unsigned-file-url';
 import { confirmedEstimate } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
 import { loadParts } from '../common/cost-snapshot/load-parts';
@@ -2531,8 +2532,10 @@ export class SalesService {
 
             // --- SAMPLE IMAGES ---
             if (data.approved_sample_images !== undefined) {
-                order.approved_sample_images = data.approved_sample_images;
-                await orders.update(id, { approved_sample_images: data.approved_sample_images });
+                order.approved_sample_images = Array.isArray(data.approved_sample_images)
+                    ? data.approved_sample_images.map((url: unknown) => typeof url === 'string' ? unsignedFileUrl(url) : url)
+                    : data.approved_sample_images;
+                await orders.update(id, { approved_sample_images: order.approved_sample_images });
             }
 
             // --- INVOICE INFO ---

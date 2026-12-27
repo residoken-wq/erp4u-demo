@@ -1,3 +1,4 @@
+import { unsignedFileUrl } from '../common/storage/unsigned-file-url';
 import { PrintTemplatesService } from '../print-templates/print-templates.service';
 import { publicPrintOption } from '../common/print-template/public-option';
 import { FilesService } from '../files/files.service';
@@ -340,7 +341,7 @@ export class PublicController {
         const companyInfo = await this.systemService.getCompanyConfig();
 
         return {
-            ...this.toPublicQuote(quote),
+            ...this.signPortalSamples(this.toPublicQuote(quote)),
             is_design_order: isDesignOrder,
             company_info: companyInfo,
             watermark_image: watermarkConfig?.value || '',
@@ -376,13 +377,12 @@ export class PublicController {
                 safeQuote[key] = quote[key];
             }
         }
-        if (safeQuote.sample_image_url !== undefined) {
-            safeQuote.sample_image_url = this.signPortalSampleUrl(safeQuote.sample_image_url);
+        if (typeof safeQuote.sample_image_url === 'string') {
+            safeQuote.sample_image_url = unsignedFileUrl(safeQuote.sample_image_url);
         }
         if (Array.isArray(safeQuote.approved_sample_images)) {
             safeQuote.approved_sample_images = safeQuote.approved_sample_images
-                .map((url: unknown) => this.signPortalSampleUrl(url))
-                .filter((url: unknown) => typeof url === 'string' && url.length > 0);
+                .filter((url: unknown) => typeof url === 'string').map(unsignedFileUrl);
         }
         if (quote.contract_variables !== undefined) {
             safeQuote.contract_variables = filterPublicContractVariables(quote.contract_variables);
@@ -460,7 +460,7 @@ export class PublicController {
         const userAgent = req.headers['user-agent'];
         const metadata = { ip, userAgent };
 
-        return runPortalWrite(this.configRepo?.manager, ['quote-action', uuid.toLowerCase()], body, requestKey, async manager => {
+        const result = await runPortalWrite(this.configRepo?.manager, ['quote-action', uuid.toLowerCase()], body, requestKey, async manager => {
             if (this.designsService) {
                 const designOrder = await this.designsService.getDesignOrderByUuid(uuid, manager);
                 if (designOrder) {
@@ -496,6 +496,7 @@ export class PublicController {
             }
             return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata, manager));
         });
+        return this.signPortalSamples(result);
     }
 
     @Public()
@@ -512,13 +513,28 @@ export class PublicController {
             manager => this.salesService.portalAddComment(uuid, body, manager), toPublicQuoteComment);
     }
 
-    private signPortalSampleUrl(rawUrl: unknown): unknown {
-        if (typeof rawUrl !== 'string') return rawUrl;
-        const trimmed = rawUrl.trim();
-        if (!trimmed.startsWith('/api/files/') || trimmed.startsWith('/api/files/s/')) {
-            return rawUrl;
+    private signPortalSamples(quote: any) {
+        if (!quote) return quote;
+        // Never mutate the response retained by runPortalWrite.
+        const safeQuote = { ...quote };
+        if (safeQuote.sample_image_url !== undefined) {
+            safeQuote.sample_image_url = this.signPortalSampleUrl(safeQuote.sample_image_url);
         }
-        if (!this.filesService) return rawUrl;
+        if (Array.isArray(safeQuote.approved_sample_images)) {
+            safeQuote.approved_sample_images = safeQuote.approved_sample_images
+                .map((url: unknown) => this.signPortalSampleUrl(url))
+                .filter((url: unknown) => typeof url === 'string' && url.length > 0);
+        }
+        return safeQuote;
+    }
+
+    private signPortalSampleUrl(rawUrl: unknown): unknown {
+        if (typeof rawUrl !== 'string') return null;
+        // Older replay entries can contain an expired signed URL.
+        const trimmed = unsignedFileUrl(rawUrl.trim());
+        if (!/\.(?:jpe?g|png|webp|gif)$/i.test(trimmed.split(/[?#]/)[0])) return null;
+        if (!trimmed.startsWith('/api/files/')) return rawUrl;
+        if (!this.filesService || trimmed.startsWith('/api/files/s/') || /[?#]/.test(trimmed)) return null;
         try {
             return this.filesService.signFile(trimmed).url;
         } catch {
