@@ -272,7 +272,7 @@ describeSuite('Internal Communications Security (Integration - Real DB & Migrati
         .expect(404);
     });
 
-    it('GET portal theo uuid không chứa bình luận INTERNAL, không chứa mentioned_user_ids, và assigned_to chỉ có đúng 4 keys', async () => {
+    it('GET portal theo uuid không chứa bình luận INTERNAL, không chứa mentioned_user_ids, và assigned_to chỉ có full_name (không lộ SĐT/email nhân viên — #638)', async () => {
       const res = await request(app!.getHttpServer())
         .get(`/api/public/portal/quote/${TEST_QUOTE_UUID}`)
         .set('x-test-tenant', TEST_SCHEMA)
@@ -287,12 +287,12 @@ describeSuite('Internal Communications Security (Integration - Real DB & Migrati
         expect(c).not.toHaveProperty('mentioned_user_ids');
       }
 
-      // Check assigned_to contact info: exactly 4 keys
+      // #638: báo giá công khai chỉ trả tên nhân viên phụ trách, không trả id/SĐT/email
       expect(quote.assigned_to).toBeDefined();
-      expect(quote.assigned_to.id).toBe(2);
       expect(quote.assigned_to.full_name).toBe('Nhân viên A');
-      expect(quote.assigned_to.phone).toBe('0900000001');
-      expect(Object.keys(quote.assigned_to).sort()).toEqual(['email', 'full_name', 'id', 'phone']);
+      expect(Object.keys(quote.assigned_to)).toEqual(['full_name']);
+      expect(quote.assigned_to.phone).toBeUndefined();
+      expect(quote.assigned_to.email).toBeUndefined();
       expect(quote.assigned_to.ip_address).toBeUndefined();
       expect(quote.assigned_to.username).toBeUndefined();
       expect(quote.assigned_to.group).toBeUndefined();
