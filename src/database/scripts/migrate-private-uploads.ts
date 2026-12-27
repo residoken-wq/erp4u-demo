@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { privateModuleFolder } from '../../files/private-file-modules';
 import * as fs from 'fs';
 import * as path from 'path';
 import { resolveContainedFile } from '../../common/storage/resolve-contained-file';
@@ -22,40 +23,39 @@ export interface MigrationTarget {
   table: string;
   column: string;
   kind: ColumnKind;
+  module: 'finance' | 'sales' | 'production' | 'hr';
 }
 
 export const MIGRATION_TARGETS: readonly MigrationTarget[] = [
   // Finance & VAT invoices
-  { table: 'transactions', column: 'attachments', kind: 'simple_json' },
-  { table: 'transactions', column: 'vat_invoice_url', kind: 'string' },
+  { table: 'transactions', column: 'attachments', kind: 'simple_json', module: 'finance' },
+  { table: 'transactions', column: 'vat_invoice_url', kind: 'string', module: 'finance' },
   // Sales deliveries (POD)
-  { table: 'sales_deliveries', column: 'attachments', kind: 'simple_json' },
+  { table: 'sales_deliveries', column: 'attachments', kind: 'simple_json', module: 'sales' },
   // PFO milestones & QC records
-  { table: 'pfo_milestones', column: 'evidence_photo_url', kind: 'string' },
-  { table: 'pfo_qc_records', column: 'attachment_url', kind: 'string' },
-  { table: 'pfo_qc_records', column: 'defects', kind: 'simple_json_obj' },
+  { table: 'pfo_milestones', column: 'evidence_photo_url', kind: 'string', module: 'production' },
+  { table: 'pfo_qc_records', column: 'attachment_url', kind: 'string', module: 'production' },
+  { table: 'pfo_qc_records', column: 'defects', kind: 'simple_json_obj', module: 'production' },
   // HR candidates
-  { table: 'candidates', column: 'cv_url', kind: 'string' },
+  { table: 'candidates', column: 'cv_url', kind: 'string', module: 'hr' },
   // Sales orders: samples & contracts (erp_* only)
-  { table: 'sales_orders', column: 'sample_image_url', kind: 'string' },
-  { table: 'sales_orders', column: 'approved_sample_images', kind: 'simple_array' },
-  { table: 'sales_orders', column: 'contract_variables', kind: 'jsonb' },
-  { table: 'sales_orders', column: 'contract_html', kind: 'html' },
+  { table: 'sales_orders', column: 'sample_image_url', kind: 'string', module: 'sales' },
+  { table: 'sales_orders', column: 'approved_sample_images', kind: 'simple_array', module: 'sales' },
+  { table: 'sales_orders', column: 'contract_variables', kind: 'jsonb', module: 'sales' },
+  { table: 'sales_orders', column: 'contract_html', kind: 'html', module: 'sales' },
   // Designs (DesignOrderDetail, UnifiedDesignWorkflow, PrintSample, CustomerLogo)
-  { table: 'design_orders', column: 'design_files', kind: 'jsonb' },
-  { table: 'design_orders', column: 'final_design_file', kind: 'string' },
-  { table: 'design_order_items', column: 'finalized_design_file', kind: 'string' },
-  { table: 'print_designs', column: 'tech_pack', kind: 'jsonb' },
-  { table: 'print_designs', column: 'layout_image_url', kind: 'string' },
-  { table: 'print_samples', column: 'result_image_url', kind: 'string' },
-  { table: 'customer_logos', column: 'image_url', kind: 'string' },
-  // Comments & internal discussions
-  { table: 'sales_comments', column: 'content', kind: 'html' },
-  { table: 'customer_comments', column: 'content', kind: 'html' },
-  { table: 'discussions', column: 'content', kind: 'html' },
-  { table: 'discussion_comments', column: 'content', kind: 'html' },
+  { table: 'design_orders', column: 'design_files', kind: 'jsonb', module: 'sales' },
+  { table: 'design_orders', column: 'final_design_file', kind: 'string', module: 'sales' },
+  { table: 'design_order_items', column: 'finalized_design_file', kind: 'string', module: 'sales' },
+  { table: 'print_designs', column: 'tech_pack', kind: 'jsonb', module: 'sales' },
+  { table: 'print_designs', column: 'layout_image_url', kind: 'string', module: 'sales' },
+  { table: 'print_samples', column: 'result_image_url', kind: 'string', module: 'sales' },
+  { table: 'customer_logos', column: 'image_url', kind: 'string', module: 'sales' },
+  // Sales and customer comments. Discussion editor images stay public.
+  { table: 'sales_comments', column: 'content', kind: 'html', module: 'sales' },
+  { table: 'customer_comments', column: 'content', kind: 'html', module: 'sales' },
   // QC defects (if any erp_* files were stored)
-  { table: 'qc_defect_items', column: 'image_url', kind: 'simple_json' },
+  { table: 'qc_defect_items', column: 'image_url', kind: 'simple_json', module: 'production' },
 ] as const;
 
 export interface DbClient {
@@ -230,6 +230,7 @@ export function resolveTenantContext(rawTenant: string): TenantContext {
 export function parseLegacyUploadUrl(
   rawUrl: unknown,
   tenantId: string,
+  module: MigrationTarget['module'],
 ): LegacyUrlParseResult {
   if (typeof rawUrl !== 'string') {
     return { status: 'skip_non_legacy' };
@@ -295,10 +296,11 @@ export function parseLegacyUploadUrl(
     if (!/^erp_/i.test(filename)) {
       return { status: 'skip_non_erp', reason: 'not_erp_prefix' };
     }
+    const key = privateModuleFolder(module) + '/' + filename;
     return {
       status: 'eligible',
-      key: filename,
-      targetUrl: `/api/files/${filename}`,
+      key,
+      targetUrl: '/api/files/' + key,
     };
   }
 
@@ -314,7 +316,7 @@ export function parseLegacyUploadUrl(
     return { status: 'skip_non_erp', reason: 'not_erp_prefix' };
   }
 
-  const key = `${tenantId}/${filename}`;
+  const key = tenantId + '/' + privateModuleFolder(module) + '/' + filename;
   return {
     status: 'eligible',
     key,
@@ -341,10 +343,7 @@ async function resolveAndCopyFile(
 ): Promise<{ status: 'ok'; srcPath: string } | { status: 'missing' }> {
   const tenantSubdir =
     tenantId === DEFAULT_TENANT_CONTEXT.tenantId ? undefined : tenantId;
-  const filename =
-    tenantId === DEFAULT_TENANT_CONTEXT.tenantId
-      ? key
-      : key.slice(tenantId.length + 1);
+  const filename = path.posix.basename(key);
 
   const contained = await resolveContainedFile(uploadsDir, filename, tenantSubdir);
   if (!contained) {
@@ -389,6 +388,7 @@ async function resolveAndCopyFile(
 }
 
 interface RowProcessContext {
+  module: MigrationTarget['module'];
   tenantId: string;
   table: string;
   column: string;
@@ -406,7 +406,7 @@ async function processCandidateUrl(
   rawUrl: string,
   ctx: RowProcessContext,
 ): Promise<{ changed: boolean; value: string }> {
-  const parsed = parseLegacyUploadUrl(rawUrl, ctx.tenantId);
+  const parsed = parseLegacyUploadUrl(rawUrl, ctx.tenantId, ctx.module);
 
   if (parsed.status === 'already_private') {
     ctx.stats.filesAlreadyPrivate++;
@@ -787,6 +787,7 @@ export async function migrateTenantUploads(
 
         const rowMigratedSrcPaths = new Set<string>();
         const res = await transformRowColumnValue(row.val, target.kind, {
+          module: target.module,
           tenantId: tenant.tenantId,
           table: target.table,
           column: target.column,

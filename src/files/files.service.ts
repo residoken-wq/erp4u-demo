@@ -1,3 +1,6 @@
+import { PermissionCacheService } from '../auth/permission-cache.service';
+import { assertPermission } from '../auth/rbac-assert.helper';
+import { PRIVATE_FOLDER_PERMISSIONS } from './private-file-modules';
 import {
   BadRequestException,
   ForbiddenException,
@@ -52,6 +55,7 @@ export class FilesService {
     @Inject(FILE_STORAGE)
     private readonly publicFileStorage: FileStorage,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly permissions?: PermissionCacheService,
   ) {}
 
   private getSigningKey(): string | Buffer {
@@ -132,20 +136,25 @@ export class FilesService {
     }
 
     const { tenantId } = TenantContext.current();
-    if (tenantId === DEFAULT_TENANT_CONTEXT.tenantId) {
-      if (segments.length !== 1) {
-        throw new NotFoundException('File not found');
-      }
-    } else {
-      if (segments.length !== 2 || segments[0] !== tenantId) {
-        throw new NotFoundException('File not found');
-      }
+    const offset = tenantId === DEFAULT_TENANT_CONTEXT.tenantId ? 0 : 1;
+    if (offset && segments[0] !== tenantId) {
+      throw new NotFoundException('File not found');
+    }
+    const depth = segments.length - offset;
+    if (depth !== 1 && !(depth === 2 && PRIVATE_FOLDER_PERMISSIONS.has(segments[offset]))) {
+      throw new NotFoundException('File not found');
     }
 
     return decoded;
   }
 
-  signFile(rawInput: string, ttlSeconds?: number): SignedFileResult {
+  private moduleForValidatedKey(key: string): string {
+    const offset = TenantContext.current().tenantId === DEFAULT_TENANT_CONTEXT.tenantId ? 0 : 1;
+    const parts = key.split('/');
+    return parts.length === offset + 1 ? 'SYSTEM' : PRIVATE_FOLDER_PERMISSIONS.get(parts[offset])!;
+  }
+
+  private signingTarget(rawInput: string): string {
     if (typeof rawInput !== 'string' || !rawInput.trim()) {
       throw new NotFoundException('File not found');
     }
@@ -156,7 +165,24 @@ export class FilesService {
     } else if (candidate.includes('%')) {
       throw new NotFoundException('File not found');
     }
-    const key = this.validateTenantScopedKey(candidate);
+    return this.validateTenantScopedKey(candidate);
+  }
+
+  async signFile(user: unknown, rawInput: string, ttlSeconds?: number): Promise<SignedFileResult> {
+    const key = this.signingTarget(rawInput);
+    await assertPermission(user, this.permissions, this.moduleForValidatedKey(key), 'view');
+    return this.signValidatedKey(key, ttlSeconds);
+  }
+
+  signPortalSample(rawInput: string): SignedFileResult {
+    const key = this.signingTarget(rawInput);
+    if (this.moduleForValidatedKey(key) !== 'SALES') {
+      throw new ForbiddenException();
+    }
+    return this.signValidatedKey(key);
+  }
+
+  private signValidatedKey(key: string, ttlSeconds?: number): SignedFileResult {
 
     let ttl = DEFAULT_FILE_SIGN_TTL_SECONDS;
     if (ttlSeconds !== undefined && ttlSeconds !== null) {
@@ -189,7 +215,8 @@ export class FilesService {
    * inside an HTML/text string with short-lived signed URLs for the active TenantContext.
    * Invalid or cross-tenant keys are left unchanged.
    */
-  signPrivateUrlsInHtml(html: string, ttlSeconds?: number): string {
+  // Chỉ dùng cho phản hồi portal: chỉ ký file module SALES (m.sales).
+  signPrivateUrlsInHtml(html: string): string {
     if (typeof html !== 'string' || !html || !html.includes('/api/files/')) {
       return html;
     }
@@ -197,7 +224,7 @@ export class FilesService {
       /\/api\/files\/(?!s\/)([^\s"'<>()\\`]+)/g,
       (full, rawKey: string) => {
         try {
-          return this.signFile(rawKey, ttlSeconds).url;
+          return this.signPortalSample(rawKey).url;
         } catch {
           return full;
         }
@@ -250,8 +277,9 @@ export class FilesService {
     return stored;
   }
 
-  async serveAuthenticatedFile(rawKey: string, res: any): Promise<void> {
+  async serveAuthenticatedFile(user: unknown, rawKey: string, res: any): Promise<void> {
     const key = this.validateTenantScopedKey(rawKey);
+    await assertPermission(user, this.permissions, this.moduleForValidatedKey(key), 'view');
     await this.streamFile(key, res);
   }
 

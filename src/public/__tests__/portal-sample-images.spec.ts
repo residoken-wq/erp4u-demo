@@ -79,9 +79,9 @@ describe('PublicController portal sample image signing', () => {
       uuid: 'quote-uuid-10',
       order_code: 'BG-010',
       status: 'QUOTATION',
-      sample_image_url: '/api/files/tenant_a/erp_sample_main.png',
+      sample_image_url: '/api/files/tenant_a/m.sales/erp_sample_main.png',
       approved_sample_images: [
-        '/api/files/tenant_a/erp_sample_1.png',
+        '/api/files/tenant_a/m.sales/erp_sample_1.png',
         '/uploads/tenant_a/public_sample_2.png',
       ],
       portal_view_logs: [],
@@ -93,11 +93,11 @@ describe('PublicController portal sample image signing', () => {
     );
 
     expect(res.sample_image_url).toMatch(
-      /^\/api\/files\/s\/tenant_a\/erp_sample_main\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
+      /^\/api\/files\/s\/tenant_a\/m\.sales\/erp_sample_main\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
     );
     expect(res.approved_sample_images).toHaveLength(2);
     expect(res.approved_sample_images[0]).toMatch(
-      /^\/api\/files\/s\/tenant_a\/erp_sample_1\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
+      /^\/api\/files\/s\/tenant_a\/m\.sales\/erp_sample_1\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
     );
     expect(res.approved_sample_images[1]).toBe('/uploads/tenant_a/public_sample_2.png');
 
@@ -106,7 +106,7 @@ describe('PublicController portal sample image signing', () => {
     expect(() =>
       TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
         filesService.verifySignedQuery(
-          'tenant_a/erp_sample_main.png',
+          'tenant_a/m.sales/erp_sample_main.png',
           parsedMain.searchParams.get('exp'),
           parsedMain.searchParams.get('sig'),
         ),
@@ -120,10 +120,13 @@ describe('PublicController portal sample image signing', () => {
       uuid: 'quote-uuid-11',
       order_code: 'BG-011',
       status: 'QUOTATION',
-      sample_image_url: '/api/files/tenant_b/forbidden.png',
+      sample_image_url: '/api/files/tenant_b/m.sales/forbidden.png',
       approved_sample_images: [
-        '/api/files/erp_default_ok.png',
-        '/api/files/tenant_b/forbidden_item.png',
+        '/api/files/m.sales/erp_default_ok.png',
+        '/api/files/m.finance/private.png',
+        '/api/files/sales/a.png',
+        '/api/files/legacy.png',
+        '/api/files/tenant_b/m.sales/forbidden_item.png',
       ],
       portal_view_logs: [],
     };
@@ -136,7 +139,7 @@ describe('PublicController portal sample image signing', () => {
     expect(res.sample_image_url).toBeNull();
     expect(res.approved_sample_images).toHaveLength(1);
     expect(res.approved_sample_images[0]).toMatch(
-      /^\/api\/files\/s\/erp_default_ok\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
+      /^\/api\/files\/s\/m\.sales\/erp_default_ok\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
     );
   });
 
@@ -144,7 +147,7 @@ describe('PublicController portal sample image signing', () => {
     const requests = { findOneBy: jest.fn().mockResolvedValue(null), insert: jest.fn() };
     const controller = createController({
       id: 13, sample_image_url: '/api/files/internal.pdf',
-      approved_sample_images: ['/api/files/s/a.JPG?exp=1&sig=abc', '/api/files/b.svg', '/api/files/c.pdf?x=.png'],
+      approved_sample_images: ['/api/files/s/m.sales/a.JPG?exp=1&sig=abc', '/api/files/b.svg', '/api/files/c.pdf?x=.png'],
     }, requests);
     const action = () => TenantContext.run(DEFAULT_TENANT_CONTEXT, () =>
       controller.portalQuoteAction('quote-13', { action: 'REJECT' }, { headers: {} }, 'demo-request-13'));
@@ -152,9 +155,9 @@ describe('PublicController portal sample image signing', () => {
     try {
       const first = await action();
       expect(first.sample_image_url).toBeNull();
-      expect(first.approved_sample_images).toEqual([expect.stringMatching(/^\/api\/files\/s\/a\.JPG\?/)]);
+      expect(first.approved_sample_images).toEqual([expect.stringMatching(/^\/api\/files\/s\/m\.sales\/a\.JPG\?/)]);
       const stored = requests.insert.mock.calls[0][0];
-      expect(stored.response.approved_sample_images[0]).toBe('/api/files/a.JPG');
+      expect(stored.response.approved_sample_images[0]).toBe('/api/files/m.sales/a.JPG');
       requests.findOneBy.mockResolvedValue(stored);
       clock.mockReturnValue(2000000);
       const replay = await action();
@@ -195,18 +198,18 @@ describe('PublicController portal sample image signing', () => {
       contract_status: 'OFFICIAL',
       contract_html: [
         '<p>Hợp đồng mẫu</p>',
-        '<img src="/api/files/tenant_a/erp_contract_1.png" />',
-        '<img src="/api/files/tenant_a/erp_contract_2.jpg" />',
+        '<img src="/api/files/tenant_a/m.sales/erp_contract_1.png" />',
+        '<img src="/api/files/tenant_a/m.sales/erp_contract_2.jpg" />',
         '<img src="/uploads/tenant_a/public_banner.png" />',
-        '<img src="/api/files/tenant_b/other_tenant.png" />',
+        '<img src="/api/files/tenant_b/m.sales/other_tenant.png" />',
       ].join(''),
       contract_variables: {
         is_contract_visible: true,
         sign_date: '20/12/2026',
         appendixImages: [
-          '/api/files/tenant_a/erp_appendix_1.png',
+          '/api/files/tenant_a/m.sales/erp_appendix_1.png',
           '/uploads/tenant_a/public_appendix.png',
-          '/api/files/tenant_b/forbidden_appendix.png',
+          '/api/files/tenant_b/m.sales/forbidden_appendix.png',
         ],
       },
       comments: [
@@ -215,7 +218,7 @@ describe('PublicController portal sample image signing', () => {
           sender_type: 'STAFF',
           comment_type: 'CUSTOMER',
           is_visible: true,
-          content: '<p>Gửi khách <img src="/api/files/tenant_a/erp_comment_1.png" /> và <img src="/uploads/tenant_a/public_c.png" /> và <img src="/api/files/tenant_b/other.png" /></p>',
+          content: '<p>Gửi khách <img src="/api/files/tenant_a/m.sales/erp_comment_1.png" /> và <img src="/uploads/tenant_a/public_c.png" /> và <img src="/api/files/tenant_b/m.sales/other.png" /></p>',
         },
       ],
       portal_view_logs: [],
@@ -226,24 +229,24 @@ describe('PublicController portal sample image signing', () => {
       controller.getPortalQuote('quote-uuid-13', { headers: {}, ip: '127.0.0.1' }),
     );
 
-    const contractSigned = res.contract_html.match(/\/api\/files\/s\/tenant_a\/erp_contract_[12]\.(?:png|jpg)\?exp=\d+&sig=[0-9a-f]{64}/g) ?? [];
+    const contractSigned = res.contract_html.match(/\/api\/files\/s\/tenant_a\/m\.sales\/erp_contract_[12]\.(?:png|jpg)\?exp=\d+&sig=[0-9a-f]{64}/g) ?? [];
     expect(contractSigned).toHaveLength(2);
     expect(res.contract_html).toContain('/uploads/tenant_a/public_banner.png');
-    expect(res.contract_html).toContain('/api/files/tenant_b/other_tenant.png');
+    expect(res.contract_html).toContain('/api/files/tenant_b/m.sales/other_tenant.png');
     expect(res.contract_html).not.toContain('/api/files/s/tenant_b/');
 
     expect(res.contract_variables.appendixImages[0]).toMatch(
-      /^\/api\/files\/s\/tenant_a\/erp_appendix_1\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
+      /^\/api\/files\/s\/tenant_a\/m\.sales\/erp_appendix_1\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
     );
     expect(res.contract_variables.appendixImages[1]).toBe('/uploads/tenant_a/public_appendix.png');
-    expect(res.contract_variables.appendixImages[2]).toBe('/api/files/tenant_b/forbidden_appendix.png');
+    expect(res.contract_variables.appendixImages[2]).toBe('/api/files/tenant_b/m.sales/forbidden_appendix.png');
 
     expect(res.comments).toHaveLength(1);
     expect(res.comments[0].content).toMatch(
-      /\/api\/files\/s\/tenant_a\/erp_comment_1\.png\?exp=\d+&sig=[0-9a-f]{64}/,
+      /\/api\/files\/s\/tenant_a\/m\.sales\/erp_comment_1\.png\?exp=\d+&sig=[0-9a-f]{64}/,
     );
     expect(res.comments[0].content).toContain('/uploads/tenant_a/public_c.png');
-    expect(res.comments[0].content).toContain('/api/files/tenant_b/other.png');
+    expect(res.comments[0].content).toContain('/api/files/tenant_b/m.sales/other.png');
   });
 
   it('keeps public non-image sample URLs and signs private PDF design files', async () => {
@@ -253,8 +256,8 @@ describe('PublicController portal sample image signing', () => {
       order_code: 'TK-015',
       status: 'DEMO_SENT',
       sample_image_url: '/uploads/erp_sample_no_ext',
-      approved_sample_images: ['https://cdn.example.com/sample', '/api/files/tenant_a/erp_internal.pdf'],
-      items: [{ id: 1, face_name: 'Mặt trước', finalized_design_file: '/api/files/tenant_a/erp_face_1.pdf' }],
+      approved_sample_images: ['https://cdn.example.com/sample', '/api/files/tenant_a/m.sales/erp_internal.pdf'],
+      items: [{ id: 1, face_name: 'Mặt trước', finalized_design_file: '/api/files/tenant_a/m.sales/erp_face_1.pdf' }],
       portal_view_logs: [],
     };
     const controller = createController(quote);
@@ -266,7 +269,7 @@ describe('PublicController portal sample image signing', () => {
     expect(res.sample_image_url).toBe('/uploads/erp_sample_no_ext');
     expect(res.approved_sample_images).toEqual(['https://cdn.example.com/sample']);
     expect(res.items[0].finalized_design_file).toMatch(
-      /^\/api\/files\/s\/tenant_a\/erp_face_1\.pdf\?exp=\d+&sig=[0-9a-f]{64}$/,
+      /^\/api\/files\/s\/tenant_a\/m\.sales\/erp_face_1\.pdf\?exp=\d+&sig=[0-9a-f]{64}$/,
     );
   });
 
@@ -280,12 +283,12 @@ describe('PublicController portal sample image signing', () => {
         {
           id: 1,
           face_name: 'Mặt trước',
-          finalized_design_file: '/api/files/tenant_a/erp_face_1.png',
+          finalized_design_file: '/api/files/tenant_a/m.sales/erp_face_1.png',
         },
         {
           id: 2,
           face_name: 'Mặt sau',
-          finalized_design_file: '/api/files/tenant_b/forbidden_face.png',
+          finalized_design_file: '/api/files/tenant_b/m.sales/forbidden_face.png',
         },
       ],
       portal_view_logs: [],
@@ -296,7 +299,7 @@ describe('PublicController portal sample image signing', () => {
       controller.getPortalQuote('quote-uuid-14', { headers: {}, ip: '127.0.0.1' }),
     );
     expect(res.items[0].finalized_design_file).toMatch(
-      /^\/api\/files\/s\/tenant_a\/erp_face_1\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
+      /^\/api\/files\/s\/tenant_a\/m\.sales\/erp_face_1\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
     );
     expect(res.items[1].finalized_design_file).toBeNull();
 
@@ -309,7 +312,7 @@ describe('PublicController portal sample image signing', () => {
     } as any;
     const portalAddComment = jest.fn().mockResolvedValue({
       id: 202,
-      content: '<p>Đã gửi <img src="/api/files/tenant_a/erp_reply.png" /></p>',
+      content: '<p>Đã gửi <img src="/api/files/tenant_a/m.sales/erp_reply.png" /></p>',
       sender_type: 'CUSTOMER',
       sender_name: 'Khách hàng Demo 01',
       comment_type: 'CUSTOMER',
@@ -331,7 +334,7 @@ describe('PublicController portal sample image signing', () => {
       commentController.portalAddComment('quote-uuid-14', { content: 'demo' } as any),
     );
     expect(commentRes.content).toMatch(
-      /\/api\/files\/s\/tenant_a\/erp_reply\.png\?exp=\d+&sig=[0-9a-f]{64}/,
+      /\/api\/files\/s\/tenant_a\/m\.sales\/erp_reply\.png\?exp=\d+&sig=[0-9a-f]{64}/,
     );
   });
 });

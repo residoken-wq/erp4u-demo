@@ -24,6 +24,7 @@ import { customerPhoneHash, normalizeCustomerPhone } from '../customers/customer
 import { normalizeCustomerEmail } from '../customers/customers.service';
 import { Supplier, SupplierType } from '../suppliers/supplier.entity';
 import { SystemConfig } from '../system/system-config.entity';
+import { hasPrivateUpload, PRIVATE_FILE_MODULES, privateModuleFolder } from '../files/private-file-modules';
 import { FILE_STORAGE, FileStorage, PRIVATE_FILE_STORAGE } from '../common/storage/file-storage.interface';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { resolveCoreAsset } from '../common/utils/asset-path.util';
@@ -104,7 +105,6 @@ export function countImportErrorRows(errors: SalesImportError[]): number {
 }
 
 export const DEFAULT_IMPORT_MAX_ROWS = 5000;
-const PRIVATE_IMAGE_MODULES = new Set(['FINANCE', 'PRODUCTION', 'PURCHASE']);
 
 export function getImportMaxRows(): number {
   const envVal = process.env.IMPORT_MAX_ROWS;
@@ -236,33 +236,34 @@ export class UploadService {
     return false;
   }
 
-  private shouldUsePrivateStorage(kind: 'file' | 'image', moduleParam?: string, source?: string): boolean {
-    if (!this.isPrivateUploadsEnabled()) return false;
-    if (kind === 'file') return true;
-    const modules = String(moduleParam ?? '')
-      .split(',')
-      .map((m) => m.trim().toUpperCase())
-      .filter(Boolean);
-    const normalizedSource = String(source ?? '').trim().toLowerCase();
-    return modules.some(
-      (m) => PRIVATE_IMAGE_MODULES.has(m) || (m === 'SALES' && normalizedSource === 'erp'),
-    );
+  private privateModule(kind: 'file' | 'image', moduleParam?: string, source?: string): string | undefined {
+    if (!this.isPrivateUploadsEnabled()) return undefined;
+    const erp = String(source ?? '').trim().toLowerCase() === 'erp';
+    const modules = String(moduleParam ?? '').toLowerCase().split(',').map(m => m.trim());
+    const candidates = new Set(modules.filter(m =>
+      PRIVATE_FILE_MODULES.has(m) && (kind === 'file' || (m !== 'hr' && (m !== 'sales' || erp))),
+    ));
+    if (candidates.size > 1 || (kind === 'file' && !candidates.size)) {
+      throw new BadRequestException('Expected one private upload module');
+    }
+    return candidates.size ? privateModuleFolder([...candidates][0]) : undefined;
   }
 
   // 0. UPLOAD IMAGE
   async uploadImage(file: Express.Multer.File, source?: string, module?: string) {
     const prefix = source === 'erp' ? 'erp' : 'img';
-    const usePrivate = this.shouldUsePrivateStorage('image', module, source);
-    return this.saveFile(file, prefix, true, usePrivate); // compress images
+    const folder = this.privateModule('image', module, source);
+    return this.saveFile(file, prefix, true, folder); // compress images
   }
 
   async uploadFile(file: Express.Multer.File, source?: string, module?: string) {
     const prefix = source === 'erp' ? 'erp' : 'file';
-    const usePrivate = this.shouldUsePrivateStorage('file', module, source);
-    return this.saveFile(file, prefix, true, usePrivate); // compress if image
+    const folder = this.privateModule('file', module, source);
+    return this.saveFile(file, prefix, true, folder); // compress if image
   }
 
-  private async saveFile(file: Express.Multer.File, prefix: string, compressImages = true, usePrivate = false) {
+  private async saveFile(file: Express.Multer.File, prefix: string, compressImages = true, folder?: string) {
+    const usePrivate = !!folder;
     const targetStorage = usePrivate ? this.privateFileStorage : this.fileStorage;
     if (!targetStorage) {
       throw new Error('Private file storage is not configured');
@@ -329,6 +330,11 @@ export class UploadService {
       safeName = `erp_${safeName}`;
     }
 
+    if (folder) {
+      const { tenantId } = TenantContext.current();
+      const tenantPrefix = tenantId === DEFAULT_TENANT_CONTEXT.tenantId ? '' : tenantId + '/';
+      safeName = tenantPrefix + folder + '/' + safeName;
+    }
     let filename = `${safeName}${finalExt}`;
 
     // If file already exists in current tenant storage, append timestamp to avoid overwrite
@@ -404,7 +410,7 @@ export class UploadService {
     // Security: Prevent path traversal
     const safeName = path.basename(filename);
 
-    if (this.isPrivateUploadsBlockLegacy() && (await this.existsInPrivateStorage(safeName))) {
+    if (this.isPrivateUploadsBlockLegacy() && (await hasPrivateUpload(safeName, key => this.existsInPrivateStorage(key)))) {
       return res.status(404).send('File not found');
     }
 

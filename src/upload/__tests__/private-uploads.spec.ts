@@ -88,10 +88,26 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
   it.each(['100%.pdf', 'a..b.pdf', 'ảnh mẫu.png'])('stores a safe private key for %s', async originalname => {
     const { service } = createService(true);
     const result = await service.uploadFile({ ...samplePdf, originalname }, 'erp', 'FINANCE');
-    expect(result.key).toMatch(/^[A-Za-z0-9._-]+$/);
+    expect(result.key).toMatch(/^m\.finance\/[A-Za-z0-9._-]+$/);
     expect(result.key).not.toContain('..');
     expect(result.url).toBe('/api/files/' + result.key);
     expect(fs.existsSync(path.join(privateDir, result.key))).toBe(true);
+  });
+
+  it('keeps both segments when the tenant ID matches the module', async () => {
+    const { service } = createService(true);
+    await TenantContext.run({ tenantId: 'sales', schema: 'sales' }, async () => {
+      const result = await service.uploadFile(samplePdf, 'erp', 'SALES');
+      expect(result.key).toBe('sales/m.sales/erp_chung_tu_01.pdf');
+      expect(fs.existsSync(path.join(privateDir, result.key))).toBe(true);
+    });
+  });
+
+  it.each(['CMS', 'FINANCE,SALES'])('rejects unscoped or ambiguous private files for %s', async mod => {
+    const { service } = createService(true);
+    await expect(service.uploadFile(samplePdf, 'erp', mod)).rejects.toMatchObject({ status: 400 });
+    expect(await fs.promises.readdir(privateDir)).toEqual([]);
+    expect(await fs.promises.readdir(publicDir)).toEqual([]);
   });
 
   it('keeps legacy /uploads behavior 100% unchanged when PRIVATE_UPLOADS_ENABLED is false or unset', async () => {
@@ -114,21 +130,23 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
     const { service } = createService('true');
 
     await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, async () => {
+      const cv = await service.uploadFile(samplePdf, 'erp', 'HR');
+      expect(cv.url).toBe('/api/files/tenant_a/m.hr/erp_chung_tu_01.pdf');
       const fileRes = await service.uploadFile(samplePdf, 'erp', 'FINANCE');
-      expect(fileRes.key).toBe('tenant_a/erp_chung_tu_01.pdf');
-      expect(fileRes.url).toBe('/api/files/tenant_a/erp_chung_tu_01.pdf');
-      expect(fs.existsSync(path.join(privateDir, 'tenant_a', 'erp_chung_tu_01.pdf'))).toBe(true);
-      expect(fs.existsSync(path.join(publicDir, 'tenant_a', 'erp_chung_tu_01.pdf'))).toBe(false);
+      expect(fileRes.key).toBe('tenant_a/m.finance/erp_chung_tu_01.pdf');
+      expect(fileRes.url).toBe('/api/files/tenant_a/m.finance/erp_chung_tu_01.pdf');
+      expect(fs.existsSync(path.join(privateDir, 'tenant_a', 'm.finance', 'erp_chung_tu_01.pdf'))).toBe(true);
+      expect(fs.existsSync(path.join(publicDir, 'tenant_a', 'm.finance', 'erp_chung_tu_01.pdf'))).toBe(false);
 
       for (const mod of ['FINANCE', 'PRODUCTION', 'PURCHASE', 'PRODUCT,PRODUCTION']) {
         const imgRes = await service.uploadImage(samplePng, 'erp', mod);
-        expect(imgRes.url.startsWith('/api/files/tenant_a/')).toBe(true);
+        expect(imgRes.url.startsWith('/api/files/tenant_a/m.' + mod.split(',').pop()!.toLowerCase() + '/')).toBe(true);
         expect(fs.existsSync(path.join(privateDir, imgRes.key))).toBe(true);
       }
 
       // SALES with source='erp' goes to private
       const salesErpRes = await service.uploadImage(samplePng, 'erp', 'SALES');
-      expect(salesErpRes.url.startsWith('/api/files/tenant_a/')).toBe(true);
+      expect(salesErpRes.url.startsWith('/api/files/tenant_a/m.sales/')).toBe(true);
 
       // SALES without source='erp', CMS, PRODUCT, SYSTEM stay public
       for (const [mod, src] of [
@@ -217,9 +235,9 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
 
     // Tenant-scoped migrated & unmigrated files
     await fs.promises.mkdir(path.join(publicDir, 'tenant_a'), { recursive: true });
-    await fs.promises.mkdir(path.join(privateDir, 'tenant_a'), { recursive: true });
+    await fs.promises.mkdir(path.join(privateDir, 'tenant_a', 'm.hr'), { recursive: true });
     await fs.promises.writeFile(path.join(publicDir, 'tenant_a', 'erp_migrated.pdf'), 'tenant-a-migrated');
-    await fs.promises.writeFile(path.join(privateDir, 'tenant_a', 'erp_migrated.pdf'), 'tenant-a-migrated');
+    await fs.promises.writeFile(path.join(privateDir, 'tenant_a', 'm.hr', 'erp_migrated.pdf'), 'tenant-a-migrated');
     await fs.promises.writeFile(path.join(publicDir, 'tenant_a', 'erp_product_photo.png'), 'tenant-a-product');
 
     // Flag unset or false -> serves migrated, unmigrated erp_*, and public files

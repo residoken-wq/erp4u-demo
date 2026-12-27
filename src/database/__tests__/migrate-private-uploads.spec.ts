@@ -165,31 +165,31 @@ describe('migrate-private-uploads', () => {
   }
 
   it('parseLegacyUploadUrl enforces tenant scope, erp_ prefix, and rejects traversal', () => {
-    expect(parseLegacyUploadUrl('/uploads/erp_doc.pdf', 'default')).toEqual({
+    expect(parseLegacyUploadUrl('/uploads/erp_doc.pdf', 'default', 'finance')).toEqual({
       status: 'eligible',
-      key: 'erp_doc.pdf',
-      targetUrl: '/api/files/erp_doc.pdf',
+      key: 'm.finance/erp_doc.pdf',
+      targetUrl: '/api/files/m.finance/erp_doc.pdf',
     });
-    expect(parseLegacyUploadUrl('/uploads/tenant_a/erp_doc.pdf', 'tenant_a')).toEqual({
+    expect(parseLegacyUploadUrl('/uploads/tenant_a/erp_doc.pdf', 'tenant_a', 'finance')).toEqual({
       status: 'eligible',
-      key: 'tenant_a/erp_doc.pdf',
-      targetUrl: '/api/files/tenant_a/erp_doc.pdf',
+      key: 'tenant_a/m.finance/erp_doc.pdf',
+      targetUrl: '/api/files/tenant_a/m.finance/erp_doc.pdf',
     });
 
     // Cross-tenant
-    expect(parseLegacyUploadUrl('/uploads/tenant_a/erp_doc.pdf', 'default').status).toBe('skip_cross_tenant');
-    expect(parseLegacyUploadUrl('/uploads/tenant_b/erp_doc.pdf', 'tenant_a').status).toBe('skip_cross_tenant');
-    expect(parseLegacyUploadUrl('/uploads/erp_doc.pdf', 'tenant_a').status).toBe('skip_cross_tenant');
+    expect(parseLegacyUploadUrl('/uploads/tenant_a/erp_doc.pdf', 'default', 'finance').status).toBe('skip_cross_tenant');
+    expect(parseLegacyUploadUrl('/uploads/tenant_b/erp_doc.pdf', 'tenant_a', 'finance').status).toBe('skip_cross_tenant');
+    expect(parseLegacyUploadUrl('/uploads/erp_doc.pdf', 'tenant_a', 'finance').status).toBe('skip_cross_tenant');
 
     // Non-erp
-    expect(parseLegacyUploadUrl('/uploads/img_pub.png', 'default').status).toBe('skip_non_erp');
-    expect(parseLegacyUploadUrl('/uploads/tenant_a/sample.png', 'tenant_a').status).toBe('skip_non_erp');
+    expect(parseLegacyUploadUrl('/uploads/img_pub.png', 'default', 'finance').status).toBe('skip_non_erp');
+    expect(parseLegacyUploadUrl('/uploads/tenant_a/sample.png', 'tenant_a', 'finance').status).toBe('skip_non_erp');
 
     // Already private / external / invalid
-    expect(parseLegacyUploadUrl('/api/files/erp_doc.pdf', 'default').status).toBe('already_private');
-    expect(parseLegacyUploadUrl('https://example.com/a.pdf', 'default').status).toBe('skip_non_legacy');
-    expect(parseLegacyUploadUrl('/uploads/../secret.pdf', 'default').status).toBe('skip_invalid');
-    expect(parseLegacyUploadUrl('/uploads/_originals/erp_doc.pdf', 'default').status).toBe('skip_invalid');
+    expect(parseLegacyUploadUrl('/api/files/m.finance/erp_doc.pdf', 'default', 'finance').status).toBe('already_private');
+    expect(parseLegacyUploadUrl('https://example.com/a.pdf', 'default', 'finance').status).toBe('skip_non_legacy');
+    expect(parseLegacyUploadUrl('/uploads/../secret.pdf', 'default', 'finance').status).toBe('skip_invalid');
+    expect(parseLegacyUploadUrl('/uploads/_originals/erp_doc.pdf', 'default', 'finance').status).toBe('skip_invalid');
   });
 
   it('parseMigrationArgs defaults to dry-run and parses flags', () => {
@@ -242,7 +242,7 @@ describe('migrate-private-uploads', () => {
     expect(report.deleteSource).toBe(false);
     expect(db.updateQueries).toHaveLength(0);
     expect(db.beginCount).toBe(0);
-    expect(fs.existsSync(path.join(privateDir, 'erp_tx1.pdf'))).toBe(false);
+    expect(fs.existsSync(path.join(privateDir, 'm.finance', 'erp_tx1.pdf'))).toBe(false);
     expect(fs.existsSync(path.join(uploadsDir, 'erp_tx1.pdf'))).toBe(true);
     expect(db.getRow('public', 'transactions', 1)?.vat_invoice_url).toBe('/uploads/erp_vat1.png');
 
@@ -372,74 +372,74 @@ describe('migrate-private-uploads', () => {
     // Source files kept by default
     expect(fs.existsSync(path.join(uploadsDir, 'tenant_a', 'erp_tx.pdf'))).toBe(true);
     // Private files created with identical content & size
-    expect(fs.readFileSync(path.join(privateDir, 'tenant_a', 'erp_tx.pdf'), 'utf8')).toBe('tx-pdf-a');
-    expect(fs.readFileSync(path.join(privateDir, 'tenant_a', 'erp_comment_img.jpg'), 'utf8')).toBe('comment-img');
-    expect(fs.existsSync(path.join(privateDir, 'tenant_a', 'img_public.png'))).toBe(false);
+    expect(fs.readFileSync(path.join(privateDir, 'tenant_a', 'm.finance', 'erp_tx.pdf'), 'utf8')).toBe('tx-pdf-a');
+    expect(fs.readFileSync(path.join(privateDir, 'tenant_a', 'm.sales', 'erp_comment_img.jpg'), 'utf8')).toBe('comment-img');
+    expect(fs.existsSync(path.join(privateDir, 'tenant_a', 'm.sales', 'img_public.png'))).toBe(false);
 
     // Verify DB updates
     expect(JSON.parse(db.getRow('tenant_a', 'transactions', 1)!.attachments)).toEqual([
-      '/api/files/tenant_a/erp_tx.pdf',
+      '/api/files/tenant_a/m.finance/erp_tx.pdf',
     ]);
     expect(db.getRow('tenant_a', 'transactions', 1)!.vat_invoice_url).toBe(
-      '/api/files/tenant_a/erp_vat.pdf',
+      '/api/files/tenant_a/m.finance/erp_vat.pdf',
     );
     expect(JSON.parse(db.getRow('tenant_a', 'sales_deliveries', 1)!.attachments)).toEqual([
-      '/api/files/tenant_a/erp_pod.jpg',
+      '/api/files/tenant_a/m.sales/erp_pod.jpg',
     ]);
     expect(db.getRow('tenant_a', 'pfo_milestones', 1)!.evidence_photo_url).toBe(
-      '/api/files/tenant_a/erp_ms.jpg',
+      '/api/files/tenant_a/m.production/erp_ms.jpg',
     );
     expect(db.getRow('tenant_a', 'pfo_qc_records', 1)!.attachment_url).toBe(
-      '/api/files/tenant_a/erp_qc.pdf',
+      '/api/files/tenant_a/m.production/erp_qc.pdf',
     );
     expect(db.getRow('tenant_a', 'candidates', 1)!.cv_url).toBe(
-      '/api/files/tenant_a/erp_cv.pdf',
+      '/api/files/tenant_a/m.hr/erp_cv.pdf',
     );
     expect(db.getRow('tenant_a', 'sales_orders', 1)!.sample_image_url).toBe(
-      '/api/files/tenant_a/erp_sample.png',
+      '/api/files/tenant_a/m.sales/erp_sample.png',
     );
     expect(db.getRow('tenant_a', 'sales_orders', 1)!.approved_sample_images).toBe(
-      '/api/files/tenant_a/erp_sample.png,/uploads/tenant_a/img_public.png',
+      '/api/files/tenant_a/m.sales/erp_sample.png,/uploads/tenant_a/img_public.png',
     );
     expect(db.getRow('tenant_a', 'sales_orders', 1)!.contract_variables).toEqual({
-      appendixImages: ['/api/files/tenant_a/erp_appendix.pdf'],
+      appendixImages: ['/api/files/tenant_a/m.sales/erp_appendix.pdf'],
       sign_date: '01/01/2026',
     });
     expect(db.getRow('tenant_a', 'sales_orders', 1)!.contract_html).toBe(
-      '<p><img src="/api/files/tenant_a/erp_appendix.pdf"></p>',
+      '<p><img src="/api/files/tenant_a/m.sales/erp_appendix.pdf"></p>',
     );
     expect(db.getRow('tenant_a', 'design_orders', 1)!.design_files).toEqual([
-      { url: '/api/files/tenant_a/erp_design_1.png', name: 'd1.png' },
+      { url: '/api/files/tenant_a/m.sales/erp_design_1.png', name: 'd1.png' },
     ]);
     expect(db.getRow('tenant_a', 'design_orders', 1)!.final_design_file).toBe(
-      '/api/files/tenant_a/erp_design_final.ai',
+      '/api/files/tenant_a/m.sales/erp_design_final.ai',
     );
     expect(db.getRow('tenant_a', 'design_order_items', 1)!.finalized_design_file).toBe(
-      '/api/files/tenant_a/erp_face.png',
+      '/api/files/tenant_a/m.sales/erp_face.png',
     );
     expect(db.getRow('tenant_a', 'print_designs', 1)!.tech_pack).toEqual({
-      faces: [{ id: 'f1', logoUrl: '/api/files/tenant_a/erp_logo.png' }],
+      faces: [{ id: 'f1', logoUrl: '/api/files/tenant_a/m.sales/erp_logo.png' }],
     });
     expect(db.getRow('tenant_a', 'print_designs', 1)!.layout_image_url).toBe(
-      '/api/files/tenant_a/erp_layout.png',
+      '/api/files/tenant_a/m.sales/erp_layout.png',
     );
     expect(db.getRow('tenant_a', 'print_samples', 1)!.result_image_url).toBe(
-      '/api/files/tenant_a/erp_print_sample.png',
+      '/api/files/tenant_a/m.sales/erp_print_sample.png',
     );
     expect(db.getRow('tenant_a', 'customer_logos', 1)!.image_url).toBe(
-      '/api/files/tenant_a/erp_logo.png',
+      '/api/files/tenant_a/m.sales/erp_logo.png',
     );
     expect(db.getRow('tenant_a', 'sales_comments', 1)!.content).toBe(
-      '<p>Xem ảnh: <img src="/api/files/tenant_a/erp_comment_img.jpg"></p>',
+      '<p>Xem ảnh: <img src="/api/files/tenant_a/m.sales/erp_comment_img.jpg"></p>',
     );
     expect(db.getRow('tenant_a', 'customer_comments', 1)!.content).toBe(
-      '<p><img src="/api/files/tenant_a/erp_comment_img.jpg"></p>',
+      '<p><img src="/api/files/tenant_a/m.sales/erp_comment_img.jpg"></p>',
     );
     expect(db.getRow('tenant_a', 'discussions', 1)!.content).toBe(
-      '<p><img src="/api/files/tenant_a/erp_disc_img.jpg"></p>',
+      '<p><img src="/uploads/tenant_a/erp_disc_img.jpg"></p>',
     );
     expect(db.getRow('tenant_a', 'discussion_comments', 1)!.content).toBe(
-      '<p><img src="/api/files/tenant_a/erp_disc_img.jpg"></p>',
+      '<p><img src="/uploads/tenant_a/erp_disc_img.jpg"></p>',
     );
 
     // Run 2 (Idempotency)
@@ -502,8 +502,8 @@ describe('migrate-private-uploads', () => {
     const tenantAReport = report.tenants.find((t) => t.tenantId === 'tenant_a')!;
     expect(tenantAReport.totals.skippedCrossTenant).toBe(3);
     expect(tenantAReport.totals.skippedNonErp).toBe(1);
-    expect(fs.existsSync(path.join(privateDir, 'tenant_b', 'erp_other.pdf'))).toBe(false);
-    expect(fs.existsSync(path.join(privateDir, 'erp_default.pdf'))).toBe(false);
+    expect(fs.existsSync(path.join(privateDir, 'tenant_b', 'm.finance', 'erp_other.pdf'))).toBe(false);
+    expect(fs.existsSync(path.join(privateDir, 'm.finance', 'erp_default.pdf'))).toBe(false);
 
     const defaultReport = report.tenants.find((t) => t.tenantId === 'default')!;
     expect(defaultReport.totals.skippedCrossTenant).toBe(1);
@@ -548,7 +548,7 @@ describe('migrate-private-uploads', () => {
     );
     // In mixed array, present file migrated and missing file URL preserved
     expect(JSON.parse(db.getRow('public', 'transactions', 1)!.attachments)).toEqual([
-      '/api/files/erp_present.pdf',
+      '/api/files/m.finance/erp_present.pdf',
       '/uploads/erp_missing.pdf',
     ]);
   });
@@ -575,7 +575,7 @@ describe('migrate-private-uploads', () => {
 
     expect(okReport.tenants[0].sourceFilesDeleted).toBe(1);
     expect(fs.existsSync(srcOk)).toBe(false);
-    expect(fs.readFileSync(path.join(privateDir, 'erp_del_ok.pdf'), 'utf8')).toBe('delete-me');
+    expect(fs.readFileSync(path.join(privateDir, 'm.hr', 'erp_del_ok.pdf'), 'utf8')).toBe('delete-me');
 
     const dbFail = new InMemoryMigrationDb({
       public: {
