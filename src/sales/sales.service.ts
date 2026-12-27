@@ -1,4 +1,5 @@
 import { unsignedFileUrl } from '../common/storage/unsigned-file-url';
+import { INTERNAL_PRODUCTION_CUSTOMER_NAME } from './internal-production-order';
 import { confirmedEstimate } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
 import { loadParts } from '../common/cost-snapshot/load-parts';
@@ -490,7 +491,7 @@ export class SalesService {
 
         let customerName = data.customer_name;
         if (data.customer_id === -1) {
-            customerName = 'Sản Xuất Nội Bộ';
+            customerName = INTERNAL_PRODUCTION_CUSTOMER_NAME;
         } else if (data.customer_id) {
             const cust = await customerRepo.findOne({ where: { id: data.customer_id } });
             // DEL-SOFT: không tạo đơn/báo giá mới cho khách đã ngừng sử dụng
@@ -2505,7 +2506,7 @@ export class SalesService {
             if (data.customer_id) {
                 if (data.customer_id === -1) {
                     order.customer = null;
-                    order.customer_name = 'Sản Xuất Nội Bộ';
+                    order.customer_name = INTERNAL_PRODUCTION_CUSTOMER_NAME;
                 } else {
                     order.customer = { id: data.customer_id } as any;
                     if (data.customer_name) {

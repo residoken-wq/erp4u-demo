@@ -876,7 +876,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
             {
                 title: '1. Mở Lợi Nhuận SO',
-                description: 'Vào “Tài chính (Thu/Chi)” (/finance), chọn tháng theo ngày đơn, rồi mở “Lợi Nhuận SO”. Tìm Test-SO-01 trong cột “Mã SO”. Báo giá và đơn đã hủy bị loại khỏi danh sách.',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance), chọn tháng theo ngày đơn, rồi mở “Lợi Nhuận SO”. Tìm Test-SO-01 trong cột “Mã SO”. Báo giá, đơn đã hủy và đơn “Sản Xuất Nội Bộ” (đặt hàng vào tồn kho, không có doanh thu) bị loại khỏi danh sách.',
             },
             // TODO(KH-014 screenshot): FIN-020-step-02-vi.png — /finance, nhân viên FINANCE:view
             {
