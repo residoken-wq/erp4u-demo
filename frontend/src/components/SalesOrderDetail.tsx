@@ -133,12 +133,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const navigate = useNavigate();
     const isPage = variant === 'page';
     const composer = isPage && isQuotation;
-    // Trang đầy đủ (/orders/:id, /quotes/:id): thao tác xong ở lại trang và tải lại; ngăn kéo thì đóng như cũ.
-    const closeAfterAction = () => { if (!isPage) onClose(); };
-    // Tải lại sau thao tác: lỗi tải lại chỉ cảnh báo nhẹ, không thành unhandled rejection, không báo thao tác chính thất bại.
-    const safeOnSuccess = useCallback(() => Promise.resolve().then(() => onSuccess()).then(() => undefined, () => {
-        message.warning('Đã cập nhật nhưng chưa tải lại được đơn. Tải lại trang để xem bản mới nhất.');
-    }), [onSuccess]);
+    // Lượt tải lỗi hoặc đã hết hiệu lực trả về false để giữ nguyên ngăn chi tiết.
+    const safeOnSuccess = useCallback(async () => {
+        try {
+            return (await onSuccess()) !== false;
+        } catch {
+            message.warning('Đã cập nhật nhưng chưa tải lại được đơn. Tải lại trang để xem bản mới nhất.');
+            return false;
+        }
+    }, [onSuccess]);
+    const refreshAndClose = async () => {
+        if (await safeOnSuccess() && !isPage) onClose();
+    };
     const copyPortalLink = () => {
         if (!initialData?.uuid) return;
         const link = `${window.location.origin}/portal/quote/${initialData.uuid}`;
@@ -1015,21 +1021,28 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         if (historySegment === 'activity') setActivityLogsMounted(true);
     }, [historySegment]);
 
+    const reloadZns = React.useRef<((id: unknown) => void) | null>(null);
     useEffect(() => {
-        if (!canFetchZnsLog || !initialData?.id) {
-            setLatestZnsLog(null);
-            return;
-        }
-        let active = true;
-        api.get(`/zns/orders/${initialData.id}/latest-log`)
-            .then(res => {
-                if (active) setLatestZnsLog(res.data);
-            })
-            .catch(() => {
-                if (active) setLatestZnsLog(null);
-            });
+        setLatestZnsLog(null);
+        if (!canFetchZnsLog || !initialData?.id) return;
+        const orderId = initialData.id;
+        let turn = 0;
+        const load = async (afterSend: boolean) => {
+            const request = ++turn;
+            try {
+                const res = await api.get(`/zns/orders/${orderId}/latest-log`);
+                if (isCurrentRequest(request, turn)) setLatestZnsLog(res.data);
+            } catch {
+                if (!isCurrentRequest(request, turn)) return;
+                setLatestZnsLog(null);
+                if (afterSend) message.warning('Chưa tải được trạng thái gửi ZNS mới nhất.');
+            }
+        };
+        reloadZns.current = id => { if (id === orderId) void load(true); };
+        void load(false);
         return () => {
-            active = false;
+            ++turn;
+            reloadZns.current = null;
         };
     }, [canFetchZnsLog, initialData?.id]);
 
@@ -1298,8 +1311,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             if (aiDraftId) {
                 await confirmDraft(aiDraftId, { ...payload, is_quotation: isQuotation });
                 message.success(isQuotation ? 'Xác nhận nháp báo giá thành công' : 'Xác nhận nháp đơn hàng thành công');
-                safeOnSuccess();
-                onClose();
+                if (await safeOnSuccess()) onClose();
                 return;
             }
 
@@ -1328,8 +1340,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 else message.warning('Đã lưu nhưng không nhận được mã báo giá. Vui lòng kiểm tra danh sách.');
                 return;
             }
-            safeOnSuccess();
-            closeAfterAction();
+            await refreshAndClose();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu đơn hàng'); }
     };
 
@@ -1382,7 +1393,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             onOk: async () => {
                 try {
                     await api.post(`/sales/${initialData.id}/complete`);
-                    message.success('Đã hoàn tất đơn hàng'); safeOnSuccess(); closeAfterAction();
+                    message.success('Đã hoàn tất đơn hàng'); await refreshAndClose();
                 } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
             },
         });
@@ -1401,8 +1412,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 const orderPath = buildOrderWorkspacePath(id);
                 if (orderPath) { navigate(orderPath, { replace: true }); return; }
             }
-            safeOnSuccess();
-            closeAfterAction();
+            await refreshAndClose();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
         }
@@ -1424,8 +1434,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             await api.post(`/sales/${initialData.id}/revert-deposit`, { reason });
             message.success('Đã chuyển đơn hàng về trạng thái ' + salesOrderStatus('SO_PENDING').label);
             setRevertDepositOpen(false);
-            safeOnSuccess();
-            closeAfterAction();
+            await refreshAndClose();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
         } finally {
@@ -1439,8 +1448,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         try {
             await api.post(`/sales/${initialData.id}/approve-samples`);
             message.success('Đã duyệt mẫu thành công');
-            safeOnSuccess();
-            closeAfterAction();
+            await refreshAndClose();
         } catch (e) {
             message.error('Lỗi khi duyệt mẫu');
         }
@@ -1454,8 +1462,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             message.success('Đã hủy đơn hàng');
             setCancelModalOpen(false);
             setCancelReason('');
-            safeOnSuccess();
-            closeAfterAction();
+            await refreshAndClose();
         } catch {
             message.error('Lỗi khi hủy đơn');
         }
@@ -1479,11 +1486,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 }
                 return;
             }
+            if (!isPage) return refreshAndClose();
             const r = await waitWithTimeout(Promise.resolve().then(() => onSuccess()), 15000);
             if (r === 'timeout' || r === 'error') {
                 message.warning('Đã tạo phiên bản mới nhưng chưa tải lại được đơn. Đóng và mở lại để xem bản mới nhất.');
             }
-            closeAfterAction();
         });
         if (!quoteDirty.current) return create();
         if (!canUpdateSales) {
@@ -2927,15 +2934,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 <SendZnsModal
                     open={sendZnsModalOpen}
                     onCancel={() => setSendZnsModalOpen(false)}
-                    onSuccess={() => {
-                        if (canFetchZnsLog && initialData?.id) {
-                            api.get(`/zns/orders/${initialData.id}/latest-log`)
-                                .then(res => setLatestZnsLog(res.data))
-                                .catch(() => {
-                                    message.warning('Chưa tải được trạng thái gửi ZNS mới nhất.');
-                                });
-                        }
-                    }}
+                    onSuccess={() => reloadZns.current?.(initialData?.id)}
                     order={initialData}
                 />
             )}

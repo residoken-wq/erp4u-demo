@@ -1,5 +1,6 @@
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { isCurrentRequest, isCurrentOrderRequest, matchesOrderRoute, refreshOrder } from '../utils/requestGuard';
+import { orderRefreshWarning } from '../utils/salesRefresh';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Button, message, Card, Input, Space, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
 // --- FIX: Thêm PlusOutlined đã bị thiếu trước đó ---
@@ -645,17 +646,20 @@ const SalesPage: React.FC = () => {
                         setDeepLinkTab(null);
                         setDeepLinkHighlight(null);
                     }}
-                    onSuccess={() => {
-                        if (!isCurrentRequest(detailSession, activeSession.current)) return;
+                    onSuccess={async () => {
+                        if (!isCurrentRequest(detailSession, activeSession.current)) return false;
                         fetchData();
                         if (editingOrder && editingOrder.order_code) {
                             const turn = ++refreshTurn.current;
+                            const currentRequest = () => isCurrentOrderRequest(detailSession, activeSession.current, turn, refreshTurn.current);
                             return api.get(`/sales/${editingOrder.order_code}`, { timeout: 15000 }).then(res => {
-                                if (isCurrentOrderRequest(detailSession, activeSession.current, turn, refreshTurn.current)) {
-                                    setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
-                                }
-                            }).catch(error => {
-                                if (isCurrentOrderRequest(detailSession, activeSession.current, turn, refreshTurn.current)) throw error;
+                                if (!currentRequest()) return false;
+                                setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
+                                return true;
+                            }).catch(() => {
+                                const warning = orderRefreshWarning(currentRequest());
+                                if (warning) message.warning(warning);
+                                return false;
                             });
                         }
                     }}
