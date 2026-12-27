@@ -43,6 +43,7 @@ import { InventoryVoucherItem } from '../inventory/entities/inventory-voucher-it
 
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
+import { PoShipLegacyBackup } from '../purchasing/entities/po-ship-legacy-backup.entity';
 import { GoodsReceipt } from '../inventory/entities/goods-receipt.entity';
 import { GoodsReceiptItem } from '../inventory/entities/goods-receipt-item.entity';
 import { SampleTransaction } from '../inventory/samples/sample-transaction.entity';
@@ -190,7 +191,7 @@ export const CORE_ENTITIES = [
   PriceList, PriceListRule, SalesOrderVersion, SalesTarget,
   SalesIssueAllocation, SalesReturnStockLine, SalesReturn, SalesReturnItem, SalesReturnSettlement, SalesReturnVatLink,
   PosShift, PosShiftCashMovement,
-  PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
+  PurchaseOrder, PurchaseOrderItem, PoShipLegacyBackup, GoodsReceipt, GoodsReceiptItem,
   StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, InventoryAdjustmentRequest, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
   PurchaseReturn, PurchaseReturnItem, PurchaseReturnDebtAllocation,
