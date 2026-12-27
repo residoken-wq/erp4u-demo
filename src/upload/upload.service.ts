@@ -1565,7 +1565,7 @@ export class UploadService {
           payload: {
             customer_id: customer.id,
             customer_name: customer.name,
-            order_date: orderDate,
+            order_date: toBusinessDate(orderDate), // ngày thuần → createOrder chuẩn hoá về 00:00 VN
             delivery_date: group.deliveryDate,
             receiver_name: group.receiverName || customer.name,
             receiver_phone: group.receiverPhone || customer.phone,

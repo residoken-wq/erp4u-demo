@@ -80,6 +80,18 @@ export function toBusinessDate(input: string | Date): BusinessDate {
   return businessDateAt(wallTime - offsetMinutes * MINUTE_MS);
 }
 
+// Only date-only input denotes midnight in Vietnam. Timestamps already identify an instant.
+export function businessDateStartVN(input: string | Date): Date {
+  if (input instanceof Date && Number.isFinite(input.getTime())) return input;
+  if (typeof input !== 'string') throw new RangeError('Invalid date');
+  if (DATE_PATTERN.test(input)) return dayBoundsVN(input).start;
+
+  const match = TIMESTAMP_PATTERN.exec(input);
+  if (!match) throw new RangeError('Expected an ISO timestamp with an offset');
+  utcMidnight(match[1]); // Reject calendar overflow before Date can normalize it.
+  return new Date(input);
+}
+
 export function shiftBusinessDate(date: BusinessDate, days: number): BusinessDate {
   return new Date(utcMidnight(date) + days * DAY_MS).toISOString().slice(0, 10);
 }
