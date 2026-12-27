@@ -1,6 +1,43 @@
+import { SuppliersController } from './suppliers.controller';
 import { SuppliersService } from './suppliers.service';
 
 describe('SuppliersService.findAll', () => {
+    function setup() {
+        const qb = {
+            select: jest.fn().mockReturnThis(),
+            orderBy: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            andWhere: jest.fn().mockReturnThis(),
+            leftJoin: jest.fn().mockReturnThis(),
+            getMany: jest.fn().mockResolvedValue([{ id: 1, type: 'MIX' }]),
+        };
+        const orders = { getSupplierPurchaseBalances: jest.fn() };
+        const service = new SuppliersService({ createQueryBuilder: () => qb } as any, null, null, null, orders);
+        return { controller: new SuppliersController(service), qb, orders };
+    }
+
+    it('filters active manufacturers in SQL and skips payments and balances for lite=1', async () => {
+        const { controller, qb, orders } = setup();
+        expect(await controller.findAll(undefined, 'PROCESSING,MIX', '1')).toEqual([{ id: 1, type: 'MIX' }]);
+        expect(qb.where).toHaveBeenCalledWith('s.is_active = :active', { active: true });
+        expect(qb.andWhere).toHaveBeenCalledWith('s.type IN (:...types)', { types: ['PROCESSING', 'MIX'] });
+        expect(qb.leftJoin).not.toHaveBeenCalled();
+        expect(orders.getSupplierPurchaseBalances).not.toHaveBeenCalled();
+    });
+
+    it('keeps the type filter when including inactive suppliers', async () => {
+        const { controller, qb } = setup();
+        await controller.findAll('true', 'SERVICE', '1');
+        expect(qb.where).not.toHaveBeenCalled();
+        expect(qb.andWhere).toHaveBeenCalledWith('s.type IN (:...types)', { types: ['SERVICE'] });
+    });
+
+    it.each(['INVALID', 'MIX,INVALID', 'MIX,', ''])('rejects types=%s with 400', async types => {
+        const { controller, qb } = setup();
+        await expect(controller.findAll(undefined, types)).rejects.toMatchObject({ status: 400 });
+        expect(qb.leftJoin).not.toHaveBeenCalled();
+    });
+
     it('keeps entity order, payment normalization, normalized debt IDs and missing aggregate defaults', async () => {
         const entities = [{ id: 3, name: 'Demo 03' }, { id: 2, name: 'Demo 02' }, { id: 1, name: 'Demo 01' }];
         const suppliers = {
@@ -28,7 +65,7 @@ describe('SuppliersService.findAll', () => {
             null, null, null, orders,
         );
 
-        expect(await service.findAll()).toEqual([
+        expect(await new SuppliersController(service).findAll()).toEqual([
             { ...entities[0], debt: 305.5, paid_po: 0, paid_other: 12 },
             { ...entities[1], debt: 9, paid_po: 0, paid_other: 0 },
             { ...entities[2], debt: 0, paid_po: 25, paid_other: 0 },

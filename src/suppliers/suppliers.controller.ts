@@ -26,8 +26,12 @@ export class SuppliersController {
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
   @Get()
-  async findAll(@Query('include_inactive') includeInactive?: string) {
-    return await this.s.findAll({ includeInactive: parseIncludeInactive(includeInactive) });
+  async findAll(
+    @Query('include_inactive') includeInactive?: string,
+    @Query('types') types?: string,
+    @Query('lite') lite?: string,
+  ) {
+    return this.s.findAll({ includeInactive: parseIncludeInactive(includeInactive), types, lite: lite === '1' });
   }
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
