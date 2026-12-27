@@ -3,10 +3,19 @@ import { Observable } from 'rxjs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../tenancy/tenant-context';
 import { getRequestClientIp } from '../utils/client-ip.util';
+import { positiveInt } from '../utils/positive-int';
+
+const MAX_TRACKED_USERS = 10_000;
+const DEFAULT_INTERVAL_MS = 60_000;
 
 @Injectable()
 export class ActivityInterceptor implements NestInterceptor {
+    private readonly intervalMs = positiveInt(process.env.ACTIVITY_UPDATE_INTERVAL_MS, DEFAULT_INTERVAL_MS);
+    private readonly pending = new Set<string>();
+    private readonly lastWritten = new Map<string, number>();
+
     constructor(
         @InjectRepository(User)
         private readonly usersRepository: Repository<User>,
@@ -14,40 +23,40 @@ export class ActivityInterceptor implements NestInterceptor {
 
     intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
         const request = context.switchToHttp().getRequest();
-        const user = request.user; // Populated by AuthGuard
+        const user = request.user;
 
         if (user && user.id) {
-            this.updateUserActivity(user.id, request);
+            const schema = TenantContext.getStore()?.schema ?? DEFAULT_TENANT_CONTEXT.schema;
+            const key = schema + ':' + user.id;
+            if (!this.pending.has(key)) {
+                // Successful writes are inserted in completion order.
+                const cutoff = Date.now() - this.intervalMs;
+                for (const [id, timestamp] of this.lastWritten) {
+                    if (timestamp >= cutoff) break;
+                    this.lastWritten.delete(id);
+                }
+                if (!this.lastWritten.has(key) && this.pending.size + this.lastWritten.size < MAX_TRACKED_USERS) {
+                    this.pending.add(key);
+                    void this.updateUserActivity(key, user.id, request);
+                }
+            }
         }
 
         return next.handle();
     }
 
-    private async updateUserActivity(userId: number, req: any) {
+    private async updateUserActivity(key: string, userId: number, req: any) {
         try {
-            // Get IP
-            const ip = getRequestClientIp(req);
-            // Get User Agent
-            const userAgent = req.headers['user-agent'];
-
-            // Update DB (Fire and forget, don't await)
-            /* 
-               Optimization: We could check if update is needed (e.g. last activity > 5 min ago).
-               However, for now, simple update involves less read-before-write logic if we just use update().
-               But `update` query is cheap. 
-               To avoid excessive DB writes on every request (assets, etc), we might want a simple cache or throttle.
-               But let's stick to direct update for simplicity as traffic is likely low (ERP). 
-            */
-
-            const now = new Date();
-            // Only update if we really need to? No, just update.
             await this.usersRepository.update(userId, {
-                last_activity_at: now,
-                ip_address: ip,
-                device_info: userAgent || 'Unknown'
+                last_activity_at: new Date(),
+                ip_address: getRequestClientIp(req),
+                device_info: req.headers['user-agent'] || 'Unknown'
             });
+            this.lastWritten.set(key, Date.now());
         } catch (e) {
             console.warn('Failed to track user activity', e);
+        } finally {
+            this.pending.delete(key);
         }
     }
 }
