@@ -1,6 +1,7 @@
 // frontend/src/components/products/ProductSalesHistoryTab.tsx
 
 import { salesOrderStatus } from '../../utils/salesOrderStatus';
+import { calculateProductSalesHistoryStats } from '../../utils/productSalesHistory';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Card, Row, Col, Statistic, Empty, Button, Tooltip, Typography, Space } from 'antd';
 import { ShoppingCartOutlined, DollarOutlined, FileTextOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons';
@@ -37,25 +38,7 @@ const ProductSalesHistoryTab: React.FC<ProductSalesHistoryTabProps> = ({ editing
         }
     }, [editingItem?.id]);
 
-    const stats = useMemo(() => {
-        let totalQty = 0;
-        let totalRevenue = 0;
-        const uniqueOrders = new Set<string>();
-
-        salesHistory.forEach(item => {
-            const qty = Number(item.quantity || 0);
-            const total = Number(item.total_price || (qty * Number(item.unit_price || 0)));
-            totalQty += qty;
-            totalRevenue += total;
-            if (item.order_code) uniqueOrders.add(item.order_code);
-        });
-
-        return {
-            totalQty,
-            totalRevenue,
-            totalOrders: uniqueOrders.size
-        };
-    }, [salesHistory]);
+    const stats = useMemo(() => calculateProductSalesHistoryStats(salesHistory), [salesHistory]);
 
     const getStatusTag = (status: string) => {
         const soColors: Record<string, string> = {
@@ -113,13 +96,23 @@ const ProductSalesHistoryTab: React.FC<ProductSalesHistoryTabProps> = ({ editing
         {
             title: 'SL Đặt Hàng',
             dataIndex: 'quantity',
-            width: 120,
+            width: 140,
             align: 'right' as const,
-            render: (qty: number) => (
-                <b style={{ color: '#096dd9' }}>
-                    {Number(qty || 0).toLocaleString()}
-                </b>
-            )
+            render: (qty: number, record: any) => {
+                const returnedQty = Number(record?.returned_quantity || 0);
+                return (
+                    <div>
+                        <b style={{ color: '#096dd9' }}>
+                            {Number(qty || 0).toLocaleString()}
+                        </b>
+                        {returnedQty > 0 && (
+                            <div style={{ fontSize: 11, color: '#cf1322' }}>
+                                (trả {returnedQty.toLocaleString()})
+                            </div>
+                        )}
+                    </div>
+                );
+            }
         },
         {
             title: 'Đơn Giá',
@@ -164,7 +157,7 @@ const ProductSalesHistoryTab: React.FC<ProductSalesHistoryTabProps> = ({ editing
 
     return (
         <div style={{ padding: '8px 0' }}>
-            <Row gutter={16} style={{ marginBottom: 16 }}>
+            <Row gutter={16} style={{ marginBottom: 8 }}>
                 <Col span={8}>
                     <Card size="small" bordered style={{ background: '#f6ffed', borderColor: '#b7eb8f', borderRadius: 8 }}>
                         <Statistic
@@ -200,6 +193,11 @@ const ProductSalesHistoryTab: React.FC<ProductSalesHistoryTabProps> = ({ editing
                     </Card>
                 </Col>
             </Row>
+            <div style={{ marginBottom: 16 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                    Không tính báo giá, đơn huỷ, đơn Sản Xuất Nội Bộ; đã trừ hàng trả lại.
+                </Text>
+            </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <Text strong style={{ fontSize: 14 }}>

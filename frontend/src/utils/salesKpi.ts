@@ -15,7 +15,7 @@ export interface SalesKpiMetrics {
   processingCount: number;
 }
 
-const EXCLUDED_KPI_STATUSES = new Set(['CANCELLED', 'QUOTATION']);
+export const EXCLUDED_KPI_STATUSES = new Set(['CANCELLED', 'QUOTATION']);
 
 /**
  * Resolve order value for KPI header: prefer net_order_amount (after returns) when present.

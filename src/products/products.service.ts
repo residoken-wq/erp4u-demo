@@ -1084,6 +1084,8 @@ export class ProductsService implements OnModuleInit {
                 soi.quantity,
                 soi.unit_price,
                 COALESCE(NULLIF(soi.total_price, 0), soi.subtotal, soi.quantity * soi.unit_price, 0) as total_price,
+                COALESCE(ret.returned_quantity, 0) as returned_quantity,
+                COALESCE(ret.returned_amount, 0) as returned_amount,
                 so.id as order_id,
                 so.order_code,
                 so.order_date,
@@ -1093,6 +1095,17 @@ export class ProductsService implements OnModuleInit {
             FROM sales_order_items soi
             JOIN sales_orders so ON soi.order_id = so.id
             LEFT JOIN customers c ON so.customer_id = c.id
+            LEFT JOIN (
+                SELECT
+                    ri.sales_order_item_id,
+                    COALESCE(SUM(ri.received_quantity), 0) as returned_quantity,
+                    COALESCE(SUM(ri.line_total), 0) as returned_amount
+                FROM sales_return_items ri
+                INNER JOIN sales_returns sr ON ri.sales_return_id = sr.id
+                WHERE sr.status IN ('RECEIVED', 'COMPLETED')
+                  AND ri.sales_order_item_id IS NOT NULL
+                GROUP BY ri.sales_order_item_id
+            ) ret ON ret.sales_order_item_id = soi.id
             WHERE (soi.product_id = $1 OR soi.sku = $2)
               AND ${excludeInternalProductionSql('so', '$3')}
             ORDER BY so.order_date DESC NULLS LAST, so.id DESC
