@@ -509,7 +509,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/components/SalesOrderDetail.tsx:2495",
             "frontend/src/components/SalesOrderDetail.tsx:2554",
             "frontend/src/utils/salesOrderStatus.ts:4",
-            "frontend/src/utils/salesOrderStatus.ts:13",
+            "frontend/src/utils/salesOrderStatus.ts:14",
             "frontend/src/components/SalesOrderDetail.tsx:124",
             "frontend/src/components/SalesOrderDetail.tsx:1370",
             "frontend/src/components/SalesOrderDetail.tsx:1384",
@@ -564,12 +564,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-010-step-01-vi.png',
                 title: "1. Xem danh sách SO",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Kiểm tra cột “Trạng Thái”. Đơn mới lưu trực tiếp hoặc từ báo giá đã chốt bắt đầu ở SO_PENDING và xuất hiện với nhãn “Mới”. Bộ lọc, nhóm trạng thái (5 nhóm: “Tất cả”, “Báo giá”, “Đang xử lý”, “Đã giao”, “Hoàn thành”) và ô tìm kiếm được lưu trong sessionStorage khi mở đơn rồi quay lại trong cùng phiên làm việc (tự xoá khi đóng tab/phiên trình duyệt).",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Kiểm tra cột “Trạng Thái”. Đơn mới lưu trực tiếp hoặc từ báo giá đã chốt bắt đầu ở SO_PENDING và xuất hiện với nhãn “Chờ xác nhận”. Sau khi xác nhận, đơn chuyển sang “Đã xác nhận” (SO_CONFIRMED). Bộ lọc, nhóm trạng thái (5 nhóm: “Tất cả”, “Báo giá”, “Đang xử lý”, “Đã giao”, “Hoàn thành”) và ô tìm kiếm được lưu trong sessionStorage khi mở đơn rồi quay lại trong cùng phiên làm việc (tự xoá khi đóng tab/phiên trình duyệt).",
             },
             {
                 image: '/help/screenshots/SAL-010-step-02-vi.png',
                 title: "2. Đối chiếu chi tiết",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Trong “Trạng thái chi tiết”, chọn “Đang sản xuất” để lọc đơn đang sản xuất hoặc “Giao một phần” để tìm đơn chưa giao đủ. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở đầu chi tiết đơn có dải tóm tắt cố định gồm “Giá trị đơn”, “Đã thu”, “Còn phải thu”, “Tiến độ giao” (chỉ hiện trên đơn đã lưu khi tải được phiếu giao) và thẻ trạng thái hiện tại. Trường “Trạng thái” chỉ để xem. SO_PENDING hiển thị “Mới”, kể cả khi đã xác nhận đơn. Các nhãn khác gồm “Đã cọc”, “Đã duyệt mẫu”, “Kế hoạch SX”, “Đang SX”, “Xong SX”, “Giao một phần” (PARTIAL_DELIVERY), “Đã giao” (DELIVERED), “Hoàn thành” (COMPLETED) và “Đã huỷ” (CANCELLED). Khi Kho xác nhận xuất kho trên phiếu giao, hệ thống tự động chuyển đơn sang “Giao một phần” hoặc “Đã giao” theo tổng số lượng đã xuất. Để thao tác thoải mái hơn, chọn “Mở trang đầy đủ” ở đầu ngăn kéo (đơn đã lưu, không phải báo giá) để mở trang riêng tại địa chỉ /orders/<id>; ngăn kéo vẫn dùng để xem nhanh.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Trong “Trạng thái chi tiết”, chọn “Đang sản xuất” để lọc đơn đang sản xuất hoặc “Giao một phần” để tìm đơn chưa giao đủ. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở đầu chi tiết đơn có dải tóm tắt cố định gồm “Giá trị đơn”, “Đã thu”, “Còn phải thu”, “Tiến độ giao” (chỉ hiện trên đơn đã lưu khi tải được phiếu giao) và thẻ trạng thái hiện tại. Trường “Trạng thái” chỉ để xem. SO_PENDING hiển thị “Chờ xác nhận”, SO_CONFIRMED hiển thị “Đã xác nhận”. Các nhãn khác gồm “Đã cọc”, “Đã duyệt mẫu”, “Kế hoạch SX”, “Đang SX”, “Xong SX”, “Giao một phần” (PARTIAL_DELIVERY), “Đã giao” (DELIVERED), “Hoàn thành” (COMPLETED) và “Đã huỷ” (CANCELLED). Khi Kho xác nhận xuất kho trên phiếu giao, hệ thống tự động chuyển đơn sang “Giao một phần” hoặc “Đã giao” theo tổng số lượng đã xuất. Để thao tác thoải mái hơn, chọn “Mở trang đầy đủ” ở đầu ngăn kéo (đơn đã lưu, không phải báo giá) để mở trang riêng tại địa chỉ /orders/<id>; ngăn kéo vẫn dùng để xem nhanh.",
             },
             {
                 image: '/help/screenshots/SAL-010-step-03-vi.png',
@@ -581,12 +581,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
                 description: "Để thao tác toàn màn hình thay vì ngăn kéo, bấm “Mở trang đầy đủ” ở đầu ngăn kéo (đơn đã lưu, không phải báo giá; nếu đã sửa mà chưa lưu, hệ thống hỏi “Bạn có sửa đổi chưa lưu. Mở trang đầy đủ sẽ bỏ các sửa đổi này.”, chọn “Bỏ sửa đổi và mở” hoặc “Ở lại”) hoặc mở trực tiếp /orders/<id>. Trang giữ đủ các tab và nút thao tác; sau khi lưu thông tin, hoàn tất đơn hàng hoặc chuyển trạng thái (như duyệt mẫu SX, ghi nhận đặt cọc, bắt đầu sản xuất, chuyển về chờ xử lý, hủy đơn), trang vẫn ở lại /orders/:id và tải lại dữ liệu (trong khi thao tác từ ngăn kéo vẫn đóng ngăn kéo như cũ), kèm nút “Quay lại danh sách” ở đầu trang. Nếu đơn không tồn tại hoặc thiếu quyền, màn hình báo lỗi (404/403) cùng nút “Về danh sách đơn hàng”.",
             },
             {
-                title: "Đối chiếu dấu xác nhận của SO ở trạng thái “Mới”",
-                description: "Trên SO_PENDING đã lưu, thao tác “Xác nhận đơn” ghi người và thời điểm xác nhận, đồng thời giữ nguyên trạng thái SO_PENDING. Xem SAL-008 để thực hiện.",
+                title: "Đối chiếu dấu xác nhận của SO “Đã xác nhận”",
+                description: "Trên SO “Chờ xác nhận” (SO_PENDING) đã lưu, thao tác “Xác nhận đơn” ghi người và thời điểm xác nhận, đồng thời chuyển đơn sang “Đã xác nhận” (SO_CONFIRMED). Xem SAL-008 để thực hiện.",
             },
             {
                 title: "4. Chuyển đơn từ “Đã cọc” về “Mới”",
-                description: "Với quyền “Lùi trạng thái chứng từ”, mở “Xem/Sửa” trên đơn đang “Đã cọc” (DEPOSITED) và chọn “Chuyển về chờ xử lý”. Hộp thoại nhắc thanh toán đã ghi nhận được giữ nguyên, chỉ trạng thái đơn quay về. Nhập lý do bắt buộc, ví dụ “Công ty Test 01 yêu cầu xem lại quy cách trước khi xử lý tiếp”, rồi chọn “Xác nhận”. Kiểm tra đơn đã về “Mới” (SO_PENDING) và đối chiếu khoản thu trong “Thanh toán”. Các khoản thu đã ghi nhận được giữ nguyên.",
+                description: "Với quyền “Lùi trạng thái chứng từ”, mở “Xem/Sửa” trên đơn đang “Đã cọc” (DEPOSITED) và chọn “Chuyển về chờ xử lý”. Hộp thoại nhắc thanh toán đã ghi nhận được giữ nguyên, chỉ trạng thái đơn quay về. Nhập lý do bắt buộc, ví dụ “Công ty Test 01 yêu cầu xem lại quy cách trước khi xử lý tiếp”, rồi chọn “Xác nhận”. Kiểm tra đơn đã về “Đã xác nhận” (SO_CONFIRMED) nếu đơn từng được xác nhận, hoặc “Chờ xác nhận” (SO_PENDING) nếu chưa. Đối chiếu khoản thu trong “Thanh toán”. Các khoản thu đã ghi nhận được giữ nguyên.",
                 warning: "Nếu nút không hiện, kiểm tra quyền nhóm và trạng thái hiện tại của đơn. Nếu nút “Xác nhận” trong hộp thoại bị khóa, nhập lý do. Nếu trạng thái đã đổi trong lúc đang mở chi tiết, tải lại đơn để kiểm tra.",
             },
             {
@@ -1501,7 +1501,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             'frontend/src/utils/premiumGuards.ts:77',
         ],
         related: ['SAL-010', 'SAL-012', 'ROLE-002'],
-        title: "Xác nhận đơn hàng bán ở trạng thái “Mới”",
+        title: "Xác nhận đơn hàng bán ở trạng thái “Chờ xác nhận”",
         category: 'SALES',
         categoryName: 'Bán Hàng & CRM',
         tags: ["Xác nhận đơn","SO","ZNS"],
@@ -1512,13 +1512,13 @@ export const SALES_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 image: '/help/screenshots/SAL-008-step-01-vi.png',
-                title: "Mở SO ở trạng thái “Mới”",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)” → “Xem/Sửa” trên đơn đã lưu của Khách hàng Demo 01. Nút “Xác nhận đơn” cần SALES:update và xuất hiện khi SO đang ở SO_PENDING và chưa được xác nhận.",
+                title: "Mở SO ở trạng thái “Chờ xác nhận”",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)” → “Xem/Sửa” trên đơn đã lưu của Khách hàng Demo 01. Nút “Xác nhận đơn” cần SALES:update và xuất hiện khi SO đang ở “Chờ xác nhận” (SO_PENDING) và chưa được xác nhận.",
             },
             {
                 image: '/help/screenshots/SAL-008-step-02-vi.png',
                 title: "Ghi nhận và kiểm tra xác nhận",
-                description: "Chọn “Xác nhận đơn” rồi chọn “Xác nhận” trong hộp thoại. Kiểm tra nhãn “Xác nhận nội bộ” cùng tên người xác nhận và thời điểm ở đầu chi tiết. Thao tác được ghi vào lịch sử hoạt động và giữ nguyên trạng thái SO. Đặt cọc và sản xuất tiếp tục theo điều kiện hiện hành, không yêu cầu dấu xác nhận này.",
+                description: "Chọn “Xác nhận đơn” rồi chọn “Xác nhận” trong hộp thoại. Kiểm tra nhãn “Xác nhận nội bộ” cùng tên người xác nhận và thời điểm ở đầu chi tiết. Thao tác được ghi vào lịch sử hoạt động và chuyển SO sang “Đã xác nhận” (SO_CONFIRMED). Đặt cọc và sản xuất tiếp tục theo điều kiện hiện hành, không yêu cầu dấu xác nhận này.",
             },
             {
                 title: "Gửi ZNS nếu quy trình yêu cầu",
