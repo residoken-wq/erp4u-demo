@@ -279,7 +279,8 @@ const SERVER_PROMOTION_VAR_KEYS = ['promotion_id', 'promotion_name', 'promotion_
 
 export const ONLINE_ORDER_REQUIRE_STOCK_KEY = 'ONLINE_ORDER_REQUIRE_STOCK';
 // Nhóm NULL, chuỗi rỗng và chỉ khoảng trắng làm một dòng "Chưa phân loại" (dùng cho cả SELECT và GROUP BY).
-export const TOP_CATEGORY_EXPR = "COALESCE(NULLIF(TRIM(p.category), ''), 'Chưa phân loại')";
+export const TOP_CATEGORY_EXPR = "COALESCE(NULLIF(TRIM(cat.name), ''), NULLIF(TRIM(p.category), ''), 'Chưa phân loại')";
+export const TOP_PRODUCT_CATEGORY_EXPR = "COALESCE(NULLIF(TRIM(cat.name), ''), NULLIF(TRIM(p.category), ''), '')";
 
 @Injectable()
 export class SalesService {
@@ -4862,7 +4863,7 @@ export class SalesService {
             .select('COALESCE(SUM(c.potential_value), 0)', 'total')
             .where('c.type = :type', { type: 'LEAD' })
             .andWhere('c.created_at BETWEEN :start AND :end', { start, end })
-            .andWhere('c.lead_status NOT IN (:...closed)', { closed: ['WON', 'LOST'] });
+            .andWhere('(c.lead_status IS NULL OR c.lead_status NOT IN (:...closed))', { closed: ['WON', 'LOST'] });
         if (assignedToId) pipelineQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
         const pipelineResult = await pipelineQuery.getRawOne();
         const pipelineValue = Number(pipelineResult?.total || 0);
@@ -4890,7 +4891,7 @@ export class SalesService {
             .select('COALESCE(SUM(c.potential_value), 0)', 'total')
             .where('c.type = :type', { type: 'LEAD' })
             .andWhere('c.created_at BETWEEN :start AND :end', { start: prevStart, end: prevEnd })
-            .andWhere('c.lead_status NOT IN (:...closed)', { closed: ['WON', 'LOST'] });
+            .andWhere('(c.lead_status IS NULL OR c.lead_status NOT IN (:...closed))', { closed: ['WON', 'LOST'] });
         if (assignedToId) prevPipelineQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
         const prevPipelineValue = Number((await prevPipelineQuery.getRawOne())?.total || 0);
 
@@ -4911,15 +4912,10 @@ export class SalesService {
         const trendPercent = (current: number, prev: number) =>
             prev > 0 ? Math.round(((current - prev) / prev) * 100) : (current > 0 ? 100 : 0);
 
-        // 4. Funnel Stages (cumulative from all leads in period)
-        const qs = (statuses: string[]) => {
-            const q = this.customerRepo.createQueryBuilder('c')
-                .where('c.type = :type', { type: 'LEAD' })
-                .andWhere('c.created_at BETWEEN :start AND :end', { start, end })
-                .andWhere('c.lead_status IN (:...s)', { s: statuses });
-            if (assignedToId) q.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
-            return q.getCount();
-        };
+        // 4. Funnel Stages (cumulative from all leads in period, keeping converted customers)
+        const qs = (statuses: string[]) => this.leadCohort(start, end, assignedToId)
+            .andWhere('c.lead_status IN (:...s)', { s: statuses })
+            .getCount();
 
         const funnelStages = {
             new: totalLeads,
@@ -5096,15 +5092,12 @@ export class SalesService {
             .groupBy('o.assigned_to_id').getRawMany();
         const revMap = new Map(revResult.map(r => [r.uid, Number(r.total)]));
 
-        // Aggregate new leads by user
-        const newLeadsResultQuery = this.customerRepo.createQueryBuilder('c')
+        // Aggregate new leads by user (include leads converted to customer within period)
+        const newLeadsResultQuery = this.leadCohort(start, end, assignedToId)
             .select('c.assigned_to_id', 'uid')
             .addSelect('COUNT(*)', 'count')
-            .where('c.type = :type', { type: 'LEAD' })
-            .andWhere('c.created_at BETWEEN :start AND :end', { start, end })
             .andWhere('c.assigned_to_id IS NOT NULL')
             .groupBy('c.assigned_to_id');
-        if (assignedToId) newLeadsResultQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
         const newLeadsResult = await newLeadsResultQuery.getRawMany();
         const newLeadsMap = new Map(newLeadsResult.map(r => [r.uid, Number(r.count)]));
 
@@ -5255,9 +5248,10 @@ export class SalesService {
             const query = this.itemRepo.createQueryBuilder('i')
                 .select('i.sku', 'sku')
                 .addSelect('p.name', 'productName')
-                .addSelect('p.category', 'category')
+                .addSelect(TOP_PRODUCT_CATEGORY_EXPR, 'category')
                 .innerJoin('i.order', 'o')
-                .leftJoin('i.product', 'p');
+                .leftJoin('i.product', 'p')
+                .leftJoin('p.category_link', 'cat');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
             const normalizedProductType = productType?.trim();
             if (normalizedProductType) {
@@ -5267,7 +5261,7 @@ export class SalesService {
                 .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
             query.groupBy('i.sku')
                 .addGroupBy('p.name')
-                .addGroupBy('p.category')
+                .addGroupBy(TOP_PRODUCT_CATEGORY_EXPR)
                 .orderBy('"totalRevenue"', 'DESC')
                 .limit(10);
             const results = await query.getRawMany();
@@ -5290,9 +5284,11 @@ export class SalesService {
     private async calculateTopCategoriesData(start: Date, end: Date, assignedToId?: number, productType?: string) {
         try {
             const query = this.itemRepo.createQueryBuilder('i')
-                .select(TOP_CATEGORY_EXPR, 'category')
+                .select('cat.id', 'categoryId')
+                .addSelect(TOP_CATEGORY_EXPR, 'category')
                 .innerJoin('i.order', 'o')
-                .leftJoin('i.product', 'p');
+                .leftJoin('i.product', 'p')
+                .leftJoin('p.category_link', 'cat');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
             const normalizedProductType = productType?.trim();
             if (normalizedProductType) {
@@ -5301,11 +5297,13 @@ export class SalesService {
             query.addSelect(`SUM(CASE WHEN ${salesInPeriod} THEN i.quantity ELSE 0 END)`, 'totalQuantity')
                 .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
 
-            query.groupBy(TOP_CATEGORY_EXPR)
+            query.groupBy('cat.id')
+                .addGroupBy(TOP_CATEGORY_EXPR)
                 .orderBy('"totalRevenue"', 'DESC')
                 .limit(10);
             const results = await query.getRawMany();
             return results.map(r => ({
+                categoryId: r.categoryId != null ? Number(r.categoryId) : null,
                 category: r.category || 'Chưa phân loại',
                 totalQuantity: Number(r.totalQuantity || 0),
                 totalRevenue: Math.round(Number(r.totalRevenue || 0) * 100) / 100,
@@ -5320,16 +5318,18 @@ export class SalesService {
     // ===================== NEW ANALYTICS: REGION STATS =====================
     private async calculateRegionData(start: Date, end: Date, assignedToId?: number) {
         try {
+            const provinceExpr = "COALESCE(NULLIF(TRIM(c.province), ''), 'Chưa cập nhật')";
+            const districtExpr = "COALESCE(NULLIF(TRIM(c.district), ''), 'Chưa cập nhật')";
             const query = this.orderRepo.createQueryBuilder('o')
-                .select("COALESCE(c.province, 'Chưa cập nhật')", 'province')
-                .addSelect("COALESCE(c.district, 'Chưa cập nhật')", 'district')
+                .select(provinceExpr, 'province')
+                .addSelect(districtExpr, 'district')
                 .innerJoin('o.customer', 'c');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue');
             query.addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN c.id END)`, 'customerCount')
                 .addSelect(`COUNT(CASE WHEN ${salesInPeriod} THEN o.id END)`, 'orderCount');
 
-            query.groupBy('c.province')
-                .addGroupBy('c.district')
+            query.groupBy(provinceExpr)
+                .addGroupBy(districtExpr)
                 .orderBy('"totalRevenue"', 'DESC');
 
             const results = await query.getRawMany();
@@ -5599,7 +5599,7 @@ export class SalesService {
             const query = this.customerRepo.createQueryBuilder('c')
                 .leftJoinAndSelect('c.assigned_to', 'u')
                 .where('c.type = :type', { type: 'LEAD' })
-                .andWhere('c.lead_status NOT IN (:...closed)', { closed: ['WON', 'LOST'] })
+                .andWhere('(c.lead_status IS NULL OR c.lead_status NOT IN (:...closed))', { closed: ['WON', 'LOST'] })
                 .andWhere('c.potential_value > :minValue', { minValue: 0 });
             if (assignedToId) query.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
             query.orderBy('c.potential_value', 'DESC').limit(15);

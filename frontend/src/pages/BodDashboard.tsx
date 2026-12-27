@@ -528,7 +528,7 @@ const BodDashboard: React.FC = () => {
                 style={{ borderRadius: 16 }}
             >
                 {topCategories.length > 0 ? (
-                    <Table dataSource={topCategories} columns={columns} rowKey="category" pagination={false} size="small" scroll={{ x: isMobile ? 400 : undefined }} />
+                    <Table dataSource={topCategories} columns={columns} rowKey={(r: any) => `${r.categoryId ?? 'legacy'}-${r.category}`} pagination={false} size="small" scroll={{ x: isMobile ? 400 : undefined }} />
                 ) : <Empty description="Chưa có dữ liệu" />}
             </Card>
         );

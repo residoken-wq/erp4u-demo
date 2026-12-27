@@ -33,8 +33,8 @@ export const buildFunnelStages = (kpi?: FunnelKpiData | null): FunnelStageItem[]
 
     return [
         { stage: 'Lead Mới', count: safeCount(funnel.new) },
-        { stage: 'Tiềm Năng', count: safeCount(funnel.qualified) },
         { stage: 'Đã Liên Hệ', count: safeCount(funnel.contacted) },
+        { stage: 'Tiềm Năng', count: safeCount(funnel.qualified) },
         { stage: 'Duyệt Mẫu SX', count: safeCount(funnel.sample_approved) },
         { stage: 'Đàm Phán / BG', count: safeCount(funnel.negotiation) },
         { stage: 'Thành Công (WON)', count: safeCount(funnel.won) },
