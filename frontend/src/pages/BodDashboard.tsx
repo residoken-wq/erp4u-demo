@@ -12,7 +12,7 @@ import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import { brandChartPalette, brandColors } from '../theme/brand';
-import { buildKpiCard, compareLabel, scopeLine, leadLink, nextActionHint, fmtFullVND, type KpiCardInput } from '../utils/bodDashboardFormat';
+import { buildKpiCard, compareLabel, scopeLine, leadLink, nextActionHint, fmtFullVND, priorLeadConversionLine, type KpiCardInput } from '../utils/bodDashboardFormat';
 import { useNavigate } from 'react-router-dom';
 import { buildFunnelStages, formatFunnelLabel } from '../utils/chartHelpers';
 
@@ -36,9 +36,7 @@ const BodDashboard: React.FC = () => {
         setLoading(true);
         try {
             // A 100% trend from analytics can mean either a zero base or a doubling.
-            const start = dateRange[0].startOf('day');
-            const days = dateRange[1].startOf('day').diff(start, 'day') + 1;
-            const [analyticsRes, usersRes, previousRes] = await Promise.all([
+            const [analyticsRes, usersRes] = await Promise.all([
                 api.get('/sales/analytics', {
                     params: {
                         startDate: dateRange[0].format('YYYY-MM-DD'),
@@ -47,15 +45,8 @@ const BodDashboard: React.FC = () => {
                     }
                 }),
                 api.get('/lookups/users'),
-                api.get('/sales/analytics', {
-                    params: {
-                        startDate: start.subtract(days, 'day').format('YYYY-MM-DD'),
-                        endDate: start.subtract(1, 'day').format('YYYY-MM-DD'),
-                        assignedToId: salesRepFilter,
-                    }
-                }).catch(() => null),
             ]);
-            setData({ ...analyticsRes.data, previousKpi: previousRes?.data?.kpi });
+            setData(analyticsRes.data);
             setUsers(usersRes.data || []);
             setFetchedAt(new Date());
         } catch (e) {
@@ -132,6 +123,11 @@ const BodDashboard: React.FC = () => {
                                 </div>
                                 <div style={{ marginTop: 8 }}>
                                     <TrendBadge value={trend} />
+                                    {c.key === 'conversionRate' && (
+                                        <div style={{ color: '#4b5563', fontSize: 11, marginTop: 4 }}>
+                                            {priorLeadConversionLine(hasData ? num(kpi.convertedFromPriorLeads) : null)}
+                                        </div>
+                                    )}
                                     <div style={{ color: '#6b7280', fontSize: 11, marginTop: 4 }}>{compare}</div>
                                 </div>
                             </Card>
@@ -332,7 +328,7 @@ const BodDashboard: React.FC = () => {
                     />
                 ) : <Empty description="Chưa có dữ liệu dự báo" />}
                 <div style={{ marginTop: 8, fontSize: 12, color: '#888', fontStyle: 'italic' }}>
-                    Dự báo dựa trên trọng số lead pipeline
+                    Dự báo từ giá trị phễu có trọng số (phân bổ 1 lần: tháng hiện tại +50% phễu, tháng sau 30%, tháng kế tiếp 20%).
                 </div>
             </Card>
         );
@@ -528,7 +524,7 @@ const BodDashboard: React.FC = () => {
                 style={{ borderRadius: 16 }}
             >
                 {topCategories.length > 0 ? (
-                    <Table dataSource={topCategories} columns={columns} rowKey={(r: any) => `${r.categoryId ?? 'legacy'}-${r.category}`} pagination={false} size="small" scroll={{ x: isMobile ? 400 : undefined }} />
+                    <Table dataSource={topCategories} columns={columns} rowKey={(r: any) => `${r.isOther ? 'other-bucket' : (r.categoryId ?? 'legacy')}-${r.category}`} pagination={false} size="small" scroll={{ x: isMobile ? 400 : undefined }} />
                 ) : <Empty description="Chưa có dữ liệu" />}
             </Card>
         );

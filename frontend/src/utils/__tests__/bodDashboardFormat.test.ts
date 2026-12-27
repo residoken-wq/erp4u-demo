@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    buildKpiCard, fmtFullVND, fmtShortVND, scopeLine, compareLabel, leadLink, nextActionHint, KPI_DEFINITIONS,
+    buildKpiCard, fmtFullVND, fmtShortVND, scopeLine, compareLabel, leadLink, nextActionHint, priorLeadConversionLine, KPI_DEFINITIONS,
 } from '../bodDashboardFormat.ts';
 
 test('short money keeps tr/tỷ, full money is exact', () => {
@@ -47,4 +47,10 @@ test('lead link and next action', () => {
     assert.equal(leadLink(12), '/sales?customer=12');
     assert.match(nextActionHint('NEGOTIATION', 2), /báo giá/);
     assert.match(nextActionHint('QUALIFIED', 9), /liên hệ lại/);
+});
+
+test('prior lead conversion line formats count and missing state', () => {
+    assert.equal(priorLeadConversionLine(0), 'Khách chốt từ lead cũ: 0');
+    assert.equal(priorLeadConversionLine(5), 'Khách chốt từ lead cũ: 5');
+    assert.equal(priorLeadConversionLine(null), 'Khách chốt từ lead cũ: —');
 });
