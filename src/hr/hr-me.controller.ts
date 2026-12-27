@@ -17,6 +17,7 @@ import { AuthOnly } from '../auth/permissions.decorator';
 import { LeaveStatus, LeaveType } from './entities/leave-request.entity';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
+import { todayVN } from '../common/business-date';
 
 @Controller('hr/me')
 @UseInterceptors(HrSensitiveInterceptor)
@@ -156,7 +157,7 @@ export class HrMeController {
     @Query('year') year?: string,
   ) {
     const employee = await this.resolveMyEmployee(req);
-    const y = year ? +year : new Date().getFullYear();
+    const y = year ? +year : Number(todayVN().slice(0, 4));
     return this.hrService.getLeaveBalance(employee.id, y);
   }
 
