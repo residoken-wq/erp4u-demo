@@ -412,7 +412,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/PortalQuotePage.tsx:196',
             'frontend/src/pages/PortalQuotePage.tsx:194',
             'src/public/public.controller.ts:250',
-            'src/public/public.controller.ts:426',
+            'src/public/public.controller.ts:406',
         ],
         related: ['SAL-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/sales' },
