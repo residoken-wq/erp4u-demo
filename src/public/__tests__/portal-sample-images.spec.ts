@@ -185,4 +185,153 @@ describe('PublicController portal sample image signing', () => {
     expect(res.sample_image_url).toBe('/uploads/erp_legacy_sample.png');
     expect(res.approved_sample_images).toEqual(['/uploads/erp_legacy_1.png']);
   });
+
+  it('signs private /api/files/<key> URLs in contract_html, contract_variables.appendixImages, and comments while keeping /uploads/* and leaving other-tenant URLs unsigned', async () => {
+    const quote = {
+      id: 13,
+      uuid: 'quote-uuid-13',
+      order_code: 'BG-013',
+      status: 'QUOTATION',
+      contract_status: 'OFFICIAL',
+      contract_html: [
+        '<p>Hợp đồng mẫu</p>',
+        '<img src="/api/files/tenant_a/erp_contract_1.png" />',
+        '<img src="/api/files/tenant_a/erp_contract_2.jpg" />',
+        '<img src="/uploads/tenant_a/public_banner.png" />',
+        '<img src="/api/files/tenant_b/other_tenant.png" />',
+      ].join(''),
+      contract_variables: {
+        is_contract_visible: true,
+        sign_date: '20/12/2026',
+        appendixImages: [
+          '/api/files/tenant_a/erp_appendix_1.png',
+          '/uploads/tenant_a/public_appendix.png',
+          '/api/files/tenant_b/forbidden_appendix.png',
+        ],
+      },
+      comments: [
+        {
+          id: 101,
+          sender_type: 'STAFF',
+          comment_type: 'CUSTOMER',
+          is_visible: true,
+          content: '<p>Gửi khách <img src="/api/files/tenant_a/erp_comment_1.png" /> và <img src="/uploads/tenant_a/public_c.png" /> và <img src="/api/files/tenant_b/other.png" /></p>',
+        },
+      ],
+      portal_view_logs: [],
+    };
+    const controller = createController(quote);
+
+    const res: any = await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      controller.getPortalQuote('quote-uuid-13', { headers: {}, ip: '127.0.0.1' }),
+    );
+
+    const contractSigned = res.contract_html.match(/\/api\/files\/s\/tenant_a\/erp_contract_[12]\.(?:png|jpg)\?exp=\d+&sig=[0-9a-f]{64}/g) ?? [];
+    expect(contractSigned).toHaveLength(2);
+    expect(res.contract_html).toContain('/uploads/tenant_a/public_banner.png');
+    expect(res.contract_html).toContain('/api/files/tenant_b/other_tenant.png');
+    expect(res.contract_html).not.toContain('/api/files/s/tenant_b/');
+
+    expect(res.contract_variables.appendixImages[0]).toMatch(
+      /^\/api\/files\/s\/tenant_a\/erp_appendix_1\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
+    );
+    expect(res.contract_variables.appendixImages[1]).toBe('/uploads/tenant_a/public_appendix.png');
+    expect(res.contract_variables.appendixImages[2]).toBe('/api/files/tenant_b/forbidden_appendix.png');
+
+    expect(res.comments).toHaveLength(1);
+    expect(res.comments[0].content).toMatch(
+      /\/api\/files\/s\/tenant_a\/erp_comment_1\.png\?exp=\d+&sig=[0-9a-f]{64}/,
+    );
+    expect(res.comments[0].content).toContain('/uploads/tenant_a/public_c.png');
+    expect(res.comments[0].content).toContain('/api/files/tenant_b/other.png');
+  });
+
+  it('keeps public non-image sample URLs and signs private PDF design files', async () => {
+    const quote = {
+      id: 15,
+      uuid: 'quote-uuid-15',
+      order_code: 'TK-015',
+      status: 'DEMO_SENT',
+      sample_image_url: '/uploads/erp_sample_no_ext',
+      approved_sample_images: ['https://cdn.example.com/sample', '/api/files/tenant_a/erp_internal.pdf'],
+      items: [{ id: 1, face_name: 'Mặt trước', finalized_design_file: '/api/files/tenant_a/erp_face_1.pdf' }],
+      portal_view_logs: [],
+    };
+    const controller = createController(quote);
+
+    const res: any = await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      controller.getPortalQuote('quote-uuid-15', { headers: {}, ip: '127.0.0.1' }),
+    );
+
+    expect(res.sample_image_url).toBe('/uploads/erp_sample_no_ext');
+    expect(res.approved_sample_images).toEqual(['https://cdn.example.com/sample']);
+    expect(res.items[0].finalized_design_file).toMatch(
+      /^\/api\/files\/s\/tenant_a\/erp_face_1\.pdf\?exp=\d+&sig=[0-9a-f]{64}$/,
+    );
+  });
+
+  it('signs finalized_design_file on design order items and private URLs in portalAddComment', async () => {
+    const quote = {
+      id: 14,
+      uuid: 'quote-uuid-14',
+      order_code: 'TK-014',
+      status: 'DEMO_SENT',
+      items: [
+        {
+          id: 1,
+          face_name: 'Mặt trước',
+          finalized_design_file: '/api/files/tenant_a/erp_face_1.png',
+        },
+        {
+          id: 2,
+          face_name: 'Mặt sau',
+          finalized_design_file: '/api/files/tenant_b/forbidden_face.png',
+        },
+      ],
+      portal_view_logs: [],
+    };
+    const controller = createController(quote);
+
+    const res: any = await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      controller.getPortalQuote('quote-uuid-14', { headers: {}, ip: '127.0.0.1' }),
+    );
+    expect(res.items[0].finalized_design_file).toMatch(
+      /^\/api\/files\/s\/tenant_a\/erp_face_1\.png\?exp=\d+&sig=[0-9a-f]{64}$/,
+    );
+    expect(res.items[1].finalized_design_file).toBeNull();
+
+    const configRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      manager: {
+        connection: { options: { type: 'sqlite' } },
+        transaction: (cb: (tx: any) => Promise<unknown>) => cb({ getRepository: () => ({}) }),
+      },
+    } as any;
+    const portalAddComment = jest.fn().mockResolvedValue({
+      id: 202,
+      content: '<p>Đã gửi <img src="/api/files/tenant_a/erp_reply.png" /></p>',
+      sender_type: 'CUSTOMER',
+      sender_name: 'Khách hàng Demo 01',
+      comment_type: 'CUSTOMER',
+      is_visible: true,
+      created_at: new Date(0),
+    });
+    const commentController = new PublicController(
+      configRepo,
+      { portalAddComment } as any,
+      { getCompanyConfig: jest.fn() } as any,
+      { findEmployeeByUserId: jest.fn() } as any,
+      undefined,
+      { isDemoMode: jest.fn().mockReturnValue(false) } as any,
+      undefined,
+      filesService,
+    );
+
+    const commentRes: any = await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      commentController.portalAddComment('quote-uuid-14', { content: 'demo' } as any),
+    );
+    expect(commentRes.content).toMatch(
+      /\/api\/files\/s\/tenant_a\/erp_reply\.png\?exp=\d+&sig=[0-9a-f]{64}/,
+    );
+  });
 });

@@ -227,6 +227,15 @@ export class UploadService {
     return false;
   }
 
+  private isPrivateUploadsBlockLegacy(): boolean {
+    const val = this.configService
+      ? this.configService.get<string | boolean>('PRIVATE_UPLOADS_BLOCK_LEGACY')
+      : process.env.PRIVATE_UPLOADS_BLOCK_LEGACY;
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'string') return val.trim().toLowerCase() === 'true';
+    return false;
+  }
+
   private shouldUsePrivateStorage(kind: 'file' | 'image', moduleParam?: string, source?: string): boolean {
     if (!this.isPrivateUploadsEnabled()) return false;
     if (kind === 'file') return true;
@@ -370,11 +379,34 @@ export class UploadService {
     return { url: putResult.url, key: putResult.key };
   }
 
+  private async existsInPrivateStorage(key: string): Promise<boolean> {
+    if (!this.privateFileStorage || !key || key === '.' || key === '..') {
+      return false;
+    }
+    try {
+      if (typeof this.privateFileStorage.exists === 'function') {
+        return await this.privateFileStorage.exists(key);
+      }
+      const stored = await this.privateFileStorage.get(key);
+      if (stored) {
+        stored.stream?.destroy?.();
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
   // Helper to serve file
   async serveFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
     // Security: Prevent path traversal
     const safeName = path.basename(filename);
+
+    if (this.isPrivateUploadsBlockLegacy() && (await this.existsInPrivateStorage(safeName))) {
+      return res.status(404).send('File not found');
+    }
 
     const stored = await this.fileStorage.get(safeName);
     if (stored) {

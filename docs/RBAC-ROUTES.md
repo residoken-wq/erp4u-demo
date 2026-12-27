@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-27T07:47:03.644Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-27T08:21:53.063Z
 
 ## Tổng quan theo tầng
 
@@ -469,14 +469,14 @@
 | `GET` | `/public/portal/promotion/:slug/:id` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:605](../src/public/portal.controller.ts:605) |
 | `POST` | `/public/portal/promotion/:slug/:id/order` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:634](../src/public/portal.controller.ts:634) |
 | `GET` | `/public/portal/quote/:uuid` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:236](../src/public/public.controller.ts:236) |
-| `POST` | `/public/portal/quote/:uuid/action` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:447](../src/public/public.controller.ts:447) |
-| `POST` | `/public/portal/quote/:uuid/comment` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:502](../src/public/public.controller.ts:502) |
-| `DELETE` | `/public/portal/quote/:uuid/comment/:commentId` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:545](../src/public/public.controller.ts:545) |
+| `POST` | `/public/portal/quote/:uuid/action` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:462](../src/public/public.controller.ts:462) |
+| `POST` | `/public/portal/quote/:uuid/comment` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:517](../src/public/public.controller.ts:517) |
+| `DELETE` | `/public/portal/quote/:uuid/comment/:commentId` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:588](../src/public/public.controller.ts:588) |
 | `POST` | `/public/portal/reorder/:slug` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:446](../src/public/portal.controller.ts:446) |
 | `POST` | `/public/portal/request-otp` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:102](../src/public/portal.controller.ts:102) |
 | `GET` | `/public/portal/validate-token` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:584](../src/public/portal.controller.ts:584) |
 | `POST` | `/public/portal/verify-otp` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:216](../src/public/portal.controller.ts:216) |
-| `GET` | `/public/proxy-image` | `AUTH` | AUTH | `core` | [src/public/public.controller.ts:555](../src/public/public.controller.ts:555) |
+| `GET` | `/public/proxy-image` | `AUTH` | AUTH | `core` | [src/public/public.controller.ts:598](../src/public/public.controller.ts:598) |
 | `POST` | `/public/recruitment/apply` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:120](../src/public/public.controller.ts:120) |
 | `GET` | `/public/recruitment/jobs` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:100](../src/public/public.controller.ts:100) |
 | `GET` | `/public/recruitment/jobs/:slug` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:109](../src/public/public.controller.ts:109) |

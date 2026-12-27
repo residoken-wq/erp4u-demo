@@ -24,7 +24,10 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
     await fs.promises.rm(tmpRoot, { recursive: true, force: true });
   });
 
-  function createService(privateUploadsEnabled?: string | boolean) {
+  function createService(
+    privateUploadsEnabled?: string | boolean,
+    privateUploadsBlockLegacy?: string | boolean,
+  ) {
     const publicStorage = new LocalFileStorage({
       baseDir: publicDir,
       publicPrefix: '/uploads',
@@ -38,9 +41,11 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
       save: jest.fn(async (d) => d),
     };
     const configService = {
-      get: jest.fn((key: string) =>
-        key === 'PRIVATE_UPLOADS_ENABLED' ? privateUploadsEnabled : undefined,
-      ),
+      get: jest.fn((key: string) => {
+        if (key === 'PRIVATE_UPLOADS_ENABLED') return privateUploadsEnabled;
+        if (key === 'PRIVATE_UPLOADS_BLOCK_LEGACY') return privateUploadsBlockLegacy;
+        return undefined;
+      }),
     } as unknown as ConfigService;
 
     const service = new UploadService(
@@ -138,6 +143,126 @@ describe('UploadService private upload routing (PRIVATE_UPLOADS_ENABLED)', () =>
         expect(pubRes.url.startsWith('/uploads/tenant_a/')).toBe(true);
         expect(fs.existsSync(path.join(publicDir, pubRes.key))).toBe(true);
       }
+    });
+  });
+
+  it('GET /api/upload/files/:filename blocks only migrated files existing in private storage when PRIVATE_UPLOADS_BLOCK_LEGACY=true, keeping unmigrated erp_* product images 200', async () => {
+    const makeRes = () => {
+      const chunks: Buffer[] = [];
+      const res: any = {
+        statusCode: 200,
+        headers: {} as Record<string, any>,
+        body: '',
+        set(k: string | Record<string, any>, v?: any) {
+          if (typeof k === 'object') Object.assign(this.headers, k);
+          else this.headers[k] = v;
+          return this;
+        },
+        status(code: number) {
+          this.statusCode = code;
+          return this;
+        },
+        send(val: any) {
+          this.body = val;
+          return this;
+        },
+        write(chunk: any) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          return true;
+        },
+        end(chunk?: any) {
+          if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          this.body = Buffer.concat(chunks).toString('utf8');
+          this._done?.();
+          return this;
+        },
+        on() {
+          return this;
+        },
+        once() {
+          return this;
+        },
+        emit() {
+          return false;
+        },
+        removeListener() {
+          return this;
+        },
+      };
+      return res;
+    };
+
+    const pipeAndWait = async (svc: UploadService, filename: string) => {
+      const res = makeRes();
+      let donePromise: Promise<void> | undefined;
+      res._done = undefined;
+      const p = new Promise<void>((resolve) => {
+        res._done = resolve;
+      });
+      donePromise = p;
+      const ret = await svc.serveFile(filename, res);
+      if (res.statusCode === 404) return res;
+      await donePromise;
+      void ret;
+      return res;
+    };
+
+    // Migrated file: exists in both uploads/ and private/
+    await fs.promises.writeFile(path.join(publicDir, 'erp_legacy_doc.pdf'), 'legacy-erp-bytes');
+    await fs.promises.writeFile(path.join(privateDir, 'erp_legacy_doc.pdf'), 'legacy-erp-bytes');
+    // Unmigrated erp_* product/CMS image: exists ONLY in uploads/
+    await fs.promises.writeFile(path.join(publicDir, 'erp_product_photo.png'), 'erp-product-bytes');
+    // Public non-erp file: exists ONLY in uploads/
+    await fs.promises.writeFile(path.join(publicDir, 'public_logo.png'), 'public-logo-bytes');
+
+    // Tenant-scoped migrated & unmigrated files
+    await fs.promises.mkdir(path.join(publicDir, 'tenant_a'), { recursive: true });
+    await fs.promises.mkdir(path.join(privateDir, 'tenant_a'), { recursive: true });
+    await fs.promises.writeFile(path.join(publicDir, 'tenant_a', 'erp_migrated.pdf'), 'tenant-a-migrated');
+    await fs.promises.writeFile(path.join(privateDir, 'tenant_a', 'erp_migrated.pdf'), 'tenant-a-migrated');
+    await fs.promises.writeFile(path.join(publicDir, 'tenant_a', 'erp_product_photo.png'), 'tenant-a-product');
+
+    // Flag unset or false -> serves migrated, unmigrated erp_*, and public files
+    for (const flag of [undefined, false, 'false']) {
+      const { service } = createService(undefined, flag);
+      const erpRes = await pipeAndWait(service, 'erp_legacy_doc.pdf');
+      expect(erpRes.statusCode).toBe(200);
+      expect(erpRes.body).toBe('legacy-erp-bytes');
+
+      const prodRes = await pipeAndWait(service, 'erp_product_photo.png');
+      expect(prodRes.statusCode).toBe(200);
+      expect(prodRes.body).toBe('erp-product-bytes');
+
+      const pubRes = await pipeAndWait(service, 'public_logo.png');
+      expect(pubRes.statusCode).toBe(200);
+      expect(pubRes.body).toBe('public-logo-bytes');
+    }
+
+    // Flag true -> returns 404 ONLY for files present in private/, still serves unmigrated erp_* product images and public files
+    const { service: blockedService } = createService(undefined, 'true');
+    for (const name of ['erp_legacy_doc.pdf', '../erp_legacy_doc.pdf']) {
+      const res = makeRes();
+      await blockedService.serveFile(name, res);
+      expect(res.statusCode).toBe(404);
+    }
+
+    const unmigratedProdOk = await pipeAndWait(blockedService, 'erp_product_photo.png');
+    expect(unmigratedProdOk.statusCode).toBe(200);
+    expect(unmigratedProdOk.body).toBe('erp-product-bytes');
+
+    const pubStillOk = await pipeAndWait(blockedService, 'public_logo.png');
+    expect(pubStillOk.statusCode).toBe(200);
+    expect(pubStillOk.body).toBe('public-logo-bytes');
+
+    // Tenant-scoped checks
+    await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, async () => {
+      const migratedTenantRes = makeRes();
+      await blockedService.serveFile('erp_migrated.pdf', migratedTenantRes);
+      expect(migratedTenantRes.statusCode).toBe(404);
+
+      const unmigratedTenantProd = await pipeAndWait(blockedService, 'erp_product_photo.png');
+      expect(unmigratedTenantProd.statusCode).toBe(200);
+      expect(unmigratedTenantProd.body).toBe('tenant-a-product');
     });
   });
 });
