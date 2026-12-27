@@ -8,6 +8,12 @@ import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { getGoogleDriveImageUrl } from '../../utils/googleDrive';
 import { cleanComboDescription } from '../../utils/productDescription';
 import { withCurrentCatalogOption } from '../../utils/catalogLifecycle';
+import usePermission from '../../hooks/usePermission';
+import {
+    buildProductPickerStockDisplay,
+    filterSalesProductOption,
+    type ProductPickerOptionInput,
+} from '../../utils/salesProductPicker';
 import ImageLinkCell from './ImageLinkCell';
 import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { vndInputProps } from './vndInputProps';
@@ -57,7 +63,17 @@ interface OrderItem {
     total_price?: number;
     vat_content?: string;
     image_url?: string;
-    product?: { image_url?: string; product_type?: string; customer_description?: string; name?: string; is_active?: boolean | null };
+    product?: {
+        image_url?: string;
+        product_type?: string;
+        customer_description?: string;
+        name?: string;
+        is_active?: boolean | null;
+        unit?: string | null;
+        quantity_in_stock?: number | string | null;
+        booking_stock?: number | string | null;
+        approved_booking_stock?: number | string | null;
+    };
     _description?: string;
     _type?: string;
     booking_status?: string;
@@ -156,7 +172,110 @@ interface Product {
     type?: string;
     unit?: string;
     image_url?: string;
+    quantity_in_stock?: number | string | null;
+    booking_stock?: number | string | null;
+    approved_booking_stock?: number | string | null;
+    combo_components?: Array<{ child_id?: number; quantity?: number }> | null;
+    manage_stock?: boolean | null;
+    track_inventory?: boolean | null;
+    is_service?: boolean | null;
 }
+
+const PRODUCT_STOCK_READ_MODULES = ['SALES', 'INVENTORY', 'PRODUCT', 'PURCHASE', 'PRODUCTION'];
+
+interface ProductPickerSelectProps {
+    products: Product[];
+    record: OrderItem;
+    canViewStock: boolean;
+    isMobile: boolean;
+    onChange: (value: string) => void;
+}
+
+const SalesProductSelect: React.FC<ProductPickerSelectProps> = ({
+    products,
+    record,
+    canViewStock,
+    isMobile,
+    onChange,
+}) => (
+    <Select
+        showSearch
+        placeholder="Chọn SP (Tìm tên hoặc mã SKU)"
+        filterOption={filterSalesProductOption}
+        popupMatchSelectWidth={false}
+        style={{ width: '100%' }}
+        value={record.sku}
+        onChange={onChange}
+        options={withCurrentCatalogOption(products, record.sku, record.product)}
+        optionRender={(option) => {
+            const optionData = (option.data ?? {}) as ProductPickerOptionInput;
+            const fallbackProduct =
+                option.value === record.sku &&
+                optionData.quantity_in_stock === undefined &&
+                record.product
+                    ? record.product
+                    : undefined;
+            const stockSource: ProductPickerOptionInput = fallbackProduct
+                ? {
+                    label: option.label,
+                    value: option.value,
+                    unit: fallbackProduct.unit,
+                    product_type: fallbackProduct.product_type,
+                    quantity_in_stock: fallbackProduct.quantity_in_stock,
+                    booking_stock: fallbackProduct.booking_stock,
+                    approved_booking_stock: fallbackProduct.approved_booking_stock,
+                }
+                : {
+                    ...optionData,
+                    label: option.label,
+                    value: option.value,
+                };
+            const stock = buildProductPickerStockDisplay(stockSource, { canViewStock });
+            const stockTextNode = stock.visible ? (
+                <span
+                    style={{
+                        flexShrink: 0,
+                        fontSize: 12,
+                        color: stock.isLowOrEmpty ? '#ff4d4f' : '#8c8c8c',
+                        fontWeight: stock.isLowOrEmpty ? 500 : 400,
+                        whiteSpace: 'nowrap',
+                    }}
+                >
+                    {stock.text}
+                </span>
+            ) : null;
+            const renderedStock =
+                stockTextNode && stock.tooltip ? (
+                    <Tooltip title={stock.tooltip}>{stockTextNode}</Tooltip>
+                ) : (
+                    stockTextNode
+                );
+
+            return (
+                <div
+                    style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        minWidth: isMobile ? undefined : 240,
+                    }}
+                >
+                    <span
+                        style={{
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                        }}
+                    >
+                        {option.label}
+                    </span>
+                    {renderedStock}
+                </div>
+            );
+        }}
+    />
+);
 
 interface Props {
     items: OrderItem[];
@@ -175,6 +294,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
     onRemoveItem,
     onReorder,
 }) => {
+    const canViewStock = usePermission(PRODUCT_STOCK_READ_MODULES, 'view');
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 1 } })
     );
@@ -213,19 +333,12 @@ const SalesOrderItemsTable: React.FC<Props> = ({
 
                 return (
                     <div>
-                        <Select
-                            showSearch
-                            placeholder="Chọn SP (Tìm tên hoặc mã SKU)"
-                            filterOption={(input, option) => {
-                                const labelStr = (option?.label ?? '').toString().toLowerCase();
-                                const valueStr = (option?.value ?? '').toString().toLowerCase();
-                                const searchStr = input.toLowerCase();
-                                return labelStr.includes(searchStr) || valueStr.includes(searchStr);
-                            }}
-                            style={{ width: '100%' }}
-                            value={record.sku}
+                        <SalesProductSelect
+                            products={products}
+                            record={record}
+                            canViewStock={canViewStock}
+                            isMobile={false}
                             onChange={(val) => onItemChange(index, 'sku', val)}
-                            options={withCurrentCatalogOption(products, record.sku, record.product)}
                         />
                         {(prodInfo || record.product) && (
                             <div style={{ marginTop: 4, lineHeight: '1.4' }}>
@@ -375,19 +488,12 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                         <div key={record.key} style={{ border: '1px solid #e8e8e8', borderRadius: 8, padding: 12, background: '#fff' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, alignItems: 'flex-start' }}>
                                 <div style={{ flex: 1, marginRight: 8 }}>
-                                    <Select
-                                        showSearch
-                                        placeholder="Chọn SP (Tìm tên hoặc mã SKU)"
-                                        filterOption={(input, option) => {
-                                            const labelStr = (option?.label ?? '').toString().toLowerCase();
-                                            const valueStr = (option?.value ?? '').toString().toLowerCase();
-                                            const searchStr = input.toLowerCase();
-                                            return labelStr.includes(searchStr) || valueStr.includes(searchStr);
-                                        }}
-                                        style={{ width: '100%' }}
-                                        value={record.sku}
+                                    <SalesProductSelect
+                                        products={products}
+                                        record={record}
+                                        canViewStock={canViewStock}
+                                        isMobile={true}
                                         onChange={(val) => onItemChange(index, 'sku', val)}
-                                        options={withCurrentCatalogOption(products, record.sku, record.product)}
                                     />
                                     {(prodInfo || record.product) && (
                                         <div style={{ marginTop: 4, lineHeight: '1.4' }}>

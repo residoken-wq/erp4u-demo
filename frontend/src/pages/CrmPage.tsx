@@ -24,6 +24,7 @@ import { AppstoreOutlined } from '@ant-design/icons';
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { groupLeads, leadIdleDays, leadSourceLabel, leadSources, type LeadStage } from '../utils/leadBoard';
 import { formatCurrencyVND } from '../utils/alertsHelper';
+import { mapSalesProductCatalog } from '../utils/salesProductPicker';
 
 dayjs.extend(isBetween);
 
@@ -267,19 +268,7 @@ const CrmPage: React.FC = () => {
 
             // Products
             if (Array.isArray(resProd.data)) {
-                setProducts(resProd.data.map((p: any) => ({
-                    label: p.name,
-                    value: p.sku,
-                    price: Number(p.base_price) || 0,
-                    unit: p.unit,
-                    description: p.customer_description,
-                    vat_description: p.vat_description,
-                    type: p.product_type,
-                    image_url: p.image_url,
-                    quantity_in_stock: p.quantity_in_stock,
-                    booking_stock: p.booking_stock,
-                    approved_booking_stock: p.approved_booking_stock
-                })));
+                setProducts(mapSalesProductCatalog(resProd.data));
             }
 
             // Users

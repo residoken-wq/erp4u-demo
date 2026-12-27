@@ -5,6 +5,7 @@ import api from '../../utils/api';
 import SalesOrderDetail from '../../components/SalesOrderDetail';
 import { resolveQuoteComposerBack } from '../../utils/quoteComposerNav';
 import { buildOrderWorkspacePath } from '../../utils/orderWorkspaceNav';
+import { mapSalesProductCatalog } from '../../utils/salesProductPicker';
 
 type LoadError = 'notfound' | 'forbidden' | 'error' | null;
 
@@ -64,19 +65,7 @@ const QuoteEditor: React.FC<{ id?: string }> = ({ id }) => {
             ]);
             if (!current()) return false;
             if (Array.isArray(resProd.data)) {
-                setProducts(resProd.data.map((p: any) => ({
-                    label: p.name,
-                    value: p.sku,
-                    price: Number(p.base_price) || 0,
-                    unit: p.unit,
-                    description: p.customer_description,
-                    vat_description: p.vat_description,
-                    type: p.product_type,
-                    image_url: p.image_url,
-                    quantity_in_stock: p.quantity_in_stock,
-                    booking_stock: p.booking_stock,
-                    approved_booking_stock: p.approved_booking_stock,
-                })));
+                setProducts(mapSalesProductCatalog(resProd.data));
             }
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);

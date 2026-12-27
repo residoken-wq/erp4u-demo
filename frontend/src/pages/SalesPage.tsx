@@ -25,6 +25,7 @@ import { PackageKey } from '../config/packages';
 import { getPosFloatingButtonPosition } from '../config/layout';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 import { calculateSalesKpiMetrics } from '../utils/salesKpi';
+import { mapSalesProductCatalog } from '../utils/salesProductPicker';
 
 const { RangePicker } = DatePicker;
 
@@ -182,19 +183,7 @@ const SalesPage: React.FC = () => {
             setData(Array.isArray(resSales.data) ? resSales.data : []);
 
             if (Array.isArray(resProd.data)) {
-                setProducts(resProd.data.map((p: any) => ({
-                    label: p.name,
-                    value: p.sku,
-                    price: Number(p.base_price) || 0,
-                    unit: p.unit,
-                    description: p.customer_description,
-                    vat_description: p.vat_description,
-                    type: p.product_type,
-                    image_url: p.image_url,
-                    quantity_in_stock: p.quantity_in_stock,
-                    booking_stock: p.booking_stock,
-                    approved_booking_stock: p.approved_booking_stock
-                })));
+                setProducts(mapSalesProductCatalog(resProd.data));
             }
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);

@@ -5,6 +5,7 @@ import api from '../../utils/api';
 import { isCurrentRequest, matchesOrderRoute, orderLoadFailure } from '../../utils/requestGuard';
 import SalesOrderDetail from '../../components/SalesOrderDetail';
 import { resolveOrderWorkspaceBack } from '../../utils/orderWorkspaceNav';
+import { mapSalesProductCatalog } from '../../utils/salesProductPicker';
 
 type LoadError = 'notfound' | 'forbidden' | 'error' | null;
 
@@ -28,7 +29,7 @@ function useCatalog(name: keyof typeof catalogLabels) {
                 setFailed(true);
                 return;
             }
-            setItems(name === 'products' ? mapProducts(data) : data);
+            setItems(name === 'products' ? mapSalesProductCatalog(data) : data);
         }).catch(() => {
             if (!controller.signal.aborted) setFailed(true);
         });
@@ -40,22 +41,6 @@ function useCatalog(name: keyof typeof catalogLabels) {
         setAttempt(value => value + 1);
     };
     return { items, failed, retry, label: catalogLabels[name] };
-}
-
-function mapProducts(data: any[]) {
-    return data.map((p: any) => ({
-        label: p.name,
-        value: p.sku,
-        price: Number(p.base_price) || 0,
-        unit: p.unit,
-        description: p.customer_description,
-        vat_description: p.vat_description,
-        type: p.product_type,
-        image_url: p.image_url,
-        quantity_in_stock: p.quantity_in_stock,
-        booking_stock: p.booking_stock,
-        approved_booking_stock: p.approved_booking_stock,
-    }));
 }
 
 const OrderWorkspacePage: React.FC = () => {
