@@ -58,7 +58,8 @@ describe('Migration 1796068820000 (RemoveReceiptShippingFromPoDebt)', () => {
     // 2: goods_receipts.payable_amount
     expect(upQueries[2]).toContain('FROM "goods_receipts" gr');
     expect(upQueries[2]).toContain(`gr."status" = 'COMPLETED'`);
-    expect(upQueries[2]).toContain('COALESCE(gr."shipping_fee", 0) > 0');
+    expect(upQueries[2]).toContain('ROUND(COALESCE(gr."shipping_fee", 0)) > 0');
+    expect(upQueries[2]).toContain('ROUND(COALESCE(gr."shipping_fee", 0)) AS shipping_delta');
     expect(upQueries[2]).toContain('gr."po_id" IS NOT NULL');
     expect(upQueries[2]).toContain('gr."payable_amount" IS NOT NULL');
     expect(upQueries[2]).toContain('GREATEST(0,');
@@ -66,23 +67,31 @@ describe('Migration 1796068820000 (RemoveReceiptShippingFromPoDebt)', () => {
     expect(upQueries[2]).toContain('b."skipped" = false');
 
     // 3: purchase_orders.total_amount
-    expect(upQueries[3]).toContain('SUM(COALESCE(gr."shipping_fee", 0)) AS ship_sum');
+    expect(upQueries[3]).toContain('SUM(ROUND(COALESCE(gr."shipping_fee", 0))) AS ship_sum');
     expect(upQueries[3]).toContain(`gr."status" = 'COMPLETED'`);
-    expect(upQueries[3]).toContain('COALESCE(gr."shipping_fee", 0) > 0');
+    expect(upQueries[3]).toContain('ROUND(COALESCE(gr."shipping_fee", 0)) > 0');
     expect(upQueries[3]).toContain('gr."po_id" IS NOT NULL');
     expect(upQueries[3]).toContain('GREATEST(0,');
     expect(upQueries[3]).toContain('UPDATE "purchase_orders" po');
     expect(upQueries[3]).toContain('b."skipped" = false');
 
-    // 4: pooled parent POs recomputation after children
+    // 4: pooled parent POs delta-based subtraction (children's actual subtracted shipping_delta)
+    expect(upQueries[4]).toContain('SUM(b."shipping_delta") AS parent_delta');
+    expect(upQueries[4]).toContain('b."skipped" = false');
+    expect(upQueries[4]).toContain('b."shipping_delta" > 0');
     expect(upQueries[4]).toContain('po."parent_po_id" IS NOT NULL');
-    expect(upQueries[4]).toContain(`c."status" <> 'CANCELLED'`);
+    expect(upQueries[4]).toContain(`po."status" <> 'CANCELLED'`);
+    expect(upQueries[4]).toContain('pt.old_value - pt.shipping_delta');
+    expect(upQueries[4]).not.toContain('recomputed_total');
     expect(upQueries[4]).toContain('ON CONFLICT ("table_name", "record_id", "column_name") DO UPDATE');
     expect(upQueries[4]).toContain('UPDATE "purchase_orders" po');
 
     // 5: suppliers.debt
+    expect(upQueries[5]).toContain('SUM(ROUND(COALESCE(gr."shipping_fee", 0))) AS ship_sum');
     expect(upQueries[5]).toContain('INNER JOIN "purchase_orders" po ON po."id" = gr."po_id"');
+    expect(upQueries[5]).toContain('LEFT JOIN "po_ship_legacy_backup" grb');
     expect(upQueries[5]).toContain('po."supplier_id" IS NOT NULL');
+    expect(upQueries[5]).toContain('gr."payable_amount" IS NULL OR COALESCE(grb."old_value", gr."payable_amount") > 0');
     expect(upQueries[5]).toContain('GREATEST(0,');
     expect(upQueries[5]).toContain('UPDATE "suppliers" s');
     expect(upQueries[5]).toContain('b."skipped" = false');
@@ -94,7 +103,7 @@ describe('Migration 1796068820000 (RemoveReceiptShippingFromPoDebt)', () => {
       expect(q).not.toContain('stock_history');
     }
 
-    // down(): restore from backup (skipped = false) then drop backup table
+    // down(): restore by adding shipping_delta (skipped = false) then drop backup table
     const downQueries: string[] = [];
     await migration.down({
       query: async (sql: string) => {
@@ -104,11 +113,11 @@ describe('Migration 1796068820000 (RemoveReceiptShippingFromPoDebt)', () => {
     } as unknown as QueryRunner);
 
     expect(downQueries).toHaveLength(4);
-    expect(downQueries[0]).toContain('UPDATE "goods_receipts" gr SET "payable_amount" = b."old_value"');
+    expect(downQueries[0]).toContain('UPDATE "goods_receipts" gr SET "payable_amount" = COALESCE(gr."payable_amount", 0) + b."shipping_delta"');
     expect(downQueries[0]).toContain('b."skipped" = false');
-    expect(downQueries[1]).toContain('UPDATE "purchase_orders" po SET "total_amount" = b."old_value"');
+    expect(downQueries[1]).toContain('UPDATE "purchase_orders" po SET "total_amount" = COALESCE(po."total_amount", 0) + b."shipping_delta"');
     expect(downQueries[1]).toContain('b."skipped" = false');
-    expect(downQueries[2]).toContain('UPDATE "suppliers" s SET "debt" = b."old_value"');
+    expect(downQueries[2]).toContain('UPDATE "suppliers" s SET "debt" = COALESCE(s."debt", 0) + b."shipping_delta"');
     expect(downQueries[2]).toContain('b."skipped" = false');
     expect(downQueries[3]).toBe('DROP TABLE IF EXISTS "po_ship_legacy_backup"');
   });
