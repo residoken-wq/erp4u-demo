@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../utils/api';
@@ -36,6 +36,11 @@ const ManufacturersPage: React.FC = () => {
   
   // Data for Pricing
   const [priceList, setPriceList] = useState<any[]>([]);
+  const [pricesLoadFailed, setPricesLoadFailed] = useState(false);
+  const [savingPrice, setSavingPrice] = useState(false);
+  // Chỉ nhận phản hồi của lần tải gần nhất: đổi nhà gia công khi request cũ còn chạy không ghi đè drawer mới
+  const pricesRequestSeq = useRef(0);
+  const stocksRequestSeq = useRef(0);
   const [routingPrices, setRoutingPrices] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]); 
   const { canView: canViewProcesses, canCreate: canSeedProcesses } = usePermission('PRODUCTION');
@@ -145,6 +150,11 @@ const ManufacturersPage: React.FC = () => {
       else setActivePriceTab('PROCESS');
       
       setPriceDrawerOpen(true);
+      setPriceList([]);
+      setRoutingPrices([]);
+      setSupplierStocks([]);
+      setSupplierTransactions([]);
+      setSelItemId(null); setSelProductId(null); setInputPrice(null);
       setDateRange([]); 
       setStockDateRange(null);
       loadPrices(manu.id);
@@ -152,19 +162,25 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const loadPrices = async (id: number): Promise<boolean> => {
+      const seq = ++pricesRequestSeq.current;
       try {
           const res = await api.get(`/suppliers/${id}`);
+          if (seq !== pricesRequestSeq.current) return true;
           setPriceList(Array.isArray(res.data?.price_list) ? res.data.price_list : []);
           setRoutingPrices(Array.isArray(res.data?.routings) ? res.data.routings : []);
+          setPricesLoadFailed(false);
           return true;
       } catch (e) {
+          if (seq !== pricesRequestSeq.current) return true;
           setPriceList([]);
           setRoutingPrices([]);
+          setPricesLoadFailed(true);
           return false;
       }
   };
 
   const loadSupplierStocks = async (id: number, dates: StockDateRange) => {
+      const seq = ++stocksRequestSeq.current;
       try {
           let url = `/inventory/supplier-stocks/${id}`;
           if (dates?.[0] && dates[1]) {
@@ -173,9 +189,11 @@ const ManufacturersPage: React.FC = () => {
               url += `?startDate=${startDate}&endDate=${endDate}`;
           }
           const res = await api.get(url);
+          if (seq !== stocksRequestSeq.current) return;
           setSupplierStocks(res.data.stocks || []);
           setSupplierTransactions(res.data.transactions || []);
       } catch (e) {
+          if (seq !== stocksRequestSeq.current) return;
           setSupplierStocks([]);
           setSupplierTransactions([]);
       }
@@ -196,9 +214,18 @@ const ManufacturersPage: React.FC = () => {
       };
       await api.post(`/suppliers/price`, payload);
       message.success('Đã lưu giá');
-      if (!(await loadPrices(currentManu.id))) message.warning(SAVED_BUT_RELOAD_FAILED_MESSAGE);
-      // Giữ lại một số field để nhập tiếp cho nhanh
+      // Xoá ô nhập ngay khi lưu xong (giữ sản phẩm + thời hạn để nhập tiếp), kể cả khi tải lại bảng giá lỗi
       setSelItemId(null); setInputPrice(null);
+      if (!(await loadPrices(currentManu.id))) message.warning(SAVED_BUT_RELOAD_FAILED_MESSAGE);
+  };
+
+  const runPriceSave = async (confirmRouting: boolean) => {
+      setSavingPrice(true);
+      try {
+          await submitSupplierPrice(confirmRouting);
+      } finally {
+          setSavingPrice(false);
+      }
   };
 
   const handleAddPrice = async () => {
@@ -206,9 +233,10 @@ const ManufacturersPage: React.FC = () => {
       if(!selItemId) return message.warning('Chọn hạng mục');
       if(activePriceTab === 'PROCESS' && !selProductId) return message.warning('Chọn Sản phẩm áp dụng');
       if (!Number.isFinite(Number(inputPrice)) || Number(inputPrice) <= 0) return message.warning('Nhập giá lớn hơn 0');
+      if (savingPrice) return;
 
       try {
-          await submitSupplierPrice(false);
+          await runPriceSave(false);
       } catch(e: any) {
           if (e?.response?.status === 409) {
               const confirmPrompt = buildRoutingConfirmPrompt(
@@ -224,7 +252,7 @@ const ManufacturersPage: React.FC = () => {
                       cancelText: 'Hủy',
                       onOk: async () => {
                           try {
-                              await submitSupplierPrice(true);
+                              await runPriceSave(true);
                           } catch (confirmErr: any) {
                               if (confirmErr?.response?.status !== 403) message.error(extractSupplierPriceErrorMessage(confirmErr)); // 403 đã có thông báo từ api interceptor
                           }
@@ -454,6 +482,15 @@ const ManufacturersPage: React.FC = () => {
 
         {/* DRAWER CHI TIẾT NHÀ GIA CÔNG */}
         <Drawer title={`Chi tiết Nhà Gia Công: ${currentManu?.name}`} width={800} open={priceDrawerOpen} onClose={()=>setPriceDrawerOpen(false)}>
+            {pricesLoadFailed && currentManu?.id && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message="Không tải được bảng giá của nhà gia công này"
+                    action={<Button size="small" icon={<ReloadOutlined />} onClick={() => loadPrices(currentManu.id)}>Thử lại</Button>}
+                />
+            )}
             <Tabs activeKey={activePriceTab} onChange={(key) => { setActivePriceTab(key); setSelItemId(null); setSelProductId(null); }} items={[
                 { 
                     key: 'PROCESS', label: 'Giá Gia Công', icon: <ExperimentOutlined />,
@@ -467,7 +504,7 @@ const ManufacturersPage: React.FC = () => {
                                 {canViewProcesses && <>
                                     <Select showSearch placeholder="2. Chọn Sản phẩm áp dụng (SKU)" style={{width:'100%', marginBottom:8}} options={products} value={selProductId} onChange={setSelProductId} filterOption={(input, option:any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
                                     <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                    <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v ?? null)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput as any} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
+                                    <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v ?? null)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput as any} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block loading={savingPrice} onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
                                 </>}
                             </div>}
                             {renderPriceTable('PROCESS')}
@@ -481,7 +518,7 @@ const ManufacturersPage: React.FC = () => {
                             <div style={{background: '#e6f7ff', padding: 10, marginBottom: 15, borderRadius: 6}}>
                                 <Select showSearch placeholder="Chọn NPL..." style={{width:'100%', marginBottom:8}} options={materials} value={selItemId} onChange={setSelItemId} />
                                 <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v ?? null)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput as any} /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu</Button>}</Col></Row>
+                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v ?? null)} formatter={v=>`${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} parser={parseVndInput as any} /></Col><Col span={12}>{canCreate && <Button type="primary" block loading={savingPrice} onClick={handleAddPrice}>Lưu</Button>}</Col></Row>
                             </div>
                             {renderPriceTable('MATERIAL')}
                         </div>
