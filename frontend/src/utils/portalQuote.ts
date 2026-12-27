@@ -1,3 +1,7 @@
+export function needsStaffConfirmation(quote: { is_design_order?: boolean; has_verification_contact?: boolean }) {
+    return !quote.is_design_order && quote.has_verification_contact === false;
+}
+
 interface PortalItem {
     product_name_real?: string | null;
     product?: { name?: string | null } | null;
@@ -39,4 +43,18 @@ export function portalStatus(status: string, decision?: 'ACCEPT' | 'REJECT') {
     if (decision === 'REJECT' && status === 'CANCELLED') return 'Đã từ chối';
     if (decision === 'ACCEPT' && status === 'SO_PENDING') return 'Đã xác nhận';
     return labels[status] || 'Đang xử lý';
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^\+?\d{8,15}$/;
+
+/** Chỉ kiểm tra định dạng SĐT hoặc email ở client; việc đối chiếu thực hiện trên server. */
+export function isValidPortalContactFormat(value: string): boolean {
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    if (trimmed.includes('@')) {
+        return EMAIL_PATTERN.test(trimmed);
+    }
+    const normalizedPhone = trimmed.replace(/[\s.\-()]/g, '');
+    return PHONE_PATTERN.test(normalizedPhone);
 }

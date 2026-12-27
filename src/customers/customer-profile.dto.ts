@@ -133,3 +133,31 @@ export function toSafeSalesCustomerDto<T extends Record<string, any>>(
   }
   return safe;
 }
+
+const SAFE_PORTAL_CUSTOMER_KEYS = [
+  'name',
+  'legal_name',
+  'legal_address',
+  'tax_code',
+  'einvoice_email',
+  'address',
+] as const;
+
+/** Chỉ giữ tên, địa chỉ và thông tin xuất hoá đơn VAT hiển thị trên portal; bỏ SĐT/email xác thực. */
+export function toSafePortalCustomerDto<T extends Record<string, any>>(
+  customer: T | null | undefined,
+): Record<string, any> | null | undefined {
+  if (!customer) return customer;
+  const safe: Record<string, any> = {};
+  for (const key of SAFE_PORTAL_CUSTOMER_KEYS) {
+    if (customer[key] !== undefined) {
+      safe[key] = customer[key];
+    }
+  }
+  if (Array.isArray(customer.contacts)) {
+    safe.contacts = customer.contacts.map((c: any) => ({
+      ...(c?.full_name !== undefined ? { full_name: c.full_name } : {}),
+    }));
+  }
+  return safe;
+}

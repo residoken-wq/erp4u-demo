@@ -83,3 +83,16 @@ export class EncryptionTransformer implements ValueTransformer {
     }
   }
 }
+
+const rawPiiTransformer = new EncryptionTransformer();
+
+/**
+ * Giải mã chuỗi PII đọc từ truy vấn thô (hoặc trả nguyên plaintext cũ).
+ * Trả chuỗi rỗng nếu giải mã thất bại để không bao giờ lộ/so khớp chuỗi mã hoá.
+ */
+export function decryptRawPii(value: unknown): string {
+  if (typeof value !== 'string' || !value) return '';
+  const plain = rawPiiTransformer.from(value);
+  if (typeof plain !== 'string') return '';
+  return /^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/i.test(plain) ? '' : plain;
+}
