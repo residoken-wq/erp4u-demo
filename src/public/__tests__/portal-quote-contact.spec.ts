@@ -30,17 +30,16 @@ describe('Public quote contact and print data', () => {
         expect(JSON.stringify(result)).not.toContain(employee.phone);
         expect(JSON.stringify(result)).not.toContain(employee.email);
         expect(result.company_info).toEqual(publicCompany);
-        if (design) expect(result).not.toHaveProperty('company_stamp_image');
-        else expect(result.company_stamp_image).toBe('/uploads/demo.png');
+        expect(result.company_stamp_image).toBe('/uploads/demo.png');
     });
 
     it.each([
         {}, { ...official, contract_status: 'DRAFT' }, { ...official, contract_status: null },
         { ...official, contract_html: ' ' }, { ...official, contract_variables: { is_contract_visible: false } },
         { ...official, status: 'CANCELLED' },
-    ])('omits the stamp for %j', async patch => {
+    ])('returns the stamp for %j', async patch => {
         const result = await get(patch);
-        expect(result).not.toHaveProperty('company_stamp_image');
+        expect(result.company_stamp_image).toBe('/uploads/demo.png');
         expect(result.company_info).toEqual(publicCompany);
     });
 });

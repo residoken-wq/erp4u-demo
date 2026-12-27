@@ -334,9 +334,6 @@ export class PublicController {
         ]) {
             if (typeof company[key] === 'string') companyInfo[key] = company[key];
         }
-        // Both portal print layouts draw any supplied stamp, even on ordinary quotes.
-        const showStamp = !isDesignOrder && quote.status !== 'CANCELLED'
-            && quote.contract_status === 'OFFICIAL' && isContractPublishable(quote);
 
         return {
             ...this.signPortalSamples(this.toPublicQuote(quote)),
@@ -346,7 +343,7 @@ export class PublicController {
             company_info: companyInfo,
             watermark_image: watermarkConfig?.value || '',
             print_header_banner: bannerConfig?.value || '',
-            ...(showStamp && company.COMPANY_STAMP_IMAGE ? { company_stamp_image: company.COMPANY_STAMP_IMAGE } : {}),
+            company_stamp_image: company.COMPANY_STAMP_IMAGE || '',
             print_primary_color: colorConfig?.value || '#0050b3',
             print_footer_note: footerConfig?.value || '',
             print_options: printOptions,
