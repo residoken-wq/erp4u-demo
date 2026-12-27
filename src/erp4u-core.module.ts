@@ -76,6 +76,7 @@ import { UserContextInterceptor } from './common/interceptors/user-context.inter
 import { AppController } from './app.controller';
 import { ENTITIES } from './database/entities';
 import { buildDataSourceOptions } from './database/data-source';
+import { buildRuntimeExtra } from './database/runtime-extra';
 import { TENANT_SEEDERS, TenantSeeder } from './common/tenancy/tenant-seeder.interface';
 import { TenantSeedRunner } from './common/tenancy/tenant-seed-runner.service';
 import { RbacSeedService } from './auth/rbac-seed.service';
@@ -152,6 +153,8 @@ export interface Erp4uCoreModuleOptions {
    * Optional additional TypeORM entities registered by private/plugin modules.
    */
   extraEntities?: Array<Function | string>;
+  /** PostgreSQL driver options that take precedence over runtime defaults. */
+  dataSourceExtra?: Record<string, unknown>;
   /**
    * Optional custom TypeORM dataSourceFactory (default initializes PostgreSQL + tenant connection hook).
    */
@@ -218,6 +221,7 @@ export class Erp4uCoreModule implements OnModuleInit {
               },
               {
                 entities,
+                extra: buildRuntimeExtra(process.env, options.dataSourceExtra),
                 synchronize: false,
                 migrationsRun:
                   configService.get<string>('DB_AUTO_MIGRATE') !== 'false',
