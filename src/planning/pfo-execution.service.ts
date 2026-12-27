@@ -6,6 +6,7 @@ import { PfoMilestone, PfoMilestoneType, MilestoneStatus } from './pfo-milestone
 import { PfoMaterialRequirement } from './pfo-material-requirement.entity';
 import { PfoQcRecord, QcResult, QcStage } from './pfo-qc-record.entity';
 import { InventoryService } from '../inventory/inventory.service';
+import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 
 @Injectable()
 export class PfoExecutionService {
@@ -127,8 +128,7 @@ export class PfoExecutionService {
             throw new BadRequestException('Kết quả hoặc số lượng QC không hợp lệ');
         }
 
-        if (data.attachment_url && (typeof data.attachment_url !== 'string' ||
-            !/^(?:https?:\/\/[^\s]+|\/uploads\/(?:[a-z0-9_-]+\/)?erp_[^/\\\s]+)$/i.test(data.attachment_url))) {
+        if (data.attachment_url && !this.isValidQcAttachmentUrl(data.attachment_url)) {
             throw new BadRequestException('Tệp đính kèm không hợp lệ');
         }
 
@@ -209,5 +209,43 @@ export class PfoExecutionService {
         }
 
         return qcRecord;
+    }
+
+    private isValidQcAttachmentUrl(url: unknown): boolean {
+        if (typeof url !== 'string' || !url) return false;
+        if (/^(?:https?:\/\/[^\s]+|\/uploads\/(?:[a-z0-9_-]+\/)?erp_[^/\\\s]+)$/i.test(url)) {
+            return true;
+        }
+        if (!url.startsWith('/api/files/')) {
+            return false;
+        }
+        const rawKey = url.slice('/api/files/'.length);
+        if (!rawKey || /[\s\\?#\0]/.test(rawKey) || rawKey.includes('..')) {
+            return false;
+        }
+        let decodedKey: string;
+        try {
+            decodedKey = decodeURIComponent(rawKey);
+        } catch {
+            return false;
+        }
+        if (
+            !decodedKey ||
+            /[\s\\?#\0\x00-\x1f\x7f<>:"|*]/.test(decodedKey) ||
+            decodedKey.includes('..') ||
+            decodedKey.startsWith('/') ||
+            decodedKey.endsWith('/')
+        ) {
+            return false;
+        }
+        const segments = decodedKey.split('/');
+        if (segments.some((s) => !s || s === '.' || s === '..')) {
+            return false;
+        }
+        const { tenantId } = TenantContext.current();
+        if (tenantId === DEFAULT_TENANT_CONTEXT.tenantId) {
+            return segments.length === 1;
+        }
+        return segments.length === 2 && segments[0] === tenantId;
     }
 }

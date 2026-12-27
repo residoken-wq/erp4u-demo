@@ -37,6 +37,7 @@ services:
       - DB_DATABASE=${POSTGRES_DB:-erp4u_db}
     volumes:
       - uploads:/app/uploads
+      - private:/app/private
     depends_on:
       postgres:
         condition: service_healthy
@@ -109,3 +110,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  private:

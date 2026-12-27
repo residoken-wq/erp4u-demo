@@ -210,7 +210,7 @@ export class UploadController {
     await this.assertUploadPermission(req.user, module);
     if (!file) throw new BadRequestException('Chua chon file!');
     validateImageSignature(file);
-    return this.uploadService.uploadImage(file, source);
+    return this.uploadService.uploadImage(file, source, module);
   }
 
   @Perm('PRODUCT', 'create')
@@ -296,7 +296,7 @@ export class UploadController {
   async uploadFile(@UploadedFile() file: Express.Multer.File, @Req() req: any, @Body('module') module = 'CMS', @Body('source') source?: string) {
     await this.assertUploadPermission(req.user, module);
     if (!file) throw new BadRequestException('Chưa chọn file!');
-    return this.uploadService.uploadFile(file, source);
+    return this.uploadService.uploadFile(file, source, module);
   }
 
   // --- WATERMARK MANAGEMENT ---

@@ -21,6 +21,7 @@ import { ProductionModule } from './production/production.module';
 import { PurchasingModule } from './purchasing/purchasing.module';
 import { FinanceModule } from './finance/finance.module';
 import { UploadModule } from './upload/upload.module';
+import { FilesModule } from './files/files.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
 import { CustomersModule } from './customers/customers.module';
 import { PlanningModule } from './planning/planning.module';
@@ -144,6 +145,10 @@ export interface Erp4uCoreModuleOptions {
    */
   fileStorage?: ProviderOverride<FileStorage>;
   /**
+   * Custom PRIVATE_FILE_STORAGE provider override (default: LocalFileStorage at private/).
+   */
+  privateFileStorage?: ProviderOverride<FileStorage>;
+  /**
    * Optional additional TypeORM entities registered by private/plugin modules.
    */
   extraEntities?: Array<Function | string>;
@@ -230,6 +235,7 @@ export class Erp4uCoreModule implements OnModuleInit {
         }),
         StorageModule.forRoot({
           fileStorage: options.fileStorage,
+          privateFileStorage: options.privateFileStorage,
         }),
         CommonModule,
         UsersModule,
@@ -255,6 +261,7 @@ export class Erp4uCoreModule implements OnModuleInit {
         SystemModule,
         PrintTemplatesModule,
         UploadModule,
+        FilesModule,
         SuppliersModule,
         CustomersModule,
         PlanningModule,

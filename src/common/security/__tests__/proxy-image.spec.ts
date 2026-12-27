@@ -81,8 +81,20 @@ describe('Proxy Image Security (SSRF Protection & Uploads Hardening)', () => {
       );
     });
 
-    it('rejects path-traversal /uploads/a/../private/x.png with 400', async () => {
+    it('rejects /uploads/a/../private/x.png with 400', async () => {
       await expect(handleProxyImage('/uploads/a/../private/x.png', mockRes)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('rejects /api/files/, /private/, and encoded /%70rivate/ paths with 400', async () => {
+      await expect(handleProxyImage('/api/files/secret.png', mockRes)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(handleProxyImage('/private/secret.png', mockRes)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(handleProxyImage('/%70rivate/secret.png', mockRes)).rejects.toThrow(
         BadRequestException,
       );
     });

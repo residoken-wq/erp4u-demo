@@ -172,7 +172,7 @@ cmd_deploy() {
       die "thư mục có file đã sửa (git status). Xử lý xong rồi chạy lại – script không tự xoá thay đổi."
   fi
 
-  log "1/5 Backup DB + uploads"
+  log "1/5 Backup DB + uploads + private"
   run_backup
 
   log "2/5 Ghi lại bản đang chạy để rollback"
