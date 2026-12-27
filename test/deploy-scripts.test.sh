@@ -90,10 +90,10 @@ if [ "${1:-}" = "compose" ]; then
     run)
       is_tar=false
       for arg in "$@"; do
-        if [ "$arg" = "tar" ]; then
-          is_tar=true
-          break
-        fi
+        # "tar" as entrypoint, or tar inside "sh -c '... exec tar ...'" (private backup)
+        case "$arg" in
+          tar|*"exec tar "*) is_tar=true; break ;;
+        esac
       done
 
       if [ "$is_tar" = "true" ]; then
