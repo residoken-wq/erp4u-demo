@@ -141,6 +141,22 @@ describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + s
     return { service, orderRepo, dataSource, manager, financeService, versionRepo, getState: () => orderState };
   };
 
+  it('PUT đơn giao một phần cho phép đổi địa chỉ khi không gửi items', async () => {
+    const { service, getState } = buildService({ status: SalesOrderStatus.PARTIAL_DELIVERY });
+    const originalItems = getState().items;
+    await service.update(1, { shipping_address: 'Địa chỉ Demo 02' });
+    expect(getState().shipping_address).toBe('Địa chỉ Demo 02');
+    expect(getState().items).toEqual(originalItems);
+  });
+
+  it('PUT đơn giao một phần vẫn chặn thay đổi dòng hàng', async () => {
+    const { service, orderRepo } = buildService({ status: SalesOrderStatus.PARTIAL_DELIVERY });
+    await expect(service.update(1, {
+      items: [{ sku: 'SP-DEMO-01', quantity: 3, unit_price: 500000 }],
+    })).rejects.toThrow('Không thể sửa danh sách sản phẩm');
+    expect(orderRepo.save).not.toHaveBeenCalled();
+  });
+
   it('SO đã xác nhận bỏ dòng 200 và thêm dòng mới theo BOM tại thời điểm sửa', async () => {
     const old = [100, 200].map((amount, i) => ({ id: 10 + i, sku: 'Demo-' + i, quantity: 1, unit_price: 500,
       expected_cost_snapshot: snapshot('SO_CONFIRMATION', new Date(0), i + 1, 1, 1, amount, []) }));

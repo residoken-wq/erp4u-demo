@@ -4,6 +4,7 @@ import { formatCurrencyVND } from '../alertsHelper.ts';
 import { salesOrderStatus } from '../salesOrderStatus.ts';
 import {
   buildSalesOrderSummary,
+  shouldSendOrderItems,
   getSalesOrderStatusMeta,
   hasOrderReturnsOrAllowed,
   normalizeSalesOrderTabKey,
@@ -23,7 +24,53 @@ describe('shouldResetDetailTab', () => {
   });
 });
 
+describe('shouldSendOrderItems', () => {
+  const line = { sku: 'Demo-01', quantity: '2', unit_price: '500.00', price_ranges: [{ quantity: '3', unit_price: '400' }] };
+
+  it('bỏ items khi chỉ khác kiểu số, giá trị trống hoặc key giao diện', () => {
+    assert.equal(shouldSendOrderItems([line], [{
+      ...line, key: 1, quantity: 2, unit_price: 500, discount: 0, vat_content: '',
+      price_ranges: [{ quantity: 3, unit_price: 400 }],
+    }]), false);
+  });
+
+  it('gửi items khi thêm, xoá, đổi thứ tự hoặc sửa nội dung dòng', () => {
+    assert.ok(shouldSendOrderItems([], [line]));
+    assert.ok(shouldSendOrderItems([line], []));
+    const second = { ...line, quantity: '3' };
+    assert.ok(shouldSendOrderItems([line, second], [second, line]));
+    for (const change of [
+      { sku: 'Demo-02' }, { quantity: 3 }, { unit_price: 600 }, { discount_rate: 5 },
+      { vat_rate: 10 }, { vat_content: 'Demo' }, { customer_note: 'Demo' },
+      { internal_note: 'Demo' }, { image_url: 'demo.png' }, { sample_image: 'demo.png' },
+      { price_ranges: [{ quantity: 3, unit_price: 350 }] },
+    ]) assert.ok(shouldSendOrderItems([line], [{ ...line, ...change }]));
+  });
+});
+
 describe('buildSalesOrderSummary', () => {
+  it('xoá hết dòng thì không rơi về tổng đã lưu, chỉ còn phí/thuế đang sửa', () => {
+    const order = { total_amount: 1000, paid_amount: 200, remaining_debt: 800, items: [{ quantity: 2 }] };
+    const noFee = buildSalesOrderSummary({ order, items: [], liveTotalAmount: 0 });
+    assert.equal(noFee.orderValue, 0);
+    assert.equal(noFee.remainingAmount, 0);
+    assert.equal(noFee.paidAmount, 200);
+    const shipOnly = buildSalesOrderSummary({ order, items: [], liveTotalAmount: 300 });
+    assert.equal(shipOnly.orderValue, 300);
+    assert.equal(shipOnly.remainingAmount, 100);
+    const noLive = buildSalesOrderSummary({ order, items: [] });
+    assert.equal(noLive.orderValue, 0);
+  });
+
+  it('dùng tổng đã lưu khi chưa khởi tạo dòng', () => {
+    const order = { total_amount: 1000, paid_amount: 200, items: [{ quantity: 2 }] };
+    for (const items of [undefined, null]) {
+      const summary = buildSalesOrderSummary({ order, items, liveTotalAmount: 0 });
+      assert.equal(summary.orderValue, 1000);
+      assert.equal(summary.remainingAmount, 800);
+    }
+  });
+
   it('computes summary for an unpaid order (đơn chưa thu)', () => {
     const summary = buildSalesOrderSummary({
       order: {

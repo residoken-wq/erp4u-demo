@@ -91,6 +91,7 @@ interface Props {
     products: any[];
     customers?: any[];
     onSuccess: () => void;
+    onDeliveryChange?: () => void;
 }
 
 const shippingModules = ['SALES', 'INVENTORY'];
@@ -116,7 +117,7 @@ function warehouseStockLine(item: any, productInfo: any, components: Record<stri
     };
 }
 
-const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess }) => {
+const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess, onDeliveryChange }) => {
     const [history, setHistory] = useState<any[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const { pending, start, finish } = usePendingActions<number | 'save-delivery'>();
@@ -365,6 +366,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             const res = await api.get(`/sales/${order.id}/deliveries`);
             setHistory(Array.isArray(res.data) ? res.data : []);
         } catch (e) { }
+    };
+
+    const refreshAfterDeliveryChange = () => {
+        onDeliveryChange?.();
+        void fetchHistory();
     };
 
     const fetchCarriers = async () => {
@@ -651,7 +657,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     if (!canManageCarrier) return;
                     await api.post(`/shipping/delivery/${deliveryId}/cancel-ghtk`);
                     message.success('Đã hủy vận đơn GHTK thành công');
-                    fetchHistory();
+                    refreshAfterDeliveryChange();
                 } catch (e: any) {
                     message.error(e.response?.data?.message || 'Không thể hủy vận đơn GHTK');
                 }
@@ -838,7 +844,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 try {
                     await api.delete(`/sales/delivery/${deliveryId}`);
                     message.success('Đã xóa phiếu xuất kho');
-                    fetchHistory();
+                    refreshAfterDeliveryChange();
                     onSuccess();
                 } catch (e: any) {
                     message.error(e.response?.data?.message || 'Không thể xóa phiếu');
@@ -1134,7 +1140,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     if (!canManageCarrier) return;
                     await api.post(`/shipping/delivery/${delivery.id}/cancel-lalamove`);
                     message.success('Đã hủy cuốc xe Lalamove thành công');
-                    fetchHistory();
+                    refreshAfterDeliveryChange();
                 } catch (e: any) {
                     message.error(e.response?.data?.message || 'Lỗi khi hủy đơn Lalamove');
                 }
@@ -2130,7 +2136,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             }
 
             setIsModalOpen(false); 
-            fetchHistory(); 
+            refreshAfterDeliveryChange();
             onSuccess();
         } catch (e: any) { 
             message.error(sanitizePermissionMessage(e.response?.data?.message, 'Lỗi lưu phiếu xuất kho')); 
@@ -2818,7 +2824,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             try {
                                                 await api.post(`/sales/delivery/${r.id}/approve`);
                                                 message.success('Đã chuyển thành phiếu chính thức');
-                                                fetchHistory();
+                                                refreshAfterDeliveryChange();
                                             } catch (e: any) {
                                                 message.error(sanitizePermissionMessage(e.response?.data?.message, 'Không thể cập nhật trạng thái'));
                                             }
