@@ -32,6 +32,13 @@ describe('SuppliersService.findAll', () => {
         expect(qb.andWhere).toHaveBeenCalledWith('s.type IN (:...types)', { types: ['SERVICE'] });
     });
 
+    it('accepts repeated types query params and returns legal name/tax code for edit forms', async () => {
+        const { controller, qb } = setup();
+        await controller.findAll(undefined, ['PROCESSING', 'MIX'], '1');
+        expect(qb.andWhere).toHaveBeenCalledWith('s.type IN (:...types)', { types: ['PROCESSING', 'MIX'] });
+        expect(qb.select).toHaveBeenCalledWith(expect.arrayContaining(['s.legal_name', 's.tax_code']));
+    });
+
     it.each(['INVALID', 'MIX,INVALID', 'MIX,', ''])('rejects types=%s with 400', async types => {
         const { controller, qb } = setup();
         await expect(controller.findAll(undefined, types)).rejects.toMatchObject({ status: 400 });

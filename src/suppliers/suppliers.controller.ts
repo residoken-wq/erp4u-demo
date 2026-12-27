@@ -28,7 +28,7 @@ export class SuppliersController {
   @Get()
   async findAll(
     @Query('include_inactive') includeInactive?: string,
-    @Query('types') types?: string,
+    @Query('types') types?: string | string[],
     @Query('lite') lite?: string,
   ) {
     return this.s.findAll({ includeInactive: parseIncludeInactive(includeInactive), types, lite: lite === '1' });

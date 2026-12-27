@@ -30,15 +30,17 @@ export class SuppliersService {
     // --- HÀM CRUD CƠ BẢN (KHÔNG THỂ THIẾU) ---
 
     async create(data: any) { return this.supplierRepo.save(this.supplierRepo.create(data)); }
-    async findAll(options?: { includeInactive?: boolean; types?: string; lite?: boolean }) {
+    async findAll(options?: { includeInactive?: boolean; types?: string | string[]; lite?: boolean }) {
         const qb = this.supplierRepo.createQueryBuilder('s')
-            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active'])
+            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active', 's.legal_name', 's.tax_code'])
             .orderBy('s.created_at', 'DESC');
         if (!options?.includeInactive) {
             qb.where('s.is_active = :active', { active: true });
         }
         if (options?.types !== undefined) {
-            const types = typeof options.types === 'string' ? options.types.split(',').map(type => type.trim()) : [];
+            const types = (Array.isArray(options.types) ? options.types : [options.types])
+                .flatMap(value => String(value ?? '').split(','))
+                .map(type => type.trim());
             const validTypes: string[] = Object.values(SupplierType);
             if (!types.length || types.some(type => !validTypes.includes(type))) {
                 throw new BadRequestException('Loại nhà cung cấp không hợp lệ');
