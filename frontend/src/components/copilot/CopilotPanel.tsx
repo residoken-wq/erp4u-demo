@@ -84,7 +84,11 @@ export function openCopilotWithPrompt(prompt?: string) {
   );
 }
 
-export const CopilotPanel: React.FC = () => {
+export interface CopilotPanelProps {
+  hideFloatButton?: boolean;
+}
+
+export const CopilotPanel: React.FC<CopilotPanelProps> = ({ hideFloatButton = false }) => {
   const isMobile = useMobile();
   const { isEnabled } = useEntitlements();
 
@@ -553,19 +557,21 @@ export const CopilotPanel: React.FC = () => {
   return (
     <>
       {/* Floating Action Button */}
-      <FloatButton
-        icon={<RobotOutlined style={{ fontSize: 20, color: brandColors.mint }} />}
-        type="primary"
-        style={{
-          right: FLOATING_ACTION_RIGHT,
-          bottom: FLOATING_ACTION_BOTTOM,
-          width: FLOATING_ACTION_SIZE,
-          height: FLOATING_ACTION_SIZE,
-          background: brandColors.navy,
-        }}
-        onClick={() => setOpen(true)}
-        tooltip="ERP4U Copilot"
-      />
+      {!hideFloatButton && (
+        <FloatButton
+          icon={<RobotOutlined style={{ fontSize: 20, color: brandColors.mint }} />}
+          type="primary"
+          style={{
+            right: FLOATING_ACTION_RIGHT,
+            bottom: FLOATING_ACTION_BOTTOM,
+            width: FLOATING_ACTION_SIZE,
+            height: FLOATING_ACTION_SIZE,
+            background: brandColors.navy,
+          }}
+          onClick={() => setOpen(true)}
+          tooltip="ERP4U Copilot"
+        />
+      )}
 
       {/* Copilot Drawer Panel */}
       <Drawer

@@ -480,6 +480,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
   const posReturnModule = await import('../../../utils/posReturn.ts');
   const posPaymentsModule = await import('../../../utils/posPayments.ts');
   const posManualDiscountModule = await import('../../../utils/posManualDiscount.ts');
+  const posResponsiveModule = await import('../../../utils/posResponsive.ts');
 
   const PosPage = await compileTsxModule(new URL('../../../pages/PosPage.tsx', import.meta.url), {
     react: React,
@@ -512,6 +513,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     '../utils/posPayments': posPaymentsModule,
     '../utils/posManualDiscount': posManualDiscountModule,
     '../utils/posShiftHelpers': helpersModule,
+    '../utils/posResponsive': posResponsiveModule,
   });
 
   try {
