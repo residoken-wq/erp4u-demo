@@ -113,6 +113,8 @@ describe('InventoryService (cov18 rejection & boundary cases)', () => {
       leftJoinAndSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       getMany: jest.fn().mockResolvedValue([{ id: 9 }]),
     };
@@ -123,7 +125,12 @@ describe('InventoryService (cov18 rejection & boundary cases)', () => {
     const res = await svc.getSupplierStocks(3, '2026-01-01', '2026-12-31');
     expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at >= :startDate', { startDate: '2026-01-01' });
     expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at <= :endDate', { endDate: '2026-12-31' });
-    expect(res).toEqual({ stocks: [{ supplier_id: 3 }], transactions: [{ id: 9 }] });
+    expect(res).toEqual({
+      stocks: [{ supplier_id: 3 }],
+      transactions: [{ id: 9 }],
+      transactions_truncated: false,
+      transactions_limit: 500,
+    });
     expect(await svc.getAllSupplierStocks()).toEqual([{ supplier_id: 3 }]);
   });
 

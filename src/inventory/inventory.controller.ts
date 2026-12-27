@@ -404,11 +404,11 @@ export class InventoryController {
   @Perm('INVENTORY', 'view')
   @Get('supplier-stocks/:supplierId')
   async getSupplierStocks(
-    @Param('supplierId') supplierId: string,
+    @Param('supplierId', ParseIntPipe) supplierId: number,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string
   ) {
-    return this.inventoryService.getSupplierStocks(Number(supplierId), startDate, endDate);
+    return this.inventoryService.getSupplierStocks(supplierId, startDate, endDate);
   }
 
   // ===========================================

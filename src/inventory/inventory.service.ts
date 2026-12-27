@@ -143,6 +143,8 @@ export interface ProductionMaterialCostLine {
   estimated_amount?: number | null;
 }
 
+export const SUPPLIER_TX_LIMIT = 500;
+
 export interface PurchaseReceiptDraftInput {
   items: {
     po_item_id?: number;
@@ -1260,13 +1262,22 @@ export class InventoryService {
     const query = this.supplierTxRepo.createQueryBuilder('tx')
       .leftJoinAndSelect('tx.material', 'material')
       .where('tx.supplier_id = :supplierId', { supplierId })
-      .orderBy('tx.created_at', 'DESC');
+      .orderBy('tx.created_at', 'DESC')
+      .addOrderBy('tx.id', 'DESC')
+      .take(SUPPLIER_TX_LIMIT + 1);
 
     if (startDate) query.andWhere('tx.created_at >= :startDate', { startDate });
     if (endDate) query.andWhere('tx.created_at <= :endDate', { endDate });
 
-    const transactions = await query.getMany();
-    return { stocks, transactions };
+    const rows = await query.getMany();
+    const transactions_truncated = rows.length > SUPPLIER_TX_LIMIT;
+    const transactions = transactions_truncated ? rows.slice(0, SUPPLIER_TX_LIMIT) : rows;
+    return {
+      stocks,
+      transactions,
+      transactions_truncated,
+      transactions_limit: SUPPLIER_TX_LIMIT,
+    };
   }
 
   async getAllSupplierStocks() {
