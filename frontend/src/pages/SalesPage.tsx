@@ -655,7 +655,7 @@ const SalesPage: React.FC = () => {
                                     setEditingOrder((current: any) => refreshOrder(current, editingOrder.id, res.data));
                                 }
                             }).catch(error => {
-                                if (isCurrentRequest(turn, refreshTurn.current)) throw error;
+                                if (isCurrentOrderRequest(detailSession, activeSession.current, turn, refreshTurn.current)) throw error;
                             });
                         }
                     }}
