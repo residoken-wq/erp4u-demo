@@ -96,15 +96,16 @@ function outstanding(state: Record<LedgerComponent, number>): number {
   return round2(Math.max(0, netAmount - paid));
 }
 
+/** Ngày nghiệp vụ VN (YYYY-MM-DD) của thời điểm/ngày; null hoặc giá trị sai trả '' thay vì ném lỗi. */
 function toDateOnly(value: any): string {
   if (!value) return '';
-  if (value instanceof Date) {
-    const y = value.getFullYear();
-    const m = String(value.getMonth() + 1).padStart(2, '0');
-    const d = String(value.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : toBusinessDate(value);
+  const text = String(value).trim();
+  try {
+    return toBusinessDate(text);
+  } catch {
+    return text.slice(0, 10);
   }
-  return String(value).slice(0, 10);
 }
 
 /**
@@ -205,7 +206,7 @@ export class CustomerOpeningBalancesService {
       .filter((o: any) => o.order_code && !EXCLUDED_ORDER_STATUSES.includes(String(o.status)))
       .map((o: any) => ({
         order_code: String(o.order_code),
-        order_date: o.order_date instanceof Date ? toBusinessDate(o.order_date) : toDateOnly(o.order_date),
+        order_date: toDateOnly(o.order_date),
         outstanding: round2(Math.max(0, Number(o.total_amount || 0) - Number(o.paid_amount || 0))),
       }))
       .filter((o: OpeningOverlapOrder) => o.order_date <= date && o.outstanding > 0)
