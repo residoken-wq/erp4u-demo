@@ -151,7 +151,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
     expect(confirmation.confirmed_at).toBeTruthy();
     expect(Number(confirmation.confirmed_by_id)).toBe(USERS.SALES.id);
     const order = await adminGet(`/api/sales/${id}`);
-    expect(order.status).toBe('SO_PENDING');
+    expect(order.status).toBe('SO_CONFIRMED');
     expect(order.confirmed_at).toBe(confirmation.confirmed_at);
     expect(Number(order.confirmed_by_id)).toBe(USERS.SALES.id);
   }
