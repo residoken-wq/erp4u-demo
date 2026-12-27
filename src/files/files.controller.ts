@@ -27,25 +27,33 @@ export class FilesController {
   }
 
   /**
-   * Marked @Public() to allow short-lived HMAC signed URLs (?exp=&sig=) when opened
-   * directly in browser tabs without an Authorization header; FilesService.serveFile
-   * enforces Bearer JWT authentication whenever signed query params are absent.
+   * Public endpoint for short-lived HMAC signed URLs (/api/files/s/<key>?exp=&sig=).
+   * Declared before @Get('*') so /api/files/s/* is routed here.
    */
   @Public()
-  @Get('*')
-  async getFile(
+  @Get('s/*')
+  async getSignedFile(
     @Req() req: any,
-    @Query('exp') exp: string | undefined,
-    @Query('sig') sig: string | undefined,
+    @Query('exp') exp: unknown,
+    @Query('sig') sig: unknown,
     @Res() res: Response,
   ) {
-    let rawKey = '';
+    const rawKey = this.extractRawKey(req, /^\/?(?:api\/)?files\/s\//);
+    return this.filesService.serveSignedFile(rawKey, { exp, sig }, res);
+  }
+
+  @AuthOnly()
+  @Get('*')
+  async getFile(@Req() req: any, @Res() res: Response) {
+    const rawKey = this.extractRawKey(req, /^\/?(?:api\/)?files\//);
+    return this.filesService.serveAuthenticatedFile(rawKey, res);
+  }
+
+  private extractRawKey(req: any, prefixPattern: RegExp): string {
     if (typeof req?.originalUrl === 'string') {
       const pathPart = req.originalUrl.split('?')[0];
-      rawKey = pathPart.replace(/^\/?(?:api\/)?files\//, '');
-    } else {
-      rawKey = req?.params?.[0] ?? '';
+      return pathPart.replace(prefixPattern, '');
     }
-    return this.filesService.serveFile(rawKey, { exp, sig }, req, res);
+    return req?.params?.[0] ?? '';
   }
 }

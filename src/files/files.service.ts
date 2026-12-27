@@ -5,11 +5,8 @@ import {
   Injectable,
   NotFoundException,
   Optional,
-  ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
 import * as crypto from 'crypto';
 import * as path from 'path';
 import { getJwtSecret } from '../common/security/secrets';
@@ -23,8 +20,6 @@ import {
   DEFAULT_TENANT_CONTEXT,
   TenantContext,
 } from '../common/tenancy/tenant-context';
-import { JwtStrategy } from '../auth/jwt.strategy';
-import { assertTokenTenant } from '../auth/token-tenant';
 
 export const MAX_FILE_SIGN_TTL_SECONDS = 15 * 60; // 15 minutes
 export const DEFAULT_FILE_SIGN_TTL_SECONDS = 15 * 60;
@@ -39,6 +34,8 @@ const INLINE_SAFE_EXTENSIONS = new Set([
 ]);
 
 const RESERVED_PREFIX_SEGMENTS = new Set(['_originals', '_b2b']);
+
+const SIGNING_KEY_CONTEXT = 'erp4u-file-sign-v1';
 
 export interface SignedFileResult {
   key: string;
@@ -55,24 +52,26 @@ export class FilesService {
     @Inject(FILE_STORAGE)
     private readonly publicFileStorage: FileStorage,
     @Optional() private readonly configService?: ConfigService,
-    @Optional() private readonly jwtService?: JwtService,
-    @Optional() private readonly jwtStrategy?: JwtStrategy,
   ) {}
 
-  private getSigningSecret(): string {
-    const fileSecret = this.configService?.get<string>('FILE_SIGNING_SECRET')?.trim();
+  private getSigningKey(): string | Buffer {
+    const fileSecret = this.configService
+      ? this.configService.get<string>('FILE_SIGNING_SECRET')?.trim()
+      : process.env.FILE_SIGNING_SECRET?.trim();
     if (fileSecret) return fileSecret;
 
     const jwtFromConfig = this.configService?.get<string>('JWT_SECRET')?.trim();
-    if (jwtFromConfig) return jwtFromConfig;
-
-    return getJwtSecret();
+    const jwtSecret = jwtFromConfig || getJwtSecret();
+    return crypto
+      .createHmac('sha256', jwtSecret)
+      .update(SIGNING_KEY_CONTEXT)
+      .digest();
   }
 
   private computeSignature(key: string, tenantId: string, exp: number): string {
     const payload = `${tenantId}\n${key}\n${exp}`;
     return crypto
-      .createHmac('sha256', this.getSigningSecret())
+      .createHmac('sha256', this.getSigningKey())
       .update(payload)
       .digest('hex');
   }
@@ -177,7 +176,7 @@ export class FilesService {
       key,
       exp,
       sig,
-      url: `/api/files/${encodedPath}?exp=${exp}&sig=${sig}`,
+      url: `/api/files/s/${encodedPath}?exp=${exp}&sig=${sig}`,
     };
   }
 
@@ -214,42 +213,6 @@ export class FilesService {
     }
   }
 
-  async verifyBearerRequest(req: any): Promise<void> {
-    if (req?.user) {
-      return;
-    }
-
-    const authHeader =
-      req?.headers?.authorization || req?.headers?.Authorization;
-    if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Yêu cầu xác thực tài khoản');
-    }
-
-    const token = authHeader.slice(7).trim();
-    if (!token || !this.jwtService) {
-      throw new UnauthorizedException('Yêu cầu xác thực tài khoản');
-    }
-
-    let payload: any;
-    try {
-      payload = this.jwtService.verify(token);
-    } catch {
-      throw new UnauthorizedException('Yêu cầu xác thực tài khoản');
-    }
-
-    if (this.jwtStrategy) {
-      try {
-        const user = await this.jwtStrategy.validate(payload);
-        req.user = { ...user, group_id: user.groupId };
-      } catch (error) {
-        if (error instanceof UnauthorizedException) throw error;
-        throw new ServiceUnavailableException('Không thể xác thực tài khoản');
-      }
-    } else {
-      assertTokenTenant(payload);
-    }
-  }
-
   async resolveFile(key: string): Promise<FileGetResult> {
     let stored = await this.privateFileStorage.get(key);
     if (!stored) {
@@ -262,25 +225,31 @@ export class FilesService {
     return stored;
   }
 
-  async serveFile(
+  async serveAuthenticatedFile(rawKey: string, res: any): Promise<void> {
+    const key = this.validateTenantScopedKey(rawKey);
+    await this.streamFile(key, res);
+  }
+
+  async serveSignedFile(
     rawKey: string,
     query: { exp?: unknown; sig?: unknown },
-    req: any,
     res: any,
   ): Promise<void> {
-    const hasSignedQuery =
-      query?.exp !== undefined || query?.sig !== undefined;
-
-    if (!hasSignedQuery) {
-      await this.verifyBearerRequest(req);
+    if (
+      typeof query?.exp !== 'string' ||
+      typeof query?.sig !== 'string' ||
+      !query.exp ||
+      !query.sig
+    ) {
+      throw new ForbiddenException('Chữ ký truy cập tệp không hợp lệ');
     }
 
     const key = this.validateTenantScopedKey(rawKey);
+    this.verifySignedQuery(key, query.exp, query.sig);
+    await this.streamFile(key, res);
+  }
 
-    if (hasSignedQuery) {
-      this.verifySignedQuery(key, query.exp, query.sig);
-    }
-
+  private async streamFile(key: string, res: any): Promise<void> {
     const stored = await this.resolveFile(key);
 
     const filename = path.basename(key);

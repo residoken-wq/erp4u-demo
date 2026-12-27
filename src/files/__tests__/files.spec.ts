@@ -156,9 +156,16 @@ describe('FilesController & FilesService (private uploads)', () => {
     return `Bearer ${jwtService.sign(payload)}`;
   }
 
-  it('requires authentication when signed query params are absent', async () => {
+  it('requires authentication on GET /api/files/* via guard even when exp/sig are passed', async () => {
     await request(app.getHttpServer())
       .get('/api/files/erp_default_doc.pdf')
+      .expect(401);
+
+    const signed = TenantContext.run(DEFAULT_TENANT_CONTEXT, () =>
+      filesService.signFile('erp_default_doc.pdf'),
+    );
+    await request(app.getHttpServer())
+      .get(`/api/files/erp_default_doc.pdf?exp=${signed.exp}&sig=${signed.sig}`)
       .expect(401);
   });
 
@@ -255,7 +262,12 @@ describe('FilesController & FilesService (private uploads)', () => {
     ).toThrow(/File not found/);
   });
 
-  it('issues short-lived signed URLs (TTL <= 15m) and rejects expired or invalid signatures with 403', async () => {
+  it('issues short-lived /api/files/s/ signed URLs (TTL <= 15m) and enforces signature & tenant checks', async () => {
+    await request(app.getHttpServer())
+      .post('/api/files/sign')
+      .send({ key: 'erp_default_doc.pdf' })
+      .expect(401);
+
     const signRes = await request(app.getHttpServer())
       .post('/api/files/sign')
       .set('X-Test-Tenant', 'tenant_a')
@@ -265,7 +277,9 @@ describe('FilesController & FilesService (private uploads)', () => {
 
     const nowSec = Math.floor(Date.now() / 1000);
     expect(signRes.body.exp - nowSec).toBeLessThanOrEqual(MAX_FILE_SIGN_TTL_SECONDS);
-    expect(signRes.body.url).toMatch(/^\/api\/files\/tenant_a\/erp_invoice_a\.pdf\?exp=\d+&sig=[0-9a-f]{64}$/);
+    expect(signRes.body.url).toMatch(
+      /^\/api\/files\/s\/tenant_a\/erp_invoice_a\.pdf\?exp=\d+&sig=[0-9a-f]{64}$/,
+    );
 
     // Signed URL works without Authorization header
     const signedGet = await request(app.getHttpServer())
@@ -276,10 +290,42 @@ describe('FilesController & FilesService (private uploads)', () => {
     expect(signedGet.headers['x-content-type-options']).toBe('nosniff');
     expect(Buffer.from(signedGet.body).toString('utf8')).toBe('tenant-a-private-pdf');
 
+    // Default tenant 1-segment key also works via /api/files/s/<key>
+    const defaultSignRes = await request(app.getHttpServer())
+      .post('/api/files/sign')
+      .set('Authorization', bearerFor())
+      .send({ key: 'erp_default_doc.pdf' })
+      .expect(201);
+    expect(defaultSignRes.body.url).toMatch(
+      /^\/api\/files\/s\/erp_default_doc\.pdf\?exp=\d+&sig=[0-9a-f]{64}$/,
+    );
+    const defaultSignedGet = await request(app.getHttpServer())
+      .get(defaultSignRes.body.url)
+      .expect(200);
+    expect(Buffer.from(defaultSignedGet.body).toString('utf8')).toBe('default-private-pdf');
+
+    // Missing exp & sig on /api/files/s/* -> 403
+    await request(app.getHttpServer())
+      .get('/api/files/s/tenant_a/erp_invoice_a.pdf')
+      .set('X-Test-Tenant', 'tenant_a')
+      .expect(403);
+
+    // Missing sig -> 403
+    await request(app.getHttpServer())
+      .get(`/api/files/s/tenant_a/erp_invoice_a.pdf?exp=${signRes.body.exp}`)
+      .set('X-Test-Tenant', 'tenant_a')
+      .expect(403);
+
+    // Missing exp -> 403
+    await request(app.getHttpServer())
+      .get(`/api/files/s/tenant_a/erp_invoice_a.pdf?sig=${signRes.body.sig}`)
+      .set('X-Test-Tenant', 'tenant_a')
+      .expect(403);
+
     // Wrong signature -> 403
     const badSig = signRes.body.sig.replace(/^./, signRes.body.sig[0] === '0' ? '1' : '0');
     await request(app.getHttpServer())
-      .get(`/api/files/tenant_a/erp_invoice_a.pdf?exp=${signRes.body.exp}&sig=${badSig}`)
+      .get(`/api/files/s/tenant_a/erp_invoice_a.pdf?exp=${signRes.body.exp}&sig=${badSig}`)
       .set('X-Test-Tenant', 'tenant_a')
       .expect(403);
 
@@ -290,14 +336,65 @@ describe('FilesController & FilesService (private uploads)', () => {
       .update(`tenant_a\ntenant_a/erp_invoice_a.pdf\n${expiredExp}`)
       .digest('hex');
     await request(app.getHttpServer())
-      .get(`/api/files/tenant_a/erp_invoice_a.pdf?exp=${expiredExp}&sig=${expiredSig}`)
+      .get(`/api/files/s/tenant_a/erp_invoice_a.pdf?exp=${expiredExp}&sig=${expiredSig}`)
       .set('X-Test-Tenant', 'tenant_a')
       .expect(403);
 
-    // Missing sig -> 403
+    // Signed in tenant_a used in tenant_b -> 404 (cross-tenant key) / 403 (sig mismatch)
     await request(app.getHttpServer())
-      .get(`/api/files/tenant_a/erp_invoice_a.pdf?exp=${signRes.body.exp}`)
-      .set('X-Test-Tenant', 'tenant_a')
+      .get(signRes.body.url)
+      .set('X-Test-Tenant', 'tenant_b')
+      .expect(404);
+    await request(app.getHttpServer())
+      .get(`/api/files/s/tenant_b/erp_invoice_b.pdf?exp=${signRes.body.exp}&sig=${signRes.body.sig}`)
+      .set('X-Test-Tenant', 'tenant_b')
       .expect(403);
+
+    // Path traversal on /api/files/s/* still validated via validateTenantScopedKey -> 404
+    await request(app.getHttpServer())
+      .get(`/api/files/s/..%2F..%2Fetc%2Fpasswd?exp=${signRes.body.exp}&sig=${signRes.body.sig}`)
+      .set('X-Test-Tenant', 'tenant_a')
+      .expect(404);
+  });
+
+  it('derives signing key via HMAC-SHA256(jwtSecret, erp4u-file-sign-v1) when FILE_SIGNING_SECRET is unset', () => {
+    const runtimeJwtBytes = crypto.randomBytes(32).toString('hex');
+    const derivedConfig = {
+      get: jest.fn((name: string) => {
+        if (name === 'JWT_SECRET') return runtimeJwtBytes;
+        return undefined;
+      }),
+    } as unknown as ConfigService;
+
+    const privateStorage = new LocalFileStorage({ baseDir: privateDir, publicPrefix: '/api/files' });
+    const publicStorage = new LocalFileStorage({ baseDir: publicDir, publicPrefix: '/uploads' });
+    const derivedService = new FilesService(privateStorage, publicStorage, derivedConfig);
+
+    const signed = TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+      derivedService.signFile('tenant_a/erp_invoice_a.pdf'),
+    );
+
+    const payload = `tenant_a\ntenant_a/erp_invoice_a.pdf\n${signed.exp}`;
+    const rawJwtHmac = crypto
+      .createHmac('sha256', runtimeJwtBytes)
+      .update(payload)
+      .digest('hex');
+    expect(signed.sig).not.toBe(rawJwtHmac);
+
+    const derivedHmacBytes = crypto
+      .createHmac('sha256', runtimeJwtBytes)
+      .update('erp4u-file-sign-v1')
+      .digest();
+    const expectedDerivedSig = crypto
+      .createHmac('sha256', derivedHmacBytes)
+      .update(payload)
+      .digest('hex');
+    expect(signed.sig).toBe(expectedDerivedSig);
+
+    expect(() =>
+      TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
+        derivedService.verifySignedQuery('tenant_a/erp_invoice_a.pdf', String(signed.exp), signed.sig),
+      ),
+    ).not.toThrow();
   });
 });
