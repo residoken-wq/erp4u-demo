@@ -616,8 +616,24 @@ describe('migrate-private-uploads', () => {
     return { apply: true, deleteSource: true, batchSize: 1, uploadsDir, privateDir };
   }
 
+  it('removes tenant variants except those still referenced', async () => {
+    const name = 'erp_demo.png';
+    const src = await writeUpload('tenant_a/' + name, 'demo');
+    const original = await writeUpload('tenant_a/_originals/' + name, 'demo');
+    const b2b = await writeUpload('tenant_a/_b2b/' + name, 'demo');
+    const db = new InMemoryMigrationDb({
+      public: { sales_orders: [{ id: 1, contract_html: '<code>/uploads/tenant_a/_b2b/erp_demo.png</code>' }] },
+      tenant_a: { sales_orders: [{ id: 1, sample_image_url: '/uploads/tenant_a/erp_demo.png' }] },
+    });
+    await migratePrivateUploads(db, applyOptions());
+    expect(fs.existsSync(src)).toBe(false);
+    expect(fs.existsSync(original)).toBe(false);
+    expect(fs.existsSync(b2b)).toBe(true);
+  });
+
   it('rescans all tenants and retains normalized references in code and JSON text', async () => {
     const src = await writeUpload('erp_doc.pdf', 'demo');
+    const variant = await writeUpload('_originals/erp_doc.pdf', 'demo');
     const other = await writeUpload('erp_two.pdf', 'demo');
     const db = new InMemoryMigrationDb({
       public: {
@@ -629,6 +645,7 @@ describe('migrate-private-uploads', () => {
     const report = await migratePrivateUploads(db, applyOptions());
     expect(report.tenants[0].retainedSources).toEqual(['/uploads/erp_doc.pdf', '/uploads/erp_two.pdf']);
     expect(report.tenants[0].sourceFilesDeleted).toBe(0);
+    expect(fs.existsSync(variant)).toBe(true);
     expect(fs.existsSync(src) && fs.existsSync(other)).toBe(true);
     expect(formatMigrationReport(report).join(' ')).toContain('still referenced');
   });

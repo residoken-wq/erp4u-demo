@@ -58,7 +58,7 @@ import { EasyInvoiceService } from './easyinvoice.service';
 import { EInvoiceValidationException } from './einvoice-lines.util';
 import { EmailService } from '../common/services/email.service';
 import { buildPortalQuoteUrl } from '../common/utils/url.util';
-import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
+import { sanitizeCustomerComment, sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission, assertAnyPermission } from '../auth/rbac-assert.helper';
 import { FinanceService } from '../finance/finance.service';
@@ -3107,7 +3107,7 @@ export class SalesService {
         }
 
         const rawContent = (body?.content || '').trim();
-        const cleanContent = sanitizeHtmlContent(rawContent).trim();
+        const cleanContent = sanitizeCustomerComment(rawContent);
         if (!cleanContent) {
             throw new BadRequestException('Nội dung bình luận không được để trống');
         }

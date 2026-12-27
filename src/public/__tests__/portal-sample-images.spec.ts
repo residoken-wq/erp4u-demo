@@ -220,6 +220,7 @@ describe('PublicController portal sample image signing', () => {
           is_visible: true,
           content: '<p>Gửi khách <img src="/api/files/tenant_a/m.sales/erp_comment_1.png" /> và <img src="/uploads/tenant_a/public_c.png" /> và <img src="/api/files/tenant_b/m.sales/other.png" /></p>',
         },
+        { sender_type: 'CUSTOMER', content: '<a href="/api/files/s/tenant_a/m.sales/x.pdf?exp=1&sig=old">Demo</a>' },
       ],
       portal_view_logs: [],
     };
@@ -241,7 +242,8 @@ describe('PublicController portal sample image signing', () => {
     expect(res.contract_variables.appendixImages[1]).toBe('/uploads/tenant_a/public_appendix.png');
     expect(res.contract_variables.appendixImages[2]).toBe('/api/files/tenant_b/m.sales/forbidden_appendix.png');
 
-    expect(res.comments).toHaveLength(1);
+    expect(res.comments).toHaveLength(2);
+    expect(res.comments[1].content).not.toContain('/api/files/');
     expect(res.comments[0].content).toMatch(
       /\/api\/files\/s\/tenant_a\/m\.sales\/erp_comment_1\.png\?exp=\d+&sig=[0-9a-f]{64}/,
     );
@@ -273,7 +275,7 @@ describe('PublicController portal sample image signing', () => {
     );
   });
 
-  it('signs finalized_design_file on design order items and private URLs in portalAddComment', async () => {
+  it('signs finalized_design_file on design order items and strips customer private URLs in portalAddComment', async () => {
     const quote = {
       id: 14,
       uuid: 'quote-uuid-14',
@@ -333,8 +335,7 @@ describe('PublicController portal sample image signing', () => {
     const commentRes: any = await TenantContext.run({ tenantId: 'tenant_a', schema: 'tenant_a' }, () =>
       commentController.portalAddComment('quote-uuid-14', { content: 'demo' } as any),
     );
-    expect(commentRes.content).toMatch(
-      /\/api\/files\/s\/tenant_a\/m\.sales\/erp_reply\.png\?exp=\d+&sig=[0-9a-f]{64}/,
-    );
+    expect(commentRes.content).not.toContain('/api/files/');
+    expect(commentRes.content).not.toContain('src=');
   });
 });

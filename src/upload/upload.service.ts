@@ -404,13 +404,17 @@ export class UploadService {
     }
   }
 
+  private async isBlockedLegacyFile(safeName: string) {
+    return this.isPrivateUploadsBlockLegacy() && (await hasPrivateUpload(safeName, key => this.existsInPrivateStorage(key)));
+  }
+
   // Helper to serve file
   async serveFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
     // Security: Prevent path traversal
     const safeName = path.basename(filename);
 
-    if (this.isPrivateUploadsBlockLegacy() && (await hasPrivateUpload(safeName, key => this.existsInPrivateStorage(key)))) {
+    if (await this.isBlockedLegacyFile(safeName)) {
       return res.status(404).send('File not found');
     }
 
@@ -585,6 +589,7 @@ export class UploadService {
   async serveOriginalFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
     const safeName = path.basename(filename);
+    if (await this.isBlockedLegacyFile(safeName)) return res.status(404).send('File not found');
     const stored = await this.fileStorage.get(`_originals/${safeName}`);
 
     if (stored) {
@@ -604,6 +609,7 @@ export class UploadService {
   async serveB2BFile(filename: string, res: any) {
     res.set('X-Content-Type-Options', 'nosniff');
     const safeName = path.basename(filename);
+    if (await this.isBlockedLegacyFile(safeName)) return res.status(404).send('File not found');
     const stored = await this.fileStorage.get(`_b2b/${safeName}`);
 
     if (stored) {

@@ -949,7 +949,7 @@ function collectReferences(value: unknown, kind: ColumnKind, refs: Set<string>) 
     collectReferences(text, 'string', refs);
   }
   // Inspect every occurrence, including URLs embedded in text or skipped markup.
-  for (const suffix of value.replace(/\\\//g, '/').split('/uploads/').slice(1)) {
+  for (const suffix of value.replace(/\\\//g, '/').split(/\/uploads\//i).slice(1)) {
     const raw = suffix.split(/["<>?#\r\n]/, 1)[0];
     const decoded = raw.replace(/(?:%[a-f0-9]{2})+/gi, encoded => {
       try { return decodeURIComponent(encoded); } catch { return encoded; }
@@ -1000,11 +1000,20 @@ async function cleanupSources(
         reports[index].retainedSources.push('/uploads/' + relative);
         continue;
       }
-      try {
-        await fs.promises.unlink(src);
-        reports[index].sourceFilesDeleted++;
-      } catch (err: any) {
-        if (err?.code !== 'ENOENT') throw err;
+      for (const folder of ['', '_originals', '_b2b']) {
+        const name = path.posix.join(path.posix.dirname(relative), folder, path.posix.basename(relative));
+        const file = await resolveContainedFile(root, name);
+        if (!file) continue;
+        if (refs.has('/' + name.toLowerCase())) {
+          reports[index].retainedSources.push('/uploads/' + name);
+          continue;
+        }
+        try {
+          await fs.promises.unlink(file.path);
+          reports[index].sourceFilesDeleted++;
+        } catch (err: any) {
+          if (err?.code !== 'ENOENT') throw err;
+        }
       }
     }
   }

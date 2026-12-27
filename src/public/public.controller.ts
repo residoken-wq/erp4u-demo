@@ -1,3 +1,4 @@
+import { sanitizeCustomerComment } from '../common/security/html-sanitizer';
 import { unsignedFileUrl } from '../common/storage/unsigned-file-url';
 import { PrintTemplatesService } from '../print-templates/print-templates.service';
 import { publicPrintOption } from '../common/print-template/public-option';
@@ -446,8 +447,8 @@ export class PublicController {
                 .filter((c: any) => !c?.deleted_at && (c?.sender_type === 'CUSTOMER' || (c?.comment_type === 'CUSTOMER' && c?.is_visible)))
                 .map(({ mentioned_user_ids, ...comment }: any) => ({
                     ...comment,
-                    ...(typeof comment.content === 'string' && this.filesService
-                        ? { content: this.filesService.signPrivateUrlsInHtml(comment.content) }
+                    ...(typeof comment.content === 'string'
+                        ? { content: this.portalCommentContent(comment.sender_type, comment.content) }
                         : {}),
                 }));
         }
@@ -576,10 +577,15 @@ export class PublicController {
             c => this.toPublicQuoteComment(c));
     }
 
+    private portalCommentContent(sender: string, content: string) {
+        if (sender === 'CUSTOMER') return sanitizeCustomerComment(content);
+        return this.filesService?.signPrivateUrlsInHtml(content) ?? content;
+    }
+
     private toPublicQuoteComment(c: any) {
         const dto = toPublicQuoteComment(c);
-        if (typeof dto.content === 'string' && this.filesService) {
-            dto.content = this.filesService.signPrivateUrlsInHtml(dto.content);
+        if (typeof dto.content === 'string') {
+            dto.content = this.portalCommentContent(dto.sender_type, dto.content);
         }
         return dto;
     }
