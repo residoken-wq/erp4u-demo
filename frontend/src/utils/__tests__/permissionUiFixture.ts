@@ -9,6 +9,7 @@ import * as permissions from '../permissions.ts';
 import * as authSession from '../authSession.ts';
 import * as importPermissions from '../importPermissions.ts';
 import * as purchaseReturns from '../purchaseReturnHelper.ts';
+import * as posResponsive from '../posResponsive.ts';
 
 type Element = React.ReactElement<Record<string, any>>;
 type User = { permissions: { module_code: string; can_view?: boolean; can_create?: boolean;
@@ -106,6 +107,7 @@ export function inventoryUi(user: User) {
         './utils/permissions': permissions,
         './utils/authSession': authSession,
         './utils/importPermissions': importPermissions,
+        './utils/posResponsive': posResponsive,
         './components/common/LanguageSwitcher': { LanguageSwitcher: component },
         './hooks/useMobile': () => false,
         './hooks/useDemoMode': () => false,

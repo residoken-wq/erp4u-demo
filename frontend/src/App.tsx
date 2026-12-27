@@ -11,13 +11,14 @@ import {
     LinkOutlined, RocketOutlined, FacebookOutlined, NotificationOutlined, FolderOutlined, MessageOutlined, GlobalOutlined, ExperimentOutlined, RobotOutlined,
     SafetyCertificateOutlined, AlertOutlined, BarChartOutlined
 } from '@ant-design/icons';
-import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import { Drawer } from 'antd'; // <--- Import Drawer
 import useMobile from './hooks/useMobile'; // <--- Import Hook
 import useDemoMode from './hooks/useDemoMode';
 import api from './utils/api';
 import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/packages';
 import { FLOATING_ACTION_SAFE_BOTTOM, FLOATING_ACTION_SIZE } from './config/layout';
+import { isPosRoute, shouldAutoCollapsePosSidebar, shouldHideCopilotFloatButton } from './utils/posResponsive';
 import { clearStoredSession, isPublicAppRoute, readAppSession } from './utils/authSession';
 import { EntitlementsProvider, useEntitlements, resetEntitlementsCache } from './hooks/useEntitlements';
 import { SubscriptionProvider, useSubscription, resetSubscriptionCache } from './hooks/useSubscription';
@@ -141,6 +142,14 @@ interface AppShellProps {
     setPermissions: React.Dispatch<React.SetStateAction<any[]>>;
 }
 
+const PosRouteObserver: React.FC<{ onPathnameChange: (path: string) => void }> = ({ onPathnameChange }) => {
+    const location = useLocation();
+    useEffect(() => {
+        onPathnameChange(location.pathname);
+    }, [location.pathname, onPathnameChange]);
+    return null;
+};
+
 const AppShell: React.FC<AppShellProps> = ({
     isAuthenticated,
     setIsAuthenticated,
@@ -149,7 +158,36 @@ const AppShell: React.FC<AppShellProps> = ({
     permissions,
     setPermissions,
 }) => {
-    const [collapsed, setCollapsed] = useState(false);
+    const [pathname, setPathname] = useState<string>(() =>
+        typeof window !== 'undefined' ? window.location.pathname : '/',
+    );
+    const isPos = Boolean(isPosRoute(pathname));
+    const hideCopilotFloat = Boolean(shouldHideCopilotFloatButton(pathname));
+    const [collapsed, setCollapsed] = useState(() =>
+        typeof window !== 'undefined' && Boolean(shouldAutoCollapsePosSidebar(window.location.pathname, window.innerWidth)),
+    );
+    const autoCollapsedForPosRef = useRef(false);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const syncPosSidebar = () => {
+            if (shouldAutoCollapsePosSidebar(pathname, window.innerWidth)) {
+                setCollapsed((prev) => {
+                    if (!prev) {
+                        autoCollapsedForPosRef.current = true;
+                        return true;
+                    }
+                    return prev;
+                });
+            } else if (autoCollapsedForPosRef.current) {
+                autoCollapsedForPosRef.current = false;
+                setCollapsed(false);
+            }
+        };
+        syncPosSidebar();
+        window.addEventListener('resize', syncPosSidebar);
+        return () => window.removeEventListener('resize', syncPosSidebar);
+    }, [pathname]);
     const { token: { colorBgContainer, borderRadiusLG } } = theme.useToken();
     const { isEnabled, isAddonInstalled, loading: entLoading } = useEntitlements();
     const hasAI = !entLoading && isEnabled(PackageKey.AI);
@@ -500,13 +538,21 @@ const AppShell: React.FC<AppShellProps> = ({
 
     return (
         <Router>
+            <PosRouteObserver onPathnameChange={setPathname} />
+            <div
+                style={
+                    isPos && isAuthenticated
+                        ? { height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+                        : undefined
+                }
+            >
             {isDemo && (
                 <Alert
                     message="Bản demo — dữ liệu tự reset mỗi đêm"
                     type="warning"
                     banner
                     closable={false}
-                    style={{ textAlign: 'center', fontWeight: 'bold' }}
+                    style={{ textAlign: 'center', fontWeight: 'bold', flexShrink: 0 }}
                 />
             )}
             <Routes>
@@ -523,17 +569,25 @@ const AppShell: React.FC<AppShellProps> = ({
 
                 <Route path="*" element={
                     isAuthenticated ? (
-                        <Layout style={{ minHeight: '100vh', background: brandColors.creamLayout }}>
+                        <Layout
+                            style={{
+                                ...(isPos ? { flex: 1, minHeight: 0 } : { minHeight: '100vh' }),
+                                background: brandColors.creamLayout,
+                            }}
+                        >
                             {/* DESKTOP SIDER */}
                             {!isMobile && (
                                 <Sider
                                     collapsible
                                     collapsed={collapsed}
-                                    onCollapse={(value) => setCollapsed(value)}
+                                    onCollapse={(value) => {
+                                        autoCollapsedForPosRef.current = false;
+                                        setCollapsed(value);
+                                    }}
                                     style={{ background: brandColors.navy }}
                                 >
                                     <div style={{ height: 32, margin: 16, background: 'rgba(255, 255, 255, 0.12)', textAlign: 'center', color: '#fff', lineHeight: '32px', fontWeight: 'bold', borderRadius: 8, letterSpacing: 1 }}>ERP4U</div>
-                                    <Menu theme="dark" selectedKeys={[window.location.pathname]} mode="inline" items={menuItems} style={{ background: brandColors.navy }} />
+                                    <Menu theme="dark" selectedKeys={[pathname]} mode="inline" items={menuItems} style={{ background: brandColors.navy }} />
                                 </Sider>
                             )}
 
@@ -552,15 +606,25 @@ const AppShell: React.FC<AppShellProps> = ({
                                 >
                                     <Menu
                                         theme="light"
-                                        selectedKeys={[window.location.pathname]}
+                                        selectedKeys={[pathname]}
                                         mode="inline"
                                         items={menuItems}
                                         onClick={() => setMobileMenuOpen(false)} // Auto close on click
                                     />
                                 </Drawer>
                             )}
-                            <Layout style={{ background: brandColors.creamLayout }}>
-                                <Header style={{ padding: '0 24px', background: colorBgContainer, borderBottom: '1px solid rgba(39, 47, 114, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Layout style={{ ...(isPos ? { flex: 1, minHeight: 0, minWidth: 0 } : {}), background: brandColors.creamLayout }}>
+                                <Header
+                                    style={{
+                                        padding: isPos ? (isMobile ? '0 12px' : '0 20px') : '0 24px',
+                                        ...(isPos ? { flexShrink: 0, height: 56, lineHeight: '56px' } : {}),
+                                        background: colorBgContainer,
+                                        borderBottom: '1px solid rgba(39, 47, 114, 0.08)',
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                    }}
+                                >
                                     {/* MOBILE BURGER TRIGGER */}
                                     {isMobile ? (
                                         <Button ref={mobileMenuTrigger} type="text" icon={<MenuOutlined />}
@@ -589,13 +653,20 @@ const AppShell: React.FC<AppShellProps> = ({
                                 </Header>
                                 <Content
                                     style={{
-                                        margin: isMobile ? '16px 8px' : '0 16px',
+                                        margin: isPos ? 0 : (isMobile ? '16px 8px' : '0 16px'),
                                         // Chỉ chừa chỗ cho nút Copilot nổi khi gói AI bật (cùng điều kiện dựng CopilotPanel bên dưới).
-                                        paddingBottom: hasAI ? (isMobile ? FLOATING_ACTION_SIZE : FLOATING_ACTION_SAFE_BOTTOM) : undefined,
+                                        paddingBottom: isPos ? 0 : (hasAI ? (isMobile ? FLOATING_ACTION_SIZE : FLOATING_ACTION_SAFE_BOTTOM) : undefined),
+                                        ...(isPos ? { flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : {}),
                                         background: brandColors.creamLayout,
                                     }}
                                 > {/* Less margin on mobile */}
-                                    <div style={{ padding: isMobile ? 12 : 24, minHeight: 360, background: colorBgContainer, borderRadius: borderRadiusLG, marginTop: 16, border: '1px solid rgba(39, 47, 114, 0.06)' }}>
+                                    <div
+                                        style={
+                                            isPos
+                                                ? { flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0, marginTop: 0, background: colorBgContainer }
+                                                : { padding: isMobile ? 12 : 24, minHeight: 360, background: colorBgContainer, borderRadius: borderRadiusLG, marginTop: 16, border: '1px solid rgba(39, 47, 114, 0.06)' }
+                                        }
+                                    >
                                         <AnnouncementBanner />
                                         <React.Suspense fallback={<LoadingDisplay />}>
                                             <Routes>
@@ -745,8 +816,8 @@ const AppShell: React.FC<AppShellProps> = ({
                                         </React.Suspense>
                                     </div>
                                 </Content>
-                                <Footer style={{ textAlign: 'center' }}>ERP4U ©2025 Created by AI</Footer>
-                                {hasAI && <CopilotPanel />}
+                                {!isPos && <Footer style={{ textAlign: 'center' }}>ERP4U ©2025 Created by AI</Footer>}
+                                {hasAI && <CopilotPanel hideFloatButton={hideCopilotFloat} />}
                             </Layout>
                         </Layout>
                     ) : (
@@ -789,6 +860,7 @@ const AppShell: React.FC<AppShellProps> = ({
                     </Form.Item>
                 </Form>
             </Modal>
+        </div>
         </Router>
     );
 };

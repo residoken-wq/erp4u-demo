@@ -13029,7 +13029,7 @@
         },
         {
           "title": "2. Thêm sản phẩm",
-          "description": "Chọn sản phẩm còn hàng bằng “Thêm” trên máy tính hoặc tìm theo tên/SKU trong “Tìm & Thêm nhanh (Tên/SKU)...” trên màn hình nhỏ. Kiểm tra số lượng trong giỏ.",
+          "description": "Chọn sản phẩm còn hàng bằng “Thêm” hoặc tìm theo tên/SKU trong “Tìm & Thêm nhanh (Tên/SKU)...” trên điện thoại. Kiểm tra số lượng trong giỏ (trên điện thoại, bấm “Giỏ” ở thanh dưới để mở chi tiết giỏ hàng).",
           "warning": "Khi số lượng vượt tồn kho khả dụng, giảm số lượng hoặc chọn sản phẩm khác."
         },
         {
