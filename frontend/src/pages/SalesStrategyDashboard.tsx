@@ -1,7 +1,7 @@
 import { targetProgress } from '../utils/salesKpiDefinitions';
 import SalesTargetEditor from '../components/sales/SalesTargetEditor';
-import React, { useEffect, useState, useCallback } from 'react';
-import { Row, Col, Card, Statistic, Table, Button, Select, DatePicker, Tag, Progress, Spin, Empty, Space, message, Popconfirm, Input, Tooltip } from 'antd';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { Row, Col, Card, Statistic, Table, Button, Select, DatePicker, Tag, Progress, Spin, Empty, Space, message, Popconfirm, Input, Tooltip, Alert } from 'antd';
 import {
     DollarOutlined, FunnelPlotOutlined, TrophyOutlined, TeamOutlined,
     ReloadOutlined, BellOutlined, WarningOutlined, RiseOutlined,
@@ -15,6 +15,14 @@ import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { brandChartPalette, brandColors } from '../theme/brand';
 import { formatFunnelLabel } from '../utils/chartHelpers';
+import {
+    createInitialAnalyticsLoadState,
+    finishAnalyticsLoad,
+    isLatestRequest,
+    resolveAnalyticsFailure,
+    resolveAnalyticsSuccess,
+    topProductRowKey,
+} from '../utils/salesStrategyDashboard';
 
 const { RangePicker } = DatePicker;
 
@@ -23,18 +31,19 @@ const { RangePicker } = DatePicker;
 const SalesStrategyDashboard: React.FC = () => {
     const isMobile = useMobile();
     const { canUpdate } = usePermission('SALES');
-    const [loading, setLoading] = useState(true);
-    const [data, setData] = useState<any>(null);
+    const [loadState, setLoadState] = useState(() => createInitialAnalyticsLoadState<any, any>());
+    const { loading, data, users, loadError } = loadState;
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([
         dayjs().startOf('year'), dayjs()
     ]);
     const [salesRepFilter, setSalesRepFilter] = useState<number | undefined>(undefined);
     const [productTypeFilter, setProductTypeFilter] = useState<string | undefined>(undefined);
-    const [users, setUsers] = useState<any[]>([]);
     const [pushingId, setPushingId] = useState<number | null>(null);
+    const requestSeqRef = useRef(0);
 
     const fetchData = useCallback(async () => {
-        setLoading(true);
+        const requestSeq = ++requestSeqRef.current;
+        setLoadState((prev) => ({ ...prev, loading: true, loadError: false }));
         try {
             const [analyticsRes, usersRes] = await Promise.all([
                 api.get('/sales/analytics', {
@@ -47,12 +56,24 @@ const SalesStrategyDashboard: React.FC = () => {
                 }),
                 api.get('/lookups/users'),
             ]);
-            setData(analyticsRes.data);
-            setUsers(usersRes.data || []);
+            if (!isLatestRequest(requestSeq, requestSeqRef.current)) return;
+            setLoadState((prev) => resolveAnalyticsSuccess(
+                prev,
+                requestSeq,
+                requestSeqRef.current,
+                analyticsRes.data,
+                usersRes.data || [],
+            ));
         } catch (e) {
             console.error('Error fetching analytics:', e);
+            if (isLatestRequest(requestSeq, requestSeqRef.current)) {
+                setLoadState((prev) => resolveAnalyticsFailure(prev, requestSeq, requestSeqRef.current));
+            }
+        } finally {
+            if (isLatestRequest(requestSeq, requestSeqRef.current)) {
+                setLoadState((prev) => finishAnalyticsLoad(prev, requestSeq, requestSeqRef.current));
+            }
         }
-        setLoading(false);
     }, [dateRange, salesRepFilter, productTypeFilter]);
 
     useEffect(() => { fetchData(); }, [fetchData]);
@@ -437,7 +458,7 @@ const SalesStrategyDashboard: React.FC = () => {
                 style={{ borderRadius: 16, marginBottom: 24 }}
             >
                 {topProducts.length > 0 ? (
-                    <Table dataSource={topProducts} columns={columns} rowKey="sku" pagination={false} size="small" scroll={{ x: isMobile ? 450 : undefined }} />
+                    <Table dataSource={topProducts} columns={columns} rowKey={topProductRowKey} pagination={false} size="small" scroll={{ x: isMobile ? 450 : undefined }} />
                 ) : <Empty description="Chưa có dữ liệu sản phẩm" />}
             </Card>
         );
@@ -590,6 +611,15 @@ const SalesStrategyDashboard: React.FC = () => {
             </div>
 
             <Spin spinning={loading}>
+                {loadError && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        message="Không thể tải dữ liệu phân tích bán hàng. Vui lòng thử lại."
+                        action={<Button size="small" onClick={fetchData}>Thử lại</Button>}
+                        style={{ marginBottom: 16 }}
+                    />
+                )}
                 {KpiCards()}
                 {HighValueLeads()}
                 {LeadSourceFunnel()}

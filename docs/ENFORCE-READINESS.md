@@ -1279,9 +1279,9 @@ Nguồn `frontend/src/pages/SalesStrategyDashboard.tsx`. Menu `/sales/strategy` 
 
 | API backend | Tier / quyền | Gói | Vị trí frontend | Backend |
 | --- | --- | --- | --- | --- |
-| `GET /lookups/users` | `AUTH AUTH` | `CORE` | `pages/SalesStrategyDashboard.tsx:44` | `src/lookups/lookups.controller.ts:14` |
-| `GET /sales/analytics` | `PERM SALES:view` | `SALES` | `pages/SalesStrategyDashboard.tsx:36` | `src/sales/sales.controller.ts:63` |
-| `POST /sales/analytics/push-reminder` | `PERM SALES:view` | `SALES` | `pages/SalesStrategyDashboard.tsx:165` | `src/sales/sales.controller.ts:75` |
+| `GET /lookups/users` | `AUTH AUTH` | `CORE` | `pages/SalesStrategyDashboard.tsx:57` | `src/lookups/lookups.controller.ts:14` |
+| `GET /sales/analytics` | `PERM SALES:view` | `SALES` | `pages/SalesStrategyDashboard.tsx:49` | `src/sales/sales.controller.ts:63` |
+| `POST /sales/analytics/push-reminder` | `PERM SALES:view` | `SALES` | `pages/SalesStrategyDashboard.tsx:191` | `src/sales/sales.controller.ts:75` |
 
 ### SocialChannelsPage
 
