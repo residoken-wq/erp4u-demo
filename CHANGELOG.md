@@ -10,12 +10,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Thêm ô nhập và tạo token callback GHTK, Lalamove trong Cài đặt hệ thống, kèm trạng thái cấu hình và URL mẫu. (#210)
 - Thêm hàm xác định ngày nghiệp vụ theo giờ Việt Nam để chuẩn bị chuẩn hóa báo cáo. Hành vi hiện tại giữ nguyên. (#268)
+- Thêm trang **Việc cần xử lý** (`/sales/inbox`) cho nhân viên bán hàng với 4 hàng đợi (lead cần chăm sóc, báo giá đang mở, đơn quá hạn giao, đơn lỗi sau khi tạo) và chuyển phạm vi "Của tôi / Cả nhóm". (#589)
+- Thêm chế độ xem **Bảng** theo 6 giai đoạn trên danh sách lead CRM, hỗ trợ kéo thả để đổi giai đoạn. (#604)
+- Thêm trang chi tiết đơn hàng đầy đủ (`/orders/:id`) với đường dẫn chia sẻ được, giữ ngăn kéo hiện có để xem nhanh. (#607)
+- Thêm trang soạn báo giá đầy đủ (`/quotes/new`, `/quotes/:id`) với bố cục hai cột, so sánh khác biệt giữa các phiên bản, cảnh báo khi có thay đổi chưa lưu và tách riêng thao tác yêu cầu đặt cọc với đã thu cọc trên đơn hàng. (#626)
 
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 - TikTok Inbox và Bình luận TikTok sử dụng gói Marketing. (#212)
 - Knowledge Hub cập nhật hướng dẫn theo phiên bản, cách xử lý khi thiếu quyền, thao tác thiết kế cho nhóm Sản xuất và điều kiện sử dụng tính năng trả phí. Thêm bài kích hoạt tài khoản (GS-002) và xử lý lỗi gửi thử Zalo ZNS, xem nhật ký (FAQ-036). (#208) (#211) (#213) (#216) (#217)
 - Danh sách tồn kho tải nhanh hơn khi có nhiều dòng tồn kho bán thành phẩm. (#277)
+- Danh sách dự án thêm ô tìm kiếm theo tên/người quản lý và lối tắt "Tất cả / Trễ hạn / Sắp đến hạn (7 ngày)" kèm số lượng. (#576)
+- Trang Công việc chung gọn thanh công cụ một dòng, gộp cột Chi phí, đổi nhãn "Hạn chót" và tô đỏ khi quá hạn; tối ưu tải đồng hồ đang chạy một lần cho cả bảng ở tab Công việc dự án. (#577) (#579)
+- Hoàn thiện Kanban công việc (cột co giãn đủ 4 cột ở 1280px), tách riêng chế độ xem Danh sách/Kanban giữa dự án và Công việc chung, tăng tương phản nhãn "Đang làm". (#580)
+- Danh sách đơn hàng gộp 11 tab thành 5 nhóm trạng thái, thêm lọc trạng thái chi tiết và nguồn, chọn cột hiển thị, và tự giữ bộ lọc khi quay lại trong cùng phiên. (#581) (#590)
+- Danh sách báo giá trong CRM gom thao tác dòng vào nút chính kèm menu "…", bổ sung chọn cột hiển thị và các chế độ xem báo giá. (#592)
+- Tách **Ghi chú nội bộ** (CSDL: migration `1796028820000-SalesOrderInternalNote` thêm cột `sales_orders.internal_note`) khỏi **Ghi chú gửi khách** trên đơn bán; nút "Hoàn tất đơn hàng" bỏ màu đỏ và thêm hộp xác nhận số tiền đã thu/còn phải thu. (#584)
+- Chi tiết đơn bán gom tab không đánh số, thêm dải tóm tắt tiền và tiến độ giao cố định, chỉ hiện thanh lưu ở tab sửa được; phân biệt phiếu thanh toán nháp/đã ghi sổ và hiển thị rõ số lượng đặt/đã giao/còn lại/có sẵn theo kho. (#591) (#597)
+- Bảng giá hiển thị bậc giá tăng dần kèm khối **Thử giá**; Khuyến mãi thêm phạm vi khách hàng/sản phẩm, ô **Ví dụ áp dụng** và cảnh báo chương trình trùng lịch. (#583)
+- Chuẩn hóa định nghĩa KPI **Tỷ lệ chuyển đổi** (lead có đơn / tổng lead trong kỳ) ở CRM và Chiến lược bán hàng; so sánh kỳ trước hiển thị "Mới", "Chưa đặt" hoặc "—" thay vì 0%. (#585)
+- Nhập Excel đơn hàng thêm bước xem trước, cảnh báo dòng trùng/đơn đã tồn tại/SKU chưa có trong danh mục, báo lỗi theo đúng số dòng và không tạo đơn khi có dòng lỗi; hỗ trợ tải danh sách lỗi CSV. (#586)
+- Portal báo giá cho khách ưu tiên hiển thị di động, sửa lấy đúng tên sản phẩm, thêm tóm tắt tiền, hộp xác nhận và biên nhận sau khi duyệt/từ chối. (#587)
+- Bảng điều hành BOD gọn 6 thẻ KPI kèm tooltip định nghĩa, số tiền đầy đủ khi rê chuột, xu hướng 12 tháng và gợi ý việc kế tiếp cho lead giá trị cao; BOD Follow Up thêm 5 chế độ xem, người phụ trách, hạn và vướng mắc. (#594) (#595)
+- Trình soạn hợp đồng hiển thị trạng thái thật (Chưa có hợp đồng / Bản nháp / Version N), chặn bấm lưu hai lần, xác nhận khi đổi mẫu có nội dung hoặc khi bật cho khách xem trên Portal. (#596)
+- Tab Giao hàng của đơn bán chỉ tải tồn theo kho cho các sản phẩm trong đơn và bỏ cụm nút lặp ở đầu bảng lịch sử. (#606)
+- Knowledge Hub bổ sung hướng dẫn tìm và lọc công việc trong dự án (PJT-015) và trang Việc cần xử lý (SAL-028). (#578) (#589)
 
 ### Fixed
 - Kiểm tra quyền chặt hơn khi xem hoặc thao tác trong Kho, Dự án và Mua hàng. (#209)
@@ -38,6 +57,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thông báo và nhật ký hệ thống không còn emoji trang trí. (#312)
 - Đọc số tiền bằng chữ hiển thị đúng với số có hàng trăm bằng 0, số âm và từ nghìn tỷ trở lên; tách địa chỉ nhận diện các dạng viết tắt P., X., TT. (#315)
 - Đặt lại trạng thái chỉnh sửa phiếu lương khi tạo mới hoặc hủy thao tác. (#333)
+- Sửa lỗi lưu Giá Gia Công ở trang Nhà Gia Công: hỏi xác nhận trước khi gắn xưởng hoặc thêm công đoạn còn thiếu vào quy trình sản phẩm, đồng thời báo rõ khi công đoạn đang giao cho xưởng khác. (#582)
+- Thống nhất nhãn trạng thái đơn bán (như `SO_PENDING` → "Mới") đồng bộ giữa danh sách đơn, báo cáo và các màn hình liên quan. (#593)
+- Bảng "Top khách hàng" trên BOD giải mã số điện thoại thay vì hiển thị chuỗi mã hóa. (#598)
+- API đổi trạng thái chiến dịch và workflow Marketing trả lỗi 400 với thông báo tiếng Việt khi nhận trạng thái không hợp lệ thay vì lỗi 500. (#599)
+- Sửa lỗi khách duyệt/từ chối đơn thiết kế trên Portal: ghi đúng trạng thái `CUSTOMER_APPROVED` / `DESIGNING`, chặn gửi trùng khi đã xử lý và không lộ ghi chú nội bộ. (#600)
+- Nút Copilot nổi không còn che nội dung cuối trang; Việt hóa các nhãn trên trang Bảng giá. (#601)
+- Bỏ chữ "N/A" khi thiếu dữ liệu ở Top sản phẩm, tỷ lệ chuyển đổi và người phụ trách lead trên bảng điều hành BOD. (#602)
+- Đếm đúng báo giá đang mở (kể cả đơn mang mã `SO-`) ở CRM và trang Việc cần xử lý; đổi nhãn sang tiếng Việt ("không tương tác N ngày"). (#605)
+- Trình soạn hợp đồng chỉ hỏi xác nhận hiển thị trên Portal ở lần lưu đầu, giải thích rõ bản nháp chưa hiện với khách, hiển thị nhãn phiên bản đơn rõ nghĩa hơn và giữ trống ngày ký đã xóa khi mở lại. (#609)
+- Lưu quy trình công đoạn sản phẩm trong một giao dịch trọn vẹn, không làm mất quy trình cũ nếu xảy ra lỗi giữa chừng. (#610)
+- Danh sách báo giá "Đã chốt" bao gồm cả các đơn ở trạng thái Sản xuất xong; thông báo khi thiếu quyền luôn hiển thị câu mặc định rõ ràng. (#618)
+- Nhập đơn hàng từ Excel gom nhóm theo đúng ngày giờ Việt Nam, tránh gộp nhầm đơn cuối ngày và đầu ngày hôm sau. (#619)
+- BOD Follow Up lọc năm, hiển thị ngày và xuất Excel theo đúng ngày giờ Việt Nam, tránh sai lệch với các đơn tạo vào đầu ngày mới. (#622)
+- Sinh tiền tố mã đơn bán, báo giá, khách hàng, phiếu trả hàng và đề nghị điều chỉnh kho theo ngày giờ Việt Nam, tránh lệch tháng hoặc ngày vào khung giờ đầu ngày (00:00–06:59). (#625)
+- Ngăn phản hồi chậm từ đơn hàng, hợp đồng hoặc khách hàng trước ghi đè lên mục vừa chuyển sang (trình soạn hợp đồng, bảng lead và ghi chú chăm sóc CRM), đồng thời đồng bộ hiển thị trạng thái hợp đồng của đơn cũ với Portal. (#628)
+- Sửa lỗi nhiều bộ phận cùng cập nhật BOD Follow Up trên một đơn bị ghi đè dữ liệu của nhau; chỉ lưu các trường đã thay đổi và gộp an toàn theo từng lần cập nhật. (#630)
+- Chi tiết đơn không hiển thị nhầm dữ liệu khi chuyển nhanh giữa các đơn; tải lại lỗi thì giữ nguyên dữ liệu đang xem, báo rõ khi danh mục sản phẩm chưa tải được và cho thử lại. (#632)
+- Chi tiết đơn chỉ gửi lại danh sách dòng hàng khi thực sự thay đổi, giữ phí vận chuyển trong dải tóm tắt tiền khi xóa hết dòng và hỏi xác nhận trước khi rời trang khi đang sửa. (#634)
+- Hộp "Cho khách xem" của hợp đồng giải thích đúng quy tắc bản nháp/bản phát hành (khách vẫn xem bản hiện tại cho tới khi phát hành bản mới), lịch sử phiên bản tải lại sau khi lưu, nút POS nổi không chồng lên nút Copilot. (#631)
+- Danh sách đơn hàng, khách hàng, trang Việc cần xử lý và BOD Follow Up không để kết quả tải cũ (đổi bộ lọc hoặc làm mới khi mạng chậm) ghi đè danh sách mới. (#641, #645, #646, #647)
+- Trình soạn hợp đồng giữ nguyên nội dung đang gõ trong lúc lưu; khi tải lại đơn sau lưu thất bại hoặc quá 15 giây chỉ cảnh báo "đã lưu nhưng chưa tải lại" thay vì báo lỗi lưu, nút lưu không bị kẹt. (#643)
+- Tab Giao hàng báo rõ khi không tải được lịch sử giao hàng (kèm nút Thử lại); chi tiết đơn báo khi chưa tải được trạng thái gửi ZNS mới nhất. (#648)
+
+### Security
+- Link báo giá công khai (`/public/portal/quote/:uuid`) loại bỏ trường giá vốn dự kiến (`expected_cost_snapshot`) và các trường giá vốn khỏi phản hồi JSON. (#588)
+- Portal báo giá không trả nội dung và biến hợp đồng trong phản hồi khi hợp đồng đang ở bản nháp hoặc đã tắt "Cho khách xem". (#613)
+- Nhập Excel đơn bán kiểm tra khách hàng và đơn trùng theo đúng phạm vi người phụ trách, không làm lộ thông tin khách hay đơn của nhân viên khác và tự động ghi nhận người thao tác khi tạo đơn. (#614)
+- Giới hạn tần suất truy cập các trang tra cứu công khai trên portal báo giá, khách hàng, mua hàng và nhà cung cấp để tránh quá tải yêu cầu. (#615)
+- Portal nhà cung cấp chỉ trả về các trường thông tin sản phẩm và vật tư cần thiết để hiển thị. (#617)
 
 ### Kiểm thử và CI
 - CI kiểm tra lời gọi API frontend khớp với route backend. Bổ sung kiểm thử chuỗi nghiệp vụ qua nhiều nhóm quyền khi bật ENFORCE, gồm kiểm tra quyền ghi dữ liệu. (#219) (#223) (#224)
@@ -60,6 +108,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Đồng bộ tài liệu sẵn sàng ENFORCE và danh mục route theo quyền với mã nguồn hiện tại. (#245)
 - Knowledge Hub cập nhật AI-015, FAQ-004 và FAQ-040 để phân biệt lỗi thiếu gói, thiếu cấu hình và hết hạn mức. (#254)
 - Knowledge Hub giải thích dấu “—” và cảnh báo không khả dụng ở Tài chính, Sản xuất, Bán hàng và FAQ. (#257)
+- Knowledge Hub đồng bộ bài hướng dẫn theo giao diện mới: tab chi tiết đơn gộp nhóm không đánh số, nhãn trạng thái đơn thống nhất và vị trí nút thao tác giữ kho, tạo phiếu xuất, thanh toán. (#629)
 
 ### Lưu ý nâng cấp
 - Trong Cài đặt hệ thống → Vận Chuyển (GHTK & Lalamove), đặt token riêng cho từng hãng đang dùng và cập nhật URL callback trên cổng hãng. Để trống ô token khi lưu nếu muốn giữ token hiện tại. (#210)
