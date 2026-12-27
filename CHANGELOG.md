@@ -73,6 +73,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sinh tiền tố mã đơn bán, báo giá, khách hàng, phiếu trả hàng và đề nghị điều chỉnh kho theo ngày giờ Việt Nam, tránh lệch tháng hoặc ngày vào khung giờ đầu ngày (00:00–06:59). (#625)
 - Ngăn phản hồi chậm từ đơn hàng, hợp đồng hoặc khách hàng trước ghi đè lên mục vừa chuyển sang (trình soạn hợp đồng, bảng lead và ghi chú chăm sóc CRM), đồng thời đồng bộ hiển thị trạng thái hợp đồng của đơn cũ với Portal. (#628)
 - Sửa lỗi nhiều bộ phận cùng cập nhật BOD Follow Up trên một đơn bị ghi đè dữ liệu của nhau; chỉ lưu các trường đã thay đổi và gộp an toàn theo từng lần cập nhật. (#630)
+- Chi tiết đơn không hiển thị nhầm dữ liệu khi chuyển nhanh giữa các đơn; tải lại lỗi thì giữ nguyên dữ liệu đang xem, báo rõ khi danh mục sản phẩm chưa tải được và cho thử lại. (#632)
+- Chi tiết đơn chỉ gửi lại danh sách dòng hàng khi thực sự thay đổi, giữ phí vận chuyển trong dải tóm tắt tiền khi xóa hết dòng và hỏi xác nhận trước khi rời trang khi đang sửa. (#634)
+- Hộp "Cho khách xem" của hợp đồng giải thích đúng quy tắc bản nháp/bản phát hành (khách vẫn xem bản hiện tại cho tới khi phát hành bản mới), lịch sử phiên bản tải lại sau khi lưu, nút POS nổi không chồng lên nút Copilot. (#631)
 
 ### Security
 - Link báo giá công khai (`/public/portal/quote/:uuid`) loại bỏ trường giá vốn dự kiến (`expected_cost_snapshot`) và các trường giá vốn khỏi phản hồi JSON. (#588)
