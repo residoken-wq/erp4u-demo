@@ -4,7 +4,7 @@ import { loadParts } from '../common/cost-snapshot/load-parts';
 import { computeContractOrderHash, isContractStale, resolveContractCode } from './contract.helper';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
+import { businessDateStartVN, dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, orderPaymentCents, receiptCodes, matchOrderAllocation, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import {
     computeOrderReceivableFromPayments,
@@ -381,6 +381,20 @@ export class SalesService {
         return `${codePrefix}${String(sequence).padStart(4, '0')}`;
     }
 
+    // null / '' = không gửi ngày (giữ mặc định khi tạo, giữ ngày cũ khi sửa) như hành vi trước đây.
+    private hasOrderDate(input: unknown): input is string | Date {
+        return input !== undefined && input !== null && input !== '';
+    }
+
+    private parseOrderDate(input: string | Date): Date {
+        try {
+            return businessDateStartVN(input);
+        } catch (error) {
+            if (error instanceof RangeError) throw new BadRequestException('Ngày đơn hàng không hợp lệ');
+            throw error;
+        }
+    }
+
     async createOrder(data: any, actor?: ScopeActor | null, manager?: EntityManager) {
         if (actor !== undefined && this.ownerScope) {
             await this.assertCustomerScope(actor, data.customer_id);
@@ -488,7 +502,7 @@ export class SalesService {
             order_code: orderCode,
             customer: (data.customer_id && data.customer_id !== -1) ? { id: data.customer_id } : null,
             customer_name: customerName,
-            order_date: data.order_date,
+            order_date: this.hasOrderDate(data.order_date) ? this.parseOrderDate(data.order_date) : undefined,
             delivery_date: data.delivery_date,
             status: data.is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING,
             uuid: uuidv4(),
@@ -2490,7 +2504,7 @@ export class SalesService {
                     }
                 }
             }
-            if (data.order_date) order.order_date = data.order_date;
+            if (this.hasOrderDate(data.order_date)) order.order_date = this.parseOrderDate(data.order_date);
             if (data.delivery_date) order.delivery_date = data.delivery_date;
             if (data.note !== undefined) order.note = data.note;
             if (data.internal_note !== undefined) order.internal_note = data.internal_note;

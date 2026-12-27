@@ -141,6 +141,31 @@ describe('SalesService.update — giữ VAT/phí ship và tính lại tổng + s
     return { service, orderRepo, dataSource, manager, financeService, versionRepo, getState: () => orderState };
   };
 
+  it('lưu ngày đơn đã đổi vào 00:00 giờ Việt Nam', async () => {
+    const { service, getState } = buildService({});
+    await service.update(1, { order_date: '2027-01-05' });
+    expect(getState().order_date).toEqual(new Date('2027-01-04T17:00:00.000Z'));
+  });
+
+  it('giữ nguyên thời điểm khi không gửi order_date', async () => {
+    const original = new Date('2027-01-05T08:15:30.000Z');
+    const { service, getState } = buildService({ order_date: original });
+    await service.update(1, { note: 'Demo' });
+    expect(getState().order_date).toEqual(original);
+  });
+
+  it.each([null, ''])('giữ nguyên thời điểm khi order_date rỗng (%p)', async order_date => {
+    const original = new Date('2027-01-05T08:15:30.000Z');
+    const { service, getState } = buildService({ order_date: original });
+    await service.update(1, { order_date });
+    expect(getState().order_date).toEqual(original);
+  });
+
+  it.each(['2027-02-30', '05/01/2027'])('trả 400 khi ngày đơn không hợp lệ (%s)', async order_date => {
+    const { service } = buildService({});
+    await expect(service.update(1, { order_date })).rejects.toMatchObject({ status: 400 });
+  });
+
   it('PUT đơn giao một phần cho phép đổi địa chỉ khi không gửi items', async () => {
     const { service, getState } = buildService({ status: SalesOrderStatus.PARTIAL_DELIVERY });
     const originalItems = getState().items;

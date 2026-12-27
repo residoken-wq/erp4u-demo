@@ -1,4 +1,5 @@
 import {
+  businessDateStartVN,
   dateBoundsVN,
   dateRangeVN,
   dayBoundsVN,
@@ -8,6 +9,23 @@ import {
   todayVN,
   yearBoundsVN,
 } from '../business-date';
+
+describe('businessDateStartVN', () => {
+  it('uses midnight in Vietnam for a calendar date', () => {
+    expect(businessDateStartVN('2027-01-05').toISOString()).toBe('2027-01-04T17:00:00.000Z');
+  });
+
+  it('preserves the instant of timestamps and Date objects', () => {
+    const instant = new Date('2027-01-05T02:30:00.123Z');
+    expect(businessDateStartVN('2027-01-05T09:30:00.123+07:00')).toEqual(instant);
+    expect(businessDateStartVN(instant)).toEqual(instant);
+  });
+
+  it.each(['', '05/01/2027', '2027-02-30', '2027-02-30T12:00:00Z', new Date(NaN)])(
+    'rejects %s',
+    input => expect(() => businessDateStartVN(input)).toThrow(RangeError),
+  );
+});
 
 describe('todayVN', () => {
   it.each([
