@@ -2543,6 +2543,7 @@
         "frontend/src/App.tsx:627",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
+        "src/sales/sales.controller.ts:175",
         "src/sales/sales.service.ts:2089",
         "frontend/src/components/sales/SalesDeliveries.tsx:1971",
         "frontend/src/components/sales/SalesDeliveries.tsx:2402",
@@ -2606,6 +2607,7 @@
         "frontend/src/App.tsx:652",
         "src/sales/sales.controller.ts:173",
         "src/sales/sales.controller.ts:174",
+        "src/sales/sales.controller.ts:175",
         "frontend/src/components/planning/PendingOrdersTab.tsx:32",
         "frontend/src/components/planning/PendingOrdersTab.tsx:40",
         "frontend/src/components/planning/PendingOrdersTab.tsx:67",
@@ -14378,7 +14380,7 @@
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:358",
         "src/sales/sales.controller.ts:359",
-        "src/sales/sales.controller.ts:351",
+        "src/sales/sales.controller.ts:360",
         "src/sales/sales.controller.ts:352",
         "src/sales/sales.service.ts:938",
         "src/sales/sales.service.ts:949",
@@ -15612,6 +15614,7 @@
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:63",
         "src/sales/sales.controller.ts:64",
+        "src/sales/sales.controller.ts:65",
         "frontend/src/pages/SalesStrategyDashboard.tsx:39",
         "frontend/src/pages/SalesStrategyDashboard.tsx:40",
         "frontend/src/pages/SalesStrategyDashboard.tsx:53",
@@ -19241,9 +19244,9 @@
         "frontend/src/pages/UploadPage.tsx:97",
         "src/customers/customer-opening-balances.controller.ts:24",
         "src/customers/customer-opening-balances.controller.ts:44",
-        "src/customers/customer-opening-balances.service.ts:128",
-        "src/customers/customer-opening-balances.service.ts:176",
-        "src/customers/customer-opening-balances.service.ts:231",
+        "src/customers/customer-opening-balances.service.ts:129",
+        "src/customers/customer-opening-balances.service.ts:177",
+        "src/customers/customer-opening-balances.service.ts:232",
         "src/upload/upload.controller.ts:199",
         "src/customers/customer-opening-balance.util.ts:46",
         "src/finance/cash-flow.service.ts:149",
@@ -25821,7 +25824,7 @@
         },
         {
           "title": "Fit/gap — Chuyển báo giá thành đơn bán",
-          "description": "native verified (src/sales/sales.controller.ts:302)."
+          "description": "native verified (src/sales/sales.controller.ts:303)."
         },
         {
           "title": "Fit/gap — Tạo biến thể bằng hậu tố SKU",
@@ -25841,7 +25844,7 @@
         },
         {
           "title": "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-          "description": "native verified (src/sales/sales.controller.ts:174, src/inventory/inventory.controller.ts:138)."
+          "description": "native verified (src/sales/sales.controller.ts:175, src/inventory/inventory.controller.ts:138)."
         },
         {
           "title": "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
@@ -25970,11 +25973,11 @@
         },
         {
           "title": "Fit/gap — Chuyển báo giá thành đơn bán",
-          "description": "native verified (src/sales/sales.controller.ts:302)."
+          "description": "native verified (src/sales/sales.controller.ts:303)."
         },
         {
           "title": "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-          "description": "native verified (src/sales/sales.controller.ts:174, src/inventory/inventory.controller.ts:138)."
+          "description": "native verified (src/sales/sales.controller.ts:175, src/inventory/inventory.controller.ts:138)."
         },
         {
           "title": "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
@@ -26335,7 +26338,7 @@
         },
         {
           "title": "Fit/gap — Chuyển báo giá thành đơn bán",
-          "description": "native verified (src/sales/sales.controller.ts:302)."
+          "description": "native verified (src/sales/sales.controller.ts:303)."
         },
         {
           "title": "Fit/gap — Tạo dự án chung và khai báo mốc",
@@ -26456,7 +26459,7 @@
         },
         {
           "title": "Fit/gap — Thanh toán đơn tại POS",
-          "description": "native verified (frontend/src/pages/PosPage.tsx:145, src/sales/sales.controller.ts:26)."
+          "description": "native verified (frontend/src/pages/PosPage.tsx:145, src/sales/sales.controller.ts:27)."
         },
         {
           "title": "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
@@ -26585,7 +26588,7 @@
         },
         {
           "title": "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-          "description": "native verified (src/sales/sales.controller.ts:174, src/inventory/inventory.controller.ts:138)."
+          "description": "native verified (src/sales/sales.controller.ts:175, src/inventory/inventory.controller.ts:138)."
         },
         {
           "title": "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
