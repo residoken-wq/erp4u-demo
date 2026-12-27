@@ -279,7 +279,17 @@ const SERVER_PROMOTION_VAR_KEYS = ['promotion_id', 'promotion_name', 'promotion_
 
 export const ONLINE_ORDER_REQUIRE_STOCK_KEY = 'ONLINE_ORDER_REQUIRE_STOCK';
 // Nhóm NULL, chuỗi rỗng và chỉ khoảng trắng làm một dòng "Chưa phân loại" (dùng cho cả SELECT và GROUP BY).
-export const TOP_CATEGORY_EXPR = "COALESCE(NULLIF(TRIM(p.category), ''), 'Chưa phân loại')";
+export const TOP_CATEGORY_EXPR = "COALESCE(NULLIF(TRIM(cat.name), ''), NULLIF(TRIM(p.category), ''), 'Chưa phân loại')";
+export const TOP_PRODUCT_CATEGORY_EXPR = "COALESCE(NULLIF(TRIM(cat.name), ''), NULLIF(TRIM(p.category), ''), '')";
+// Tỷ lệ phân bổ giá trị phễu có trọng số một lần qua 3 tháng: hiện tại 50%, T+1 30%, T+2 20% (tổng 100%).
+export const FORECAST_PIPELINE_ALLOCATION = {
+    currentMonth: 0.5,
+    nextMonth: 0.3,
+    monthAfterNext: 0.2,
+} as const;
+export const KNOWN_LEAD_SOURCES = ['OUTBOUND', 'REFERRAL', 'FACEBOOK', 'WEBSITE', 'RETURNING_CUSTOMER', 'OTHER'] as const;
+export const UNKNOWN_LEAD_SOURCE = 'UNKNOWN';
+export const UNKNOWN_LEAD_SOURCE_LABEL = 'Chưa rõ nguồn';
 
 @Injectable()
 export class SalesService {
@@ -4733,7 +4743,11 @@ export class SalesService {
         const prevEnd = new Date(start.getTime() - 1);
 
         // === 1. KPI CARDS ===
-        const kpi = await this.calculateKPIs(start, end, prevStart, prevEnd, assignedToId);
+        const kpiResult: any = await this.calculateKPIs(start, end, prevStart, prevEnd, assignedToId);
+        const previousKpi = kpiResult && !Array.isArray(kpiResult) ? kpiResult.previousKpi : undefined;
+        const kpi = kpiResult && !Array.isArray(kpiResult) && 'previousKpi' in kpiResult
+            ? (({ previousKpi: _prev, ...rest }) => rest)(kpiResult)
+            : kpiResult;
 
         // === 2. FUNNEL DATA (Lead Source) ===
         const funnelData = await this.calculateFunnelData(start, end, assignedToId);
@@ -4742,16 +4756,17 @@ export class SalesService {
         const velocityData = await this.calculateVelocityData(assignedToId);
 
         // === 4. SCORECARD DATA ===
-        const scorecardData = await this.calculateScorecardData(start, end, scopedFilter);
+        // Bảng điểm giữ cả team với cấp quản lý; người bị giới hạn owner scope chỉ xem của mình.
+        const scorecardData = await this.calculateScorecardData(start, end, ownerId ? assignedToId : undefined);
 
         // === 5. FORECAST DATA ===
-        const forecastData = await this.calculateForecastData(scopedFilter);
+        const forecastData = await this.calculateForecastData(assignedToId);
 
         // === 6. TOP PRODUCTS ===
         const topProducts = await this.calculateTopProductsData(start, end, assignedToId, filters.productType);
 
         // === 7. LOST DEAL ANALYSIS (grouped by lead_source) ===
-        const lostReasons = await this.calculateLostReasonData(start, end, scopedFilter);
+        const lostReasons = await this.calculateLostReasonData(start, end, assignedToId);
 
         // === 8. ACCOUNTS RECEIVABLE AGING ===
         const accountsReceivable = canViewFinance
@@ -4759,7 +4774,7 @@ export class SalesService {
             : undefined;
 
         // === 9. MONTHLY TREND (12 months) ===
-        const monthlyTrend = await this.calculateMonthlyTrendData(scopedFilter);
+        const monthlyTrend = await this.calculateMonthlyTrendData(assignedToId);
 
         // === 10. TOP CUSTOMERS ===
         const topCustomers = await this.calculateTopCustomersData(start, end, assignedToId, ownerId);
@@ -4773,7 +4788,7 @@ export class SalesService {
         // === 13. REGION STATS (District & Province) ===
         const regionData = await this.calculateRegionData(start, end, assignedToId);
 
-        return { kpi, funnelData, velocityData, scorecardData, forecastData, topProducts, lostReasons, ...(canViewFinance ? { accountsReceivable } : {}), monthlyTrend, topCustomers, highValueLeads, topCategories, regionData };
+        return { kpi, ...(previousKpi !== undefined ? { previousKpi } : {}), funnelData, velocityData, scorecardData, forecastData, topProducts, lostReasons, ...(canViewFinance ? { accountsReceivable } : {}), monthlyTrend, topCustomers, highValueLeads, topCategories, regionData };
     }
 
     async getNetSalesRevenue(start: Date, end: Date, assignedToId?: number): Promise<number> {
@@ -4857,12 +4872,37 @@ export class SalesService {
         const wonLeads = Number(counts.won);
         const conversionRate = totalLeads > 0 ? Math.round((wonLeads / totalLeads) * 100) : null;
 
+        // Khách chốt từ lead cũ: lead tạo trước kỳ có đơn hợp lệ đầu tiên trong kỳ (loại báo giá/huỷ/đơn nội bộ).
+        const priorConvertedQuery = this.orderRepo.createQueryBuilder('o')
+            .leftJoin(Customer, 'c', 'c.id = o.customer_id')
+            .leftJoin(
+                SalesOrder,
+                'prior_o',
+                `prior_o.customer_id = c.id AND prior_o.order_date < :priorOrderStart AND prior_o.status NOT IN ('QUOTATION', 'CANCELLED') AND ${excludeInternalProductionSql('prior_o')}`,
+                { priorOrderStart: start, [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME },
+            )
+            .select('COUNT(DISTINCT c.id)', 'count')
+            .where('o.status NOT IN (:...priorExcludedStatuses)', {
+                priorExcludedStatuses: [SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED],
+            })
+            .andWhere('o.customer_id IS NOT NULL')
+            .andWhere('o.order_date BETWEEN :start AND :end', { start, end })
+            .andWhere(excludeInternalProductionSql('o'), {
+                [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+            })
+            .andWhere("(c.type = 'LEAD' OR c.lead_status IS NOT NULL)")
+            .andWhere('c.created_at < :priorLeadStart', { priorLeadStart: start })
+            .andWhere('prior_o.id IS NULL');
+        if (assignedToId) priorConvertedQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
+        const priorConvertedResult = await priorConvertedQuery.getRawOne();
+        const convertedFromPriorLeads = Number(priorConvertedResult?.count || 0);
+
         // Pipeline Value (open leads)
         const pipelineQuery = this.customerRepo.createQueryBuilder('c')
             .select('COALESCE(SUM(c.potential_value), 0)', 'total')
             .where('c.type = :type', { type: 'LEAD' })
             .andWhere('c.created_at BETWEEN :start AND :end', { start, end })
-            .andWhere('c.lead_status NOT IN (:...closed)', { closed: ['WON', 'LOST'] });
+            .andWhere('(c.lead_status IS NULL OR c.lead_status NOT IN (:...closed))', { closed: ['WON', 'LOST'] });
         if (assignedToId) pipelineQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
         const pipelineResult = await pipelineQuery.getRawOne();
         const pipelineValue = Number(pipelineResult?.total || 0);
@@ -4884,13 +4924,16 @@ export class SalesService {
         const paidRevenue = await this.sumOrderPaidRevenueInRange(start, end, assignedToId);
 
         // Previous period for trends
-        const prevLeads = await this.leadCohort(prevStart, prevEnd, assignedToId).getCount();
+        const prevCounts = await this.leadConversionQuery(prevStart, prevEnd, assignedToId).getRawOne();
+        const prevLeads = Number(prevCounts?.total || 0);
+        const prevWon = Number(prevCounts?.won || 0);
+        const prevConversionRate = prevLeads > 0 ? Math.round((prevWon / prevLeads) * 100) : null;
         
         const prevPipelineQuery = this.customerRepo.createQueryBuilder('c')
             .select('COALESCE(SUM(c.potential_value), 0)', 'total')
             .where('c.type = :type', { type: 'LEAD' })
             .andWhere('c.created_at BETWEEN :start AND :end', { start: prevStart, end: prevEnd })
-            .andWhere('c.lead_status NOT IN (:...closed)', { closed: ['WON', 'LOST'] });
+            .andWhere('(c.lead_status IS NULL OR c.lead_status NOT IN (:...closed))', { closed: ['WON', 'LOST'] });
         if (assignedToId) prevPipelineQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
         const prevPipelineValue = Number((await prevPipelineQuery.getRawOne())?.total || 0);
 
@@ -4911,15 +4954,10 @@ export class SalesService {
         const trendPercent = (current: number, prev: number) =>
             prev > 0 ? Math.round(((current - prev) / prev) * 100) : (current > 0 ? 100 : 0);
 
-        // 4. Funnel Stages (cumulative from all leads in period)
-        const qs = (statuses: string[]) => {
-            const q = this.customerRepo.createQueryBuilder('c')
-                .where('c.type = :type', { type: 'LEAD' })
-                .andWhere('c.created_at BETWEEN :start AND :end', { start, end })
-                .andWhere('c.lead_status IN (:...s)', { s: statuses });
-            if (assignedToId) q.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
-            return q.getCount();
-        };
+        // 4. Funnel Stages (cumulative from all leads in period, keeping converted customers)
+        const qs = (statuses: string[]) => this.leadCohort(start, end, assignedToId)
+            .andWhere('c.lead_status IN (:...s)', { s: statuses })
+            .getCount();
 
         const funnelStages = {
             new: totalLeads,
@@ -4933,6 +4971,7 @@ export class SalesService {
         return {
             totalLeads,
             conversionRate,
+            convertedFromPriorLeads,
             pipelineValue,
             expectedRevenue,
             actualRevenue,
@@ -4944,7 +4983,15 @@ export class SalesService {
                 actualTrend: trendPercent(actualRevenue, prevActual),
                 paidTrend: trendPercent(paidRevenue, prevPaid),
                 pipelineTrend: trendPercent(pipelineValue, prevPipelineValue),
-            }
+            },
+            previousKpi: {
+                totalLeads: prevLeads,
+                conversionRate: prevConversionRate,
+                pipelineValue: prevPipelineValue,
+                expectedRevenue: prevExpected,
+                actualRevenue: prevActual,
+                paidRevenue: prevPaid,
+            },
         };
     }
 
@@ -4981,8 +5028,13 @@ export class SalesService {
         return monthlyCents;
     }
 
+    private normalizeLeadSource(source?: string | null): string {
+        const trimmed = typeof source === 'string' ? source.trim() : '';
+        return (KNOWN_LEAD_SOURCES as readonly string[]).includes(trimmed) ? trimmed : UNKNOWN_LEAD_SOURCE;
+    }
+
     private async calculateFunnelData(start: Date, end: Date, assignedToId?: number) {
-        const sources = ['OUTBOUND', 'REFERRAL', 'FACEBOOK', 'WEBSITE', 'RETURNING_CUSTOMER', 'OTHER'];
+        const sources = [...KNOWN_LEAD_SOURCES, UNKNOWN_LEAD_SOURCE];
         const result = [];
 
         // 1. Fetch leads info grouped by source
@@ -4991,27 +5043,52 @@ export class SalesService {
             .addSelect("COUNT(DISTINCT CASE WHEN c.lead_status IN ('QUALIFIED', 'NEGOTIATION', 'WON', 'SAMPLE_APPROVED') THEN c.id END)", 'qualified');
 
         const leadsResult = await leadsQuery.groupBy('c.lead_source').getRawMany();
-        
+        const leadAgg = new Map<string, { total: number; qualified: number; won: number }>();
+        for (const r of leadsResult) {
+            const key = this.normalizeLeadSource(r.source);
+            const cur = leadAgg.get(key) || { total: 0, qualified: 0, won: 0 };
+            cur.total += Number(r.total || 0);
+            cur.qualified += Number(r.qualified || 0);
+            cur.won += Number(r.won || 0);
+            leadAgg.set(key, cur);
+        }
+
         // 2. Fetch avg order value grouped by source
         const avgQuery = this.orderRepo.createQueryBuilder('o')
             .select('c.lead_source', 'source')
             .addSelect('COALESCE(AVG(o.total_amount), 0)', 'avg')
+            .addSelect('COALESCE(SUM(o.total_amount), 0)', 'sum')
+            .addSelect('COUNT(o.id)', 'cnt')
             .innerJoin('o.customer', 'c')
             .where('o.status NOT IN (:...ex)', { ex: ['CANCELLED', 'QUOTATION'] })
             .andWhere('o.order_date BETWEEN :start AND :end', { start, end });
         if (assignedToId) avgQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
         
         const avgResult = await avgQuery.groupBy('c.lead_source').getRawMany();
-        const avgMap = new Map(avgResult.map(r => [r.source, Number(r.avg)]));
+        const avgAgg = new Map<string, { sum: number; cnt: number; fallbackAvg: number }>();
+        for (const r of avgResult) {
+            const key = this.normalizeLeadSource(r.source);
+            const cur = avgAgg.get(key) || { sum: 0, cnt: 0, fallbackAvg: 0 };
+            const cnt = Number(r.cnt || 0);
+            if (cnt > 0 && r.sum != null) {
+                cur.sum += Number(r.sum);
+                cur.cnt += cnt;
+            } else if (r.avg != null) {
+                cur.fallbackAvg = Number(r.avg);
+            }
+            avgAgg.set(key, cur);
+        }
 
         for (const source of sources) {
-            const lData = leadsResult.find(r => r.source === source) || { total: 0, qualified: 0, won: 0 };
-            const leads = Number(lData.total);
+            const lData = leadAgg.get(source);
+            const leads = lData?.total ?? 0;
             if (leads === 0) continue;
             
-            const qualified = Number(lData.qualified);
-            const won = Number(lData.won);
-            const avgOrderValue = Math.round(avgMap.get(source) || 0);
+            const qualified = lData?.qualified ?? 0;
+            const won = lData?.won ?? 0;
+            const orderAgg = avgAgg.get(source);
+            const rawAvg = orderAgg ? (orderAgg.cnt > 0 ? orderAgg.sum / orderAgg.cnt : orderAgg.fallbackAvg) : 0;
+            const avgOrderValue = Math.round(rawAvg);
 
             result.push({
                 source,
@@ -5028,7 +5105,10 @@ export class SalesService {
         return result;
     }
 
-    private getSourceLabel(source: string): string {
+    private getSourceLabel(source?: string | null): string {
+        if (!source || !String(source).trim() || source === UNKNOWN_LEAD_SOURCE) {
+            return UNKNOWN_LEAD_SOURCE_LABEL;
+        }
         const labels: Record<string, string> = {
             OUTBOUND: 'Đi thị trường',
             REFERRAL: 'Khách cũ giới thiệu',
@@ -5084,10 +5164,78 @@ export class SalesService {
         const users = await this.userRepo.find(assignedToId ? { where: { id: assignedToId } } : undefined);
         const salesUsers = [];
 
-        // Pre-fetch all targets for the first month of the range
-        const [year, month] = toBusinessDate(start).split('-').map(Number);
-        const targets = await this.targetRepo.find({ where: { year, month, ...(assignedToId ? { user_id: assignedToId } : {}) }, order: { id: 'ASC' } });
-        const targetMap = new Map(targets.map(t => [t.user_id, t]));
+        // Pre-fetch all targets covering the filtered months (any month overlapping [start, end] counts in full)
+        const startYm = toBusinessDate(start).slice(0, 7);
+        const endYm = toBusinessDate(end).slice(0, 7);
+        const periodMonths: Array<{ year: number; month: number }> = [];
+        if (startYm <= endYm) {
+            let [curYear, curMonth] = startYm.split('-').map(Number);
+            const [endYear, endMonth] = endYm.split('-').map(Number);
+            while (curYear < endYear || (curYear === endYear && curMonth <= endMonth)) {
+                periodMonths.push({ year: curYear, month: curMonth });
+                curMonth += 1;
+                if (curMonth > 12) {
+                    curMonth = 1;
+                    curYear += 1;
+                }
+            }
+        }
+        const years = [...new Set(periodMonths.map(p => p.year))];
+        const targets = years.length > 0
+            ? await this.targetRepo.find({
+                where: {
+                    year: years.length === 1 ? years[0] : In(years),
+                    ...(assignedToId ? { user_id: assignedToId } : {}),
+                },
+                order: { id: 'ASC' },
+            })
+            : [];
+        const dedupedTargets = new Map<string, SalesTarget>();
+        for (const t of targets) {
+            const rowYear = t.year ?? periodMonths[0]?.year;
+            const rowMonth = t.month ?? periodMonths[0]?.month;
+            if (rowYear != null && rowMonth != null) {
+                dedupedTargets.set(`${t.user_id}:${rowYear}:${rowMonth}`, t);
+            }
+        }
+        const monthsByYear = new Map<number, number[]>();
+        for (const { year, month } of periodMonths) {
+            const list = monthsByYear.get(year) || [];
+            list.push(month);
+            monthsByYear.set(year, list);
+        }
+        const userHasMonthlyTargetInYear = new Set<string>();
+        for (const key of dedupedTargets.keys()) {
+            const [uidStr, yearStr, monthStr] = key.split(':');
+            const m = Number(monthStr);
+            if (m >= 1 && m <= 12) {
+                userHasMonthlyTargetInYear.add(`${uidStr}:${yearStr}`);
+            }
+        }
+        const targetMap = new Map<number, { target_revenue: number; target_leads: number; target_activities: number }>();
+        const addTarget = (userId: number, row: SalesTarget) => {
+            const cur = targetMap.get(userId) || { target_revenue: 0, target_leads: 0, target_activities: 0 };
+            cur.target_revenue += Number(row.target_revenue || 0);
+            cur.target_leads += Number(row.target_leads || 0);
+            cur.target_activities += Number(row.target_activities || 0);
+            targetMap.set(userId, cur);
+        };
+        const targetUserIds = new Set([...dedupedTargets.values()].map(t => t.user_id));
+        for (const uid of targetUserIds) {
+            for (const [year, monthsInYear] of monthsByYear.entries()) {
+                if (userHasMonthlyTargetInYear.has(`${uid}:${year}`)) {
+                    // Nếu đã có chỉ tiêu tháng (1..12) trong năm thì cộng các tháng trong kỳ, không cộng trùng month=0.
+                    for (const month of monthsInYear) {
+                        const row = dedupedTargets.get(`${uid}:${year}:${month}`);
+                        if (row) addTarget(uid, row);
+                    }
+                } else if (monthsInYear.length === 12) {
+                    // Chỉ dùng chỉ tiêu cả năm (month=0) khi chưa có chỉ tiêu tháng và kỳ lọc phủ đủ 12 tháng.
+                    const annualRow = dedupedTargets.get(`${uid}:${year}:0`);
+                    if (annualRow) addTarget(uid, annualRow);
+                }
+            }
+        }
 
         // Aggregate actual revenue by user
         const revResultQuery = this.orderRepo.createQueryBuilder('o').select('o.assigned_to_id', 'uid');
@@ -5096,15 +5244,12 @@ export class SalesService {
             .groupBy('o.assigned_to_id').getRawMany();
         const revMap = new Map(revResult.map(r => [r.uid, Number(r.total)]));
 
-        // Aggregate new leads by user
-        const newLeadsResultQuery = this.customerRepo.createQueryBuilder('c')
+        // Aggregate new leads by user (include leads converted to customer within period)
+        const newLeadsResultQuery = this.leadCohort(start, end, assignedToId)
             .select('c.assigned_to_id', 'uid')
             .addSelect('COUNT(*)', 'count')
-            .where('c.type = :type', { type: 'LEAD' })
-            .andWhere('c.created_at BETWEEN :start AND :end', { start, end })
             .andWhere('c.assigned_to_id IS NOT NULL')
             .groupBy('c.assigned_to_id');
-        if (assignedToId) newLeadsResultQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
         const newLeadsResult = await newLeadsResultQuery.getRawMany();
         const newLeadsMap = new Map(newLeadsResult.map(r => [r.uid, Number(r.count)]));
 
@@ -5118,12 +5263,35 @@ export class SalesService {
             });
         if (assignedToId) closedOrdersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
         const closedOrders = await closedOrdersQuery.getMany();
+        let deliveredAtMap = new Map<number, Date | string>();
+        if (closedOrders.length > 0 && typeof this.deliveryRepo?.createQueryBuilder === 'function') {
+            const deliveryRows = await this.deliveryRepo.createQueryBuilder('d')
+                .select('d.order_id', 'orderId')
+                .addSelect('MAX(COALESCE(d.delivery_date, d.created_at))', 'deliveredAt')
+                .where('d.order_id IN (:...orderIds)', { orderIds: closedOrders.map(o => o.id) })
+                .andWhere('d.status IN (:...exportedStatuses)', { exportedStatuses: [...EXPORTED_DELIVERY_STATUSES] })
+                .groupBy('d.order_id')
+                .getRawMany();
+            deliveredAtMap = new Map(
+                deliveryRows
+                    .filter(r => r.deliveredAt != null)
+                    .map(r => [Number(r.orderId), r.deliveredAt]),
+            );
+        }
         const closedDaysMap = new Map<number, { totalDays: number, count: number }>();
         for (const o of closedOrders) {
             if (!o.assigned_to_id) continue;
-            const created = new Date(o.order_date).getTime();
-            const updated = new Date(o.updated_at).getTime();
-            const days = Math.floor((updated - created) / (1000 * 60 * 60 * 24));
+            const deliveredAt = deliveredAtMap.get(o.id);
+            let days: number;
+            if (deliveredAt != null) {
+                const startBiz = Date.parse(toBusinessDate(o.order_date));
+                const endBiz = Date.parse(toBusinessDate(deliveredAt));
+                days = Math.max(0, Math.round((endBiz - startBiz) / 86_400_000));
+            } else {
+                const created = new Date(o.order_date).getTime();
+                const updated = new Date(o.updated_at).getTime();
+                days = Math.max(0, Math.floor((updated - created) / (1000 * 60 * 60 * 24)));
+            }
             const stat = closedDaysMap.get(o.assigned_to_id) || { totalDays: 0, count: 0 };
             stat.totalDays += days;
             stat.count += 1;
@@ -5228,15 +5396,18 @@ export class SalesService {
             month: currentMonthKey,
             label: `T${currentMonth.getUTCMonth() + 1} (hiện tại)`,
             actualRevenue,
-            forecastRevenue: actualRevenue + currentForecast,
+            forecastRevenue: actualRevenue + Math.round(currentForecast * FORECAST_PIPELINE_ALLOCATION.currentMonth),
         });
 
         // Next 2 months forecast
         for (let i = 1; i <= 2; i++) {
             const futureMonth = new Date(currentMonth);
             futureMonth.setUTCMonth(futureMonth.getUTCMonth() + i);
-            // Distribute forecast across future months (60% next, 40% after)
-            const monthForecast = currentForecast * (i === 1 ? 0.6 : 0.4);
+            // Phân bổ 1 lần: tháng hiện tại 50%, T+1 30%, T+2 20% (tổng 100%).
+            const share = i === 1
+                ? FORECAST_PIPELINE_ALLOCATION.nextMonth
+                : FORECAST_PIPELINE_ALLOCATION.monthAfterNext;
+            const monthForecast = currentForecast * share;
 
             months.push({
                 month: futureMonth.toISOString().slice(0, 7),
@@ -5255,9 +5426,10 @@ export class SalesService {
             const query = this.itemRepo.createQueryBuilder('i')
                 .select('i.sku', 'sku')
                 .addSelect('p.name', 'productName')
-                .addSelect('p.category', 'category')
+                .addSelect(TOP_PRODUCT_CATEGORY_EXPR, 'category')
                 .innerJoin('i.order', 'o')
-                .leftJoin('i.product', 'p');
+                .leftJoin('i.product', 'p')
+                .leftJoin('p.category_link', 'cat');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
             const normalizedProductType = productType?.trim();
             if (normalizedProductType) {
@@ -5267,7 +5439,7 @@ export class SalesService {
                 .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
             query.groupBy('i.sku')
                 .addGroupBy('p.name')
-                .addGroupBy('p.category')
+                .addGroupBy(TOP_PRODUCT_CATEGORY_EXPR)
                 .orderBy('"totalRevenue"', 'DESC')
                 .limit(10);
             const results = await query.getRawMany();
@@ -5290,9 +5462,11 @@ export class SalesService {
     private async calculateTopCategoriesData(start: Date, end: Date, assignedToId?: number, productType?: string) {
         try {
             const query = this.itemRepo.createQueryBuilder('i')
-                .select(TOP_CATEGORY_EXPR, 'category')
+                .select('cat.id', 'categoryId')
+                .addSelect(TOP_CATEGORY_EXPR, 'category')
                 .innerJoin('i.order', 'o')
-                .leftJoin('i.product', 'p');
+                .leftJoin('i.product', 'p')
+                .leftJoin('p.category_link', 'cat');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
             const normalizedProductType = productType?.trim();
             if (normalizedProductType) {
@@ -5301,16 +5475,49 @@ export class SalesService {
             query.addSelect(`SUM(CASE WHEN ${salesInPeriod} THEN i.quantity ELSE 0 END)`, 'totalQuantity')
                 .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
 
-            query.groupBy(TOP_CATEGORY_EXPR)
-                .orderBy('"totalRevenue"', 'DESC')
-                .limit(10);
+            query.groupBy('cat.id')
+                .addGroupBy(TOP_CATEGORY_EXPR)
+                .orderBy('"totalRevenue"', 'DESC');
             const results = await query.getRawMany();
-            return results.map(r => ({
+            const mapped = results.map(r => ({
+                categoryId: r.categoryId != null ? Number(r.categoryId) : null,
                 category: r.category || 'Chưa phân loại',
                 totalQuantity: Number(r.totalQuantity || 0),
                 totalRevenue: Math.round(Number(r.totalRevenue || 0) * 100) / 100,
                 orderCount: Number(r.orderCount || 0),
             }));
+            if (mapped.length <= 10) return mapped;
+
+            const top10 = mapped.slice(0, 10);
+            const tail = mapped.slice(10);
+            const categoryKeyExpr = `CASE WHEN cat.id IS NOT NULL THEN CONCAT('id:', CAST(cat.id AS text)) ELSE CONCAT('legacy:', ${TOP_CATEGORY_EXPR}) END`;
+            const topCategoryKeys = top10.map(r => (r.categoryId != null ? `id:${r.categoryId}` : `legacy:${r.category}`));
+            // select([]) bỏ cột mặc định của alias i: truy vấn chỉ có hàm tổng hợp, không GROUP BY.
+            const tailOrderQuery = this.itemRepo.createQueryBuilder('i')
+                .select([])
+                .innerJoin('i.order', 'o')
+                .leftJoin('i.product', 'p')
+                .leftJoin('p.category_link', 'cat');
+            const tailSalesInPeriod = this.addNetSalesRevenue(tailOrderQuery, start, end, assignedToId, 'totalRevenue', true);
+            if (normalizedProductType) {
+                tailOrderQuery.andWhere('p.product_type = :productType', { productType: normalizedProductType });
+            }
+            tailOrderQuery
+                .andWhere(`${categoryKeyExpr} NOT IN (:...topCategoryKeys)`, { topCategoryKeys })
+                .addSelect(`COUNT(DISTINCT CASE WHEN ${tailSalesInPeriod} THEN i.order_id END)`, 'orderCount');
+            const tailOrderRow = await tailOrderQuery.getRawOne();
+
+            return [
+                ...top10,
+                {
+                    categoryId: null,
+                    category: 'Khác',
+                    isOther: true,
+                    totalQuantity: tail.reduce((s, r) => s + r.totalQuantity, 0),
+                    totalRevenue: Math.round(tail.reduce((s, r) => s + r.totalRevenue, 0) * 100) / 100,
+                    orderCount: Number(tailOrderRow?.orderCount || 0),
+                },
+            ];
         } catch (e) {
             console.error('Error calculating top categories:', e);
             return [];
@@ -5320,16 +5527,19 @@ export class SalesService {
     // ===================== NEW ANALYTICS: REGION STATS =====================
     private async calculateRegionData(start: Date, end: Date, assignedToId?: number) {
         try {
+            const provinceExpr = "COALESCE(NULLIF(TRIM(c.province), ''), 'Chưa cập nhật')";
+            const districtExpr = "COALESCE(NULLIF(TRIM(c.district), ''), 'Chưa cập nhật')";
             const query = this.orderRepo.createQueryBuilder('o')
-                .select("COALESCE(c.province, 'Chưa cập nhật')", 'province')
-                .addSelect("COALESCE(c.district, 'Chưa cập nhật')", 'district')
-                .innerJoin('o.customer', 'c');
+                .select(provinceExpr, 'province')
+                .addSelect(districtExpr, 'district')
+                // LEFT JOIN: đơn bán lẻ không gắn khách vẫn vào "Chưa cập nhật" để tổng khớp KPI doanh số.
+                .leftJoin('o.customer', 'c');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue');
             query.addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN c.id END)`, 'customerCount')
                 .addSelect(`COUNT(CASE WHEN ${salesInPeriod} THEN o.id END)`, 'orderCount');
 
-            query.groupBy('c.province')
-                .addGroupBy('c.district')
+            query.groupBy(provinceExpr)
+                .addGroupBy(districtExpr)
                 .orderBy('"totalRevenue"', 'DESC');
 
             const results = await query.getRawMany();
@@ -5349,7 +5559,7 @@ export class SalesService {
     // ===================== NEW ANALYTICS: LOST DEAL ANALYSIS =====================
     private async calculateLostReasonData(start: Date, end: Date, assignedToId?: number) {
         try {
-            const sources = ['OUTBOUND', 'REFERRAL', 'FACEBOOK', 'WEBSITE', 'RETURNING_CUSTOMER', 'OTHER'];
+            const sources = [...KNOWN_LEAD_SOURCES, UNKNOWN_LEAD_SOURCE];
             
             const statsQuery = this.customerRepo.createQueryBuilder('c')
                 .select('c.lead_source', 'source')
@@ -5361,15 +5571,24 @@ export class SalesService {
                 .groupBy('c.lead_source');
             if (assignedToId) statsQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
             const stats = await statsQuery.getRawMany();
+            const statsAgg = new Map<string, { lostCount: number; lostValue: number; totalCount: number }>();
+            for (const s of stats) {
+                const key = this.normalizeLeadSource(s.source);
+                const cur = statsAgg.get(key) || { lostCount: 0, lostValue: 0, totalCount: 0 };
+                cur.lostCount += Number(s.lostCount || 0);
+                cur.lostValue += Number(s.lostValue || 0);
+                cur.totalCount += Number(s.totalCount || 0);
+                statsAgg.set(key, cur);
+            }
 
             const result = [];
             for (const source of sources) {
-                const stat = stats.find(s => s.source === source);
+                const stat = statsAgg.get(source);
                 if (!stat) continue;
 
-                const lostCount = Number(stat.lostCount || 0);
-                const lostValue = Number(stat.lostValue || 0);
-                const totalCount = Number(stat.totalCount || 0);
+                const lostCount = stat.lostCount;
+                const lostValue = stat.lostValue;
+                const totalCount = stat.totalCount;
 
                 if (lostCount > 0) {
                     result.push({
@@ -5599,7 +5818,7 @@ export class SalesService {
             const query = this.customerRepo.createQueryBuilder('c')
                 .leftJoinAndSelect('c.assigned_to', 'u')
                 .where('c.type = :type', { type: 'LEAD' })
-                .andWhere('c.lead_status NOT IN (:...closed)', { closed: ['WON', 'LOST'] })
+                .andWhere('(c.lead_status IS NULL OR c.lead_status NOT IN (:...closed))', { closed: ['WON', 'LOST'] })
                 .andWhere('c.potential_value > :minValue', { minValue: 0 });
             if (assignedToId) query.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
             query.orderBy('c.potential_value', 'DESC').limit(15);

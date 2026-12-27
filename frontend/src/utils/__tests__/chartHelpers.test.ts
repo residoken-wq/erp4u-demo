@@ -31,8 +31,8 @@ describe('Chart Helpers & Plots v2 Migration Unit Tests (Task UI3)', () => {
             assert.equal(stages.length, 6);
             assert.deepEqual(stages, [
                 { stage: 'Lead Mới', count: 100 },
-                { stage: 'Tiềm Năng', count: 50 },
                 { stage: 'Đã Liên Hệ', count: 40 },
+                { stage: 'Tiềm Năng', count: 50 },
                 { stage: 'Duyệt Mẫu SX', count: 20 },
                 { stage: 'Đàm Phán / BG', count: 10 },
                 { stage: 'Thành Công (WON)', count: 5 },

@@ -28,7 +28,8 @@ describe('Sales Strategy lead conversion', () => {
         expect(kpi.funnelStages.won).toBe(Number(won));
         expect(kpi.conversionRate).toBe(rate);
         const cohort = "(c.type = 'LEAD' OR c.lead_status IS NOT NULL)";
-        expect(query.where.mock.calls.filter(([sql]) => sql === cohort)).toHaveLength(2);
+        expect(query.where.mock.calls.filter(([sql]) => sql === cohort)).toHaveLength(6);
+        expect(query.andWhere).toHaveBeenCalledWith('(c.lead_status IS NULL OR c.lead_status NOT IN (:...closed))', { closed: ['WON', 'LOST'] });
         expect(query.andWhere).toHaveBeenCalledWith('c.created_at BETWEEN :start AND :end', { start, end });
         expect(query.andWhere).toHaveBeenCalledWith('c.created_at BETWEEN :start AND :end', { start: prevStart, end: prevEnd });
         expect(query.andWhere).toHaveBeenCalledWith('c.assigned_to_id = :uid', { uid: 7 });

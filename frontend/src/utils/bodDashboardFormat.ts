@@ -78,6 +78,10 @@ export function compareLabel(prevStart: Date, prevEnd: Date): string {
     return `so với kỳ trước (${d(prevStart)}–${d(prevEnd)})`;
 }
 
+export function priorLeadConversionLine(count: number | null | undefined): string {
+    return `Khách chốt từ lead cũ: ${count == null || !Number.isFinite(count) ? '—' : count}`;
+}
+
 export function leadLink(id: number): string {
     return `/sales?customer=${encodeURIComponent(String(id))}`;
 }

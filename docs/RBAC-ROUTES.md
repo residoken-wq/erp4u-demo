@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-27T13:57:46.438Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-27T15:16:27.496Z
 
 ## Tổng quan theo tầng
 
@@ -700,7 +700,7 @@
 | `GET` | `/system/config/:key` | `AUTH` | AUTH | `CORE` | [src/system/system.controller.ts:156](../src/system/system.controller.ts:156) |
 | `GET` | `/system/dashboard-layouts/me` | `AUTH` | AUTH | `CORE` | [src/system/dashboard-layout/dashboard-layout.controller.ts:11](../src/system/dashboard-layout/dashboard-layout.controller.ts:11) |
 | `GET` | `/system/dashboard-layouts/role/:roleId` | `PERM` | SYSTEM:update | `CORE` | [src/system/dashboard-layout/dashboard-layout.controller.ts:17](../src/system/dashboard-layout/dashboard-layout.controller.ts:17) |
-| `GET` | `/system/dashboard/stats` | `PERM` | DASHBOARD:view | `CORE` | [src/system/dashboard.controller.ts:35](../src/system/dashboard.controller.ts:35) |
+| `GET` | `/system/dashboard/stats` | `PERM` | DASHBOARD:view | `CORE` | [src/system/dashboard.controller.ts:40](../src/system/dashboard.controller.ts:40) |
 | `GET` | `/system/easyinvoice` | `PERM` | SYSTEM:view | `CORE` | [src/system/system.controller.ts:110](../src/system/system.controller.ts:110) |
 | `POST` | `/system/easyinvoice` | `PERM` | SYSTEM:update | `CORE` | [src/system/system.controller.ts:116](../src/system/system.controller.ts:116) |
 | `GET` | `/system/email-templates` | `PERM` | SYSTEM:view | `CORE` | [src/system/system.controller.ts:205](../src/system/system.controller.ts:205) |
