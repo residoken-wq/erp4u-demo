@@ -1,5 +1,5 @@
 import { AnyPerm, AuthOnly, RequireAnyPermission } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Body, Param, Put, Delete, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Put, Patch, Delete, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
@@ -87,6 +87,18 @@ export class SuppliersController {
   @Post('price')
   async addSupplierPrice(@Body() b: any, @Req() req?: any) {
     return await this.s.addSupplierPrice(b, req?.user); // Dùng await
+  }
+
+  @AnyPerm(['INVENTORY', 'update'], ['PURCHASE', 'update'])
+  @Patch(':supplierId/routings/:routingId')
+  async updateRouting(@Param('supplierId') supplierId: number, @Param('routingId') routingId: number, @Body() b: any) {
+    return await this.s.updateSupplierRouting(supplierId, routingId, b);
+  }
+
+  @AnyPerm(['INVENTORY', 'update'], ['PURCHASE', 'update'])
+  @Delete(':supplierId/routings/:routingId')
+  async removeRouting(@Param('supplierId') supplierId: number, @Param('routingId') routingId: number, @Req() req?: any) {
+    return await this.s.removeSupplierRouting(supplierId, routingId, req?.user);
   }
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])

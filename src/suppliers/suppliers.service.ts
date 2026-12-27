@@ -12,6 +12,7 @@ import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
+import { parseOptionalBusinessDate } from '../common/routing-price-validity';
 
 @Injectable()
 export class SuppliersService {
@@ -230,6 +231,7 @@ export class SuppliersService {
             const procId = Number(itemId);
             const prodId = Number(productId);
             const confirmed = Boolean(confirmRouting);
+            const { validFrom: routingValidFrom, validTo: routingValidTo } = this.parseRoutingValidity(validFrom, validTo);
 
             return this.routingRepo.manager.transaction(async (manager) => {
                 const txRoutingRepo = manager.getRepository(ProductRouting);
@@ -276,6 +278,8 @@ export class SuppliersService {
                 const ownRouting = routings.find((r) => getRoutingSupplierId(r) === supId);
                 if (ownRouting) {
                     ownRouting.cost = numericPrice;
+                    ownRouting.valid_from = routingValidFrom;
+                    ownRouting.valid_to = routingValidTo;
                     return txRoutingRepo.save(ownRouting);
                 }
 
@@ -300,6 +304,8 @@ export class SuppliersService {
                     unassignedRouting.supplier_id = supId;
                     unassignedRouting.supplier = { id: supId } as Supplier;
                     unassignedRouting.cost = numericPrice;
+                    unassignedRouting.valid_from = routingValidFrom;
+                    unassignedRouting.valid_to = routingValidTo;
                     if (!unassignedRouting.step_name) {
                         unassignedRouting.step_name = processName;
                     }
@@ -360,6 +366,8 @@ export class SuppliersService {
                     supplier_id: supId,
                     step_name: process.name,
                     cost: numericPrice,
+                    valid_from: routingValidFrom,
+                    valid_to: routingValidTo,
                     step_order: stepOrder,
                     is_required: true,
                 });
@@ -370,6 +378,70 @@ export class SuppliersService {
         throw new BadRequestException('Invalid itemType');
     }
 
+
+    private parseRoutingValidity(validFrom: unknown, validTo: unknown): { validFrom: string | null; validTo: string | null } {
+        let from: string | null;
+        let to: string | null;
+        try {
+            from = parseOptionalBusinessDate(validFrom);
+            to = parseOptionalBusinessDate(validTo);
+        } catch {
+            throw new BadRequestException('Thời hạn giá phải có định dạng YYYY-MM-DD hợp lệ.');
+        }
+        if (from && to && from > to) {
+            throw new BadRequestException('Ngày bắt đầu hiệu lực phải nhỏ hơn hoặc bằng ngày hết hạn.');
+        }
+        return { validFrom: from, validTo: to };
+    }
+
+    private async findSupplierRouting(supplierId: number, routingId: number): Promise<ProductRouting> {
+        const sId = Number(supplierId);
+        const rId = Number(routingId);
+        if (!Number.isInteger(sId) || !Number.isInteger(rId)) {
+            throw new BadRequestException('Mã xưởng hoặc dòng định tuyến không hợp lệ.');
+        }
+        const routing = await this.routingRepo.findOne({ where: { id: rId }, relations: ['product', 'process'] });
+        if (!routing || Number(routing.supplier_id) !== sId) {
+            throw new NotFoundException('Dòng định tuyến không tồn tại hoặc không thuộc xưởng này.');
+        }
+        return routing;
+    }
+
+    // Sửa giá + thời hạn trên đúng dòng định tuyến của xưởng (không đổi xưởng/công đoạn/sản phẩm)
+    async updateSupplierRouting(supplierId: number, routingId: number, data: any) {
+        const routing = await this.findSupplierRouting(supplierId, routingId);
+        const numericPrice = Number(data?.price);
+        if (data?.price === undefined || data?.price === null || data?.price === '' || !Number.isFinite(numericPrice) || numericPrice <= 0) {
+            throw new BadRequestException('Giá không hợp lệ (phải lớn hơn 0).');
+        }
+        const { validFrom, validTo } = this.parseRoutingValidity(data?.validFrom, data?.validTo);
+        routing.cost = numericPrice;
+        routing.valid_from = validFrom;
+        routing.valid_to = validTo;
+        return this.routingRepo.save(routing);
+    }
+
+    // Gỡ xưởng khỏi công đoạn của sản phẩm: giữ dòng quy trình (công đoạn vẫn thuộc sản phẩm),
+    // chỉ bỏ supplier/giá/thời hạn — giống trạng thái "công đoạn chưa gắn xưởng" mà addSupplierPrice đã hỗ trợ.
+    async removeSupplierRouting(supplierId: number, routingId: number, user?: any) {
+        const routing = await this.findSupplierRouting(supplierId, routingId);
+        const productName = routing.product?.name || routing.product?.sku || `SP #${routing.product_id}`;
+        const processName = routing.process?.name || routing.step_name || `Công đoạn #${routing.process_id}`;
+        await assertPermission(
+            user,
+            this.permCacheService,
+            'PRODUCT',
+            'update',
+            `Gỡ xưởng khỏi công đoạn ${processName} của sản phẩm ${productName} cần quyền sửa sản phẩm.`,
+        );
+        routing.supplier_id = null as any;
+        routing.supplier = null as any;
+        routing.cost = 0;
+        routing.valid_from = null;
+        routing.valid_to = null;
+        await this.routingRepo.save(routing);
+        return { success: true, id: routing.id };
+    }
 
     async checkPrice(supplierId: number, processId: number) { return { price: 0 }; }
 

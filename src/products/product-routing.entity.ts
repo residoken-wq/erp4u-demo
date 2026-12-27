@@ -41,4 +41,10 @@ export class ProductRouting {
   
   @Column({ default: false })
   is_required: boolean;
+
+  @Column({ type: 'date', nullable: true })
+  valid_from: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  valid_to: string | null;
 }
