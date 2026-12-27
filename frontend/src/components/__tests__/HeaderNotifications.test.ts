@@ -81,6 +81,7 @@ async function setupHeaderNotifications(
 async function withDomEnv(
   run: (ctx: {
     dom: JSDOM;
+    root: ReturnType<typeof createRoot>;
     errorLogs: unknown[][];
     warnLogs: unknown[][];
   }) => Promise<void>,
@@ -111,9 +112,11 @@ async function withDomEnv(
   }) as unknown as Storage;
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 
+  const root = createRoot(dom.window.document.getElementById('root')!);
   try {
-    await run({ dom, errorLogs, warnLogs });
+    await run({ dom, root, errorLogs, warnLogs });
   } finally {
+    await act(async () => root.unmount());
     console.error = prevConsoleError;
     console.warn = prevConsoleWarn;
     if (prevWindow === undefined) Reflect.deleteProperty(globals, 'window');
@@ -129,7 +132,7 @@ async function withDomEnv(
 
 test('HeaderNotifications does not call console.error when stream is aborted on unmount, pagehide, or AbortError', async (t) => {
   await t.test('unmount aborts active stream without calling console.error', async () => {
-    await withDomEnv(async ({ dom, errorLogs, warnLogs }) => {
+    await withDomEnv(async ({ dom, root, errorLogs, warnLogs }) => {
       let capturedSignal: AbortSignal | undefined;
       const HeaderNotifications = await setupHeaderNotifications(({ signal }) => {
         capturedSignal = signal;
@@ -140,7 +143,6 @@ test('HeaderNotifications does not call console.error when stream is aborted on 
         });
       });
 
-      const root = createRoot(dom.window.document.getElementById('root')!);
       await act(async () => {
         root.render(React.createElement(HeaderNotifications));
       });
@@ -158,7 +160,7 @@ test('HeaderNotifications does not call console.error when stream is aborted on 
   });
 
   await t.test('pagehide navigation aborts stream without calling console.error', async () => {
-    await withDomEnv(async ({ dom, errorLogs, warnLogs }) => {
+    await withDomEnv(async ({ dom, root, errorLogs, warnLogs }) => {
       let capturedSignal: AbortSignal | undefined;
       const HeaderNotifications = await setupHeaderNotifications(({ signal }) => {
         capturedSignal = signal;
@@ -169,7 +171,6 @@ test('HeaderNotifications does not call console.error when stream is aborted on 
         });
       });
 
-      const root = createRoot(dom.window.document.getElementById('root')!);
       await act(async () => {
         root.render(React.createElement(HeaderNotifications));
       });
@@ -190,12 +191,11 @@ test('HeaderNotifications does not call console.error when stream is aborted on 
   });
 
   await t.test('AbortError from stream rejects without calling console.error even before unmount', async () => {
-    await withDomEnv(async ({ dom, errorLogs, warnLogs }) => {
+    await withDomEnv(async ({ dom, root, errorLogs, warnLogs }) => {
       const HeaderNotifications = await setupHeaderNotifications(async () => {
         throw new DOMException('BodyStreamBuffer was aborted', 'AbortError');
       });
 
-      const root = createRoot(dom.window.document.getElementById('root')!);
       await act(async () => {
         root.render(React.createElement(HeaderNotifications));
         await Promise.resolve();
@@ -211,12 +211,11 @@ test('HeaderNotifications does not call console.error when stream is aborted on 
   });
 
   await t.test('transient network error logs console.warn instead of console.error', async () => {
-    await withDomEnv(async ({ dom, errorLogs, warnLogs }) => {
+    await withDomEnv(async ({ dom, root, errorLogs, warnLogs }) => {
       const HeaderNotifications = await setupHeaderNotifications(async () => {
         throw new TypeError('Failed to fetch');
       });
 
-      const root = createRoot(dom.window.document.getElementById('root')!);
       await act(async () => {
         root.render(React.createElement(HeaderNotifications));
         await Promise.resolve();
@@ -232,12 +231,11 @@ test('HeaderNotifications does not call console.error when stream is aborted on 
   });
 
   await t.test('non-transient HTTP 404 stream error still calls console.error', async () => {
-    await withDomEnv(async ({ dom, errorLogs, warnLogs }) => {
+    await withDomEnv(async ({ dom, root, errorLogs, warnLogs }) => {
       const HeaderNotifications = await setupHeaderNotifications(async () => {
         throw new streamHelper.StreamHttpError(404);
       });
 
-      const root = createRoot(dom.window.document.getElementById('root')!);
       await act(async () => {
         root.render(React.createElement(HeaderNotifications));
         await Promise.resolve();

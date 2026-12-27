@@ -49,6 +49,8 @@ function createFakeLocks() {
     queueMicrotask(next.run);
   };
   return {
+    held,
+    pending: (name: string) => queues.get(name)?.length ?? 0,
     request<T>(
       name: string,
       options: { signal?: AbortSignal },
@@ -148,10 +150,12 @@ function currentUserId(): string | null {
 
 function createApi(getImpl: GetImpl) {
   const posts: string[] = [];
+  const navigations: string[] = [];
   let postImpl: (url: string) => Promise<{ data: unknown }> = async () => ({ data: {} });
   let n = 0;
   return {
     posts,
+    navigations,
     setPostImpl(fn: (url: string) => Promise<{ data: unknown }>) {
       postImpl = fn;
     },
@@ -249,7 +253,7 @@ async function compileComponent(
     react: React,
     antd,
     '@ant-design/icons': icons,
-    'react-router-dom': { useNavigate: () => noop },
+    'react-router-dom': { useNavigate: () => (path: string) => api.navigations.push(path) },
     '../utils/api': api.module,
     '../config': { API_URL: 'http://localhost:3999/api' },
     dayjs: Object.assign(() => ({ fromNow: () => 'vừa xong' }), { extend: noop }),
@@ -480,34 +484,41 @@ test('HeaderNotifications — tách state theo scope tenant+user', async (t) => 
     });
   });
 
-  await t.test('POST đánh dấu đã đọc của A hoàn tất sau khi đổi sang B không đụng tới state của B', async () => {
-    await withEnv(async (env) => {
-      const postDone = deferred<{ data: unknown }>();
-      const api = createApi(({ user }) =>
-        Promise.resolve({
-          data: user === '42' ? [makeItem(7, 'Mục A')] : [makeItem(7, 'Mục B')],
-        }),
-      );
-      api.setPostImpl(() => postDone.promise);
-      const { container } = await env.mount(api, neverOpens);
-      await settle();
-      assert.equal(badge(container), '1');
+  for (const failed of [false, true]) {
+    await t.test(`POST đọc A ${failed ? 'lỗi' : 'thành công'} sau khi đổi sang B không điều hướng hoặc sửa B`, async () => {
+      await withEnv(async (env) => {
+        const postDone = deferred<{ data: unknown }>();
+        const api = createApi(({ user }) =>
+          Promise.resolve({
+            data: user === '42' ? [{ ...makeItem(7, 'Mục A'), link: '/demo' }] : [makeItem(7, 'Mục B')],
+          }),
+        );
+        api.setPostImpl(async () => {
+          const result = await postDone.promise;
+          if (failed) throw new Error('demo');
+          return result;
+        });
+        const { container } = await env.mount(api, neverOpens);
+        await settle();
+        assert.equal(badge(container), '1');
 
-      await act(async () => {
-        (container.querySelector('li') as HTMLElement).click();
+        await act(async () => {
+          (container.querySelector('li') as HTMLElement).click();
+        });
+        assert.deepEqual(api.posts, ['/notifications/7/read']);
+
+        await switchUser(env, { id: 43 });
+        await settle();
+        assert.match(container.textContent ?? '', /Mục B/);
+        assert.equal(badge(container), '1');
+
+        postDone.resolve({ data: {} });
+        await settle();
+        assert.equal(badge(container), '1', 'mục của B vẫn chưa đọc');
+        assert.deepEqual(api.navigations, []);
       });
-      assert.deepEqual(api.posts, ['/notifications/7/read']);
-
-      await switchUser(env, { id: 43 });
-      await settle();
-      assert.match(container.textContent ?? '', /Mục B/);
-      assert.equal(badge(container), '1');
-
-      postDone.resolve({ data: {} });
-      await settle();
-      assert.equal(badge(container), '1', 'mục của B vẫn chưa đọc');
     });
-  });
+  }
 });
 
 test('HeaderNotifications — không mở SSE ngoài khoá', async (t) => {
@@ -716,5 +727,120 @@ test('HeaderNotifications — hai tab cùng scope', async (t) => {
       assert.equal(badge(tab2.container), '0', 'tab phụ nhận sự kiện đọc hết');
       assert.equal(env.audioCount(), 0);
     });
+  });
+});
+
+test('Đổi storage trước lúc cấp khoá A, chỉ mở SSE trong khoá B', async () => {
+  await withEnv(async (env) => {
+    const scope = () => streamLeader.readNotificationAuthScope(env.storage, 'localhost').scopeName!;
+    const a = scope();
+    const gate = deferred<void>();
+    const blocker = env.locks.request(a, {}, () => gate.promise);
+    const opened: unknown[] = [];
+    await env.mount(createApi(async () => ({ data: [] })), ({ token, signal }) => {
+      opened.push([token, env.locks.held.has(scope())]);
+      return pendingUntilAbort(signal);
+    });
+    assert.equal(env.locks.pending(a), 1);
+    env.storage.setItem('user', JSON.stringify({ id: 43 }));
+    env.storage.setItem('token', 'tokB');
+    await act(async () => {
+      gate.resolve();
+      await blocker;
+    });
+    assert.deepEqual(opened, [['tokB', true]]);
+    assert.equal(env.locks.held.has(a), false);
+  });
+});
+
+test('GET cùng phiên trả ngược thứ tự sau 401, chỉ nhận phản hồi mới nhất', async () => {
+  await withEnv(async (env) => {
+    const first = deferred<{ data: NotificationItem[] }>();
+    const api = createApi(({ n }) => n === 1 ? first.promise : Promise.resolve({ data: [makeItem(1, 'Mới')] }));
+    let opens = 0;
+    const { container } = await env.mount(api, async ({ signal }) => {
+      if (++opens === 1) throw new streamHelper.StreamHttpError(401);
+      return pendingUntilAbort(signal);
+    });
+    assert.equal(api.getCalls(), 2);
+    assert.match(container.textContent!, /Mới/);
+    await act(async () => first.resolve({ data: [makeItem(2, 'Cũ')] }));
+    assert.doesNotMatch(container.textContent!, /Cũ/);
+    assert.equal(badge(container), '1');
+  });
+});
+
+test('GET đủ 50 mục giữ SSE mới và cờ đã đọc khi sync sang tab phụ', async () => {
+  await withEnv(async (env) => {
+    const pending = deferred<{ data: NotificationItem[] }>();
+    let emit!: (item: NotificationItem) => void;
+    const leader = await env.mount(createApi(() => pending.promise), ({ signal, onNotification }) => {
+      emit = onNotification;
+      return pendingUntilAbort(signal);
+    });
+    const follower = await env.mount(createApi(async () => ({ data: [] })), neverOpens);
+    await act(async () => emit({ ...makeItem(51, 'Vừa đến'), created_at: '2026-12-27T11:00:00Z' }));
+    await act(async () => follower.container.querySelector('li')!.click());
+    const data = Array.from({ length: 50 }, (_, i) => makeItem(i + 1, 'Tin ' + (i + 1)));
+    await act(async () => pending.resolve({ data }));
+    for (const { container } of [leader, follower]) {
+      assert.equal(container.querySelectorAll('li').length, 50);
+      assert.match(container.querySelector('li')!.textContent!, /Vừa đến/);
+      assert.equal(badge(container), '49');
+    }
+  });
+});
+
+test('Đọc hết chỉ phát ID lúc bấm, SSE đến khi POST chờ vẫn chưa đọc ở cả hai tab', async () => {
+  await withEnv(async (env) => {
+    const initial = async () => ({ data: [makeItem(1, 'Ban đầu')] });
+    const api = createApi(initial);
+    const done = deferred<{ data: unknown }>();
+    api.setPostImpl(() => done.promise);
+    let emit!: (item: NotificationItem) => void;
+    const leader = await env.mount(api, ({ signal, onNotification }) => {
+      emit = onNotification;
+      return pendingUntilAbort(signal);
+    });
+    const follower = await env.mount(createApi(initial), neverOpens);
+    await act(async () => leader.container.querySelector('button')!.click());
+    assert.deepEqual(api.posts, ['/notifications/read-all']);
+    await act(async () => emit(makeItem(2, 'Đến sau')));
+    await act(async () => done.resolve({ data: {} }));
+    for (const { container } of [leader, follower]) assert.equal(badge(container), '1');
+    await act(async () => follower.container.querySelector('li')!.click());
+    assert.equal(badge(leader.container), '0');
+  });
+});
+
+test('pagehide, freeze, resume ẩn, pageshow persisted nhường khoá cho tab đang chờ', async () => {
+  await withEnv(async (env) => {
+    const win = env.dom.window;
+    const api = createApi(async () => ({ data: [] }));
+    await env.mount(api, neverOpens);
+    const [name] = env.locks.held;
+    const gate = deferred<void>();
+    let acquired = false;
+    const other = env.locks.request(name, {}, () => {
+      acquired = true;
+      return gate.promise;
+    });
+    assert.equal(env.locks.pending(name), 1);
+    env.setHidden(true);
+    await act(async () => {
+      win.dispatchEvent(new win.Event('pagehide'));
+      win.document.dispatchEvent(new win.Event('freeze'));
+      win.document.dispatchEvent(new win.Event('resume'));
+      win.dispatchEvent(new win.PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    assert.equal(acquired, true);
+    assert.equal(env.locks.pending(name), 0);
+    gate.resolve();
+    await other;
+    assert.equal(env.locks.held.size, 0);
+    env.setHidden(false);
+    await act(async () => { win.document.dispatchEvent(new win.Event('visibilitychange')); });
+    assert.equal(env.locks.held.has(name), true);
+    assert.equal(api.getCalls(), 2);
   });
 });

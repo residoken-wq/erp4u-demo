@@ -272,6 +272,96 @@ export function mergeNotificationLists(
 /**
  * Đếm số lượng thông báo chưa đọc.
  */
+export interface ReconcileNotificationsOptions {
+  existingList: NotificationItem[];
+  fetchedList: NotificationItem[];
+  recentSseItems?: NotificationItem[];
+  recentReadIds?: Iterable<number>;
+  recentReadAll?: boolean;
+  maxLimit?: number;
+}
+
+function parseCreatedAtMs(value: string): number {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * Gộp kết quả GET với danh sách hiện tại và các mục SSE/đã đọc phát sinh sau lúc GET bắt đầu.
+ * Giữ mục SSE mới, bảo toàn cờ đã đọc, sắp mới nhất trước rồi mới cắt theo giới hạn.
+ */
+export function reconcileNotificationLists(options: ReconcileNotificationsOptions): NotificationItem[] {
+  const {
+    existingList,
+    fetchedList,
+    recentSseItems = [],
+    recentReadIds,
+    recentReadAll = false,
+    maxLimit = 50,
+  } = options;
+  if (maxLimit <= 0) return [];
+
+  const readSet = new Set<number>(recentReadIds ?? []);
+  const byId = new Map<number, NotificationItem>();
+  const readById = new Map<number, boolean>();
+  const sseOrder = new Map<number, number>();
+  const fetchedOrder = new Map<number, number>();
+
+  for (const item of existingList) {
+    readById.set(item.id, Boolean(readById.get(item.id) || item.is_read));
+    if (!byId.has(item.id)) {
+      byId.set(item.id, item);
+    }
+  }
+
+  for (let i = 0; i < fetchedList.length; i += 1) {
+    const item = fetchedList[i];
+    readById.set(item.id, Boolean(readById.get(item.id) || item.is_read));
+    byId.set(item.id, item);
+    if (!fetchedOrder.has(item.id)) {
+      fetchedOrder.set(item.id, i);
+    }
+  }
+
+  for (let i = 0; i < recentSseItems.length; i += 1) {
+    const item = recentSseItems[i];
+    readById.set(item.id, Boolean(readById.get(item.id) || item.is_read));
+    byId.set(item.id, item);
+    sseOrder.set(item.id, i);
+  }
+
+  const merged: NotificationItem[] = [];
+  for (const [id, item] of byId.entries()) {
+    const isRead = Boolean(readById.get(id) || readSet.has(id) || recentReadAll);
+    merged.push(item.is_read === isRead ? item : { ...item, is_read: isRead });
+  }
+
+  merged.sort((a, b) => {
+    const ta = parseCreatedAtMs(a.created_at);
+    const tb = parseCreatedAtMs(b.created_at);
+    if (ta !== tb) return tb - ta;
+
+    const aSse = sseOrder.get(a.id);
+    const bSse = sseOrder.get(b.id);
+    if ((aSse !== undefined) !== (bSse !== undefined)) {
+      return aSse !== undefined ? -1 : 1;
+    }
+    if (aSse !== undefined && bSse !== undefined && aSse !== bSse) {
+      return bSse - aSse;
+    }
+
+    const aFetch = fetchedOrder.get(a.id);
+    const bFetch = fetchedOrder.get(b.id);
+    if (aFetch !== undefined && bFetch !== undefined && aFetch !== bFetch) {
+      return aFetch - bFetch;
+    }
+
+    return b.id - a.id;
+  });
+
+  return merged.slice(0, maxLimit);
+}
+
 export function countUnreadNotifications(list: NotificationItem[]): number {
   return list.filter((item) => !item.is_read).length;
 }
@@ -342,7 +432,12 @@ export async function openNotificationStream(params: {
   onOpen?: () => void;
   onEvicted?: () => void;
 }): Promise<void> {
-  const token = params.token ?? (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
+  const token =
+    params.token !== undefined
+      ? params.token
+      : typeof localStorage !== 'undefined'
+        ? localStorage.getItem('token')
+        : null;
 
   const response = await fetch(params.streamUrl, {
     method: 'GET',

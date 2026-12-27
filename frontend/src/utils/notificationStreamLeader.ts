@@ -40,6 +40,7 @@ export interface NotificationAuthScope {
   userId: string | number | null;
   tenant: string | null;
   scopeName: string | null;
+  token: string | null;
 }
 
 export interface NotificationReadPayload {
@@ -68,6 +69,10 @@ export interface NotificationStreamLeaderContext {
 
 export interface NotificationStreamLeaderOptions {
   scopeName: string;
+  /** Kiểm tra scope hiện tại trước khi nhận khoá / mở stream / phát hoặc nhận bản tin. */
+  isScopeValid?: () => boolean;
+  /** Gọi khi phát hiện scope ở storage đã lệch khỏi phiên đang chạy. */
+  onScopeInvalid?: () => void;
   onBecomeLeader: (ctx: NotificationStreamLeaderContext) => void;
   onNotification: (item: NotificationItem) => void;
   onConnectionStateChange?: (connected: boolean) => void;
@@ -161,7 +166,7 @@ export function readNotificationAuthScope(
   origin?: string | null,
 ): NotificationAuthScope {
   if (!storage) {
-    return { userId: null, tenant: null, scopeName: null };
+    return { userId: null, tenant: null, scopeName: null, token: null };
   }
 
   let parsedUser: Record<string, unknown> | null = null;
@@ -183,7 +188,7 @@ export function readNotificationAuthScope(
         : null;
 
   if (userId === null) {
-    return { userId: null, tenant: null, scopeName: null };
+    return { userId: null, tenant: null, scopeName: null, token: null };
   }
 
   let token: string | null = null;
@@ -205,6 +210,7 @@ export function readNotificationAuthScope(
     userId,
     tenant,
     scopeName: getNotificationStreamScopeName({ userId, tenant, token, origin }),
+    token,
   };
 }
 
@@ -282,13 +288,26 @@ export function startNotificationStreamLeader(
   // Trạng thái kết nối gần nhất của tab chủ — dùng để trả lời tab phụ mới gia nhập.
   let lastConnected = false;
 
-  const postToChannel = (message: NotificationBroadcastMessage) => {
-    if (stopped || !channel) return;
+  const ensureScopeValid = (): boolean => {
+    if (stopped) return false;
+    if (options.isScopeValid && !options.isScopeValid()) {
+      stop();
+      options.onScopeInvalid?.();
+      return false;
+    }
+    return true;
+  };
+
+  const send = (message: NotificationBroadcastMessage) => {
     try {
-      channel.postMessage(message);
+      channel?.postMessage(message);
     } catch {
       // Bỏ qua lỗi gửi channel
     }
+  };
+
+  const postToChannel = (message: NotificationBroadcastMessage) => {
+    if (channel && ensureScopeValid()) send(message);
   };
 
   const publishRead = (payload: NotificationReadPayload) => {
@@ -308,7 +327,7 @@ export function startNotificationStreamLeader(
   });
 
   const startDirectFallback = () => {
-    if (stopped) return;
+    if (!ensureScopeValid()) return;
     leader = true;
     leaderController = new AbortController();
     options.onBecomeLeader({
@@ -334,13 +353,13 @@ export function startNotificationStreamLeader(
   function stop() {
     if (stopped) return;
     const wasLeader = leader;
-    if (wasLeader) {
-      // Báo tab phụ trước khi đóng kênh (postToChannel bỏ qua khi stopped = true).
-      postToChannel({ type: 'status', connected: false });
-    }
     stopped = true;
     leader = false;
     lastConnected = false;
+    // Không gọi ensureScopeValid khi đang dừng vì chính nó có thể gọi stop().
+    if (wasLeader && channel && (!options.isScopeValid || options.isScopeValid())) {
+      send({ type: 'status', connected: false });
+    }
 
     if (leaderController && !leaderController.signal.aborted) {
       leaderController.abort();
@@ -376,7 +395,7 @@ export function startNotificationStreamLeader(
   }
 
   channel.onmessage = (event) => {
-    if (stopped) return;
+    if (!ensureScopeValid()) return;
     const data = event?.data;
     if (!isNotificationBroadcastMessage(data)) return;
     switch (data.type) {
@@ -422,7 +441,7 @@ export function startNotificationStreamLeader(
       options.scopeName,
       { signal: lockRequestController.signal },
       () => {
-        if (stopped) {
+        if (!ensureScopeValid()) {
           return Promise.resolve();
         }
         leader = true;
@@ -437,7 +456,7 @@ export function startNotificationStreamLeader(
           publishConnectionState,
           publishSync,
         });
-        return heldPromise;
+        return stopped ? Promise.resolve() : heldPromise;
       },
     );
 
