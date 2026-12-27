@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Upload, Button, message, Popover } from 'antd';
 import { UploadOutlined, FileOutlined, DeleteOutlined, PaperClipOutlined, EyeOutlined, DownloadOutlined, CameraOutlined } from '@ant-design/icons';
-import { API_URL } from '../../config';
 import { checkPermission, usePermission } from '../../hooks/usePermission';
 import api from '../../utils/api';
+import { downloadFileUrl, isPrivateFileUrl, openFileUrl } from '../../utils/privateFile';
+import PrivateImage from './PrivateImage';
 
 interface Props {
     module?: string;
@@ -103,7 +104,13 @@ const AttachmentUpload: React.FC<Props> = ({
 
     const handleDeleteFile = async (index: number) => {
         if (!canDetach || !checkPermission('CMS', 'delete')) return;
-        const filename = value[index]?.split('/').pop();
+        const targetUrl = value[index];
+        if (!targetUrl) return;
+        if (isPrivateFileUrl(targetUrl)) {
+            handleRemove(index);
+            return;
+        }
+        const filename = targetUrl.split('/').pop();
         if (!filename) return;
 
         try {
@@ -114,35 +121,8 @@ const AttachmentUpload: React.FC<Props> = ({
         }
     };
 
-    const getDownloadUrl = (path: string) => {
-        if (!path) return '';
-
-        // If already a full URL, ensure hash is encoded if it exists
-        if (path.startsWith('http://') || path.startsWith('https://')) {
-            return path.replace(/#/g, '%23');
-        }
-
-        // Extract just the filename from any path format (handles /uploads/filename or just filename)
-        const filename = path.split('/').pop();
-        if (!filename) return '';
-
-        // IMPORTANT: Use static /uploads/ route, NOT /api/upload/files/
-        // NestJS useStaticAssets serves files at /uploads/ WITHOUT the /api prefix
-        // API_URL = 'https://localhost:3000/api' -> Base URL = 'https://localhost:3000'
-        const baseUrl = API_URL.replace('/api', '');
-        if (path.startsWith('/uploads/')) {
-            return `${baseUrl}${path.split('/').map(encodeURIComponent).join('/')}`;
-        }
-        return `${baseUrl}/uploads/${encodeURIComponent(filename)}`;
-    };
-
     const openFile = (url: string) => {
-        const fullUrl = getDownloadUrl(url);
-        console.log('[AttachmentUpload] Opening file:', { originalUrl: url, fullUrl, API_URL });
-        if (fullUrl) {
-            // Open in new tab - fullUrl is now always an absolute URL
-            window.open(fullUrl, '_blank', 'noopener,noreferrer');
-        }
+        void openFileUrl(url);
     };
 
     // Don't render anything if read-only mode and no attachments
@@ -164,9 +144,8 @@ const AttachmentUpload: React.FC<Props> = ({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: isReadOnly ? 0 : 8 }}>
                 {value.map((url, index) => {
                     const fileName = url ? url.split('/').pop() : 'file';
-                    const fullUrl = getDownloadUrl(url);
                     // Improved isImage detection - check filename for common extensions
-                    const isImage = fileName ? /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(fileName) : false;
+                    const isImage = fileName ? /\.(jpg|jpeg|png|gif|webp|bmp|svg)(?:\?.*)?$/i.test(fileName) : false;
 
                     return (
                         <div key={index} style={{ position: 'relative', display: 'inline-block' }}>
@@ -185,29 +164,11 @@ const AttachmentUpload: React.FC<Props> = ({
                                         <Button
                                             size="small"
                                             icon={<DownloadOutlined />}
-                                            onClick={async () => {
-                                                try {
-                                                    // Use fetch to download as blob (handles CORS properly)
-                                                    const response = await fetch(fullUrl);
-                                                    if (!response.ok) throw new Error('Download failed');
-                                                    const blob = await response.blob();
-                                                    const blobUrl = window.URL.createObjectURL(blob);
-                                                    const link = document.createElement('a');
-                                                    link.href = blobUrl;
-                                                    link.download = fileName || 'file';
-                                                    document.body.appendChild(link);
-                                                    link.click();
-                                                    document.body.removeChild(link);
-                                                    window.URL.revokeObjectURL(blobUrl);
-                                                } catch (e) {
-                                                    // Fallback: open in new tab
-                                                    window.open(fullUrl, '_blank', 'noopener,noreferrer');
-                                                }
-                                            }}
+                                            onClick={() => void downloadFileUrl(url, fileName)}
                                         >
                                             Tải
                                         </Button>
-                                        {canDetach && canDeleteFile && (
+                                        {canDetach && canDeleteFile && !isPrivateFileUrl(url) && (
                                             <Button size="small" danger onClick={() => handleDeleteFile(index)}>
                                                 Xóa tệp
                                             </Button>
@@ -229,21 +190,16 @@ const AttachmentUpload: React.FC<Props> = ({
                                         }}
                                         onClick={() => openFile(url)}
                                     >
-                                        <img
-                                            src={fullUrl}
+                                        <PrivateImage
+                                            src={url}
                                             alt={fileName}
                                             style={{ width: 40, height: 40, objectFit: 'cover' }}
-                                            onError={(e) => {
-                                                // On error, replace with file icon
-                                                const target = e.target as HTMLImageElement;
-                                                target.style.display = 'none';
-                                                const fallback = target.nextElementSibling as HTMLElement;
-                                                fallback.hidden = false;
-                                            }}
+                                            fallback={
+                                                <span style={{ fontSize: 20, color: '#272F72' }}>
+                                                    <CameraOutlined />
+                                                </span>
+                                            }
                                         />
-                                        <span hidden style={{ fontSize: 20, color: '#272F72' }}>
-                                            <CameraOutlined />
-                                        </span>
                                     </div>
                                 ) : (
                                     <div

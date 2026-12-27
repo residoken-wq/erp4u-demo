@@ -104,7 +104,7 @@ export function countImportErrorRows(errors: SalesImportError[]): number {
 }
 
 export const DEFAULT_IMPORT_MAX_ROWS = 5000;
-const PRIVATE_IMAGE_MODULES = new Set(['FINANCE', 'HR', 'PRODUCTION', 'PURCHASE', 'DISCUSSION']);
+const PRIVATE_IMAGE_MODULES = new Set(['FINANCE', 'PRODUCTION', 'PURCHASE']);
 
 export function getImportMaxRows(): number {
   const envVal = process.env.IMPORT_MAX_ROWS;
@@ -309,6 +309,11 @@ export class UploadService {
       .replace(/[<>:"\/\\|?*]/g, '')              // remove filesystem-unsafe chars
       .replace(/\s+/g, '_')                      // spaces -> underscores
       .substring(0, 100);                        // limit length
+
+    if (usePrivate) {
+      safeName = safeName.replace(/[^A-Za-z0-9._-]/g, '_').replace(/\.{2,}|\.+$/g, '_') || 'file';
+      finalExt = finalExt.replace(/[^A-Za-z0-9._-]/g, '_');
+    }
 
     // Add prefix for ERP uploads
     if (prefix === 'erp') {

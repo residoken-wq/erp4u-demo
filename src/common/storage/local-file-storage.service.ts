@@ -1,4 +1,4 @@
-import { resolveContainedFile } from './resolve-contained-file';
+import { hasSymlink, resolveContainedFile } from './resolve-contained-file';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -85,6 +85,9 @@ export class LocalFileStorage implements FileStorage {
     const scopedKey = scopeKeyForTenant(key);
     const fullPath = this.resolveSafePath(scopedKey);
 
+    if (await hasSymlink(this.baseDir, fullPath)) {
+      throw new Error('Storage path contains a symbolic link');
+    }
     await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
 
     if (Buffer.isBuffer(data)) {
@@ -124,6 +127,7 @@ export class LocalFileStorage implements FileStorage {
     const fullPath = this.resolveSafePath(scopedKey);
 
     try {
+      if (await hasSymlink(this.baseDir, fullPath)) return false;
       const stat = await fs.promises.stat(fullPath);
       if (!stat.isFile()) {
         return false;
@@ -148,6 +152,7 @@ export class LocalFileStorage implements FileStorage {
     const fullPath = this.resolveSafePath(scopedKey);
 
     try {
+      if (await hasSymlink(this.baseDir, fullPath)) return false;
       const stat = await fs.promises.stat(fullPath);
       return stat.isFile();
     } catch {
@@ -186,6 +191,7 @@ export class LocalFileStorage implements FileStorage {
 
     let entries: fs.Dirent[];
     try {
+      if (await hasSymlink(this.baseDir, dirPath)) return [];
       entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
     } catch (err: any) {
       if (err?.code === 'ENOENT') {
@@ -213,6 +219,9 @@ export class LocalFileStorage implements FileStorage {
   }
 
   private formatUrl(scopedKey: string): string {
-    return `${this.publicPrefix}/${scopedKey}`;
+    const urlPath = this.publicPrefix === '/api/files'
+      ? scopedKey.split('/').map(encodeURIComponent).join('/')
+      : scopedKey;
+    return `${this.publicPrefix}/${urlPath}`;
   }
 }

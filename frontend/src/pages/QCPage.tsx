@@ -5,12 +5,32 @@ import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, De
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
-import { API_URL } from '../config';
 import imageCompression from 'browser-image-compression';
 import ReceiptInspectionCreate from '../components/qc/ReceiptInspectionCreate';
 import ReceiptInspectionDetail from '../components/qc/ReceiptInspectionDetail';
 import type { QcReceiptInspection } from '../utils/qcInspection';
 import QcTemplatesTab from './QcTemplatesTab';
+import { useResolvedFileUrls } from '../components/common/PrivateImage';
+
+const DefectProofImages: React.FC<{ images: string[] }> = ({ images }) => {
+    const resolvedUrls = useResolvedFileUrls(images);
+    const validUrls = resolvedUrls.filter(Boolean);
+    if (validUrls.length === 0) return null;
+    return (
+        <Image.PreviewGroup>
+            {validUrls.map((src, i) => (
+                <Image
+                    key={i}
+                    src={src}
+                    width={40}
+                    height={40}
+                    style={{ display: i === 0 ? 'inline-block' : 'none', cursor: 'pointer', borderRadius: 4, border: '1px solid #d9d9d9', objectFit: 'cover' }}
+                />
+            ))}
+            {validUrls.length > 1 && <span style={{ marginLeft: 4, color: '#272F72', fontSize: 12, cursor: 'pointer' }}>+{validUrls.length - 1}</span>}
+        </Image.PreviewGroup>
+    );
+};
 
 const QCPage: React.FC = () => {
     const [inspections, setInspections] = useState<any[]>([]);
@@ -511,20 +531,7 @@ const QCPage: React.FC = () => {
                                         let images: string[] = [];
                                         try { images = JSON.parse(r.image_url); } catch(e) { images = [r.image_url]; }
                                         if (!Array.isArray(images) || images.length === 0) return null;
-                                        return (
-                                            <Image.PreviewGroup>
-                                                {images.map((url, i) => (
-                                                    <Image 
-                                                        key={i} 
-                                                        src={`${API_URL.replace('/api', '')}${url}`} 
-                                                        width={40} 
-                                                        height={40}
-                                                        style={{ display: i === 0 ? 'inline-block' : 'none', cursor: 'pointer', borderRadius: 4, border: '1px solid #d9d9d9', objectFit: 'cover' }} 
-                                                    />
-                                                ))}
-                                                {images.length > 1 && <span style={{ marginLeft: 4, color: '#272F72', fontSize: 12, cursor: 'pointer' }}>+{images.length - 1}</span>}
-                                            </Image.PreviewGroup>
-                                        );
+                                        return <DefectProofImages images={images} />;
                                     } },
                                     { title: 'Xử lý', dataIndex: 'action_taken', ellipsis: true },
                                     {

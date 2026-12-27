@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Steps, Card, Button, Divider, Upload, message, Typography, Descriptions, Row, Col, Tag, Modal, Input, Alert } from 'antd';
 import { UploadOutlined, CheckCircleOutlined, SyncOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { openFileUrl } from '../../utils/privateFile';
 import usePermission from '../../hooks/usePermission';
 import PrintSheetManager from './PrintSheetManager';
 
@@ -166,7 +167,7 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
                                 <span>{file.name}</span>
                                 <div>
                                     <Text type="secondary" style={{ marginRight: 16 }}>{new Date(file.uploaded_at).toLocaleString()}</Text>
-                                    <a href={file.url} target="_blank" rel="noreferrer">Tải xuống</a>
+                                    <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={() => void openFileUrl(file.url)}>Tải xuống</Button>
                                 </div>
                             </div>
                         ))}

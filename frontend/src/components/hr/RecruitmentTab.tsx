@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Tabs, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, Switch, message, Tooltip, Typography, Alert, Drawer, Divider, Card, Badge, Spin, Progress, Popconfirm } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, SendOutlined, CalendarOutlined, LoadingOutlined, CheckCircleOutlined, CloseCircleOutlined, RobotOutlined, PaperClipOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { openFileUrl } from '../../utils/privateFile';
 import dayjs from 'dayjs';
 import RichTextEditor from '../common/RichTextEditor';
 import usePermission from '../../hooks/usePermission';
@@ -385,7 +386,7 @@ const RecruitmentTab: React.FC = () => {
                             { title: 'Điểm chính thức', dataIndex: 'overall_score', key: 'score', render: val => val != null ? <Tag color={val >= 7 ? 'green' : 'red'}>{val}</Tag> : '-' },
                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: val => <Tag color="geekblue">{val}</Tag> },
                             { title: 'Nguồn', dataIndex: 'source', key: 'source' },
-                            { title: 'CV', dataIndex: 'cv_url', key: 'cv', render: val => val ? <a href={val} target="_blank" rel="noreferrer">Xem CV</a> : '-' },
+                            { title: 'CV', dataIndex: 'cv_url', key: 'cv', render: val => val ? <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={() => void openFileUrl(val)}>Xem CV</Button> : '-' },
                             {
                                 title: 'Thao tác', key: 'actions', render: (_, record) => (
                                     <Space size="small" wrap>
@@ -649,7 +650,7 @@ const RecruitmentTab: React.FC = () => {
                             <div><strong>Vị trí:</strong> {selectedCandidate.job_post?.title}</div>
                             <div><strong>Email:</strong> {selectedCandidate.email}</div>
                             <div><strong>SĐT:</strong> {selectedCandidate.phone}</div>
-                            {selectedCandidate.cv_url && <div><a href={selectedCandidate.cv_url} target="_blank" rel="noreferrer"><PaperClipOutlined /> Xem CV</a></div>}
+                            {selectedCandidate.cv_url && <div><Button type="link" style={{ padding: 0, height: 'auto' }} icon={<PaperClipOutlined />} onClick={() => void openFileUrl(selectedCandidate.cv_url)}>Xem CV</Button></div>}
                         </div>
                         <div className="flex gap-4">
                             <div><strong>Trạng thái:</strong> <Tag color="geekblue">{candidateDetail?.candidate?.status ?? selectedCandidate.status}</Tag></div>

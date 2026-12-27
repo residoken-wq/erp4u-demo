@@ -5,6 +5,8 @@ import { Stage, Layer, Rect as KonvaRect, Image as KonvaImage, Transformer, Grou
 import useImage from 'use-image';
 import { jsPDF } from 'jspdf';
 import api from '../../utils/api';
+import { resolveFileHref } from '../../utils/privateFile';
+import { useResolvedFileUrl } from '../common/PrivateImage';
 import OrderReferenceLookup from '../common/OrderReferenceLookup';
 import usePermission from '../../hooks/usePermission';
 import { useEntitlements } from '../../hooks/useEntitlements';
@@ -17,18 +19,27 @@ const DESIGN_MODULES = ['PRODUCT', 'PRODUCTION'];
 
 // A custom component to handle image loading in Konva
 const URLImage = ({ image, x, y, width, height, isSelected, onSelect, onChange }: any) => {
+    const resolvedImage = useResolvedFileUrl(image);
     const [img, setImg] = useState<HTMLImageElement | undefined>(undefined);
     const shapeRef = useRef<any>();
     const trRef = useRef<any>();
 
     useEffect(() => {
+        if (!resolvedImage) {
+            setImg(undefined);
+            return;
+        }
+        let cancelled = false;
         const imageObj = new Image();
         imageObj.crossOrigin = 'anonymous';
-        imageObj.src = image;
         imageObj.onload = () => {
-            setImg(imageObj);
+            if (!cancelled) setImg(imageObj);
         };
-    }, [image]);
+        imageObj.src = resolvedImage;
+        return () => {
+            cancelled = true;
+        };
+    }, [resolvedImage]);
 
     useEffect(() => {
         if (isSelected && trRef.current && shapeRef.current) {
@@ -92,7 +103,8 @@ const URLImage = ({ image, x, y, width, height, isSelected, onSelect, onChange }
 const DraggableRect = ({ rect, scale, face, isSelected, onSelect, onChange, onRemove }: any) => {
     const shapeRef = useRef<any>();
     const trRef = useRef<any>();
-    const [logoImage] = useImage(rect.data?.logoUrl || '', 'anonymous');
+    const resolvedLogoUrl = useResolvedFileUrl(rect.data?.logoUrl);
+    const [logoImage] = useImage(resolvedLogoUrl || '', 'anonymous');
 
     useEffect(() => {
         if (isSelected && trRef.current && shapeRef.current) {
@@ -634,7 +646,14 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     };
 
     // Background removal logic
-    const processImage = (imgUrl: string, tolerance: number, colorMode: string, faceId: string) => {
+    const processImage = async (imgUrl: string, tolerance: number, colorMode: string, faceId: string) => {
+        let resolvedSrc = imgUrl;
+        try {
+            resolvedSrc = await resolveFileHref(imgUrl);
+        } catch {
+            return;
+        }
+        if (!resolvedSrc) return;
         const img = new Image();
         img.crossOrigin = "anonymous";
         img.onload = () => {
@@ -670,7 +689,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                 }
             }, 'image/png');
         };
-        img.src = imgUrl;
+        img.src = resolvedSrc;
     };
 
     useEffect(() => {
@@ -678,7 +697,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
             if (face.logoUrl) {
                 // We re-run processImage if tolerance/color changes.
                 // In a real app we'd debounce or check if it actually changed, but it's okay for now.
-                processImage(face.logoUrl, face.removeTolerance || 240, face.logoColor || 'original', face.id);
+                void processImage(face.logoUrl, face.removeTolerance || 240, face.logoColor || 'original', face.id);
             }
         });
     }, [faces.map(f => f.logoUrl).join(','), faces.map(f => f.removeTolerance).join(','), faces.map(f => f.logoColor).join(',')]);

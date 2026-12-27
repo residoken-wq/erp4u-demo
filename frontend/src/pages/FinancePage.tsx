@@ -19,6 +19,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../utils/api';
+import { openFileUrl } from '../utils/privateFile';
 import { classifyListError } from '../utils/fetchFallback';
 import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
@@ -1933,7 +1934,13 @@ const FinancePage: React.FC = () => {
                             )}
                             {selectedTransaction.vat_invoice_url && (
                                 <Descriptions.Item label="File HĐ VAT" span={2}>
-                                    <a href={selectedTransaction.vat_invoice_url} target="_blank" rel="noreferrer">Xem file đính kèm</a>
+                                    <Button
+                                        type="link"
+                                        style={{ padding: 0, height: 'auto' }}
+                                        onClick={() => void openFileUrl(selectedTransaction.vat_invoice_url)}
+                                    >
+                                        Xem file đính kèm
+                                    </Button>
                                 </Descriptions.Item>
                             )}
                             <Descriptions.Item label="Chứng từ gốc" span={2}>

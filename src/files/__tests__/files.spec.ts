@@ -1,3 +1,4 @@
+import { sanitizeHtmlContent } from '../../common/security/html-sanitizer';
 import { INestApplication, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -126,6 +127,7 @@ describe('FilesController & FilesService (private uploads)', () => {
     const publicStorage = moduleRef.get<LocalFileStorage>(FILE_STORAGE);
 
     await TenantContext.run(DEFAULT_TENANT_CONTEXT, async () => {
+      await privateStorage.put('ảnh mẫu.png', Buffer.from('demo'));
       await privateStorage.put('erp_default_doc.pdf', Buffer.from('default-private-pdf'));
       await publicStorage.put('erp_default_legacy.txt', Buffer.from('default-legacy-upload'));
     });
@@ -236,6 +238,38 @@ describe('FilesController & FilesService (private uploads)', () => {
       .expect(404);
   });
 
+  it('strips signed query strings from parsed image sources containing apostrophes', () => {
+    const html = sanitizeHtmlContent(`<img src="/api/files/s/demo'01.png?exp=1&amp;sig=abc">`);
+    expect(html).toContain("/api/files/demo'01.png");
+    expect(html).not.toContain('sig=');
+  });
+
+  it('serves legacy Unicode names with printable ASCII and UTF-8 disposition fields', async () => {
+    const name = 'ảnh mẫu.png';
+    const url = '/api/files/' + encodeURIComponent(name);
+    const signed = TenantContext.run(DEFAULT_TENANT_CONTEXT, () => filesService.signFile(url));
+    for (const target of [url, signed.url]) {
+      const res = await request(app.getHttpServer()).get(target).set('Authorization', bearerFor()).expect(200);
+      expect(res.headers['content-disposition']).toBe(
+        `inline; filename="_nh m_u.png"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      );
+    }
+  });
+
+  it('rejects fractional TTL below one second and expires exactly at exp', () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(100000);
+    try {
+      TenantContext.run(DEFAULT_TENANT_CONTEXT, () => {
+        expect(() => filesService.signFile('demo.png', 0.5)).toThrow(expect.objectContaining({ status: 400 }));
+        const signed = filesService.signFile('demo.png', 1);
+        clock.mockReturnValue(101000);
+        expect(() => filesService.verifySignedQuery(signed.key, String(signed.exp), signed.sig)).toThrow(/hết hạn/);
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('returns 404 for path traversal and invalid characters', async () => {
     const badPaths = [
       '/api/files/..%2F..%2Fetc%2Fpasswd',
@@ -243,6 +277,7 @@ describe('FilesController & FilesService (private uploads)', () => {
       '/api/files/tenant_a/..%2Ferp_invoice_a.pdf',
       '/api/files/bad%5Cfile.pdf',
       '/api/files/bad%00file.pdf',
+      '/api/files/bad%2541.pdf',
       '/api/files/bad%3Cscript%3E.pdf',
       '/api/files/_originals/erp_default_doc.pdf',
     ];

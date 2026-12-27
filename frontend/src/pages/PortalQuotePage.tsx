@@ -458,7 +458,8 @@ const PortalQuote: React.FC = () => {
                 }
                 // 3. Handle Normal Images
                 else {
-                    if (!rawUrl.startsWith('http') && !rawUrl.startsWith('data:')) finalSrc = `${API_URL}${rawUrl}`;
+                    if (rawUrl.startsWith('/api/files/')) finalSrc = `${API_URL.replace(/\/api\/?$/, '')}${rawUrl}`;
+                    else if (!rawUrl.startsWith('http') && !rawUrl.startsWith('data:')) finalSrc = `${API_URL}${rawUrl}`;
                     isImage = !!(rawUrl.match(/\.(jpeg|jpg|gif|png|webp|bmp)(?:\?.*)?$/i) || rawUrl.startsWith('data:image'));
                 }
 
@@ -735,7 +736,8 @@ const PortalQuote: React.FC = () => {
                                             }
                                         } else if (rawUrl && rawUrl.includes('googleusercontent.com')) { isImage = true; }
                                         else if (rawUrl && (rawUrl.match(/\.(jpeg|jpg|gif|png|webp|bmp)(?:\?.*)?$/i) || rawUrl.startsWith('data:image'))) {
-                                            if (!rawUrl.startsWith('http') && !rawUrl.startsWith('data:')) finalSrc = `${API_URL}${rawUrl}`;
+                                            if (rawUrl.startsWith('/api/files/')) finalSrc = `${API_URL.replace(/\/api\/?$/, '')}${rawUrl}`;
+                                            else if (!rawUrl.startsWith('http') && !rawUrl.startsWith('data:')) finalSrc = `${API_URL}${rawUrl}`;
                                             isImage = true;
                                         }
 
@@ -865,6 +867,8 @@ const PortalQuote: React.FC = () => {
                                             const openMatch = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
                                             if (openMatch) {
                                                 imgSrc = `https://drive.google.com/thumbnail?id=${openMatch[1]}&sz=w1000`;
+                                            } else if (url.startsWith('/api/files/')) {
+                                                imgSrc = `${API_URL.replace(/\/api\/?$/, '')}${url}`;
                                             }
                                             return (
                                                 <div
