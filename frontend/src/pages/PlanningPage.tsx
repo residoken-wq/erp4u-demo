@@ -208,7 +208,11 @@ const PlanningPage: React.FC = () => {
         setLoading(true);
         try {
             const res = await api.post(`/planning/pfo/${selectedPfo.id}/calculate-bom`, { btpOverrides: overrides, usePfoQty });
-            message.success(res.data.message || 'Đã bóc tách BOM thành công!');
+            if (res.data?.warning) {
+                message.warning(res.data.warning);
+            } else {
+                message.success(res.data?.message || 'Đã bóc tách BOM thành công!');
+            }
             
             const newReqs = res.data.requirements || [];
             const details = await fetchPfoDetails(selectedPfo.id);

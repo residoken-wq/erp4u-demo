@@ -222,8 +222,8 @@ const MaterialMatrix: React.FC<MaterialMatrixProps> = ({
                 <Alert 
                     message="Chưa có dữ liệu vật tư (BOM)" 
                     description={canTriggerCalculateBom
-                        ? "Lệnh sản xuất này chưa được bóc tách nhu cầu Nguyên phụ liệu. Hãy nhấn nút tính toán BOM bên dưới để hệ thống tự nổ BOM từ đơn hàng gốc."
-                        : "Lệnh sản xuất này chưa có dữ liệu vật tư (BOM) đã lưu."
+                        ? "Sản phẩm chưa có BOM NPL. Khai báo BOM tại Sản phẩm → BOM rồi bấm Tính BOM lại."
+                        : "Sản phẩm chưa có BOM NPL. Khai báo BOM tại Sản phẩm → BOM."
                     }
                     type="info"
                     showIcon
@@ -277,7 +277,7 @@ const MaterialMatrix: React.FC<MaterialMatrixProps> = ({
                 expandable={{
                     expandedRowRender: record => {
                         if (!record.bom_details || record.bom_details.length === 0) {
-                            return <Text type="secondary" style={{ marginLeft: 32 }}>Không có chi tiết bóc tách (Nhập tay hoặc BOM tĩnh)</Text>;
+                            return <Text type="secondary" style={{ marginLeft: 32 }}>Không có chi tiết bóc tách</Text>;
                         }
                         
                         const detailCols = [
