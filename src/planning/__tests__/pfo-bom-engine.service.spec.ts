@@ -198,49 +198,33 @@ describe('PfoBomEngineService', () => {
             });
         });
 
-        it('falls back to industry default materials when both BOMs and DB materials are empty', async () => {
+        it('returns 0 NPL rows and warning when product has no BOM even if materials table has data', async () => {
+            const dbMat = { id: 15, code: 'MAT-DB-01', name: 'Vải DB', cost_price: 30000, quantity_in_stock: 5, supplier_prices: [] };
+            const noBomProduct = { id: 40, sku: 'SP-001', name: 'Áo Demo 01', product_type: 'STANDARD' };
             pfoRepo.findOne.mockResolvedValue({
                 id: 3,
                 code: 'PFO-03',
                 quantity: 10,
-                material_requirements: [],
-                sales_order: { items: [] },
+                material_requirements: [{ id: 77 }],
+                sales_order: {
+                    items: [{ sku: 'SP-001', quantity: 10, product: noBomProduct }],
+                },
             });
-            materialRepo.find.mockResolvedValue([]);
+            productRepo.findOne.mockResolvedValue(noBomProduct);
+            bomRepo.find.mockResolvedValue([]);
+            materialRepo.find.mockResolvedValue([dbMat]);
 
             const result = await service.calculateMaterialRequirements(3);
 
-            expect(result.total_materials).toBe(5);
-            const mainFabric = result.requirements.find((r: any) => r.material_code === 'MAT-VAI-MAIN');
-            const thread = result.requirements.find((r: any) => r.material_code === 'MAT-CHI-MAY');
-            expect(mainFabric).toMatchObject({
-                material_id: null,
-                planned_quantity: 22,
-            });
-            expect(thread).toMatchObject({
-                planned_quantity: 1, // Math.max(1, Math.ceil(10 * 0.05))
-            });
+            expect(materialReqRepo.remove).toHaveBeenCalledWith([{ id: 77 }]);
+            expect(materialReqRepo.save).not.toHaveBeenCalled();
+            expect(result.total_materials).toBe(0);
+            expect(result.requirements).toEqual([]);
+            expect(result.warning).toContain('SP-001');
+            expect(result.warning).toContain('chưa khai báo BOM NPL');
         });
 
-        it('assigns fallback default unit prices when BOMs and DB materials are empty', async () => {
-            pfoRepo.findOne.mockResolvedValue({
-                id: 3,
-                code: 'PFO-03',
-                quantity: 10,
-                material_requirements: [],
-                sales_order: { items: [] },
-            });
-            materialRepo.find.mockResolvedValue([]);
-
-            const result = await service.calculateMaterialRequirements(3);
-
-            const mainFabric = result.requirements.find((r: any) => r.material_code === 'MAT-VAI-MAIN');
-            const thread = result.requirements.find((r: any) => r.material_code === 'MAT-CHI-MAY');
-            expect(mainFabric?.unit_price).toBe(45000);
-            expect(thread?.unit_price).toBe(15000);
-        });
-
-        it('auto-heals missing sales_order via PFO code and uses DB materials fallback when BOM is empty', async () => {
+        it('auto-heals missing sales_order via PFO code and returns warning without generating fake NPL when BOM is empty', async () => {
             const dbMat = { id: 15, code: 'MAT-DB-01', name: 'Vải DB', cost_price: 30000, quantity_in_stock: 5, supplier_prices: [] };
             pfoRepo.findOne.mockResolvedValue({
                 id: 4,
@@ -260,11 +244,60 @@ describe('PfoBomEngineService', () => {
             const result = await service.calculateMaterialRequirements(4);
 
             expect(pfoRepo.update).toHaveBeenCalledWith(4, { sales_order_id: 44 });
-            expect(result.requirements[0]).toMatchObject({
-                material_id: 15,
-                planned_quantity: 10, // 4 * 2.5
-                unit_price: 30000,
+            expect(result.total_materials).toBe(0);
+            expect(result.requirements).toEqual([]);
+            expect(result.warning).toContain('SP-NO-BOM');
+            expect(materialReqRepo.save).not.toHaveBeenCalled();
+        });
+
+        it('calculates BOM for valid product and lists missing product in warning when order has mixed BOM coverage', async () => {
+            const prodWithBom = { id: 50, sku: 'SP-CO-BOM', name: 'Áo có BOM', product_type: 'STANDARD' };
+            const prodNoBom = { id: 51, sku: 'SP-THIEU-BOM', name: 'Quần thiếu BOM', product_type: 'STANDARD' };
+            const fabricMat = {
+                id: 20,
+                code: 'MAT-VAI-20',
+                name: 'Vải chính',
+                cost_price: 50000,
+                quantity_in_stock: 100,
+                supplier_prices: [{ supplier_id: 401, is_preferred: true }],
+            };
+
+            pfoRepo.findOne.mockResolvedValue({
+                id: 5,
+                code: 'PFO-05',
+                quantity: 5,
+                material_requirements: [],
+                sales_order: {
+                    items: [
+                        { sku: 'SP-CO-BOM', quantity: 4, product: prodWithBom },
+                        { sku: 'SP-THIEU-BOM', quantity: 6, product: prodNoBom },
+                    ],
+                },
             });
+            productRepo.findOne.mockImplementation(async ({ where }: any) => {
+                if (where?.id === 50) return prodWithBom;
+                if (where?.id === 51) return prodNoBom;
+                return null;
+            });
+            bomRepo.find.mockImplementation(async ({ where }: any) => {
+                if (where?.product_id === 50) {
+                    return [{ material_id: 20, material: fabricMat, quantity: 2, waste_percent: 10 }];
+                }
+                return [];
+            });
+
+            const result = await service.calculateMaterialRequirements(5);
+
+            expect(result.total_materials).toBe(1);
+            expect(result.requirements).toHaveLength(1);
+            expect(result.requirements[0]).toMatchObject({
+                material_id: 20,
+                material_code: 'MAT-VAI-20',
+                planned_quantity: 8.8, // 4 * 2 * 1.1
+            });
+            expect(result.warning).toContain('SP-THIEU-BOM');
+            expect(result.warning).toContain('Quần thiếu BOM');
+            expect(result.warning).not.toContain('SP-CO-BOM');
         });
     });
 });

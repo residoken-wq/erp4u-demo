@@ -58,8 +58,7 @@ export class PfoBomEngineService {
 
         const materialMap = new Map<number, { qty: number; material?: any; code?: string; name?: string; details?: any[]; price?: number }>();
         const productReqMap = new Map<number, { qty: number; used_qty?: number; product: Product; details: any[] }>();
-
-        let totalOrderQuantity = 0;
+        const missingBomProducts = new Map<number, string>();
 
         if (pfo.sales_order && pfo.sales_order.items) {
             console.log(`[BOM-ENGINE] Found ${pfo.sales_order.items.length} items in SO`);
@@ -74,7 +73,6 @@ export class PfoBomEngineService {
                 const orderQty = usePfoQty 
                     ? Number(pfo.quantity || item.quantity || 1) 
                     : Number(item.quantity || pfo.quantity || 1);
-                totalOrderQuantity += orderQty;
                 console.log(`[BOM-ENGINE] Processing product ${product.id} - ${product.sku} - ${product.product_type} with qty ${orderQty}`);
 
                 // Queue nổ BOM (hỗ trợ đệ quy Combo và BTP)
@@ -128,14 +126,13 @@ export class PfoBomEngineService {
                         relations: ['child_product']
                     });
 
-                    if (components && components.length > 0 && explosionMultiplier > 0) {
-                        for (const comp of components) {
-                            if (comp.child_product) {
-                                queue.push({
-                                    productId: comp.child_product.id,
-                                    multiplier: explosionMultiplier * (Number(comp.quantity) || 1)
-                                });
-                            }
+                    const validComponents = (components || []).filter(c => Boolean(c.child_product));
+                    if (validComponents.length > 0 && explosionMultiplier > 0) {
+                        for (const comp of validComponents) {
+                            queue.push({
+                                productId: comp.child_product.id,
+                                multiplier: explosionMultiplier * (Number(comp.quantity) || 1)
+                            });
                         }
                     }
 
@@ -147,10 +144,11 @@ export class PfoBomEngineService {
                             relations: ['material']
                         });
 
+                        let hasMaterialBom = false;
                         for (const bom of boms) {
                             if (!bom.material_id) continue;
+                            hasMaterialBom = true;
 
-                            
                             const rawQty = explosionMultiplier * Number(bom.quantity || 0);
                             const waste = Number(bom.waste_percent || 0);
                             const totalReqQty = rawQty * (1 + waste / 100);
@@ -176,52 +174,18 @@ export class PfoBomEngineService {
                                 });
                             }
                         }
+
+                        if (!hasMaterialBom && validComponents.length === 0) {
+                            missingBomProducts.set(targetProd.id, this.formatMissingProductLabel(targetProd));
+                        }
+                    } else if (
+                        explosionMultiplier > 0 &&
+                        validComponents.length === 0 &&
+                        (pType === 'COMBO' || (current.productId === product.id && pType === 'SEMI_FINISHED'))
+                    ) {
+                        missingBomProducts.set(targetProd.id, this.formatMissingProductLabel(targetProd));
                     }
                 }
-            }
-        }
-
-        // FALLBACK: Nếu Sản phẩm trong DB chưa được khai báo BOM chi tiết -> Tự động sinh danh mục NPL định mức chuẩn cho PFO
-        if (materialMap.size === 0 && productReqMap.size === 0) {
-            console.log(`[BOM-ENGINE] No BOMs found in materialMap. Falling back to default materials.`);
-            const fallbackQty = totalOrderQuantity > 0 ? totalOrderQuantity : (pfo.quantity || 1);
-            
-            // Tìm các vật tư mẫu có sẵn trong DB hoặc tạo giả định chuẩn ngành may
-            const allMaterials = await this.materialRepo.find({ take: 10 });
-            
-            if (allMaterials.length > 0) {
-                // Phân bổ định mức dựa trên vật tư thực có trong kho
-                allMaterials.forEach((mat, idx) => {
-                    const normFactor = idx === 0 ? 2.5 : (idx === 1 ? 0.8 : 1.0); // Định mức m vải / kg gòn / cái
-                    materialMap.set(mat.id, {
-                        qty: fallbackQty * normFactor,
-                        material: mat,
-                        details: [{
-                            product_name: 'Dữ liệu mẫu (Fallback)',
-                            original_norm: normFactor,
-                            waste: 0,
-                            order_quantity: fallbackQty,
-                            total: fallbackQty * normFactor
-                        }]
-                    });
-                });
-            } else {
-                // Tạo các dòng định mức mặc định nếu DB vật tư hoàn toàn rỗng
-                const defaults = [
-                    { id: 101, code: 'MAT-VAI-MAIN', name: 'Vải chính Cotton/Poly (m)', qty: fallbackQty * 2.2, price: 45000 },
-                    { id: 102, code: 'MAT-GON-CHAN', name: 'Gòn chần bông 200gsm (kg)', qty: fallbackQty * 0.6, price: 38000 },
-                    { id: 103, code: 'MAT-CHI-MAY', name: 'Chỉ may 40/2 (cuộn)', qty: Math.max(1, Math.ceil(fallbackQty * 0.05)), price: 15000 },
-                    { id: 104, code: 'MAT-NHAN-MAC', name: 'Nhãn mác ERP4U (cái)', qty: fallbackQty, price: 1200 },
-                    { id: 105, code: 'MAT-BAO-BI', name: 'Bao PE đóng gói (cái)', qty: fallbackQty, price: 2500 }
-                ];
-                defaults.forEach(d => {
-                    materialMap.set(d.id, {
-                        qty: d.qty,
-                        code: d.code,
-                        name: d.name,
-                        price: d.price
-                    });
-                });
             }
         }
 
@@ -387,11 +351,27 @@ export class PfoBomEngineService {
             await this.materialReqRepo.save(requirements);
         }
 
+        let warning: string | undefined;
+        if (missingBomProducts.size > 0) {
+            const missingList = Array.from(missingBomProducts.values());
+            warning = `Sản phẩm ${missingList.join(', ')} chưa khai báo BOM NPL — chưa tính được nhu cầu NPL`;
+        } else if (requirements.length === 0) {
+            warning = 'Đơn hàng chưa có sản phẩm hoặc chưa khai báo BOM NPL — chưa tính được nhu cầu NPL';
+        }
+
         return {
-            message: `Đã nổ BOM thành công cho Lệnh SX #${pfo.code}`,
+            message: warning || `Đã nổ BOM thành công cho Lệnh SX #${pfo.code}`,
+            ...(warning ? { warning } : {}),
             total_materials: requirements.length,
             requirements
         };
+    }
+
+    private formatMissingProductLabel(product: Product): string {
+        if (product.sku && product.name && product.name !== product.sku) {
+            return `${product.sku} (${product.name})`;
+        }
+        return product.sku || product.name || `#${product.id}`;
     }
 
     async saveMaterialRequirements(pfoId: number, reqs: any[]) {
