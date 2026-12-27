@@ -39,7 +39,7 @@ const UsersPage: React.FC = () => {
             setUsers(resUsers.data);
             setGroups(resGroups.data);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
-        setLoading(false);
+        finally { setLoading(false); }
     };
 
     useEffect(() => { fetchData(); }, []);

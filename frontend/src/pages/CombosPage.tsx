@@ -31,8 +31,9 @@ const ExpandedComboRow = ({ comboSku, productMap }: { comboSku: string, productM
                 setItems(data);
             } catch (e) {
                 console.error(e);
+            } finally {
+                setLoading(false);
             }
-            setLoading(false);
         };
         fetchItems();
     }, [comboSku]);
@@ -135,7 +136,7 @@ const CombosPage: React.FC = () => {
                 setCombos(comboList);
             }
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
-        setLoading(false);
+        finally { setLoading(false); }
     };
 
     useEffect(() => { fetchData(); }, []);

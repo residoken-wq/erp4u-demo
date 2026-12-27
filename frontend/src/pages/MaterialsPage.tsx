@@ -31,8 +31,9 @@ const MaterialsPage: React.FC = () => {
         setData(Array.isArray(res.data) ? res.data : []); 
     } catch (e) { 
         message.error('Lỗi tải dữ liệu'); 
+    } finally {
+        setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => { fetchData(); }, [showInactive]);

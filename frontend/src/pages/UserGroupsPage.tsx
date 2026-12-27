@@ -39,8 +39,9 @@ const UserGroupsPage: React.FC = () => {
             setGroups(res.data);
         } catch (e) {
             message.error('Lỗi tải dữ liệu');
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     const fetchCatalog = async () => {

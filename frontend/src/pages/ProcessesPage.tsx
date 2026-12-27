@@ -16,7 +16,7 @@ const ProcessesPage: React.FC = () => {
         const res = await api.get('/processes');
         setData(res.data);
     } catch(e) { message.error('Lỗi tải dữ liệu'); }
-    setLoading(false);
+    finally { setLoading(false); }
   };
 
   useEffect(() => { fetchData(); }, []);

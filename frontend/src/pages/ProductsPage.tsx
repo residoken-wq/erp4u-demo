@@ -150,8 +150,9 @@ const ProductsPage: React.FC = () => {
             setBookingDetailData([]);
             setBookingDetailModalOpen(false);
             message.error((e as { response?: { status?: number } }).response?.status === 403 ? 'Cần quyền PRODUCTION:view để xem danh sách booking.' : 'Lỗi tải danh sách booking');
+        } finally {
+            setBookingDetailLoading(false);
         }
-        setBookingDetailLoading(false);
     };
 
     const [form] = Form.useForm();
@@ -237,8 +238,9 @@ const ProductsPage: React.FC = () => {
             if (status !== 402) {
                 message.error(status === 403 ? 'Cần quyền PRODUCTION:view để tải thống kê booking.' : 'Lỗi tải thống kê booking');
             }
+        } finally {
+            setStatsLoading(false);
         }
-        setStatsLoading(false);
     };
 
     // 2. Detail Data Fetcher

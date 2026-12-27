@@ -20,7 +20,7 @@ const CategoriesPage: React.FC = () => {
     setLoading(true);
     try { const res = await api.get('/categories'); setData(res.data); } 
     catch(e) { message.error('Lỗi tải dữ liệu'); }
-    setLoading(false);
+    finally { setLoading(false); }
   };
 
   useEffect(() => { fetchData(); }, []);

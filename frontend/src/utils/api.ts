@@ -3,12 +3,15 @@ import { API_URL } from '../config';
 import { getPackageLabel } from '../config/packages';
 import { handleUnauthorized } from './authSession';
 import { shouldShowPackageWarning } from './packageWarning';
+import { applyGetTimeout, isTimeoutError, SLOW_SERVER_MESSAGE } from './requestTimeout';
 
 export { handleUnauthorized };
 
 const last402ByPackage = new Map<string, number>();
 let last403ToastTime = 0;
 const THROTTLE_403_MS = 3000;
+let lastTimeoutToastTime = 0;
+const THROTTLE_TIMEOUT_MS = 3000;
 
 export function reset403Throttle(): void {
     last403ToastTime = 0;
@@ -28,7 +31,7 @@ api.interceptors.request.use(
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
-        return config;
+        return applyGetTimeout(config);
     },
     (error) => Promise.reject(error)
 );
@@ -72,6 +75,14 @@ api.interceptors.response.use(
                     ? `Bạn đã gửi yêu cầu quá nhiều lần. Vui lòng thử lại sau ${retryAfter} giây.`
                     : (error.response?.data?.message || 'Quá nhiều yêu cầu, vui lòng thử lại sau.');
                 import('antd').then(({ message }) => message.error(msg));
+            }
+        }
+        if (isTimeoutError(error)) {
+            // GET quá hạn: báo rõ, không tự thử lại (gộp nhiều lỗi cùng lúc thành 1 thông báo)
+            const now = Date.now();
+            if (now - lastTimeoutToastTime > THROTTLE_TIMEOUT_MS) {
+                lastTimeoutToastTime = now;
+                import('antd').then(({ message }) => message.error(SLOW_SERVER_MESSAGE));
             }
         }
         return Promise.reject(error);

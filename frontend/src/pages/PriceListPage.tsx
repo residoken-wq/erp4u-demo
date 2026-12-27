@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography, Tooltip, Alert } from 'antd';
-import { PlusOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined, ExperimentOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined, ExperimentOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
 import usePermission from '../hooks/usePermission';
@@ -10,6 +10,7 @@ import { getAiActionState } from '../utils/premiumGuards';
 import AiPricingModal from '../components/AiPricingModal';
 import { formatCurrencyVND } from '../utils/alertsHelper';
 import { getRuleTiers, selectPriceTier } from '../utils/pricingPromo';
+import { SAVED_BUT_RELOAD_FAILED_MESSAGE } from '../utils/requestTimeout';
 import dayjs from 'dayjs';
 // API_URL is handled by api client baseURL
 
@@ -68,13 +69,19 @@ const PriceListsPage: React.FC = () => {
     });
 
     // Load Data
-    const fetchData = async () => {
+    // Trả về true nếu tải được; silent = true khi caller tự báo lỗi (vd: sau khi lưu)
+    const fetchData = async (silent = false): Promise<boolean> => {
         setLoading(true);
         try {
             const resLists = await api.get('/sales/price-lists');
             setPriceLists(Array.isArray(resLists.data) ? resLists.data : []);
-        } catch (e) { message.error('Lỗi tải dữ liệu'); }
-        setLoading(false);
+            return true;
+        } catch (e) {
+            if (!silent) message.error('Lỗi tải dữ liệu');
+            return false;
+        } finally {
+            setLoading(false);
+        }
     };
 
     useEffect(() => { fetchData(); }, []);
@@ -119,10 +126,11 @@ const PriceListsPage: React.FC = () => {
             };
 
             await api.post('/sales/price-lists', payload);
-            message.success('Tạo bảng giá thành công');
-            setIsModalOpen(false);
-            fetchData(); // Reload ngay
-        } catch (e) { message.error('Lỗi tạo bảng giá'); }
+        } catch (e) { message.error('Lỗi tạo bảng giá'); return; }
+        message.success('Tạo bảng giá thành công');
+        setIsModalOpen(false);
+        // Reload ngay; nếu tải lại lỗi thì báo rõ là đã lưu
+        if (!(await fetchData(true))) message.warning(SAVED_BUT_RELOAD_FAILED_MESSAGE);
     };
 
     const openRulesDrawer = async (record: any) => {
@@ -131,23 +139,29 @@ const PriceListsPage: React.FC = () => {
         fetchRules(record.id);
     };
 
-    const fetchRules = async (listId: number) => {
+    const fetchRules = async (listId: number, silent = false): Promise<boolean> => {
         setLoadingRules(true);
         try {
             const res = await api.get(`/sales/price-lists/${listId}/rules`);
             setCurrentRules(res.data || []);
-        } catch (e) { message.error('Lỗi tải quy tắc giá'); }
-        setLoadingRules(false);
+            return true;
+        } catch (e) {
+            if (!silent) message.error('Lỗi tải quy tắc giá');
+            return false;
+        } finally {
+            setLoadingRules(false);
+        }
     };
 
     const handleAddRule = async (values: any) => {
         if (!canCreate) return;
         try {
             await api.post(`/sales/price-lists/${currentPriceList.id}/rules`, values);
-            message.success('Đã thêm quy tắc giá');
-            formRule.resetFields();
-            fetchRules(currentPriceList.id);
-        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi thêm quy tắc'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi thêm quy tắc'); return; }
+        message.success('Đã thêm quy tắc giá');
+        formRule.resetFields();
+        // Tải lại danh sách quy tắc; lỗi thì vẫn báo là đã lưu
+        if (!(await fetchRules(currentPriceList.id, true))) message.warning(SAVED_BUT_RELOAD_FAILED_MESSAGE);
     };
 
     const openAiModal = () => {
@@ -247,7 +261,10 @@ const PriceListsPage: React.FC = () => {
         <div style={{ paddingBottom: 20 }}>
             <Card
                 title={<Title level={4} style={{ margin: 0 }}>Bảng giá theo nhóm khách hàng</Title>}
-                extra={canCreate && <Button disabled={!canViewGroups || !groupsReady} type="primary" icon={<PlusOutlined />} onClick={() => { setIsModalOpen(true); formList.resetFields() }}>Tạo bảng giá mới</Button>}
+                extra={<Space>
+                    <Button icon={<ReloadOutlined />} loading={loading} onClick={() => fetchData()}>Làm mới</Button>
+                    {canCreate && <Button disabled={!canViewGroups || !groupsReady} type="primary" icon={<PlusOutlined />} onClick={() => { setIsModalOpen(true); formList.resetFields() }}>Tạo bảng giá mới</Button>}
+                </Space>}
                 bordered={false}
                 style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
             >
@@ -372,6 +389,9 @@ const PriceListsPage: React.FC = () => {
                         </Row>
                     </Form>
                 </div>}
+                <div style={{ textAlign: 'right', marginBottom: 8 }}>
+                    <Button size="small" icon={<ReloadOutlined />} loading={loadingRules} disabled={!currentPriceList} onClick={() => currentPriceList && fetchRules(currentPriceList.id)}>Làm mới</Button>
+                </div>
                 <Table dataSource={currentRules} columns={ruleColumns} rowKey="id" loading={loadingRules} size="small" pagination={{ pageSize: 10 }} style={{ background: '#fff', borderRadius: 8 }} />
             </Drawer>
 
