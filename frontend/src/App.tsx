@@ -151,7 +151,8 @@ const AppShell: React.FC<AppShellProps> = ({
 }) => {
     const [collapsed, setCollapsed] = useState(false);
     const { token: { colorBgContainer, borderRadiusLG } } = theme.useToken();
-    const { isEnabled, isAddonInstalled } = useEntitlements();
+    const { isEnabled, isAddonInstalled, loading: entLoading } = useEntitlements();
+    const hasAI = !entLoading && isEnabled(PackageKey.AI);
     const { subscription } = useSubscription();
     const isDemo = useDemoMode();
 
@@ -159,7 +160,7 @@ const AppShell: React.FC<AppShellProps> = ({
 
     // Fetch alert summary for menu badge
     useEffect(() => {
-        if (!isAuthenticated || (typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname)) || !isEnabled(PackageKey.AI)) return;
+        if (!isAuthenticated || (typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname)) || !hasAI) return;
         const fetchAlertSummary = () => {
             api.get('/alerts/summary')
                 .then((res) => {
@@ -180,7 +181,7 @@ const AppShell: React.FC<AppShellProps> = ({
         return () => {
             window.removeEventListener('erp4u:alerts-updated', fetchAlertSummary);
         };
-    }, [isAuthenticated, isEnabled]);
+    }, [isAuthenticated, hasAI]);
 
     const isRouteEnabled = (path: string) => isEnabled(getRoutePackage(path));
     const renderRoute = (path: string, element: React.ReactElement) => {
@@ -590,7 +591,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                     style={{
                                         margin: isMobile ? '16px 8px' : '0 16px',
                                         // Chỉ chừa chỗ cho nút Copilot nổi khi gói AI bật (cùng điều kiện dựng CopilotPanel bên dưới).
-                                        paddingBottom: isEnabled(PackageKey.AI) ? (isMobile ? FLOATING_ACTION_SIZE : FLOATING_ACTION_SAFE_BOTTOM) : undefined,
+                                        paddingBottom: hasAI ? (isMobile ? FLOATING_ACTION_SIZE : FLOATING_ACTION_SAFE_BOTTOM) : undefined,
                                         background: brandColors.creamLayout,
                                     }}
                                 > {/* Less margin on mobile */}
@@ -745,7 +746,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                     </div>
                                 </Content>
                                 <Footer style={{ textAlign: 'center' }}>ERP4U ©2025 Created by AI</Footer>
-                                {isEnabled(PackageKey.AI) && <CopilotPanel />}
+                                {hasAI && <CopilotPanel />}
                             </Layout>
                         </Layout>
                     ) : (

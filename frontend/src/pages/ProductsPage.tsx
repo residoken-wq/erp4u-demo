@@ -7,6 +7,8 @@ import { fetchLookup } from '../utils/lookups';
 import useResponsiveModalWidth from '../hooks/useResponsiveModalWidth';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { productsPackageFlags } from '../utils/productsPackageFlags';
 import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
 import { catalogListParams } from '../utils/catalogLifecycle';
 import {
@@ -125,6 +127,8 @@ const ProductsPage: React.FC = () => {
     const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('PRODUCT');
     const canViewBulkCost = usePermission(['PRODUCT', 'PRODUCTION', 'FINANCE'], 'view_cost_price');
     const { canView: canViewProduction, canCreate: canSyncBooking } = usePermission('PRODUCTION');
+    const { isEnabled, loading: entLoading } = useEntitlements();
+    const { hasProduction, canViewBooking } = productsPackageFlags({ entLoading, isEnabled, canViewProduction });
     const [processError, setProcessError] = useState('');
 
     // Booking Detail State
@@ -135,7 +139,7 @@ const ProductsPage: React.FC = () => {
     const [bookingDetailFilter, setBookingDetailFilter] = useState<'ALL' | 'CONFIRMED'>('ALL');
 
     const fetchBookingsBySku = async (sku: string, filter: 'ALL' | 'CONFIRMED' = 'ALL') => {
-        if (!canViewProduction) return;
+        if (!canViewBooking) return;
         setBookingDetailLoading(true);
         setBookingDetailFilter(filter);
         try {
@@ -163,13 +167,19 @@ const ProductsPage: React.FC = () => {
         try {
             const res = await api.get(`/products`, { params: catalogListParams(showInactive) });
             setData(Array.isArray(res.data) ? res.data : []);
-
+        } catch {
+            message.error('Lỗi tải dữ liệu');
+        } finally {
+            setLoading(false);
+        }
+        try {
             const resCat = await api.get('/lookups/categories');
             const sortedCategories = Array.isArray(resCat.data)
                 ? resCat.data.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''))
                 : [];
             setCategories(sortedCategories);
-
+        } catch { message.error('Lỗi tải danh mục'); }
+        try {
             const resMat = await api.get('/lookups/materials');
             const normalizedMaterials = Array.isArray(resMat.data)
                 ? resMat.data.map(m => ({
@@ -178,13 +188,11 @@ const ProductsPage: React.FC = () => {
                 }))
                 : [];
             setMaterials(normalizedMaterials);
-
+        } catch { message.error('Lỗi tải nguyên liệu'); }
+        try {
             const resSup = await api.get('/lookups/suppliers');
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
-
-
-        } catch (e) { message.error('Lỗi tải dữ liệu'); }
-        setLoading(false);
+        } catch { message.error('Lỗi tải nhà cung cấp'); }
     };
 
     useEffect(() => { fetchData(); }, [showInactive]);
@@ -192,6 +200,7 @@ const ProductsPage: React.FC = () => {
     useEffect(() => {
         setProcesses([]);
         setProcessError('');
+        if (!hasProduction) return;
         let active = true;
         const request = canViewProduction
             ? api.get('/processes').then(({ data }) => data)
@@ -202,15 +211,14 @@ const ProductsPage: React.FC = () => {
             if (active) setProcessError(canViewProduction && error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để chọn công đoạn.' : 'Lỗi tải công đoạn.');
         });
         return () => { active = false; };
-    }, [canViewProduction, processSearch]);
+    }, [hasProduction, canViewProduction, processSearch]);
 
     useEffect(() => {
-        // Luôn fetch booking stats để cập nhật số liệu chính xác nhất
         fetchBookingStats(filterMonth);
-    }, [filterMonth, canViewProduction]);
+    }, [filterMonth, canViewBooking]);
 
     const fetchBookingStats = async (monthStr: string | null) => {
-        if (!canViewProduction) {
+        if (!canViewBooking) {
             setBookingStats({});
             return;
         }
@@ -225,7 +233,10 @@ const ProductsPage: React.FC = () => {
             setBookingStats(res.data || {});
         } catch (e) {
             setBookingStats({});
-            message.error((e as { response?: { status?: number } }).response?.status === 403 ? 'Cần quyền PRODUCTION:view để tải thống kê booking.' : 'Lỗi tải thống kê booking');
+            const status = (e as { response?: { status?: number } }).response?.status;
+            if (status !== 402) {
+                message.error(status === 403 ? 'Cần quyền PRODUCTION:view để tải thống kê booking.' : 'Lỗi tải thống kê booking');
+            }
         }
         setStatsLoading(false);
     };
@@ -243,11 +254,13 @@ const ProductsPage: React.FC = () => {
                 form.setFieldsValue(product);
             }
 
-            const resBOM = await api.get(`/products/${encodeURIComponent(product.sku)}/boms`);
-            setBoms(resBOM.data || []);
+            if (hasProduction) {
+                const resBOM = await api.get(`/products/${encodeURIComponent(product.sku)}/boms`);
+                setBoms(resBOM.data || []);
 
-            const resRouting = await api.get(`/products/${id}/routings`);
-            setRoutings(resRouting.data || []);
+                const resRouting = await api.get(`/products/${id}/routings`);
+                setRoutings(resRouting.data || []);
+            }
 
             // Fetch Logistics
             const resLogistics = await api.get(`/products/${id}/logistics`);
@@ -258,6 +271,10 @@ const ProductsPage: React.FC = () => {
 
         } catch (e) { message.error('Lỗi tải chi tiết'); }
     };
+
+    useEffect(() => {
+        if (isModalOpen && editingItem?.id && !entLoading) fetchDetailData(editingItem.id);
+    }, [isModalOpen, editingItem?.id, entLoading, hasProduction]);
 
     // 3. Main CRUD
     const handleSave = async (values: any) => {
@@ -282,12 +299,10 @@ const ProductsPage: React.FC = () => {
             } else {
                 const res = await api.post(`/products`, payload);
                 savedProduct = res.data;
-                message.success('Đã tạo sản phẩm mới thành công. Vui lòng thiết lập BOM/Quy trình.');
+                message.success(hasProduction ? 'Đã tạo sản phẩm mới thành công. Vui lòng thiết lập BOM/Quy trình.' : 'Đã tạo sản phẩm mới thành công.');
                 setEditingItem(savedProduct);
                 form.setFieldsValue(savedProduct);
-                setActiveTab('2');
-                // Gọi fetchDetailData để load các tab khác (dù mới tạo chưa có gì nhưng để đồng bộ logic)
-                fetchDetailData(savedProduct.id);
+                setActiveTab(hasProduction ? '2' : '1');
                 fetchData();
             }
         } catch (e) { message.error('Lỗi lưu'); }
@@ -329,7 +344,6 @@ const ProductsPage: React.FC = () => {
         form.setFieldsValue(initialValues);
         setActiveTab('1');
         setIsModalOpen(true);
-        fetchDetailData(item.id);
     };
 
     const openCreateVariant = (item: any) => {
@@ -696,13 +710,14 @@ const ProductsPage: React.FC = () => {
             hidden: !canViewCost
         },
         {
+            hidden: !hasProduction,
             title: filterMonth ? `Đã Book (${filterMonth})` : 'Đã Booking', dataIndex: 'display_booking_stock', width: 100, align: 'right' as const,
             render: (v: number, record: any) => {
                 const val = Number(v || 0);
                 return (
                     <span style={{ color: val > 0 ? '#fa8c16' : '#d9d9d9' }}>
                         {val.toLocaleString()}
-                        {canViewProduction && val > 0 && !filterMonth && (
+                        {canViewBooking && val > 0 && !filterMonth && (
                             <Tooltip title="Xem danh sách đơn hàng đã book">
                                 <EyeOutlined
                                     style={{ marginLeft: 6, cursor: 'pointer', color: '#272F72' }}
@@ -721,13 +736,14 @@ const ProductsPage: React.FC = () => {
             sorter: (a: any, b: any) => Number(a.display_booking_stock || 0) - Number(b.display_booking_stock || 0)
         },
         {
+            hidden: !hasProduction,
             title: filterMonth ? `Approved (${filterMonth})` : 'Approved', dataIndex: 'display_approved_booking_stock', width: 100, align: 'right' as const,
             render: (v: number, record: any) => {
                 const val = Number(v || 0);
                 return (
                     <span style={{ color: val > 0 ? '#52c41a' : '#d9d9d9', fontWeight: val > 0 ? 'bold' : 'normal' }}>
                         {val.toLocaleString()}
-                        {canViewProduction && val > 0 && !filterMonth && (
+                        {canViewBooking && val > 0 && !filterMonth && (
                             <Tooltip title="Xem danh sách đơn hàng đã duyệt">
                                 <EyeOutlined
                                     style={{ marginLeft: 6, cursor: 'pointer', color: '#52c41a' }}
@@ -746,6 +762,7 @@ const ProductsPage: React.FC = () => {
             sorter: (a: any, b: any) => Number(a.display_approved_booking_stock || 0) - Number(b.display_approved_booking_stock || 0)
         },
         {
+            hidden: !hasProduction,
             title: 'Khả dụng', key: 'available_stock', width: 90, align: 'right' as const,
             render: (r: any) => {
                 const available = Number(r.quantity_in_stock || 0) - Number(r.display_approved_booking_stock || 0);
@@ -840,6 +857,7 @@ const ProductsPage: React.FC = () => {
     };
 
     const handleSyncBookingStocks = () => {
+        if (!canViewBooking || !canSyncBooking || !canViewCost) return;
         Modal.confirm({
             title: 'Đồng bộ toàn bộ tồn kho booking?',
             content: 'Hệ thống sẽ tính toán lại tồn kho Đã Book và Approved cho tất cả sản phẩm dựa trên các đơn đặt hàng hiện tại. Bạn có chắc chắn muốn chạy?',
@@ -911,9 +929,9 @@ const ProductsPage: React.FC = () => {
                             ${option === 1 ? '<th>Giá bán</th>' : ''}
                             <th>Tồn kho thật</th>
                             ${option === 1 && canViewCost ? '<th>Giá trị tồn</th>' : ''}
-                            <th>Đã Booking</th>
+                            ${hasProduction ? `<th>Đã Booking</th>
                             <th>Approved</th>
-                            <th>Khả dụng</th>
+                            <th>Khả dụng</th>` : ''}
                             <th class="empty-note">Ghi chú</th>
                         </tr>
                     </thead>
@@ -935,9 +953,9 @@ const ProductsPage: React.FC = () => {
                                 ${option === 1 ? `<td class="text-right">${Number(item.base_price || 0).toLocaleString()}</td>` : ''}
                                 <td class="text-right">${Number(item.quantity_in_stock || 0).toLocaleString()}</td>
                                 ${option === 1 && canViewCost ? `<td class="text-right">${item.cost_price != null ? inventoryValue.toLocaleString() : '—'}</td>` : ''}
-                                <td class="text-right">${Number(item.display_booking_stock || 0).toLocaleString()}</td>
+                                ${hasProduction ? `<td class="text-right">${Number(item.display_booking_stock || 0).toLocaleString()}</td>
                                 <td class="text-right">${Number(item.display_approved_booking_stock || 0).toLocaleString()}</td>
-                                <td class="text-right">${available.toLocaleString()}</td>
+                                <td class="text-right">${available.toLocaleString()}</td>` : ''}
                                 <td></td>
                             </tr>
                             `;
@@ -1028,18 +1046,18 @@ const ProductsPage: React.FC = () => {
                                 { label: 'Combo', value: 'COMBO' },
                             ]}
                         />
-                        <DatePicker
+                        {hasProduction && <DatePicker
                             picker="month"
                             placeholder="Lọc Booking (Tháng/Năm)"
-                            disabled={!canViewProduction}
-                            title={!canViewProduction ? 'Cần quyền PRODUCTION:view để lọc booking.' : undefined}
+                            disabled={!canViewBooking}
+                            title={!canViewBooking ? 'Cần quyền PRODUCTION:view để lọc booking.' : undefined}
                             onChange={(date, dateString) => setFilterMonth(Array.isArray(dateString) ? dateString[0] : dateString)}
                             allowClear
                             style={{ width: 220 }}
-                        />
+                        />}
                         <Input placeholder="Tìm kiếm SKU/Tên..." prefix={<SearchOutlined />} value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: 250 }} allowClear />
                         {canUpdate && canViewBulkCost && <Button icon={<SyncOutlined />} onClick={handleCalculateAllCosts}>Cập nhật tất cả giá</Button>}
-                        {canViewCost && canSyncBooking && <Button icon={<SyncOutlined />} onClick={handleSyncBookingStocks}>Đồng bộ Booking Stock</Button>}
+                        {canViewBooking && canViewCost && canSyncBooking && <Button icon={<SyncOutlined />} onClick={handleSyncBookingStocks}>Đồng bộ Booking Stock</Button>}
                         <Dropdown menu={printMenuProps} placement="bottomRight">
                             <Button icon={<PrinterOutlined />}>In DS</Button>
                         </Dropdown>
@@ -1149,7 +1167,7 @@ const ProductsPage: React.FC = () => {
                 items={[
                     { key: 'MAIN', label: <span><AppstoreOutlined /> {isMobile ? 'SP' : 'Danh Sách Sản Phẩm'}</span> },
                     { key: 'FLAGGED', label: <span><StarFilled style={{ color: '#faad14' }} /> {isMobile ? 'Ưu tiên' : 'Sản Phẩm Ưu Tiên'}</span> },
-                    { key: 'SEMI', label: <span><BuildOutlined /> {isMobile ? 'BOM' : 'Bán Thành Phẩm (BOM)'}</span> },
+                    ...(hasProduction ? [{ key: 'SEMI', label: <span><BuildOutlined /> {isMobile ? 'BOM' : 'Bán Thành Phẩm (BOM)'}</span> }] : []),
                     { 
                         key: 'ROOT', 
                         label: (
@@ -1271,7 +1289,7 @@ const ProductsPage: React.FC = () => {
                                                         disabled 
                                                     />
                                                 </Form.Item>
-                                                {editingItem && (
+                                                {hasProduction && editingItem && (
                                                     <div style={{ background: '#f5f5f5', padding: '6px 10px', borderRadius: 6, marginBottom: 16, fontSize: 12 }}>
                                                         <div style={{ color: '#595959', marginBottom: 2 }}>
                                                             <b>Phân rã giá vốn:</b>
@@ -1426,7 +1444,7 @@ const ProductsPage: React.FC = () => {
                             />
                         )
                     }
-                ]} />
+                ].filter(tab => hasProduction || !['2', '3', '8'].includes(tab.key))} />
             </Modal>
 
             <Modal
