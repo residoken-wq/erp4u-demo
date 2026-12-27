@@ -709,7 +709,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-018-step-01-vi.png',
                 title: '1. Tạo phiếu cho sản phẩm trên PO gia công',
-                description: 'Mở PO gia công (trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED) có dòng thành phẩm Sản phẩm Test 01 và chọn “Tạo Phiếu Kho”. Người có quyền tạo phiếu kho hoặc quyền cập nhật đơn mua đều thấy nút này; Kho vẫn là bên xác nhận nhập. Kiểm tra phiếu nháp đúng chứng từ và đúng dòng sản phẩm.',
+                description: 'Mở PO gia công (trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED) có dòng thành phẩm Sản phẩm Test 01 và chọn “Tạo Phiếu Kho”, kiểm tra cột SL tổng / Đã giao / Còn lại, sửa “SL giao đợt này” nếu NCC giao một phần (có thể tạo nhiều đợt). Người có quyền tạo phiếu kho hoặc quyền cập nhật đơn mua đều thấy nút này; Kho vẫn là bên xác nhận nhập. Kiểm tra phiếu nháp đúng chứng từ và đúng dòng sản phẩm.',
             },
             {
                 image: '/help/screenshots/INV-018-step-02-vi.png',
