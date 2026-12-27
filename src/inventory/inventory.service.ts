@@ -153,6 +153,17 @@ export interface PurchaseReceiptDraftInput {
     packing_data?: Record<string, number>;
   }[];
   note?: string;
+  /** Ngày giao dự kiến/thực tế của đợt (YYYY-MM-DD), tuỳ chọn; có thể sửa lại khi xác nhận nhập kho. */
+  actual_receive_date?: string;
+}
+
+function parseOptionalReceiveDate(value: unknown): string | undefined {
+  if (value == null || value === '') return undefined;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+    || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) {
+    throw new BadRequestException('Ngày giao phải theo định dạng YYYY-MM-DD');
+  }
+  return value;
 }
 
 export function parsePositiveReceiptUnits(quantity: unknown): number {
@@ -1306,6 +1317,7 @@ export class InventoryService {
     if (input.note !== undefined && typeof input.note !== 'string') {
       throw new BadRequestException('Ghi chú phiếu nhập phải là văn bản');
     }
+    const receiveDate = parseOptionalReceiveDate(input.actual_receive_date);
 
     return this.poRepo.manager.transaction(async (manager) => {
       const poRepo = manager.getRepository(PurchaseOrder);
@@ -1338,6 +1350,7 @@ export class InventoryService {
         po_id: po.id,
         items,
         note: input.note,
+        actual_receive_date: receiveDate,
       }, manager);
     });
   }
@@ -1349,6 +1362,7 @@ export class InventoryService {
     items: any[];
     note?: string;
     code?: string;
+    actual_receive_date?: string;
   }, manager?: EntityManager) {
     if (!manager && data?.po_id && typeof this.poRepo?.manager?.transaction === 'function') {
       return this.poRepo.manager.transaction((txManager) => this.createDraftReceipt(data, txManager));
@@ -1405,7 +1419,8 @@ export class InventoryService {
       production_order_id: headerOrderId,
       vat_basis: vatBasis ?? await getPurchaseVatBasis(this.systemService),
       status: GoodsReceiptStatus.DRAFT,
-      note: data.note
+      note: data.note,
+      ...(parseOptionalReceiveDate(data.actual_receive_date) ? { actual_receive_date: data.actual_receive_date } : {}),
     });
     await receiptRepo.save(receipt);
 
@@ -2175,8 +2190,12 @@ export class InventoryService {
         ? manager.getRepository(PurchaseReturnItem)
         : this.purchaseReturnItemRepo;
       const po = await poRepo.findOne({ where: { id: poId }, relations: ['items'] });
-      if (!po || !po.items || po.items.length === 0) return;
+      // PO gia công có cấu hình đầu ra BTP/TP: tiến độ giao tính theo đầu ra (dòng nhập không gắn dòng PO), kể cả khi PO không có dòng hàng.
+      const outputLimits = getOutsourcingOutputLimits(po);
+      const hasOutputs = outputLimits.size > 0;
+      if (!po || ((!po.items || po.items.length === 0) && !hasOutputs)) return;
       if ([POStatus.COMPLETED, POStatus.CANCELLED].includes(po.status)) return;
+      po.items = po.items || [];
 
       // Lấy tất cả phiếu nhập đã confirmed cho PO này
       const allReceipts = await receiptRepo.find({
@@ -2186,9 +2205,15 @@ export class InventoryService {
 
       // Tính tổng đã nhận per PO item
       const totalReceived = new Map<number, number>();
+      const outputReceived = new Map<number, number>();
       for (const gr of allReceipts) {
         for (const ri of (gr.items || [])) {
-          if (ri.po_item_id) {
+          if (hasOutputs && isOutsourcingOutputLine(ri, outputLimits)) {
+            outputReceived.set(
+              Number(ri.product_id),
+              (outputReceived.get(Number(ri.product_id)) || 0) + Math.round(Number(ri.quantity) * 100),
+            );
+          } else if (ri.po_item_id) {
             totalReceived.set(
               ri.po_item_id,
               (totalReceived.get(ri.po_item_id) || 0) + Number(ri.quantity)
@@ -2225,14 +2250,46 @@ export class InventoryService {
       let allDelivered = true;
       let anyDelivered = false;
 
-      for (const poItem of po.items) {
-        const received = totalReceived.get(poItem.id) || 0;
-        const returned = totalReturned.get(poItem.id) || 0;
-        const netReceived = Math.max(0, received - returned);
-        const netUnits = Math.round(netReceived * 1000);
-        const orderedUnits = Math.round(Number(poItem.quantity) * 1000);
-        if (netUnits > 0) anyDelivered = true;
-        if (netUnits < orderedUnits) allDelivered = false;
+      if (hasOutputs) {
+        // Trừ phần đã xác nhận xuất trả NCC của đầu ra gia công (child_po_id = PO này, không gắn dòng PO)
+        const outputReturned = new Map<number, number>();
+        if (returnItemRepo) {
+          const outputReturns = (await returnItemRepo.find({
+            where: {
+              child_po_id: poId,
+              po_item_id: IsNull(),
+              material_id: IsNull(),
+              product_id: In(Array.from(outputLimits.keys())),
+            },
+            relations: ['purchase_return'],
+          })) || [];
+          for (const retItem of outputReturns) {
+            const parent = retItem.purchase_return;
+            if (
+              retItem.po_item_id || retItem.material_id || !retItem.product_id || !outputLimits.has(Number(retItem.product_id)) ||
+              !parent || parent.return_type !== 'VENDOR_RETURN' || !['STOCK_CONFIRMED', 'COMPLETED'].includes(parent.status)
+            ) continue;
+            outputReturned.set(
+              Number(retItem.product_id),
+              (outputReturned.get(Number(retItem.product_id)) || 0) + Math.round(Number(retItem.quantity || 0) * 100),
+            );
+          }
+        }
+        for (const [productId, limitUnits] of outputLimits) {
+          const netUnits = Math.max(0, (outputReceived.get(productId) || 0) - (outputReturned.get(productId) || 0));
+          if (netUnits > 0) anyDelivered = true;
+          if (netUnits < limitUnits) allDelivered = false;
+        }
+      } else {
+        for (const poItem of po.items) {
+          const received = totalReceived.get(poItem.id) || 0;
+          const returned = totalReturned.get(poItem.id) || 0;
+          const netReceived = Math.max(0, received - returned);
+          const netUnits = Math.round(netReceived * 1000);
+          const orderedUnits = Math.round(Number(poItem.quantity) * 1000);
+          if (netUnits > 0) anyDelivered = true;
+          if (netUnits < orderedUnits) allDelivered = false;
+        }
       }
 
       // Update PO status

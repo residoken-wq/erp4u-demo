@@ -18,6 +18,7 @@ import { handlePrintPO } from '../utils/printPurchasingTemplate';
 import { exportPOToExcel } from '../utils/exportPOToExcel';
 import useAiDraft from '../hooks/useAiDraft';
 import DraftPurchaseOrderModal from '../components/purchasing/DraftPurchaseOrderModal';
+import PoGcReceiptModal from '../components/purchasing/PoGcReceiptModal';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewPurchaseOrderModal from '../components/documents/ScanReviewPurchaseOrderModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
@@ -119,6 +120,7 @@ const PurchasingPage: React.FC = () => {
     const [isDeliveryLoading, setIsDeliveryLoading] = useState(false);
     const [poReceipts, setPoReceipts] = useState<any[]>([]); // PNK history
     const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
+    const [isGcReceiptOpen, setIsGcReceiptOpen] = useState(false);
     const [issueModalPO, setIssueModalPO] = useState<any>(null);
     const [poReturnableInfo, setPoReturnableInfo] = useState<any>(null);
     const [isCreateReturnOpen, setIsCreateReturnOpen] = useState(false);
@@ -650,10 +652,27 @@ const PurchasingPage: React.FC = () => {
         ? ['CANCELLED', 'COMPLETED'].includes(currentPO?.status)
         : !['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO?.status);
 
-    const postReceiptDraft = (poId: number, items: any[], note: string) =>
+    const postReceiptDraft = (poId: number, items: any[], note: string, receiveDate?: string | null) =>
         canCreateInventory
-            ? api.post('/inventory/goods-receipt/draft', { po_id: poId, items, note })
-            : api.post(`/purchasing/${poId}/goods-receipt-draft`, { items, note });
+            ? api.post('/inventory/goods-receipt/draft', { po_id: poId, items, note, ...(receiveDate ? { actual_receive_date: receiveDate } : {}) })
+            : api.post(`/purchasing/${poId}/goods-receipt-draft`, { items, note, ...(receiveDate ? { actual_receive_date: receiveDate } : {}) });
+
+    // PO gia công: tạo phiếu nháp từ modal chọn SL giao; lỗi (vượt SL, trùng...) hiển thị rồi ném lại để modal giữ nguyên dữ liệu.
+    const handleSubmitGcReceipt = async (lines: any[], note: string, receiveDate: string | null) => {
+        if (!canCreateReceipt || !currentPO || receiptStatusBlocked) return;
+        try {
+            await postReceiptDraft(currentPO.id, lines, note || `Nhập kho từ PO ${currentPO.po_code} (Đợt ${poReceipts.filter((r: any) => r.status !== 'CANCELLED').length + 1})`, receiveDate);
+        } catch (error: any) {
+            message.error(error?.response?.data?.message || 'Lỗi tạo phiếu nhập kho');
+            return;
+        }
+        message.success('Đã tạo phiếu nhập kho nháp');
+        setIsGcReceiptOpen(false);
+        try {
+            const { data } = await api.get(`/inventory/goods-receipt/po/${currentPO.id}`);
+            setPoReceipts(Array.isArray(data) ? data : []);
+        } catch (e) { console.error('Error refreshing PO receipts', e); }
+    };
 
     const handleCreateMatrixReceipt = async () => {
         if (!canCreateReceipt || !currentPO || (!canCreateInventory && receiptStatusBlocked)) return;
@@ -1334,7 +1353,7 @@ const PurchasingPage: React.FC = () => {
                                 icon={<ImportOutlined />}
                                 type="dashed"
                                 disabled={receiptStatusBlocked}
-                                onClick={handleCreateReceipt}
+                                onClick={currentPO?.type === 'OUTSOURCING' ? () => setIsGcReceiptOpen(true) : handleCreateReceipt}
                             >
                                 Tạo Phiếu Kho
                             </Button>
@@ -2420,6 +2439,16 @@ const PurchasingPage: React.FC = () => {
                 onClose={() => setIsIssueModalOpen(false)}
                 currentPO={issueModalPO}
                 onRefresh={fetchData}
+            />
+
+            {/* PO-GC-PARTIAL-RECEIPT: Tạo Phiếu Kho cho PO gia công (chọn SL giao, nhiều đợt) */}
+            <PoGcReceiptModal
+                open={isGcReceiptOpen && currentPO?.type === 'OUTSOURCING'}
+                po={currentPO}
+                items={(canCreateInventory && editingItems?.length > 0 ? editingItems : currentPO?.items) || []}
+                receipts={poReceipts}
+                onClose={() => setIsGcReceiptOpen(false)}
+                onSubmit={handleSubmitGcReceipt}
             />
 
             <CreatePurchaseReturnModal

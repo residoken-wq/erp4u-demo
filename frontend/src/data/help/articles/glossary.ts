@@ -235,8 +235,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:616",
             "frontend/src/App.tsx:347",
-            "frontend/src/pages/PurchasingPage.tsx:132",
-            "frontend/src/pages/PurchasingPage.tsx:570",
+            "frontend/src/pages/PurchasingPage.tsx:129",
+            "frontend/src/pages/PurchasingPage.tsx:577",
             "src/purchasing/purchasing.controller.ts:28",
             "src/inventory/inventory.controller.ts:141",
         ],
