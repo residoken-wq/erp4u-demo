@@ -2,7 +2,7 @@ import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/
 import { Public } from '../auth/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards, Req, HttpCode } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards, Req, HttpCode } from '@nestjs/common';
 import { POStatus } from './entities/purchase-order.entity';
 import { PurchasingService } from './purchasing.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
@@ -29,7 +29,15 @@ export class PurchasingController {
 
   @Perm('PURCHASE', 'view')
   @Get()
-  findAll() { return this.s.getAllPOs(); }
+  findAll(@Query('lite') lite?: string, @Query('status') status?: string, @Query('supplier_id') supplierId?: string) {
+    const statuses = status ? String(status).split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+    let sid: number | undefined;
+    if (supplierId !== undefined && supplierId !== '') {
+      if (!/^\d+$/.test(String(supplierId))) throw new BadRequestException('supplier_id không hợp lệ');
+      sid = parseInt(String(supplierId), 10);
+    }
+    return this.s.getAllPOs({ lite: lite === '1' || lite === 'true', status: statuses, supplier_id: sid });
+  }
 
   @Perm('PURCHASE', 'view')
   @Get('requirements') getRequirements() { return this.s.getPendingRequirements(); }

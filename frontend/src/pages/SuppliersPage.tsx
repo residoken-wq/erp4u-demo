@@ -156,7 +156,7 @@ const SuppliersPage: React.FC = () => {
         if (!canViewPO || !supplierId) return;
         try {
             // Fallback to fetch all and filter if no endpoint
-            const res = await api.get('/purchasing');
+            const res = await api.get(`/purchasing?lite=1&supplier_id=${Number(supplierId)}`);
             const all = Array.isArray(res.data) ? res.data : [];
             setSupplierPOs(all.filter((p: any) => p.supplier_id === supplierId || p.supplier?.id === supplierId));
         } catch (error: any) {
@@ -389,7 +389,7 @@ const SuppliersPage: React.FC = () => {
         setIsDebtModalOpen(true);
         // Fetch Unpaid POs
         try {
-            const res = await api.get('/purchasing'); // Need filter by supplier & unpaid?
+            const res = await api.get(`/purchasing?lite=1&supplier_id=${Number(supplier.id)}`);
             // Since we don't have a dedicated endpoint yet, filter on client side for now or add endpoint.
             // Requirement: "user vào NCC... chọn các PO chưa thanh toán"
             // Let's filter client side from purchasing list for simplicity or fetch specific.
