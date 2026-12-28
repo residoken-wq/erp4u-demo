@@ -217,7 +217,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Lấy danh sách tệp CMS",
-                description: "Gọi GET /upload/list?source=cms với CMS:view. Danh sách loại các tệp có tên bắt đầu bằng erp_.",
+                description: "Gọi GET /upload/list?source=cms với CMS:view. Danh sách loại các tệp có tên bắt đầu bằng erp_. Mỗi lần trả tối đa 100 tệp mới nhất (tham số limit tối đa 500, offset để tải thêm, q để tìm theo tên tệp).",
             },
             {
                 title: "2. Đối chiếu theo tên tệp",
