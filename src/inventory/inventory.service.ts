@@ -5246,4 +5246,44 @@ export class InventoryService {
   async countPendingDeliveries() {
     return { count: await this.deliveryRepo.countBy(this.pendingDeliveryWhere()) };
   }
+
+  /** Sum PRODUCT stock quantities per item_id for KHO_TP and all internal warehouses excluding KHO_MAU. */
+  async getProductStockTotalsWithTp(
+    productIds: number[],
+  ): Promise<{ tp: Map<number, number>; all: Map<number, number> }> {
+    const ids = [...new Set(productIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
+    const tp = new Map<number, number>();
+    const all = new Map<number, number>();
+    if (ids.length === 0) return { tp, all };
+
+    const batchSize = 1000;
+    for (let offset = 0; offset < ids.length; offset += batchSize) {
+      const batchIds = ids.slice(offset, offset + batchSize);
+      const rows = await this.stockRepo
+        .createQueryBuilder('s')
+        .select('s.item_id', 'item_id')
+        .addSelect(
+          'COALESCE(SUM(CASE WHEN s.warehouse_code = :tpWarehouse THEN s.quantity ELSE 0 END), 0)',
+          'tp_quantity',
+        )
+        .addSelect('COALESCE(SUM(s.quantity), 0)', 'all_quantity')
+        .where('s.item_type = :itemType', { itemType: 'PRODUCT' })
+        .andWhere('s.item_id IN (:...ids)', { ids: batchIds })
+        .andWhere('s.warehouse_code <> :sampleWarehouse', { sampleWarehouse: 'KHO_MAU' })
+        .setParameter('tpWarehouse', 'KHO_TP')
+        .groupBy('s.item_id')
+        .getRawMany<{
+          item_id: string | number;
+          tp_quantity: string | number;
+          all_quantity: string | number;
+        }>();
+
+      for (const row of rows) {
+        const itemId = Number(row.item_id);
+        tp.set(itemId, Number(row.tp_quantity || 0));
+        all.set(itemId, Number(row.all_quantity || 0));
+      }
+    }
+    return { tp, all };
+  }
 }
