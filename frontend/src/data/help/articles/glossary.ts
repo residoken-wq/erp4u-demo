@@ -163,7 +163,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         audience: ["Nhân viên bán hàng"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            "frontend/src/pages/CrmPage.tsx:246",
+            "frontend/src/pages/CrmPage.tsx:247",
             "frontend/src/pages/CrmPage.tsx:273",
             "frontend/src/App.tsx:625",
             "frontend/src/App.tsx:338",
