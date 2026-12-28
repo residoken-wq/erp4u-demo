@@ -12,6 +12,9 @@ import * as lookups from '../../../utils/lookups.ts';
 import * as receiptQuantity from '../../../utils/receiptQuantity.ts';
 import * as inventoryStockValue from '../../../utils/inventoryStockValue.ts';
 import * as paymentRequestId from '../../../utils/paymentRequestId.ts';
+import usePendingActions from '../../../hooks/usePendingActions.ts';
+import * as salesReturnHelper from '../../../utils/salesReturnHelper.ts';
+import * as purchaseReturnHelper from '../../../utils/purchaseReturnHelper.ts';
 
 const { createElement: h } = React;
 const Box = ({ children }: React.PropsWithChildren) => h('div', null, children);
@@ -65,10 +68,24 @@ test('inventoryTabState helpers handle tab resources, badge skipping, and count 
     assert.equal(tabState.shouldFetchResource({ loaded: false, loading: false, stale: false, error: 'err' }), true);
 });
 
+async function compileComponent(relPath: string, modules: Record<string, unknown>) {
+    const source = await readFile(new URL(relPath, import.meta.url), 'utf8');
+    const { code } = await transform(source, { loader: 'tsx', format: 'cjs' });
+    const compiled: any = { exports: {} };
+    new Function('module', 'exports', 'require', code)(compiled, compiled.exports, (id: string) => {
+        if (!(id in modules)) throw new Error(`Unexpected module import in ${relPath}: ${id}`);
+        return modules[id];
+    });
+    return compiled.exports.default as React.ComponentType<any>;
+}
+
 async function loadInventoryPage(opts: {
     api: any;
     search: { v: string };
     perms: { inventory: any; purchase: any; production: any };
+    keepVisitedMounted?: boolean;
+    useRealPanels?: boolean;
+    onCreatePurchaseReturnTrigger?: { trigger?: () => void };
 }) {
     const source = await readFile(new URL('../../InventoryPage.tsx', import.meta.url), 'utf8');
     const { code } = await transform(source, { loader: 'tsx', format: 'cjs' });
@@ -102,6 +119,8 @@ async function loadInventoryPage(opts: {
         h('button', { type: 'button', onClick, disabled: Boolean(disabled), 'data-loading': String(Boolean(loading)) }, children);
 
     const Tabs: any = ({ activeKey, onChange, children }: any) => {
+        const visitedRef = React.useRef<Set<string>>(new Set([activeKey]));
+        visitedRef.current.add(activeKey);
         const panes: any[] = [];
         React.Children.forEach(children, (child: any) => {
             if (Array.isArray(child)) {
@@ -128,6 +147,10 @@ async function loadInventoryPage(opts: {
             ),
             panes.map((p: any) => {
                 const k = rawKey(p.key);
+                if (opts.keepVisitedMounted) {
+                    if (!visitedRef.current.has(k)) return null;
+                    return h('section', { key: k, 'data-tab-panel': k, 'data-hidden': String(k !== activeKey) }, p.props.children);
+                }
                 return k === activeKey ? h('section', { key: k, 'data-tab-panel': k }, p.props.children) : null;
             }),
         );
@@ -139,10 +162,19 @@ async function loadInventoryPage(opts: {
     Input.TextArea = () => null;
     const Select: any = ({ children }: any) => h('select', null, children);
     Select.Option = ({ children, value }: any) => h('option', { value }, children);
+    const Segmented: any = ({ value, onChange, options = [] }: any) =>
+        h(
+            'div',
+            { 'data-segmented': String(value) },
+            options.map((opt: any) =>
+                h('button', { key: opt.value, type: 'button', 'data-seg-btn': String(opt.value), onClick: () => onChange?.(opt.value) }, opt.label),
+            ),
+        );
     const Badge = ({ count }: any) => (count > 0 ? h('span', { 'data-badge': String(count) }, String(count)) : null);
     const Tag = ({ children }: any) => h('span', { 'data-tag': 'true' }, children);
     const Alert = ({ message: msg, action }: any) => h('div', { 'data-alert': String(msg) }, msg, action);
-    const Popconfirm = ({ children }: any) => h('span', null, children);
+    const Popconfirm = ({ children, disabled, onConfirm }: any) =>
+        h('span', { 'data-popconfirm-disabled': String(Boolean(disabled)), onClick: () => { if (!disabled) onConfirm?.(); } }, children);
     const Tooltip = ({ title, children }: any) => h('span', { 'data-tooltip': title || '' }, children);
 
     const antd = {
@@ -154,6 +186,7 @@ async function loadInventoryPage(opts: {
         Form,
         Input,
         Select,
+        Segmented,
         InputNumber: () => null,
         Row: Box,
         Col: Box,
@@ -172,6 +205,36 @@ async function loadInventoryPage(opts: {
     };
 
     const icons = new Proxy({}, { get: () => () => null });
+    const permProvider = (mod: string) => {
+        if (mod === 'PURCHASE') return opts.perms.purchase;
+        if (mod === 'PRODUCTION') return opts.perms.production;
+        return opts.perms.inventory;
+    };
+
+    const panelModules: Record<string, unknown> = {
+        react: React,
+        antd,
+        '@ant-design/icons': icons,
+        dayjs,
+        '../../utils/api': { default: opts.api, __esModule: true },
+        '../../hooks/usePermission': { default: permProvider, __esModule: true },
+        '../../utils/salesReturnHelper': salesReturnHelper,
+        '../../utils/purchaseReturnHelper': purchaseReturnHelper,
+        './PurchaseReturnConfirmStockModal': { default: () => null, __esModule: true },
+        './PurchaseReturnDetailModal': { default: () => null, __esModule: true },
+        './PurchaseReturnSettleModal': { default: () => null, __esModule: true },
+    };
+
+    const RealAdjustmentPanel = opts.useRealPanels
+        ? await compileComponent('../../../components/inventory/InventoryAdjustmentRequestsPanel.tsx', panelModules)
+        : null;
+    const RealSalesReturnsTab = opts.useRealPanels
+        ? await compileComponent('../../../components/inventory/InventorySalesReturnsTab.tsx', panelModules)
+        : null;
+    const RealPurchaseReturnListPanel = opts.useRealPanels
+        ? await compileComponent('../../../components/purchasing/PurchaseReturnListPanel.tsx', panelModules)
+        : null;
+
     const modules: Record<string, unknown> = {
         react: React,
         antd,
@@ -184,7 +247,7 @@ async function loadInventoryPage(opts: {
         '../utils/inventoryStockValue': inventoryStockValue,
         '../utils/receiptQuantity': receiptQuantity,
         '../hooks/usePendingActions': {
-            default: () => ({ pending: new Set(), start: () => true, finish() {} }),
+            default: usePendingActions,
             __esModule: true,
         },
         '../utils/paymentRequestId': paymentRequestId,
@@ -196,25 +259,29 @@ async function loadInventoryPage(opts: {
         '../components/documents/ScanReviewGoodsReceiptModal': { default: () => null, __esModule: true },
         '../components/documents/OriginalDocumentLink': { default: () => null, __esModule: true },
         '../components/inventory/InventorySalesReturnsTab': {
-            default: ({ refreshSignal }: any) => h('div', { 'data-sales-returns': String(refreshSignal) }),
+            default: RealSalesReturnsTab || (({ refreshSignal }: any) => h('div', { 'data-sales-returns': String(refreshSignal) })),
             __esModule: true,
         },
-        '../components/purchasing/CreatePurchaseReturnModal': { default: () => null, __esModule: true },
+        '../components/purchasing/CreatePurchaseReturnModal': {
+            default: ({ onSuccess }: any) => {
+                if (opts.onCreatePurchaseReturnTrigger) {
+                    opts.onCreatePurchaseReturnTrigger.trigger = () => onSuccess?.();
+                }
+                return null;
+            },
+            __esModule: true,
+        },
         '../components/purchasing/PurchaseReturnListPanel': {
-            default: ({ refreshTrigger }: any) => h('div', { 'data-purchase-returns': String(refreshTrigger) }),
+            default: RealPurchaseReturnListPanel || (({ refreshTrigger }: any) => h('div', { 'data-purchase-returns': String(refreshTrigger) })),
             __esModule: true,
         },
         '../components/inventory/InventoryAdjustmentRequestsPanel': {
-            default: ({ refreshKey }: any) => h('div', { 'data-adjust-panel': String(refreshKey) }),
+            default: RealAdjustmentPanel || (({ refreshKey }: any) => h('div', { 'data-adjust-panel': String(refreshKey) })),
             __esModule: true,
         },
         '../hooks/useAiScan': { default: () => {}, __esModule: true },
         '../hooks/usePermission': {
-            default: (mod: string) => {
-                if (mod === 'PURCHASE') return opts.perms.purchase;
-                if (mod === 'PRODUCTION') return opts.perms.production;
-                return opts.perms.inventory;
-            },
+            default: permProvider,
             __esModule: true,
         },
         '../components/common/catalogStatus': { CatalogInactiveTag: () => null },
@@ -427,6 +494,378 @@ test('InventoryPage: lazy tab loading, badge counts, race safety, error preserva
             const refreshBtn = [...dom.window.document.querySelectorAll('button')].find(b => (b.textContent || '').includes('Làm mới'));
             await act(async () => { refreshBtn!.click(); });
             assert.equal(receiptsBtn?.querySelector('[data-badge]')?.textContent, '4');
+        });
+
+        await t.test('INVTABS-FIX #1: adjustment requests tab does not loop GET with 0 rows or 500 rows', async () => {
+            let adjGetCount = 0;
+            let adjRows: any[] = [];
+            let adjBadgeCount = 0;
+            let adjBadgeGetCount = 0;
+
+            const api = {
+                get: async (url: string) => {
+                    if (url === '/inventory/adjustment-requests') {
+                        adjGetCount += 1;
+                        return { data: adjRows };
+                    }
+                    if (url === '/inventory/adjustment-requests?status=PENDING&count_only=1') {
+                        adjBadgeGetCount += 1;
+                        return { data: { count: adjBadgeCount } };
+                    }
+                    if (url.includes('count_only=1')) return { data: { count: 0 } };
+                    return { data: [] };
+                },
+                post: async () => ({ data: {} }),
+                put: async () => ({ data: {} }),
+                delete: async () => ({ data: {} }),
+            };
+
+            const Page = await loadInventoryPage({
+                api,
+                search: { v: '' },
+                keepVisitedMounted: true,
+                useRealPanels: true,
+                perms: {
+                    inventory: { canView: true, canCreate: true, canUpdate: true, canDelete: true, canViewCost: true },
+                    purchase: { canView: false, canCreate: false },
+                    production: { canView: false, canCreate: false },
+                },
+            });
+            await act(async () => { root.render(h(Page, { key: 'fix1' })); });
+
+            const adjBtn = dom.window.document.querySelector('[data-tab-btn="ADJUSTMENT_REQUESTS"]') as HTMLButtonElement;
+            await act(async () => { adjBtn.click(); });
+            await act(async () => { await Promise.resolve(); });
+
+            assert.equal(adjGetCount, 1, '0 rows must call adjustment-requests GET exactly once');
+
+            // 500 rows path (calls onBadgeRefresh) must also not loop
+            adjRows = Array.from({ length: 500 }, (_, i) => ({
+                id: i + 1,
+                code: `ADJ-${i + 1}`,
+                adjust_type: 'IMPORT',
+                item_type: 'PRODUCT',
+                item_id: 1,
+                warehouse_code: 'KHO_TP',
+                quantity: 1,
+                reason: 'test',
+                status: 'PENDING',
+                created_at: '2026-01-01T00:00:00Z',
+            }));
+            adjBadgeCount = 505;
+            const badgeCallsBefore = adjBadgeGetCount;
+            const reloadBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="ADJUSTMENT_REQUESTS"] button')]
+                .find(b => (b.textContent || '').includes('Tải lại')) as HTMLButtonElement;
+            await act(async () => { reloadBtn.click(); });
+            await act(async () => { await Promise.resolve(); });
+
+            assert.equal(adjGetCount, 2, '500 rows reload must call adjustment-requests GET once');
+            assert.equal(adjBadgeGetCount - badgeCallsBefore, 1, '500 rows triggers count_only badge refresh once');
+            assert.equal(adjBtn.querySelector('[data-badge]')?.textContent, '505');
+        });
+
+        await t.test('INVTABS-FIX #2: failed list reload locks write actions, shows Alert+Retry, and updates badge via count_only fallback', async () => {
+            let failDeliveriesList = false;
+            let deliveriesList: any[] = [{ id: 1, code: 'PXK-01', sales_order: { order_code: 'SO-1' }, items: [] }];
+            let deliveriesBadgeCount = 1;
+
+            let failReceiptsList = true;
+            let receiptsBadgeCount = 0;
+
+            let failGiList = true;
+            let giBadgeCount = 2;
+
+            const api = {
+                get: async (url: string) => {
+                    if (url === '/inventory/deliveries/pending') {
+                        if (failDeliveriesList) throw new Error('deliveries failed');
+                        return { data: deliveriesList };
+                    }
+                    if (url === '/inventory/deliveries/pending?count_only=1') {
+                        return { data: { count: deliveriesBadgeCount } };
+                    }
+                    if (url === '/inventory/goods-receipt/pending') {
+                        if (failReceiptsList) throw new Error('receipts failed');
+                        return { data: [] };
+                    }
+                    if (url === '/inventory/goods-receipt/pending?count_only=1') {
+                        return { data: { count: receiptsBadgeCount } };
+                    }
+                    if (url === '/inventory/goods-issue?limit_mode=1') {
+                        if (failGiList) throw new Error('gi failed');
+                        return { data: { items: [], draft_count: 0, truncated: false } };
+                    }
+                    if (url === '/inventory/goods-issue?count_only=1') {
+                        return { data: { count: giBadgeCount } };
+                    }
+                    if (url.includes('count_only=1')) return { data: { count: 0 } };
+                    return { data: [] };
+                },
+                post: async (url: string) => {
+                    if (url === '/inventory/deliveries/1/confirm') {
+                        failDeliveriesList = true;
+                        deliveriesBadgeCount = 0;
+                    }
+                    return { data: {} };
+                },
+                put: async () => ({ data: {} }),
+                delete: async () => ({ data: {} }),
+            };
+
+            const Page = await loadInventoryPage({
+                api,
+                search: { v: '?tab=EXPORT_REQUESTS' },
+                perms: {
+                    inventory: { canView: true, canCreate: true, canUpdate: true, canDelete: true, canViewCost: true },
+                    purchase: { canView: false, canCreate: false },
+                    production: { canView: false, canCreate: false },
+                },
+            });
+            await act(async () => { root.render(h(Page, { key: 'fix2a' })); });
+
+            // Confirm export succeeds, then GET /inventory/deliveries/pending fails
+            const exportBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="EXPORT_REQUESTS"] button')]
+                .find(b => (b.textContent || '').includes('Xuất Kho')) as HTMLButtonElement;
+            assert.equal(exportBtn.disabled, false);
+
+            await act(async () => { exportBtn.click(); });
+            await act(async () => { await Promise.resolve(); });
+
+            // Old row remains rendered, but Xuất Kho button MUST be locked, Alert+Retry shown, and badge updated to 0 via fallback count_only
+            const exportBtnAfterErr = [...dom.window.document.querySelectorAll('[data-tab-panel="EXPORT_REQUESTS"] button')]
+                .find(b => (b.textContent || '').includes('Xuất Kho')) as HTMLButtonElement;
+            assert.equal(exportBtnAfterErr.disabled, true, 'stalled export button must be disabled when list reload fails');
+            const exportAlert = dom.window.document.querySelector('[data-tab-panel="EXPORT_REQUESTS"] [data-alert]');
+            assert.ok(exportAlert, 'error Alert must be shown on EXPORT_REQUESTS');
+            assert.equal(
+                dom.window.document.querySelector('[data-tab-btn="EXPORT_REQUESTS"] [data-badge]'),
+                null,
+                'EXPORT_REQUESTS badge must update to 0 via count_only fallback',
+            );
+
+            // Retry succeeds with empty list
+            failDeliveriesList = false;
+            deliveriesList = [];
+            const retryBtn = [...exportAlert!.querySelectorAll('button')].find(b => (b.textContent || '').includes('Thử lại')) as HTMLButtonElement;
+            await act(async () => { retryBtn.click(); });
+            assert.equal(dom.window.document.querySelector('[data-tab-panel="EXPORT_REQUESTS"] [data-alert]'), null);
+
+            // Check RECEIPTS and GOODS_ISSUE error state locks write buttons and uses fallback badge count
+            failReceiptsList = false;
+            failGiList = false;
+            const Page2 = await loadInventoryPage({
+                api: {
+                    ...api,
+                    get: async (url: string) => {
+                        if (url === '/inventory/goods-receipt/pending') {
+                            if (failReceiptsList) throw new Error('receipts reload failed');
+                            return { data: [{ id: 10, code: 'PNK-10', items: [] }] };
+                        }
+                        if (url === '/inventory/goods-issue?limit_mode=1') {
+                            if (failGiList) throw new Error('gi reload failed');
+                            return { data: { items: [{ id: 20, code: 'PX-20', status: 'DRAFT', items: [] }], draft_count: 1, truncated: false } };
+                        }
+                        return api.get(url);
+                    },
+                },
+                search: { v: '?tab=RECEIPTS' },
+                perms: {
+                    inventory: { canView: true, canCreate: true, canUpdate: true, canDelete: true, canViewCost: true },
+                    purchase: { canView: false, canCreate: false },
+                    production: { canView: false, canCreate: false },
+                },
+            });
+            await act(async () => { root.render(h(Page2, { key: 'fix2b' })); });
+
+            // Trigger reload failure on RECEIPTS
+            failReceiptsList = true;
+            receiptsBadgeCount = 0;
+            const refreshReceiptsBtn = [...dom.window.document.querySelectorAll('button')].find(b => (b.textContent || '').includes('Làm mới')) as HTMLButtonElement;
+            await act(async () => { refreshReceiptsBtn.click(); });
+            await act(async () => { await Promise.resolve(); });
+
+            const importBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="RECEIPTS"] button')]
+                .find(b => (b.textContent || '').includes('Nhập Kho')) as HTMLButtonElement;
+            const deleteReceiptBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="RECEIPTS"] button')]
+                .find(b => (b.textContent || '').includes('Xóa')) as HTMLButtonElement;
+            assert.equal(importBtn.disabled, true, 'Nhập Kho must be disabled when receipts reload fails');
+            assert.equal(deleteReceiptBtn.disabled, true, 'Xóa receipt must be disabled when receipts reload fails');
+            assert.equal(dom.window.document.querySelector('[data-tab-btn="RECEIPTS"] [data-badge]'), null);
+
+            // Switch to GOODS_ISSUE (loads successfully), then fail on refresh
+            await act(async () => { (dom.window.document.querySelector('[data-tab-btn="GOODS_ISSUE"]') as HTMLButtonElement).click(); });
+            failGiList = true;
+            giBadgeCount = 2;
+            const refreshGiBtn = [...dom.window.document.querySelectorAll('button')].find(b => (b.textContent || '').includes('Làm mới')) as HTMLButtonElement;
+            await act(async () => { refreshGiBtn.click(); });
+            await act(async () => { await Promise.resolve(); });
+
+            const confirmGiBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="GOODS_ISSUE"] button')]
+                .find(b => (b.textContent || '').includes('Xác nhận xuất')) as HTMLButtonElement;
+            const editGiBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="GOODS_ISSUE"] button')]
+                .find(b => (b.textContent || '').includes('Sửa')) as HTMLButtonElement;
+            const delGiBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="GOODS_ISSUE"] button')]
+                .find(b => (b.textContent || '').includes('Xóa')) as HTMLButtonElement;
+            assert.equal(confirmGiBtn.disabled, true);
+            assert.equal(editGiBtn.disabled, true);
+            assert.equal(delGiBtn.disabled, true);
+            assert.equal(dom.window.document.querySelector('[data-tab-btn="GOODS_ISSUE"] [data-tag]')?.textContent, '2');
+        });
+
+        await t.test('INVTABS-FIX #3: stale return panel responses and pre-write callbacks do not overwrite fresh list or badgeSeq', async () => {
+            const pr1 = createDeferred<any>();
+            const pr2 = createDeferred<any>();
+            let prCall = 0;
+            let prCountDeferred = createDeferred<any>();
+            let countCall = 0;
+            const sr1 = createDeferred<any>();
+            const sr2 = createDeferred<any>();
+            let srCall = 0;
+            const modalTrigger: { trigger?: () => void } = {};
+
+            const api = {
+                get: async (url: string) => {
+                    if (url === '/inventory/purchase-returns') {
+                        prCall += 1;
+                        return prCall === 1 ? pr1.promise : pr2.promise;
+                    }
+                    if (url === '/inventory/purchase-returns?status=PENDING_STOCK&count_only=1') {
+                        countCall += 1;
+                        if (countCall === 1) return { data: { count: 0 } };
+                        return prCountDeferred.promise;
+                    }
+                    if (url === '/inventory/sales-returns') {
+                        srCall += 1;
+                        return srCall === 1 ? sr1.promise : sr2.promise;
+                    }
+                    if (url.includes('count_only=1')) return { data: { count: 0 } };
+                    return { data: [] };
+                },
+                post: async () => ({ data: {} }),
+                put: async () => ({ data: {} }),
+                delete: async () => ({ data: {} }),
+            };
+
+            const Page = await loadInventoryPage({
+                api,
+                search: { v: '' },
+                keepVisitedMounted: true,
+                useRealPanels: true,
+                onCreatePurchaseReturnTrigger: modalTrigger,
+                perms: {
+                    inventory: { canView: true, canCreate: true, canUpdate: true, canDelete: true, canViewCost: true },
+                    purchase: { canView: true, canCreate: true },
+                    production: { canView: true, canCreate: true },
+                },
+            });
+            await act(async () => { root.render(h(Page, { key: 'fix3' })); });
+
+            // 1. Open PURCHASE_RETURNS -> starts slow pr1
+            await act(async () => { (dom.window.document.querySelector('[data-tab-btn="PURCHASE_RETURNS"]') as HTMLButtonElement).click(); });
+            assert.equal(prCall, 1);
+
+            // 2. Switch to GOODS_ISSUE and simulate creating a return -> marks PURCHASE_RETURNS stale & fetches count_only #2
+            await act(async () => { (dom.window.document.querySelector('[data-tab-btn="GOODS_ISSUE"]') as HTMLButtonElement).click(); });
+            await act(async () => { modalTrigger.trigger?.(); });
+            assert.equal(countCall, 2);
+
+            // 3. Old pr1 resolves while PURCHASE_RETURNS is hidden & count_only #2 is still in flight
+            await act(async () => { pr1.resolve({ data: [] }); });
+            await act(async () => { prCountDeferred.resolve({ data: { count: 3 } }); });
+
+            const prTabBtn = dom.window.document.querySelector('[data-tab-btn="PURCHASE_RETURNS"]');
+            assert.equal(prTabBtn?.querySelector('[data-badge]')?.textContent, '3', 'old panel callback must not corrupt badgeSeq of fresh count_only');
+
+            // 4. Switch back to PURCHASE_RETURNS -> starts pr2; also test SALES_RETURNS seq guard
+            await act(async () => { (dom.window.document.querySelector('[data-tab-btn="PURCHASE_RETURNS"]') as HTMLButtonElement).click(); });
+            assert.equal(prCall, 2);
+            await act(async () => {
+                pr2.resolve({ data: [{ id: 1, code: 'TH-1', status: 'PENDING_STOCK', return_type: 'VENDOR_RETURN', warehouse_code: 'KHO_NPL' }, { id: 2, code: 'TH-2', status: 'PENDING_STOCK', return_type: 'VENDOR_RETURN', warehouse_code: 'KHO_NPL' }] });
+            });
+            const prTable = dom.window.document.querySelector('[data-tab-panel="PURCHASE_RETURNS"] [data-table="true"]');
+            assert.equal(prTable?.getAttribute('data-rows'), '2');
+
+            // Sales returns: start sr1, click Làm mới to start sr2, resolve sr2 then sr1 late
+            await act(async () => { (dom.window.document.querySelector('[data-tab-btn="SALES_RETURNS"]') as HTMLButtonElement).click(); });
+            assert.equal(srCall, 1);
+            const srReloadBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="SALES_RETURNS"] button')]
+                .find(b => (b.textContent || '').includes('Làm mới')) as HTMLButtonElement;
+            await act(async () => { srReloadBtn.click(); });
+            assert.equal(srCall, 2);
+
+            await act(async () => {
+                sr2.resolve({ data: [{ id: 101, return_code: 'SR-101', status: 'APPROVED' }, { id: 102, return_code: 'SR-102', status: 'APPROVED' }] });
+            });
+            await act(async () => {
+                sr1.resolve({ data: [{ id: 999, return_code: 'SR-OLD', status: 'APPROVED' }] });
+            });
+            const srTable = dom.window.document.querySelector('[data-tab-panel="SALES_RETURNS"] [data-table="true"]');
+            assert.equal(srTable?.getAttribute('data-rows'), '2', 'late sr1 must not overwrite sr2 table rows');
+            assert.equal(dom.window.document.querySelector('[data-tab-btn="SALES_RETURNS"] [data-badge]')?.textContent, '2');
+        });
+
+        await t.test('INVTABS-FIX #4: GI does not use stale productionPlans on planning GET failure; prefers attached po.pfo status', async () => {
+            let failPlanning = false;
+            let poPayload: any[] = [{ id: 10, status: 'ORDERED', pfo_id: 20 }];
+            let planPayload: any[] = [{ id: 20, status: 'IN_PRODUCTION' }];
+
+            const api = {
+                get: async (url: string) => {
+                    if (url.includes('count_only=1')) return { data: { count: 0 } };
+                    if (url === '/inventory/goods-issue?limit_mode=1') {
+                        return {
+                            data: {
+                                items: [{ id: 1, code: 'PX-01', po_id: 10, pfo_id: 20, status: 'DRAFT', items: [] }],
+                                draft_count: 1,
+                                truncated: false,
+                            },
+                        };
+                    }
+                    if (url === '/purchasing?lite=1') return { data: poPayload };
+                    if (url === '/planning?lite=1') {
+                        if (failPlanning) throw new Error('planning failed');
+                        return { data: planPayload };
+                    }
+                    return { data: [] };
+                },
+                post: async () => ({ data: {} }),
+                put: async () => ({ data: {} }),
+                delete: async () => ({ data: {} }),
+            };
+
+            const Page = await loadInventoryPage({
+                api,
+                search: { v: '?tab=GOODS_ISSUE' },
+                perms: {
+                    inventory: { canView: true, canCreate: true, canUpdate: true, canDelete: true, canViewCost: true },
+                    purchase: { canView: true, canCreate: true },
+                    production: { canView: true, canCreate: true },
+                },
+            });
+            await act(async () => { root.render(h(Page, { key: 'fix4' })); });
+
+            const getConfirmBtn = () => [...dom.window.document.querySelectorAll('[data-tab-panel="GOODS_ISSUE"] button')]
+                .find(b => (b.textContent || '').includes('Xác nhận xuất')) as HTMLButtonElement;
+            assert.equal(getConfirmBtn().disabled, false, 'initially unlocked when PFO is IN_PRODUCTION');
+
+            // Case A: refresh fails /planning?lite=1 and PO has no attached pfo status -> must lock (not reuse stale IN_PRODUCTION)
+            failPlanning = true;
+            const refreshBtn = [...dom.window.document.querySelectorAll('button')].find(b => (b.textContent || '').includes('Làm mới')) as HTMLButtonElement;
+            await act(async () => { refreshBtn.click(); });
+            assert.equal(getConfirmBtn().disabled, true, 'must lock GI confirm when planning GET fails and no fresh pfo status exists');
+            assert.ok(dom.window.document.querySelector('[data-tab-panel="GOODS_ISSUE"] [data-alert]'));
+
+            // Case B: refresh fails /planning?lite=1, but fresh PO has attached pfo with CLOSED status -> locked with CLOSED reason
+            poPayload = [{ id: 10, status: 'ORDERED', pfo_id: 20, pfo: { id: 20, status: 'CLOSED' } }];
+            await act(async () => { refreshBtn.click(); });
+            assert.equal(getConfirmBtn().disabled, true);
+            const tooltip = getConfirmBtn().closest('[data-tooltip]')?.getAttribute('data-tooltip') || '';
+            assert.ok(tooltip.includes('CLOSED'), `expected CLOSED block reason in tooltip, got: ${tooltip}`);
+
+            // Case C: refresh fails /planning?lite=1, but fresh PO has attached pfo with IN_PRODUCTION status -> unlocked
+            poPayload = [{ id: 10, status: 'ORDERED', pfo_id: 20, pfo: { id: 20, status: 'IN_PRODUCTION' } }];
+            await act(async () => { refreshBtn.click(); });
+            assert.equal(getConfirmBtn().disabled, false, 'fresh attached po.pfo with valid status unlocks GI confirm');
         });
     } finally {
         await act(async () => { root.unmount(); });

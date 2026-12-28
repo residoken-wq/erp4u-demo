@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Input, Modal, Segmented, Space, Table, Tag, Tooltip, message } from 'antd';
 import { CheckOutlined, CloseOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -73,26 +73,36 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
     const [rejectReason, setRejectReason] = useState('');
     const [busyId, setBusyId] = useState<number | null>(null);
     const [currentUserId] = useState<number | null>(() => readCurrentUserId());
+    const loadSeqRef = useRef(0);
+    const onPendingCountChangeRef = useRef(onPendingCountChange);
+    onPendingCountChangeRef.current = onPendingCountChange;
+    const onBadgeRefreshRef = useRef(onBadgeRefresh);
+    onBadgeRefreshRef.current = onBadgeRefresh;
 
     const load = useCallback(async () => {
+        const reqSeq = ++loadSeqRef.current;
         setLoading(true);
         try {
             const res = await api.get('/inventory/adjustment-requests', { params: status === 'ALL' ? {} : { status } });
+            if (reqSeq !== loadSeqRef.current) return;
             const data: InventoryAdjustmentRequestRow[] = Array.isArray(res.data) ? res.data : [];
             setRows(data);
             if (status === 'PENDING') {
                 if (data.length < ADJUSTMENT_LIST_CAP) {
-                    onPendingCountChange?.(data.length);
+                    onPendingCountChangeRef.current?.(data.length);
                 } else {
-                    onBadgeRefresh?.();
+                    onBadgeRefreshRef.current?.();
                 }
             }
         } catch {
+            if (reqSeq !== loadSeqRef.current) return;
             message.error('Không tải được phiếu điều chỉnh tồn');
         } finally {
-            setLoading(false);
+            if (reqSeq === loadSeqRef.current) {
+                setLoading(false);
+            }
         }
-    }, [status, onPendingCountChange, onBadgeRefresh]);
+    }, [status]);
 
     useEffect(() => { load(); }, [load, refreshKey]);
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -65,21 +65,29 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
   const [receiveLines, setReceiveLines] = useState<ReceiveLineState[]>([]);
   const [receiveNote, setReceiveNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const fetchSeqRef = useRef(0);
+  const onPendingCountChangeRef = useRef(onPendingCountChange);
+  onPendingCountChangeRef.current = onPendingCountChange;
 
   const fetchReturns = async () => {
+    const reqSeq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const res = await api.get('/inventory/sales-returns');
+      if (reqSeq !== fetchSeqRef.current) return;
       const list = Array.isArray(res.data) ? res.data : [];
       setReturns(list);
       const pendingCount = list.filter((r: any) => r.status === 'APPROVED').length;
-      onPendingCountChange?.(pendingCount);
+      onPendingCountChangeRef.current?.(pendingCount);
     } catch (err: any) {
+      if (reqSeq !== fetchSeqRef.current) return;
       message.error(
         err?.response?.data?.message || 'Lỗi tải danh sách hàng khách trả',
       );
     } finally {
-      setLoading(false);
+      if (reqSeq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
