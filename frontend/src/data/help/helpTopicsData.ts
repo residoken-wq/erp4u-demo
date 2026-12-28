@@ -66,7 +66,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/App.tsx:354',
             'frontend/src/App.tsx:392',
             'frontend/src/App.tsx:659',
-            'src/inventory/inventory-vouchers.controller.ts:147',
+            'src/inventory/inventory-vouchers.controller.ts:152',
             'frontend/src/pages/HelpPage.tsx:156',
         ],
         related: ['SAL-006', 'PRD-001', 'INV-001', 'INV-004'],
