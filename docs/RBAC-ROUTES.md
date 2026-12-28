@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T08:19:31.185Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T08:38:43.587Z
 
 ## Tổng quan theo tầng
 
@@ -396,10 +396,10 @@
 | `POST` | `/processes/seed` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/processes/processes.controller.ts:21](../src/processes/processes.controller.ts:21) |
 | `GET` | `/production/assignments` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/production/production.controller.ts:186](../src/production/production.controller.ts:186) |
 | `POST` | `/production/assignments` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/production/production.controller.ts:180](../src/production/production.controller.ts:180) |
-| `DELETE` | `/production/assignments/:id` | `PERM` | PRODUCTION:delete | `PRODUCTION` | [src/production/production.controller.ts:218](../src/production/production.controller.ts:218) |
-| `GET` | `/production/assignments/:id` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/production/production.controller.ts:200](../src/production/production.controller.ts:200) |
-| `PUT` | `/production/assignments/:id` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/production/production.controller.ts:206](../src/production/production.controller.ts:206) |
-| `POST` | `/production/assignments/:id/status` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/production/production.controller.ts:212](../src/production/production.controller.ts:212) |
+| `DELETE` | `/production/assignments/:id` | `PERM` | PRODUCTION:delete | `PRODUCTION` | [src/production/production.controller.ts:220](../src/production/production.controller.ts:220) |
+| `GET` | `/production/assignments/:id` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/production/production.controller.ts:202](../src/production/production.controller.ts:202) |
+| `PUT` | `/production/assignments/:id` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/production/production.controller.ts:208](../src/production/production.controller.ts:208) |
+| `POST` | `/production/assignments/:id/status` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/production/production.controller.ts:214](../src/production/production.controller.ts:214) |
 | `GET` | `/production/orders` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/production/production.controller.ts:48](../src/production/production.controller.ts:48) |
 | `POST` | `/production/orders` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/production/production.controller.ts:42](../src/production/production.controller.ts:42) |
 | `GET` | `/production/orders/:id` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/production/production.controller.ts:75](../src/production/production.controller.ts:75) |
@@ -508,19 +508,19 @@
 | `GET` | `/purchasing/supplier-portal/:uuid/outsourcing-materials/:poId` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:165](../src/purchasing/purchasing.controller.ts:165) |
 | `GET` | `/qc` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:29](../src/qc/qc.controller.ts:29) |
 | `POST` | `/qc` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:23](../src/qc/qc.controller.ts:23) |
-| `DELETE` | `/qc/:id` | `PERM` | PRODUCTION:delete | `PRODUCTION` | [src/qc/qc.controller.ts:128](../src/qc/qc.controller.ts:128) |
-| `GET` | `/qc/:id` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:63](../src/qc/qc.controller.ts:63) |
-| `POST` | `/qc/:id/complete` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:109](../src/qc/qc.controller.ts:109) |
-| `POST` | `/qc/:id/defects` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:116](../src/qc/qc.controller.ts:116) |
-| `DELETE` | `/qc/:id/defects/:defectId` | `PERM` | PRODUCTION:delete | `PRODUCTION` | [src/qc/qc.controller.ts:122](../src/qc/qc.controller.ts:122) |
-| `POST` | `/qc/:id/start` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:103](../src/qc/qc.controller.ts:103) |
-| `POST` | `/qc/inspections/:id/confirm` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/qc/qc.controller.ts:86](../src/qc/qc.controller.ts:86) |
-| `POST` | `/qc/inspections/:id/create-return-draft` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/qc/qc.controller.ts:96](../src/qc/qc.controller.ts:96) |
-| `PUT` | `/qc/inspections/:id/lines/:lineId/results` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:76](../src/qc/qc.controller.ts:76) |
-| `POST` | `/qc/inspections/from-receipt` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:70](../src/qc/qc.controller.ts:70) |
-| `GET` | `/qc/receipt-options` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:57](../src/qc/qc.controller.ts:57) |
-| `GET` | `/qc/summary` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:45](../src/qc/qc.controller.ts:45) |
-| `GET` | `/qc/supplier/:id/report` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:51](../src/qc/qc.controller.ts:51) |
+| `DELETE` | `/qc/:id` | `PERM` | PRODUCTION:delete | `PRODUCTION` | [src/qc/qc.controller.ts:130](../src/qc/qc.controller.ts:130) |
+| `GET` | `/qc/:id` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:65](../src/qc/qc.controller.ts:65) |
+| `POST` | `/qc/:id/complete` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:111](../src/qc/qc.controller.ts:111) |
+| `POST` | `/qc/:id/defects` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:118](../src/qc/qc.controller.ts:118) |
+| `DELETE` | `/qc/:id/defects/:defectId` | `PERM` | PRODUCTION:delete | `PRODUCTION` | [src/qc/qc.controller.ts:124](../src/qc/qc.controller.ts:124) |
+| `POST` | `/qc/:id/start` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:105](../src/qc/qc.controller.ts:105) |
+| `POST` | `/qc/inspections/:id/confirm` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/qc/qc.controller.ts:88](../src/qc/qc.controller.ts:88) |
+| `POST` | `/qc/inspections/:id/create-return-draft` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/qc/qc.controller.ts:98](../src/qc/qc.controller.ts:98) |
+| `PUT` | `/qc/inspections/:id/lines/:lineId/results` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:78](../src/qc/qc.controller.ts:78) |
+| `POST` | `/qc/inspections/from-receipt` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:72](../src/qc/qc.controller.ts:72) |
+| `GET` | `/qc/receipt-options` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:59](../src/qc/qc.controller.ts:59) |
+| `GET` | `/qc/summary` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:47](../src/qc/qc.controller.ts:47) |
+| `GET` | `/qc/supplier/:id/report` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:53](../src/qc/qc.controller.ts:53) |
 | `GET` | `/qc/template-assignments` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc-templates.controller.ts:70](../src/qc/qc-templates.controller.ts:70) |
 | `POST` | `/qc/template-assignments` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/qc/qc-templates.controller.ts:76](../src/qc/qc-templates.controller.ts:76) |
 | `DELETE` | `/qc/template-assignments/:id` | `PERM` | PRODUCTION:update | `PRODUCTION` | [src/qc/qc-templates.controller.ts:82](../src/qc/qc-templates.controller.ts:82) |
