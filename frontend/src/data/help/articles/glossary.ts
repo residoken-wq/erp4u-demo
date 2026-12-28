@@ -164,7 +164,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/pages/CrmPage.tsx:247",
-            "frontend/src/pages/CrmPage.tsx:273",
+            "frontend/src/pages/CrmPage.tsx:275",
             "frontend/src/App.tsx:625",
             "frontend/src/App.tsx:338",
             "frontend/src/App.tsx:633",

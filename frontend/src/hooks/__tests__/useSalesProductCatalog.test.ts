@@ -115,6 +115,38 @@ test('createSalesProductCatalogController shares in-flight promise and caches pe
   assert.deepEqual(r3, r1);
 });
 
+test('createSalesProductCatalogController invalidate: refetches on next open, keeps in-flight request', async () => {
+  const { createSalesProductCatalogController } = await loadHookWithStubs(async () => ({ data: [] }), []);
+  const prices = [100000, 150000];
+  let fetchCount = 0;
+  const first = deferred<{ data: unknown }>();
+  const controller = createSalesProductCatalogController({
+    fetchProducts: () => {
+      fetchCount++;
+      if (fetchCount === 1) return first.promise;
+      return Promise.resolve({ data: [{ id: 1, sku: 'SP-01', name: 'San pham 1', base_price: prices[fetchCount - 1], unit: 'Cai', product_type: 'SIMPLE' }] });
+    },
+    onError: () => {},
+    onChange: () => {},
+  });
+
+  const p1 = controller.ensureLoaded();
+  // Làm mới trong lúc đang tải: không huỷ request đang chạy.
+  controller.invalidate();
+  assert.equal(controller.getSnapshot().loading, true);
+  first.resolve({ data: [{ id: 1, sku: 'SP-01', name: 'San pham 1', base_price: prices[0], unit: 'Cai', product_type: 'SIMPLE' }] });
+  const r1 = await p1;
+  assert.equal(r1?.[0].price, 100000);
+  assert.equal(fetchCount, 1);
+
+  // Làm mới sau khi đã tải: lần mở kế tiếp tải lại giá mới.
+  controller.invalidate();
+  const r2 = await controller.ensureLoaded();
+  assert.equal(fetchCount, 2);
+  assert.equal(r2?.[0].price, 150000);
+  assert.equal(controller.getSnapshot().products[0].price, 150000);
+});
+
 test('createSalesProductCatalogController notifies once on error, does not cache empty array, and retries on next call', async () => {
   const { createSalesProductCatalogController } = await loadHookWithStubs(async () => ({ data: [] }), []);
   const errors: string[] = [];

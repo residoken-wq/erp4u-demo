@@ -188,7 +188,7 @@ const CrmPage: React.FC = () => {
     const autoFilledFromSelectRef = React.useRef(false);
     // Sửa Lead trực tiếp từ danh sách: không cho đổi khách/chế độ (tránh cập nhật nhầm Lead cũ).
     const [isDirectLeadEdit, setIsDirectLeadEdit] = useState(false);
-    const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded } = useSalesProductCatalog();
+    const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded, invalidate: invalidateProducts } = useSalesProductCatalog();
     const [users, setUsers] = useState<any[]>([]);
 
     // UI State
@@ -257,6 +257,8 @@ const CrmPage: React.FC = () => {
 
     const loadTurn = React.useRef(0);
     const fetchData = async (errorMessage = 'Có lỗi khi tải dữ liệu.') => {
+        // Làm mới danh sách: lần mở chi tiết đơn kế tiếp tải lại danh mục (giá/tồn mới).
+        invalidateProducts();
         const turn = ++loadTurn.current;
         setLoading(true);
         try {

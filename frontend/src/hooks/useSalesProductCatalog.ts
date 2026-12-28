@@ -17,6 +17,8 @@ export interface SalesProductCatalogDeps {
 
 export interface SalesProductCatalogController {
   ensureLoaded: () => Promise<SalesProductOption[] | null>;
+  /** Đánh dấu danh mục hết hạn (vd. khi trang bấm Làm mới): lần mở chi tiết đơn kế tiếp tải lại. */
+  invalidate: () => void;
   mount: () => void;
   dispose: () => void;
   getSnapshot: () => SalesProductCatalogSnapshot;
@@ -24,6 +26,7 @@ export interface SalesProductCatalogController {
 
 export interface UseSalesProductCatalogResult extends SalesProductCatalogSnapshot {
   ensureLoaded: () => Promise<SalesProductOption[] | null>;
+  invalidate: () => void;
 }
 
 const CATALOG_LOAD_ERROR_MESSAGE = 'Không tải được danh mục sản phẩm';
@@ -85,8 +88,15 @@ export function createSalesProductCatalogController(
     return request;
   };
 
+  const invalidate = () => {
+    // Đang tải thì dùng luôn kết quả sắp về (vừa mới gửi); không huỷ để chi tiết đơn đang mở không bị kẹt danh mục rỗng.
+    if (inFlight) return;
+    loaded = false;
+  };
+
   return {
     ensureLoaded,
+    invalidate,
     mount: () => {
       unmounted = false;
     },
@@ -130,11 +140,16 @@ export function useSalesProductCatalog(): UseSalesProductCatalogResult {
     return controllerRef.current ? controllerRef.current.ensureLoaded() : Promise.resolve(null);
   }, []);
 
+  const invalidate = useCallback(() => {
+    controllerRef.current?.invalidate();
+  }, []);
+
   return {
     products: state.products,
     loading: state.loading,
     error: state.error,
     ensureLoaded,
+    invalidate,
   };
 }
 

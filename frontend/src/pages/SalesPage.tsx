@@ -73,7 +73,7 @@ const SalesPage: React.FC = () => {
 
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
-    const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded } = useSalesProductCatalog();
+    const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded, invalidate: invalidateProducts } = useSalesProductCatalog();
     const [customers, setCustomers] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
 
@@ -170,6 +170,8 @@ const SalesPage: React.FC = () => {
     };
 
     const fetchData = async () => {
+        // Làm mới danh sách: lần mở chi tiết đơn kế tiếp tải lại danh mục (giá/tồn mới).
+        invalidateProducts();
         const turn = ++listTurn.current;
         setLoading(true);
         try {
