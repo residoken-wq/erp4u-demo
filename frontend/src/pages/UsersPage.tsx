@@ -34,7 +34,7 @@ const UsersPage: React.FC = () => {
         try {
             const [resUsers, resGroups] = await Promise.all([
                 api.get('/users'),
-                api.get('/users/groups')
+                api.get('/users/groups?lite=1')
             ]);
             setUsers(resUsers.data);
             setGroups(resGroups.data);

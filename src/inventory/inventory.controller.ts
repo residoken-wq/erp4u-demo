@@ -423,8 +423,10 @@ export class InventoryController {
     @Query('status') status?: string,
     @Query('search') search?: string,
     @Req() req?: any,
+    @Query('count_only') countOnly?: string,
   ) {
-    if (!this.salesReturnService) return [];
+    if (!this.salesReturnService) return countOnly === '1' ? { count: 0 } : [];
+    if (countOnly === '1') return this.salesReturnService.countAll({ status, search }, req?.user ?? null);
     return this.salesReturnService.listAll({ status, search }, req?.user ?? null);
   }
 

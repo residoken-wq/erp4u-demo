@@ -278,8 +278,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:689",
-            "src/users/users.controller.ts:40",
-            "src/users/users.controller.ts:92",
+            "src/users/users.controller.ts:41",
+            "src/users/users.controller.ts:93",
             "frontend/src/pages/UsersPage.tsx:101",
             "frontend/src/pages/UsersPage.tsx:36",
             "frontend/src/pages/UsersPage.tsx:112",

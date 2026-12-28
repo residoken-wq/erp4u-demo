@@ -245,8 +245,8 @@
         "src/purchasing/purchasing.controller.ts:98",
         "src/inventory/inventory.controller.ts:130",
         "src/inventory/inventory.controller.ts:145",
-        "src/inventory/purchase-returns.service.ts:2836",
-        "src/inventory/purchase-returns.service.ts:2848",
+        "src/inventory/purchase-returns.service.ts:2846",
+        "src/inventory/purchase-returns.service.ts:2858",
         "frontend/src/components/purchasing/POPayments.tsx:211",
         "frontend/src/components/purchasing/POPayments.tsx:428",
         "src/finance/finance.controller.ts:120"
@@ -1894,7 +1894,7 @@
       "evidence": [
         "frontend/src/App.tsx:691",
         "frontend/src/App.tsx:699",
-        "src/users/users.controller.ts:92",
+        "src/users/users.controller.ts:93",
         "frontend/src/pages/UsersPage.tsx:101",
         "frontend/src/pages/UsersPage.tsx:112",
         "frontend/src/pages/UsersPage.tsx:113",
@@ -2013,7 +2013,7 @@
         "frontend/src/App.tsx:435",
         "frontend/src/App.tsx:463",
         "frontend/src/App.tsx:736",
-        "src/users/users.controller.ts:124",
+        "src/users/users.controller.ts:125",
         "frontend/src/components/sales/SalesDeliveries.tsx:2821",
         "frontend/src/pages/UserGroupsPage.tsx:121",
         "frontend/src/pages/UserGroupsPage.tsx:153",
@@ -3632,7 +3632,7 @@
         "frontend/src/App.tsx:659",
         "frontend/src/App.tsx:176",
         "frontend/src/App.tsx:699",
-        "src/users/users.controller.ts:69",
+        "src/users/users.controller.ts:70",
         "src/common/packages/me-entitlements.controller.ts:10",
         "src/common/packages/entitlement.guard.ts:38",
         "frontend/src/pages/UsersPage.tsx:60",
@@ -5405,8 +5405,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:689",
-        "src/users/users.controller.ts:40",
-        "src/users/users.controller.ts:92",
+        "src/users/users.controller.ts:41",
+        "src/users/users.controller.ts:93",
         "frontend/src/pages/UsersPage.tsx:101",
         "frontend/src/pages/UsersPage.tsx:36",
         "frontend/src/pages/UsersPage.tsx:112",
@@ -6494,8 +6494,8 @@
         "frontend/src/App.tsx:434",
         "frontend/src/App.tsx:691",
         "frontend/src/App.tsx:435",
-        "src/users/users.controller.ts:102",
-        "src/users/users.controller.ts:126"
+        "src/users/users.controller.ts:103",
+        "src/users/users.controller.ts:127"
       ],
       "related": [
         "COR-005",
@@ -8706,16 +8706,16 @@
         "frontend/src/components/purchasing/PurchaseReturnListPanel.tsx:200",
         "frontend/src/components/purchasing/PurchaseReturnListPanel.tsx:566",
         "frontend/src/components/purchasing/PurchaseReturnListPanel.tsx:578",
-        "src/inventory/purchase-returns.controller.ts:204",
-        "src/inventory/purchase-returns.controller.ts:222",
+        "src/inventory/purchase-returns.controller.ts:206",
+        "src/inventory/purchase-returns.controller.ts:224",
         "src/finance/finance.service.ts:203",
         "src/finance/finance.service.ts:671",
         "src/finance/finance.service.ts:732",
-        "src/inventory/purchase-returns.service.ts:2783",
-        "src/inventory/purchase-returns.service.ts:2836",
-        "src/inventory/purchase-returns.service.ts:2848",
+        "src/inventory/purchase-returns.service.ts:2793",
+        "src/inventory/purchase-returns.service.ts:2846",
         "src/inventory/purchase-returns.service.ts:2858",
-        "src/inventory/purchase-returns.service.ts:3062"
+        "src/inventory/purchase-returns.service.ts:2868",
+        "src/inventory/purchase-returns.service.ts:3072"
       ],
       "related": [
         "INV-022"
@@ -9295,19 +9295,19 @@
         "src/sales/sales-return.controller.ts:182",
         "src/sales/sales-return.controller.ts:193",
         "src/sales/sales-return.service.ts:71",
-        "src/sales/sales-return.service.ts:1102",
-        "src/sales/sales-return.service.ts:1173",
-        "src/sales/sales-return.service.ts:1811",
-        "src/sales/sales-return.service.ts:2557",
-        "src/sales/sales-return.service.ts:2591",
-        "src/sales/sales-return.service.ts:2740",
-        "src/sales/sales-return.service.ts:3012",
+        "src/sales/sales-return.service.ts:1108",
+        "src/sales/sales-return.service.ts:1179",
+        "src/sales/sales-return.service.ts:1817",
+        "src/sales/sales-return.service.ts:2563",
+        "src/sales/sales-return.service.ts:2597",
+        "src/sales/sales-return.service.ts:2738",
+        "src/sales/sales-return.service.ts:3024",
         "src/sales/sales-return-source.service.ts:214",
         "src/sales/sales-return-source.service.ts:644",
         "src/inventory/inventory.controller.ts:309",
-        "src/sales/sales-return.service.ts:2887",
-        "src/sales/sales-return.service.ts:2885",
-        "src/sales/sales-return.service.ts:2918",
+        "src/sales/sales-return.service.ts:2899",
+        "src/sales/sales-return.service.ts:2897",
+        "src/sales/sales-return.service.ts:2930",
         "src/finance/accounting-periods.service.ts:235",
         "src/finance/accounting-periods.service.ts:241"
       ],
@@ -11497,10 +11497,10 @@
         "frontend/src/App.tsx:683",
         "frontend/src/App.tsx:689",
         "frontend/src/config/packages.ts:52",
-        "src/users/users.controller.ts:25",
-        "src/users/users.controller.ts:69",
-        "src/users/users.controller.ts:72",
-        "src/users/users.controller.ts:102",
+        "src/users/users.controller.ts:26",
+        "src/users/users.controller.ts:70",
+        "src/users/users.controller.ts:73",
+        "src/users/users.controller.ts:103",
         "frontend/src/pages/UsersPage.tsx:36",
         "frontend/src/pages/UsersPage.tsx:60",
         "frontend/src/pages/UsersPage.tsx:69",
@@ -14872,7 +14872,7 @@
         "frontend/src/pages/PriceListPage.tsx:374",
         "frontend/src/pages/PriceListPage.tsx:379",
         "frontend/src/pages/PriceListPage.tsx:387",
-        "src/users/users.controller.ts:103"
+        "src/users/users.controller.ts:104"
       ],
       "related": [
         "SAL-015",
@@ -16265,9 +16265,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/users/users.controller.ts:69",
-        "src/users/users.controller.ts:76",
-        "src/users/users.controller.ts:102",
+        "src/users/users.controller.ts:70",
+        "src/users/users.controller.ts:77",
+        "src/users/users.controller.ts:103",
         "frontend/src/App.tsx:689",
         "frontend/src/App.tsx:187",
         "frontend/src/pages/UsersPage.tsx:36",
@@ -16356,9 +16356,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/users/users.controller.ts:102",
-        "src/users/users.controller.ts:116",
-        "src/users/users.controller.ts:124",
+        "src/users/users.controller.ts:103",
+        "src/users/users.controller.ts:117",
+        "src/users/users.controller.ts:125",
         "frontend/src/pages/UserGroupsPage.tsx:202",
         "frontend/src/App.tsx:435",
         "frontend/src/App.tsx:464",
@@ -16372,8 +16372,8 @@
         "frontend/src/pages/UserGroupsPage.tsx:179",
         "frontend/src/pages/UserGroupsPage.tsx:197",
         "frontend/src/pages/UserGroupsPage.tsx:247",
-        "src/users/users.service.ts:304",
-        "src/users/users.service.ts:365"
+        "src/users/users.service.ts:305",
+        "src/users/users.service.ts:366"
       ],
       "related": [
         "COR-004",

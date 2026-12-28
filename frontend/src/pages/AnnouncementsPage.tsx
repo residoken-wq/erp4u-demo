@@ -55,7 +55,7 @@ const AnnouncementsPage: React.FC = () => {
         try {
             const [res, groupsRes] = await Promise.all([
                 api.get('/announcements'),
-                api.get('/users/groups').catch(() => ({ data: [] }))
+                api.get('/users/groups?lite=1').catch(() => ({ data: [] }))
             ]);
             setAnnouncements(res.data);
             setGroups(groupsRes.data || []);

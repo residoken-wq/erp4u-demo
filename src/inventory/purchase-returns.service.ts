@@ -9,7 +9,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, ILike, In, Not, Repository } from 'typeorm';
 import {
   INVENTORY_REVERSAL_LOCK_NAMESPACE,
   PURCHASE_RETURN_CREATE_LOCK_NAMESPACE,
@@ -220,6 +220,16 @@ export function settleRequestFingerprint(dto: SettlePurchaseReturnDto = {}): str
     date: date(dto?.date),
     payment_method: text(dto?.payment_method),
   });
+}
+
+interface PurchaseReturnFilters {
+  return_type?: string;
+  status?: string;
+  po_id?: number;
+  supplier_id?: number;
+  goods_issue_id?: number;
+  search?: string;
+  outsourcing_only?: boolean;
 }
 
 @Injectable()
@@ -1647,17 +1657,9 @@ export class PurchaseReturnsService {
     throw new BadRequestException('Cần đối soát thành phần nhập gốc của combo ' + product.sku);
   }
 
-  async listAll(filters?: {
-    return_type?: string;
-    status?: string;
-    po_id?: number;
-    supplier_id?: number;
-    goods_issue_id?: number;
-    search?: string;
-    outsourcing_only?: boolean;
-  }) {
+  private listWhere(filters?: PurchaseReturnFilters) {
     const where: any = {};
-    if (filters?.outsourcing_only && filters.return_type && filters.return_type !== 'OUTSOURCING_MATERIAL_RETURN') return [];
+    if (filters?.outsourcing_only && filters.return_type && filters.return_type !== 'OUTSOURCING_MATERIAL_RETURN') return null;
     if (filters?.return_type) where.return_type = filters.return_type;
     if (filters?.outsourcing_only) where.return_type = 'OUTSOURCING_MATERIAL_RETURN';
     if (filters?.status) where.status = filters.status;
@@ -1665,7 +1667,28 @@ export class PurchaseReturnsService {
     if (filters?.supplier_id) where.supplier_id = filters.supplier_id;
     if (filters?.goods_issue_id) where.goods_issue_id = filters.goods_issue_id;
 
-    const rows = await this.returnRepo.find({
+    const search = filters?.search?.trim();
+    if (!search) return where;
+    // Keep substring searches literal, including SQL wildcard characters.
+    const match = ILike('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+    return [
+      { code: match },
+      { purchase_order: { po_code: match } },
+      { supplier: { name: match } },
+      { goods_receipt: { code: match } },
+      { goods_issue: { code: match } },
+    ].map(condition => ({ ...where, ...condition }));
+  }
+
+  async countAll(filters?: PurchaseReturnFilters) {
+    const where = this.listWhere(filters);
+    return { count: where ? await this.returnRepo.count({ where }) : 0 };
+  }
+
+  async listAll(filters?: PurchaseReturnFilters) {
+    const where = this.listWhere(filters);
+    if (!where) return [];
+    return this.returnRepo.find({
       where,
       relations: [
         'supplier',
@@ -1679,19 +1702,6 @@ export class PurchaseReturnsService {
       ],
       order: { created_at: 'DESC', id: 'DESC' },
     });
-
-    if (filters?.search && filters.search.trim()) {
-      const q = filters.search.trim().toLowerCase();
-      return rows.filter(
-        (r) =>
-          r.code?.toLowerCase().includes(q) ||
-          r.purchase_order?.po_code?.toLowerCase().includes(q) ||
-          r.supplier?.name?.toLowerCase().includes(q) ||
-          r.goods_receipt?.code?.toLowerCase().includes(q) ||
-          r.goods_issue?.code?.toLowerCase().includes(q),
-      );
-    }
-    return rows;
   }
 
   async getDetail(id: number, outsourcingOnly = false) {
