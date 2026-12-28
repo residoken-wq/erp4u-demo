@@ -300,6 +300,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       {} as any,
     );
 
+    jest.spyOn(service as any, 'getNetSalesRevenueByMonth').mockResolvedValue(new Map());
     return { service, capturedBetween, orderRepo, transRepo };
   }
 

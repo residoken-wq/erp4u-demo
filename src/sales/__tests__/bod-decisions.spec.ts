@@ -284,8 +284,8 @@ describe('BOD Dashboard 7 decisions (BOD-DECISIONS)', () => {
       { id: 1, groupId: 1 },
     );
 
-    expect(spies.forecast).toHaveBeenCalledWith(12, expect.any(Promise));
-    expect(spies.monthlyTrend).toHaveBeenCalledWith(12, expect.any(Promise));
+    expect(spies.forecast).toHaveBeenCalledWith(12, expect.any(Promise), expect.any(Date));
+    expect(spies.monthlyTrend).toHaveBeenCalledWith(12, expect.any(Promise), expect.any(Date));
     expect(spies.lostReasons).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), 12);
     expect(spies.scorecard).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), undefined);
     expect(spies.ar).toHaveBeenCalledWith(undefined);
@@ -309,8 +309,8 @@ describe('BOD Dashboard 7 decisions (BOD-DECISIONS)', () => {
       { startDate: '2026-12-01', endDate: '2026-12-31', assignedToId: 23 },
       { id: 12, groupId: 2 },
     );
-    expect(spies.forecast).toHaveBeenLastCalledWith(-1, expect.any(Promise));
-    expect(spies.monthlyTrend).toHaveBeenLastCalledWith(-1, expect.any(Promise));
+    expect(spies.forecast).toHaveBeenLastCalledWith(-1, expect.any(Promise), expect.any(Date));
+    expect(spies.monthlyTrend).toHaveBeenLastCalledWith(-1, expect.any(Promise), expect.any(Date));
     expect(spies.lostReasons).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Date), -1);
     expect(spies.scorecard).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Date), -1);
     expect(spies.ar).toHaveBeenLastCalledWith(-1);

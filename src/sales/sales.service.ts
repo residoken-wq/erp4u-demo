@@ -4803,9 +4803,11 @@ export class SalesService {
 
         // === 5. FORECAST DATA ===
         // 12 tháng gần nhất tính 1 lần (2 truy vấn), dùng chung cho dự báo (3 tháng trước) và xu hướng.
-        const netSalesByMonth = this.getNetSalesRevenueByMonth(this.trailingMonthKeys(), assignedToId);
+        // Một mốc giờ `now` duy nhất cho danh sách tháng, dự báo và xu hướng (tránh lệch khi vượt biên 17:00Z cuối tháng).
+        const analyticsNow = new Date();
+        const netSalesByMonth = this.getNetSalesRevenueByMonth(this.trailingMonthKeys(analyticsNow), assignedToId);
         netSalesByMonth.catch(() => undefined);
-        const forecastData = await this.calculateForecastData(assignedToId, netSalesByMonth);
+        const forecastData = await this.calculateForecastData(assignedToId, netSalesByMonth, analyticsNow);
 
         // === 6. TOP PRODUCTS ===
         const topProducts = await this.calculateTopProductsData(start, end, assignedToId, filters.productType);
@@ -4819,7 +4821,7 @@ export class SalesService {
             : undefined;
 
         // === 9. MONTHLY TREND (12 months) ===
-        const monthlyTrend = await this.calculateMonthlyTrendData(assignedToId, netSalesByMonth);
+        const monthlyTrend = await this.calculateMonthlyTrendData(assignedToId, netSalesByMonth, analyticsNow);
 
         // === 10. TOP CUSTOMERS ===
         const topCustomers = await this.calculateTopCustomersData(start, end, assignedToId, ownerId);
@@ -4843,8 +4845,8 @@ export class SalesService {
     }
 
     /**
-     * Doanh thu thuần theo tháng giờ VN cho `monthKeys` (YYYY-MM): 2 truy vấn (doanh số theo ngày bán + trả hàng theo
-     * ngày ghi nhận) thay cho 1 truy vấn/tháng. Cùng quy tắc addNetSalesRevenue: loại báo giá/huỷ/đơn nội bộ,
+     * Doanh thu thuần theo tháng giờ VN cho `monthKeys` (YYYY-MM): 1 câu SQL (doanh số +amount UNION ALL trả hàng -amount,
+     * SUM theo tháng, cùng một snapshot) thay cho 1 truy vấn/tháng. Cùng quy tắc addNetSalesRevenue: loại báo giá/huỷ/đơn nội bộ,
      * trả hàng RECEIVED/COMPLETED của đơn hợp lệ (kể cả đơn bán ngoài kỳ), lọc người bán.
      */
     async getNetSalesRevenueByMonth(monthKeys: string[], assignedToId?: number): Promise<Map<string, number>> {
@@ -4854,6 +4856,7 @@ export class SalesService {
             revenueExcludedStatuses: [SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED],
             revenueReturnStatuses: ['RECEIVED', 'COMPLETED'],
             [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+            ...(assignedToId !== undefined ? { revenueOwnerId: assignedToId } : {}),
         };
         const bucket = (column: string) => {
             const whens = monthKeys.map((key, i) => {
@@ -4871,7 +4874,7 @@ export class SalesService {
         const scope = <Q extends SelectQueryBuilder<any>>(query: Q) => {
             query.andWhere('o.status NOT IN (:...revenueExcludedStatuses)')
                 .andWhere(excludeInternalProductionSql('o'));
-            if (assignedToId !== undefined) query.andWhere('o.assigned_to_id = :revenueOwnerId', { revenueOwnerId: assignedToId });
+            if (assignedToId !== undefined) query.andWhere('o.assigned_to_id = :revenueOwnerId');
             return query;
         };
 
@@ -4879,20 +4882,24 @@ export class SalesService {
             .select(orderBucket, 'ns_month')
             .addSelect('COALESCE(SUM(o.total_amount), 0)', 'amount')
             .where(`o.order_date BETWEEN :nsAllStart AND :nsAllEnd`))
-            .groupBy('ns_month')
-            .setParameters({ ...params, nsAllStart: allStart, nsAllEnd: allEnd });
+            .groupBy('ns_month');
         const returnsQuery = scope(this.orderRepo.createQueryBuilder('o')
             .innerJoin('SalesReturn', 'sr', 'sr.sales_order_id = o.id')
             .select(returnBucket, 'ns_month')
-            .addSelect('COALESCE(SUM(sr.total_received_amount), 0)', 'amount')
+            .addSelect('-COALESCE(SUM(sr.total_received_amount), 0)', 'amount')
             .where('sr.status IN (:...revenueReturnStatuses)')
             .andWhere('COALESCE(sr.received_at, sr.completed_at) BETWEEN :nsAllStart AND :nsAllEnd'))
-            .groupBy('ns_month')
-            .setParameters({ ...params, nsAllStart: allStart, nsAllEnd: allEnd });
+            .groupBy('ns_month');
 
-        const [sales, returns] = await Promise.all([salesQuery.getRawMany(), returnsQuery.getRawMany()]);
-        for (const row of sales) if (row.ns_month && result.has(row.ns_month)) result.set(row.ns_month, result.get(row.ns_month)! + Number(row.amount ?? 0));
-        for (const row of returns) if (row.ns_month && result.has(row.ns_month)) result.set(row.ns_month, result.get(row.ns_month)! - Number(row.amount ?? 0));
+        // Giữ numeric trong SQL tới khi có doanh thu thuần từng tháng; chỉ đổi sang Number ở cuối.
+        const rows = await this.orderRepo.manager.createQueryBuilder()
+            .select('u.ns_month', 'ns_month')
+            .addSelect('SUM(u.amount)', 'amount')
+            .from(`(${salesQuery.getQuery()} UNION ALL ${returnsQuery.getQuery()})`, 'u')
+            .groupBy('u.ns_month')
+            .setParameters({ ...params, nsAllStart: allStart, nsAllEnd: allEnd })
+            .getRawMany();
+        for (const row of rows) if (row.ns_month && result.has(row.ns_month)) result.set(row.ns_month, Number(row.amount ?? 0));
         return result;
     }
 
@@ -5462,8 +5469,7 @@ export class SalesService {
         });
     }
 
-    private async calculateForecastData(assignedToId?: number, netSalesByMonth?: Promise<Map<string, number>>) {
-        const now = new Date();
+    private async calculateForecastData(assignedToId?: number, netSalesByMonth?: Promise<Map<string, number>>, now: Date = new Date()) {
         const months = [];
         const currentMonth = new Date(todayVN(now).slice(0, 7) + '-01T00:00:00Z');
 
@@ -5810,9 +5816,9 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: MONTHLY TREND 12 MONTHS =====================
-    private async calculateMonthlyTrendData(assignedToId?: number, netSalesByMonth?: Promise<Map<string, number>>) {
+    private async calculateMonthlyTrendData(assignedToId?: number, netSalesByMonth?: Promise<Map<string, number>>, now: Date = new Date()) {
         try {
-            const currentMonth = new Date(todayVN().slice(0, 7) + '-01T00:00:00Z');
+            const currentMonth = new Date(todayVN(now).slice(0, 7) + '-01T00:00:00Z');
             const firstMonth = new Date(currentMonth);
             firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 11);
             const startDate = monthBoundsVN(firstMonth.toISOString().slice(0, 7)).start;
@@ -5830,7 +5836,7 @@ export class SalesService {
             const orders = await ordersQuery.getRawMany();
 
             const monthlyCents = await this.loadPaidRevenueCentsByMonth(startDate, endDate, assignedToId);
-            const netByMonth = await (netSalesByMonth ?? this.getNetSalesRevenueByMonth(this.trailingMonthKeys(), assignedToId));
+            const netByMonth = await (netSalesByMonth ?? this.getNetSalesRevenueByMonth(this.trailingMonthKeys(now), assignedToId));
 
             const months = [];
             for (let i = 11; i >= 0; i--) {
