@@ -65,21 +65,71 @@ export class PfoDemandService {
             return true;
         });
 
-        const stocks = await this.inventoryService.getAllStocks();
-        const stockMap = new Map<string, number>();
-        // Build stock map for ALL warehouses (excluding KHO_MAU)
-        const stockMapAll = new Map<string, number>();
+        if (filteredOrders.length === 0) return [];
 
-        stocks.forEach(s => {
-            if (s.item_type === 'PRODUCT' && s.warehouse_code === 'KHO_TP') {
-                const key = String(s.item_id);
-                stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity));
+        // Batch-load combo components once per distinct combo SKU
+        const comboSkus = [
+            ...new Set(
+                filteredOrders.flatMap(o =>
+                    (o.items || [])
+                        .filter(item => item.product?.product_type === 'COMBO' && item.product?.sku)
+                        .map(item => item.product.sku),
+                ),
+            ),
+        ];
+        const comboComponentsMap = new Map<string, any[]>();
+        if (comboSkus.length > 0) {
+            if (typeof this.productsService.getComboComponentsBySkus === 'function') {
+                const loaded = await this.productsService.getComboComponentsBySkus(comboSkus);
+                loaded.forEach((v, k) => comboComponentsMap.set(k, v));
+            } else {
+                for (const sku of comboSkus) {
+                    comboComponentsMap.set(sku, await this.productsService.getComboComponents(sku));
+                }
             }
-            if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
-                const key = String(s.item_id);
-                stockMapAll.set(key, (stockMapAll.get(key) || 0) + Number(s.quantity));
+        }
+
+        // Collect only product IDs referenced by order items and combo children
+        const neededProductIds = new Set<number>();
+        for (const o of filteredOrders) {
+            for (const item of o.items || []) {
+                if (item.product?.id) {
+                    neededProductIds.add(Number(item.product.id));
+                }
+                if (item.product?.product_type === 'COMBO' && item.product?.sku) {
+                    const components = comboComponentsMap.get(item.product.sku) || [];
+                    for (const c of components) {
+                        if (c.child_product?.id) {
+                            neededProductIds.add(Number(c.child_product.id));
+                        }
+                    }
+                }
             }
-        });
+        }
+
+        const productIds = [...neededProductIds];
+        let stockMap: Map<number, number>;
+        let stockMapAll: Map<number, number>;
+        if (typeof this.inventoryService.getProductStockTotalsWithTp === 'function') {
+            const totals = await this.inventoryService.getProductStockTotalsWithTp(productIds);
+            stockMap = totals.tp;
+            stockMapAll = totals.all;
+        } else {
+            const stocks = await this.inventoryService.getAllStocks(productIds, 'PRODUCT');
+            stockMap = new Map<number, number>();
+            // Build stock map for ALL warehouses (excluding KHO_MAU)
+            stockMapAll = new Map<number, number>();
+            stocks.forEach(s => {
+                if (s.item_type === 'PRODUCT' && s.warehouse_code === 'KHO_TP') {
+                    const key = Number(s.item_id);
+                    stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity));
+                }
+                if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
+                    const key = Number(s.item_id);
+                    stockMapAll.set(key, (stockMapAll.get(key) || 0) + Number(s.quantity));
+                }
+            });
+        }
 
         const enrichedOrders = [];
         for (const o of filteredOrders) {
@@ -97,14 +147,14 @@ export class PfoDemandService {
                 
                 if (product) {
                     if (product.product_type === 'COMBO') {
-                        const components = await this.productsService.getComboComponents(product.sku);
+                        const components = product.sku ? (comboComponentsMap.get(product.sku) || []) : [];
                         if (components && components.length > 0) {
                             let minStockTp = Infinity;
                             let minStockAll = Infinity;
                             let minAvailableAll = Infinity;
                             for (const c of components) {
                                 if (c.child_product) {
-                                    const childId = String(c.child_product.id);
+                                    const childId = Number(c.child_product.id);
                                     const childStockTp = stockMap.get(childId) || 0;
                                     const childStockAll = stockMapAll.get(childId) || 0;
                                     const childApproved = Number(c.child_product.approved_booking_stock || 0);
@@ -126,8 +176,9 @@ export class PfoDemandService {
                             availableStock = minAvailableAll === Infinity ? 0 : minAvailableAll;
                         }
                     } else {
-                        stock = stockMap.get(String(product.id)) || 0;
-                        totalStock = stockMapAll.get(String(product.id)) || 0;
+                        const productId = Number(product.id);
+                        stock = stockMap.get(productId) || 0;
+                        totalStock = stockMapAll.get(productId) || 0;
                         availableStock = Math.max(0, totalStock - approvedBooking);
                     }
                 }
