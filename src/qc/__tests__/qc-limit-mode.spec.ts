@@ -32,7 +32,16 @@ describe('QCService & QCController limit_mode (GET /qc?limit_mode=1)', () => {
         const where = opts?.where || {};
         let rows = dataset.filter((row) => {
           if (where.type !== undefined && row.type !== where.type) return false;
-          if (where.status !== undefined && row.status !== where.status) return false;
+          if (where.status !== undefined) {
+            const st = where.status;
+            if (st && typeof st === 'object' && st.type === 'in') {
+              if (!st.value.includes(row.status)) return false;
+            } else if (st && typeof st === 'object' && st.type === 'not') {
+              const inner = st.child ?? st.value;
+              const excluded = Array.isArray(inner) ? inner : inner?.value;
+              if (Array.isArray(excluded) && excluded.includes(row.status)) return false;
+            } else if (row.status !== st) return false;
+          }
           if (where.supplier_id !== undefined && row.supplier_id !== where.supplier_id) return false;
           if (where.po_id !== undefined && row.po_id !== where.po_id) return false;
           return true;
@@ -74,26 +83,22 @@ describe('QCService & QCController limit_mode (GET /qc?limit_mode=1)', () => {
     });
   });
 
-  it('returns truncated=false when total records <= 500 in limit_mode=1', async () => {
+  it('returns truncated=false when total records <= 500 in limit_mode=1, open inspections first', async () => {
     const dataset = makeInspections(500);
-    const { controller, qcRepo } = createHarness(dataset);
+    const { controller } = createHarness(dataset);
 
     const res: any = await controller.getAll(undefined, undefined, undefined, undefined, '1');
 
-    expect(qcRepo.find).toHaveBeenCalledWith({
-      where: {},
-      relations: ['supplier', 'purchase_order', 'defect_items'],
-      order: { created_at: 'DESC', id: 'DESC' },
-      take: 501,
-    });
     expect(res.limit).toBe(500);
     expect(res.truncated).toBe(false);
     expect(res.items).toHaveLength(500);
+    const firstDone = res.items.findIndex((r: any) => r.status === QCStatus.PASSED);
+    expect(res.items.slice(0, firstDone).every((r: any) => r.status === QCStatus.PENDING)).toBe(true);
+    expect(res.items.slice(firstDone).every((r: any) => r.status === QCStatus.PASSED)).toBe(true);
     expect(res.items[0].id).toBe(500);
-    expect(res.items[499].id).toBe(1);
   });
 
-  it('returns truncated=true and 500 items ordered by created_at DESC, id DESC when 501 records exist', async () => {
+  it('returns truncated=true and 500 items when 501 records exist', async () => {
     const dataset = makeInspections(501, true);
     const { controller } = createHarness(dataset);
 
@@ -102,8 +107,19 @@ describe('QCService & QCController limit_mode (GET /qc?limit_mode=1)', () => {
     expect(res.limit).toBe(500);
     expect(res.truncated).toBe(true);
     expect(res.items).toHaveLength(500);
-    expect(res.items[0].id).toBe(501);
-    expect(res.items[499].id).toBe(2);
+  });
+
+  it('keeps an old PENDING inspection behind 500 newer completed ones', async () => {
+    const dataset = makeInspections(501).map((r) => ({ ...r, status: QCStatus.PASSED }));
+    dataset[0] = { ...dataset[0], status: QCStatus.PENDING }; // id 1 = cũ nhất
+    const { controller } = createHarness(dataset);
+
+    const res: any = await controller.getAll(undefined, undefined, undefined, undefined, '1');
+
+    expect(res.truncated).toBe(true);
+    expect(res.items).toHaveLength(500);
+    expect(res.items[0].id).toBe(1);
+    expect(res.items[0].status).toBe(QCStatus.PENDING);
   });
 
   it('applies filters and showSupplierDefectMetrics in limit_mode', async () => {

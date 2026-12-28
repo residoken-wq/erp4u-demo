@@ -687,7 +687,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'src/qc/qc.controller.ts:51',
             'src/qc/qc.controller.ts:71',
             'src/purchasing/purchasing.controller.ts:28',
-            'src/qc/qc.service.ts:79',
+            'src/qc/qc.service.ts:92',
         ],
         related: ['PRD-023', 'PRD-024', 'PRD-025', 'GLO-012'],
         title: "Ghi lỗi và hướng xử lý trên phiếu QC",

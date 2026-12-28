@@ -268,7 +268,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'src/qc/qc.controller.ts:58',
             'src/qc/qc.controller.ts:64',
             'src/purchasing/purchasing.controller.ts:28',
-            'src/qc/qc.service.ts:119',
+            'src/qc/qc.service.ts:132',
         ],
         related: ['PRD-022', 'PRD-023', 'PRD-024', 'PRD-026'],
         title: "Tạo và hoàn thành phiếu QC nghiệm thu",

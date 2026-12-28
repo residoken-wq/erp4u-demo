@@ -313,7 +313,7 @@ const QCPage: React.FC = () => {
                                 <Alert
                                     type="info"
                                     showIcon
-                                    message="Đang hiển thị 500 phiếu gần nhất"
+                                    message="Đang hiển thị 500 phiếu: phiếu chờ/đang kiểm trước, sau đó các phiếu gần nhất"
                                     style={{ marginBottom: 12 }}
                                 />
                             )}

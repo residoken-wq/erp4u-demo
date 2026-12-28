@@ -316,7 +316,7 @@ const ProductionDashboardPage: React.FC = () => {
                                 </Col>
                             </Row>
 
-                            {assignmentSummary.total_count > 0 ? (
+                            {(assignmentSummary.total_count > 0 || assignmentSummary.recent.length > 0) ? (
                                 <Table
                                     dataSource={assignmentSummary.recent}
                                     rowKey="id"
