@@ -1,5 +1,5 @@
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards, Optional } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards, Optional } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { CustomerType } from './customer.entity';
 import { CUSTOMER_FINANCE_VIEW } from './customer-credit-visibility.interceptor';
@@ -9,6 +9,43 @@ import { RequirePermission, Perm } from '../auth/permissions.decorator';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
+
+const INT_RE = /^\d+$/;
+
+/** Kiểm tham số phân trang của GET /customers; trả null khi không có `page` (giữ hành vi cũ). */
+export function parseCustomerPageQuery(raw: {
+  page?: string; page_size?: string; q?: string; sort?: string;
+  limit?: string; compact?: string; lite?: string;
+}): { page: number; pageSize: number; q: string; sort: 'id:asc' | 'id:desc' } | null {
+  if (raw.page === undefined) return null;
+  if (raw.limit !== undefined || raw.compact !== undefined || raw.lite !== undefined) {
+    throw new BadRequestException('page không dùng chung với lite/compact/limit');
+  }
+  const str = (v: unknown, name: string): string => {
+    if (typeof v !== 'string') throw new BadRequestException(`${name} không hợp lệ`);
+    return v;
+  };
+  const pageStr = str(raw.page, 'page');
+  if (!INT_RE.test(pageStr) || Number(pageStr) < 1 || !Number.isSafeInteger(Number(pageStr))) {
+    throw new BadRequestException('page phải là số nguyên >= 1');
+  }
+  let pageSize = 20;
+  if (raw.page_size !== undefined) {
+    const ps = str(raw.page_size, 'page_size');
+    if (!INT_RE.test(ps) || Number(ps) < 1 || Number(ps) > 100) {
+      throw new BadRequestException('page_size phải là số nguyên từ 1 đến 100');
+    }
+    pageSize = Number(ps);
+  }
+  let sort: 'id:asc' | 'id:desc' = 'id:desc';
+  if (raw.sort !== undefined) {
+    if (raw.sort !== 'id:asc' && raw.sort !== 'id:desc') throw new BadRequestException('sort chỉ nhận id:asc hoặc id:desc');
+    sort = raw.sort;
+  }
+  let q = '';
+  if (raw.q !== undefined) q = str(raw.q, 'q').slice(0, 100);
+  return { page: Number(pageStr), pageSize, q, sort };
+}
 
 @Controller('customers')
 @CorePackage()
@@ -44,7 +81,20 @@ export class CustomersController {
     @Req() req?: any,
     @Query('include_inactive') includeInactive?: string,
     @Query('lite') lite?: string,
+    @Query('page') page?: string,
+    @Query('page_size') pageSize?: string,
+    @Query('q') q?: string,
+    @Query('sort') sort?: string,
   ) {
+    const paging = parseCustomerPageQuery({ page, page_size: pageSize, q, sort, limit, compact, lite });
+    if (paging) {
+      const result = await this.s.findPage({
+        page: paging.page, pageSize: paging.pageSize, q: paging.q, sort: paging.sort,
+        type, includeInactive: parseIncludeInactive(includeInactive),
+      }, req?.user ?? null);
+      const allowFin = await this.canViewFinance(req);
+      return { items: result.items.map((row) => this.stripCreditBalance(row, allowFin)), total: result.total };
+    }
     const isLite = lite === '1' || lite === 'true';
     const rows = await this.s.findAll({
       type,
