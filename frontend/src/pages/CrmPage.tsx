@@ -177,6 +177,9 @@ const CrmPage: React.FC = () => {
     const [leads, setLeads] = useState<any[]>([]);
     const [quotes, setQuotes] = useState<any[]>([]);
     const [orders, setOrders] = useState<any[]>([]);
+    // Khách có ít nhất 1 dòng bán hàng (kể cả báo giá, đơn huỷ) — thay quan hệ customer.orders mà /customers?lite=1 không trả.
+    const [customerIdsWithSales, setCustomerIdsWithSales] = useState<Set<number>>(() => new Set());
+    const [salesListLoaded, setSalesListLoaded] = useState(false);
     const [products, setProducts] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
 
@@ -250,7 +253,7 @@ const CrmPage: React.FC = () => {
         try {
             const [resCust, resSales, resProd, resUsers] = await Promise.all([
                 api.get('/customers?lite=1'),
-                api.get('/sales?lite=1').catch(e => ({ data: [] })),
+                api.get('/sales?lite=1').catch(() => ({ data: null })),
                 api.get('/products').catch(e => ({ data: [] })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
@@ -262,7 +265,12 @@ const CrmPage: React.FC = () => {
             setLeads(custData.filter((c: any) => c.type === 'LEAD').sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
 
             // Sales
-            const salesData = Array.isArray(resSales.data) ? resSales.data : [];
+            const salesLoaded = Array.isArray(resSales.data);
+            const salesData = salesLoaded ? resSales.data : [];
+            setSalesListLoaded(salesLoaded);
+            setCustomerIdsWithSales(new Set<number>(salesData
+                .map((row: any) => Number(row.customer?.id ?? row.customer_id))
+                .filter((id: number) => Number.isInteger(id) && id > 0)));
             setQuotes(salesData.filter((row: any) => isQuoteRow(row)));
             setOrders(salesData.filter((s: any) => !['QUOTATION', 'CANCELLED'].includes(s.status)));
 
@@ -386,11 +394,22 @@ const CrmPage: React.FC = () => {
     };
 
     // Detect returning customer when selecting from existing list
-    const handleCustomerSelect = (customerId: number) => {
+    const customerHasSales = async (customerId: number, selected: any): Promise<boolean> => {
+        if (Array.isArray(selected?.orders)) return selected.orders.length > 0;
+        if (salesListLoaded) return customerIdsWithSales.has(customerId);
+        // Danh sách bán hàng tải lỗi: hỏi chi tiết khách (có quan hệ orders), không coi lỗi là "chưa có đơn".
+        try {
+            const res = await api.get(`/customers/${customerId}`);
+            return Array.isArray(res.data?.orders) && res.data.orders.length > 0;
+        } catch {
+            return false;
+        }
+    };
+
+    const handleCustomerSelect = async (customerId: number) => {
         const selected = allCustomers.find((c: any) => c.id === customerId);
         if (selected) {
-            const hasOrders = (selected.orders && selected.orders.length > 0)
-                || orders.some((o: any) => (o.customer?.id ?? o.customer_id) === customerId);
+            const hasOrders = await customerHasSales(customerId, selected);
             const isExistingCustomer = selected.type === 'CUSTOMER';
             const isExistingLead = selected.type === 'LEAD';
 
