@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { registerHooks } from 'node:module';
+import React, { act } from 'react';
+import { JSDOM } from 'jsdom';
 import type { HelpTopic, KnowledgeVideoItem } from '../../data/help/types.ts';
 import {
   getCachedHelpContent,
@@ -35,6 +38,80 @@ function makeVideo(id: string, title: string): KnowledgeVideoItem {
 
 const fallbackTopics = [makeTopic('SAL-001', 'Bài viết bundle')];
 const fallbackVideos = [makeVideo('video-bundle', 'Video bundle')];
+
+test('mount stays idle, concurrent opens share one GET and reopening uses the cache', async () => {
+  resetHelpContentCache();
+  const dom = new JSDOM('<div id="root"></div>');
+  const globals = globalThis as any;
+  const previous = [globals.window, globals.document, globals.IS_REACT_ACT_ENVIRONMENT];
+  globals.window = dom.window;
+  globals.document = dom.window.document;
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  const { createRoot } = await import('react-dom/client');
+  const container = document.getElementById('root')!;
+  const root = createRoot(container);
+  const calls: string[] = [];
+  let finish!: (result: unknown) => void;
+  const pending = new Promise(resolve => { finish = resolve; });
+  globals.__helpGet = (url: string) => {
+    calls.push(url);
+    return pending;
+  };
+  const stubs = new Map([
+    ['../utils/api', 'export default { get: globalThis.__helpGet }'],
+    ['../data/help/helpTopicsData', 'export const HELP_TOPICS = [{ id: "bundle" }]'],
+    ['../data/help/knowledgeMediaData', 'export const KNOWLEDGE_MEDIA_LIST = []'],
+  ]);
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (context.parentURL?.endsWith('/useHelpContent.ts')) {
+        const stub = stubs.get(specifier);
+        if (stub) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stub) };
+        if (specifier === './helpContentStore') return next('./helpContentStore.ts', context);
+      }
+      return next(specifier, context);
+    },
+  });
+  try {
+    const { HelpContentProvider, useHelpContent } = await import('../useHelpContent.ts');
+    function Consumer({ open }: { open: boolean }) {
+      const { topics, loading } = useHelpContent(open);
+      return React.createElement('span', null, loading ? 'loading' : topics[0]?.id);
+    }
+    const render = (open: boolean, enabled = true) => act(async () => {
+      root.render(React.createElement(HelpContentProvider, {
+        enabled,
+        children: React.createElement(React.Fragment, null,
+          React.createElement(Consumer, { open }),
+          React.createElement(Consumer, { open }),
+        ),
+      }));
+    });
+    await render(false);
+    assert.equal(container.textContent, 'bundlebundle');
+    assert.deepEqual(calls, []);
+    await render(true);
+    assert.equal(container.textContent, 'loadingloading');
+    assert.deepEqual(calls, ['/help/content']);
+    await act(async () => {
+      finish({ data: { source: 'remote', version: '1', articles: [makeTopic('remote', 'Demo')], videos: [] } });
+    });
+    assert.equal(container.textContent, 'remoteremote');
+    await render(false);
+    await render(true);
+    assert.deepEqual(calls, ['/help/content']);
+    await render(true, false);
+    assert.equal(getCachedHelpContent(), null);
+    assert.deepEqual(calls, ['/help/content']);
+  } finally {
+    hooks.deregister();
+    await act(async () => root.unmount());
+    dom.window.close();
+    delete globals.__helpGet;
+    [globals.window, globals.document, globals.IS_REACT_ACT_ENVIRONMENT] = previous;
+    resetHelpContentCache();
+  }
+});
 
 test('useHelpContent store handles bundle, remote, and network error fallback', async (t) => {
   t.beforeEach(() => {

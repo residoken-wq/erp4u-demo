@@ -39,7 +39,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     const location = useLocation();
     const { articleId } = useParams();
     const { isEnabled, loading } = useEntitlements();
-    const { topics: helpTopics, videos: helpVideos, loading: helpLoading } = useHelpContent();
+    const { topics: helpTopics, videos: helpVideos, loading: helpLoading } = useHelpContent(true);
     const ctx = useMemo<HelpSearchContext>(() => ({
         isPackageEnabled: pkg => !loading && isEnabled(pkg),
         user
@@ -80,14 +80,14 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     };
 
     useEffect(() => {
-        if (!linkedTopic || redirect || activeTab !== 'docs') return;
+        if (helpLoading || !linkedTopic || redirect || activeTab !== 'docs') return;
         if (!location.hash) {
             window.scrollTo({ top: 0 });
             return;
         }
         const anchor = getHelpSectionAnchor(linkedTopic, location.hash);
         if (anchor) document.getElementById(anchor)?.scrollIntoView();
-    }, [linkedTopic, redirect, location.hash, activeTab]);
+    }, [helpLoading, linkedTopic, redirect, location.hash, activeTab]);
 
     // Handle asking AI about a specific topic
     const handleAskAi = (topicTitle: string) => {
@@ -99,8 +99,9 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
         setSearchTerm(keyword);
     };
 
+    if (helpLoading) return <Spin />;
     if (requestedId !== null && !linkedTopic) {
-        if (loading || helpLoading) return <Spin />;
+        if (loading) return <Spin />;
         return <Navigate replace to="/help" state={{ articleUnavailable: true }} />;
     }
     if (redirect) {

@@ -19,7 +19,7 @@ function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserW
     const triggerRef = useRef<HTMLButtonElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const { isEnabled, loading } = useEntitlements();
-    const { topics: helpTopics } = useHelpContent();
+    const { topics: helpTopics, loading: helpLoading } = useHelpContent(open);
     const allTopics = getContextHelp(pathname, helpTopics, {
         isPackageEnabled: pkg => !loading && isEnabled(pkg),
         user,
@@ -52,7 +52,7 @@ function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserW
                     }}
                 >
                     <Space direction="vertical" style={{ maxWidth: 'min(320px, 75vw)' }}>
-                        {topics.map(topic => {
+                        {helpLoading ? <span role="status">Đang tải hướng dẫn…</span> : topics.map(topic => {
                             const status = topic.status ? statuses[topic.status] : undefined;
                             return (
                                 <div key={topic.id}>
@@ -63,7 +63,7 @@ function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserW
                                 </div>
                             );
                         })}
-                        {moreCount > 0 && (
+                        {!helpLoading && moreCount > 0 && (
                             <span>Còn {moreCount} bài khác cho màn hình này trong trang Hướng dẫn.</span>
                         )}
                         <Link to="/help">Xem tất cả hướng dẫn</Link>
