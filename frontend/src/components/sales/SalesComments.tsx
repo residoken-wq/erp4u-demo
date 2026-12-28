@@ -90,31 +90,35 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
     };
     const currentUser = getCurrentUser();
 
-    // Fetch comments
+    const commentsWarned = useRef(false);
+    const commentsRequest = useRef(0);
     const fetchComments = async () => {
+        const request = ++commentsRequest.current;
         try {
             const res = await api.get(`/sales/${orderId}/comments`);
-            setComments(res.data);
-        } catch (e) {
-            console.error('Failed to fetch comments:', e);
-        }
-    };
-
-    // Fetch users for mentions
-    const fetchUsers = async () => {
-        try {
-            const res = await api.get('/lookups/users');
-            setUsers(res.data);
-        } catch (e) {
-            console.error('Failed to fetch users for mentions:', e);
+            if (request === commentsRequest.current) setComments(res.data);
+        } catch {
+            if (request !== commentsRequest.current || commentsWarned.current) return;
+            commentsWarned.current = true;
+            message.warning('Không tải được bình luận mới nhất.');
         }
     };
 
     useEffect(() => {
-        if (orderId) {
-            fetchComments();
-            fetchUsers();
-        }
+        if (!orderId) return;
+        let active = true;
+        commentsWarned.current = false;
+        setComments([]);
+        fetchComments();
+        api.get('/lookups/users').then(res => {
+            if (active) setUsers(res.data);
+        }).catch(() => {
+            if (active) message.warning('Không tải được danh sách gợi ý khi nhập @.');
+        });
+        return () => {
+            active = false;
+            ++commentsRequest.current;
+        };
     }, [orderId]);
 
     // Filter comments by tab

@@ -415,16 +415,29 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }
     };
 
+    const pickAddressesWarned = useRef(false);
+    const pickAddressesRequest = useRef(0);
+    useEffect(() => {
+        pickAddressesWarned.current = false;
+        return () => { ++pickAddressesRequest.current; };
+    }, [order?.id]);
+
     const fetchGhtkPickAddresses = async () => {
+        const request = ++pickAddressesRequest.current;
         try {
             const res = await api.get('/shipping/ghtk/pick-addresses');
+            if (request !== pickAddressesRequest.current) return;
             if (Array.isArray(res.data) && res.data.length > 0) {
                 setGhtkPickAddresses(res.data);
                 if (!selectedPickAddressId) {
                     setSelectedPickAddressId(res.data[0].pick_address_id || 'DEFAULT');
                 }
             }
-        } catch (e) { }
+        } catch {
+            if (request !== pickAddressesRequest.current || pickAddressesWarned.current) return;
+            pickAddressesWarned.current = true;
+            message.warning('Không tải được danh sách kho lấy và trả hàng GHTK.');
+        }
     };
 
     const fetchPackingSpecs = async () => {

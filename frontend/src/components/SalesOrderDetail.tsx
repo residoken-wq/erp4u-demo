@@ -200,7 +200,6 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [revisionModalOpen, setRevisionModalOpen] = useState(false);
 
     // Copy Quotation State
-    const [customerQuotations, setCustomerQuotations] = useState<any[]>([]);
     const [copyQuotationModalOpen, setCopyQuotationModalOpen] = useState(false);
     const [quoteDetailsCache, setQuoteDetailsCache] = useState<Record<number, any>>({});
     const [loadingQuoteId, setLoadingQuoteId] = useState<number | null>(null);
@@ -710,6 +709,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 }
             };
 
+            let failedImages = 0;
             let rowIdx = sheet.rowCount + 1;
             for (let i = 0; i < orderItems.length; i++) {
                 const item = orderItems[i];
@@ -746,7 +746,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 const imgUrl = getDirectLink(item.product?.image_url);
                 if (imgUrl) {
                     const buffer = await downloadImage(imgUrl);
-                    if (buffer) {
+                    if (buffer?.byteLength) {
                         try {
                             const imageId = workbook.addImage({
                                 buffer: buffer,
@@ -756,7 +756,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 tl: { col: 1.1, row: rowIdx - 1 + 0.1 },
                                 ext: { width: 65, height: 65 },
                             });
-                        } catch (e) { console.error('Image add error', e); }
+                        } catch { failedImages++; }
+                    } else {
+                        failedImages++;
                     }
                 }
                 rowIdx++;
@@ -847,7 +849,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
             const buffer = await workbook.xlsx.writeBuffer();
             saveAs(new Blob([buffer]), `${isQuotation ? 'Bao_Gia' : 'Don_Hang'}_${initialData?.order_code || 'New'}.xlsx`);
-            message.success('Xuất Excel thành công!');
+            if (failedImages) message.warning(`Đã xuất, ${failedImages} ảnh không tải được`);
+            else message.success('Xuất Excel thành công!');
         } catch (error) {
             console.error('Export Excel Error:', error);
             message.error('Lỗi khi xuất Excel');
@@ -880,9 +883,40 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         return () => { ++revisionTurn.current; };
     }, [revisionId, initialData]);
 
+    const termsWarned = React.useRef(false);
+    useEffect(() => {
+        termsWarned.current = false;
+    }, [open, initialData?.id, isQuotation]);
+
     useEffect(() => {
         const turn = ++configTurn.current;
         if (open) {
+            const termPrefix = isQuotation ? 'QUOTE' : 'ORDER';
+            const loadTermsList = async () => {
+                let value;
+                try {
+                    const { data } = await api.get(`/system/config/${termPrefix}_TERMS_LIST`);
+                    value = data?.value;
+                } catch {
+                    if (turn !== configTurn.current || termsWarned.current) return;
+                    termsWarned.current = true;
+                    message.warning('Không tải được danh sách mẫu điều khoản.');
+                    return;
+                }
+                if (turn !== configTurn.current) return;
+                try {
+                    const list = value ? JSON.parse(value) : [];
+                    if (Array.isArray(list) && list.every(t => t && typeof t === 'object' && !Array.isArray(t))) {
+                        setQuoteTermsList(list);
+                        return;
+                    }
+                } catch {
+                    // JSON lỗi và dữ liệu sai cấu trúc dùng chung cảnh báo bên dưới.
+                }
+                setQuoteTermsList([]);
+                if (!termsWarned.current) message.warning('Danh sách mẫu điều khoản sai định dạng.');
+                termsWarned.current = true;
+            };
             if (initialData?.id || initialData?.isClone) {
                 // --- EDIT OR CLONE MODE ---
                 const orderDate = dayjs(toVnDateString(initialData.order_date) ?? undefined);
@@ -938,21 +972,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 setOrderItems(initialData.items == null ? undefined : items);
                 calculateTotal(items);
 
-                const custId = initialData?.customer_id || initialData?.customer?.id;
-                if (custId && custId !== -1) {
-                    api.get('/sales?lite=1').then(res => {
-                        const quotes = (res.data || []).filter((o: any) => o.customer?.id === custId && o.id !== initialData?.id);
-                        setCustomerQuotations(quotes);
-                    }).catch(() => {});
-                }
-
-                const termPrefix = isQuotation ? 'QUOTE' : 'ORDER';
-                api.get(`/system/config/${termPrefix}_TERMS_LIST`).catch(() => ({ data: null })).then((listRes) => {
-                     if (turn !== configTurn.current) return;
-                     if (listRes.data?.value) {
-                        try { setQuoteTermsList(JSON.parse(listRes.data.value)); } catch(e) {}
-                     }
-                });
+                void loadTermsList();
             } else {
                 // --- CREATE MODE ---
                 form.resetFields();
@@ -975,7 +995,6 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 });
 
                 // Load default terms & note from system config
-                const termPrefix = isQuotation ? 'QUOTE' : 'ORDER';
                 if (!isInternal) {
                     Promise.all([
                         api.get(`/system/config/${termPrefix}_TERMS_LIST`).catch(() => ({ data: null })),
@@ -1006,12 +1025,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     });
                 } else {
                     // For internal orders, we still want to load terms list so users can change it
-                    api.get(`/system/config/${termPrefix}_TERMS_LIST`).catch(() => ({ data: null })).then((listRes) => {
-                         if (turn !== configTurn.current) return;
-                         if (listRes.data?.value) {
-                            try { setQuoteTermsList(JSON.parse(listRes.data.value)); } catch(e) {}
-                         }
-                    });
+                    void loadTermsList();
                 }
 
                 if (isInternal) {
@@ -1103,7 +1117,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const selectedCustomer = (currentCustomerId && latestCustomerMap[currentCustomerId]) || customers.find(c => c.id === currentCustomerId);
     const customerContacts = selectedCustomer?.contacts || [];
 
-    const handleCustomerChange = async (customerId: number) => {
+    const handleCustomerChange = (customerId: number) => {
         const customer = (customerId && latestCustomerMap[customerId]) || customers.find((c: any) => c.id === customerId);
         if (customer) {
             form.setFieldsValue({
@@ -1112,18 +1126,6 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 vat_address: customer.legal_address || customer.address || '',
                 vat_email: customer.einvoice_email || customer.email || ''
             });
-        }
-        // Fetch customer's old quotations/orders
-        if (customerId && customerId !== -1) {
-            try {
-                const res = await api.get('/sales?lite=1');
-                const quotes = (res.data || []).filter((o: any) =>
-                    o.customer?.id === customerId && o.id !== initialData?.id
-                );
-                setCustomerQuotations(quotes);
-            } catch (e) { setCustomerQuotations([]); }
-        } else {
-            setCustomerQuotations([]);
         }
     };
 

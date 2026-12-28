@@ -271,9 +271,11 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
     // Fetch seller info on mount
     useEffect(() => {
         if (open) {
+            let active = true;
             setSellerLoading(true);
             api.get('/system/seller-info')
                 .then(res => {
+                    if (!active) return;
                     const data = res.data || {};
                     setSellerInfo(data);
                     // Auto-fill seller fields in form
@@ -283,8 +285,11 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                     });
                     form.setFieldsValue(sellerFormValues);
                 })
-                .catch(() => { /* ignore */ })
-                .finally(() => setSellerLoading(false));
+                .catch(() => {
+                    if (active) message.warning('Không tải được thông tin bên bán. Vui lòng kiểm tra hợp đồng.');
+                })
+                .finally(() => { if (active) setSellerLoading(false); });
+            return () => { active = false; };
         }
     }, [open]);
 
