@@ -745,11 +745,18 @@ export class HrService {
         };
     }
 
-    async findPayslips(employeeId?: number, month?: number, year?: number) {
-        const where: any = {};
-        if (employeeId) where.employee_id = employeeId;
-        if (month) where.month = month;
-        if (year) where.year = year;
+    async findPayslips(employeeId?: number, month?: number, year?: number, range?: { from: number; to: number }) {
+        const base: any = {};
+        if (employeeId) base.employee_id = employeeId;
+        if (month) base.month = month;
+        if (year) base.year = year;
+        // range: chỉ số tháng year*12 + (month-1), tối đa 36 kỳ → OR theo từng cặp (năm, tháng).
+        const where = range
+            ? Array.from({ length: range.to - range.from + 1 }, (_, i) => range.from + i)
+                .map(idx => ({ ...base, year: Math.floor(idx / 12), month: (idx % 12) + 1 }))
+                .filter(w => (!month || w.month === month) && (!year || w.year === year))
+            : base;
+        if (Array.isArray(where) && where.length === 0) return [];
         const rows = await this.payslipRepo.find({ where, relations: ['employee'], order: { year: 'DESC', month: 'DESC' } });
         return rows.map(row => this.withStandardDaysFlag(row));
     }

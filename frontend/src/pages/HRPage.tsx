@@ -59,7 +59,7 @@ const HRPage: React.FC = () => {
     const [users, setUsers] = useState<any[]>([]);
     const [shifts, setShifts] = useState<any[]>([]);
     const [attendanceMonth, setAttendanceMonth] = useState(currentMonth);
-    const [payMonth, setPayMonth] = useState(currentMonth);
+    const [payRange, setPayRange] = useState<[Dayjs, Dayjs]>(() => [currentMonth(), currentMonth()]);
     const [leaveYear, setLeaveYear] = useState<number>();
     const [leaveStatus, setLeaveStatus] = useState<string>();
     const [attendances, loadAttendances] = useTabList<any[]>(activeTab === 'attendance', async () =>
@@ -72,7 +72,9 @@ const HRPage: React.FC = () => {
     const [trainings, loadTrainings] = useTabList<LimitedList>(activeTab === 'training', async () =>
         (await api.get('/hr/trainings?limit_mode=1')).data, []);
     const [payslips, loadPayslips] = useTabList<any[]>(canViewPayroll && activeTab === 'payslip', async () =>
-        (await api.get('/hr/payslips', { params: period(payMonth) })).data, [payMonth]);
+        (await api.get('/hr/payslips', { params: {
+            from_period: payRange[0].format('YYYY-MM'), to_period: payRange[1].format('YYYY-MM'),
+        } })).data, [payRange[0].valueOf(), payRange[1].valueOf()]);
     const [attendanceLocks] = useTabList<any[]>(canViewPayroll && activeTab === 'attendance', async () => {
         // Check-out always applies to today, including while browsing an older month.
         const today = currentMonth();
@@ -156,9 +158,11 @@ const HRPage: React.FC = () => {
                     </TabPane>
 
                     {canViewPayroll && <TabPane tab={<><DollarOutlined /> <span className="hide-mobile">Lương</span></>} key="payslip">
-                        <DatePicker picker="month" format="MM/YYYY" allowClear={false} value={payMonth}
-                        aria-label="Tháng lương" style={{ marginBottom: 16 }}
-                        onChange={date => date && setPayMonth(date.startOf('month'))} />
+                        <DatePicker.RangePicker picker="month" format="MM/YYYY" allowClear={false} value={payRange}
+                        placeholder={['Từ tháng', 'Đến tháng']} aria-label="Kỳ lương" style={{ marginBottom: 16 }}
+                        onChange={dates => {
+                            if (dates?.[0] && dates[1]) setPayRange([dates[0].startOf('month'), dates[1].startOf('month')]);
+                        }} />
                     <PayslipTab employees={employees} payslips={payslips ?? []} onRefresh={loadPayslips} />
                     </TabPane>}
 
