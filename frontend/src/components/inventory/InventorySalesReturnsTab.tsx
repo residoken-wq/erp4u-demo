@@ -55,6 +55,7 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
 }) => {
   const [returns, setReturns] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [capInfo, setCapInfo] = useState<{ shown: number; total: number } | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('APPROVED');
   const [searchText, setSearchText] = useState('');
 
@@ -73,10 +74,11 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
     const reqSeq = ++fetchSeqRef.current;
     setLoading(true);
     try {
-      const res = await api.get('/inventory/sales-returns');
+      const res = await api.get('/inventory/sales-returns?limit_mode=1');
       if (reqSeq !== fetchSeqRef.current) return;
-      const list = Array.isArray(res.data) ? res.data : [];
+      const list = Array.isArray(res.data?.items) ? res.data.items : Array.isArray(res.data) ? res.data : [];
       setReturns(list);
+      setCapInfo(res.data?.truncated ? { shown: list.length, total: Number(res.data.total) || list.length } : null);
       const pendingCount = list.filter((r: any) => r.status === 'APPROVED').length;
       onPendingCountChangeRef.current?.(pendingCount);
     } catch (err: any) {
@@ -224,6 +226,12 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
           Làm mới
         </Button>
       </div>
+
+      {capInfo && (
+        <div style={{ marginBottom: 8, color: '#8c8c8c' }}>
+          Đang hiện {capInfo.shown}/{capInfo.total} (phiếu đang xử lý luôn hiện đủ, phiếu đã kết thúc hiện các phiếu mới nhất)
+        </div>
+      )}
 
       <Table
         dataSource={filtered}

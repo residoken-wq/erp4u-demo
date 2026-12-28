@@ -131,6 +131,9 @@ export function vatDraftBusinessDate(raw: unknown): string {
     return text.split('T')[0];
   }
 }
+const SALES_RETURN_LIST_LIMIT = 500;
+const SALES_RETURN_OPEN_STATUSES: SalesReturnStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'];
+
 interface SalesReturnFilters {
   status?: string;
   sales_order_id?: number;
@@ -2754,6 +2757,38 @@ export class SalesReturnService {
       .addOrderBy('items.id', 'ASC')
       .getMany();
     return this.enrichReturnsWithAccountingData(list);
+  }
+
+  async listAllLimited(filters?: SalesReturnFilters, actor?: ScopeActor | null) {
+    const limit = SALES_RETURN_LIST_LIMIT;
+    const total = await (await this.listQuery(filters, actor)).getCount();
+    const open = await (await this.listQuery(filters, actor))
+      .andWhere('sr.status IN (:...openStatuses)', { openStatuses: SALES_RETURN_OPEN_STATUSES })
+      .select(['sr.id', 'sr.created_at'])
+      .orderBy('sr.created_at', 'DESC')
+      .addOrderBy('sr.id', 'DESC')
+      .getMany();
+    const take = limit - open.length;
+    const closed = take > 0
+      ? await (await this.listQuery(filters, actor))
+          .andWhere('sr.status NOT IN (:...openStatuses)', { openStatuses: SALES_RETURN_OPEN_STATUSES })
+          .select(['sr.id', 'sr.created_at'])
+          .orderBy('sr.created_at', 'DESC')
+          .addOrderBy('sr.id', 'DESC')
+          .take(take)
+          .getMany()
+      : [];
+    const ids = [...open, ...closed].map((r) => r.id);
+    if (!ids.length) return { items: [], total, limit, truncated: false };
+    const rows = await this.returnRepo.createQueryBuilder('sr')
+      .leftJoinAndSelect('sr.items', 'items')
+      .where('sr.id IN (:...ids)', { ids })
+      .orderBy('sr.created_at', 'DESC')
+      .addOrderBy('sr.id', 'DESC')
+      .addOrderBy('items.id', 'ASC')
+      .getMany();
+    const items = await this.enrichReturnsWithAccountingData(rows);
+    return { items, total, limit, truncated: items.length < total };
   }
 
   private async financeQuery(

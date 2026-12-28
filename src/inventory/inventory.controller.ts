@@ -430,8 +430,13 @@ export class InventoryController {
     @Query('search') search?: string,
     @Req() req?: any,
     @Query('count_only') countOnly?: string,
+    @Query('limit_mode') limitMode?: string,
   ) {
-    if (!this.salesReturnService) return countOnly === '1' ? { count: 0 } : [];
+    if (!this.salesReturnService) {
+      if (countOnly === '1') return { count: 0 };
+      return limitMode === '1' ? { items: [], total: 0, limit: 500, truncated: false } : [];
+    }
+    if (limitMode === '1' && countOnly !== '1') return this.salesReturnService.listAllLimited({ status, search }, req?.user ?? null);
     if (countOnly === '1') return this.salesReturnService.countAll({ status, search }, req?.user ?? null);
     return this.salesReturnService.listAll({ status, search }, req?.user ?? null);
   }

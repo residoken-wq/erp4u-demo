@@ -734,7 +734,7 @@ test('InventoryPage: lazy tab loading, badge counts, race safety, error preserva
                         if (countCall === 1) return { data: { count: 0 } };
                         return prCountDeferred.promise;
                     }
-                    if (url === '/inventory/sales-returns') {
+                    if (url === '/inventory/sales-returns?limit_mode=1') {
                         srCall += 1;
                         return srCall === 1 ? sr1.promise : sr2.promise;
                     }
