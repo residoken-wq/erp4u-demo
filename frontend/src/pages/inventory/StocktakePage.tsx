@@ -135,20 +135,38 @@ const StocktakePage: React.FC = () => {
   const [dirtyCounts, setDirtyCounts] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Lọc kho/trạng thái ở máy chủ TRƯỚC khi giới hạn 500 phiếu (không lọc sau trên trình duyệt).
+  const voucherFetchSeq = useRef(0);
+  const fetchVouchers = async (status = statusFilter, warehouse = warehouseFilter) => {
+    const seq = ++voucherFetchSeq.current;
+    const params: Record<string, string> = { type: 'COUNT,COUNT_REVERSAL', limit_mode: '1' };
+    if (status !== 'ALL') params.status = status;
+    if (warehouse !== 'ALL') params.warehouse_code = warehouse;
+    try {
+      const vRes = await api.get('/inventory/vouchers', { params });
+      if (seq !== voucherFetchSeq.current) return;
+      const vBody = vRes.data;
+      setVouchers(Array.isArray(vBody) ? vBody : Array.isArray(vBody?.items) ? vBody.items : []);
+      setVouchersTruncated(!Array.isArray(vBody) && vBody?.truncated === true);
+      setVouchersLimit(Number(vBody?.limit) || 500);
+    } catch (err: any) {
+      if (seq !== voucherFetchSeq.current) return;
+      setVouchers([]);
+      setVouchersTruncated(false);
+      throw err;
+    }
+  };
+
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [vRes, wRes, pRes, mRes, cRes] = await Promise.all([
-        api.get('/inventory/vouchers?type=COUNT,COUNT_REVERSAL&limit_mode=1'),
+      await fetchVouchers();
+      const [wRes, pRes, mRes, cRes] = await Promise.all([
         api.get('/lookups/warehouses?includeInactive=true').catch(() => ({ data: [] })),
         api.get('/lookups/products').catch(() => ({ data: [] })),
         api.get('/lookups/materials').catch(() => ({ data: [] })),
         api.get('/lookups/categories').catch(() => ({ data: [] })),
       ]);
-      const vBody = vRes.data;
-      setVouchers(Array.isArray(vBody) ? vBody : Array.isArray(vBody?.items) ? vBody.items : []);
-      setVouchersTruncated(!Array.isArray(vBody) && vBody?.truncated === true);
-      setVouchersLimit(Number(vBody?.limit) || 500);
       setWarehouses(Array.isArray(wRes.data) ? wRes.data : []);
       setProducts(Array.isArray(pRes.data) ? pRes.data : []);
       setMaterials(Array.isArray(mRes.data) ? mRes.data : []);
@@ -163,6 +181,18 @@ const StocktakePage: React.FC = () => {
   useEffect(() => {
     fetchAll();
   }, []);
+
+  const filtersMounted = useRef(false);
+  useEffect(() => {
+    if (!filtersMounted.current) {
+      filtersMounted.current = true;
+      return;
+    }
+    setLoading(true);
+    fetchVouchers(statusFilter, warehouseFilter)
+      .catch((err: any) => message.error(err?.response?.data?.message || 'Lỗi tải danh sách phiếu'))
+      .finally(() => setLoading(false));
+  }, [statusFilter, warehouseFilter]);
 
   const activeWarehouses = useMemo(
     () => warehouses.filter((w) => w.is_active !== false),

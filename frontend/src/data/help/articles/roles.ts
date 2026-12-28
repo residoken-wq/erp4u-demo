@@ -263,7 +263,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/SuppliersPage.tsx:665',
             'frontend/src/pages/SuppliersPage.tsx:686',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:1329',
-            'frontend/src/pages/inventory/StocktakePage.tsx:1144',
+            'frontend/src/pages/inventory/StocktakePage.tsx:1188',
             'src/auth/permission-catalog.ts:1',
             'src/auth/permission-catalog.ts:26',
             'src/auth/permission-catalog.ts:27',
