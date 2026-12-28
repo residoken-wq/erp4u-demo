@@ -66,7 +66,7 @@ const SampleInventoryPage: React.FC = () => {
         if (!canCreate && !canUpdate) return;
         let active = true;
         const request = canViewSales
-            ? api.get('/sales').then(({ data }) => data)
+            ? api.get('/sales?lite=1').then(({ data }) => data)
             : fetchLookup(api.get, 'sales-orders', salesSearch).then(orders =>
                 orders.map(order => ({ ...order, order_code: order.code })),
             );

@@ -936,7 +936,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
                 const custId = initialData?.customer_id || initialData?.customer?.id;
                 if (custId && custId !== -1) {
-                    api.get('/sales').then(res => {
+                    api.get('/sales?lite=1').then(res => {
                         const quotes = (res.data || []).filter((o: any) => o.customer?.id === custId && o.id !== initialData?.id);
                         setCustomerQuotations(quotes);
                     }).catch(() => {});
@@ -1112,7 +1112,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         // Fetch customer's old quotations/orders
         if (customerId && customerId !== -1) {
             try {
-                const res = await api.get('/sales');
+                const res = await api.get('/sales?lite=1');
                 const quotes = (res.data || []).filter((o: any) =>
                     o.customer?.id === customerId && o.id !== initialData?.id
                 );
@@ -1179,7 +1179,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         setLoadingQuotesList(true);
         try {
             const currentCustId = form.getFieldValue('customer_id') || initialData?.customer_id || initialData?.customer?.id;
-            const res = await api.get('/sales');
+            const res = await api.get('/sales?lite=1');
             const all = Array.isArray(res.data) ? res.data : [];
             setAllSalesList(all);
             if (currentCustId && currentCustId !== -1) {

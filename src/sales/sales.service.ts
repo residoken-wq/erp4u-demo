@@ -2267,16 +2267,58 @@ export class SalesService {
             .orderBy('sample.created_at', 'DESC').getMany();
     }
 
-    async findAll(actor?: ScopeActor | null) {
-        const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'owner') : null;
+    /**
+     * Tải danh sách đơn hàng/báo giá có áp dụng chung phạm vi người bán và lọc trạng thái SQL.
+     */
+    private async loadScopedSalesOrders(
+        actor: ScopeActor | null | undefined,
+        relations: string[],
+        statuses?: string[],
+    ): Promise<{ orders: SalesOrder[]; scope: OwnerPredicate }> {
+        let where: FindOptionsWhere<SalesOrder> | undefined;
+        if (statuses && statuses.length) {
+            const valid = Object.values(SalesOrderStatus) as string[];
+            const bad = statuses.filter((st) => !valid.includes(st));
+            if (bad.length) {
+                throw new BadRequestException(`Trạng thái đơn hàng không hợp lệ: ${bad.join(', ')}`);
+            }
+            where = { status: In(statuses as SalesOrderStatus[]) };
+        }
+
+        const scope: OwnerPredicate = actor !== undefined
+            ? (await this.ownerScope?.predicate(actor, 'owner')) ?? null
+            : null;
         const options: FindManyOptions<SalesOrder> = {
+            ...(where ? { where } : {}),
             order: { order_date: 'DESC' }, // Sắp xếp theo ngày tạo mới nhất
-            relations: ['customer', 'customer.assigned_to', 'assigned_to']
+            relations,
         };
         const orders = scope
             ? await this.orderRepo.createQueryBuilder('owner').setFindOptions(options)
                 .andWhere(scope.sql, scope.parameters).getMany()
             : await this.orderRepo.find(options);
+
+        return { orders, scope };
+    }
+
+    /**
+     * Danh sách đơn hàng/báo giá. Không tham số = hành vi cũ (đầy đủ công nợ, tiến độ trả hàng).
+     * lite: bỏ tính công nợ & tiến độ trả hàng, chỉ join customer & assigned_to.
+     */
+    async findAll(actor?: ScopeActor | null, opts?: { lite?: boolean; status?: string[] }) {
+        const lite = Boolean(opts?.lite);
+        const relations = lite
+            ? ['customer', 'assigned_to']
+            : ['customer', 'customer.assigned_to', 'assigned_to'];
+        const { orders, scope } = await this.loadScopedSalesOrders(actor, relations, opts?.status);
+
+        if (lite) {
+            return orders.map(order => ({
+                ...order,
+                ...this.scopedCustomerFields(order, scope ?? null),
+                customer_name: order.customer?.name || order.customer_name || null,
+            }));
+        }
 
         const { receivables, hasReturnFinancialService } = await this.loadOrdersPaymentInfo(orders);
 

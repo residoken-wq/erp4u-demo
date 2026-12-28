@@ -168,7 +168,7 @@ const FinancePage: React.FC = () => {
                 api.get(`/lookups/customers`).catch(() => ({ data: [] })),
                 api.get(`/lookups/suppliers`).catch(() => ({ data: [] })),
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
-                api.get(`/sales`).catch(() => ({ data: [] })),
+                api.get('/sales?lite=1').catch(() => ({ data: [] })),
                 api.get(`/finance/sales-returns?status=RECEIVED`).catch(() => ({ data: [] })),
                 api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
