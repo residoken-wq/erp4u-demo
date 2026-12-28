@@ -199,13 +199,18 @@ export class UploadService {
     return isNaN(parsed.getTime()) ? new Date() : parsed;
   }
 
-  async listFiles(source?: string) {
+  async listFiles(source?: string, limit?: number, offset?: number, q?: string) {
+    const needle = (q ?? '').trim().toLowerCase();
+    // Không truyền limit → trả toàn bộ như cũ (tương thích nơi gọi ngoài, vd CMS); có limit → tối đa 500.
+    const take = Number.isInteger(limit) && Number(limit) > 0 ? Math.min(Number(limit), 500) : Number.POSITIVE_INFINITY;
+    const skip = Number.isInteger(offset) && Number(offset) > 0 ? Number(offset) : 0;
     const items = (await this.fileStorage.list?.()) ?? [];
     return items
       .filter((item) => {
         if (!/\.(jpg|jpeg|png|gif|webp|svg|ico)$/i.test(item.name)) return false;
         // CMS only sees its own files (which have no prefix) and not ERP files (which have 'erp_' prefix)
         if (source === 'cms' && item.name.startsWith('erp_')) return false;
+        if (needle && !item.name.toLowerCase().includes(needle)) return false;
         return true;
       })
       .map((item) => ({
@@ -217,7 +222,8 @@ export class UploadService {
       .sort(
         (a, b) =>
           new Date(b.modified).getTime() - new Date(a.modified).getTime(),
-      );
+      )
+      .slice(skip, skip + take);
   }
 
   private isPrivateUploadsEnabled(): boolean {

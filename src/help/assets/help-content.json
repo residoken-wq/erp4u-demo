@@ -2086,10 +2086,10 @@
         "frontend/src/pages/UploadPage.tsx:108",
         "frontend/src/pages/UploadPage.tsx:202",
         "frontend/src/pages/UploadPage.tsx:216",
-        "src/upload/upload.controller.ts:287",
-        "src/upload/upload.service.ts:1885",
+        "src/upload/upload.controller.ts:292",
+        "src/upload/upload.service.ts:1891",
         "frontend/src/components/ExcelUploadModal.tsx:342",
-        "src/upload/upload.service.ts:685"
+        "src/upload/upload.service.ts:691"
       ],
       "related": [
         "GS-001",
@@ -2140,11 +2140,11 @@
         "frontend/src/components/ExcelUploadModal.tsx:97",
         "frontend/src/components/ExcelUploadModal.tsx:361",
         "frontend/src/components/ExcelUploadModal.tsx:367",
-        "src/upload/upload.controller.ts:173",
-        "src/upload/upload.service.ts:1077",
+        "src/upload/upload.controller.ts:178",
         "src/upload/upload.service.ts:1083",
         "src/upload/upload.service.ts:1089",
-        "src/upload/upload.controller.ts:172"
+        "src/upload/upload.service.ts:1095",
+        "src/upload/upload.controller.ts:177"
       ],
       "related": [
         "PRD-001",
@@ -2198,10 +2198,10 @@
         "frontend/src/pages/UploadPage.tsx:224",
         "frontend/src/components/ExcelUploadModal.tsx:97",
         "frontend/src/components/ExcelUploadModal.tsx:367",
-        "src/upload/upload.controller.ts:189",
-        "src/upload/upload.controller.ts:190",
-        "src/upload/upload.service.ts:1215",
-        "src/upload/upload.service.ts:1218"
+        "src/upload/upload.controller.ts:194",
+        "src/upload/upload.controller.ts:195",
+        "src/upload/upload.service.ts:1221",
+        "src/upload/upload.service.ts:1224"
       ],
       "related": [
         "COR-024",
@@ -2258,15 +2258,15 @@
         "frontend/src/components/ExcelUploadModal.tsx:351",
         "frontend/src/components/ExcelUploadModal.tsx:361",
         "frontend/src/components/ExcelUploadModal.tsx:367",
-        "src/upload/upload.controller.ts:154",
-        "src/upload/upload.controller.ts:155",
-        "src/upload/upload.service.ts:1053",
+        "src/upload/upload.controller.ts:159",
+        "src/upload/upload.controller.ts:160",
+        "src/upload/upload.service.ts:1059",
         "frontend/src/components/ExcelUploadModal.tsx:332",
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:36",
-        "src/upload/upload.service.ts:685",
-        "src/upload/upload.service.ts:701"
+        "src/upload/upload.service.ts:691",
+        "src/upload/upload.service.ts:707"
       ],
       "related": [
         "FAQ-005",
@@ -3573,8 +3573,8 @@
         "frontend/src/components/common/AttachmentUpload.tsx:56",
         "frontend/src/components/common/AttachmentUpload.tsx:68",
         "frontend/src/components/common/AttachmentUpload.tsx:78",
-        "src/upload/upload.controller.ts:216",
-        "src/upload/upload.controller.ts:217"
+        "src/upload/upload.controller.ts:221",
+        "src/upload/upload.controller.ts:222"
       ],
       "related": [
         "BP-005",
@@ -5077,7 +5077,7 @@
         "frontend/src/pages/settings/PrintBrandingTab.tsx:223",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:276",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:404",
-        "src/upload/upload.controller.ts:147"
+        "src/upload/upload.controller.ts:152"
       ],
       "related": [
         "GS-003",
@@ -11680,22 +11680,22 @@
         "frontend/src/components/ExcelUploadModal.tsx:350",
         "frontend/src/components/ExcelUploadModal.tsx:367",
         "src/upload/upload.controller.ts:20",
-        "src/upload/upload.controller.ts:154",
-        "src/upload/upload.controller.ts:155",
-        "src/upload/upload.controller.ts:287",
-        "src/upload/upload.service.ts:961",
-        "src/upload/upload.service.ts:972",
-        "src/upload/upload.service.ts:996",
-        "src/upload/upload.service.ts:1024",
-        "src/upload/upload.service.ts:1062",
-        "src/upload/upload.service.ts:1584",
+        "src/upload/upload.controller.ts:159",
+        "src/upload/upload.controller.ts:160",
+        "src/upload/upload.controller.ts:292",
+        "src/upload/upload.service.ts:967",
+        "src/upload/upload.service.ts:978",
+        "src/upload/upload.service.ts:1002",
+        "src/upload/upload.service.ts:1030",
+        "src/upload/upload.service.ts:1068",
+        "src/upload/upload.service.ts:1590",
         "src/categories/categories.controller.ts:13",
         "frontend/src/components/ExcelUploadModal.tsx:332",
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:36",
-        "src/upload/upload.service.ts:691",
-        "src/upload/upload.service.ts:707"
+        "src/upload/upload.service.ts:697",
+        "src/upload/upload.service.ts:713"
       ],
       "related": [
         "GS-009",
@@ -15027,14 +15027,14 @@
         "frontend/src/components/ExcelUploadModal.tsx:327",
         "frontend/src/components/ExcelUploadModal.tsx:341",
         "src/upload/upload.controller.ts:20",
-        "src/upload/upload.controller.ts:207",
-        "src/upload/upload.controller.ts:287",
+        "src/upload/upload.controller.ts:212",
+        "src/upload/upload.controller.ts:292",
         "frontend/src/components/ExcelUploadModal.tsx:332",
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:36",
-        "src/upload/upload.service.ts:685",
-        "src/upload/upload.service.ts:701",
+        "src/upload/upload.service.ts:691",
+        "src/upload/upload.service.ts:707",
         "frontend/src/pages/UploadPage.tsx:250",
         "frontend/src/components/ExcelUploadModal.tsx:40",
         "frontend/src/components/ExcelUploadModal.tsx:136",
@@ -15050,15 +15050,15 @@
         "frontend/src/components/ExcelUploadModal.tsx:336",
         "frontend/src/components/ExcelUploadModal.tsx:350",
         "frontend/src/utils/salesImportPreview.ts:117",
-        "src/upload/upload.controller.ts:283",
-        "src/upload/upload.service.ts:1441",
-        "src/upload/upload.service.ts:1535",
-        "src/upload/upload.service.ts:1538",
-        "src/upload/upload.service.ts:1565",
-        "src/upload/upload.service.ts:1585",
-        "src/upload/upload.service.ts:1618",
-        "src/upload/upload.service.ts:1715",
-        "src/upload/upload.service.ts:1728"
+        "src/upload/upload.controller.ts:288",
+        "src/upload/upload.service.ts:1447",
+        "src/upload/upload.service.ts:1541",
+        "src/upload/upload.service.ts:1544",
+        "src/upload/upload.service.ts:1571",
+        "src/upload/upload.service.ts:1591",
+        "src/upload/upload.service.ts:1624",
+        "src/upload/upload.service.ts:1721",
+        "src/upload/upload.service.ts:1734"
       ],
       "related": [
         "SAL-006",
@@ -16371,8 +16371,8 @@
         "frontend/src/pages/UserGroupsPage.tsx:179",
         "frontend/src/pages/UserGroupsPage.tsx:197",
         "frontend/src/pages/UserGroupsPage.tsx:247",
-        "src/users/users.service.ts:305",
-        "src/users/users.service.ts:366"
+        "src/users/users.service.ts:306",
+        "src/users/users.service.ts:367"
       ],
       "related": [
         "COR-004",
@@ -17570,15 +17570,15 @@
         "frontend/src/components/ExcelUploadModal.tsx:97",
         "frontend/src/components/ExcelUploadModal.tsx:341",
         "frontend/src/components/ExcelUploadModal.tsx:347",
-        "src/upload/upload.controller.ts:286",
-        "src/upload/upload.controller.ts:189",
-        "src/upload/upload.controller.ts:198",
+        "src/upload/upload.controller.ts:291",
+        "src/upload/upload.controller.ts:194",
+        "src/upload/upload.controller.ts:203",
         "frontend/src/components/ExcelUploadModal.tsx:332",
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:36",
-        "src/upload/upload.service.ts:691",
-        "src/upload/upload.service.ts:707"
+        "src/upload/upload.service.ts:697",
+        "src/upload/upload.service.ts:713"
       ],
       "related": [
         "COR-015",
@@ -17648,14 +17648,14 @@
         "frontend/src/components/ExcelUploadModal.tsx:97",
         "frontend/src/components/ExcelUploadModal.tsx:341",
         "frontend/src/components/ExcelUploadModal.tsx:347",
-        "src/upload/upload.controller.ts:286",
-        "src/upload/upload.controller.ts:154",
+        "src/upload/upload.controller.ts:291",
+        "src/upload/upload.controller.ts:159",
         "frontend/src/components/ExcelUploadModal.tsx:332",
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:36",
-        "src/upload/upload.service.ts:691",
-        "src/upload/upload.service.ts:707"
+        "src/upload/upload.service.ts:697",
+        "src/upload/upload.service.ts:713"
       ],
       "related": [
         "COR-017",
@@ -17721,15 +17721,15 @@
         "frontend/src/components/ExcelUploadModal.tsx:97",
         "frontend/src/components/ExcelUploadModal.tsx:341",
         "frontend/src/components/ExcelUploadModal.tsx:347",
-        "src/upload/upload.controller.ts:286",
-        "src/upload/upload.controller.ts:135",
-        "src/upload/upload.controller.ts:172",
+        "src/upload/upload.controller.ts:291",
+        "src/upload/upload.controller.ts:140",
+        "src/upload/upload.controller.ts:177",
         "frontend/src/components/ExcelUploadModal.tsx:332",
         "frontend/src/components/ExcelUploadModal.tsx:342",
         "src/upload/upload.controller.ts:16",
         "src/upload/upload.service.ts:36",
-        "src/upload/upload.service.ts:691",
-        "src/upload/upload.service.ts:707"
+        "src/upload/upload.service.ts:697",
+        "src/upload/upload.service.ts:713"
       ],
       "related": [
         "COR-025",
@@ -19176,11 +19176,11 @@
         "frontend/src/components/finance/AccountingPeriodsTab.tsx:740",
         "src/finance/accounting-periods.controller.ts:55",
         "src/finance/accounting-periods.controller.ts:84",
-        "src/finance/accounting-periods.service.ts:482",
-        "src/finance/accounting-periods.service.ts:691",
-        "src/finance/accounting-periods.service.ts:699",
-        "src/finance/accounting-periods.service.ts:705",
-        "src/finance/accounting-periods.service.ts:721"
+        "src/finance/accounting-periods.service.ts:485",
+        "src/finance/accounting-periods.service.ts:694",
+        "src/finance/accounting-periods.service.ts:702",
+        "src/finance/accounting-periods.service.ts:708",
+        "src/finance/accounting-periods.service.ts:724"
       ],
       "related": [
         "FIN-002",
@@ -19265,7 +19265,7 @@
         "src/customers/customer-opening-balances.service.ts:129",
         "src/customers/customer-opening-balances.service.ts:177",
         "src/customers/customer-opening-balances.service.ts:232",
-        "src/upload/upload.controller.ts:199",
+        "src/upload/upload.controller.ts:204",
         "src/customers/customer-opening-balance.util.ts:46",
         "src/finance/cash-flow.service.ts:149",
         "src/sales/sales.service.ts:3963"
@@ -22597,7 +22597,7 @@
       "evidence": [
         "src/upload/upload.controller.ts:20",
         "src/upload/upload.controller.ts:27",
-        "src/upload/upload.controller.ts:89",
+        "src/upload/upload.controller.ts:94",
         "src/upload/upload.controller.ts:30",
         "src/upload/upload.controller.ts:37",
         "src/upload/upload.service.ts:194",
@@ -22610,7 +22610,7 @@
       "steps": [
         {
           "title": "1. Lấy danh sách tệp CMS",
-          "description": "Gọi GET /upload/list?source=cms với CMS:view. Danh sách loại các tệp có tên bắt đầu bằng erp_."
+          "description": "Gọi GET /upload/list?source=cms với CMS:view. Danh sách loại các tệp có tên bắt đầu bằng erp_. Có thể phân trang bằng limit (tối đa 500), offset và tìm theo tên tệp bằng q; không truyền limit thì trả toàn bộ."
         },
         {
           "title": "2. Đối chiếu theo tên tệp",

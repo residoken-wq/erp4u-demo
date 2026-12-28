@@ -78,8 +78,13 @@ export class UploadController {
 
   @Perm('CMS', 'view')
   @Get('list')
-  async listFiles(@Query('source') source?: string) {
-    return this.uploadService.listFiles(source);
+  async listFiles(
+    @Query('source') source?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+    @Query('q') q?: string,
+  ) {
+    return this.uploadService.listFiles(source, limit ? Number(limit) : undefined, offset ? Number(offset) : undefined, q);
   }
 
   // --- IMAGE USAGE TRACKING ---

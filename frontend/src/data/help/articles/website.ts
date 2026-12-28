@@ -207,7 +207,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         evidence: [
             "src/upload/upload.controller.ts:20",
             "src/upload/upload.controller.ts:27",
-            "src/upload/upload.controller.ts:89",
+            "src/upload/upload.controller.ts:94",
             "src/upload/upload.controller.ts:30",
             "src/upload/upload.controller.ts:37",
             "src/upload/upload.service.ts:194",
@@ -217,7 +217,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Lấy danh sách tệp CMS",
-                description: "Gọi GET /upload/list?source=cms với CMS:view. Danh sách loại các tệp có tên bắt đầu bằng erp_.",
+                description: "Gọi GET /upload/list?source=cms với CMS:view. Danh sách loại các tệp có tên bắt đầu bằng erp_. Có thể phân trang bằng limit (tối đa 500), offset và tìm theo tên tệp bằng q; không truyền limit thì trả toàn bộ.",
             },
             {
                 title: "2. Đối chiếu theo tên tệp",

@@ -56,6 +56,7 @@ describe('AccountingPeriodService — Date Helpers, listPeriods, AutoAdjust & Au
     const periodRepo: any = {
       find: jest.fn(async ({ where }: any = {}) => {
         if (where?.status) return periods.filter((p) => p.status === where.status);
+        if (where?.year) return periods.filter((p) => p.year === where.year);
         return periods;
       }),
       findOne: jest.fn(async ({ where }: any) => {
@@ -64,6 +65,7 @@ describe('AccountingPeriodService — Date Helpers, listPeriods, AutoAdjust & Au
     };
 
     const qb: any = {
+      innerJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
       groupBy: jest.fn().mockReturnThis(),
@@ -92,7 +94,7 @@ describe('AccountingPeriodService — Date Helpers, listPeriods, AutoAdjust & Au
       },
     );
 
-    return { service, periodRepo, reconRepo, activityLogRepo };
+    return { service, periodRepo, reconRepo, activityLogRepo, qb };
   }
 
   describe('listPeriods', () => {
@@ -139,6 +141,36 @@ describe('AccountingPeriodService — Date Helpers, listPeriods, AutoAdjust & Au
         reconciled_accounts_count: 0,
         diff_accounts_count: 0,
       });
+    });
+  });
+
+  describe('listPeriods year pushdown', () => {
+    const periods = [
+      { id: 7, period_key: '2026-10', year: 2026, month: 10, status: 'LOCKED' as const },
+      { id: 8, period_key: '2025-12', year: 2025, month: 12, status: 'LOCKED' as const },
+    ];
+
+    it('filters periods and reconciliation by year in the query, same result as filtering afterwards', async () => {
+      const reconRows = [{ period_id: 7, total_rows: '3', diff_rows: '1' }];
+      const filtered = createHarness({ periods, reconRows });
+      const withYear = await filtered.service.listPeriods(2026);
+      expect(filtered.periodRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { year: 2026 } }));
+      expect(filtered.qb.innerJoin).toHaveBeenCalledWith('r.period', 'p', 'p.year = :targetYear', { targetYear: 2026 });
+
+      // Old behaviour: read everything, filter keys by year afterwards
+      expect(withYear.map((p) => p.period_key)).not.toContain('2025-12');
+      expect(withYear).toHaveLength(12);
+      expect(withYear.find((p) => p.period_key === '2026-10')).toMatchObject({
+        id: 7, status: 'LOCKED', reconciled_accounts_count: 3, diff_accounts_count: 1,
+      });
+    });
+
+    it('without year keeps reading all periods without join', async () => {
+      const h = createHarness({ periods });
+      const all = await h.service.listPeriods();
+      expect(h.periodRepo.find).toHaveBeenCalledWith({ order: { period_key: 'DESC' } });
+      expect(h.qb.innerJoin).not.toHaveBeenCalled();
+      expect(all.map((p) => p.period_key)).toContain('2025-12');
     });
   });
 

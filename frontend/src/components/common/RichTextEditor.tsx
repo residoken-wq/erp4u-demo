@@ -109,7 +109,11 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     const [libraryOpen, setLibraryOpen] = useState(false);
     const [libraryLoading, setLibraryLoading] = useState(false);
     const [libraryFiles, setLibraryFiles] = useState<any[]>([]);
+    const [libraryHasMore, setLibraryHasMore] = useState(false);
     const [librarySearch, setLibrarySearch] = useState('');
+    // Từ khoá đã gửi máy chủ (tìm trên toàn bộ thư viện, không chỉ trang đã tải).
+    const [libraryQuery, setLibraryQuery] = useState('');
+    const librarySeqRef = useRef(0);
 
     useEffect(() => {
         setIsLayoutReady(true);
@@ -288,22 +292,48 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
         }
     }, [value]);
 
-    const openLibrary = async () => {
+    const libraryUrl = (q: string, offset: number) =>
+        `/upload/list?source=erp&limit=100&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+
+    const openLibrary = async (search = '') => {
         if (!canViewLibrary || libraryDenied) return;
         setLibraryOpen(true);
-        setLibrarySearch('');
+        setLibrarySearch(search);
+        setLibraryQuery(search);
+        const seq = ++librarySeqRef.current;
         try {
             setLibraryLoading(true);
-            const res = await api.get('/upload/list?source=erp');
-            setLibraryFiles(Array.isArray(res.data) ? res.data : []);
+            const res = await api.get(libraryUrl(search, 0));
+            if (seq !== librarySeqRef.current) return;
+            const rows = Array.isArray(res.data) ? res.data : [];
+            setLibraryFiles(rows);
+            setLibraryHasMore(rows.length >= 100);
         } catch (error: any) {
+            if (seq !== librarySeqRef.current) return;
             setLibraryFiles([]);
+            setLibraryHasMore(false);
             if (error.response?.status === 403) {
                 setLibraryDenied(true);
                 setLibraryOpen(false);
             } else {
                 message.error('Không thể tải thư viện hình ảnh');
             }
+        } finally {
+            if (seq === librarySeqRef.current) setLibraryLoading(false);
+        }
+    };
+
+    const loadMoreLibrary = async () => {
+        try {
+            setLibraryLoading(true);
+            const seq = librarySeqRef.current;
+            const res = await api.get(libraryUrl(libraryQuery, libraryFiles.length));
+            if (seq !== librarySeqRef.current) return;
+            const rows = Array.isArray(res.data) ? res.data : [];
+            setLibraryFiles(prev => [...prev, ...rows]);
+            setLibraryHasMore(rows.length >= 100);
+        } catch {
+            message.error('Không thể tải thêm hình ảnh');
         } finally {
             setLibraryLoading(false);
         }
@@ -334,7 +364,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
             {toolbarContainer && createPortal(
                 <Button
                     icon={<PictureOutlined />}
-                    onClick={openLibrary}
+                    onClick={() => openLibrary()}
                     disabled={!canViewLibrary || libraryDenied}
                     title={!canViewLibrary || libraryDenied ? "Cần quyền CMS:view để mở thư viện." : undefined}
                     type="primary"
@@ -355,12 +385,13 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 destroyOnClose
             >
                 <div style={{ display: 'flex', gap: 10, marginBottom: 15 }}>
-                    <Input
-                        placeholder="Tìm kiếm ảnh..."
+                    <Input.Search
+                        placeholder="Tìm kiếm ảnh (Enter để tìm trong toàn bộ thư viện)..."
                         value={librarySearch}
                         onChange={e => setLibrarySearch(e.target.value)}
+                        onSearch={v => openLibrary(v.trim())}
                     />
-                    <Button onClick={openLibrary}>Làm mới</Button>
+                    <Button onClick={() => openLibrary(libraryQuery)}>Làm mới</Button>
                 </div>
 
                 {libraryLoading ? <div style={{ textAlign: 'center', padding: 20 }}><Spin /></div> : (
@@ -387,6 +418,11 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                                 <div style={{ fontSize: 11, padding: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</div>
                             </div>
                         )) : <Empty />}
+                    </div>
+                )}
+                {libraryHasMore && !libraryLoading && (
+                    <div style={{ textAlign: 'center', marginTop: 10 }}>
+                        <Button onClick={loadMoreLibrary}>Tải thêm</Button>
                     </div>
                 )}
             </Modal>
