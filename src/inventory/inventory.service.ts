@@ -2960,10 +2960,20 @@ export class InventoryService {
     return giRepo.findOne({ where: { id }, relations: ['items', 'items.material', 'supplier'] });
   }
 
-  async getGoodsIssues(query?: { po_id?: number; supplier_id?: number }, limited = false) {
+  private goodsIssueWhere(query?: { po_id?: number; supplier_id?: number }) {
     const where: { po_id?: number; supplier_id?: number } = {};
     if (query?.po_id) where.po_id = query.po_id;
     if (query?.supplier_id) where.supplier_id = query.supplier_id;
+    return where;
+  }
+
+  async countDraftGoodsIssues(query?: { po_id?: number; supplier_id?: number }) {
+    const where = { ...this.goodsIssueWhere(query), status: GoodsIssueStatus.DRAFT };
+    return { count: await this.goodsIssueRepo.count({ where }) };
+  }
+
+  async getGoodsIssues(query?: { po_id?: number; supplier_id?: number }, limited = false) {
+    const where = this.goodsIssueWhere(query);
 
     const relations = [
       'items',

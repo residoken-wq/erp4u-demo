@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Input, Modal, Segmented, Space, Table, Tag, Tooltip, message } from 'antd';
 import { CheckOutlined, CloseOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -48,12 +48,15 @@ export function canApproveRow(row: Pick<InventoryAdjustmentRequestRow, 'requeste
 
 const fmtQty = (v: unknown) => (v === null || v === undefined || v === '' ? '-' : Number(v).toLocaleString('vi-VN'));
 
+const ADJUSTMENT_LIST_CAP = 500;
+
 interface Props {
     canUpdate: boolean;
     itemLabel: (itemType: string, itemId: number) => string;
     refreshKey?: number;
     onChanged?: () => void;
     onPendingCountChange?: (count: number) => void;
+    onBadgeRefresh?: () => void;
 }
 
 const STATUS_TAG: Record<InventoryAdjustmentRequestRow['status'], { color: string; text: string }> = {
@@ -62,7 +65,7 @@ const STATUS_TAG: Record<InventoryAdjustmentRequestRow['status'], { color: strin
     REJECTED: { color: 'red', text: 'Từ chối' },
 };
 
-const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabel, refreshKey, onChanged, onPendingCountChange }) => {
+const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabel, refreshKey, onChanged, onPendingCountChange, onBadgeRefresh }) => {
     const [status, setStatus] = useState<string>('PENDING');
     const [rows, setRows] = useState<InventoryAdjustmentRequestRow[]>([]);
     const [loading, setLoading] = useState(false);
@@ -70,20 +73,36 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
     const [rejectReason, setRejectReason] = useState('');
     const [busyId, setBusyId] = useState<number | null>(null);
     const [currentUserId] = useState<number | null>(() => readCurrentUserId());
+    const loadSeqRef = useRef(0);
+    const onPendingCountChangeRef = useRef(onPendingCountChange);
+    onPendingCountChangeRef.current = onPendingCountChange;
+    const onBadgeRefreshRef = useRef(onBadgeRefresh);
+    onBadgeRefreshRef.current = onBadgeRefresh;
 
     const load = useCallback(async () => {
+        const reqSeq = ++loadSeqRef.current;
         setLoading(true);
         try {
             const res = await api.get('/inventory/adjustment-requests', { params: status === 'ALL' ? {} : { status } });
+            if (reqSeq !== loadSeqRef.current) return;
             const data: InventoryAdjustmentRequestRow[] = Array.isArray(res.data) ? res.data : [];
             setRows(data);
-            if (status === 'PENDING') onPendingCountChange?.(data.length);
+            if (status === 'PENDING') {
+                if (data.length < ADJUSTMENT_LIST_CAP) {
+                    onPendingCountChangeRef.current?.(data.length);
+                } else {
+                    onBadgeRefreshRef.current?.();
+                }
+            }
         } catch {
+            if (reqSeq !== loadSeqRef.current) return;
             message.error('Không tải được phiếu điều chỉnh tồn');
         } finally {
-            setLoading(false);
+            if (reqSeq === loadSeqRef.current) {
+                setLoading(false);
+            }
         }
-    }, [status, onPendingCountChange]);
+    }, [status]);
 
     useEffect(() => { load(); }, [load, refreshKey]);
 
@@ -118,6 +137,7 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
             setRejecting(null);
             setRejectReason('');
             await load();
+            onBadgeRefresh?.();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Không từ chối được phiếu');
         } finally {

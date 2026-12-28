@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Input,
@@ -101,6 +101,9 @@ const PurchaseReturnListPanel: React.FC<Props> = ({
   const [cancelTarget, setCancelTarget] = useState<any>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelLoading, setCancelLoading] = useState(false);
+  const fetchSeqRef = useRef(0);
+  const onPendingCountChangeRef = useRef(onPendingCountChange);
+  onPendingCountChangeRef.current = onPendingCountChange;
 
   useEffect(() => {
     setSupplierFilter(supplierId);
@@ -115,6 +118,7 @@ const PurchaseReturnListPanel: React.FC<Props> = ({
   }, [supplierId]);
 
   const fetchReturns = async () => {
+    const reqSeq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -126,24 +130,28 @@ const PurchaseReturnListPanel: React.FC<Props> = ({
       const res = await api.get(
         `/inventory/purchase-returns${query ? `?${query}` : ''}`,
       );
+      if (reqSeq !== fetchSeqRef.current) return;
       const list = Array.isArray(res.data) ? res.data : [];
       setReturns(list);
 
-      if (mode === 'INVENTORY') {
-        onPendingCountChange?.(
+      if (mode === 'INVENTORY' && !poId && !supplierFilter && typeFilter === 'ALL') {
+        onPendingCountChangeRef.current?.(
           list.filter((r: any) => r.status === 'PENDING_STOCK').length,
         );
-      } else if (mode === 'FINANCE') {
-        onPendingCountChange?.(
+      } else if (mode === 'FINANCE' && !poId && !supplierFilter && typeFilter === 'ALL') {
+        onPendingCountChangeRef.current?.(
           list.filter((r: any) => r.status === 'STOCK_CONFIRMED').length,
         );
       }
     } catch (e: any) {
+      if (reqSeq !== fetchSeqRef.current) return;
       message.error(
         e?.response?.data?.message || 'Lỗi tải danh sách phiếu trả hàng NCC',
       );
     } finally {
-      setLoading(false);
+      if (reqSeq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 

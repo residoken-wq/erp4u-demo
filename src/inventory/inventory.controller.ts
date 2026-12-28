@@ -363,10 +363,12 @@ export class InventoryController {
     @Query('po_id') poId?: string,
     @Query('supplier_id') supplierId?: string,
     @Query('limit_mode') limitMode?: string,
+    @Query('count_only') countOnly?: string,
   ) {
     const query: any = {};
     if (poId) query.po_id = Number(poId);
     if (supplierId) query.supplier_id = Number(supplierId);
+    if (countOnly === '1') return this.inventoryService.countDraftGoodsIssues(query);
     return this.inventoryService.getGoodsIssues(query, limitMode === '1');
   }
 

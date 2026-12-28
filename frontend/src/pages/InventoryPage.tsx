@@ -2,7 +2,7 @@ import { inventoryStockValue } from '../utils/inventoryStockValue';
 import { normalizeReceiptQuantity } from '../utils/receiptQuantity';
 import usePendingActions from '../hooks/usePendingActions';
 import { createPaymentRequestId, resolveStableRequestId } from '../utils/paymentRequestId';
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, InputNumber, Row, Col, Tabs, Tag, Statistic, Radio, Divider, Space, Badge, Checkbox, Popconfirm, DatePicker, Alert, Tooltip } from 'antd';
 import {
     ReloadOutlined, SwapOutlined, HistoryOutlined,
@@ -32,6 +32,30 @@ import {
     getGoodsIssueDeleteBlockReason,
     canCreateMaterialReturnForIssue,
 } from '../utils/stateGuards';
+import {
+    ALL_PANEL_KEYS,
+    ALL_RESOURCE_KEYS,
+    BadgeErrorMap,
+    BadgeCountMap,
+    BadgeKey,
+    PanelFlagMap,
+    PanelSignalMap,
+    ResourceKey,
+    ResourceStatus,
+    ResourceStatusMap,
+    createInitialBadgeCounts,
+    createInitialBadgeErrors,
+    createInitialPanelFlags,
+    createInitialPanelSignals,
+    createInitialResourceStatus,
+    createInitialResourceStatusMap,
+    getBadgesToFetchForTab,
+    getResourceErrorMessage,
+    getTabRequiredResources,
+    isPanelTab,
+    parseCountResponse,
+    shouldFetchResource,
+} from './inventory/inventoryTabState';
 
 
 const { Option } = Select;
@@ -87,7 +111,6 @@ const InventoryPage: React.FC = () => {
     const [completedDeliveries, setCompletedDeliveries] = useState<IssueList>({ items: [] });
     const [shippingCarriers, setShippingCarriers] = useState<any[]>([]); // <--- Shipping Carriers
     const [goodsIssues, setGoodsIssues] = useState<IssueList>({ items: [] });
-    const draftCount = goodsIssues.draft_count ?? goodsIssues.items.filter(g => g.status === 'DRAFT').length;
     const [suppliers, setSuppliers] = useState<any[]>([]);
     const [purchaseReferences, setPurchaseReferences] = useState<Awaited<ReturnType<typeof fetchLookup<'purchase-orders'>>>>([]);
     const [recentPurchaseReferences, setRecentPurchaseReferences] = useState<typeof purchaseReferences>([]);
@@ -101,13 +124,31 @@ const InventoryPage: React.FC = () => {
 
     const [searchParams] = useSearchParams();
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'ALL_STOCKS'); // Tab chính
-    const [pendingSalesReturnsCount, setPendingSalesReturnsCount] = useState(0);
-    const [pendingPurchaseReturnsCount, setPendingPurchaseReturnsCount] = useState(0);
+    const activeTabRef = useRef(activeTab);
+    activeTabRef.current = activeTab;
+    const [badgeCounts, setBadgeCounts] = useState<BadgeCountMap>(() => createInitialBadgeCounts());
+    const [badgeErrors, setBadgeErrors] = useState<BadgeErrorMap>(() => createInitialBadgeErrors());
+    const [resourceStatus, setResourceStatus] = useState<ResourceStatusMap>(() => createInitialResourceStatusMap());
+    const resourceStatusRef = useRef<ResourceStatusMap>(resourceStatus);
+    const seqRef = useRef<Record<ResourceKey, number>>(
+        ALL_RESOURCE_KEYS.reduce((acc, k) => ({ ...acc, [k]: 0 }), {} as Record<ResourceKey, number>),
+    );
+    const badgeSeqRef = useRef<Record<BadgeKey, number>>({
+        RECEIPTS: 0,
+        EXPORT_REQUESTS: 0,
+        GOODS_ISSUE: 0,
+        SALES_RETURNS: 0,
+        PURCHASE_RETURNS: 0,
+        ADJUSTMENT_REQUESTS: 0,
+    });
+    const inFlightRef = useRef<Partial<Record<ResourceKey, Promise<void>>>>({});
+    const mountedPanelsRef = useRef<PanelFlagMap>(createInitialPanelFlags());
+    const stalePanelsRef = useRef<PanelFlagMap>(createInitialPanelFlags());
+    const blockedPanelBadgeRef = useRef<PanelFlagMap>(createInitialPanelFlags());
+    const [panelSignals, setPanelSignals] = useState<PanelSignalMap>(() => createInitialPanelSignals());
     const [returnIssueId, setReturnIssueId] = useState<number | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [adjustRequiresApproval, setAdjustRequiresApproval] = useState(false);
-    const [pendingAdjustCount, setPendingAdjustCount] = useState(0);
-    const [adjustRefreshKey, setAdjustRefreshKey] = useState(0);
 
     // --- STATE ---
     const [showNegativeOnly, setShowNegativeOnly] = useState(false);
@@ -162,82 +203,345 @@ const InventoryPage: React.FC = () => {
     const [purchaseLookupError, setPurchaseLookupError] = useState('');
     const [planningLookupError, setPlanningLookupError] = useState('');
 
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            const [pRes, mRes, sRes, hRes, grRes, dRes, cdRes, cRes, giRes, supRes, srRes, prRes, whRes] = await Promise.all([
-                api.get('/products', { params: { include_inactive: true } }).catch(() => ({ data: [] })),
-                api.get('/materials', { params: { include_inactive: true } }).catch(() => ({ data: [] })),
-                api.get('/inventory/stocks'),
-                api.get('/inventory/history').catch(() => ({ data: [] })),
-                api.get('/inventory/goods-receipt/pending').catch(() => ({ data: [] })),
-                api.get('/inventory/deliveries/pending').catch(() => ({ data: [] })),
-                api.get('/inventory/deliveries/completed?limit_mode=1').catch(() => ({ data: [] })),
-                api.get('/inventory/shipping-carriers').catch(() => ({ data: [] })),
-                api.get('/inventory/goods-issue?limit_mode=1').catch(() => ({ data: [] })),
-                api.get('/lookups/suppliers').catch(() => ({ data: [] })),
-                api.get('/inventory/sales-returns?status=APPROVED&count_only=1').catch(() => ({ data: { count: 0 } })),
-                api.get('/inventory/purchase-returns?status=PENDING_STOCK&count_only=1').catch(() => ({ data: { count: 0 } })),
-                api.get('/inventory/warehouses').catch(() => ({ data: [] })),
-            ]);
-            setProducts(pRes.data);
-            setMaterials(mRes.data);
-            setStocks(sRes.data);
-            setHistory(hRes.data);
-            setPendingReceipts(grRes.data || []);
-            setPendingDeliveries(dRes.data || []);
-            setCompletedDeliveries(readIssueList(cdRes.data));
-            setShippingCarriers(cRes.data || []);
-            setGoodsIssues(readIssueList(giRes.data));
-            setSuppliers(supRes.data || []);
-            setPendingSalesReturnsCount(srRes.data?.count ?? 0);
-            setPendingPurchaseReturnsCount(prRes.data?.count ?? 0);
-            if (Array.isArray(whRes.data) && whRes.data.length > 0) {
-                setWarehouses(
-                    whRes.data
-                        .filter((w: any) => w.type !== 'SAMPLE' && w.code !== 'KHO_MAU')
-                        .map((w: any) => ({
-                            ...w,
-                            color: w.color || 'geekblue',
-                            allowedTypes: Array.isArray(w.allowed_types) && w.allowed_types.length > 0
-                                ? w.allowed_types
-                                : ['PRODUCT', 'MATERIAL'],
-                        })),
-                );
-            }
-        } catch (error) {
-            message.error('Đã xảy ra lỗi khi tải dữ liệu');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchData();
+    const updateResourceStatus = useCallback((key: ResourceKey, patch: Partial<ResourceStatus>) => {
+        const next = { ...resourceStatusRef.current[key], ...patch };
+        resourceStatusRef.current = { ...resourceStatusRef.current, [key]: next };
+        setResourceStatus(resourceStatusRef.current);
     }, []);
 
-    useEffect(() => {
-        setPurchaseOrders([]);
-        setPurchaseLookupError('');
-        if (!canViewPurchasing) return;
-        let active = true;
-        api.get('/purchasing?lite=1').then(({ data }) => {
-            if (active) setPurchaseOrders(Array.isArray(data) ? data : []);
-        }).catch(error => {
-            if (active) setPurchaseLookupError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải PO.');
-        });
-        return () => { active = false; };
-    }, [canViewPurchasing]);
+    const updateBadgeCount = useCallback((key: BadgeKey, count: number) => {
+        badgeSeqRef.current[key] += 1;
+        setBadgeCounts(prev => (prev[key] === count ? prev : { ...prev, [key]: count }));
+        setBadgeErrors(prev => (prev[key] ? { ...prev, [key]: false } : prev));
+    }, []);
+
+    const loadBadge = useCallback(async (key: BadgeKey) => {
+        const reqSeq = ++badgeSeqRef.current[key];
+        try {
+            let res: { data: unknown };
+            switch (key) {
+                case 'RECEIPTS':
+                    res = await api.get('/inventory/goods-receipt/pending?count_only=1');
+                    break;
+                case 'EXPORT_REQUESTS':
+                    res = await api.get('/inventory/deliveries/pending?count_only=1');
+                    break;
+                case 'GOODS_ISSUE':
+                    res = await api.get('/inventory/goods-issue?count_only=1');
+                    break;
+                case 'SALES_RETURNS':
+                    res = await api.get('/inventory/sales-returns?status=APPROVED&count_only=1');
+                    break;
+                case 'PURCHASE_RETURNS':
+                    res = await api.get('/inventory/purchase-returns?status=PENDING_STOCK&count_only=1');
+                    break;
+                case 'ADJUSTMENT_REQUESTS':
+                    res = await api.get('/inventory/adjustment-requests?status=PENDING&count_only=1');
+                    break;
+            }
+            if (reqSeq !== badgeSeqRef.current[key]) return;
+            const count = parseCountResponse(res.data);
+            if (count === null) {
+                setBadgeErrors(prev => (prev[key] ? prev : { ...prev, [key]: true }));
+                return;
+            }
+            setBadgeCounts(prev => (prev[key] === count ? prev : { ...prev, [key]: count }));
+            setBadgeErrors(prev => (prev[key] ? { ...prev, [key]: false } : prev));
+        } catch {
+            if (reqSeq !== badgeSeqRef.current[key]) return;
+            setBadgeErrors(prev => (prev[key] ? prev : { ...prev, [key]: true }));
+        }
+    }, []);
+
+    const loadBadges = useCallback(async (keys: BadgeKey[]) => {
+        await Promise.all(keys.map(k => loadBadge(k)));
+    }, [loadBadge]);
+
+    const loadResource = useCallback((key: ResourceKey, force = false): Promise<void> => {
+        const current = resourceStatusRef.current[key];
+        if (!force && current.loading && !current.stale && inFlightRef.current[key]) {
+            return inFlightRef.current[key]!;
+        }
+        if (!shouldFetchResource(current, force)) {
+            return Promise.resolve();
+        }
+        const reqSeq = ++seqRef.current[key];
+        updateResourceStatus(key, { loading: true, stale: false, error: null });
+        if (key === 'shared') setLoading(true);
+
+        const run = (async () => {
+            try {
+                if (key === 'shared') {
+                    const [pRes, mRes, sRes, whRes] = await Promise.allSettled([
+                        api.get('/products', { params: { include_inactive: true } }),
+                        api.get('/materials', { params: { include_inactive: true } }),
+                        api.get('/inventory/stocks'),
+                        api.get('/inventory/warehouses'),
+                    ]);
+                    if (reqSeq !== seqRef.current.shared) return;
+                    if (pRes.status === 'fulfilled') setProducts(Array.isArray(pRes.value.data) ? pRes.value.data : []);
+                    if (mRes.status === 'fulfilled') setMaterials(Array.isArray(mRes.value.data) ? mRes.value.data : []);
+                    if (sRes.status === 'fulfilled') setStocks(Array.isArray(sRes.value.data) ? sRes.value.data : []);
+                    if (whRes.status === 'fulfilled' && Array.isArray(whRes.value.data) && whRes.value.data.length > 0) {
+                        setWarehouses(
+                            whRes.value.data
+                                .filter((w: any) => w.type !== 'SAMPLE' && w.code !== 'KHO_MAU')
+                                .map((w: any) => ({
+                                    ...w,
+                                    color: w.color || 'geekblue',
+                                    allowedTypes: Array.isArray(w.allowed_types) && w.allowed_types.length > 0
+                                        ? w.allowed_types
+                                        : ['PRODUCT', 'MATERIAL'],
+                                })),
+                        );
+                    }
+                    const failed = [pRes, mRes, sRes, whRes].some(r => r.status === 'rejected');
+                    if (failed) {
+                        const errMsg = 'Đã xảy ra lỗi khi tải dữ liệu';
+                        message.error(errMsg);
+                        updateResourceStatus('shared', { error: errMsg });
+                    } else {
+                        updateResourceStatus('shared', { loaded: true, error: null });
+                    }
+                    return;
+                }
+
+                if (key === 'history') {
+                    const { data } = await api.get('/inventory/history');
+                    if (reqSeq !== seqRef.current.history) return;
+                    setHistory(Array.isArray(data) ? data : []);
+                } else if (key === 'pendingReceipts') {
+                    const { data } = await api.get('/inventory/goods-receipt/pending');
+                    if (reqSeq !== seqRef.current.pendingReceipts) return;
+                    const rows = Array.isArray(data) ? data : [];
+                    setPendingReceipts(rows);
+                    updateBadgeCount('RECEIPTS', rows.length);
+                } else if (key === 'pendingDeliveries') {
+                    const { data } = await api.get('/inventory/deliveries/pending');
+                    if (reqSeq !== seqRef.current.pendingDeliveries) return;
+                    const rows = Array.isArray(data) ? data : [];
+                    setPendingDeliveries(rows);
+                    updateBadgeCount('EXPORT_REQUESTS', rows.length);
+                } else if (key === 'completedDeliveries') {
+                    const { data } = await api.get('/inventory/deliveries/completed?limit_mode=1');
+                    if (reqSeq !== seqRef.current.completedDeliveries) return;
+                    setCompletedDeliveries(readIssueList(data));
+                } else if (key === 'shippingCarriers') {
+                    const { data } = await api.get('/inventory/shipping-carriers');
+                    if (reqSeq !== seqRef.current.shippingCarriers) return;
+                    setShippingCarriers(Array.isArray(data) ? data : []);
+                } else if (key === 'goodsIssues') {
+                    const { data } = await api.get('/inventory/goods-issue?limit_mode=1');
+                    if (reqSeq !== seqRef.current.goodsIssues) return;
+                    const list = readIssueList(data);
+                    setGoodsIssues(list);
+                    if (typeof list.draft_count === 'number') {
+                        updateBadgeCount('GOODS_ISSUE', list.draft_count);
+                    }
+                } else if (key === 'suppliers') {
+                    const { data } = await api.get('/lookups/suppliers');
+                    if (reqSeq !== seqRef.current.suppliers) return;
+                    setSuppliers(Array.isArray(data) ? data : []);
+                } else if (key === 'purchaseOrders') {
+                    const { data } = await api.get('/purchasing?lite=1');
+                    if (reqSeq !== seqRef.current.purchaseOrders) return;
+                    setPurchaseOrders(Array.isArray(data) ? data : []);
+                    setPurchaseLookupError('');
+                } else if (key === 'purchaseReferences') {
+                    const rows = await fetchLookup(api.get, 'purchase-orders', '');
+                    if (reqSeq !== seqRef.current.purchaseReferences) return;
+                    setPurchaseReferences(rows);
+                    setRecentPurchaseReferences(rows);
+                    setPurchaseReferenceError(false);
+                } else if (key === 'productionPlans') {
+                    const { data } = await api.get('/planning?lite=1');
+                    if (reqSeq !== seqRef.current.productionPlans) return;
+                    setProductionPlans(Array.isArray(data) ? data : []);
+                    setPlanningLookupError('');
+                }
+
+                if (reqSeq === seqRef.current[key]) {
+                    updateResourceStatus(key, { loaded: true, error: null });
+                }
+            } catch (error: any) {
+                if (reqSeq !== seqRef.current[key]) return;
+                if (key === 'purchaseOrders') {
+                    const errMsg = error?.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải PO.';
+                    setPurchaseOrders([]);
+                    setPurchaseLookupError(errMsg);
+                    updateResourceStatus(key, { error: errMsg });
+                } else if (key === 'purchaseReferences') {
+                    setPurchaseReferenceError(true);
+                    updateResourceStatus(key, { error: 'Lỗi tra cứu PO.' });
+                } else if (key === 'productionPlans') {
+                    const errMsg = error?.response?.status === 403 ? 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.';
+                    setProductionPlans([]);
+                    setPlanningLookupError(errMsg);
+                    updateResourceStatus(key, { error: errMsg });
+                } else {
+                    const errMsg = error?.response?.data?.message || 'Lỗi tải dữ liệu tab';
+                    updateResourceStatus(key, { error: errMsg });
+                    if (key === 'pendingReceipts') void loadBadge('RECEIPTS');
+                    else if (key === 'pendingDeliveries') void loadBadge('EXPORT_REQUESTS');
+                    else if (key === 'goodsIssues') void loadBadge('GOODS_ISSUE');
+                }
+            } finally {
+                if (reqSeq === seqRef.current[key]) {
+                    delete inFlightRef.current[key];
+                    updateResourceStatus(key, { loading: false });
+                    if (key === 'shared') setLoading(false);
+                }
+            }
+        })();
+
+        inFlightRef.current[key] = run;
+        return run;
+    }, [loadBadge, updateBadgeCount, updateResourceStatus]);
+
+    const ensureTabResources = useCallback((tab: string, force = false): Promise<void> => {
+        const tasks: Promise<void>[] = [];
+        if (isPanelTab(tab)) {
+            const wasMounted = mountedPanelsRef.current[tab];
+            const needsReload = force || stalePanelsRef.current[tab];
+            mountedPanelsRef.current[tab] = true;
+            if (wasMounted && needsReload) {
+                stalePanelsRef.current[tab] = false;
+                setPanelSignals(prev => ({ ...prev, [tab]: prev[tab] + 1 }));
+            }
+        }
+        const keys = getTabRequiredResources(tab, { canViewPurchasing, canViewPlanning });
+        for (const key of keys) {
+            tasks.push(loadResource(key, force));
+        }
+        return Promise.all(tasks).then(() => undefined);
+    }, [canViewPlanning, canViewPurchasing, loadResource]);
+
+    const refreshAfterAction = useCallback(async (options?: {
+        skipActivePanelSignal?: boolean;
+        skipShared?: boolean;
+        onlyCarrier?: boolean;
+    }) => {
+        if (options?.onlyCarrier) {
+            await loadResource('shippingCarriers', true);
+            return;
+        }
+        const currentTab = activeTabRef.current;
+        const activeKeys = new Set(getTabRequiredResources(currentTab, { canViewPurchasing, canViewPlanning }));
+
+        for (const key of ALL_RESOURCE_KEYS) {
+            if (key === 'shared' || activeKeys.has(key)) continue;
+            const st = resourceStatusRef.current[key];
+            if (st.loaded || st.loading) {
+                seqRef.current[key] += 1;
+                delete inFlightRef.current[key];
+                updateResourceStatus(key, { loading: false, stale: st.loaded });
+            }
+        }
+
+        for (const panelKey of ALL_PANEL_KEYS) {
+            if (panelKey !== currentTab && mountedPanelsRef.current[panelKey]) {
+                stalePanelsRef.current[panelKey] = true;
+                blockedPanelBadgeRef.current[panelKey] = true;
+            }
+        }
+
+        if (isPanelTab(currentTab) && options?.skipActivePanelSignal) {
+            stalePanelsRef.current[currentTab] = false;
+        }
+
+        const shouldReloadActiveTab = !isPanelTab(currentTab) || !options?.skipActivePanelSignal;
+        await Promise.all([
+            options?.skipShared ? Promise.resolve() : loadResource('shared', true),
+            loadBadges(getBadgesToFetchForTab(currentTab)),
+            shouldReloadActiveTab ? ensureTabResources(currentTab, true) : Promise.resolve(),
+        ]);
+    }, [canViewPlanning, canViewPurchasing, ensureTabResources, loadBadges, loadResource, updateResourceStatus]);
+
+    const fetchData = useCallback(() => refreshAfterAction(), [refreshAfterAction]);
 
     useEffect(() => {
-        if (canViewPurchasing) return;
+        blockedPanelBadgeRef.current.SALES_RETURNS = false;
+    }, [panelSignals.SALES_RETURNS]);
+
+    useEffect(() => {
+        blockedPanelBadgeRef.current.PURCHASE_RETURNS = false;
+    }, [panelSignals.PURCHASE_RETURNS]);
+
+    useEffect(() => {
+        blockedPanelBadgeRef.current.ADJUSTMENT_REQUESTS = false;
+    }, [panelSignals.ADJUSTMENT_REQUESTS]);
+
+    const handlePanelChanged = useCallback(() => {
+        refreshAfterAction({ skipActivePanelSignal: true });
+    }, [refreshAfterAction]);
+
+    const handleSalesReturnPendingCountChange = useCallback((count: number) => {
+        if (blockedPanelBadgeRef.current.SALES_RETURNS) return;
+        updateBadgeCount('SALES_RETURNS', count);
+    }, [updateBadgeCount]);
+
+    const handlePurchaseReturnPendingCountChange = useCallback((count: number) => {
+        if (blockedPanelBadgeRef.current.PURCHASE_RETURNS) return;
+        updateBadgeCount('PURCHASE_RETURNS', count);
+    }, [updateBadgeCount]);
+
+    const handleAdjustmentPendingCountChange = useCallback((count: number) => {
+        if (blockedPanelBadgeRef.current.ADJUSTMENT_REQUESTS) return;
+        updateBadgeCount('ADJUSTMENT_REQUESTS', count);
+    }, [updateBadgeCount]);
+
+    const handleAdjustmentBadgeRefresh = useCallback(() => {
+        if (blockedPanelBadgeRef.current.ADJUSTMENT_REQUESTS) return;
+        loadBadge('ADJUSTMENT_REQUESTS');
+    }, [loadBadge]);
+
+    useEffect(() => {
+        loadResource('shared', true);
+        loadBadges(getBadgesToFetchForTab(activeTabRef.current));
+    }, [loadBadges, loadResource]);
+
+    const prevPermsRef = useRef({ canViewPurchasing, canViewPlanning });
+    useEffect(() => {
+        if (prevPermsRef.current.canViewPurchasing !== canViewPurchasing) {
+            prevPermsRef.current.canViewPurchasing = canViewPurchasing;
+            seqRef.current.purchaseOrders += 1;
+            seqRef.current.purchaseReferences += 1;
+            delete inFlightRef.current.purchaseOrders;
+            delete inFlightRef.current.purchaseReferences;
+            setPurchaseOrders([]);
+            setPurchaseReferences([]);
+            setRecentPurchaseReferences([]);
+            setPurchaseLookupError('');
+            setPurchaseReferenceError(false);
+            updateResourceStatus('purchaseOrders', createInitialResourceStatus());
+            updateResourceStatus('purchaseReferences', createInitialResourceStatus());
+        }
+        if (prevPermsRef.current.canViewPlanning !== canViewPlanning) {
+            prevPermsRef.current.canViewPlanning = canViewPlanning;
+            seqRef.current.productionPlans += 1;
+            delete inFlightRef.current.productionPlans;
+            setProductionPlans([]);
+            setPlanningLookupError('');
+            updateResourceStatus('productionPlans', createInitialResourceStatus());
+        }
+        ensureTabResources(activeTab);
+    }, [activeTab, canViewPurchasing, canViewPlanning, ensureTabResources, updateResourceStatus]);
+
+    useEffect(() => {
+        if (!isEditGiModalOpen || canViewPurchasing) return;
+        const trimmed = purchaseSearch.trim();
+        if (!trimmed) {
+            if (recentPurchaseReferences.length > 0) {
+                setPurchaseReferences(recentPurchaseReferences);
+            }
+            return;
+        }
         let active = true;
         const timer = setTimeout(() => {
-            fetchLookup(api.get, 'purchase-orders', purchaseSearch)
+            fetchLookup(api.get, 'purchase-orders', trimmed)
                 .then(rows => {
                     if (!active) return;
                     setPurchaseReferences(rows);
-                    if (!purchaseSearch.trim()) setRecentPurchaseReferences(rows);
                     setPurchaseReferenceError(false);
                 })
                 .catch(() => {
@@ -245,25 +549,12 @@ const InventoryPage: React.FC = () => {
                     setPurchaseReferences([]);
                     setPurchaseReferenceError(true);
                 });
-        }, purchaseSearch ? 250 : 0);
+        }, 250);
         return () => {
             active = false;
             clearTimeout(timer);
         };
-    }, [canViewPurchasing, purchaseSearch]);
-
-    useEffect(() => {
-        setProductionPlans([]);
-        setPlanningLookupError('');
-        if (!canViewPlanning) return;
-        let active = true;
-        api.get('/planning?lite=1').then(({ data }) => {
-            if (active) setProductionPlans(Array.isArray(data) ? data : []);
-        }).catch(error => {
-            if (active) setPlanningLookupError(error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.');
-        });
-        return () => { active = false; };
-    }, [canViewPlanning]);
+    }, [isEditGiModalOpen, canViewPurchasing, purchaseSearch, recentPurchaseReferences]);
 
     // Cài đặt duyệt điều chỉnh tồn (INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL) để bắt buộc nhập lý do
     useEffect(() => {
@@ -298,14 +589,20 @@ const InventoryPage: React.FC = () => {
             });
             if (res?.data?.pending_approval) {
                 message.success(`Đã tạo phiếu ${res.data.request?.code || ''} chờ duyệt. Tồn kho chỉ thay đổi sau khi được duyệt.`);
-                setAdjustRefreshKey(k => k + 1);
+                if (activeTabRef.current === 'ADJUSTMENT_REQUESTS') {
+                    setPanelSignals(prev => ({ ...prev, ADJUSTMENT_REQUESTS: prev.ADJUSTMENT_REQUESTS + 1 }));
+                } else if (mountedPanelsRef.current.ADJUSTMENT_REQUESTS) {
+                    stalePanelsRef.current.ADJUSTMENT_REQUESTS = true;
+                    blockedPanelBadgeRef.current.ADJUSTMENT_REQUESTS = true;
+                }
+                loadBadge('ADJUSTMENT_REQUESTS');
             } else {
                 message.success('Điều chỉnh thành công');
+                await fetchData();
             }
             setAdjustRequestId('');
             setIsModalOpen(false);
             form.resetFields();
-            fetchData();
         } catch (error: any) {
             message.error(error?.response?.data?.message || 'Lỗi điều chỉnh kho');
         } finally {
@@ -682,9 +979,31 @@ const InventoryPage: React.FC = () => {
     };
 
     const getGiParentBlockReason = (r: any): string | null => {
-        const po = r?.purchase_order || purchaseOrders.find((p: any) => p.id === r?.po_id);
+        if (resourceStatus.goodsIssues.loading || resourceStatus.goodsIssues.error) {
+            return resourceStatus.goodsIssues.error || 'Đang tải danh sách phiếu xuất NPL...';
+        }
+        const hasValidPos = resourceStatus.purchaseOrders.loaded && !resourceStatus.purchaseOrders.error && !resourceStatus.purchaseOrders.stale;
+        const hasValidPlans = resourceStatus.productionPlans.loaded && !resourceStatus.productionPlans.error && !resourceStatus.productionPlans.stale;
+
+        const freshPo = r?.purchase_order;
+        const listPo = hasValidPos && r?.po_id ? purchaseOrders.find((p: any) => p.id === r.po_id) : null;
+        const po = freshPo?.status ? freshPo : (listPo?.status ? listPo : (freshPo || listPo));
+
         const pfoId = r?.pfo_id || po?.pfo_id;
-        const pfo = (pfoId ? productionPlans.find((p: any) => p.id === pfoId) : null) || po?.pfo;
+        const attachedPfo = r?.pfo?.status
+            ? r.pfo
+            : (freshPo?.pfo?.status ? freshPo.pfo : (listPo?.pfo?.status ? listPo.pfo : null));
+        const planPfo = hasValidPlans && pfoId ? productionPlans.find((p: any) => p.id === pfoId) : null;
+        const pfo = attachedPfo || (planPfo?.status ? planPfo : null);
+
+        if (canViewPurchasing && r?.po_id && !po?.status && (!hasValidPos || resourceStatus.purchaseOrders.error)) {
+            if (resourceStatus.purchaseOrders.loading) return 'Đang tải thông tin PO...';
+            return resourceStatus.purchaseOrders.error || 'Chưa tải được thông tin PO để kiểm tra trạng thái';
+        }
+        if (canViewPlanning && pfoId && !pfo?.status && (!hasValidPlans || resourceStatus.productionPlans.error)) {
+            if (resourceStatus.productionPlans.loading) return 'Đang tải thông tin Lệnh SX...';
+            return resourceStatus.productionPlans.error || 'Chưa tải được thông tin Lệnh SX để kiểm tra trạng thái';
+        }
         return getGoodsIssueParentBlockReason(pfo?.status, po?.status);
     };
 
@@ -785,7 +1104,7 @@ const InventoryPage: React.FC = () => {
                 message.success('Đã thêm đơn vị vận chuyển');
             }
             setIsCarrierModalOpen(false);
-            fetchData();
+            await refreshAfterAction({ onlyCarrier: true });
         } catch (e) {
             message.error('Lỗi lưu đơn vị vận chuyển');
         }
@@ -796,7 +1115,7 @@ const InventoryPage: React.FC = () => {
         try {
             await api.delete(`/inventory/shipping-carriers/${id}`);
             message.success('Đã xóa đơn vị vận chuyển');
-            fetchData();
+            await refreshAfterAction({ onlyCarrier: true });
         } catch (e) {
             message.error('Lỗi xóa');
         }
@@ -1063,10 +1382,28 @@ const InventoryPage: React.FC = () => {
                     )
                 }
             >
+                {resourceStatus.shared.error && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        message={resourceStatus.shared.error}
+                        action={<Button size="small" onClick={() => loadResource('shared', true)}>Thử lại</Button>}
+                        style={{ marginBottom: 12 }}
+                    />
+                )}
+                {Object.values(badgeErrors).some(Boolean) && (
+                    <Alert
+                        type="warning"
+                        showIcon
+                        message="Không tải được một số số đếm badge."
+                        action={<Button size="small" onClick={() => loadBadges(getBadgesToFetchForTab(activeTab))}>Thử lại</Button>}
+                        style={{ marginBottom: 12 }}
+                    />
+                )}
                 <Tabs activeKey={activeTab} onChange={setActiveTab} type="card" size="small" style={{ minWidth: 0, maxWidth: '100%' }}>
                     {/* TAB TỔNG HỢP: HIỆN TẤT CẢ */}
                     <Tabs.TabPane tab={<span><AppstoreOutlined /> Toàn bộ hệ thống</span>} key="ALL_STOCKS">
-                        <Table dataSource={filteredMasterData} columns={getStockColumns()} size="small" rowKey="key" scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
+                        <Table dataSource={filteredMasterData} columns={getStockColumns()} loading={loading} size="small" rowKey="key" scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
                     </Tabs.TabPane>
 
                     {/* CÁC TAB KHO CON: LỌC THEO LOGIC */}
@@ -1084,6 +1421,7 @@ const InventoryPage: React.FC = () => {
                                 scroll={{ x: 'max-content' }}
                                 dataSource={getDataByWarehouse(wh.code)} // <--- LỌC DỮ LIỆU Ở ĐÂY
                                 columns={getStockColumns(wh.code)}
+                                loading={loading}
                                 size="small"
                                 rowKey="key"
                                 pagination={{ pageSize: 10 }}
@@ -1093,14 +1431,33 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB LỊCH SỬ */}
                     <Tabs.TabPane tab={<span><HistoryOutlined /> Nhật Ký GD</span>} key="HISTORY">
-                        <Table dataSource={history} columns={historyColumns} size="small" rowKey="id" scroll={{ x: 'max-content' }} pagination={{ pageSize: 15 }} />
+                        {resourceStatus.history.error && (
+                            <Alert
+                                type="error"
+                                showIcon
+                                message={resourceStatus.history.error}
+                                action={<Button size="small" onClick={() => loadResource('history', true)}>Thử lại</Button>}
+                                style={{ marginBottom: 12 }}
+                            />
+                        )}
+                        <Table dataSource={history} columns={historyColumns} loading={resourceStatus.history.loading} size="small" rowKey="id" scroll={{ x: 'max-content' }} pagination={{ pageSize: 15 }} />
                     </Tabs.TabPane>
 
                     {/* TAB YÊU CẦU XUẤT KHO (New) */}
-                    <Tabs.TabPane tab={<span><ArrowUpOutlined /> Yêu cầu Xuất kho <Badge count={pendingDeliveries.length} offset={[5, 0]} /></span>} key="EXPORT_REQUESTS">
+                    <Tabs.TabPane tab={<span><ArrowUpOutlined /> Yêu cầu Xuất kho <Badge count={badgeCounts.EXPORT_REQUESTS ?? 0} offset={[5, 0]} /></span>} key="EXPORT_REQUESTS">
+                        {resourceStatus.pendingDeliveries.error && (
+                            <Alert
+                                type="error"
+                                showIcon
+                                message={resourceStatus.pendingDeliveries.error}
+                                action={<Button size="small" onClick={() => loadResource('pendingDeliveries', true)}>Thử lại</Button>}
+                                style={{ marginBottom: 12 }}
+                            />
+                        )}
                         <Table
                             scroll={{ x: 'max-content' }}
                             dataSource={pendingDeliveries}
+                            loading={resourceStatus.pendingDeliveries.loading}
                             rowKey="id"
                             size="small"
                             expandable={{
@@ -1155,11 +1512,30 @@ const InventoryPage: React.FC = () => {
                                 { title: 'Ngày giao', dataIndex: 'delivery_date', render: (t: any) => dayjs(t).format('DD/MM/YYYY') },
                                 { title: 'Ghi chú', dataIndex: 'note' },
                                 {
-                                    title: 'Thao tác', render: (r: any) => canCreate && (
-                                        <Popconfirm title={`Xác nhận đủ hàng và xuất kho phiếu ${r.code || "#" + r.id}?`} disabled={pending.has(r.id)} onConfirm={() => handleConfirmExport(r.id)}>
-                                            <Button type="primary" danger size="small" icon={<CheckCircleOutlined />} loading={pending.has(r.id)} disabled={pending.has(r.id)}>Xuất Kho</Button>
-                                        </Popconfirm>
-                                    )
+                                    title: 'Thao tác', render: (r: any) => {
+                                        const deliveryListBlockReason = resourceStatus.pendingDeliveries.error
+                                            || (resourceStatus.pendingDeliveries.loading ? 'Đang tải danh sách phiếu xuất...' : null);
+                                        return canCreate && (
+                                            <Tooltip title={deliveryListBlockReason || ''}>
+                                                <Popconfirm
+                                                    title={`Xác nhận đủ hàng và xuất kho phiếu ${r.code || "#" + r.id}?`}
+                                                    disabled={Boolean(deliveryListBlockReason) || pending.has(r.id)}
+                                                    onConfirm={() => handleConfirmExport(r.id)}
+                                                >
+                                                    <Button
+                                                        type="primary"
+                                                        danger
+                                                        size="small"
+                                                        icon={<CheckCircleOutlined />}
+                                                        loading={pending.has(r.id)}
+                                                        disabled={Boolean(deliveryListBlockReason) || pending.has(r.id)}
+                                                    >
+                                                        Xuất Kho
+                                                    </Button>
+                                                </Popconfirm>
+                                            </Tooltip>
+                                        );
+                                    }
                                 }
                             ]}
                         />
@@ -1167,12 +1543,22 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB DANH SÁCH PHIẾU XUẤT KHO ĐÃ HOÀN THÀNH (New) */}
                     <Tabs.TabPane tab={<span><CheckCircleOutlined /> Phiếu Xuất kho</span>} key="COMPLETED_EXPORTS">
+                        {resourceStatus.completedDeliveries.error && (
+                            <Alert
+                                type="error"
+                                showIcon
+                                message={resourceStatus.completedDeliveries.error}
+                                action={<Button size="small" onClick={() => loadResource('completedDeliveries', true)}>Thử lại</Button>}
+                                style={{ marginBottom: 12 }}
+                            />
+                        )}
                         {completedDeliveries.truncated && (
                             <Alert type="info" message="Đang hiển thị 500 phiếu gần nhất" style={{ marginBottom: 12 }} />
                         )}
                         <Table
                             scroll={{ x: 'max-content' }}
                             dataSource={completedDeliveries.items}
+                            loading={resourceStatus.completedDeliveries.loading}
                             rowKey="id"
                             size="small"
                             expandable={{
@@ -1202,13 +1588,23 @@ const InventoryPage: React.FC = () => {
                     </Tabs.TabPane>
 
                     {/* TAB PHIẾU XUẤT NPL (GIA CÔNG) */}
-                    <Tabs.TabPane tab={<span><AppstoreOutlined /> Xuất NPL gia công {draftCount > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{draftCount}</Tag>}</span>} key="GOODS_ISSUE">
+                    <Tabs.TabPane tab={<span><AppstoreOutlined /> Xuất NPL gia công {badgeCounts.GOODS_ISSUE != null && badgeCounts.GOODS_ISSUE > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{badgeCounts.GOODS_ISSUE}</Tag>}</span>} key="GOODS_ISSUE">
+                        {getResourceErrorMessage(resourceStatus, getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing, canViewPlanning })) && (
+                            <Alert
+                                type="error"
+                                showIcon
+                                message={getResourceErrorMessage(resourceStatus, getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing, canViewPlanning }))}
+                                action={<Button size="small" onClick={() => ensureTabResources('GOODS_ISSUE', true)}>Thử lại</Button>}
+                                style={{ marginBottom: 12 }}
+                            />
+                        )}
                         {goodsIssues.truncated && (
                             <Alert type="info" message="Đang hiển thị 500 phiếu: phiếu nháp trước, sau đó các phiếu cập nhật gần nhất" style={{ marginBottom: 12 }} />
                         )}
                         <Table
                             scroll={{ x: 'max-content' }}
                             dataSource={goodsIssues.items}
+                            loading={resourceStatus.goodsIssues.loading}
                             rowKey="id"
                             size="small"
                             expandable={{
@@ -1230,11 +1626,13 @@ const InventoryPage: React.FC = () => {
                                 { title: 'Mã PXK', dataIndex: 'code', render: (t: any) => <b>{t}</b> },
                                 { title: 'PO / Plan', render: (r: any) => r.po_id ? <Tag color="blue">{(!canViewPurchasing && recentPurchaseReferences.find(p => p.id === r.po_id)?.code) || `PO #${r.po_id}`}</Tag> : '-' },
                                 { title: 'Nhà Gia Công', render: (r: any) => {
+                                    const giListBlocked = Boolean(resourceStatus.goodsIssues.error || resourceStatus.goodsIssues.loading);
                                     if (r.status === 'DRAFT') {
                                         return (
                                             <Select 
                                                 size="small" 
                                                 style={{ width: 150 }} 
+                                                disabled={giListBlocked}
                                                 value={selectedSuppliers[r.id] || r.supplier_id} 
                                                 onChange={(val) => setSelectedSuppliers(prev => ({ ...prev, [r.id]: val }))}
                                                 placeholder="Chọn nhà gia công"
@@ -1259,8 +1657,10 @@ const InventoryPage: React.FC = () => {
                                 { title: 'Ghi chú', dataIndex: 'note' },
                                 {
                                     title: 'Thao tác', render: (r: any) => {
+                                        const giListBlockReason = resourceStatus.goodsIssues.error
+                                            || (resourceStatus.goodsIssues.loading ? 'Đang tải danh sách phiếu xuất NPL...' : null);
                                         const parentBlockReason = getGiParentBlockReason(r);
-                                        const deleteBlockReason = getGoodsIssueDeleteBlockReason(r.status);
+                                        const deleteBlockReason = giListBlockReason || getGoodsIssueDeleteBlockReason(r.status);
                                         return (
                                             <Space>
                                                 {canCreate && r.status === 'DRAFT' && (
@@ -1309,14 +1709,17 @@ const InventoryPage: React.FC = () => {
                                                     )
                                                 )}
                                                 {(canCreate || canCreateProduction || canCreatePurchase) && canCreateMaterialReturnForIssue(r.status, r.type || 'OUTSOURCING') && (
-                                                    <Button
-                                                        size="small"
-                                                        icon={<RollbackOutlined />}
-                                                        style={{ color: '#722ed1', borderColor: '#722ed1' }}
-                                                        onClick={() => setReturnIssueId(r.id)}
-                                                    >
-                                                        Hoàn NPL
-                                                    </Button>
+                                                    <Tooltip title={giListBlockReason || ''}>
+                                                        <Button
+                                                            size="small"
+                                                            icon={<RollbackOutlined />}
+                                                            disabled={Boolean(giListBlockReason)}
+                                                            style={{ color: '#722ed1', borderColor: '#722ed1' }}
+                                                            onClick={() => setReturnIssueId(r.id)}
+                                                        >
+                                                            Hoàn NPL
+                                                        </Button>
+                                                    </Tooltip>
                                                 )}
                                                 {canDelete && (
                                                     deleteBlockReason ? (
@@ -1352,10 +1755,20 @@ const InventoryPage: React.FC = () => {
                     </Tabs.TabPane>
 
                     {/* TAB PHIẾU NHẬP KHO CHỜ DUYỆT */}
-                    <Tabs.TabPane tab={<span><InboxOutlined /> Nhập chờ duyệt <Badge count={pendingReceipts.length} offset={[5, 0]} /></span>} key="RECEIPTS">
+                    <Tabs.TabPane tab={<span><InboxOutlined /> Nhập chờ duyệt <Badge count={badgeCounts.RECEIPTS ?? 0} offset={[5, 0]} /></span>} key="RECEIPTS">
+                        {getResourceErrorMessage(resourceStatus, getTabRequiredResources('RECEIPTS', { canViewPurchasing, canViewPlanning })) && (
+                            <Alert
+                                type="error"
+                                showIcon
+                                message={getResourceErrorMessage(resourceStatus, getTabRequiredResources('RECEIPTS', { canViewPurchasing, canViewPlanning }))}
+                                action={<Button size="small" onClick={() => ensureTabResources('RECEIPTS', true)}>Thử lại</Button>}
+                                style={{ marginBottom: 12 }}
+                            />
+                        )}
                         <Table
                             scroll={{ x: 'max-content' }}
                             dataSource={pendingReceipts}
+                            loading={resourceStatus.pendingReceipts.loading}
                             rowKey="id"
                             size="small"
                             expandable={{
@@ -1691,7 +2104,15 @@ const InventoryPage: React.FC = () => {
                                     title: 'Thao tác', 
                                     width: 170,
                                     render: (r: any) => {
-                                        const confirmBlockReason = getGoodsReceiptConfirmBlockReason(r.purchase_order?.status);
+                                        const receiptListBlockReason = resourceStatus.pendingReceipts.error
+                                            || (resourceStatus.pendingReceipts.loading ? 'Đang tải danh sách phiếu nhập...' : null);
+                                        const hasValidPos = resourceStatus.purchaseOrders.loaded && !resourceStatus.purchaseOrders.error && !resourceStatus.purchaseOrders.stale;
+                                        const po = r.purchase_order || (hasValidPos ? purchaseOrders.find((p: any) => p.id === r.po_id) : null);
+                                        const poBusy = canViewPurchasing && Boolean(r.po_id) && !r.purchase_order && (resourceStatus.purchaseOrders.loading || Boolean(resourceStatus.purchaseOrders.error));
+                                        const confirmBlockReason = receiptListBlockReason
+                                            || (poBusy
+                                                ? (resourceStatus.purchaseOrders.error || 'Đang tải thông tin PO...')
+                                                : getGoodsReceiptConfirmBlockReason(po?.status));
                                         return (
                                             <Space>
                                                 {canCreate && (
@@ -1708,9 +2129,13 @@ const InventoryPage: React.FC = () => {
                                                         </Button>
                                                     </Tooltip>
                                                 )}
-                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn xóa phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
-                                                    <Button danger size="small" icon={<DeleteOutlined />}>Xóa</Button>
-                                                </Popconfirm>}
+                                                {canDelete && (
+                                                    <Tooltip title={receiptListBlockReason || ''}>
+                                                        <Popconfirm title="Bạn có chắc chắn muốn xóa phiếu nhập này?" disabled={Boolean(receiptListBlockReason)} onConfirm={() => handleDeleteReceipt(r.id)}>
+                                                            <Button danger size="small" icon={<DeleteOutlined />} disabled={Boolean(receiptListBlockReason)}>Xóa</Button>
+                                                        </Popconfirm>
+                                                    </Tooltip>
+                                                )}
                                                 <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
                                             </Space>
                                         );
@@ -1721,34 +2146,54 @@ const InventoryPage: React.FC = () => {
                     </Tabs.TabPane>
 
                     {/* TAB NHẬP LẠI HÀNG KHÁCH TRẢ */}
-                    <Tabs.TabPane tab={<span><RollbackOutlined /> Hàng Khách Trả <Badge count={pendingSalesReturnsCount} offset={[5, 0]} /></span>} key="SALES_RETURNS">
-                        <InventorySalesReturnsTab onSuccess={fetchData} onPendingCountChange={setPendingSalesReturnsCount} />
+                    <Tabs.TabPane tab={<span><RollbackOutlined /> Hàng Khách Trả <Badge count={badgeCounts.SALES_RETURNS ?? 0} offset={[5, 0]} /></span>} key="SALES_RETURNS">
+                        <InventorySalesReturnsTab
+                            refreshSignal={panelSignals.SALES_RETURNS}
+                            onSuccess={handlePanelChanged}
+                            onPendingCountChange={handleSalesReturnPendingCountChange}
+                        />
                     </Tabs.TabPane>
 
                     {/* TAB TRẢ HÀNG NCC / NHẬP HOÀN NPL */}
-                    <Tabs.TabPane tab={<span><RollbackOutlined /> Trả hàng NCC / Hoàn NPL <Badge count={pendingPurchaseReturnsCount} offset={[5, 0]} /></span>} key="PURCHASE_RETURNS">
-                        <PurchaseReturnListPanel mode="INVENTORY" onChanged={fetchData} onPendingCountChange={setPendingPurchaseReturnsCount} />
+                    <Tabs.TabPane tab={<span><RollbackOutlined /> Trả hàng NCC / Hoàn NPL <Badge count={badgeCounts.PURCHASE_RETURNS ?? 0} offset={[5, 0]} /></span>} key="PURCHASE_RETURNS">
+                        <PurchaseReturnListPanel
+                            mode="INVENTORY"
+                            refreshTrigger={panelSignals.PURCHASE_RETURNS}
+                            onChanged={handlePanelChanged}
+                            onPendingCountChange={handlePurchaseReturnPendingCountChange}
+                        />
                     </Tabs.TabPane>
 
                     {/* TAB PHIẾU ĐIỀU CHỈNH TỒN CHỜ DUYỆT */}
-                    <Tabs.TabPane tab={<span><AuditOutlined /> Điều chỉnh chờ duyệt <Badge count={pendingAdjustCount} offset={[5, 0]} /></span>} key="ADJUSTMENT_REQUESTS">
+                    <Tabs.TabPane tab={<span><AuditOutlined /> Điều chỉnh chờ duyệt <Badge count={badgeCounts.ADJUSTMENT_REQUESTS ?? 0} offset={[5, 0]} /></span>} key="ADJUSTMENT_REQUESTS">
                         <InventoryAdjustmentRequestsPanel
                             canUpdate={canApproveAdjustment}
                             itemLabel={adjustItemLabel}
-                            refreshKey={adjustRefreshKey}
-                            onChanged={fetchData}
-                            onPendingCountChange={setPendingAdjustCount}
+                            refreshKey={panelSignals.ADJUSTMENT_REQUESTS}
+                            onChanged={handlePanelChanged}
+                            onPendingCountChange={handleAdjustmentPendingCountChange}
+                            onBadgeRefresh={handleAdjustmentBadgeRefresh}
                         />
                     </Tabs.TabPane>
 
                     {/* TAB ĐƠN VỊ VẬN CHUYỂN */}
                     <Tabs.TabPane tab={<span><CarOutlined /> Đơn vị vận chuyển</span>} key="CARRIERS">
+                        {resourceStatus.shippingCarriers.error && (
+                            <Alert
+                                type="error"
+                                showIcon
+                                message={resourceStatus.shippingCarriers.error}
+                                action={<Button size="small" onClick={() => loadResource('shippingCarriers', true)}>Thử lại</Button>}
+                                style={{ marginBottom: 12 }}
+                            />
+                        )}
                         <div style={{ marginBottom: 10 }}>
                             {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => openCarrierModal()}>Thêm ĐVVC</Button>}
                         </div>
                         <Table
                             scroll={{ x: 'max-content' }}
                             dataSource={shippingCarriers}
+                            loading={resourceStatus.shippingCarriers.loading}
                             rowKey="id"
                             size="small"
                             columns={[
