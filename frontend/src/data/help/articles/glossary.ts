@@ -490,7 +490,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "frontend/src/App.tsx:650",
             "frontend/src/pages/FinancePage.tsx:1060",
             "src/finance/finance.controller.ts:85",
-            "frontend/src/pages/FinancePage.tsx:1083",
+            "frontend/src/pages/FinancePage.tsx:1091",
             "src/finance/cash-flow.controller.ts:21",
             "src/finance/cash-flow.controller.ts:32",
         ],
