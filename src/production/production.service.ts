@@ -289,37 +289,10 @@ export class ProductionService {
 
     const qb = this.prodRepo
       .createQueryBuilder('po')
-      .leftJoin('po.product', 'product')
-      .leftJoin('po.pfo', 'pfo')
-      .leftJoin('po.work_orders', 'wo')
-      .select([
-        'po.id',
-        'po.code',
-        'po.product_id',
-        'po.pfo_id',
-        'po.sales_order_code',
-        'po.assigned_supplier_id',
-        'po.quantity',
-        'po.start_date',
-        'po.due_date',
-        'po.status',
-        'po.cancellation_reason',
-        'po.actual_quantity',
-        'po.actual_material_cost',
-        'po.cost_snapshot',
-        'po.created_at',
-        'po.updated_at',
-        'product.id',
-        'product.sku',
-        'product.name',
-        'product.unit',
-        'pfo.id',
-        'pfo.code',
-        'wo.id',
-        'wo.code',
-        'wo.status',
-        'wo.production_order_id',
-      ])
+      // Nạp đủ cột như bản đầy đủ (product, pfo, work_orders), chỉ bỏ work_orders.steps.
+      .leftJoinAndSelect('po.product', 'product')
+      .leftJoinAndSelect('po.pfo', 'pfo')
+      .leftJoinAndSelect('po.work_orders', 'wo')
       .orderBy('po.created_at', 'DESC')
       .addOrderBy('wo.id', 'ASC');
 

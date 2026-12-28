@@ -144,7 +144,7 @@ describe('ProductionOrders lite mode (GET /production/orders?lite=1)', () => {
 
     let filterPfoId: number | undefined;
     const poQb: any = {
-      leftJoin: jest.fn().mockReturnThis(),
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
       addOrderBy: jest.fn().mockReturnThis(),
@@ -211,7 +211,7 @@ describe('ProductionOrders lite mode (GET /production/orders?lite=1)', () => {
     const fullResult = await service.getAllOrders();
     const liteResult = await service.getAllOrders({ lite: true });
 
-    const joinedRelations = poQb.leftJoin.mock.calls.map((c: any[]) => c[0]);
+    const joinedRelations = poQb.leftJoinAndSelect.mock.calls.map((c: any[]) => c[0]);
     expect(joinedRelations).toEqual(['po.product', 'po.pfo', 'po.work_orders']);
     expect(joinedRelations.some((r: string) => r.includes('steps'))).toBe(false);
     expect(stepRepo.createQueryBuilder).toHaveBeenCalledWith('s');
