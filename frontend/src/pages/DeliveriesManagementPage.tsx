@@ -105,6 +105,7 @@ const DeliveriesManagementPage: React.FC = () => {
     const canCreateFinance = usePermission('FINANCE', 'create');
     const [loading, setLoading] = useState<boolean>(false);
     const [deliveries, setDeliveries] = useState<DeliveryRecord[]>([]);
+    const [deliveriesTruncated, setDeliveriesTruncated] = useState<boolean>(false);
     const [stats, setStats] = useState<DeliveryStats>({
         total_count: 0,
         ghtk_count: 0,
@@ -161,7 +162,7 @@ const DeliveriesManagementPage: React.FC = () => {
     const fetchDeliveries = async () => {
         try {
             setLoading(true);
-            const params: any = {};
+            const params: any = { limit_mode: '1' };
             if (carrierFilter && carrierFilter !== 'ALL') {
                 params.carrier = carrierFilter;
             }
@@ -178,9 +179,13 @@ const DeliveriesManagementPage: React.FC = () => {
 
             const res = await api.get('/shipping/deliveries', { params });
             if (res.data) {
-                setDeliveries(res.data.data || []);
-                if (res.data.stats) {
-                    setStats(res.data.stats);
+                const payload = res.data;
+                const rows = Array.isArray(payload.items) ? payload.items : (payload.data || []);
+                setDeliveries(rows);
+                setDeliveriesTruncated(Boolean(payload.truncated));
+                const nextSummary = payload.summary || payload.stats;
+                if (nextSummary) {
+                    setStats(nextSummary);
                 }
             }
         } catch (error: any) {
@@ -888,6 +893,15 @@ const DeliveriesManagementPage: React.FC = () => {
                     </Col>
                 </Row>
             </Card>
+
+            {deliveriesTruncated && (
+                <Alert
+                    type="info"
+                    showIcon
+                    message="Chỉ hiển thị 500 chuyến gần nhất trong bộ lọc hiện tại — chọn khoảng ngày để xem chuyến cũ hơn"
+                    style={{ marginBottom: 16 }}
+                />
+            )}
 
             {/* BẢNG DANH SÁCH VẬN ĐƠN CHÍNH */}
             <Table 

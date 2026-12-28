@@ -980,7 +980,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-025-step-01-vi.png',
                 title: '1. Tìm phiếu giao nhận',
-                description: 'Mở “Giao nhận”. Tìm theo mã SO, mã vận đơn, tên khách hoặc SĐT. Có thể dùng bộ lọc đơn vị vận chuyển, trạng thái và khoảng ngày để thu hẹp kết quả.',
+                description: 'Mở “Giao nhận”. Tìm theo mã SO, mã vận đơn, tên khách hoặc SĐT. Có thể dùng bộ lọc đơn vị vận chuyển, trạng thái và khoảng ngày để thu hẹp kết quả. Mặc định danh sách chỉ hiển thị 500 chuyến gần nhất trong bộ lọc hiện tại (thống kê ở đầu trang vẫn tính trên toàn bộ kết quả lọc); khi thấy thông báo giới hạn, chọn khoảng ngày để xem chuyến cũ hơn.',
             },
             {
                 image: '/help/screenshots/INV-025-step-02-vi.png',

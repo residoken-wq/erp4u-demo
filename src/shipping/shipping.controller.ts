@@ -21,6 +21,17 @@ import { CostVisible } from '../auth/cost-visibility';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { webhookTokenMatches } from './webhook-token';
 
+export const DELIVERIES_LIST_LIMIT = 500;
+
+export interface DeliveriesSummary {
+    total_count: number;
+    ghtk_count: number;
+    lalamove_count: number;
+    other_count: number;
+    total_shipping_cost: number;
+    total_pick_money: number;
+}
+
 @Controller('shipping')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -51,26 +62,20 @@ export class ShippingController {
     // QUẢN LÝ TẬP TRUNG DANH SÁCH VẬN ĐƠN
     // ==========================================
 
-    @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
-    @RequireAnyPermission(['SALES', 'can_view'], ['INVENTORY', 'can_view'])
-    @Get('deliveries')
-    async getAllDeliveries(
-        @Query('carrier') carrier?: string,
-        @Query('status') status?: string,
-        @Query('search') search?: string,
-        @Query('startDate') startDate?: string,
-        @Query('endDate') endDate?: string,
-        @Req() req?: any,
+    private applyDeliveriesFilters(
+        qb: ReturnType<Repository<SalesDelivery>['createQueryBuilder']>,
+        scope: { sql: string; parameters: Record<string, any> } | null | undefined,
+        filters: {
+            carrier?: string;
+            status?: string;
+            search?: string;
+            startDate?: string;
+            endDate?: string;
+        },
     ) {
-        const qb = this.deliveryRepo.createQueryBuilder('d')
-            .leftJoinAndSelect('d.sales_order', 'so')
-            .leftJoinAndSelect('so.customer', 'customer')
-            .leftJoinAndSelect('so.items', 'so_items')
-            .leftJoinAndSelect('so_items.product', 'product')
-            .leftJoinAndSelect('d.items', 'items');
-
-        const scope = await this.ownerScope?.predicate(req?.user, 'so');
         if (scope) qb.andWhere(scope.sql, scope.parameters);
+
+        const { carrier, status, search, startDate, endDate } = filters;
 
         // Carrier filter
         if (carrier && carrier !== 'ALL') {
@@ -107,16 +112,27 @@ export class ShippingController {
                 { term }
             );
         }
+    }
 
-        qb.orderBy('d.delivery_date', 'DESC')
-          .addOrderBy('d.created_at', 'DESC')
-          .addOrderBy('d.id', 'DESC');
+    private buildDeliveryDetailQuery() {
+        return this.deliveryRepo.createQueryBuilder('d')
+            .leftJoinAndSelect('d.sales_order', 'so')
+            .leftJoinAndSelect('so.customer', 'customer')
+            .leftJoinAndSelect('so.items', 'so_items')
+            .leftJoinAndSelect('so_items.product', 'product')
+            .leftJoinAndSelect('d.items', 'items');
+    }
 
-        const deliveries = await qb.getMany();
+    private async enrichDeliveries(
+        deliveries: SalesDelivery[],
+        scope: { sql: string; parameters: Record<string, any> } | null | undefined,
+        allowFinance: boolean,
+    ) {
+        if (deliveries.length === 0) return [];
 
         // Load sibling deliveries for each order
         const orderIds = Array.from(new Set(deliveries.map(d => d.order_id).filter(Boolean)));
-        let siblingMap: Record<number, any[]> = {};
+        const siblingMap: Record<number, any[]> = {};
         if (orderIds.length > 0) {
             const allSiblings = await this.deliveryRepo.find({
                 where: { order_id: In(orderIds) },
@@ -144,8 +160,6 @@ export class ShippingController {
             }
         }
 
-        const allowFinance = await this.canViewFinance(req);
-
         // Lookup payment vouchers (Phiếu chi) for these deliveries only for FINANCE:view
         const deliveryCodes = deliveries.map(d => d.code).filter(Boolean);
         const expenseMap: Record<string, { id: number; status: string; amount: number }> = {};
@@ -168,7 +182,7 @@ export class ShippingController {
         }
 
         // Format and enrich each delivery
-        const enriched = deliveries.map(d => {
+        return deliveries.map(d => {
             const so = d.sales_order;
             const customer = so?.customer;
             const showCustomerDetails = customer && matchesOwner(scope ?? null, customer);
@@ -240,9 +254,104 @@ export class ShippingController {
                 all_order_deliveries: allOrderDeliveries,
             };
         });
+    }
+
+    @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['INVENTORY', 'can_view'])
+    @Get('deliveries')
+    async getAllDeliveries(
+        @Query('carrier') carrier?: string,
+        @Query('status') status?: string,
+        @Query('search') search?: string,
+        @Query('startDate') startDate?: string,
+        @Query('endDate') endDate?: string,
+        @Req() req?: any,
+        @Query('limit_mode') limitMode?: string,
+    ) {
+        const scope = await this.ownerScope?.predicate(req?.user, 'so');
+        const filters = { carrier, status, search, startDate, endDate };
+        const isLimitMode = limitMode === '1' || limitMode === 'true';
+
+        if (isLimitMode) {
+            const summaryQb = this.deliveryRepo.createQueryBuilder('d')
+                .leftJoin('d.sales_order', 'so')
+                .leftJoin('so.customer', 'customer');
+            this.applyDeliveriesFilters(summaryQb, scope, filters);
+            const rawSummary = await summaryQb
+                .select('COUNT(d.id)', 'total_count')
+                .addSelect(
+                    "COUNT(CASE WHEN UPPER(COALESCE(d.shipping_carrier, '')) LIKE '%GHTK%' OR d.shipping_provider = 'GHTK' THEN 1 END)",
+                    'ghtk_count',
+                )
+                .addSelect(
+                    "COUNT(CASE WHEN UPPER(COALESCE(d.shipping_carrier, '')) LIKE '%LALAMOVE%' OR d.shipping_provider = 'LALAMOVE' THEN 1 END)",
+                    'lalamove_count',
+                )
+                .addSelect(
+                    "COUNT(CASE WHEN UPPER(COALESCE(d.shipping_carrier, '')) NOT LIKE '%GHTK%' AND UPPER(COALESCE(d.shipping_carrier, '')) NOT LIKE '%LALAMOVE%' THEN 1 END)",
+                    'other_count',
+                )
+                .addSelect('COALESCE(SUM(COALESCE(d.shipping_cost, 0)), 0)', 'total_shipping_cost')
+                .addSelect('COALESCE(SUM(COALESCE(d.pick_money, 0)), 0)', 'total_pick_money')
+                .getRawOne();
+
+            const summary: DeliveriesSummary = {
+                total_count: Number(rawSummary?.total_count) || 0,
+                ghtk_count: Number(rawSummary?.ghtk_count) || 0,
+                lalamove_count: Number(rawSummary?.lalamove_count) || 0,
+                other_count: Number(rawSummary?.other_count) || 0,
+                total_shipping_cost: Number(rawSummary?.total_shipping_cost) || 0,
+                total_pick_money: Number(rawSummary?.total_pick_money) || 0,
+            };
+
+            const idQb = this.deliveryRepo.createQueryBuilder('d')
+                .leftJoin('d.sales_order', 'so')
+                .leftJoin('so.customer', 'customer');
+            this.applyDeliveriesFilters(idQb, scope, filters);
+            const idRows = await idQb
+                .select('d.id', 'id')
+                .orderBy('d.created_at', 'DESC')
+                .addOrderBy('d.id', 'DESC')
+                .limit(DELIVERIES_LIST_LIMIT + 1)
+                .getRawMany();
+
+            const truncated = idRows.length > DELIVERIES_LIST_LIMIT;
+            const pageIds = (truncated ? idRows.slice(0, DELIVERIES_LIST_LIMIT) : idRows)
+                .map((row: any) => Number(row.id))
+                .filter(Boolean);
+
+            let deliveries: SalesDelivery[] = [];
+            if (pageIds.length > 0) {
+                deliveries = await this.buildDeliveryDetailQuery()
+                    .where('d.id IN (:...pageIds)', { pageIds })
+                    .orderBy('d.created_at', 'DESC')
+                    .addOrderBy('d.id', 'DESC')
+                    .getMany();
+            }
+
+            const allowFinance = await this.canViewFinance(req);
+            const items = await this.enrichDeliveries(deliveries, scope, allowFinance);
+            return {
+                items,
+                truncated,
+                limit: DELIVERIES_LIST_LIMIT,
+                summary,
+            };
+        }
+
+        const qb = this.buildDeliveryDetailQuery();
+        this.applyDeliveriesFilters(qb, scope, filters);
+
+        qb.orderBy('d.delivery_date', 'DESC')
+          .addOrderBy('d.created_at', 'DESC')
+          .addOrderBy('d.id', 'DESC');
+
+        const deliveries = await qb.getMany();
+        const allowFinance = await this.canViewFinance(req);
+        const enriched = await this.enrichDeliveries(deliveries, scope, allowFinance);
 
         // Compute summary statistics
-        const stats = {
+        const stats: DeliveriesSummary = {
             total_count: enriched.length,
             ghtk_count: enriched.filter(d => (d.shipping_carrier || '').toUpperCase().includes('GHTK') || d.shipping_provider === 'GHTK').length,
             lalamove_count: enriched.filter(d => (d.shipping_carrier || '').toUpperCase().includes('LALAMOVE') || d.shipping_provider === 'LALAMOVE').length,
