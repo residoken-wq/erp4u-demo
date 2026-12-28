@@ -752,7 +752,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/utils/print/renderPrintHtml.ts:70',
             "frontend/src/pages/PosPage.tsx:89",
             "frontend/src/pages/PosPage.tsx:660",
-            "src/customers/customers.controller.ts:79",
+            "src/customers/customers.controller.ts:129",
             "src/sales/sales.service.ts:344",
             "frontend/src/pages/SalesPage.tsx:542",
             "frontend/src/pages/PosPage.tsx:129",
