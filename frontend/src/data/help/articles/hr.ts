@@ -446,7 +446,7 @@ export const HR_ARTICLES: HelpTopic[] = [
             'frontend/src/components/hr/PayslipTab.tsx:407',
             'frontend/src/utils/payslipHelpers.ts:124',
             'frontend/src/utils/payslipHelpers.ts:151',
-            'frontend/src/pages/ProfilePage.tsx:531',
+            'frontend/src/pages/ProfilePage.tsx:536',
             'src/hr/hr.controller.ts:12',
             'src/hr/hr.controller.ts:49',
             'src/hr/hr.controller.ts:244',
@@ -556,7 +556,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/components/hr/EmployeeReviewTab.tsx:180',
-            'frontend/src/pages/ProfilePage.tsx:577',
+            'frontend/src/pages/ProfilePage.tsx:582',
             'frontend/src/App.tsx:391',
             'frontend/src/App.tsx:652',
             'frontend/src/App.tsx:392',
