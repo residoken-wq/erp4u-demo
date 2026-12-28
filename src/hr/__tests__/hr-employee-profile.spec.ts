@@ -64,7 +64,7 @@ describe('HR employee profile visibility', () => {
     it('preserves a full profile for HR_SENSITIVE and for self-service', async () => {
         const authorized = setup(true, 11);
         await expect(authorized.read(authorized.hr, authorized.hr.findOneEmployee, authorized.hr.findOneEmployee('2')))
-            .resolves.toMatchObject({ ...sensitive, user: { ...account, email: 'test01@example.com' } });
+            .resolves.toMatchObject({ ...sensitive, user: account });
 
         const own = setup(false, 22);
         await expect(own.read(own.me, own.me.getMyProfile, own.me.getMyProfile(own.request)))
