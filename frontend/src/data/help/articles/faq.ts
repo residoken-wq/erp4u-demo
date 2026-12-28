@@ -1357,7 +1357,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             "frontend/src/components/hr/LeaveTab.tsx:187",
             "src/hr/hr.controller.ts:143",
             "src/hr/hr.controller.ts:203",
-            "src/hr/hr.service.ts:355",
+            "src/hr/hr.service.ts:356",
         ],
         related: ["HR-011","HR-012"],
         deepLink: { label: "Mở màn hình", path: "/hr" },
