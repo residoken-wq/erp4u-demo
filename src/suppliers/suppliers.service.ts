@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, Not } from 'typeorm';
-import { Supplier } from './supplier.entity';
+import { Supplier, SupplierType } from './supplier.entity';
 import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Product } from '../products/product.entity';
@@ -30,20 +30,32 @@ export class SuppliersService {
     // --- HÀM CRUD CƠ BẢN (KHÔNG THỂ THIẾU) ---
 
     async create(data: any) { return this.supplierRepo.save(this.supplierRepo.create(data)); }
-    async findAll(options?: { includeInactive?: boolean }) {
+    async findAll(options?: { includeInactive?: boolean; types?: string | string[]; lite?: boolean }) {
         const qb = this.supplierRepo.createQueryBuilder('s')
-            .leftJoin('s.transactions', 't', 't.type = :type AND t.is_external_order = false', { type: 'EXPENSE' })
-            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active'])
-            .addSelect('SUM(CASE WHEN t.reference_code LIKE :poPrefix OR t.reference_code LIKE :bulkPrefix THEN t.amount ELSE 0 END)', 'paid_po')
-            .addSelect('SUM(CASE WHEN t.reference_code IS NULL OR (t.reference_code NOT LIKE :poPrefix AND t.reference_code NOT LIKE :bulkPrefix) THEN t.amount ELSE 0 END)', 'paid_other')
-            .groupBy('s.id')
-            .orderBy('s.created_at', 'DESC') // Note: Order by in group by might require s.created_at in select
-            .setParameter('poPrefix', 'PO-%')
-            .setParameter('bulkPrefix', 'BULK-PO-%');
-        // DEL-SOFT: mặc định ẩn nhà cung cấp đã ngừng sử dụng
+            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active', 's.legal_name', 's.tax_code'])
+            .orderBy('s.created_at', 'DESC');
         if (!options?.includeInactive) {
             qb.where('s.is_active = :active', { active: true });
         }
+        if (options?.types !== undefined) {
+            const types = (Array.isArray(options.types) ? options.types : [options.types])
+                .flatMap(value => String(value ?? '').split(','))
+                .map(type => type.trim());
+            const validTypes: string[] = Object.values(SupplierType);
+            if (!types.length || types.some(type => !validTypes.includes(type))) {
+                throw new BadRequestException('Loại nhà cung cấp không hợp lệ');
+            }
+            qb.andWhere('s.type IN (:...types)', { types });
+        }
+        if (options?.lite) return qb.getMany();
+
+        qb
+            .leftJoin('s.transactions', 't', 't.type = :type AND t.is_external_order = false', { type: 'EXPENSE' })
+            .addSelect('SUM(CASE WHEN t.reference_code LIKE :poPrefix OR t.reference_code LIKE :bulkPrefix THEN t.amount ELSE 0 END)', 'paid_po')
+            .addSelect('SUM(CASE WHEN t.reference_code IS NULL OR (t.reference_code NOT LIKE :poPrefix AND t.reference_code NOT LIKE :bulkPrefix) THEN t.amount ELSE 0 END)', 'paid_other')
+            .groupBy('s.id')
+            .setParameter('poPrefix', 'PO-%')
+            .setParameter('bulkPrefix', 'BULK-PO-%');
 
         const { entities, raw } = await qb.getRawAndEntities();
 

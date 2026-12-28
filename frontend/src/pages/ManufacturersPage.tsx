@@ -75,11 +75,8 @@ const ManufacturersPage: React.FC = () => {
   const fetchData = async (silent = false): Promise<boolean> => {
     setLoading(true);
     try {
-        const res = await api.get(`/suppliers`);
-        const manufacturers = Array.isArray(res.data) 
-            ? res.data.filter((s:any) => s.type === 'PROCESSING' || s.type === 'MIX') 
-            : [];
-        setData(manufacturers);
+        const res = await api.get('/suppliers?types=PROCESSING,MIX&lite=1');
+        setData(Array.isArray(res.data) ? res.data : []);
         return true;
     } catch(e) {
         if (!silent) message.error('Lỗi tải dữ liệu');
