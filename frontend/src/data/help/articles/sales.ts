@@ -824,7 +824,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-015-step-02-vi.png',
                 title: "2. Nhập điều kiện",
-                description: "Nhập “Tên chương trình”, “Loại giảm giá”, “Giá trị giảm” và “Thời gian áp dụng”. Ở “Khách hàng áp dụng” chọn “Tất cả khách hàng” hoặc “Khách hàng được chọn”; ở “Sản phẩm áp dụng” chọn “Tất cả sản phẩm” hoặc “Sản phẩm được chọn” (chọn “được chọn” thì phải chọn ít nhất một mục mới lưu được). Cột “KH áp dụng” và “SP áp dụng” trong danh sách cho thấy phạm vi. Mở “Điều kiện nâng cao” để nhập SL tối thiểu, GT đơn tối thiểu, số lần sử dụng tối đa. Ô “Ví dụ áp dụng” cho thấy số tiền giảm; nếu trùng thời gian và phạm vi với chương trình khác đang kích hoạt, hệ thống chỉ cảnh báo, không chặn.",
+                description: "Nhập “Tên chương trình”, “Loại giảm giá”, “Giá trị giảm” và “Thời gian áp dụng”. Ở “Khách hàng áp dụng” chọn “Tất cả khách hàng” hoặc “Khách hàng được chọn”; ở “Sản phẩm áp dụng” chọn “Tất cả sản phẩm” hoặc “Sản phẩm được chọn” (chọn “được chọn” thì phải chọn ít nhất một mục mới lưu được). Khi chọn “Sản phẩm được chọn”, gõ tên hoặc SKU để tìm. Cột “KH áp dụng” và “SP áp dụng” trong danh sách cho thấy phạm vi. Mở “Điều kiện nâng cao” để nhập SL tối thiểu, GT đơn tối thiểu, số lần sử dụng tối đa. Ô “Ví dụ áp dụng” cho thấy số tiền giảm; nếu trùng thời gian và phạm vi với chương trình khác đang kích hoạt, hệ thống chỉ cảnh báo, không chặn.",
             },
             {
                 image: '/help/screenshots/SAL-015-step-03-vi.png',

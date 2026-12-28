@@ -6,6 +6,7 @@ import api from '../utils/api';
 import dayjs from 'dayjs';
 import { formatCurrencyVND } from '../utils/alertsHelper';
 import { calcPromoExample, findOverlappingPromotions } from '../utils/pricingPromo';
+import ProductSearchSelect from '../components/common/ProductSearchSelect';
 
 const { Title } = Typography;
 const { RangePicker } = DatePicker;
@@ -44,7 +45,6 @@ const PromotionPage: React.FC = () => {
     const [saving, setSaving] = useState(false);
     const [form] = Form.useForm();
     const [customers, setCustomers] = useState<any[]>([]);
-    const [products, setProducts] = useState<any[]>([]);
     const [exampleQty, setExampleQty] = useState<number>(10);
     const [exampleUnitPrice, setExampleUnitPrice] = useState<number>(100000);
     const wType = Form.useWatch('discount_type', form);
@@ -92,12 +92,8 @@ const PromotionPage: React.FC = () => {
 
     const fetchMasterData = useCallback(async () => {
         try {
-            const [custRes, prodRes] = await Promise.all([
-                api.get('/customers?lite=1'),
-                api.get(`/products`),
-            ]);
+            const custRes = await api.get('/customers?lite=1');
             setCustomers(custRes.data || []);
-            setProducts(prodRes.data || []);
         } catch (e) {
             console.error('Error fetching master data:', e);
         }
@@ -412,17 +408,10 @@ const PromotionPage: React.FC = () => {
                         </Radio.Group>
                     </Form.Item>
                     {wProdScope === 'SELECTED' && <Form.Item name="applicable_product_ids" label="Chọn sản phẩm">
-                        <Select
+                        <ProductSearchSelect
                             mode="multiple"
                             allowClear
-                            placeholder="Chọn sản phẩm..."
-                            filterOption={(input, option) =>
-                                (option?.label as string)?.toLowerCase()?.includes(input.toLowerCase())
-                            }
-                            options={products.map((p: any) => ({
-                                value: p.id,
-                                label: `${p.name} (${p.sku || ''})`,
-                            }))}
+                            placeholder="Gõ tên hoặc SKU để tìm sản phẩm..."
                             maxTagCount={5}
                         />
                     </Form.Item>}
