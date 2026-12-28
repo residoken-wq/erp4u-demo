@@ -1,4 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { RBAC_KEY } from '../../auth/permissions.decorator';
+import { PlanningController } from '../planning.controller';
 import { PlanningService } from '../planning.service';
 import { PfoStatus } from '../pfo.entity';
 import { SalesOrderStatus } from '../../sales/sales-order.entity';
@@ -479,5 +481,51 @@ describe('PlanningService unit tests (TEST-COV15)', () => {
         }),
       }),
     );
+  });
+
+  it('findAll keeps legacy relations without params and drops milestones/material_requirements in lite mode', async () => {
+    const { service, planRepo } = createHarness();
+
+    planRepo.find.mockResolvedValueOnce([
+      { id: 2, vendor_name: null, milestones: [{ vendor_name: 'NCC A' }, { vendor_name: 'NCC A' }] },
+    ]);
+    const full = await service.findAll();
+    expect(planRepo.find).toHaveBeenLastCalledWith({
+      order: { id: 'DESC' },
+      relations: ['sales_order', 'sales_order.customer', 'milestones', 'material_requirements'],
+    });
+    expect(full[0].vendor_name).toBe('NCC A');
+
+    const liteRows = [{ id: 2, code: 'PFO-02', vendor_name: null, sales_order: { customer: { name: 'Khách Demo' } } }];
+    planRepo.find.mockResolvedValueOnce(liteRows);
+    const lite = await service.findAll({ lite: true });
+    expect(planRepo.find).toHaveBeenLastCalledWith({
+      order: { id: 'DESC' },
+      relations: ['sales_order', 'sales_order.customer'],
+    });
+    const liteArgs = planRepo.find.mock.calls[1][0];
+    expect(liteArgs.relations).not.toContain('milestones');
+    expect(liteArgs.relations).not.toContain('material_requirements');
+    expect(lite[0].vendor_name).toBeNull();
+  });
+
+  it('PlanningController.findAll routes lite=1 while preserving @Perm(PRODUCTION, view)', () => {
+    const planningSvc = { findAll: jest.fn(async () => []) } as any;
+    const controller = new PlanningController(planningSvc, {} as any, {} as any, {} as any, {} as any);
+
+    controller.findAll();
+    expect(planningSvc.findAll).toHaveBeenLastCalledWith(undefined);
+
+    controller.findAll('1');
+    expect(planningSvc.findAll).toHaveBeenLastCalledWith({ lite: true });
+
+    controller.findAll('true');
+    expect(planningSvc.findAll).toHaveBeenLastCalledWith({ lite: true });
+
+    controller.findAll('0');
+    expect(planningSvc.findAll).toHaveBeenLastCalledWith(undefined);
+
+    const rbacMeta = Reflect.getMetadata(RBAC_KEY, PlanningController.prototype.findAll);
+    expect(rbacMeta).toEqual({ tier: 'PERM', any: [{ module: 'PRODUCTION', action: 'view' }] });
   });
 });

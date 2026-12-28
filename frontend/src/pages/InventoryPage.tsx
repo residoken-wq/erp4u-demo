@@ -250,7 +250,7 @@ const InventoryPage: React.FC = () => {
         setPlanningLookupError('');
         if (!canViewPlanning) return;
         let active = true;
-        api.get('/planning').then(({ data }) => {
+        api.get('/planning?lite=1').then(({ data }) => {
             if (active) setProductionPlans(Array.isArray(data) ? data : []);
         }).catch(error => {
             if (active) setPlanningLookupError(error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.');

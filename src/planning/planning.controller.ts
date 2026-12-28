@@ -31,7 +31,12 @@ export class PlanningController {
 
   // --- GENERAL PLANNING / BOOKING APIs ---
   @Perm('PRODUCTION', 'view')
-  @Get() findAll() { return this.planningSvc.findAll(); }
+  @Get()
+  findAll(@Query('lite') lite?: string) {
+    return this.planningSvc.findAll(
+      lite === '1' || lite === 'true' ? { lite: true } : undefined,
+    );
+  }
   @Perm('PRODUCTION', 'view')
   @Get('suggestion') getSuggestion() { return this.planningSvc.getSuggestion(); }
   @Perm('PRODUCTION', 'view')

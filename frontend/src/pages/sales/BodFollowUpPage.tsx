@@ -126,7 +126,7 @@ export default function BodFollowUpPage() {
         setPlanningError('');
         if (!canViewPlanning) return;
         let active = true;
-        api.get('/planning').then(({ data }) => {
+        api.get('/planning?lite=1').then(({ data }) => {
             if (active) setPfos(Array.isArray(data) ? data : []);
         }).catch(error => {
             if (active) setPlanningError(error.response?.status === 403 ? 'Cần quyền xem Sản xuất để xem lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.');

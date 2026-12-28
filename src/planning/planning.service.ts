@@ -492,7 +492,18 @@ export class PlanningService {
         return { message: `Đã tạo ${createdPos.length} Đơn đặt hàng`, pos: createdPos };
     }
 
-    async findAll() { 
+    /**
+     * Danh sách PFO. Không tham số = hành vi cũ (kèm milestones, material_requirements và khử trùng tên NCC).
+     * lite: giữ đủ cột PFO + sales_order + sales_order.customer, bỏ join milestones/material_requirements.
+     */
+    async findAll(opts: { lite?: boolean } = {}) {
+        if (opts.lite) {
+            return this.planRepo.find({
+                order: { id: 'DESC' },
+                relations: ['sales_order', 'sales_order.customer'],
+            });
+        }
+
         const pfos = await this.planRepo.find({ 
             order: { id: 'DESC' }, 
             relations: ['sales_order', 'sales_order.customer', 'milestones', 'material_requirements'] 

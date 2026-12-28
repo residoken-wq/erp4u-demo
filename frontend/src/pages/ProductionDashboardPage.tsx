@@ -26,7 +26,7 @@ const ProductionDashboardPage: React.FC = () => {
         setLoading(true);
         try {
             const [plansRes, posRes, qcRes, assignRes] = await Promise.all([
-                api.get('/planning').catch(error => {
+                api.get('/planning?lite=1').catch(error => {
                     console.error(error);
                     return null;
                 }),
