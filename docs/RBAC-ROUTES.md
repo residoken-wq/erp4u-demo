@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T06:14:13.135Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T06:27:03.609Z
 
 ## Tổng quan theo tầng
 
@@ -643,37 +643,37 @@
 | `PATCH` | `/settings/cost-formulas/:id/versions/:versionId` | `PERM` | COST_FORMULA:update | `INVENTORY` | [src/inventory/cost-formula/cost-formulas.controller.ts:169](../src/inventory/cost-formula/cost-formulas.controller.ts:169) |
 | `POST` | `/settings/cost-formulas/preview` | `PERM` | COST_FORMULA:view | COST_FORMULA:create | COST_FORMULA:update | `INVENTORY` | [src/inventory/cost-formula/cost-formulas.controller.ts:90](../src/inventory/cost-formula/cost-formulas.controller.ts:90) |
 | `GET` | `/settings/cost-formulas/templates` | `PERM` | COST_FORMULA:view | `INVENTORY` | [src/inventory/cost-formula/cost-formulas.controller.ts:83](../src/inventory/cost-formula/cost-formulas.controller.ts:83) |
-| `GET` | `/shipping/config` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:264](../src/shipping/shipping.controller.ts:264) |
-| `POST` | `/shipping/config` | `PERM` | SYSTEM:update | `INVENTORY` | [src/shipping/shipping.controller.ts:281](../src/shipping/shipping.controller.ts:281) |
-| `GET` | `/shipping/deliveries` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:54](../src/shipping/shipping.controller.ts:54) |
-| `POST` | `/shipping/delivery/:deliveryId/cancel-ghtk` | `PERM` | SALES:update | INVENTORY:update | `INVENTORY` | [src/shipping/shipping.controller.ts:325](../src/shipping/shipping.controller.ts:325) |
-| `POST` | `/shipping/delivery/:deliveryId/cancel-lalamove` | `PERM` | SALES:update | INVENTORY:update | `INVENTORY` | [src/shipping/shipping.controller.ts:605](../src/shipping/shipping.controller.ts:605) |
-| `POST` | `/shipping/delivery/:deliveryId/create-expense` | `PERM` | FINANCE:create | `INVENTORY` | [src/shipping/shipping.controller.ts:530](../src/shipping/shipping.controller.ts:530) |
-| `GET` | `/shipping/delivery/:deliveryId/label` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:340](../src/shipping/shipping.controller.ts:340) |
-| `GET` | `/shipping/delivery/:deliveryId/label-pdf` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:374](../src/shipping/shipping.controller.ts:374) |
-| `GET` | `/shipping/delivery/:deliveryId/lalamove-driver/:driverId` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:556](../src/shipping/shipping.controller.ts:556) |
-| `GET` | `/shipping/delivery/:deliveryId/lalamove-order/:orderId` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:541](../src/shipping/shipping.controller.ts:541) |
-| `POST` | `/shipping/delivery/:deliveryId/lalamove-priority-fee` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:595](../src/shipping/shipping.controller.ts:595) |
-| `GET` | `/shipping/delivery/:deliveryId/print-label` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:363](../src/shipping/shipping.controller.ts:363) |
-| `POST` | `/shipping/delivery/:deliveryId/push-ghtk` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:315](../src/shipping/shipping.controller.ts:315) |
-| `POST` | `/shipping/delivery/:deliveryId/push-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:487](../src/shipping/shipping.controller.ts:487) |
-| `POST` | `/shipping/delivery/:deliveryId/sync-carrier` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:504](../src/shipping/shipping.controller.ts:504) |
-| `POST` | `/shipping/delivery/:deliveryId/sync-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:497](../src/shipping/shipping.controller.ts:497) |
-| `GET` | `/shipping/delivery/:deliveryId/tracking` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:333](../src/shipping/shipping.controller.ts:333) |
-| `POST` | `/shipping/ghtk/estimate-fee` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:308](../src/shipping/shipping.controller.ts:308) |
-| `POST` | `/shipping/ghtk/parse-address` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:295](../src/shipping/shipping.controller.ts:295) |
-| `GET` | `/shipping/ghtk/pick-addresses` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:302](../src/shipping/shipping.controller.ts:302) |
-| `GET` | `/shipping/lalamove/config` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:423](../src/shipping/shipping.controller.ts:423) |
-| `POST` | `/shipping/lalamove/config` | `PERM` | SYSTEM:update | `INVENTORY` | [src/shipping/shipping.controller.ts:446](../src/shipping/shipping.controller.ts:446) |
-| `POST` | `/shipping/lalamove/estimate-fee` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:480](../src/shipping/shipping.controller.ts:480) |
-| `POST` | `/shipping/lalamove/geocode` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:466](../src/shipping/shipping.controller.ts:466) |
-| `POST` | `/shipping/lalamove/quotation` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:473](../src/shipping/shipping.controller.ts:473) |
-| `POST` | `/shipping/lalamove/test-connection` | `PERM` | SYSTEM:update | `INVENTORY` | [src/shipping/shipping.controller.ts:453](../src/shipping/shipping.controller.ts:453) |
-| `GET` | `/shipping/lalamove/vehicles` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:460](../src/shipping/shipping.controller.ts:460) |
-| `POST` | `/shipping/test-connection` | `PERM` | SYSTEM:update | `INVENTORY` | [src/shipping/shipping.controller.ts:288](../src/shipping/shipping.controller.ts:288) |
-| `POST` | `/shipping/webhook/ghtk` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:401](../src/shipping/shipping.controller.ts:401) |
-| `GET` | `/shipping/webhook/lalamove` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:613](../src/shipping/shipping.controller.ts:613) |
-| `POST` | `/shipping/webhook/lalamove` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:622](../src/shipping/shipping.controller.ts:622) |
+| `GET` | `/shipping/config` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:379](../src/shipping/shipping.controller.ts:379) |
+| `POST` | `/shipping/config` | `PERM` | SYSTEM:update | `INVENTORY` | [src/shipping/shipping.controller.ts:396](../src/shipping/shipping.controller.ts:396) |
+| `GET` | `/shipping/deliveries` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:259](../src/shipping/shipping.controller.ts:259) |
+| `POST` | `/shipping/delivery/:deliveryId/cancel-ghtk` | `PERM` | SALES:update | INVENTORY:update | `INVENTORY` | [src/shipping/shipping.controller.ts:440](../src/shipping/shipping.controller.ts:440) |
+| `POST` | `/shipping/delivery/:deliveryId/cancel-lalamove` | `PERM` | SALES:update | INVENTORY:update | `INVENTORY` | [src/shipping/shipping.controller.ts:720](../src/shipping/shipping.controller.ts:720) |
+| `POST` | `/shipping/delivery/:deliveryId/create-expense` | `PERM` | FINANCE:create | `INVENTORY` | [src/shipping/shipping.controller.ts:645](../src/shipping/shipping.controller.ts:645) |
+| `GET` | `/shipping/delivery/:deliveryId/label` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:455](../src/shipping/shipping.controller.ts:455) |
+| `GET` | `/shipping/delivery/:deliveryId/label-pdf` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:489](../src/shipping/shipping.controller.ts:489) |
+| `GET` | `/shipping/delivery/:deliveryId/lalamove-driver/:driverId` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:671](../src/shipping/shipping.controller.ts:671) |
+| `GET` | `/shipping/delivery/:deliveryId/lalamove-order/:orderId` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:656](../src/shipping/shipping.controller.ts:656) |
+| `POST` | `/shipping/delivery/:deliveryId/lalamove-priority-fee` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:710](../src/shipping/shipping.controller.ts:710) |
+| `GET` | `/shipping/delivery/:deliveryId/print-label` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:478](../src/shipping/shipping.controller.ts:478) |
+| `POST` | `/shipping/delivery/:deliveryId/push-ghtk` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:430](../src/shipping/shipping.controller.ts:430) |
+| `POST` | `/shipping/delivery/:deliveryId/push-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:602](../src/shipping/shipping.controller.ts:602) |
+| `POST` | `/shipping/delivery/:deliveryId/sync-carrier` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:619](../src/shipping/shipping.controller.ts:619) |
+| `POST` | `/shipping/delivery/:deliveryId/sync-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:612](../src/shipping/shipping.controller.ts:612) |
+| `GET` | `/shipping/delivery/:deliveryId/tracking` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:448](../src/shipping/shipping.controller.ts:448) |
+| `POST` | `/shipping/ghtk/estimate-fee` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:423](../src/shipping/shipping.controller.ts:423) |
+| `POST` | `/shipping/ghtk/parse-address` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:410](../src/shipping/shipping.controller.ts:410) |
+| `GET` | `/shipping/ghtk/pick-addresses` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:417](../src/shipping/shipping.controller.ts:417) |
+| `GET` | `/shipping/lalamove/config` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:538](../src/shipping/shipping.controller.ts:538) |
+| `POST` | `/shipping/lalamove/config` | `PERM` | SYSTEM:update | `INVENTORY` | [src/shipping/shipping.controller.ts:561](../src/shipping/shipping.controller.ts:561) |
+| `POST` | `/shipping/lalamove/estimate-fee` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:595](../src/shipping/shipping.controller.ts:595) |
+| `POST` | `/shipping/lalamove/geocode` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:581](../src/shipping/shipping.controller.ts:581) |
+| `POST` | `/shipping/lalamove/quotation` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:588](../src/shipping/shipping.controller.ts:588) |
+| `POST` | `/shipping/lalamove/test-connection` | `PERM` | SYSTEM:update | `INVENTORY` | [src/shipping/shipping.controller.ts:568](../src/shipping/shipping.controller.ts:568) |
+| `GET` | `/shipping/lalamove/vehicles` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:575](../src/shipping/shipping.controller.ts:575) |
+| `POST` | `/shipping/test-connection` | `PERM` | SYSTEM:update | `INVENTORY` | [src/shipping/shipping.controller.ts:403](../src/shipping/shipping.controller.ts:403) |
+| `POST` | `/shipping/webhook/ghtk` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:516](../src/shipping/shipping.controller.ts:516) |
+| `GET` | `/shipping/webhook/lalamove` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:728](../src/shipping/shipping.controller.ts:728) |
+| `POST` | `/shipping/webhook/lalamove` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:737](../src/shipping/shipping.controller.ts:737) |
 | `GET` | `/suppliers` | `PERM` | INVENTORY:view | PURCHASE:view | `CORE` | [src/suppliers/suppliers.controller.ts:27](../src/suppliers/suppliers.controller.ts:27) |
 | `POST` | `/suppliers` | `PERM` | INVENTORY:create | PURCHASE:create | `CORE` | [src/suppliers/suppliers.controller.ts:21](../src/suppliers/suppliers.controller.ts:21) |
 | `DELETE` | `/suppliers/:id` | `PERM` | INVENTORY:delete | PURCHASE:delete | `CORE` | [src/suppliers/suppliers.controller.ts:57](../src/suppliers/suppliers.controller.ts:57) |
