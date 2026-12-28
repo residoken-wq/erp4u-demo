@@ -157,8 +157,23 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('leaves')
-    async findAllLeaves(@Query('status') status?: LeaveStatus) {
-        return withSafeUsers(await this.hrService.findAllLeaves(status), 'approved_by');
+    async findAllLeaves(
+        @Query('status') status?: LeaveStatus,
+        @Query('year') year?: string,
+        @Query('limit_mode') limitMode?: string,
+        @Request() req?: any,
+    ) {
+        const parsedYear = year ? Number(year) : undefined;
+        const filterYear = parsedYear && Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 9999 ? parsedYear : undefined;
+        if (limitMode === '1') {
+            const page = await this.hrService.findLimitedLeaves(status, filterYear);
+            const locked_leave_ids = req?.user && await hasPermission(req.user, this.permCache, 'HR_SENSITIVE', 'view')
+                ? await this.hrService.lockedLeaveIds(page.items) : [];
+            return { ...page, items: withSafeUsers(page.items, 'approved_by'), locked_leave_ids };
+        }
+        const rows = filterYear ? await this.hrService.findAllLeaves(status, undefined, filterYear)
+            : await this.hrService.findAllLeaves(status);
+        return withSafeUsers(rows, 'approved_by');
     }
 
     @RequirePermission('HR', 'can_create')
@@ -229,7 +244,8 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('assets')
-    findAllAssets(@Query('employee_id') employeeId?: string) {
+    findAllAssets(@Query('employee_id') employeeId?: string, @Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.hrService.findLimitedAssets(employeeId ? +employeeId : undefined);
         return this.hrService.findAllAssets(employeeId ? +employeeId : undefined);
     }
 
@@ -359,7 +375,8 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('trainings')
-    findTrainingPlans(@Query('employee_id') employeeId?: string) {
+    findTrainingPlans(@Query('employee_id') employeeId?: string, @Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.hrService.findLimitedTrainingPlans(employeeId ? +employeeId : undefined);
         return this.hrService.findTrainingPlans(employeeId ? +employeeId : undefined);
     }
 

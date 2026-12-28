@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, EntityManager, QueryFailedError } from 'typeorm';
+import { Repository, Between, EntityManager, Not, QueryFailedError } from 'typeorm';
 import { Employee } from './entities/employee.entity';
 import { Attendance, AttendanceStatus } from './entities/attendance.entity';
 import { LeaveRequest, LeaveStatus, LeaveType } from './entities/leave-request.entity';
@@ -29,6 +29,11 @@ import { TenantContext } from '../common/tenancy/tenant-context';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, monthBoundsVN, shiftBusinessDate, toBusinessDate, todayVN } from '../common/business-date';
+
+const HR_LIST_LIMIT = 500;
+function limitedList<T>(items: T[], total: number) {
+    return { items, total, limit: HR_LIST_LIMIT, truncated: items.length < total };
+}
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -536,15 +541,58 @@ export class HrService {
     }
 
     // ==================== LEAVE REQUEST ====================
-    async findAllLeaves(status?: LeaveStatus, employeeId?: number) {
-        const where: any = {};
-        if (status) where.status = status;
-        if (employeeId) where.employee_id = employeeId;
+    private leaveFilters(status?: LeaveStatus, employeeId?: number, year?: number) {
+        return {
+            ...(status && { status }),
+            ...(employeeId && { employee_id: employeeId }),
+            // Chuỗi YYYY-MM-DD: so trực tiếp với cột date, tránh lệch múi giờ của Date JS ở ngày 31/12.
+            ...(year && { start_date: Between(`${year}-01-01` as unknown as Date, `${year}-12-31` as unknown as Date) }),
+        };
+    }
+
+    async findAllLeaves(status?: LeaveStatus, employeeId?: number, year?: number) {
+        const where = this.leaveFilters(status, employeeId, year);
         return this.leaveRepo.find({
             where,
             relations: ['employee', 'approved_by'],
             order: { created_at: 'DESC' }
         });
+    }
+
+    async findLimitedLeaves(status?: LeaveStatus, year?: number) {
+        const where = this.leaveFilters(status, undefined, year);
+        const options = {
+            relations: ['employee', 'approved_by'],
+            order: { created_at: 'DESC', id: 'DESC' } as const,
+        };
+        // Reserve space for every pending request, even when they alone exceed the cap.
+        const pending = !status || status === LeaveStatus.PENDING
+            ? await this.leaveRepo.find({ ...options, where: { ...where, status: LeaveStatus.PENDING } })
+            : [];
+        if (status === LeaveStatus.PENDING) return limitedList(pending, pending.length);
+        const processed = { ...where, status: status || Not(LeaveStatus.PENDING) };
+        const take = HR_LIST_LIMIT - pending.length;
+        if (take <= 0) {
+            return limitedList(pending, pending.length + await this.leaveRepo.count({ where: processed }));
+        }
+        const [rows, count] = await this.leaveRepo.findAndCount({ ...options, where: processed, take });
+        const items = [...pending, ...rows].sort((a, b) =>
+            b.created_at.getTime() - a.created_at.getTime() || b.id - a.id);
+        return limitedList(items, pending.length + count);
+    }
+
+    async lockedLeaveIds(items: LeaveRequest[]) {
+        const ids = items.filter(row => row.status === LeaveStatus.PENDING).map(row => row.id);
+        if (!ids.length) return [];
+        const rows = await this.leaveRepo.createQueryBuilder('lr')
+            .select('lr.id', 'id').distinct(true)
+            .innerJoin(Payslip, 'p', 'p.employee_id = lr.employee_id AND p.is_paid = true')
+            .where('lr.id = ANY(:ids)', { ids })
+            .andWhere(`p.year * 12 + p.month BETWEEN
+                EXTRACT(YEAR FROM lr.start_date) * 12 + EXTRACT(MONTH FROM lr.start_date)
+                AND EXTRACT(YEAR FROM lr.end_date) * 12 + EXTRACT(MONTH FROM lr.end_date)`)
+            .getRawMany<{ id: number }>();
+        return rows.map(row => row.id);
     }
 
     async createLeave(data: Partial<LeaveRequest>) {
@@ -666,6 +714,13 @@ export class HrService {
         const where: any = {};
         if (employeeId) where.employee_id = employeeId;
         return this.assetRepo.find({ where, relations: ['employee'], order: { assigned_date: 'DESC' } });
+    }
+
+    async findLimitedAssets(employeeId?: number) {
+        return limitedList(...await this.assetRepo.findAndCount({
+            where: employeeId ? { employee_id: employeeId } : {}, relations: ['employee'],
+            order: { assigned_date: 'DESC', id: 'DESC' }, take: HR_LIST_LIMIT,
+        }));
     }
 
     async createAsset(data: Partial<AssetAssignment>) {
@@ -1428,6 +1483,13 @@ export class HrService {
         const where: any = {};
         if (employeeId) where.employee_id = employeeId;
         return this.trainingRepo.find({ where, relations: ['employee'], order: { created_at: 'DESC' } });
+    }
+
+    async findLimitedTrainingPlans(employeeId?: number) {
+        return limitedList(...await this.trainingRepo.findAndCount({
+            where: employeeId ? { employee_id: employeeId } : {}, relations: ['employee'],
+            order: { created_at: 'DESC', id: 'DESC' }, take: HR_LIST_LIMIT,
+        }));
     }
 
     async createTrainingPlan(data: Partial<TrainingPlan>) {
