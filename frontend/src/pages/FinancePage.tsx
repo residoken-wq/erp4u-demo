@@ -19,7 +19,7 @@ import {
     CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined, RollbackOutlined, LockOutlined, AccountBookOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import api from '../utils/api';
+import api, { isRequestTimeoutError } from '../utils/api';
 import { openFileUrl } from '../utils/privateFile';
 import { classifyListError } from '../utils/fetchFallback';
 import { brandChartPalette } from '../theme/brand';
@@ -192,7 +192,7 @@ const FinancePage: React.FC = () => {
             setUnclassifiedCount(Number(resUnclass.data?.total || 0));
             setUnclassifiedUnavailableMessage(resUnclass.unavailableMessage);
             setLedgerRefreshKey(k => k + 1);
-        } catch (e) { message.error('Lỗi tải dữ liệu'); }
+        } catch (e) { if (!isRequestTimeoutError(e)) message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
 
@@ -204,7 +204,7 @@ const FinancePage: React.FC = () => {
 
             const res = await api.get(`/finance/report?${query}`);
             setReportData(res.data || { transactions: [], summary: { income: 0, expense: 0, profit: 0 } });
-        } catch (e) { message.error('Lỗi tải báo cáo'); }
+        } catch (e) { if (!isRequestTimeoutError(e)) message.error('Lỗi tải báo cáo'); }
     }
 
     const fetchSOProfit = async () => {
@@ -213,7 +213,7 @@ const FinancePage: React.FC = () => {
             const monthStr = filterMonth ? filterMonth.format('YYYY-MM') : '';
             const res = await api.get(`/finance/so-profit?month=${monthStr}`);
             setSoProfitData(Array.isArray(res.data) ? res.data : []);
-        } catch(e) { message.error('Lỗi tải lợi nhuận SO'); }
+        } catch(e) { if (!isRequestTimeoutError(e)) message.error('Lỗi tải lợi nhuận SO'); }
         setLoading(false);
     }
 

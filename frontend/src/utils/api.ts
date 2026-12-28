@@ -17,6 +17,10 @@ export function reset403Throttle(): void {
     last403ToastTime = 0;
 }
 
+export function isRequestTimeoutError(err: unknown): boolean {
+    return isTimeoutError(err);
+}
+
 const api = axios.create({
     baseURL: API_URL,
     headers: {
