@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T20:33:52.390Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T20:51:06.020Z
 
 ## Tổng quan theo tầng
 
