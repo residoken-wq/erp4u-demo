@@ -1125,11 +1125,18 @@ export class ProductsService implements OnModuleInit {
                         'category_id', 'product_id', 'category_ids', 'product_ids'],
                     order: { id: 'ASC' },
                 });
-                const lite = rows.map(s => ({
-                    ...s,
-                    category_ids: Array.isArray(s.category_ids) && s.category_ids.length > 0 ? s.category_ids : (s.category_id ? [s.category_id] : []),
-                    product_ids: Array.isArray(s.product_ids) && s.product_ids.length > 0 ? s.product_ids : (s.product_id ? [s.product_id] : []),
-                }));
+                // Bảng loại nhỏ: nạp id + name để giữ nhãn [tên loại] ở ô chọn giao hàng.
+                const liteCategories = await this.productRepo.manager.find(Category, { select: ['id', 'name'] });
+                const liteCatMap = new Map(liteCategories.map(c => [c.id, { id: c.id, name: c.name }]));
+                const lite = rows.map(s => {
+                    const catIds = Array.isArray(s.category_ids) && s.category_ids.length > 0 ? s.category_ids : (s.category_id ? [s.category_id] : []);
+                    return {
+                        ...s,
+                        category_ids: catIds,
+                        product_ids: Array.isArray(s.product_ids) && s.product_ids.length > 0 ? s.product_ids : (s.product_id ? [s.product_id] : []),
+                        categories: catIds.map(id => liteCatMap.get(id)).filter(Boolean),
+                    };
+                });
                 if (query.category_id) return lite.filter(s => s.category_ids.length === 0 || s.category_ids.includes(Number(query.category_id)));
                 if (query.product_id) return lite.filter(s => s.product_ids.length === 0 || s.product_ids.includes(Number(query.product_id)));
                 return lite;
