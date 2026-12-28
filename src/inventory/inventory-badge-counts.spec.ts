@@ -1,0 +1,81 @@
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { PERMISSION_KEY, RBAC_KEY } from '../auth/permissions.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { InventoryAdjustmentRequestsService } from './inventory-adjustment-requests.service';
+import { InventoryController } from './inventory.controller';
+import { InventoryService } from './inventory.service';
+
+describe('Inventory badge counts', () => {
+  const receiptRepo = { find: jest.fn(), countBy: jest.fn() };
+  const deliveryRepo = { find: jest.fn(), countBy: jest.fn() };
+  const stockRepo = { find: jest.fn() };
+  const repo = {
+    find: jest.fn(), countBy: jest.fn(),
+    manager: { getRepository: jest.fn(() => stockRepo) },
+  };
+  const inventory = Object.assign(Object.create(InventoryService.prototype), { receiptRepo, deliveryRepo });
+  const adjustments = Object.assign(Object.create(InventoryAdjustmentRequestsService.prototype), { repo });
+  const controller = new InventoryController(inventory, undefined, undefined, adjustments);
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each(['getPendingGoodsReceipts', 'getPendingDeliveries', 'listAdjustmentRequests'] as const)(
+    '%s keeps the inventory view permission on the shared list/count handler',
+    method => {
+      expect(Reflect.getMetadata(GUARDS_METADATA, InventoryController)).toContain(PermissionsGuard);
+      expect(Reflect.getMetadata(RBAC_KEY, controller[method])).toEqual({
+        tier: 'PERM', any: [{ module: 'INVENTORY', action: 'view' }],
+      });
+      if (method === 'listAdjustmentRequests') {
+        expect(Reflect.getMetadata(PERMISSION_KEY, controller[method])).toEqual({
+          moduleCode: 'INVENTORY', action: 'can_view',
+        });
+      }
+    },
+  );
+
+  it.each([
+    { method: 'getPendingGoodsReceipts', repository: receiptRepo, status: 'DRAFT' },
+    { method: 'getPendingDeliveries', repository: deliveryRepo, status: 'PENDING_EXPORT' },
+  ] as const)('$method counts only matching documents and loads items only for the list', async ({
+    method, repository, status,
+  }) => {
+    const rows = [{ id: 1, status, items: [{}, {}] }];
+    repository.countBy.mockResolvedValue(1);
+    repository.find.mockResolvedValue(rows);
+    await expect(controller[method]('1')).resolves.toEqual({ count: 1 });
+    expect(repository.countBy).toHaveBeenCalledWith({ status });
+    expect(repository.find).not.toHaveBeenCalled();
+
+    await expect(controller[method]()).resolves.toBe(rows);
+    expect(repository.find).toHaveBeenCalledWith({
+      where: { status }, relations: expect.arrayContaining(['items']), order: { created_at: 'DESC' },
+    });
+    expect(repository.countBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts all pending adjustments before the list limit without looking up stock', async () => {
+    repo.countBy.mockResolvedValue(601);
+    await expect(controller.listAdjustmentRequests('PENDING', '1')).resolves.toEqual({ count: 601 });
+    expect(repo.countBy).toHaveBeenCalledWith({ status: 'PENDING' });
+    expect(repo.find).not.toHaveBeenCalled();
+    expect(repo.manager.getRepository).not.toHaveBeenCalled();
+
+    const row = { status: 'PENDING', warehouse_code: 'DEMO', item_type: 'PRODUCT', item_id: 1, stock_at_request: 3 };
+    repo.find.mockResolvedValue([row]);
+    stockRepo.find.mockResolvedValue([{ ...row, quantity: 4 }]);
+    await expect(controller.listAdjustmentRequests('PENDING')).resolves.toEqual([
+      { ...row, current_stock: 4, stock_changed_since_request: true },
+    ]);
+    expect(repo.find).toHaveBeenCalledWith({ where: { status: 'PENDING' }, order: { id: 'DESC' }, take: 500 });
+  });
+
+  it('keeps the unfiltered adjustment list and the optional service fallback', async () => {
+    repo.find.mockResolvedValue([]);
+    await expect(controller.listAdjustmentRequests()).resolves.toEqual([]);
+    expect(repo.find).toHaveBeenCalledWith({ where: {}, order: { id: 'DESC' }, take: 500 });
+    const withoutAdjustments = new InventoryController(inventory);
+    await expect(withoutAdjustments.listAdjustmentRequests()).resolves.toEqual([]);
+    await expect(withoutAdjustments.listAdjustmentRequests('PENDING', '1')).resolves.toEqual({ count: 0 });
+  });
+});
