@@ -109,6 +109,7 @@ async function withDomEnv(
   globals.document = dom.window.document;
   globals.localStorage = createStorageMock({
     user: JSON.stringify({ id: 42 }),
+    token: ['x', Buffer.from(JSON.stringify({ sub: 42, tid: 'demo' })).toString('base64url'), 'x'].join('.'),
   }) as unknown as Storage;
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -237,7 +237,8 @@ export function mergeNotificationItem(
   maxLimit: number = 50,
 ): NotificationItem[] {
   const withoutNew = currentList.filter((item) => item.id !== newItem.id);
-  const result = [newItem, ...withoutNew];
+  const alreadyRead = currentList.some((item) => item.id === newItem.id && item.is_read);
+  const result = [alreadyRead ? { ...newItem, is_read: true } : newItem, ...withoutNew];
   return result.slice(0, maxLimit);
 }
 

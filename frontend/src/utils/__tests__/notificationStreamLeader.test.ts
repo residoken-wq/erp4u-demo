@@ -356,7 +356,7 @@ describe('notificationStreamLeader', () => {
       getItem: (key) => (key === 'user' ? JSON.stringify({ id: 10 }) : key === 'token' ? jwtTenantB : null),
     });
     const scopeAUser20 = readNotificationAuthScope({
-      getItem: (key) => (key === 'user' ? JSON.stringify({ id: 20 }) : key === 'token' ? jwtTenantA : null),
+      getItem: (key) => (key === 'user' ? JSON.stringify({ id: 20 }) : key === 'token' ? makeFakeJwt({ sub: 20, tid: 'tenant-a' }) : null),
     });
 
     assert.equal(scopeAUser10.scopeName, 'erp4u-notification-stream:tenant-a:10');

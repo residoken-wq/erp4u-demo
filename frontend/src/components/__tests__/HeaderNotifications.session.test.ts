@@ -277,6 +277,10 @@ async function compileComponent(
   return compiled.exports.default as unknown as React.ComponentType;
 }
 
+function demoSession(sub: unknown) {
+  return ['x', Buffer.from(JSON.stringify({ sub, tid: 'demo' })).toString('base64url'), 'x'].join('.');
+}
+
 async function withEnv(run: (env: Env) => Promise<void>) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
   const g = globalThis as Record<string, unknown>;
@@ -296,7 +300,7 @@ async function withEnv(run: (env: Env) => Promise<void>) {
   console.warn = noop;
   console.info = noop;
 
-  const storage = createStorageMock({ user: JSON.stringify({ id: 42 }), token: 'tok' });
+  const storage = createStorageMock({ user: JSON.stringify({ id: 42 }), token: demoSession(42) });
   g.window = dom.window;
   g.document = dom.window.document;
   g.localStorage = storage;
@@ -403,7 +407,10 @@ const settle = (ms = 25) =>
 const badge = (container: HTMLElement) => container.querySelector('[data-badge]')?.getAttribute('data-badge');
 
 async function switchUser(env: Env, user: Record<string, unknown> | null) {
-  if (user) env.storage.setItem('user', JSON.stringify(user));
+  if (user) {
+    env.storage.setItem('token', demoSession(user.id));
+    env.storage.setItem('user', JSON.stringify(user));
+  }
   else env.storage.removeItem('user');
   await act(async () => {
     env.dom.window.dispatchEvent(new env.dom.window.Event('erp4u:auth-updated'));
@@ -743,12 +750,12 @@ test('Đổi storage trước lúc cấp khoá A, chỉ mở SSE trong khoá B',
     });
     assert.equal(env.locks.pending(a), 1);
     env.storage.setItem('user', JSON.stringify({ id: 43 }));
-    env.storage.setItem('token', 'tokB');
+    env.storage.setItem('token', demoSession(43));
     await act(async () => {
       gate.resolve();
       await blocker;
     });
-    assert.deepEqual(opened, [['tokB', true]]);
+    assert.deepEqual(opened, [[demoSession(43), true]]);
     assert.equal(env.locks.held.has(a), false);
   });
 });
@@ -791,25 +798,115 @@ test('GET đủ 50 mục giữ SSE mới và cờ đã đọc khi sync sang tab 
   });
 });
 
-test('Đọc hết chỉ phát ID lúc bấm, SSE đến khi POST chờ vẫn chưa đọc ở cả hai tab', async () => {
+for (const beforeUpdate of [true, false]) {
+  test(`Đọc hết từ tab ${beforeUpdate ? 'phụ' : 'chủ'}, SSE ${beforeUpdate ? 'trước' : 'sau'} UPDATE`, { timeout: 5000 }, async () => {
+    await withEnv(async (env) => {
+      let server = [makeItem(1, 'Ban đầu')];
+      const initial = async () => ({ data: server });
+      const api = createApi(initial);
+      const secondary = createApi(initial);
+      const clicked = beforeUpdate ? secondary : api;
+      const done = deferred<{ data: unknown }>();
+      clicked.setPostImpl(() => done.promise);
+      let emit!: (item: NotificationItem) => void;
+      const leader = await env.mount(api, ({ signal, onNotification }) => {
+        emit = onNotification;
+        return pendingUntilAbort(signal);
+      });
+      const follower = await env.mount(secondary, neverOpens);
+      const tab = beforeUpdate ? follower : leader;
+      await act(async () => tab.container.querySelector('button')!.click());
+      assert.deepEqual(clicked.posts, ['/notifications/read-all']);
+      const incoming = makeItem(2, 'Tin mới');
+      const update = () => { server = server.map(item => ({ ...item, is_read: true })); };
+      if (!beforeUpdate) update();
+      server = [incoming, ...server];
+      await act(async () => emit(incoming));
+      if (beforeUpdate) update();
+      await act(async () => done.resolve({ data: {} }));
+      assert.equal(api.getCalls(), 2);
+      assert.equal(secondary.getCalls(), 1);
+      for (const { container } of [leader, follower]) {
+        assert.match(container.textContent ?? '', /Tin mới/);
+        assert.equal(badge(container), beforeUpdate ? '0' : '1');
+      }
+    });
+  });
+}
+
+test('Token B trước khi cấp khoá A, user B ghi sau cùng tenant', { timeout: 5000 }, async () => {
   await withEnv(async (env) => {
-    const initial = async () => ({ data: [makeItem(1, 'Ban đầu')] });
-    const api = createApi(initial);
-    const done = deferred<{ data: unknown }>();
-    api.setPostImpl(() => done.promise);
+    const scope = streamLeader.readNotificationAuthScope(env.storage).scopeName!;
+    const gate = deferred<void>();
+    const blocker = env.locks.request(scope, {}, () => gate.promise);
+    const observer = new env.Channel(scope);
+    const messages: unknown[] = [];
+    const opened: unknown[] = [];
+    try {
+      await env.mount(createApi(async () => ({ data: [] })), ({ signal, token, onNotification }) => {
+        opened.push(token);
+        onNotification(makeItem(1, 'Tin B'));
+        return pendingUntilAbort(signal);
+      });
+      assert.equal(env.locks.pending(scope), 1);
+      observer.onmessage = event => messages.push(event.data);
+      env.storage.setItem('token', demoSession(43));
+      await act(async () => {
+        gate.resolve();
+        await blocker;
+      });
+      assert.deepEqual(opened, []);
+      assert.deepEqual(messages, []);
+      env.storage.setItem('user', JSON.stringify({ id: 43 }));
+      await act(async () => {
+        env.dom.window.dispatchEvent(new env.dom.window.StorageEvent('storage', { key: 'user' }));
+      });
+      assert.deepEqual(opened, [demoSession(43)]);
+      assert.deepEqual(messages, []);
+    } finally {
+      gate.resolve();
+      observer.close();
+    }
+  });
+});
+
+test('A → B → A trước render khởi động lại phiên đã huỷ', { timeout: 5000 }, async () => {
+  await withEnv(async (env) => {
+    const streams: Parameters<OpenStreamFn>[0][] = [];
+    const { container } = await env.mount(createApi(async () => ({ data: [] })), opts => {
+      streams.push(opts);
+      return pendingUntilAbort(opts.signal);
+    });
+    await act(async () => {
+      env.storage.setItem('token', demoSession(43));
+      env.storage.setItem('user', JSON.stringify({ id: 43 }));
+      streams[0].onNotification(makeItem(1, 'Cũ'));
+      env.storage.setItem('token', demoSession(42));
+      env.storage.setItem('user', JSON.stringify({ id: 42 }));
+    });
+    assert.equal(streams[0].signal.aborted, true);
+    assert.equal(streams.length, 2);
+    await act(async () => streams[1].onNotification(makeItem(2, 'Mới')));
+    assert.equal(badge(container), '1');
+    assert.match(container.textContent ?? '', /Mới/);
+    assert.doesNotMatch(container.textContent ?? '', /Cũ/);
+  });
+});
+
+test('SSE phát lại ID đã đọc không tăng badge hai tab', { timeout: 5000 }, async () => {
+  await withEnv(async (env) => {
+    const initial = async () => ({ data: [makeItem(1, 'Đã đọc', true)] });
     let emit!: (item: NotificationItem) => void;
-    const leader = await env.mount(api, ({ signal, onNotification }) => {
+    const leader = await env.mount(createApi(initial), ({ signal, onNotification }) => {
       emit = onNotification;
       return pendingUntilAbort(signal);
     });
     const follower = await env.mount(createApi(initial), neverOpens);
-    await act(async () => leader.container.querySelector('button')!.click());
-    assert.deepEqual(api.posts, ['/notifications/read-all']);
-    await act(async () => emit(makeItem(2, 'Đến sau')));
-    await act(async () => done.resolve({ data: {} }));
-    for (const { container } of [leader, follower]) assert.equal(badge(container), '1');
-    await act(async () => follower.container.querySelector('li')!.click());
-    assert.equal(badge(leader.container), '0');
+    await act(async () => emit(makeItem(1, 'Phát lại', false)));
+    for (const { container } of [leader, follower]) {
+      assert.match(container.textContent ?? '', /Phát lại/);
+      assert.equal(badge(container), '0');
+    }
   });
 });
 

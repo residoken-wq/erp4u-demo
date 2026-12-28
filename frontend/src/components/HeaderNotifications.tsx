@@ -81,6 +81,7 @@ const HeaderNotifications: React.FC = () => {
     const [open, setOpen] = useState(false);
 
     // Theo dõi thay đổi user/tenant để tách khoá & kênh BroadcastChannel theo tài khoản
+    const [sessionRestart, setSessionRestart] = useState(0);
     const [, setAuthVersion] = useState(0);
     const { userId, scopeName } = readNotificationAuthScope(
         typeof localStorage !== 'undefined' ? localStorage : null,
@@ -169,7 +170,7 @@ const HeaderNotifications: React.FC = () => {
         scopeRef.current = null;
         stopSessionRef.current();
         if (isMountedRef.current) {
-            setAuthVersion((v) => v + 1);
+            setSessionRestart((v) => v + 1);
         }
     }, []);
 
@@ -676,6 +677,7 @@ const HeaderNotifications: React.FC = () => {
                 onNotification: (noti) => {
                     handleIncomingNotification(noti);
                 },
+                onSyncRequest: fetchNotifications,
                 onSync: handleSyncedList,
                 onRead: (payload) => {
                     if (scopeRef.current !== scopeName || epochRef.current !== sessionEpoch) return;
@@ -783,7 +785,7 @@ const HeaderNotifications: React.FC = () => {
             window.removeEventListener('pageshow', handlePageShow);
             stopLeaderSession();
         };
-    }, [userId, scopeName, fetchNotifications, connectStream, handleIncomingNotification, handleSyncedList, applyRead, setConnected, clearAllTimers, clearHasNewTimer, triggerAuthSync]);
+    }, [sessionRestart, userId, scopeName, fetchNotifications, connectStream, handleIncomingNotification, handleSyncedList, applyRead, setConnected, clearAllTimers, clearHasNewTimer, triggerAuthSync]);
 
     const handleRead = async (item: NotificationItem) => {
         const scope = scopeRef.current;
@@ -825,7 +827,11 @@ const HeaderNotifications: React.FC = () => {
             await api.post('/notifications/read-all');
             if (isScopeCurrent(scope, epoch)) {
                 applyRead(scope, { ids: targetIds });
-                leaderHandleRef.current?.publishRead({ ids: targetIds });
+                const handle = leaderHandleRef.current;
+                handle?.publishRead({ ids: targetIds });
+                // Chỉ server biết thông báo nào đến trước UPDATE.
+                if (handle && !handle.isLeader()) handle.requestSync();
+                else void fetchNotifications();
             }
         } catch (e) {
             console.error('[HeaderNotifications] Failed to read all:', e);

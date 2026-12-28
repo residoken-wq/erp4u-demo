@@ -55,6 +55,7 @@ export type NotificationBroadcastMessage =
   | { type: 'notification'; item: NotificationItem }
   | { type: 'status'; connected: boolean }
   | { type: 'status-request' }
+  | { type: 'sync-request' }
   | { type: 'sync'; items: NotificationItem[] }
   | ({ type: 'read' } & NotificationReadPayload);
 
@@ -77,6 +78,7 @@ export interface NotificationStreamLeaderOptions {
   onNotification: (item: NotificationItem) => void;
   onConnectionStateChange?: (connected: boolean) => void;
   /** Nhận danh sách đồng bộ từ tab chủ (tab phụ). */
+  onSyncRequest?: () => void;
   onSync?: (items: NotificationItem[]) => void;
   /** Nhận sự kiện đã đọc từ tab khác cùng scope (mọi vai trò). */
   onRead?: (payload: NotificationReadPayload) => void;
@@ -88,6 +90,7 @@ export interface NotificationStreamLeaderHandle {
   readonly scopeName: string;
   readonly mode: 'shared' | 'fallback';
   isLeader: () => boolean;
+  requestSync: () => void;
   /** Phát sự kiện đã đọc (theo ID hoặc all) cho mọi tab cùng scope; mọi vai trò đều gọi được. */
   publishRead: (payload: NotificationReadPayload) => void;
   stop: () => void;
@@ -127,22 +130,27 @@ function decodeBase64UrlUtf8(segment: string): string | null {
 /**
  * Đọc tenant ID (`tid`) từ phần payload của JWT mà không xác minh chữ ký.
  */
-export function extractTenantFromToken(token?: string | null): string | null {
+function readClaims(token?: string | null): Record<string, unknown> | null {
   if (typeof token !== 'string' || !token) return null;
   const parts = token.split('.');
   if (parts.length < 2 || !parts[1]) return null;
   const json = decodeBase64UrlUtf8(parts[1]);
   if (!json) return null;
   try {
-    const payload = JSON.parse(json) as Record<string, unknown>;
-    return (
-      normalizeScopePart(payload?.tid) ??
-      normalizeScopePart(payload?.tenantId) ??
-      normalizeScopePart(payload?.tenant_id)
-    );
+    return JSON.parse(json) as Record<string, unknown>;
   } catch {
     return null;
   }
+}
+
+function claimTenant(payload?: Record<string, unknown> | null): string | null {
+  return normalizeScopePart(payload?.tid) ??
+    normalizeScopePart(payload?.tenantId) ??
+    normalizeScopePart(payload?.tenant_id);
+}
+
+export function extractTenantFromToken(token?: string | null): string | null {
+  return claimTenant(readClaims(token));
 }
 
 /**
@@ -198,13 +206,15 @@ export function readNotificationAuthScope(
     token = null;
   }
 
-  const tenant =
-    normalizeScopePart(parsedUser?.tid) ??
-    normalizeScopePart(parsedUser?.tenantId) ??
-    normalizeScopePart(parsedUser?.tenant_id) ??
-    extractTenantFromToken(token) ??
-    normalizeScopePart(origin) ??
-    'default';
+  // Hai bản ghi storage có thể thuộc hai phiên khác nhau khi đăng nhập.
+  // Lấy cả sub và tenant từ chính JWT dùng để mở SSE.
+  const claims = readClaims(token);
+  const tenant = claimTenant(claims);
+  const userTenant = claimTenant(parsedUser);
+  if (!tenant || normalizeScopePart(claims?.sub) !== String(userId) ||
+      (userTenant !== null && userTenant !== tenant)) {
+    return { userId: null, tenant: null, scopeName: null, token: null };
+  }
 
   return {
     userId,
@@ -228,7 +238,7 @@ export function isNotificationBroadcastMessage(
   if (record.type === 'status') {
     return typeof record.connected === 'boolean';
   }
-  if (record.type === 'status-request') {
+  if (record.type === 'status-request' || record.type === 'sync-request') {
     return true;
   }
   if (record.type === 'notification') {
@@ -322,6 +332,7 @@ export function startNotificationStreamLeader(
     scopeName: options.scopeName,
     mode,
     isLeader: () => leader,
+    requestSync: () => postToChannel({ type: 'sync-request' }),
     publishRead,
     stop,
   });
@@ -399,6 +410,9 @@ export function startNotificationStreamLeader(
     const data = event?.data;
     if (!isNotificationBroadcastMessage(data)) return;
     switch (data.type) {
+      case 'sync-request':
+        if (leader) options.onSyncRequest?.();
+        return;
       case 'status-request':
         // Chỉ tab chủ trả lời, đúng một lần cho mỗi yêu cầu.
         if (leader) postToChannel({ type: 'status', connected: lastConnected });
