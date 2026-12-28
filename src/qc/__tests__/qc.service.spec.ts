@@ -45,6 +45,7 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
         if (where.supplier_id !== undefined) result = result.filter((i) => i.supplier_id === where.supplier_id);
         if (where.po_id !== undefined) result = result.filter((i) => i.po_id === where.po_id);
         if (where.code) result = result.filter((i) => i.code.startsWith(where.code.value.slice(0, -1)));
+        if (opts?.take) result = result.slice(0, opts.take);
         return result.map((i) => ({
           ...i,
           defect_items: defects.filter((d) => d.inspection_id === i.id),
@@ -90,7 +91,29 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
       getRepository: (entity: typeof QualityInspection | typeof QCDefectItem) =>
         entity === QualityInspection ? mockQcRepo : mockDefectRepo,
     };
-    mockQcRepo.manager = { transaction: jest.fn(async callback => callback(manager)) };
+    // Giả lập kết quả 2 truy vấn GROUP BY của getQCSummary (SQL thật chỉ chạy ở CI).
+    const emulateSummarySql = async (sql: string) => {
+      if (sql.includes('GROUP BY status')) {
+        const m = new Map<string, number>();
+        inspections.forEach((i) => m.set(i.status, (m.get(i.status) || 0) + 1));
+        return [...m].map(([status, cnt]) => ({ status, cnt }));
+      }
+      const m = new Map<number, any>();
+      inspections.forEach((i) => {
+        if (!i.supplier_id) return;
+        const r = m.get(i.supplier_id) || { supplier_id: i.supplier_id, supplier_name: i.supplier?.name || 'Unknown', total: 0, passed: 0, failed: 0, total_defects: 0, total_inspected: 0 };
+        const sum = defects.filter((d) => d.inspection_id === i.id).reduce((a, d) => a + d.quantity, 0);
+        const open = i.code.startsWith('QC-SUP-') && i.note?.startsWith('[NGC tự kiểm]') && ![QCStatus.PASSED, QCStatus.FAILED, QCStatus.CONDITIONAL].includes(i.status);
+        r.total++;
+        if (i.status === QCStatus.PASSED) r.passed++;
+        if (i.status === QCStatus.FAILED) r.failed++;
+        r.total_defects += open ? Math.max(i.defect_quantity, sum) : i.defect_quantity;
+        r.total_inspected += i.inspected_quantity;
+        m.set(i.supplier_id, r);
+      });
+      return [...m.values()];
+    };
+    mockQcRepo.manager = { transaction: jest.fn(async callback => callback(manager)), query: jest.fn(emulateSummarySql) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -462,6 +485,25 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
           total_inspected: 50,
         },
       ]);
+    });
+
+    it('getQCSummary matches the legacy JS aggregation with multi-defect supplier inspections', async () => {
+      inspections.push(
+        { id: 201, code: 'QC-SUP-1', note: '[NGC tự kiểm] x', supplier_id: 5, supplier: { name: 'NCC Test 05' }, status: QCStatus.IN_PROGRESS, defect_quantity: 1, inspected_quantity: 100 },
+        { id: 202, code: 'QC-202', supplier_id: 5, supplier: { name: 'NCC Test 05' }, status: QCStatus.PASSED, defect_quantity: 2, inspected_quantity: 40 },
+      );
+      defects.push(
+        { id: 1, inspection_id: 201, quantity: 3 },
+        { id: 2, inspection_id: 201, quantity: 4 },
+        { id: 3, inspection_id: 202, quantity: 9 },
+      );
+      const summary = await service.getQCSummary();
+      expect(summary.by_supplier).toEqual([
+        { supplier_id: 5, supplier_name: 'NCC Test 05', total: 2, passed: 1, failed: 0, total_defects: 9, total_inspected: 140 },
+      ]);
+      expect(summary.total_inspections).toBe(2);
+      expect(summary.recent.map((r: any) => [r.id, r.defect_quantity])).toEqual([[201, 7], [202, 2]]);
+      expect(summary.recent.every((r: any) => !('defect_items' in r))).toBe(true);
     });
 
     it('deletes only PENDING inspections', async () => {

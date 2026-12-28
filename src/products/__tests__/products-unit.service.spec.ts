@@ -630,6 +630,26 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
       errSpy.mockRestore();
     });
 
+    it('getPackingSpecs lite giữ tên loại, chuẩn hoá ID và không tải bảng sản phẩm', async () => {
+      const { service, packingSpecRepo, productRepo } = createHarness();
+      packingSpecRepo.find.mockResolvedValueOnce([
+        { id: 1, name: 'Global', category_ids: [], product_ids: [], category_id: null, product_id: null },
+        { id: 2, name: 'Cat cũ', category_ids: null, product_ids: null, category_id: 10, product_id: 20 },
+        { id: 3, name: 'Nhiều loại', category_ids: [10, 11], product_ids: [21], category_id: null, product_id: null },
+      ]);
+      productRepo.manager.find.mockResolvedValueOnce([{ id: 10, name: 'Loại Test 01' }, { id: 11, name: 'Loại Test 02' }]);
+
+      const rows: any[] = await service.getPackingSpecs({ lite: true });
+
+      expect(productRepo.find).not.toHaveBeenCalled();
+      expect(packingSpecRepo.find).toHaveBeenCalledWith(expect.not.objectContaining({ relations: expect.anything() }));
+      expect(rows.map(r => r.category_ids)).toEqual([[], [10], [10, 11]]);
+      expect(rows.map(r => r.product_ids)).toEqual([[], [20], [21]]);
+      expect(rows[1].categories).toEqual([{ id: 10, name: 'Loại Test 01' }]);
+      expect(rows[2].categories.map((c: any) => c.name)).toEqual(['Loại Test 01', 'Loại Test 02']);
+      expect(rows[0].categories).toEqual([]);
+    });
+
     it('createPackingSpec, updatePackingSpec and deletePackingSpec compute volumetric weight and throw 404 when missing', async () => {
       const { service, packingSpecRepo } = createHarness();
       const created = await service.createPackingSpec({

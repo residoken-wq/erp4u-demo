@@ -28,8 +28,9 @@ export class ProductsController {
   @RequirePermission('PRODUCT', 'can_view')
   @Perm('PRODUCT', 'view')
   @Get('packing-specs')
-  getPackingSpecs(@Query('category_id') categoryId?: string, @Query('product_id') productId?: string) {
+  getPackingSpecs(@Query('category_id') categoryId?: string, @Query('product_id') productId?: string, @Query('lite') lite?: string) {
     return this.service.getPackingSpecs({
+      lite: lite === '1' || lite === 'true',
       category_id: categoryId ? Number(categoryId) : undefined,
       product_id: productId ? Number(productId) : undefined,
     });
