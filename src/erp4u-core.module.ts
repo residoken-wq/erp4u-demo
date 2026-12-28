@@ -52,6 +52,7 @@ import {
 import { AnalyticsModule } from './analytics/analytics.module';
 import { CommonModule } from './common/common.module';
 import { CostVisibilityInterceptor } from './auth/cost-visibility';
+import { CustomerCreditVisibilityInterceptor } from './customers/customer-credit-visibility.interceptor';
 import { TenancyModule } from './common/tenancy/tenancy.module';
 import { installTenantConnectionHook } from './common/tenancy/tenant-connection.hook';
 import { TenantResolver } from './common/tenancy/tenant-resolver.interface';
@@ -293,6 +294,10 @@ export class Erp4uCoreModule implements OnModuleInit {
         {
           provide: 'APP_INTERCEPTOR',
           useClass: CostVisibilityInterceptor, // Cost & profit visibility filtering
+        },
+        {
+          provide: 'APP_INTERCEPTOR',
+          useClass: CustomerCreditVisibilityInterceptor,
         },
         {
           provide: 'APP_INTERCEPTOR',
