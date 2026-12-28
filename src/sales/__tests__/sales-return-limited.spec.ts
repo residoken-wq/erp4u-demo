@@ -7,7 +7,8 @@ function makeQb(rows: Row[], log: { scopeSql: string[] }) {
   const state: any = { conds: [] as Array<(r: Row) => boolean>, take: undefined, ids: undefined };
   const qb: any = {
     andWhere: jest.fn((sql: string, params?: any) => {
-      if (sql.includes('NOT IN')) state.conds.push((r: Row) => !params.openStatuses.includes(r.status));
+      if (sql.includes('filterStatuses')) state.conds.push((r: Row) => params.filterStatuses.includes(r.status));
+      else if (sql.includes('NOT IN')) state.conds.push((r: Row) => !params.openStatuses.includes(r.status));
       else if (sql.includes('IN (:...openStatuses)')) state.conds.push((r: Row) => params.openStatuses.includes(r.status));
       else if (sql.includes('owner')) { log.scopeSql.push(sql); state.conds.push((r: Row) => (r as any).owner === params.uid); }
       return qb;
@@ -113,5 +114,36 @@ describe('SalesReturnService.listAllLimited', () => {
     const all = await svc.listAll();
     expect(Array.isArray(all)).toBe(true);
     expect(all).toHaveLength(600);
+  });
+
+  it('statuses filters count and ids; DRAFT/CANCELLED do not take slots', async () => {
+    const rows = [...mk(5, 'DRAFT', 100), ...mk(4, 'CANCELLED', 200), ...mk(3, 'APPROVED', 10), ...mk(2, 'RECEIVED', 20)];
+    const { svc } = make(rows);
+    const lim = await svc.listAllLimited({ statuses: ['APPROVED', 'RECEIVED', 'COMPLETED'] });
+    expect(lim.total).toBe(5);
+    expect(lim.items.map((r: any) => r.status).sort()).toEqual(['APPROVED', 'APPROVED', 'APPROVED', 'RECEIVED', 'RECEIVED']);
+    expect(lim.truncated).toBe(false);
+    const cnt = await svc.countAll({ statuses: ['RECEIVED'] });
+    expect(cnt.count).toBe(2);
+  });
+
+  it('without statuses behaves as before (DRAFT included)', async () => {
+    const rows = [...mk(2, 'DRAFT', 100), ...mk(1, 'APPROVED', 10)];
+    const { svc } = make(rows);
+    const lim = await svc.listAllLimited();
+    expect(lim.total).toBe(3);
+    expect(lim.items.length).toBe(3);
+  });
+});
+
+describe('InventoryController.listSalesReturns statuses validation', () => {
+  it('rejects unknown status with BadRequest and passes valid list', async () => {
+    const { InventoryController } = require('../../inventory/inventory.controller');
+    const ctrl: any = Object.create(InventoryController.prototype);
+    const listAllLimited = jest.fn(async () => ({ items: [], total: 0, limit: 500, truncated: false }));
+    ctrl.salesReturnService = { listAllLimited };
+    await expect(ctrl.listSalesReturns(undefined, undefined, {}, undefined, '1', 'APPROVED,FOO')).rejects.toThrow('statuses');
+    await ctrl.listSalesReturns(undefined, 'abc', { user: { id: 1 } }, undefined, '1', 'APPROVED,RECEIVED');
+    expect(listAllLimited).toHaveBeenCalledWith({ status: undefined, search: 'abc', statuses: ['APPROVED', 'RECEIVED'] }, { id: 1 });
   });
 });

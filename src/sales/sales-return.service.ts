@@ -138,7 +138,12 @@ interface SalesReturnFilters {
   status?: string;
   sales_order_id?: number;
   search?: string;
+  statuses?: string[];
 }
+
+export const SALES_RETURN_ALL_STATUSES: SalesReturnStatus[] = [
+  'DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'RECEIVED', 'COMPLETED', 'CANCELLED',
+];
 
 @Injectable()
 export class SalesReturnService {
@@ -2725,6 +2730,9 @@ export class SalesReturnService {
     if (filters?.status && filters.status !== 'ALL') {
       qb.andWhere('sr.status = :status', { status: filters.status });
     }
+    if (filters?.statuses?.length) {
+      qb.andWhere('sr.status IN (:...filterStatuses)', { filterStatuses: filters.statuses });
+    }
     if (filters?.sales_order_id) {
       qb.andWhere('sr.sales_order_id = :soId', { soId: filters.sales_order_id });
     }
@@ -2762,8 +2770,11 @@ export class SalesReturnService {
   async listAllLimited(filters?: SalesReturnFilters, actor?: ScopeActor | null) {
     const limit = SALES_RETURN_LIST_LIMIT;
     const total = await (await this.listQuery(filters, actor)).getCount();
-    const open = await (await this.listQuery(filters, actor))
-      .andWhere('sr.status IN (:...openStatuses)', { openStatuses: SALES_RETURN_OPEN_STATUSES })
+    const openStatuses = filters?.statuses?.length
+      ? SALES_RETURN_OPEN_STATUSES.filter((st) => filters.statuses!.includes(st))
+      : SALES_RETURN_OPEN_STATUSES;
+    const open = openStatuses.length === 0 ? [] : await (await this.listQuery(filters, actor))
+      .andWhere('sr.status IN (:...openStatuses)', { openStatuses })
       .select(['sr.id', 'sr.created_at'])
       .orderBy('sr.created_at', 'DESC')
       .addOrderBy('sr.id', 'DESC')

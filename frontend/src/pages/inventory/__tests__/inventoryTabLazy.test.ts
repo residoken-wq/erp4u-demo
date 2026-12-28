@@ -14,6 +14,7 @@ import * as inventoryStockValue from '../../../utils/inventoryStockValue.ts';
 import * as paymentRequestId from '../../../utils/paymentRequestId.ts';
 import usePendingActions from '../../../hooks/usePendingActions.ts';
 import * as salesReturnHelper from '../../../utils/salesReturnHelper.ts';
+import * as inventoryReturnsQuery from '../../../utils/inventoryReturnsQuery.ts';
 import * as purchaseReturnHelper from '../../../utils/purchaseReturnHelper.ts';
 
 const { createElement: h } = React;
@@ -219,6 +220,7 @@ async function loadInventoryPage(opts: {
         '../../utils/api': { default: opts.api, __esModule: true },
         '../../hooks/usePermission': { default: permProvider, __esModule: true },
         '../../utils/salesReturnHelper': salesReturnHelper,
+        '../../utils/inventoryReturnsQuery': inventoryReturnsQuery,
         '../../utils/purchaseReturnHelper': purchaseReturnHelper,
         './PurchaseReturnConfirmStockModal': { default: () => null, __esModule: true },
         './PurchaseReturnDetailModal': { default: () => null, __esModule: true },
@@ -734,7 +736,7 @@ test('InventoryPage: lazy tab loading, badge counts, race safety, error preserva
                         if (countCall === 1) return { data: { count: 0 } };
                         return prCountDeferred.promise;
                     }
-                    if (url === '/inventory/sales-returns?limit_mode=1') {
+                    if (url === '/inventory/sales-returns?limit_mode=1&statuses=APPROVED,RECEIVED,COMPLETED') {
                         srCall += 1;
                         return srCall === 1 ? sr1.promise : sr2.promise;
                     }
