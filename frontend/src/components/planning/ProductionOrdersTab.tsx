@@ -326,6 +326,8 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   const handleRecordConsumption = async (values: any) => {
     if (!detailOrder?.id) return;
     const orderId = Number(detailOrder.id);
+    // Phiên drawer lúc gửi: đóng rồi mở lại (kể cả cùng lệnh) sẽ tăng detailSeqRef.
+    const openSeq = detailSeqRef.current;
     if (consumptionOrderIdRef.current !== orderId) {
       message.error('Chưa tải được dữ liệu tiêu hao của lệnh này. Vui lòng mở lại lệnh sản xuất.');
       return;
@@ -364,7 +366,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       });
       message.success('Đã ghi nhận tiêu hao NPL thực tế (không trừ tồn lần hai)');
       // Drawer đã đóng hoặc chuyển sang lệnh khác trong lúc gửi: không đụng form/dữ liệu của lệnh mới.
-      if (detailOrderIdRef.current !== orderId) return;
+      if (detailSeqRef.current !== openSeq || detailOrderIdRef.current !== orderId) return;
       consumptionForm.resetFields();
       consumptionForm.setFieldsValue({ consumption_date: dayjs() });
       await fetchOrderConsumptions(orderId);

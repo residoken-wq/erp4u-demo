@@ -1775,8 +1775,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         evidence: [
             'src/production/production.service.ts:1124',
             'src/production/production.service.ts:1119',
-            'frontend/src/components/planning/ProductionOrdersTab.tsx:611',
-            'frontend/src/components/planning/ProductionOrdersTab.tsx:1292',
+            'frontend/src/components/planning/ProductionOrdersTab.tsx:613',
+            'frontend/src/components/planning/ProductionOrdersTab.tsx:1294',
             'src/production/production.service.ts:1108',
             'src/production/production.service.ts:1159',
         ],
@@ -1804,8 +1804,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         audience: ['Điều độ sản xuất', 'Nhân viên kho phối hợp đối chiếu'],
         verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
-            'frontend/src/components/planning/ProductionOrdersTab.tsx:1087',
-            'frontend/src/components/planning/ProductionOrdersTab.tsx:1145',
+            'frontend/src/components/planning/ProductionOrdersTab.tsx:1089',
+            'frontend/src/components/planning/ProductionOrdersTab.tsx:1147',
             'src/production/production.service.ts:642',
             'src/production/production.service.ts:693',
         ],
