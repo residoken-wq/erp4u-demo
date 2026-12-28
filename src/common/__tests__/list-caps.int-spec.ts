@@ -190,12 +190,18 @@ describe('List Caps & Lite Queries SQL Integration (INTCAPS)', () => {
   });
 
   afterAll(async () => {
-    if (app) {
-      await app.close();
-    }
-    if (adminDs?.isInitialized) {
-      await adminDs.query(`DROP SCHEMA IF EXISTS ${S} CASCADE`);
-      await adminDs.destroy();
+    try {
+      if (app) {
+        await app.close();
+      }
+    } finally {
+      if (adminDs?.isInitialized) {
+        try {
+          await adminDs.query(`DROP SCHEMA IF EXISTS ${S} CASCADE`);
+        } finally {
+          await adminDs.destroy();
+        }
+      }
     }
   });
 
@@ -363,6 +369,8 @@ describe('List Caps & Lite Queries SQL Integration (INTCAPS)', () => {
 
       const res = await apiGet('/api/hr/leaves?year=2026&limit_mode=1', 'staff').expect(200);
       expect(res.body.locked_leave_ids).toEqual([]);
+      const itemIds = (res.body.items as any[]).map(r => r.id);
+      expect(itemIds).toEqual(expect.arrayContaining([8101, 8102]));
     });
   });
 
