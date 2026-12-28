@@ -1316,8 +1316,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:666",
-            "frontend/src/pages/HRPage.tsx:111",
-            "frontend/src/pages/HRPage.tsx:130",
+            "frontend/src/pages/HRPage.tsx:87",
+            "frontend/src/pages/HRPage.tsx:106",
             "frontend/src/components/hr/AttendanceTab.tsx:133",
             "frontend/src/components/hr/AttendanceTab.tsx:151",
             "src/hr/hr.controller.ts:109",
@@ -1350,8 +1350,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:666",
-            "frontend/src/pages/HRPage.tsx:114",
-            "frontend/src/pages/HRPage.tsx:134",
+            "frontend/src/pages/HRPage.tsx:90",
+            "frontend/src/pages/HRPage.tsx:110",
             "frontend/src/components/hr/LeaveTab.tsx:36",
             "frontend/src/components/hr/LeaveTab.tsx:144",
             "frontend/src/components/hr/LeaveTab.tsx:186",
@@ -1388,7 +1388,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:686",
             "frontend/src/App.tsx:694",
-            "frontend/src/pages/HRPage.tsx:158",
+            "frontend/src/pages/HRPage.tsx:134",
             "frontend/src/components/hr/PayslipTab.tsx:100",
             "frontend/src/components/hr/PayslipTab.tsx:146",
             "frontend/src/components/hr/PayslipTab.tsx:285",
@@ -1431,8 +1431,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:666",
-            "frontend/src/pages/HRPage.tsx:111",
-            "frontend/src/pages/HRPage.tsx:114",
+            "frontend/src/pages/HRPage.tsx:87",
+            "frontend/src/pages/HRPage.tsx:90",
             "src/hr/hr.controller.ts:13",
             "src/hr/hr.controller.ts:66",
             "src/hr/hr.controller.ts:109",
@@ -1693,7 +1693,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
-        evidence: ['src/hr/hr.controller.ts:442', 'src/hr/hr.service.ts:866', 'src/hr/hr.service.ts:912', 'frontend/src/components/hr/RecruitmentTab.tsx:586'],
+        evidence: ['src/hr/hr.controller.ts:442', 'src/hr/hr.service.ts:866', 'src/hr/hr.service.ts:912', 'frontend/src/components/hr/RecruitmentTab.tsx:569'],
         related: ["HR-026", "HR-023"],
         deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
         steps: [
