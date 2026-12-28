@@ -246,7 +246,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             "frontend/src/App.tsx:298",
             "frontend/src/App.tsx:610",
             "src/products/products.controller.ts:74",
-            "src/products/products.controller.ts:142",
+            "src/products/products.controller.ts:153",
             "frontend/src/pages/WebsiteProductsPage.tsx:42",
             "frontend/src/pages/WebsiteProductsPage.tsx:67",
             "frontend/src/pages/WebsiteProductsPage.tsx:240",

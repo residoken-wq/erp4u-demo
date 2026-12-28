@@ -83,7 +83,7 @@ const SampleInventoryPage: React.FC = () => {
 
     const fetchProducts = async () => {
         try {
-            const res = await api.get('/products');
+            const res = await api.get('/products?lite=1');
             setProducts(res.data);
         } catch (e) {
             console.error(e);

@@ -99,7 +99,17 @@ export class ProductsService implements OnModuleInit {
         }
     }
 
-    async findAll(options?: { activeOnly?: boolean }) {
+    async findAll(options?: { activeOnly?: boolean; lite?: boolean }) {
+        if (options?.lite) {
+            return this.productRepo.find({
+                // DEL-SOFT: API danh sách mặc định ẩn sản phẩm ngừng sử dụng (gọi nội bộ giữ nguyên toàn bộ)
+                ...(options?.activeOnly ? { where: { is_active: true } } : {}),
+                // Không chọn cột 'category' cũ: bản đủ cũng không trả cột này (giữ nguyên kết quả lọc phía FE).
+                select: ['id', 'sku', 'name', 'category_id', 'product_type', 'unit', 'image_url', 'base_price', 'is_active'],
+                order: { id: 'DESC' },
+            });
+        }
+
         const products = await this.productRepo.find({
             // DEL-SOFT: API danh sách mặc định ẩn sản phẩm ngừng sử dụng (gọi nội bộ giữ nguyên toàn bộ)
             ...(options?.activeOnly ? { where: { is_active: true } } : {}),

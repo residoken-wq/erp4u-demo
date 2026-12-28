@@ -6549,8 +6549,8 @@
         "frontend/src/App.tsx:584",
         "frontend/src/App.tsx:286",
         "src/products/products.controller.ts:74",
-        "src/products/products.controller.ts:105",
-        "src/products/products.controller.ts:165",
+        "src/products/products.controller.ts:116",
+        "src/products/products.controller.ts:176",
         "frontend/src/pages/ProductsPage.tsx:160",
         "frontend/src/pages/ProductsPage.tsx:237",
         "src/common/utils/catalog-delete.util.ts:58",
@@ -9658,8 +9658,8 @@
         "frontend/src/components/products/ProductVariantsTab.tsx:83",
         "frontend/src/components/products/ProductVariantsTab.tsx:140",
         "frontend/src/components/products/ProductVariantsTab.tsx:152",
-        "src/products/products.service.ts:565",
-        "src/products/products.service.ts:575"
+        "src/products/products.service.ts:575",
+        "src/products/products.service.ts:585"
       ],
       "related": [
         "PRD-001",
@@ -9723,7 +9723,7 @@
         "frontend/src/pages/ProductsPage.tsx:376",
         "frontend/src/pages/ProductsPage.tsx:675",
         "frontend/src/pages/ProductsPage.tsx:780",
-        "src/products/products.service.ts:750"
+        "src/products/products.service.ts:760"
       ],
       "related": [
         "PRD-001",
@@ -10522,8 +10522,8 @@
         "frontend/src/App.tsx:646",
         "frontend/src/App.tsx:654",
         "src/products/products.controller.ts:63",
-        "src/products/products.controller.ts:191",
-        "src/products/products.controller.ts:193",
+        "src/products/products.controller.ts:202",
+        "src/products/products.controller.ts:204",
         "frontend/src/pages/ProductionRoutePage.tsx:49",
         "frontend/src/pages/ProductionRoutePage.tsx:100",
         "frontend/src/pages/ProductionRoutePage.tsx:111",
@@ -11858,8 +11858,8 @@
         "frontend/src/config/packages.ts:42",
         "src/products/products.controller.ts:15",
         "src/products/products.controller.ts:70",
-        "src/products/products.controller.ts:123",
-        "src/products/products.controller.ts:124",
+        "src/products/products.controller.ts:134",
+        "src/products/products.controller.ts:135",
         "frontend/src/pages/ProductsPage.tsx:160",
         "frontend/src/pages/ProductsPage.tsx:163",
         "frontend/src/pages/ProductsPage.tsx:289",
@@ -11871,8 +11871,8 @@
         "frontend/src/pages/ProductsPage.tsx:1219",
         "frontend/src/pages/ProductsPage.tsx:1222",
         "frontend/src/pages/ProductsPage.tsx:1229",
-        "src/products/products.service.ts:260",
-        "src/products/products.service.ts:265",
+        "src/products/products.service.ts:270",
+        "src/products/products.service.ts:275",
         "src/categories/categories.controller.ts:13"
       ],
       "related": [
@@ -13635,8 +13635,8 @@
         "frontend/src/App.tsx:592",
         "frontend/src/App.tsx:654",
         "src/products/products.controller.ts:15",
-        "src/products/products.controller.ts:223",
-        "src/products/products.controller.ts:246",
+        "src/products/products.controller.ts:234",
+        "src/products/products.controller.ts:257",
         "frontend/src/pages/ProductsPage.tsx:169",
         "frontend/src/pages/ProductsPage.tsx:783",
         "frontend/src/pages/ProductsPage.tsx:1354",
@@ -22657,7 +22657,7 @@
         "frontend/src/App.tsx:298",
         "frontend/src/App.tsx:610",
         "src/products/products.controller.ts:74",
-        "src/products/products.controller.ts:142",
+        "src/products/products.controller.ts:153",
         "frontend/src/pages/WebsiteProductsPage.tsx:42",
         "frontend/src/pages/WebsiteProductsPage.tsx:67",
         "frontend/src/pages/WebsiteProductsPage.tsx:240",
@@ -25785,8 +25785,8 @@
         "src/sales/sales.controller.ts:330",
         "src/sales/sales.controller.ts:174",
         "src/finance/finance.controller.ts:80",
-        "src/products/products.controller.ts:177",
-        "src/products/products.controller.ts:247",
+        "src/products/products.controller.ts:188",
+        "src/products/products.controller.ts:258",
         "frontend/src/pages/FinancePage.tsx:186",
         "src/planning/planning.controller.ts:127",
         "src/planning/planning.controller.ts:133",
@@ -25846,11 +25846,11 @@
         },
         {
           "title": "Fit/gap — Tạo biến thể bằng hậu tố SKU",
-          "description": "configurable verified (src/products/products.controller.ts:164)."
+          "description": "configurable verified (src/products/products.controller.ts:175)."
         },
         {
           "title": "Fit/gap — Khai báo BOM theo sản phẩm",
-          "description": "configurable verified (src/products/products.controller.ts:234)."
+          "description": "configurable verified (src/products/products.controller.ts:245)."
         },
         {
           "title": "Fit/gap — Tính nhu cầu vật tư theo PFO và BOM",
@@ -26059,8 +26059,8 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "src/products/products.controller.ts:247",
-        "src/products/products.controller.ts:194",
+        "src/products/products.controller.ts:258",
+        "src/products/products.controller.ts:205",
         "src/planning/planning.controller.ts:127",
         "src/planning/planning.controller.ts:133",
         "src/production/production.controller.ts:126",
@@ -26113,11 +26113,11 @@
         },
         {
           "title": "Fit/gap — Khai báo BOM theo sản phẩm",
-          "description": "configurable verified (src/products/products.controller.ts:234)."
+          "description": "configurable verified (src/products/products.controller.ts:245)."
         },
         {
           "title": "Fit/gap — Khai báo công đoạn theo sản phẩm",
-          "description": "configurable verified (src/products/products.controller.ts:181)."
+          "description": "configurable verified (src/products/products.controller.ts:192)."
         },
         {
           "title": "Fit/gap — Tính nhu cầu vật tư theo PFO và BOM",
@@ -26548,7 +26548,7 @@
       },
       "evidence": [
         "frontend/src/pages/WebsiteProductsPage.tsx:63",
-        "src/products/products.controller.ts:143",
+        "src/products/products.controller.ts:154",
         "src/sales/sales.controller.ts:174",
         "src/finance/finance.controller.ts:80",
         "frontend/src/pages/FinancePage.tsx:186",
@@ -26602,7 +26602,7 @@
         },
         {
           "title": "Fit/gap — Bật hoặc tắt cờ hiển thị sản phẩm từ màn hình ERP",
-          "description": "configurable verified (frontend/src/pages/WebsiteProductsPage.tsx:51, src/products/products.controller.ts:142)."
+          "description": "configurable verified (frontend/src/pages/WebsiteProductsPage.tsx:51, src/products/products.controller.ts:153)."
         },
         {
           "title": "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",

@@ -25,7 +25,7 @@ const ProductionRoutePage: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-        const resProd = await api.get('/products');
+        const resProd = await api.get('/products?lite=1');
         // Chỉ lấy sản phẩm lẻ (ko phải combo)
         const prods = Array.isArray(resProd.data) ? resProd.data.filter((p:any) => !p.category?.includes('Combo')) : [];
         setProducts(prods);
