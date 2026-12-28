@@ -17,8 +17,7 @@ import { TENANT_RESOLVER, TenantResolver } from '../../common/tenancy/tenant-res
 import { LIST_LIMIT } from '../../common/limited-list';
 import { HrService } from '../../hr/hr.service';
 import { MarketingService } from '../marketing.service';
-import { CampaignStatus, CampaignType, MarketingCampaign } from '../entities/marketing-campaign.entity';
-import { CustomerSegment } from '../entities/customer-segment.entity';
+import { CampaignStatus, CampaignType } from '../entities/marketing-campaign.entity';
 
 const TENANT_CAPS: TenantContext = {
   tenantId: 'tenant_marketing_review_caps',
@@ -54,7 +53,6 @@ describe('Marketing and 360 review list caps (PostgreSQL)', () => {
   let adminDs: DataSource;
   let app: INestApplication;
   let jwtService: JwtService;
-  let db: DataSource;
 
   const headerTenantResolver: TenantResolver = {
     async resolve(req: Request): Promise<TenantContext> {
@@ -158,7 +156,6 @@ describe('Marketing and 360 review list caps (PostgreSQL)', () => {
     await app.init();
     stopBackgroundJobs(app);
 
-    db = app.get(DataSource);
     jwtService = moduleRef.get(JwtService);
     moduleRef.get(PermissionCacheService).clearAll();
     moduleRef.get(RbacModeService).clearAllCache();
@@ -177,6 +174,20 @@ describe('Marketing and 360 review list caps (PostgreSQL)', () => {
       }
     }
   });
+
+  // Raw SQL keeps the explicit IDs (TypeORM insert() drops values for generated primary keys).
+  async function insertRows(table: string, rows: Record<string, unknown>[]): Promise<void> {
+    const cols = Object.keys(rows[0]);
+    const params: unknown[] = [];
+    const values = rows.map(row => '(' + cols.map(col => {
+      params.push(row[col]);
+      return '$' + params.length;
+    }).join(', ') + ')');
+    await adminDs.query(
+      `INSERT INTO ${S}."${table}" (${cols.map(col => `"${col}"`).join(', ')}) VALUES ${values.join(', ')}`,
+      params,
+    );
+  }
 
   // Newest first. Smaller IDs are newer across pairs, with a tie within each pair.
   const history = Array.from({ length: LIST_LIMIT + 6 }, (_, i) => ({
@@ -205,7 +216,7 @@ describe('Marketing and 360 review list caps (PostgreSQL)', () => {
         status: row.id === 1 ? CampaignStatus.RUNNING : row.id === 2 ? CampaignStatus.SCHEDULED
           : row.id % 2 ? CampaignStatus.DRAFT : CampaignStatus.COMPLETED,
       }));
-      await db.createQueryBuilder().insert().into(MarketingCampaign).values(rows).execute();
+      await insertRows('marketing_campaigns', rows);
       expectPage(await app.get(MarketingService).findLimitedCampaigns(), oldest);
     });
   });
@@ -213,7 +224,7 @@ describe('Marketing and 360 review list caps (PostgreSQL)', () => {
   it('returns the newest 500 segments, breaking timestamp ties by descending ID', async () => {
     await TenantContext.run(TENANT_CAPS, async () => {
       const rows = history.map(row => ({ ...row, name: `Phân khúc Demo ${row.id}` }));
-      await db.createQueryBuilder().insert().into(CustomerSegment).values(rows).execute();
+      await insertRows('customer_segments', rows);
       const page = await app.get(MarketingService).findLimitedSegments();
       expect(page.items).toHaveLength(500);
       expectPage(page, []);
@@ -228,7 +239,7 @@ describe('Marketing and 360 review list caps (PostgreSQL)', () => {
           title: `Đợt đánh giá Demo ${row.id}`,
           status: row.id === 1 ? 'DRAFT' : row.id === 2 ? 'ACTIVE' : 'COMPLETED',
         }));
-        await db.createQueryBuilder().insert().into('review_campaigns').values(campaigns).execute();
+        await insertRows('review_campaigns', campaigns);
       });
     });
 
@@ -251,7 +262,7 @@ describe('Marketing and 360 review list caps (PostgreSQL)', () => {
           { id: 4, campaign_id: 1000, reviewer_id: 101, reviewee_id: 102,
             status: 'SUBMITTED', created_at: new Date('2026-02-02T00:00:00Z') },
         );
-        await db.createQueryBuilder().insert().into('employee_reviews').values(reviews).execute();
+        await insertRows('employee_reviews', reviews);
       });
 
       const url = '/api/hr/me/reviews?limit_mode=1';
