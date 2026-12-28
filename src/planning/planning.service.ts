@@ -1245,14 +1245,56 @@ export class PlanningService {
             },
             relations: ['order', 'order.assigned_to', 'order.customer', 'order.pfos', 'product']
         });
+        if (items.length === 0) return [];
 
-        // Fetch real stock
-        const allStocks = await this.inventoryService.getAllStocks();
-        const stockMap = new Map<number, number>();
-        for (const s of allStocks) {
-            if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
-                const key = Number(s.item_id);
-                stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity));
+        // Batch-load combo components once per distinct combo SKU
+        const comboSkus = [
+            ...new Set(
+                items
+                    .filter(item => item.product?.product_type === 'COMBO' && item.product?.sku)
+                    .map(item => item.product.sku),
+            ),
+        ];
+        const comboComponentsMap = new Map<string, any[]>();
+        if (comboSkus.length > 0) {
+            if (typeof this.productsService.getComboComponentsBySkus === 'function') {
+                const loaded = await this.productsService.getComboComponentsBySkus(comboSkus);
+                loaded.forEach((v, k) => comboComponentsMap.set(k, v));
+            } else {
+                for (const sku of comboSkus) {
+                    comboComponentsMap.set(sku, await this.productsService.getComboComponents(sku));
+                }
+            }
+        }
+
+        // Collect only product IDs referenced by booking items and combo children
+        const neededProductIds = new Set<number>();
+        for (const item of items) {
+            if (item.product?.id) {
+                neededProductIds.add(Number(item.product.id));
+            }
+            if (item.product?.product_type === 'COMBO' && item.product?.sku) {
+                const components = comboComponentsMap.get(item.product.sku) || [];
+                for (const c of components) {
+                    if (c.child_product?.id) {
+                        neededProductIds.add(Number(c.child_product.id));
+                    }
+                }
+            }
+        }
+
+        let stockMap: Map<number, number>;
+        const productIds = [...neededProductIds];
+        if (typeof this.inventoryService.getProductStockTotals === 'function') {
+            stockMap = await this.inventoryService.getProductStockTotals(productIds);
+        } else {
+            const allStocks = await this.inventoryService.getAllStocks(productIds, 'PRODUCT');
+            stockMap = new Map<number, number>();
+            for (const s of allStocks) {
+                if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
+                    const key = Number(s.item_id);
+                    stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity));
+                }
             }
         }
 
@@ -1264,15 +1306,15 @@ export class PlanningService {
             let minApprovedBooking = Infinity;
             let minAvailableStock = Infinity;
             let minBookingStock = Infinity;
-            const realStock = product ? (stockMap.get(product.id) || 0) : 0;
+            const realStock = product ? (stockMap.get(Number(product.id)) || 0) : 0;
             const approvedBooking = Number(product?.approved_booking_stock || 0);
             const bookingStockTotal = Number(product?.booking_stock || 0);
             const availableStock = Math.max(0, realStock - approvedBooking);
 
             if (product?.product_type === 'COMBO') {
-                const components = await this.productsService.getComboComponents(product.sku);
+                const components = comboComponentsMap.get(product.sku) || [];
                 comboComponents = components.map(c => {
-                    const childStock = c.child_product ? (stockMap.get(c.child_product.id) || 0) : 0;
+                    const childStock = c.child_product ? (stockMap.get(Number(c.child_product.id)) || 0) : 0;
                     const childApproved = Number(c.child_product?.approved_booking_stock || 0);
                     const childAvailable = Math.max(0, childStock - childApproved);
                     const childBooking = Number(c.child_product?.booking_stock || 0);

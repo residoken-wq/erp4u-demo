@@ -1282,4 +1282,46 @@ export class ProductsService implements OnModuleInit {
         await this.packingSpecRepo.remove(spec);
         return { message: 'Đã xóa quy cách đóng gói' };
     }
+
+    /** Batch-load combo components once per distinct parent SKU. */
+    async getComboComponentsBySkus(skus: string[]): Promise<Map<string, ProductComponent[]>> {
+        const uniqueSkus = [...new Set(skus.filter(Boolean))];
+        const result = new Map<string, ProductComponent[]>();
+        if (uniqueSkus.length === 0) return result;
+
+        const batchSize = 1000;
+        const skuByProductId = new Map<number, string>();
+        for (let offset = 0; offset < uniqueSkus.length; offset += batchSize) {
+            const products = await this.productRepo.find({
+                select: ['id', 'sku'],
+                where: { sku: In(uniqueSkus.slice(offset, offset + batchSize)) },
+            });
+            for (const p of products) {
+                skuByProductId.set(Number(p.id), p.sku);
+                if (!result.has(p.sku)) {
+                    result.set(p.sku, []);
+                }
+            }
+        }
+
+        const productIds = [...skuByProductId.keys()];
+        for (let offset = 0; offset < productIds.length; offset += batchSize) {
+            const components = await this.componentRepo.find({
+                where: { parent_product: { id: In(productIds.slice(offset, offset + batchSize)) } },
+                relations: ['child_product'],
+                loadRelationIds: { relations: ['parent_product'] },
+                order: { sort_order: 'ASC' },
+            });
+            for (const comp of components) {
+                // loadRelationIds populates parent_product with its scalar primary key.
+                const parentId = Number(comp.parent_product as unknown as number);
+                const sku = skuByProductId.get(parentId);
+                if (!sku) continue;
+                const list = result.get(sku);
+                if (list) list.push(comp);
+                else result.set(sku, [comp]);
+            }
+        }
+        return result;
+    }
 }
