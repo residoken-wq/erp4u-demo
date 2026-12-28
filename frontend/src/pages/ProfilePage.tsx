@@ -26,6 +26,8 @@ const ProfilePage: React.FC = () => {
     const [employee, setEmployee] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [attendances, setAttendances] = useState<any[]>([]);
+    // Toàn bộ ca của tháng hiện tại: dùng để xác định ca hôm nay (vào/ra ca), không phụ thuộc giới hạn dòng của bảng.
+    const [monthAttendances, setMonthAttendances] = useState<any[]>([]);
     const [leaves, setLeaves] = useState<any[]>([]);
     const [payslips, setPayslips] = useState<any[]>([]);
     const [assets, setAssets] = useState<any[]>([]);
@@ -57,14 +59,17 @@ const ProfilePage: React.FC = () => {
             setEmployee(emp);
 
             if (emp) {
-                const [attRes, leaveRes, payRes, assetRes, balRes] = await Promise.all([
-                    api.get('/hr/me/attendances'),
+                const now = dayjs();
+                const [attRes, monthAttRes, leaveRes, payRes, assetRes, balRes] = await Promise.all([
+                    api.get('/hr/me/attendances?limit=10'),
+                    api.get(`/hr/me/attendances?month=${now.month() + 1}&year=${now.year()}`),
                     api.get('/hr/me/leaves'),
                     api.get('/hr/me/payslips'),
                     api.get('/hr/me/assets'),
                     api.get(`/hr/me/balance?year=${new Date().getFullYear()}`).catch(() => ({ data: null })),
                 ]);
                 setAttendances(attRes.data || []);
+                setMonthAttendances(monthAttRes.data || []);
                 const myLeaves = leaveRes.data || [];
                 setLeaves(myLeaves);
                 setPayslips(payRes.data || []);
@@ -147,7 +152,7 @@ const ProfilePage: React.FC = () => {
     }
 
     // Get ALL attendance records for today (supports multiple shifts per day)
-    const todayAttendances = attendances.filter(a =>
+    const todayAttendances = monthAttendances.filter(a =>
         dayjs(a.date).format('YYYY-MM-DD') === dayjs().format('YYYY-MM-DD')
     );
     // The latest shift record determines current check-in/out state
