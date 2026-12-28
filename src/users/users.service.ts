@@ -293,7 +293,8 @@ export class UsersService {
   }
 
   // --- GROUP & PERMISSION MANAGEMENT ---
-  async getAllGroups() {
+  async getAllGroups(lite = false) {
+    if (lite) return this.groupRepo.find({ select: ['id', 'name'], order: { id: 'ASC' }, loadEagerRelations: false });
     return this.groupRepo.find({ order: { id: 'ASC' }, relations: ['permissions'] });
   }
 

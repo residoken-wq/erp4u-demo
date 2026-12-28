@@ -170,9 +170,9 @@ const FinancePage: React.FC = () => {
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
                 api.get('/sales?lite=1').catch(() => ({ data: [] })),
                 api.get(`/finance/sales-returns?status=RECEIVED`).catch(() => ({ data: [] })),
-                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`)
+                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED&count_only=1`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
-                    .catch(classifyListError),
+                    .catch(error => ({ data: { count: 0 }, unavailableMessage: classifyListError(error).unavailableMessage })),
                 api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: [] })),
                 api.get(`/finance/cash-accounts/unclassified`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
@@ -186,7 +186,7 @@ const FinancePage: React.FC = () => {
             setProjects(Array.isArray(resProj.data) ? resProj.data : []);
             setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
             setPendingReturnCount(Array.isArray(resRet.data) ? resRet.data.length : 0);
-            setPendingPurchaseReturnCount(Array.isArray(resPurRet.data) ? resPurRet.data.length : 0);
+            setPendingPurchaseReturnCount(resPurRet.data?.count ?? 0);
             setPurchaseReturnsUnavailableMessage(resPurRet.unavailableMessage);
             setCashAccounts(Array.isArray(resAccounts.data) ? resAccounts.data : []);
             setUnclassifiedCount(Number(resUnclass.data?.total || 0));

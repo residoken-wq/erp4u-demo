@@ -101,7 +101,7 @@ const PriceListsPage: React.FC = () => {
         setGroupError('');
         let active = true;
         const request = canViewGroups
-            ? api.get('/users/groups').then(({ data }) => data)
+            ? api.get('/users/groups?lite=1').then(({ data }) => data)
             : fetchLookup(api.get, 'user-groups');
         request.then(data => {
             if (!active) return;

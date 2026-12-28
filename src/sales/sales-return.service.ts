@@ -131,6 +131,12 @@ export function vatDraftBusinessDate(raw: unknown): string {
     return text.split('T')[0];
   }
 }
+interface SalesReturnFilters {
+  status?: string;
+  sales_order_id?: number;
+  search?: string;
+}
+
 @Injectable()
 export class SalesReturnService {
   private readonly logger = new Logger(SalesReturnService.name);
@@ -2710,16 +2716,8 @@ export class SalesReturnService {
     return returns;
   }
 
-  async listAll(filters?: {
-    status?: string;
-    sales_order_id?: number;
-    search?: string;
-  }, actor?: ScopeActor | null): Promise<SalesReturn[]> {
-    const qb = this.returnRepo
-      .createQueryBuilder('sr')
-      .leftJoinAndSelect('sr.items', 'items')
-      .orderBy('sr.created_at', 'DESC')
-      .addOrderBy('items.id', 'ASC');
+  private async listQuery(filters?: SalesReturnFilters, actor?: ScopeActor | null) {
+    const qb = this.returnRepo.createQueryBuilder('sr');
 
     if (filters?.status && filters.status !== 'ALL') {
       qb.andWhere('sr.status = :status', { status: filters.status });
@@ -2740,7 +2738,21 @@ export class SalesReturnService {
       qb.innerJoin('sales_orders', 'owner', 'owner.id = sr.sales_order_id')
         .andWhere(scope.sql, scope.parameters);
     }
-    const list = await qb.getMany();
+    return qb;
+  }
+
+  async countAll(filters?: SalesReturnFilters, actor?: ScopeActor | null) {
+    const qb = await this.listQuery(filters, actor);
+    return { count: await qb.getCount() };
+  }
+
+  async listAll(filters?: SalesReturnFilters, actor?: ScopeActor | null): Promise<SalesReturn[]> {
+    const qb = await this.listQuery(filters, actor);
+    const list = await qb
+      .leftJoinAndSelect('sr.items', 'items')
+      .orderBy('sr.created_at', 'DESC')
+      .addOrderBy('items.id', 'ASC')
+      .getMany();
     return this.enrichReturnsWithAccountingData(list);
   }
 

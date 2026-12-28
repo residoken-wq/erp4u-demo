@@ -78,8 +78,9 @@ export class PurchaseReturnsController {
     @Query('supplier_id') supplierId?: string,
     @Query('goods_issue_id') goodsIssueId?: string,
     @Query('search') search?: string,
+    @Query('count_only') countOnly?: string,
   ) {
-    return this.service.listAll({
+    const filters = {
       return_type: returnType,
       outsourcing_only: this.isProductionOnly(req),
       status,
@@ -87,7 +88,8 @@ export class PurchaseReturnsController {
       supplier_id: supplierId ? Number(supplierId) : undefined,
       goods_issue_id: goodsIssueId ? Number(goodsIssueId) : undefined,
       search,
-    });
+    };
+    return countOnly === '1' ? this.service.countAll(filters) : this.service.listAll(filters);
   }
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'], ['FINANCE', 'view'])

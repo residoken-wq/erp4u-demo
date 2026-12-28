@@ -1,3 +1,4 @@
+import { ILike } from 'typeorm';
 jest.mock('../inventory.service', () => ({
   InventoryService: class {},
 }));
@@ -133,25 +134,18 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
       service.listAll({ outsourcing_only: true, return_type: 'VENDOR_RETURN' }),
     ).resolves.toEqual([]);
 
-    returnRepo.find.mockResolvedValueOnce([
-      {
-        id: 1,
-        code: 'PTN-001',
-        purchase_order: { po_code: 'PO-100' },
-        supplier: { name: 'NCC Test 01' },
-        goods_receipt: { code: 'PNK-1' },
-        goods_issue: null,
-      },
-      {
-        id: 2,
-        code: 'PHN-002',
-        purchase_order: null,
-        supplier: { name: 'NCC Khac' },
-        goods_receipt: null,
-        goods_issue: { code: 'PXK-99' },
-      },
-    ]);
-    const filtered = await service.listAll({ search: 'pxk-99' });
+    returnRepo.find.mockResolvedValueOnce([{ id: 2, goods_issue: { code: 'PXK-99' } }]);
+    const filtered = await service.listAll({ search: ' pxk-99 ' });
+    const match = ILike('%pxk-99%');
+    expect(returnRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+      where: [
+        { code: match },
+        { purchase_order: { po_code: match } },
+        { supplier: { name: match } },
+        { goods_receipt: { code: match } },
+        { goods_issue: { code: match } },
+      ],
+    }));
     expect(filtered).toHaveLength(1);
     expect(filtered[0].id).toBe(2);
 

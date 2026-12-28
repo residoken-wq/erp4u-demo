@@ -43,7 +43,7 @@ const DiscussionsPage: React.FC = () => {
     const fetchLookups = async () => {
         try {
             const groupRequest = canViewGroups
-                ? api.get('/users/groups').then(({ data }) => data)
+                ? api.get('/users/groups?lite=1').then(({ data }) => data)
                 : fetchLookup(api.get, 'user-groups');
             const [groupData, resUsers] = await Promise.all([
                 groupRequest.catch(() => {

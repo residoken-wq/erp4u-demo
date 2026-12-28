@@ -747,7 +747,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/PriceListPage.tsx:374",
             "frontend/src/pages/PriceListPage.tsx:379",
             "frontend/src/pages/PriceListPage.tsx:387",
-            "src/users/users.controller.ts:103",
+            "src/users/users.controller.ts:104",
         ],
         related: ["SAL-015","SAL-001"],
         title: "Tạo bảng giá và thiết lập mức giá theo số lượng",

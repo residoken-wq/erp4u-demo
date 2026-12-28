@@ -7,6 +7,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
   Req,
   Inject,
@@ -101,9 +102,9 @@ export class UsersController {
   // --- GROUP APIs ---
   @Perm('USERS', 'view')
   @Get('groups')
-  async getGroups(@Req() req: any) {
+  async getGroups(@Req() req: any, @Query('lite') lite?: string) {
     await assertPermission(req?.user, this.permCacheService, 'USERS', 'view');
-    return this.service.getAllGroups();
+    return this.service.getAllGroups(lite === '1');
   }
 
   @Perm('USERS', 'view')

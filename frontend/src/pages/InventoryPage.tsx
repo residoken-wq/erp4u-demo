@@ -169,8 +169,8 @@ const InventoryPage: React.FC = () => {
                 api.get('/inventory/shipping-carriers').catch(() => ({ data: [] })),
                 api.get('/inventory/goods-issue').catch(() => ({ data: [] })),
                 api.get('/lookups/suppliers').catch(() => ({ data: [] })),
-                api.get('/inventory/sales-returns?status=APPROVED').catch(() => ({ data: [] })),
-                api.get('/inventory/purchase-returns?status=PENDING_STOCK').catch(() => ({ data: [] })),
+                api.get('/inventory/sales-returns?status=APPROVED&count_only=1').catch(() => ({ data: { count: 0 } })),
+                api.get('/inventory/purchase-returns?status=PENDING_STOCK&count_only=1').catch(() => ({ data: { count: 0 } })),
                 api.get('/inventory/warehouses').catch(() => ({ data: [] })),
             ]);
             setProducts(pRes.data);
@@ -183,8 +183,8 @@ const InventoryPage: React.FC = () => {
             setShippingCarriers(cRes.data || []);
             setGoodsIssues(giRes.data || []);
             setSuppliers(supRes.data || []);
-            setPendingSalesReturnsCount(Array.isArray(srRes.data) ? srRes.data.length : 0);
-            setPendingPurchaseReturnsCount(Array.isArray(prRes.data) ? prRes.data.length : 0);
+            setPendingSalesReturnsCount(srRes.data?.count ?? 0);
+            setPendingPurchaseReturnsCount(prRes.data?.count ?? 0);
             if (Array.isArray(whRes.data) && whRes.data.length > 0) {
                 setWarehouses(
                     whRes.data
