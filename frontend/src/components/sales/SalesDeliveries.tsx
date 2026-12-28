@@ -431,7 +431,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         if (!canViewPackingSpecs) return;
         setPackingError('');
         try {
-            const res = await api.get('/products/packing-specs');
+            const res = await api.get('/products/packing-specs?lite=1');
             setPackingSpecs(Array.isArray(res.data) ? res.data : []);
         } catch (e: any) {
             setPackingSpecs([]);

@@ -183,40 +183,58 @@ export class QCService {
   }
 
   async getQCSummary() {
-    const all = await this.qcRepo.find({
-      relations: ['supplier', 'defect_items'],
-      order: { created_at: 'DESC' }
-    });
+    // Tổng hợp bằng SQL (không nạp toàn bộ phiếu). Defect đã gộp theo phiếu trước khi join nên không nhân dòng.
+    const [statusRows, supplierRows, recentRows] = await Promise.all([
+      this.qcRepo.manager.query(
+        `SELECT status, COUNT(*)::int AS cnt FROM quality_inspections GROUP BY status`,
+      ),
+      this.qcRepo.manager.query(
+        `SELECT q.supplier_id AS supplier_id,
+                COALESCE(NULLIF(MAX(s.name), ''), 'Unknown') AS supplier_name,
+                COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE q.status = 'PASSED')::int AS passed,
+                COUNT(*) FILTER (WHERE q.status = 'FAILED')::int AS failed,
+                COALESCE(SUM(CASE
+                  WHEN q.code LIKE 'QC-SUP-%' AND q.note LIKE '[NGC tự kiểm]%'
+                       AND q.status NOT IN ('PASSED', 'FAILED', 'CONDITIONAL')
+                  THEN GREATEST(q.defect_quantity, COALESCE(d.qty, 0))
+                  ELSE q.defect_quantity END), 0)::bigint AS total_defects,
+                COALESCE(SUM(q.inspected_quantity), 0)::bigint AS total_inspected
+           FROM quality_inspections q
+           LEFT JOIN suppliers s ON s.id = q.supplier_id
+           LEFT JOIN (SELECT inspection_id, SUM(quantity) AS qty FROM qc_defect_items GROUP BY inspection_id) d
+                  ON d.inspection_id = q.id
+          WHERE q.supplier_id IS NOT NULL
+          GROUP BY q.supplier_id
+          ORDER BY MAX(q.created_at) DESC, q.supplier_id ASC`,
+      ),
+      this.qcRepo.find({
+        relations: ['supplier', 'defect_items'],
+        order: { created_at: 'DESC' },
+        take: 20,
+      }),
+    ]);
 
-    // Group by supplier
-    const supplierMap = new Map<number, any>();
-    for (const qc of all) {
-      if (!qc.supplier_id) continue;
-      if (!supplierMap.has(qc.supplier_id)) {
-        supplierMap.set(qc.supplier_id, {
-          supplier_id: qc.supplier_id,
-          supplier_name: qc.supplier?.name || 'Unknown',
-          total: 0, passed: 0, failed: 0,
-          total_defects: 0, total_inspected: 0
-        });
-      }
-      const s = supplierMap.get(qc.supplier_id);
-      s.total++;
-      if (qc.status === QCStatus.PASSED) s.passed++;
-      if (qc.status === QCStatus.FAILED) s.failed++;
-      s.total_defects += Number(this.showSupplierDefectMetrics(qc).defect_quantity);
-      s.total_inspected += Number(qc.inspected_quantity);
-    }
+    const countOf = (status: QCStatus) =>
+      Number((statusRows as any[]).find(r => r.status === status)?.cnt ?? 0);
 
     return {
-      total_inspections: all.length,
-      pending: all.filter(i => i.status === QCStatus.PENDING).length,
-      in_progress: all.filter(i => i.status === QCStatus.IN_PROGRESS).length,
-      passed: all.filter(i => i.status === QCStatus.PASSED).length,
-      failed: all.filter(i => i.status === QCStatus.FAILED).length,
-      conditional: all.filter(i => i.status === QCStatus.CONDITIONAL).length,
-      by_supplier: Array.from(supplierMap.values()),
-      recent: all.slice(0, 20).map(qc => {
+      total_inspections: (statusRows as any[]).reduce((sum, r) => sum + Number(r.cnt), 0),
+      pending: countOf(QCStatus.PENDING),
+      in_progress: countOf(QCStatus.IN_PROGRESS),
+      passed: countOf(QCStatus.PASSED),
+      failed: countOf(QCStatus.FAILED),
+      conditional: countOf(QCStatus.CONDITIONAL),
+      by_supplier: (supplierRows as any[]).map(r => ({
+        supplier_id: Number(r.supplier_id),
+        supplier_name: r.supplier_name,
+        total: Number(r.total),
+        passed: Number(r.passed),
+        failed: Number(r.failed),
+        total_defects: Number(r.total_defects),
+        total_inspected: Number(r.total_inspected),
+      })),
+      recent: recentRows.map(qc => {
         const { defect_items, ...inspection } = this.showSupplierDefectMetrics(qc);
         return inspection;
       }),
