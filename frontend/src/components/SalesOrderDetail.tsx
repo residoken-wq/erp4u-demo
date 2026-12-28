@@ -997,15 +997,28 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 // Load default terms & note from system config
                 if (!isInternal) {
                     Promise.all([
-                        api.get(`/system/config/${termPrefix}_TERMS_LIST`).catch(() => ({ data: null })),
+                        api.get(`/system/config/${termPrefix}_TERMS_LIST`).catch(() => ({ data: null, failed: true })),
                         api.get(`/system/config/${termPrefix}_DEFAULT_TERMS`).catch(() => ({ data: null })),
                         api.get(`/system/config/${termPrefix}_DEFAULT_NOTE`).catch(() => ({ data: null })),
                     ]).then(([listRes, termsRes, noteRes]) => {
                         if (turn !== configTurn.current) return;
                         const updates: Record<string, string> = {};
                         let list: any[] = [];
+                        let listWarning: string | null = (listRes as { failed?: boolean }).failed
+                            ? 'Không tải được danh sách mẫu điều khoản.'
+                            : null;
                         if (listRes.data?.value) {
-                            try { list = JSON.parse(listRes.data.value); } catch(e) {}
+                            try {
+                                const parsed = JSON.parse(listRes.data.value);
+                                if (Array.isArray(parsed) && parsed.every(t => t && typeof t === 'object' && !Array.isArray(t))) list = parsed;
+                                else listWarning = 'Danh sách mẫu điều khoản sai định dạng.';
+                            } catch {
+                                listWarning = 'Danh sách mẫu điều khoản sai định dạng.';
+                            }
+                        }
+                        if (listWarning && !termsWarned.current) {
+                            termsWarned.current = true;
+                            message.warning(listWarning);
                         }
                         if (list.length === 0 && termsRes.data?.value) {
                             list = [{ id: 'default', name: 'Điều khoản mặc định', content: termsRes.data.value, isDefault: true }];
