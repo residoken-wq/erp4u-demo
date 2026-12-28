@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Layout, Typography, Card, Table, Button, Tabs, Space, Modal, Form, InputNumber, Input, Select, message, Tag, Popconfirm, Row, Col, Tooltip } from 'antd';
+import { Layout, Typography, Card, Table, Button, Tabs, Space, Modal, Form, InputNumber, Input, Select, message, Tag, Popconfirm, Row, Col, Tooltip, Alert, DatePicker } from 'antd';
 import { PlusOutlined, HistoryOutlined, CheckCircleOutlined, AppstoreOutlined, DeleteOutlined, EditOutlined, FileImageOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import { fetchLookup } from '../../utils/lookups';
@@ -29,6 +29,8 @@ const SampleInventoryPage: React.FC = () => {
     const [activeTab, setActiveTab] = useState('stocks');
     const [stocks, setStocks] = useState<any[]>([]);
     const [transactions, setTransactions] = useState<any[]>([]);
+    const [transactionsTruncated, setTransactionsTruncated] = useState(false);
+    const [txDateRange, setTxDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
     const [products, setProducts] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]);
     const [salesSearch, setSalesSearch] = useState('');
@@ -97,11 +99,17 @@ const SampleInventoryPage: React.FC = () => {
         }
     };
 
-    const fetchTransactions = async () => {
+    const fetchTransactions = async (range: [dayjs.Dayjs, dayjs.Dayjs] | null = txDateRange) => {
         setLoading(true);
         try {
-            const res = await api.get('/inventory/samples/transactions');
-            setTransactions(res.data);
+            const params = range?.[0] && range?.[1]
+                ? { from: range[0].format('YYYY-MM-DD'), to: range[1].format('YYYY-MM-DD') }
+                : undefined;
+            const res = await api.get('/inventory/samples/transactions', { params });
+            const payload = res.data;
+            const rows = Array.isArray(payload) ? payload : (payload?.items ?? payload?.transactions ?? []);
+            setTransactions(Array.isArray(rows) ? rows : []);
+            setTransactionsTruncated(Boolean(!Array.isArray(payload) && payload?.truncated));
         } catch (e) {
             message.error('Lỗi tải lịch sử');
         } finally {
@@ -495,6 +503,26 @@ const SampleInventoryPage: React.FC = () => {
                             label: <span><HistoryOutlined /> Lịch sử Nhập/Xuất Mẫu</span>,
                             children: (
                                 <div style={{ padding: 24 }}>
+                                    <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                                        <b>Lọc theo ngày:</b>
+                                        <DatePicker.RangePicker
+                                            format="DD/MM/YYYY"
+                                            value={txDateRange}
+                                            onChange={(dates) => {
+                                                const normalized = dates?.[0] && dates?.[1] ? [dates[0], dates[1]] as [dayjs.Dayjs, dayjs.Dayjs] : null;
+                                                setTxDateRange(normalized);
+                                                fetchTransactions(normalized);
+                                            }}
+                                        />
+                                    </div>
+                                    {transactionsTruncated && (
+                                        <Alert
+                                            type="info"
+                                            showIcon
+                                            message="Chỉ hiển thị 500 giao dịch gần nhất trong khoảng đang xem — thu hẹp khoảng ngày để xem các giao dịch cũ hơn"
+                                            style={{ marginBottom: 12 }}
+                                        />
+                                    )}
                                     <Table 
                                         loading={loading}
                                         columns={txColumns}

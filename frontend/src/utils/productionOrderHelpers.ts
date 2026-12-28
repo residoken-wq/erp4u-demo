@@ -187,11 +187,16 @@ export function summarizeWorkOrderSteps(workOrders?: any[]) {
   let inProgressSteps = 0;
 
   for (const wo of list) {
-    const steps = Array.isArray(wo?.steps) ? wo.steps : [];
-    totalSteps += steps.length;
-    for (const s of steps) {
-      if (s?.status === 'COMPLETED') completedSteps++;
-      else if (s?.status === 'IN_PROGRESS') inProgressSteps++;
+    if (Array.isArray(wo?.steps)) {
+      totalSteps += wo.steps.length;
+      for (const s of wo.steps) {
+        if (s?.status === 'COMPLETED') completedSteps++;
+        else if (s?.status === 'IN_PROGRESS') inProgressSteps++;
+      }
+    } else if (wo?.step_summary && typeof wo.step_summary === 'object') {
+      totalSteps += Number(wo.step_summary.total || 0);
+      completedSteps += Number(wo.step_summary.completed || 0);
+      inProgressSteps += Number(wo.step_summary.in_progress || 0);
     }
   }
 
