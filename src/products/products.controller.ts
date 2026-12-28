@@ -8,6 +8,7 @@ import { CorePackage, RequiresPackage } from '../common/packages/requires-packag
 import { PackageKey } from '../common/packages/package.registry';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { stripCostPrice } from './cost-filter.helper';
+import { parseProductPageQuery } from './products-page.util';
 import { CostVisible } from '../auth/cost-visibility';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
 
@@ -77,7 +78,31 @@ export class ProductsController {
     @Req() req?: any,
     @Query('include_inactive') includeInactive?: string,
     @Query('lite') lite?: string,
+    @Query('page') page?: string,
+    @Query('page_size') pageSize?: string,
+    @Query('q') q?: string,
+    @Query('sort') sort?: string,
+    @Query('category_id') categoryId?: string,
+    @Query('kind') kind?: string,
+    @Query('compact') compact?: string,
+    @Query('limit') limit?: string,
   ) {
+    if (page !== undefined) {
+      const params = parseProductPageQuery(
+        { page, page_size: pageSize, q, sort, category_id: categoryId, kind, lite, compact, limit },
+        parseIncludeInactive(includeInactive),
+      );
+      const result = await this.service.findPage(params);
+      const canViewCostPage = await this.permCacheService.canViewCostPrice(req?.user, [
+        'PRODUCT',
+        'PURCHASE',
+        'PRODUCTION',
+        'SALES',
+        'INVENTORY',
+        'FINANCE',
+      ]);
+      return canViewCostPage ? result : stripCostPrice(result);
+    }
     const isLite = lite === '1' || lite === 'true';
     const products = await this.service.findAll({
       activeOnly: !parseIncludeInactive(includeInactive),

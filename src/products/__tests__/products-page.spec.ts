@@ -1,0 +1,60 @@
+import { BadRequestException } from '@nestjs/common';
+import { ProductsController } from '../products.controller';
+import { escapeLike, parseProductPageQuery } from '../products-page.util';
+
+describe('GET /products?page= (PAGING-PR3) validate', () => {
+  const parse = (raw: any, inactive = false) => parseProductPageQuery(raw, inactive);
+
+  it('defaults and parses valid input', () => {
+    expect(parse({ page: '1' })).toMatchObject({
+      page: 1, pageSize: 20, q: '', sortField: 'id', sortDir: 'DESC', activeOnly: true, kind: 'ALL',
+    });
+    expect(parse({ page: '3', page_size: '100', sort: 'name:asc', kind: 'combo', category_id: '7' }, true)).toMatchObject({
+      page: 3, pageSize: 100, sortField: 'name', sortDir: 'ASC', activeOnly: false, kind: 'COMBO', categoryId: 7,
+    });
+  });
+
+  it.each([
+    [{ page: '0' }], [{ page: '-1' }], [{ page: '1.5' }], [{ page: 'abc' }], [{ page: '' }],
+    [{ page: '1', page_size: '0' }], [{ page: '1', page_size: '101' }], [{ page: '1', page_size: 'x' }],
+    [{ page: '1', sort: 'cost_price:asc' }], [{ page: '1', sort: 'quantity_in_stock:desc' }],
+    [{ page: '1', sort: 'name:up' }], [{ page: '1', sort: 'name:asc:x' }],
+    [{ page: '1', kind: 'BOGUS' }], [{ page: '1', category_id: 'a' }],
+    [{ page: '1', lite: '1' }], [{ page: '1', compact: 'true' }], [{ page: '1', limit: '5' }],
+  ])('rejects %j with 400', (raw) => {
+    expect(() => parse(raw)).toThrow(BadRequestException);
+  });
+
+  it('escapes LIKE metacharacters', () => {
+    expect(escapeLike('a%b_c\\d')).toBe('a\\%b\\_c\\\\d');
+  });
+});
+
+describe('ProductsController.findAll with page', () => {
+  const rows = { items: [{ id: 1, cost_price: 5, profit_margin: 3, combo_components: [{ child_id: 2, cost_price: 9 }] }], total: 41 };
+  const make = (canCost: boolean) => {
+    const service: any = { findPage: jest.fn().mockResolvedValue(JSON.parse(JSON.stringify(rows))), findAll: jest.fn() };
+    const perm: any = { canViewCostPrice: jest.fn().mockResolvedValue(canCost) };
+    return { service, perm, controller: new ProductsController(service, perm) };
+  };
+
+  it('strips cost fields (incl. nested) without cost permission, keeps total', async () => {
+    const { controller, service } = make(false);
+    const res: any = await controller.findAll({ user: { id: 1 } }, undefined, undefined, '1');
+    expect(service.findAll).not.toHaveBeenCalled();
+    expect(res.total).toBe(41);
+    expect(JSON.stringify(res)).not.toMatch(/cost_price|profit_margin/);
+  });
+
+  it('keeps cost fields with permission', async () => {
+    const { controller } = make(true);
+    const res: any = await controller.findAll({ user: { id: 1 } }, 'true', undefined, '1', '10');
+    expect(res.items[0].cost_price).toBe(5);
+  });
+
+  it('rejects page combined with lite and never touches the service', async () => {
+    const { controller, service } = make(true);
+    await expect(controller.findAll({}, undefined, '1', '1')).rejects.toThrow(BadRequestException);
+    expect(service.findPage).not.toHaveBeenCalled();
+  });
+});
