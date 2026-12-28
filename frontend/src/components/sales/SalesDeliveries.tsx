@@ -2222,12 +2222,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             // Fallback for color/variant if stored in order items
             const orderItem = order?.items?.find((oi: any) => oi.sku === di.sku);
 
-            const defaultName = product ? (product.name || product.label?.split(' - ')[1] || product.label) : di.sku;
+            // Danh mục có thể chưa tải (mở chi tiết đơn trước khi /products về): dùng thêm sản phẩm đi kèm dòng đơn.
+            const defaultName = product
+                ? (product.name || product.label?.split(' - ')[1] || product.label)
+                : (orderItem?.product?.name || orderItem?.product_name || di.product?.name || di.sku);
             return {
                 index: idx + 1,
                 name: orderItem?.vat_content || orderItem?.vat_description || defaultName,
                 sku: di.sku,
-                unit: product?.unit || 'Cái',
+                unit: product?.unit || orderItem?.product?.unit || di.product?.unit || 'Cái',
                 qty: di.quantity,
                 note: orderItem?.variant_color || di.note || '' // Try to show variant color/note
             };

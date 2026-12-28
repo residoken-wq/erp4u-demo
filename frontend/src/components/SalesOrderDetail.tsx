@@ -68,6 +68,9 @@ interface Props {
     initialData?: any;
     customers: any[];
     products: any[];
+    productsLoading?: boolean;
+    productsError?: boolean;
+    onRetryProducts?: () => void;
     users?: any[];
     isQuotation?: boolean;
     defaultCommentTab?: string;  // For deep linking from notifications
@@ -130,7 +133,8 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
 };
 
 
-const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, products, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
+const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
+    const productCatalogUnavailable = productsLoading || (productsError && products.length === 0);
     const navigate = useNavigate();
     const isPage = variant === 'page';
     const composer = isPage && isQuotation;
@@ -922,7 +926,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         ...i,
                         key: i.id || `temp-${Date.now()}-${Math.random()}`, // Ensure KEY exists for DragDrop
                         sku: i.product?.sku || i.sku,
-                        unit: (i.unit && String(i.unit).trim()) || i.product?.unit || prodInfo?.unit || 'Cái',
+                        unit: (i.unit && String(i.unit).trim()) || i.product?.unit || prodInfo?.unit,
                         unit_price: price,
                         quantity: qty,
                         total_price: calculatedTotal > 0 ? calculatedTotal : (Number(i.subtotal) || 0),
@@ -1294,6 +1298,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
     const saveChanges = async (beforeRevision: boolean) => {
         if (readOnly || !(initialData?.id ? canUpdateSales : canCreateSales)) return false;
+        if (productsLoading) {
+            message.warning('Đang tải danh mục sản phẩm, vui lòng đợi...');
+            return false;
+        }
         try {
             const { status: _status, is_production_sample_approved: _sampleApproval, order_date, ...values } = form.getFieldsValue(true);
 
@@ -1738,7 +1746,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 <Space wrap size={6} style={{ width: '100%', justifyContent: 'flex-end' }}>
                     {!isPage && <Button size={footerSize} onClick={onClose}>Đóng</Button>}
                     {canSave && (
-                        <Button size={footerSize} type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
+                        <Button size={footerSize} type="primary" icon={<SaveOutlined />} loading={loading} disabled={productsLoading} onClick={handleSave}>
                             {isMobile ? 'Lưu' : 'Lưu Thông Tin'}
                         </Button>
                     )}
@@ -2015,16 +2023,26 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 <Button
                                     type="default"
                                     icon={<CopyOutlined style={{ color: '#0958d9' }} />}
+                                    disabled={productCatalogUnavailable}
                                     onClick={handleOpenCopyModal}
                                     style={{ borderColor: '#91caff', color: '#0958d9', background: '#f0f5ff', fontWeight: 500 }}
                                 >
                                     Copy từ Báo giá / Đơn cũ
                                 </Button>
-                                <Button type="primary" ghost onClick={handleAddItem} icon={<PlusOutlined />}>
+                                <Button type="primary" ghost loading={productsLoading} disabled={productCatalogUnavailable} onClick={handleAddItem} icon={<PlusOutlined />}>
                                     Thêm sản phẩm
                                 </Button>
                             </Space>}
                         </div>
+                        {!lockedQuote && productsError && products.length === 0 && (
+                            <Alert
+                                type="warning"
+                                showIcon
+                                style={{ marginBottom: 10 }}
+                                message="Không tải được danh mục sản phẩm."
+                                action={onRetryProducts ? <Button size="small" onClick={onRetryProducts}>Thử lại</Button> : undefined}
+                            />
+                        )}
                         {lockedQuote ? (
                             <Table
                                 size="small" rowKey="key" pagination={false} scroll={{ x: 560 }}
@@ -2033,7 +2051,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     { title: 'Sản phẩm', render: (_, item) => (
                                         <div>
                                             <strong>{item.product?.name || products.find(p => p.value === item.sku)?.label || item.sku}</strong>
-                                            <div>{item.sku} · {item.unit}</div>
+                                            <div>{item.sku} · {item.unit || products.find(p => p.value === item.sku)?.unit || 'Cái'}</div>
                                             {item.vat_content && <div>{item.vat_content}</div>}
                                             {item.customer_note && <div>Ghi chú gửi khách: {item.customer_note}</div>}
                                             {item.internal_note && <div>Chỉ nội bộ: {item.internal_note}</div>}
@@ -2050,15 +2068,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         ) : <SalesOrderItemsTable
                             items={orderItems}
                             products={products}
+                            productsLoading={productsLoading}
+                            productsError={productsError}
                             isMobile={isMobile ?? false}
                             onItemChange={handleItemChange}
                             onRemoveItem={handleRemoveItem}
                             onReorder={handleReorderItems}
                         />}
                         {!lockedQuote && <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                            <Button type="dashed" onClick={handleAddItem} style={{ flex: 1 }} icon={<PlusOutlined />}>Thêm sản phẩm</Button>
+                            <Button type="dashed" loading={productsLoading} disabled={productCatalogUnavailable} onClick={handleAddItem} style={{ flex: 1 }} icon={<PlusOutlined />}>Thêm sản phẩm</Button>
                             <Button 
                                 type="dashed" 
+                                disabled={productCatalogUnavailable}
                                 onClick={handleOpenCopyModal} 
                                 icon={<CopyOutlined style={{ color: '#0958d9' }} />}
                                 style={{ borderColor: '#91caff', color: '#0958d9' }}
@@ -2700,7 +2721,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 const summaryActions = (
                     <Space direction={narrow ? 'horizontal' : 'vertical'} style={{ width: narrow ? undefined : '100%' }} size={8} wrap>
                         {canSave && (
-                            <Button type="primary" block={!narrow} icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Lưu nháp</Button>
+                            <Button type="primary" block={!narrow} icon={<SaveOutlined />} loading={loading} disabled={productsLoading} onClick={handleSave}>Lưu nháp</Button>
                         )}
                         {initialData?.id && <PrintButton data={initialData} type="QUOTATION" />}
                         {initialData?.uuid && (
