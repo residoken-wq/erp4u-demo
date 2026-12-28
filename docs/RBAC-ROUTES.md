@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T11:44:07.015Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T12:02:41.103Z
 
 ## Tổng quan theo tầng
 
@@ -290,17 +290,17 @@
 | `GET` | `/inventory/supplier-stocks/all` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory.controller.ts:402](../src/inventory/inventory.controller.ts:402) |
 | `POST` | `/inventory/transfer` | `PERM` | INVENTORY:create | `INVENTORY` | [src/inventory/inventory.controller.ts:194](../src/inventory/inventory.controller.ts:194) |
 | `GET` | `/inventory/vouchers` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:56](../src/inventory/inventory-vouchers.controller.ts:56) |
-| `POST` | `/inventory/vouchers` | `PERM` | INVENTORY:create | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:94](../src/inventory/inventory-vouchers.controller.ts:94) |
-| `DELETE` | `/inventory/vouchers/:id` | `PERM` | INVENTORY:delete | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:167](../src/inventory/inventory-vouchers.controller.ts:167) |
-| `GET` | `/inventory/vouchers/:id` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:80](../src/inventory/inventory-vouchers.controller.ts:80) |
-| `PATCH` | `/inventory/vouchers/:id` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:112](../src/inventory/inventory-vouchers.controller.ts:112) |
-| `PUT` | `/inventory/vouchers/:id` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:101](../src/inventory/inventory-vouchers.controller.ts:101) |
-| `PATCH` | `/inventory/vouchers/:id/counts` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:123](../src/inventory/inventory-vouchers.controller.ts:123) |
-| `POST` | `/inventory/vouchers/:id/post` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:149](../src/inventory/inventory-vouchers.controller.ts:149) |
-| `GET` | `/inventory/vouchers/:id/preview` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:87](../src/inventory/inventory-vouchers.controller.ts:87) |
-| `POST` | `/inventory/vouchers/:id/resnapshot` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:134](../src/inventory/inventory-vouchers.controller.ts:134) |
-| `POST` | `/inventory/vouchers/:id/reverse` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:156](../src/inventory/inventory-vouchers.controller.ts:156) |
-| `POST` | `/inventory/vouchers/preview` | `PERM` | INVENTORY:create | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:71](../src/inventory/inventory-vouchers.controller.ts:71) |
+| `POST` | `/inventory/vouchers` | `PERM` | INVENTORY:create | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:99](../src/inventory/inventory-vouchers.controller.ts:99) |
+| `DELETE` | `/inventory/vouchers/:id` | `PERM` | INVENTORY:delete | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:172](../src/inventory/inventory-vouchers.controller.ts:172) |
+| `GET` | `/inventory/vouchers/:id` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:85](../src/inventory/inventory-vouchers.controller.ts:85) |
+| `PATCH` | `/inventory/vouchers/:id` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:117](../src/inventory/inventory-vouchers.controller.ts:117) |
+| `PUT` | `/inventory/vouchers/:id` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:106](../src/inventory/inventory-vouchers.controller.ts:106) |
+| `PATCH` | `/inventory/vouchers/:id/counts` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:128](../src/inventory/inventory-vouchers.controller.ts:128) |
+| `POST` | `/inventory/vouchers/:id/post` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:154](../src/inventory/inventory-vouchers.controller.ts:154) |
+| `GET` | `/inventory/vouchers/:id/preview` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:92](../src/inventory/inventory-vouchers.controller.ts:92) |
+| `POST` | `/inventory/vouchers/:id/resnapshot` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:139](../src/inventory/inventory-vouchers.controller.ts:139) |
+| `POST` | `/inventory/vouchers/:id/reverse` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:161](../src/inventory/inventory-vouchers.controller.ts:161) |
+| `POST` | `/inventory/vouchers/preview` | `PERM` | INVENTORY:create | `INVENTORY` | [src/inventory/inventory-vouchers.controller.ts:76](../src/inventory/inventory-vouchers.controller.ts:76) |
 | `GET` | `/inventory/warehouses` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/warehouses.controller.ts:35](../src/inventory/warehouses.controller.ts:35) |
 | `POST` | `/inventory/warehouses` | `PERM` | INVENTORY:create | `INVENTORY` | [src/inventory/warehouses.controller.ts:57](../src/inventory/warehouses.controller.ts:57) |
 | `DELETE` | `/inventory/warehouses/:id` | `PERM` | INVENTORY:delete | `INVENTORY` | [src/inventory/warehouses.controller.ts:89](../src/inventory/warehouses.controller.ts:89) |
