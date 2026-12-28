@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { In, Repository, SelectQueryBuilder } from 'typeorm';
 import { Announcement, AnnouncementType } from './announcement.entity';
 import { AnnouncementRead } from './announcement-read.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
@@ -102,7 +102,8 @@ export class AnnouncementsService {
     async findActiveForUser(userId: number, groupId?: number) {
         const query = this.announcementRepo
             .createQueryBuilder('a')
-            .leftJoinAndSelect('a.creator', 'creator')
+            .leftJoin('a.creator', 'creator')
+            .addSelect(['creator.id', 'creator.full_name'])
             .where('1=1');
 
         this.applyUserFilter(query, groupId);
@@ -113,16 +114,30 @@ export class AnnouncementsService {
             .addOrderBy('a.created_at', 'DESC')
             .getMany();
 
+        if (announcements.length === 0) {
+            return [];
+        }
+
+        const ids = announcements.map(a => a.id);
         const readRecords = await this.readRepo.find({
-            where: { user_id: userId },
+            where: { user_id: userId, announcement_id: In(ids) },
             select: ['announcement_id']
         });
         const readIds = new Set(readRecords.map(r => r.announcement_id));
 
-        return announcements.map(a => ({
-            ...a,
-            is_read: readIds.has(a.id)
-        }));
+        return announcements.map(a => {
+            const creator =
+                a.creator === undefined
+                    ? undefined
+                    : a.creator
+                      ? { id: a.creator.id, full_name: a.creator.full_name }
+                      : null;
+            return {
+                ...a,
+                ...(creator !== undefined ? { creator } : {}),
+                is_read: readIds.has(a.id),
+            };
+        });
     }
 
     /**

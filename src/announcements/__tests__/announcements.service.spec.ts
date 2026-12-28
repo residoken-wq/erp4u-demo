@@ -1,3 +1,4 @@
+import { In } from 'typeorm';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AnnouncementsService } from '../announcements.service';
 import { AnnouncementType } from '../announcement.entity';
@@ -19,11 +20,13 @@ describe('AnnouncementsService (TEST-COV16)', () => {
     jest.clearAllMocks();
     qb = {
       leftJoinAndSelect: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
       addOrderBy: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
       getMany: jest.fn().mockResolvedValue([]),
       getOne: jest.fn().mockResolvedValue(null),
     };
@@ -149,6 +152,81 @@ describe('AnnouncementsService (TEST-COV16)', () => {
         { id: 1, title: 'Đã đọc', is_read: true },
         { id: 2, title: 'Chưa đọc', is_read: false },
       ]);
+    });
+
+    it('findActiveForUser skips read query when active list is empty', async () => {
+      qb.getMany.mockResolvedValueOnce([]);
+
+      const res = await service.findActiveForUser(42, 3);
+
+      expect(res).toEqual([]);
+      expect(readRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('findActiveForUser queries readRepo with In(ids) and ignores old inactive read records', async () => {
+      const allReadRows = [
+        { user_id: 42, announcement_id: 999 }, // thông báo cũ không còn hiệu lực
+        { user_id: 42, announcement_id: 10 },
+      ];
+      qb.getMany.mockResolvedValueOnce([
+        { id: 10, title: 'Đang hiệu lực - đã đọc' },
+        { id: 11, title: 'Đang hiệu lực - chưa đọc' },
+      ]);
+      readRepo.find.mockImplementationOnce(async ({ where }: any) => {
+        const ids: number[] = where.announcement_id?.value ?? [];
+        return allReadRows
+          .filter(r => r.user_id === where.user_id && ids.includes(r.announcement_id))
+          .map(r => ({ announcement_id: r.announcement_id }));
+      });
+
+      const res = await service.findActiveForUser(42, 3);
+
+      expect(readRepo.find).toHaveBeenCalledWith({
+        where: { user_id: 42, announcement_id: In([10, 11]) },
+        select: ['announcement_id'],
+      });
+      expect(res).toEqual([
+        { id: 10, title: 'Đang hiệu lực - đã đọc', is_read: true },
+        { id: 11, title: 'Đang hiệu lực - chưa đọc', is_read: false },
+      ]);
+    });
+
+    it('findActiveForUser and findUnreadForUser select and return only safe creator summary', async () => {
+      qb.getMany.mockResolvedValue([
+        {
+          id: 1,
+          title: 'Có người tạo',
+          creator: {
+            id: 7,
+            username: 'demo_user',
+            full_name: 'Nhân viên Demo 01',
+            email: 'demo@example.com',
+            ip_address: '127.0.0.1',
+            device_info: 'Browser',
+            group_id: 1,
+            is_active: true,
+          },
+        },
+        {
+          id: 2,
+          title: 'Không có người tạo',
+          creator: null,
+        },
+      ]);
+      readRepo.find.mockResolvedValue([{ announcement_id: 1 }]);
+
+      const active = await service.findActiveForUser(42, 3);
+      expect(qb.leftJoinAndSelect).not.toHaveBeenCalled();
+      expect(qb.leftJoin).toHaveBeenCalledWith('a.creator', 'creator');
+      expect(qb.addSelect).toHaveBeenCalledWith(['creator.id', 'creator.full_name']);
+      expect(active[0].creator).toEqual({ id: 7, full_name: 'Nhân viên Demo 01' });
+      expect(active[1].creator).toBeNull();
+
+      readRepo.find.mockResolvedValueOnce([]);
+      const unread = await service.findUnreadForUser(42, 3);
+      expect(unread).toHaveLength(2);
+      expect(unread[0].creator).toEqual({ id: 7, full_name: 'Nhân viên Demo 01' });
+      expect(unread[1].creator).toBeNull();
     });
 
     it('findActiveForUser restricts to target_group_ids IS NULL when groupId omitted', async () => {
