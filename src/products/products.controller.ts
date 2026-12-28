@@ -73,8 +73,19 @@ export class ProductsController {
     ['INVENTORY', 'view'],
   )
   @Get()
-  async findAll(@Req() req?: any, @Query('include_inactive') includeInactive?: string) {
-    const products = await this.service.findAll({ activeOnly: !parseIncludeInactive(includeInactive) });
+  async findAll(
+    @Req() req?: any,
+    @Query('include_inactive') includeInactive?: string,
+    @Query('lite') lite?: string,
+  ) {
+    const isLite = lite === '1' || lite === 'true';
+    const products = await this.service.findAll({
+      activeOnly: !parseIncludeInactive(includeInactive),
+      ...(isLite ? { lite: true } : {}),
+    });
+    if (isLite) {
+      return products;
+    }
     const canViewCost = await this.permCacheService.canViewCostPrice(req?.user, [
       'PRODUCT',
       'PURCHASE',
