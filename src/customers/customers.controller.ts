@@ -41,13 +41,20 @@ export class CustomersController {
     @Query('compact') compact?: string,
     @Req() req?: any,
     @Query('include_inactive') includeInactive?: string,
+    @Query('lite') lite?: string,
   ) {
+    const isLite = lite === '1' || lite === 'true';
     const rows = await this.s.findAll({
       type,
       limit: limit ? parseInt(limit, 10) : undefined,
       compact: compact === 'true',
       includeInactive: parseIncludeInactive(includeInactive),
+      lite: isLite,
     }, req?.user ?? null);
+    if (isLite) {
+      // Áp bản nhẹ cả khi đi kèm compact=true (nhánh compact trả sớm trong service).
+      return Array.isArray(rows) ? rows.map((row) => this.s.toLiteCustomer(row as any)) : rows;
+    }
     const allowFinance = await this.canViewFinance(req);
     return Array.isArray(rows) ? rows.map((row) => this.stripCreditBalance(row, allowFinance)) : rows;
   }

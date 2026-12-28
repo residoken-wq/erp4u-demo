@@ -35,7 +35,7 @@ const LeadCareModal: React.FC<LeadCareModalProps> = ({ visible, onClose, initial
     const fetchCustomers = async () => {
         setLoading(true);
         try {
-            const res = await api.get('/customers');
+            const res = await api.get('/customers?lite=1');
             // Filter to show leads preferentially
             const sorted = (res.data || []).sort((a: any, b: any) => {
                 if (a.type === 'LEAD' && b.type !== 'LEAD') return -1;

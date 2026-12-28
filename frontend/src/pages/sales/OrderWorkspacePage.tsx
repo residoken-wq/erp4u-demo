@@ -20,7 +20,7 @@ function useCatalog(name: keyof typeof catalogLabels) {
         const controller = new AbortController();
         const options = { timeout: 15000, signal: controller.signal };
         const request = name === 'products' ? api.get('/products', options)
-            : name === 'customers' ? api.get('/customers', options)
+            : name === 'customers' ? api.get('/customers?lite=1', options)
             : api.get('/lookups/users', options);
 
         request.then(({ data }) => {

@@ -191,7 +191,28 @@ export class CustomersService {
         return customer;
     }
 
-    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean; includeInactive?: boolean }, actor?: ScopeActor | null) {
+    /**
+     * Bản nhẹ cho ô chọn/tra cứu: bỏ số liệu tài chính cấp khách và chỉ giữ id, họ tên,
+     * tên đăng nhập của nhân viên phụ trách (không trả email, IP, thiết bị…).
+     */
+    toLiteCustomer<T extends Record<string, any>>(customer: T): T {
+        if (!customer) return customer;
+        const {
+            credit_limit: _creditLimit,
+            current_debt: _currentDebt,
+            credit_balance: _creditBalance,
+            opening_debt: _openingDebt,
+            total_revenue: _totalRevenue,
+            ...rest
+        } = customer;
+        const owner = (rest as any).assigned_to;
+        if (owner && typeof owner === 'object') {
+            (rest as any).assigned_to = { id: owner.id, full_name: owner.full_name, username: owner.username };
+        }
+        return rest as T;
+    }
+
+    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean; includeInactive?: boolean; lite?: boolean }, actor?: ScopeActor | null) {
         const where: any = {};
         if (filter?.type) {
             where.type = filter.type;
@@ -201,31 +222,52 @@ export class CustomersService {
             where.is_active = true;
         }
 
+        const isCompact = Boolean(filter?.compact);
+        const isLite = !isCompact && Boolean(filter?.lite);
+
         const scope = await this.customerScope(actor);
         if (scope) {
             const qb = this.customerRepo.createQueryBuilder('customer').setFindOptions({
                 where,
                 order: { id: 'DESC' },
-                take: filter?.compact ? filter.limit || 10 : filter?.limit,
-                relations: filter?.compact ? ['contacts'] : ['parent', 'contacts', 'assigned_to'],
+                take: isCompact ? filter?.limit || 10 : filter?.limit,
+                relations: isCompact
+                    ? ['contacts']
+                    : isLite
+                        ? ['contacts', 'assigned_to']
+                        : ['parent', 'contacts', 'assigned_to'],
             }).andWhere(scope.sql, scope.parameters);
-            if (!filter?.compact) {
+            if (!isCompact && !isLite) {
                 const orderScope = await this.ownerScope!.predicate(actor, 'orders');
                 qb.leftJoinAndSelect('customer.orders', 'orders', orderScope?.sql, orderScope?.parameters);
             }
             const customers = await qb.getMany();
-            if (filter?.compact) return customers;
+            if (isCompact) return customers;
+            if (isLite) return customers.map(customer => this.toLiteCustomer(customer));
             return this.summarizeCustomers(customers.map(customer => this.filterRelatedCustomers(customer, scope)));
         }
 
         // Fast path for compact preview (Dashboard, dropdowns, etc.)
-        if (filter?.compact) {
+        if (isCompact) {
             return this.customerRepo.find({
                 where,
                 order: { id: 'DESC' },
                 take: filter?.limit || 10,
                 relations: ['contacts']
             });
+        }
+
+        if (isLite) {
+            const findOptions: any = {
+                where,
+                order: { id: 'DESC' },
+                relations: ['contacts', 'assigned_to'],
+            };
+            if (filter?.limit) {
+                findOptions.take = filter.limit;
+            }
+            const customers = await this.customerRepo.find(findOptions);
+            return customers.map(customer => this.toLiteCustomer(customer));
         }
 
         const findOptions: any = {

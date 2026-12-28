@@ -211,7 +211,7 @@ const SalesInboxPage: React.FC = () => {
         const turn = ++customersRequest.current;
         setCustomersState((prev) => ({ ...prev, loading: true, unavailableMessage: null, errorMessage: null }));
         try {
-            const res = await api.get('/customers');
+            const res = await api.get('/customers?lite=1');
             if (!isCurrentRequest(turn, customersRequest.current)) return;
             const items = Array.isArray(res.data) ? res.data : [];
             setCustomersState({ loading: false, items, unavailableMessage: null, errorMessage: null });

@@ -177,6 +177,17 @@ const CrmPage: React.FC = () => {
     const [leads, setLeads] = useState<any[]>([]);
     const [quotes, setQuotes] = useState<any[]>([]);
     const [orders, setOrders] = useState<any[]>([]);
+    // Khách có ít nhất 1 dòng bán hàng (kể cả báo giá, đơn huỷ) — thay quan hệ customer.orders mà /customers?lite=1 không trả.
+    const [customerIdsWithSales, setCustomerIdsWithSales] = useState<Set<number>>(() => new Set());
+    const [salesListLoaded, setSalesListLoaded] = useState(false);
+    // Xác minh "khách đã có đơn" khi chọn khách trong form Lead: 'checking' khoá lưu, 'failed' buộc chọn lại.
+    const [salesCheckState, setSalesCheckState] = useState<'idle' | 'checking' | 'failed'>('idle');
+    const customerSelectTurn = React.useRef(0);
+    const leadIdFromSelectRef = React.useRef(false);
+    // Các trường form do lần chọn khách trước tự điền (nguồn, trạng thái, giá trị, phụ trách…).
+    const autoFilledFromSelectRef = React.useRef(false);
+    // Sửa Lead trực tiếp từ danh sách: không cho đổi khách/chế độ (tránh cập nhật nhầm Lead cũ).
+    const [isDirectLeadEdit, setIsDirectLeadEdit] = useState(false);
     const [products, setProducts] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
 
@@ -249,8 +260,8 @@ const CrmPage: React.FC = () => {
         setLoading(true);
         try {
             const [resCust, resSales, resProd, resUsers] = await Promise.all([
-                api.get('/customers'),
-                api.get('/sales?lite=1').catch(e => ({ data: [] })),
+                api.get('/customers?lite=1'),
+                api.get('/sales?lite=1').catch(() => ({ data: null })),
                 api.get('/products').catch(e => ({ data: [] })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
@@ -262,7 +273,12 @@ const CrmPage: React.FC = () => {
             setLeads(custData.filter((c: any) => c.type === 'LEAD').sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
 
             // Sales
-            const salesData = Array.isArray(resSales.data) ? resSales.data : [];
+            const salesLoaded = Array.isArray(resSales.data);
+            const salesData = salesLoaded ? resSales.data : [];
+            setSalesListLoaded(salesLoaded);
+            setCustomerIdsWithSales(new Set<number>(salesData
+                .map((row: any) => Number(row.customer?.id ?? row.customer_id))
+                .filter((id: number) => Number.isInteger(id) && id > 0)));
             setQuotes(salesData.filter((row: any) => isQuoteRow(row)));
             setOrders(salesData.filter((s: any) => !['QUOTATION', 'CANCELLED'].includes(s.status)));
 
@@ -375,7 +391,16 @@ const CrmPage: React.FC = () => {
     const filteredLeads = useMemo(() => getFilteredData(dateFilteredLeads, true), [dateFilteredLeads, searchText]);
 
     // --- ACTIONS ---
+    const resetCustomerSelectCheck = () => {
+        customerSelectTurn.current += 1;
+        setSalesCheckState('idle');
+    };
+
     const openCreateLead = () => {
+        resetCustomerSelectCheck();
+        leadIdFromSelectRef.current = false;
+        autoFilledFromSelectRef.current = false;
+        setIsDirectLeadEdit(false);
         setEditingLeadId(null);
         const autoCode = `LEAD-${dayjs().format('YYMMDD')}-${Math.floor(Math.random() * 1000)}`;
         formLead.setFieldsValue({ code: autoCode });
@@ -386,18 +411,56 @@ const CrmPage: React.FC = () => {
     };
 
     // Detect returning customer when selecting from existing list
-    const handleCustomerSelect = (customerId: number) => {
+    // null = không xác định được (danh sách bán hàng và chi tiết khách đều lỗi hoặc thiếu orders).
+    const customerHasSales = async (customerId: number, selected: any): Promise<boolean | null> => {
+        if (Array.isArray(selected?.orders)) return selected.orders.length > 0;
+        if (salesListLoaded) return customerIdsWithSales.has(customerId);
+        // Danh sách bán hàng tải lỗi: hỏi chi tiết khách (có quan hệ orders), không coi lỗi là "chưa có đơn".
+        try {
+            const res = await api.get(`/customers/${customerId}`);
+            return Array.isArray(res.data?.orders) ? res.data.orders.length > 0 : null;
+        } catch {
+            return null;
+        }
+    };
+
+    const handleCustomerSelect = async (customerId: number | undefined) => {
+        if (isDirectLeadEdit) return;
+        const turn = ++customerSelectTurn.current;
+        // Bỏ kết quả của lần chọn trước (Lead cũ được gắn do chọn khách, cờ khách quay lại, các trường đã tự điền).
+        if (leadIdFromSelectRef.current) {
+            leadIdFromSelectRef.current = false;
+            setEditingLeadId(null);
+        }
+        if (autoFilledFromSelectRef.current) {
+            autoFilledFromSelectRef.current = false;
+            formLead.resetFields(['name', 'phone', 'lead_source', 'lead_status', 'potential_value', 'assigned_to_id']);
+        }
+        setIsReturningCustomer(false);
+        setSalesCheckState('idle');
+        if (customerId == null) return;
         const selected = allCustomers.find((c: any) => c.id === customerId);
         if (selected) {
-            const hasOrders = selected.orders && selected.orders.length > 0;
+            setSalesCheckState('checking');
+            const hasOrders = await customerHasSales(customerId, selected);
+            // Người dùng đã đổi/xoá lựa chọn hoặc đóng form trong lúc chờ: bỏ kết quả cũ.
+            if (turn !== customerSelectTurn.current || formLead.getFieldValue('customer_id') !== customerId) return;
+            if (hasOrders === null) {
+                setSalesCheckState('failed');
+                message.error('Không kiểm tra được lịch sử đơn của khách này. Vui lòng chọn lại khách để thử lại.');
+                return;
+            }
+            setSalesCheckState('idle');
             const isExistingCustomer = selected.type === 'CUSTOMER';
             const isExistingLead = selected.type === 'LEAD';
 
             if (hasOrders || isExistingCustomer) {
                 setIsReturningCustomer(true);
+                autoFilledFromSelectRef.current = true;
                 formLead.setFieldsValue({ lead_source: 'RETURNING_CUSTOMER' });
                 if (isExistingLead) {
                     // Existing lead - will update instead of creating new
+                    leadIdFromSelectRef.current = true;
                     setEditingLeadId(selected.id);
                     formLead.setFieldsValue({
                         name: selected.name,
@@ -408,13 +471,17 @@ const CrmPage: React.FC = () => {
                     });
                     message.info('Khách hàng này đã có Lead. Hệ thống sẽ cập nhật Lead cũ.');
                 }
-            } else {
-                setIsReturningCustomer(false);
             }
+        } else {
+            setSalesCheckState('idle');
         }
     };
 
     const handleEditLead = (lead: any) => {
+        resetCustomerSelectCheck();
+        leadIdFromSelectRef.current = false;
+        autoFilledFromSelectRef.current = false;
+        setIsDirectLeadEdit(true);
         setEditingLeadId(lead.id);
         setIsNewCustomerMode(false); // Default to existing customer mode technically, but for editing we reuse the form
         // Pre-fill
@@ -448,6 +515,12 @@ const CrmPage: React.FC = () => {
 
     const handleSaveLead = async (values: any) => {
         if (editingLeadId ? (!canUpdate || (isReturningCustomer && !canCreate)) : (!canCreate || (!isNewCustomerMode && !canUpdate))) return;
+        if (!isNewCustomerMode && salesCheckState !== 'idle') {
+            message.warning(salesCheckState === 'checking'
+                ? 'Đang kiểm tra lịch sử đơn của khách, vui lòng chờ.'
+                : 'Chưa kiểm tra được lịch sử đơn của khách. Vui lòng chọn lại khách để thử lại.');
+            return;
+        }
         try {
             const { code, customer_id, name, phone, lead_status, potential_value, assigned_to_id, lead_source, created_at } = values;
             const payload = {
@@ -1130,7 +1203,7 @@ const CrmPage: React.FC = () => {
                 close={() => setPrintOrder(null)} />}
             <QuickTaskModal open={taskModalOpen} onClose={() => setTaskModalOpen(false)} initialValues={taskInitialValues} />
 
-            <Modal title={editingLeadId ? "Cập nhật Lead" : "Tạo Lead"} open={isLeadModalOpen} onCancel={() => { setIsLeadModalOpen(false); formLead.resetFields(); }} onOk={() => formLead.submit()} width={isMobile ? '100%' : 520} style={isMobile ? { top: 10 } : undefined}>
+            <Modal title={editingLeadId ? "Cập nhật Lead" : "Tạo Lead"} open={isLeadModalOpen} onCancel={() => { resetCustomerSelectCheck(); setIsLeadModalOpen(false); formLead.resetFields(); }} onOk={() => formLead.submit()} okButtonProps={{ disabled: !isNewCustomerMode && salesCheckState === 'checking' }} width={isMobile ? '100%' : 520} style={isMobile ? { top: 10 } : undefined}>
                 <Form form={formLead} layout="vertical" onFinish={handleSaveLead}>
                     <Form.Item name="code" label="Mã Lead"><Input disabled /></Form.Item>
 
@@ -1151,7 +1224,7 @@ const CrmPage: React.FC = () => {
                     {!isNewCustomerMode ? (
                         <>
                         <Form.Item label="Khách hàng có sẵn" name="customer_id" rules={[{ required: !isNewCustomerMode }]}>
-                            <Select showSearch placeholder="Tìm theo tên/sđt" optionFilterProp="label" options={customerOptionsForLead} allowClear onChange={(v) => v && handleCustomerSelect(v)} />
+                            <Select showSearch placeholder="Tìm theo tên/sđt" optionFilterProp="label" options={customerOptionsForLead} allowClear disabled={isDirectLeadEdit} onChange={(v) => handleCustomerSelect(v ?? undefined)} />
                         </Form.Item>
                         {isReturningCustomer && (
                             <div style={{ background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 6, padding: '8px 12px', marginBottom: 12 }}>
@@ -1192,7 +1265,7 @@ const CrmPage: React.FC = () => {
                             </Form.Item>
                         </Col>
                     </Row>
-                    <Button type="link" onClick={() => { setIsNewCustomerMode(!isNewCustomerMode); formLead.resetFields(['name', 'phone', 'customer_id']); }}>
+                    <Button type="link" disabled={isDirectLeadEdit} onClick={() => { setIsNewCustomerMode(!isNewCustomerMode); formLead.resetFields(['name', 'phone', 'customer_id']); handleCustomerSelect(undefined); }}>
                         {isNewCustomerMode ? "Chọn KH có sẵn" : "+ Thêm KH Mới"}
                     </Button>
                 </Form>

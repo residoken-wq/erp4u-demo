@@ -198,7 +198,7 @@ const PosPage: React.FC = () => {
             try {
                 const [resProd, resCust, resCompany, resAllowNegative, resShiftReq, resAccounts, resPromotions] = await Promise.allSettled([
                     api.get('/products'),
-                    api.get('/customers'),
+                    api.get('/customers?lite=1'),
                     api.get('/system/company/internal'),
                     api.get('/system/config/ALLOW_NEGATIVE_STOCK_POS'),
                     api.get('/system/config/POS_SHIFT_REQUIRED'),
