@@ -11,7 +11,7 @@ import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
-import { SalesReturnService } from '../sales/sales-return.service';
+import { SalesReturnService, SALES_RETURN_ALL_STATUSES } from '../sales/sales-return.service';
 import { ReceiveSalesReturnDto } from '../sales/dto/sales-return.dto';
 import { extractClientRequestId } from '../common/utils/client-request-id.util';
 
@@ -430,10 +430,22 @@ export class InventoryController {
     @Query('search') search?: string,
     @Req() req?: any,
     @Query('count_only') countOnly?: string,
+    @Query('limit_mode') limitMode?: string,
+    @Query('statuses') statusesRaw?: string,
   ) {
-    if (!this.salesReturnService) return countOnly === '1' ? { count: 0 } : [];
-    if (countOnly === '1') return this.salesReturnService.countAll({ status, search }, req?.user ?? null);
-    return this.salesReturnService.listAll({ status, search }, req?.user ?? null);
+    let statuses: string[] | undefined;
+    if (statusesRaw !== undefined && statusesRaw !== '') {
+      statuses = String(statusesRaw).split(',').map((x) => x.trim()).filter(Boolean);
+      const bad = statuses.filter((x) => !SALES_RETURN_ALL_STATUSES.includes(x as any));
+      if (bad.length || !statuses.length) throw new BadRequestException('statuses chứa giá trị không hợp lệ');
+    }
+    if (!this.salesReturnService) {
+      if (countOnly === '1') return { count: 0 };
+      return limitMode === '1' ? { items: [], total: 0, limit: 500, truncated: false } : [];
+    }
+    if (limitMode === '1' && countOnly !== '1') return this.salesReturnService.listAllLimited({ status, search, statuses }, req?.user ?? null);
+    if (countOnly === '1') return this.salesReturnService.countAll({ status, search, statuses }, req?.user ?? null);
+    return this.salesReturnService.listAll({ status, search, statuses }, req?.user ?? null);
   }
 
   @Perm('INVENTORY', 'update')

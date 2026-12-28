@@ -28,6 +28,7 @@ import {
   getDefaultWarehouseForQuality,
   validateReturnReceiveItems,
 } from '../../utils/salesReturnHelper';
+import { buildInventoryReturnsUrl, filterInventoryReturns } from '../../utils/inventoryReturnsQuery';
 
 interface ReceiveLineState {
   id: number;
@@ -55,6 +56,8 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
 }) => {
   const [returns, setReturns] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [serverSearched, setServerSearched] = useState(false);
+  const [capInfo, setCapInfo] = useState<{ shown: number; total: number } | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('APPROVED');
   const [searchText, setSearchText] = useState('');
 
@@ -69,16 +72,26 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
   const onPendingCountChangeRef = useRef(onPendingCountChange);
   onPendingCountChangeRef.current = onPendingCountChange;
 
-  const fetchReturns = async () => {
+  const truncatedRef = useRef(false);
+  const searchTextRef = useRef('');
+  searchTextRef.current = searchText;
+
+  const fetchReturns = async (search?: string) => {
+    const searchTerm = (search || '').trim();
     const reqSeq = ++fetchSeqRef.current;
     setLoading(true);
     try {
-      const res = await api.get('/inventory/sales-returns');
+      const res = await api.get(buildInventoryReturnsUrl(searchTerm));
       if (reqSeq !== fetchSeqRef.current) return;
-      const list = Array.isArray(res.data) ? res.data : [];
+      const list = Array.isArray(res.data?.items) ? res.data.items : Array.isArray(res.data) ? res.data : [];
       setReturns(list);
-      const pendingCount = list.filter((r: any) => r.status === 'APPROVED').length;
-      onPendingCountChangeRef.current?.(pendingCount);
+      setServerSearched(Boolean(searchTerm));
+      truncatedRef.current = Boolean(res.data?.truncated);
+      setCapInfo(res.data?.truncated ? { shown: list.length, total: Number(res.data.total) || list.length } : null);
+      if (!searchTerm) {
+        const pendingCount = list.filter((r: any) => r.status === 'APPROVED').length;
+        onPendingCountChangeRef.current?.(pendingCount);
+      }
     } catch (err: any) {
       if (reqSeq !== fetchSeqRef.current) return;
       message.error(
@@ -92,29 +105,22 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    fetchReturns();
+    fetchReturns(searchTextRef.current);
   }, [refreshSignal]);
 
-  const filtered = useMemo(() => {
-    return returns.filter((r) => {
-      if (statusFilter === 'ALL') {
-        if (r.status !== 'APPROVED' && r.status !== 'RECEIVED' && r.status !== 'COMPLETED') {
-          return false;
-        }
-      } else if (r.status !== statusFilter) {
-        return false;
-      }
-      if (searchText.trim()) {
-        const q = searchText.trim().toLowerCase();
-        return (
-          r.return_code?.toLowerCase().includes(q) ||
-          r.order_code?.toLowerCase().includes(q) ||
-          r.customer_name?.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [returns, statusFilter, searchText]);
+  // Khi danh sách bị cắt: tìm kiếm gọi lại API (debounce 400ms); xoá ô tìm → tải lại thường.
+  useEffect(() => {
+    const q = searchText.trim();
+    if (!q && !serverSearched) return;
+    if (q && !truncatedRef.current && !serverSearched) return;
+    const t = setTimeout(() => fetchReturns(q), 400);
+    return () => clearTimeout(t);
+  }, [searchText]);
+
+  const filtered = useMemo(
+    () => filterInventoryReturns(returns, statusFilter, searchText, serverSearched),
+    [returns, statusFilter, searchText, serverSearched],
+  );
 
   const openReceiveModal = (record: any) => {
     setSelectedReturn(record);
@@ -206,6 +212,7 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
             placeholder="Tìm mã phiếu trả, mã SO, khách..."
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
+            onPressEnter={() => { if (truncatedRef.current || serverSearched) fetchReturns(searchText); }}
             style={{ width: 250 }}
             allowClear
           />
@@ -220,10 +227,17 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
             ]}
           />
         </Space>
-        <Button icon={<ReloadOutlined />} onClick={fetchReturns} loading={loading}>
+        <Button icon={<ReloadOutlined />} onClick={() => fetchReturns(searchText)} loading={loading}>
           Làm mới
         </Button>
       </div>
+
+      {capInfo && (
+        <div style={{ marginBottom: 8, color: '#8c8c8c' }}>
+          Đang hiện {capInfo.shown}/{capInfo.total} (phiếu đang xử lý luôn hiện đủ, phiếu đã kết thúc hiện các phiếu mới nhất)
+          <div style={{ fontSize: 12 }}>Tìm kiếm sẽ tra trên toàn bộ phiếu</div>
+        </div>
+      )}
 
       <Table
         dataSource={filtered}
