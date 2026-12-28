@@ -51,7 +51,11 @@ export class CustomersController {
       includeInactive: parseIncludeInactive(includeInactive),
       lite: isLite,
     }, req?.user ?? null);
-    const allowFinance = isLite ? false : await this.canViewFinance(req);
+    if (isLite) {
+      // Áp bản nhẹ cả khi đi kèm compact=true (nhánh compact trả sớm trong service).
+      return Array.isArray(rows) ? rows.map((row) => this.s.toLiteCustomer(row as any)) : rows;
+    }
+    const allowFinance = await this.canViewFinance(req);
     return Array.isArray(rows) ? rows.map((row) => this.stripCreditBalance(row, allowFinance)) : rows;
   }
   @Perm('SALES', 'view')

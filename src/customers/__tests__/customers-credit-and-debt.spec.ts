@@ -269,7 +269,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                     current_debt: 750000,
                     credit_balance: 100000,
                     contacts: [{ id: 10, full_name: 'Liên hệ A' }],
-                    assigned_to: { id: 2, full_name: 'NV A' },
+                    assigned_to: { id: 2, full_name: 'NV A', username: 'nva', email: 'nva@example.com', ip_address: '203.0.113.7', device_info: 'x', last_activity_at: new Date() },
                 },
             ]);
 
@@ -285,7 +285,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             expect(mockCustomerRepo.manager.getRepository).not.toHaveBeenCalled();
             expect(res).toHaveLength(1);
             expect(res[0].contacts).toHaveLength(1);
-            expect(res[0].assigned_to).toEqual({ id: 2, full_name: 'NV A' });
+            expect(res[0].assigned_to).toStrictEqual({ id: 2, full_name: 'NV A', username: 'nva' });
             expect(res[0]).not.toHaveProperty('credit_limit');
             expect(res[0]).not.toHaveProperty('current_debt');
             expect(res[0]).not.toHaveProperty('credit_balance');
@@ -358,6 +358,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                 findAll: jest.fn().mockResolvedValue([
                     { id: 1, name: 'Khách hàng Test 01', credit_balance: 150000 },
                 ]),
+                toLiteCustomer: CustomersService.prototype.toLiteCustomer,
             };
             const mockPermCache = { hasAny: jest.fn().mockResolvedValue(false) };
             const controller = new CustomersController(mockSvc as any, mockPermCache as any);
@@ -378,6 +379,16 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             );
             expect(mockPermCache.hasAny).not.toHaveBeenCalled();
             expect(liteRows[0]).not.toHaveProperty('credit_balance');
+
+            // compact=true&lite=1: nhánh compact của service trả sớm, controller vẫn phải áp bản nhẹ.
+            mockSvc.findAll.mockResolvedValueOnce([
+                { id: 1, name: 'Khách hàng Test 01', credit_limit: 9000000, current_debt: 120000, credit_balance: 150000, assigned_to: { id: 3, full_name: 'NV B', email: 'nvb@example.com' } },
+            ]);
+            const compactLite: any = await controller.findAll(undefined, undefined, 'true', req, undefined, '1');
+            expect(compactLite[0]).not.toHaveProperty('credit_limit');
+            expect(compactLite[0]).not.toHaveProperty('current_debt');
+            expect(compactLite[0]).not.toHaveProperty('credit_balance');
+            expect(compactLite[0].assigned_to).not.toHaveProperty('email');
         });
 
         it('getOrders throws NotFoundException for missing customer and falls back when payment summary fails', async () => {

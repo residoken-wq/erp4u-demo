@@ -191,7 +191,12 @@ export class CustomersService {
         return customer;
     }
 
-    private stripLiteFinancialFields<T extends Record<string, any>>(customer: T): T {
+    /**
+     * Bản nhẹ cho ô chọn/tra cứu: bỏ số liệu tài chính cấp khách và chỉ giữ id, họ tên,
+     * tên đăng nhập của nhân viên phụ trách (không trả email, IP, thiết bị…).
+     */
+    toLiteCustomer<T extends Record<string, any>>(customer: T): T {
+        if (!customer) return customer;
         const {
             credit_limit: _creditLimit,
             current_debt: _currentDebt,
@@ -200,6 +205,10 @@ export class CustomersService {
             total_revenue: _totalRevenue,
             ...rest
         } = customer;
+        const owner = (rest as any).assigned_to;
+        if (owner && typeof owner === 'object') {
+            (rest as any).assigned_to = { id: owner.id, full_name: owner.full_name, username: owner.username };
+        }
         return rest as T;
     }
 
@@ -234,7 +243,7 @@ export class CustomersService {
             }
             const customers = await qb.getMany();
             if (isCompact) return customers;
-            if (isLite) return customers.map(customer => this.stripLiteFinancialFields(customer));
+            if (isLite) return customers.map(customer => this.toLiteCustomer(customer));
             return this.summarizeCustomers(customers.map(customer => this.filterRelatedCustomers(customer, scope)));
         }
 
@@ -258,7 +267,7 @@ export class CustomersService {
                 findOptions.take = filter.limit;
             }
             const customers = await this.customerRepo.find(findOptions);
-            return customers.map(customer => this.stripLiteFinancialFields(customer));
+            return customers.map(customer => this.toLiteCustomer(customer));
         }
 
         const findOptions: any = {
