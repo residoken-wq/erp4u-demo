@@ -583,10 +583,10 @@
         "src/finance/finance.controller.ts:104",
         "src/finance/finance.controller.ts:102",
         "src/finance/finance.controller.ts:104",
-        "frontend/src/pages/FinancePage.tsx:1529",
-        "frontend/src/pages/FinancePage.tsx:1532",
-        "frontend/src/pages/FinancePage.tsx:1539",
-        "frontend/src/pages/FinancePage.tsx:1551",
+        "frontend/src/pages/FinancePage.tsx:1537",
+        "frontend/src/pages/FinancePage.tsx:1540",
+        "frontend/src/pages/FinancePage.tsx:1547",
+        "frontend/src/pages/FinancePage.tsx:1559",
         "frontend/src/components/finance/CashFlowDashboard.tsx:74",
         "frontend/src/components/finance/CashFlowDashboard.tsx:267",
         "frontend/src/components/finance/CashFlowDashboard.tsx:296",
@@ -614,10 +614,10 @@
         "frontend/src/components/sales/SalesPayments.tsx:605",
         "frontend/src/components/sales/SalesPayments.tsx:827",
         "frontend/src/components/sales/SalesPayments.tsx:827",
-        "frontend/src/pages/FinancePage.tsx:1529",
-        "frontend/src/pages/FinancePage.tsx:1532",
-        "frontend/src/pages/FinancePage.tsx:1539",
-        "frontend/src/pages/FinancePage.tsx:1551",
+        "frontend/src/pages/FinancePage.tsx:1537",
+        "frontend/src/pages/FinancePage.tsx:1540",
+        "frontend/src/pages/FinancePage.tsx:1547",
+        "frontend/src/pages/FinancePage.tsx:1559",
         "frontend/src/components/finance/CashFlowDashboard.tsx:74",
         "frontend/src/components/finance/CashFlowDashboard.tsx:267",
         "frontend/src/components/finance/CashFlowDashboard.tsx:296",
@@ -2001,7 +2001,7 @@
       },
       "evidence": [
         "frontend/src/utils/fetchFallback.ts:25",
-        "frontend/src/pages/FinancePage.tsx:1563",
+        "frontend/src/pages/FinancePage.tsx:1571",
         "frontend/src/pages/ProductionDashboardPage.tsx:198",
         "frontend/src/App.tsx:218",
         "frontend/src/App.tsx:348",
@@ -3471,8 +3471,8 @@
         "frontend/src/pages/FinancePage.tsx:188",
         "src/finance/finance.controller.ts:78",
         "src/finance/finance.controller.ts:80",
-        "frontend/src/pages/FinancePage.tsx:186",
-        "frontend/src/pages/FinancePage.tsx:188"
+        "frontend/src/pages/FinancePage.tsx:189",
+        "frontend/src/pages/FinancePage.tsx:191"
       ],
       "related": [
         "BP-005",
@@ -4614,7 +4614,7 @@
         "frontend/src/components/finance/CashLedgerTab.tsx:446",
         "src/finance/cash-account.utils.ts:160",
         "src/finance/finance.service.ts:882",
-        "frontend/src/pages/FinancePage.tsx:541"
+        "frontend/src/pages/FinancePage.tsx:549"
       ],
       "related": [
         "FIN-002",
@@ -5341,9 +5341,9 @@
         "frontend/src/App.tsx:661",
         "frontend/src/App.tsx:656",
         "src/finance/finance.controller.ts:78",
-        "frontend/src/pages/FinancePage.tsx:188",
-        "frontend/src/pages/FinancePage.tsx:1083",
-        "frontend/src/pages/FinancePage.tsx:1084"
+        "frontend/src/pages/FinancePage.tsx:191",
+        "frontend/src/pages/FinancePage.tsx:1091",
+        "frontend/src/pages/FinancePage.tsx:1092"
       ],
       "related": [
         "FIN-021",
@@ -7128,7 +7128,7 @@
         "frontend/src/App.tsx:650",
         "frontend/src/pages/FinancePage.tsx:1060",
         "src/finance/finance.controller.ts:85",
-        "frontend/src/pages/FinancePage.tsx:1083",
+        "frontend/src/pages/FinancePage.tsx:1091",
         "src/finance/cash-flow.controller.ts:21",
         "src/finance/cash-flow.controller.ts:32"
       ],
@@ -9276,7 +9276,7 @@
         "frontend/src/components/inventory/InventorySalesReturnsTab.tsx:378",
         "frontend/src/components/inventory/InventorySalesReturnsTab.tsx:395",
         "frontend/src/components/inventory/InventorySalesReturnsTab.tsx:415",
-        "frontend/src/pages/FinancePage.tsx:1516",
+        "frontend/src/pages/FinancePage.tsx:1524",
         "frontend/src/components/finance/FinanceSalesReturnsTab.tsx:153",
         "frontend/src/components/sales/SalesReturnAccountingModal.tsx:245",
         "frontend/src/components/sales/SalesReturnAccountingModal.tsx:288",
@@ -9301,13 +9301,13 @@
         "src/sales/sales-return.service.ts:2563",
         "src/sales/sales-return.service.ts:2597",
         "src/sales/sales-return.service.ts:2738",
-        "src/sales/sales-return.service.ts:3024",
+        "src/sales/sales-return.service.ts:3039",
         "src/sales/sales-return-source.service.ts:214",
         "src/sales/sales-return-source.service.ts:644",
         "src/inventory/inventory.controller.ts:309",
-        "src/sales/sales-return.service.ts:2899",
-        "src/sales/sales-return.service.ts:2897",
-        "src/sales/sales-return.service.ts:2930",
+        "src/sales/sales-return.service.ts:2914",
+        "src/sales/sales-return.service.ts:2912",
+        "src/sales/sales-return.service.ts:2945",
         "src/finance/accounting-periods.service.ts:235",
         "src/finance/accounting-periods.service.ts:241"
       ],
@@ -13080,11 +13080,11 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/pages/FinancePage.tsx:734",
-        "frontend/src/pages/FinancePage.tsx:737",
-        "frontend/src/pages/FinancePage.tsx:753",
-        "frontend/src/pages/FinancePage.tsx:770",
-        "frontend/src/pages/FinancePage.tsx:1359",
+        "frontend/src/pages/FinancePage.tsx:742",
+        "frontend/src/pages/FinancePage.tsx:745",
+        "frontend/src/pages/FinancePage.tsx:761",
+        "frontend/src/pages/FinancePage.tsx:778",
+        "frontend/src/pages/FinancePage.tsx:1367",
         "src/finance/finance.service.ts:2129",
         "src/finance/finance.service.ts:2186",
         "src/finance/finance.service.ts:2187",
@@ -13104,14 +13104,14 @@
         "src/finance/finance.controller.ts:85",
         "src/sales/sales.service.ts:2892",
         "frontend/src/config/packages.ts:99",
-        "frontend/src/pages/FinancePage.tsx:192",
-        "frontend/src/pages/FinancePage.tsx:636",
-        "frontend/src/pages/FinancePage.tsx:669",
-        "frontend/src/pages/FinancePage.tsx:691",
-        "frontend/src/pages/FinancePage.tsx:703",
-        "frontend/src/pages/FinancePage.tsx:1292",
-        "frontend/src/pages/FinancePage.tsx:1338",
-        "frontend/src/pages/FinancePage.tsx:1349",
+        "frontend/src/pages/FinancePage.tsx:202",
+        "frontend/src/pages/FinancePage.tsx:644",
+        "frontend/src/pages/FinancePage.tsx:677",
+        "frontend/src/pages/FinancePage.tsx:699",
+        "frontend/src/pages/FinancePage.tsx:711",
+        "frontend/src/pages/FinancePage.tsx:1300",
+        "frontend/src/pages/FinancePage.tsx:1346",
+        "frontend/src/pages/FinancePage.tsx:1357",
         "src/finance/finance.service.ts:915",
         "src/finance/finance.service.ts:932",
         "src/finance/finance.service.ts:613",
@@ -13185,8 +13185,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/pages/FinancePage.tsx:1776",
-        "frontend/src/pages/FinancePage.tsx:1889",
+        "frontend/src/pages/FinancePage.tsx:1784",
+        "frontend/src/pages/FinancePage.tsx:1897",
         "frontend/src/config/packages.ts:97",
         "frontend/src/App.tsx:387",
         "frontend/src/App.tsx:655",
@@ -13195,17 +13195,17 @@
         "src/finance/finance.controller.ts:13",
         "src/finance/finance.controller.ts:33",
         "src/finance/finance.controller.ts:44",
-        "frontend/src/pages/FinancePage.tsx:206",
-        "frontend/src/pages/FinancePage.tsx:958",
-        "frontend/src/pages/FinancePage.tsx:977",
-        "frontend/src/pages/FinancePage.tsx:1065",
-        "frontend/src/pages/FinancePage.tsx:1597",
-        "frontend/src/pages/FinancePage.tsx:1621",
-        "frontend/src/pages/FinancePage.tsx:1646",
-        "frontend/src/pages/FinancePage.tsx:1668",
-        "frontend/src/pages/FinancePage.tsx:1724",
-        "frontend/src/pages/FinancePage.tsx:1744",
-        "frontend/src/pages/FinancePage.tsx:1792",
+        "frontend/src/pages/FinancePage.tsx:214",
+        "frontend/src/pages/FinancePage.tsx:966",
+        "frontend/src/pages/FinancePage.tsx:985",
+        "frontend/src/pages/FinancePage.tsx:1073",
+        "frontend/src/pages/FinancePage.tsx:1605",
+        "frontend/src/pages/FinancePage.tsx:1629",
+        "frontend/src/pages/FinancePage.tsx:1654",
+        "frontend/src/pages/FinancePage.tsx:1676",
+        "frontend/src/pages/FinancePage.tsx:1732",
+        "frontend/src/pages/FinancePage.tsx:1752",
+        "frontend/src/pages/FinancePage.tsx:1800",
         "src/finance/finance.service.ts:811",
         "src/finance/finance.service.ts:280",
         "src/finance/transaction.entity.ts:17",
@@ -18114,10 +18114,10 @@
         "src/finance/finance.controller.ts:13",
         "src/finance/finance.controller.ts:28",
         "src/finance/finance.controller.ts:29",
-        "frontend/src/pages/FinancePage.tsx:322",
-        "frontend/src/pages/FinancePage.tsx:1263",
-        "frontend/src/pages/FinancePage.tsx:1277",
-        "frontend/src/pages/FinancePage.tsx:1724"
+        "frontend/src/pages/FinancePage.tsx:330",
+        "frontend/src/pages/FinancePage.tsx:1271",
+        "frontend/src/pages/FinancePage.tsx:1285",
+        "frontend/src/pages/FinancePage.tsx:1732"
       ],
       "related": [
         "FIN-003",
@@ -18414,10 +18414,10 @@
         "frontend/src/App.tsx:382",
         "frontend/src/App.tsx:657",
         "src/finance/finance.controller.ts:13",
-        "frontend/src/pages/FinancePage.tsx:1529",
-        "frontend/src/pages/FinancePage.tsx:1532",
-        "frontend/src/pages/FinancePage.tsx:1539",
-        "frontend/src/pages/FinancePage.tsx:1551",
+        "frontend/src/pages/FinancePage.tsx:1537",
+        "frontend/src/pages/FinancePage.tsx:1540",
+        "frontend/src/pages/FinancePage.tsx:1547",
+        "frontend/src/pages/FinancePage.tsx:1559",
         "frontend/src/components/finance/CashFlowDashboard.tsx:72",
         "src/finance/cash-flow.controller.ts:11",
         "src/finance/cash-flow.controller.ts:21",
@@ -18429,7 +18429,7 @@
         "frontend/src/components/finance/CashFlowDashboard.tsx:303",
         "src/finance/cash-flow.service.ts:204",
         "src/finance/cash-flow.service.ts:253",
-        "frontend/src/pages/FinancePage.tsx:41"
+        "frontend/src/pages/FinancePage.tsx:42"
       ],
       "related": [
         "FIN-002",
@@ -18602,15 +18602,15 @@
         "src/finance/finance.controller.ts:13",
         "src/finance/finance.controller.ts:33",
         "src/finance/finance.controller.ts:45",
-        "frontend/src/pages/FinancePage.tsx:223",
-        "frontend/src/pages/FinancePage.tsx:274",
-        "frontend/src/pages/FinancePage.tsx:349",
-        "frontend/src/pages/FinancePage.tsx:359",
-        "frontend/src/pages/FinancePage.tsx:570",
-        "frontend/src/pages/FinancePage.tsx:586",
-        "frontend/src/pages/FinancePage.tsx:1582",
-        "frontend/src/pages/FinancePage.tsx:1597",
-        "frontend/src/pages/FinancePage.tsx:1792",
+        "frontend/src/pages/FinancePage.tsx:231",
+        "frontend/src/pages/FinancePage.tsx:282",
+        "frontend/src/pages/FinancePage.tsx:357",
+        "frontend/src/pages/FinancePage.tsx:367",
+        "frontend/src/pages/FinancePage.tsx:578",
+        "frontend/src/pages/FinancePage.tsx:594",
+        "frontend/src/pages/FinancePage.tsx:1590",
+        "frontend/src/pages/FinancePage.tsx:1605",
+        "frontend/src/pages/FinancePage.tsx:1800",
         "src/finance/finance.service.ts:804",
         "src/finance/finance.service.ts:881"
       ],
@@ -18702,13 +18702,13 @@
         "frontend/src/components/sales/SalesPayments.tsx:363",
         "frontend/src/components/sales/SalesPayments.tsx:742",
         "frontend/src/components/sales/SalesPayments.tsx:744",
-        "frontend/src/pages/FinancePage.tsx:609",
+        "frontend/src/pages/FinancePage.tsx:617",
         "frontend/src/components/sales/SalesPayments.tsx:738",
         "frontend/src/components/SalesOrderDetail.tsx:2517",
-        "frontend/src/pages/FinancePage.tsx:609",
+        "frontend/src/pages/FinancePage.tsx:617",
         "src/finance/finance.service.ts:732",
         "src/finance/finance.service.ts:755",
-        "frontend/src/pages/FinancePage.tsx:577",
+        "frontend/src/pages/FinancePage.tsx:585",
         "frontend/src/components/sales/SalesPayments.tsx:685",
         "frontend/src/components/SalesOrderDetail.tsx:2308",
         "frontend/src/components/sales/SalesPayments.tsx:744",
@@ -18780,10 +18780,10 @@
         "frontend/src/App.tsx:382",
         "frontend/src/App.tsx:657",
         "src/finance/finance.controller.ts:13",
-        "frontend/src/pages/FinancePage.tsx:1529",
-        "frontend/src/pages/FinancePage.tsx:1532",
-        "frontend/src/pages/FinancePage.tsx:1539",
-        "frontend/src/pages/FinancePage.tsx:1551",
+        "frontend/src/pages/FinancePage.tsx:1537",
+        "frontend/src/pages/FinancePage.tsx:1540",
+        "frontend/src/pages/FinancePage.tsx:1547",
+        "frontend/src/pages/FinancePage.tsx:1559",
         "frontend/src/components/finance/CashFlowDashboard.tsx:72",
         "src/finance/cash-flow.controller.ts:11",
         "src/finance/cash-flow.controller.ts:21",
@@ -18796,7 +18796,7 @@
         "frontend/src/components/finance/CashFlowDashboard.tsx:354",
         "src/finance/cash-flow.service.ts:75",
         "src/finance/cash-flow.service.ts:146",
-        "frontend/src/pages/FinancePage.tsx:41"
+        "frontend/src/pages/FinancePage.tsx:42"
       ],
       "related": [
         "FIN-002",
@@ -18881,8 +18881,8 @@
         "frontend/src/pages/DeliveriesManagementPage.tsx:471",
         "frontend/src/pages/DeliveriesManagementPage.tsx:488",
         "frontend/src/pages/DeliveriesManagementPage.tsx:497",
-        "frontend/src/pages/FinancePage.tsx:1034",
-        "frontend/src/pages/FinancePage.tsx:1069",
+        "frontend/src/pages/FinancePage.tsx:1042",
+        "frontend/src/pages/FinancePage.tsx:1077",
         "src/shipping/shipping.controller.ts:28",
         "src/shipping/shipping.controller.ts:64",
         "src/shipping/shipping.controller.ts:500",
@@ -18952,13 +18952,13 @@
         "frontend/src/App.tsx:657",
         "src/finance/finance.controller.ts:13",
         "src/finance/finance.controller.ts:78",
-        "frontend/src/pages/FinancePage.tsx:186",
-        "frontend/src/pages/FinancePage.tsx:1083",
-        "frontend/src/pages/FinancePage.tsx:1082",
-        "frontend/src/pages/FinancePage.tsx:1082",
-        "frontend/src/pages/FinancePage.tsx:1110",
-        "frontend/src/pages/FinancePage.tsx:1111",
-        "frontend/src/pages/FinancePage.tsx:1134",
+        "frontend/src/pages/FinancePage.tsx:189",
+        "frontend/src/pages/FinancePage.tsx:1091",
+        "frontend/src/pages/FinancePage.tsx:1090",
+        "frontend/src/pages/FinancePage.tsx:1090",
+        "frontend/src/pages/FinancePage.tsx:1118",
+        "frontend/src/pages/FinancePage.tsx:1119",
+        "frontend/src/pages/FinancePage.tsx:1142",
         "src/finance/finance.service.ts:881"
       ],
       "related": [
@@ -19021,9 +19021,9 @@
         "date": "2026-12-08"
       },
       "evidence": [
-        "frontend/src/pages/FinancePage.tsx:1512",
-        "frontend/src/pages/FinancePage.tsx:1563",
-        "frontend/src/pages/FinancePage.tsx:1532",
+        "frontend/src/pages/FinancePage.tsx:1520",
+        "frontend/src/pages/FinancePage.tsx:1571",
+        "frontend/src/pages/FinancePage.tsx:1540",
         "frontend/src/components/finance/CashAccountsAndAllocationTab.tsx:439",
         "frontend/src/components/finance/CashAccountsAndAllocationTab.tsx:570",
         "frontend/src/components/finance/CashLedgerTab.tsx:362",
@@ -19169,7 +19169,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/pages/FinancePage.tsx:1563",
+        "frontend/src/pages/FinancePage.tsx:1571",
         "frontend/src/components/finance/AccountingPeriodsTab.tsx:370",
         "frontend/src/components/finance/AccountingPeriodsTab.tsx:497",
         "frontend/src/components/finance/AccountingPeriodsTab.tsx:505",
@@ -19255,7 +19255,7 @@
         "frontend/src/App.tsx:657",
         "frontend/src/App.tsx:650",
         "src/sales/sales.service.ts:3957",
-        "frontend/src/pages/FinancePage.tsx:1619",
+        "frontend/src/pages/FinancePage.tsx:1627",
         "frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:242",
         "frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:212",
         "frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:214",
@@ -25082,11 +25082,11 @@
         "frontend/src/components/sales/SalesPayments.tsx:609",
         "frontend/src/pages/SuppliersPage.tsx:41",
         "frontend/src/pages/DeliveriesManagementPage.tsx:105",
-        "frontend/src/pages/FinancePage.tsx:104",
-        "frontend/src/pages/FinancePage.tsx:155",
-        "frontend/src/pages/FinancePage.tsx:1629",
-        "frontend/src/pages/FinancePage.tsx:1642",
-        "frontend/src/pages/FinancePage.tsx:1703",
+        "frontend/src/pages/FinancePage.tsx:106",
+        "frontend/src/pages/FinancePage.tsx:157",
+        "frontend/src/pages/FinancePage.tsx:1637",
+        "frontend/src/pages/FinancePage.tsx:1650",
+        "frontend/src/pages/FinancePage.tsx:1711",
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:29",
         "src/auth/permission-catalog.ts:22",
@@ -25100,8 +25100,8 @@
         "src/finance/finance.service.ts:422",
         "src/finance/finance.service.ts:1045",
         "src/finance/finance.service.ts:1154",
-        "frontend/src/pages/FinancePage.tsx:1532",
-        "frontend/src/pages/FinancePage.tsx:1563",
+        "frontend/src/pages/FinancePage.tsx:1540",
+        "frontend/src/pages/FinancePage.tsx:1571",
         "frontend/src/components/sales/SalesPayments.tsx:544",
         "src/finance/accounting-periods.controller.ts:84"
       ],
@@ -25866,7 +25866,7 @@
         },
         {
           "title": "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:161)."
+          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:164)."
         },
         {
           "title": "Fit/gap — Tối ưu sơ đồ cắt theo khổ vải",
@@ -26185,7 +26185,7 @@
         "src/projects/projects.controller.ts:90",
         "src/finance/finance.controller.ts:29",
         "src/finance/finance.controller.ts:80",
-        "frontend/src/pages/FinancePage.tsx:186"
+        "frontend/src/pages/FinancePage.tsx:189"
       ],
       "related": [
         "GS-003",
@@ -26238,7 +26238,7 @@
         },
         {
           "title": "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:161)."
+          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:164)."
         },
         {
           "title": "Fit/gap — Hệ thống thông tin học viên (SIS)",
@@ -26305,7 +26305,7 @@
       "evidence": [
         "src/sales/sales.controller.ts:330",
         "src/finance/finance.controller.ts:80",
-        "frontend/src/pages/FinancePage.tsx:186",
+        "frontend/src/pages/FinancePage.tsx:189",
         "src/projects/projects.controller.ts:52",
         "src/projects/projects.controller.ts:90",
         "src/projects/projects.controller.ts:82",
@@ -26368,7 +26368,7 @@
         },
         {
           "title": "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:161)."
+          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:164)."
         },
         {
           "title": "Fit/gap — Tự lập chứng từ tính phí theo giờ từ bộ đếm thời gian công việc",
@@ -26428,7 +26428,7 @@
         "frontend/src/pages/PosPage.tsx:186",
         "src/sales/sales.controller.ts:26",
         "src/finance/finance.controller.ts:80",
-        "frontend/src/pages/FinancePage.tsx:186",
+        "frontend/src/pages/FinancePage.tsx:189",
         "src/inventory/inventory.controller.ts:46",
         "src/inventory/inventory.controller.ts:40",
         "src/inventory/inventory.controller.ts:51"
@@ -26489,7 +26489,7 @@
         },
         {
           "title": "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:161)."
+          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:164)."
         },
         {
           "title": "Fit/gap — Bán tại POS khi mất mạng và đồng bộ lại giao dịch",
@@ -26551,7 +26551,7 @@
         "src/products/products.controller.ts:154",
         "src/sales/sales.controller.ts:174",
         "src/finance/finance.controller.ts:80",
-        "frontend/src/pages/FinancePage.tsx:186",
+        "frontend/src/pages/FinancePage.tsx:189",
         "src/inventory/inventory.controller.ts:171",
         "src/inventory/inventory.controller.ts:46",
         "src/inventory/inventory.controller.ts:40"
@@ -26614,7 +26614,7 @@
         },
         {
           "title": "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:161)."
+          "description": "native verified (src/finance/finance.controller.ts:68, frontend/src/pages/FinancePage.tsx:164)."
         },
         {
           "title": "Fit/gap — Checkout công khai và đối soát cổng thanh toán từ đầu đến cuối trong Core",
