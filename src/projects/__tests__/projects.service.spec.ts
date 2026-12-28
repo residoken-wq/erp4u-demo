@@ -70,6 +70,8 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
     let userId: number;
     let queryIndex = 0;
     listQuery = {
+      select: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
       setFindOptions: jest.fn().mockReturnThis(),
       subQuery: jest.fn(() => visibilityQueries[queryIndex++ % visibilityQueries.length]),
       andWhere: jest.fn(function (_predicate, parameters) {
@@ -131,6 +133,32 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
   });
 
   describe('findAll', () => {
+    it.each([10, 60, 30, 40, 50, 90])('keeps the same lite and batch scope for user %i', async id => {
+      const user = { id, groupId: 9 };
+      const full = await service.findAll(user);
+      const lite = await service.findAll(user, true);
+      expect(lite.map(p => p.id)).toEqual(full.map(p => p.id));
+      expect(listQuery.setFindOptions).toHaveBeenLastCalledWith({
+        select: { id: true, title: true, status: true }, order: { created_at: 'DESC' },
+      });
+      const ids = [101, 102, 103];
+      const expected = new Set<number>();
+      for (const pid of ids) {
+        await service.assertProjectAccess(pid, user).then(() => expected.add(pid), () => undefined);
+      }
+      listQuery.getMany.mockClear();
+      expect(await service.accessibleProjectIds(ids, { userId: id })).toEqual(expected);
+      expect(listQuery.where).toHaveBeenCalledWith('project.id = ANY(:ids)', { ids });
+      expect(listQuery.getMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses only picker columns even with unrestricted project access', async () => {
+      await service.findAll({ id: 99, groupId: 2 }, true);
+      expect(mockProjectRepo.find).toHaveBeenCalledWith({
+        select: { id: true, title: true, status: true }, order: { created_at: 'DESC' },
+      });
+    });
+
     it('admin without PROJECTS:update sees only owned or assigned projects', async () => {
       const adminUser = { id: 10, username: 'admin', groupId: 1 };
       const res = await service.findAll(adminUser);

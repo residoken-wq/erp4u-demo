@@ -22,6 +22,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
   const projects = {
     hasTaskDocuments: jest.fn().mockResolvedValue(false),
     assertProjectAccess: jest.fn(),
+    accessibleProjectIds: jest.fn(),
     milestoneProjectId: jest.fn(),
   };
   let mockTaskRepo: any;
@@ -50,6 +51,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
   }
 
   beforeEach(() => {
+    projects.accessibleProjectIds.mockReset().mockResolvedValue(new Set([5, 7]));
     tasks = [];
     timeLogs = [];
     nextTaskId = 1;
@@ -335,7 +337,6 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
 
   it.each([2, 99])('redacts mismatched and orphaned milestones for group %i', async (groupId) => {
     const service = await createService();
-    projects.assertProjectAccess.mockResolvedValue(undefined);
     const milestone = { id: 6, title: 'M', project_id: 5, description: 'Demo' };
     tasks.push(...[7, null, 5].map((project_id, id) => ({ id: id + 1, project_id, milestone })));
     const [other, orphan, matching] = await service.findAll({}, { id: 20, groupId });
@@ -344,17 +345,30 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
     expect(matching.milestone).toEqual(milestone);
   });
 
+  it.each([1, 50])('checks %i distinct projects in one batch and preserves mixed visibility', async count => {
+    const service = await createService();
+    const actor = { id: 20, groupId: 3 };
+    const ids = Array.from({ length: count }, (_, i) => i + 1);
+    for (const id of [...ids, 1]) {
+      tasks.push({ project_id: id, project: { id, title: 'Demo', status: 'ACTIVE', budget: 1 } });
+    }
+    projects.accessibleProjectIds.mockResolvedValueOnce(new Set([1]));
+    const rows = await service.findAll({}, actor);
+    expect(projects.accessibleProjectIds).toHaveBeenCalledTimes(1);
+    expect(projects.accessibleProjectIds).toHaveBeenCalledWith(ids, actor);
+    expect(rows.map(row => row.project.budget)).toEqual([...ids, 1].map(id => id === 1 ? 1 : undefined));
+  });
+
   it('redacts nested project/milestone for users without project access and checks the source project', async () => {
     const service = await createService();
     const row = () => ({ id: 1, creator_id: 20, project_id: 5, milestone_id: 6,
       project: { id: 5, title: 'P', description: 'secret-desc', status: 'ACTIVE' },
       milestone: { id: 6, project_id: 5, title: 'M', description: 'secret-desc' } });
     tasks.push(row());
-    projects.assertProjectAccess.mockRejectedValueOnce(new NotFoundException());
+    projects.accessibleProjectIds.mockResolvedValueOnce(new Set());
     const [out] = await service.findAll({}, { id: 20, groupId: 3 });
     expect(out.project).toEqual({ id: 5, title: 'P', status: 'ACTIVE' });
     expect(out.milestone).toEqual({ id: 6, title: 'M' });
-    projects.assertProjectAccess.mockResolvedValueOnce(undefined);
     tasks[0] = row();
     const [full] = await service.findAll({}, { id: 20, groupId: 3 });
     expect((full.project as any).description).toBe('secret-desc');

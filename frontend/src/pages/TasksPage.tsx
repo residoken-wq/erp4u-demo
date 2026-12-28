@@ -69,7 +69,7 @@ const TasksPage: React.FC = () => {
             const [resTasks, resUsers, resProjects] = await Promise.all([
                 api.get('/tasks'),
                 api.get('/lookups/users').catch(() => ({ data: [] })),
-                (canView ? api.get('/projects') : Promise.resolve({ data: [] })).catch(() => ({ data: [] }))
+                (canView ? api.get('/projects', { params: { lite: 1 } }) : Promise.resolve({ data: [] })).catch(() => ({ data: [] }))
             ]);
             setTasks(resTasks.data);
             setUsers(resUsers.data);
