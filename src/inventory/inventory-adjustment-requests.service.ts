@@ -307,11 +307,19 @@ export class InventoryAdjustmentRequestsService {
     return parts.join(' | ');
   }
 
-  async list(status?: string) {
-    const where: any = {};
+  private requestWhere(status?: string) {
     if (status && ['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
-      where.status = status as InventoryAdjustmentRequestStatus;
+      return { status: status as InventoryAdjustmentRequestStatus };
     }
+    return {};
+  }
+
+  async count(status?: string) {
+    return { count: await this.repo.countBy(this.requestWhere(status)) };
+  }
+
+  async list(status?: string) {
+    const where = this.requestWhere(status);
     const rows = await this.repo.find({ where, order: { id: 'DESC' }, take: 500 });
     const pending = rows.filter((r) => r.status === 'PENDING');
     if (pending.length === 0) return rows;

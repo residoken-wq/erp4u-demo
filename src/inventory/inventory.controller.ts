@@ -144,9 +144,9 @@ export class InventoryController {
   @Perm('INVENTORY', 'view')
   @Get('adjustment-requests')
   @RequirePermission('INVENTORY', 'can_view')
-  async listAdjustmentRequests(@Query('status') status?: string) {
-    if (!this.adjustmentRequests) return [];
-    return this.adjustmentRequests.list(status);
+  async listAdjustmentRequests(@Query('status') status?: string, @Query('count_only') countOnly?: string) {
+    if (!this.adjustmentRequests) return countOnly === '1' ? { count: 0 } : [];
+    return countOnly === '1' ? this.adjustmentRequests.count(status) : this.adjustmentRequests.list(status);
   }
 
   @Perm('INVENTORY', 'view')
@@ -239,12 +239,12 @@ export class InventoryController {
   async createDraft(@Body() body: any) {
     return this.inventoryService.createDraftReceipt(body);
   }
-
   @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @Perm('INVENTORY', 'view')
   @Get('goods-receipt/pending')
-  getPendingGoodsReceipts() { return this.inventoryService.getPendingReceipts(); }
-
+  getPendingGoodsReceipts(@Query('count_only') countOnly?: string) {
+    return countOnly === '1' ? this.inventoryService.countPendingReceipts() : this.inventoryService.getPendingReceipts();
+  }
   @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @RequireAnyPermission(['INVENTORY', 'can_view'], ['PURCHASE', 'can_view'])
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
@@ -267,8 +267,8 @@ export class InventoryController {
   // --- EXPORT CONFIRMATION API ---
   @Perm('INVENTORY', 'view')
   @Get('deliveries/pending')
-  async getPendingDeliveries() {
-    return this.inventoryService.getPendingDeliveries();
+  async getPendingDeliveries(@Query('count_only') countOnly?: string) {
+    return countOnly === '1' ? this.inventoryService.countPendingDeliveries() : this.inventoryService.getPendingDeliveries();
   }
 
   @Perm('INVENTORY', 'view')

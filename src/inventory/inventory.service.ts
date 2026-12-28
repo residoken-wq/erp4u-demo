@@ -1465,7 +1465,7 @@ export class InventoryService {
 
   async getPendingReceipts() {
     return this.receiptRepo.find({
-      where: { status: GoodsReceiptStatus.DRAFT },
+      where: this.pendingReceiptWhere(),
       relations: [
         'items',
         'items.material',
@@ -2333,7 +2333,7 @@ export class InventoryService {
 
   async getPendingDeliveries() {
     return this.deliveryRepo.find({
-      where: { status: 'PENDING_EXPORT' }, // Or whatever status was set in SalesService
+      where: this.pendingDeliveryWhere(),
       relations: ['sales_order', 'sales_order.customer', 'items'],
       order: { created_at: 'DESC' }
     });
@@ -5219,5 +5219,21 @@ export class InventoryService {
       }
     }
     return stockMap;
+  }
+
+  private pendingReceiptWhere() {
+    return { status: GoodsReceiptStatus.DRAFT };
+  }
+
+  async countPendingReceipts() {
+    return { count: await this.receiptRepo.countBy(this.pendingReceiptWhere()) };
+  }
+
+  private pendingDeliveryWhere() {
+    return { status: 'PENDING_EXPORT' } as const;
+  }
+
+  async countPendingDeliveries() {
+    return { count: await this.deliveryRepo.countBy(this.pendingDeliveryWhere()) };
   }
 }
