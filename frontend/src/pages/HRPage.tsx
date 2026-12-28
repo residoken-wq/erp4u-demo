@@ -19,7 +19,6 @@ import AssetsTab from '../components/hr/AssetsTab';
 import PayslipTab from '../components/hr/PayslipTab';
 import TrainingTab from '../components/hr/TrainingTab';
 import ShiftsTab from '../components/hr/ShiftsTab';
-import { listNotice, useTabList, type LimitedList } from '../components/hr/useTabList';
 import RecruitmentTab from '../components/hr/RecruitmentTab';
 import Review360Tab from '../components/hr/Review360Tab';
 
