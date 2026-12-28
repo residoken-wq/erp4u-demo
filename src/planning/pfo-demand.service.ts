@@ -329,16 +329,6 @@ export class PfoDemandService {
             relations: ['material', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer']
         });
 
-        const poItems = await this.pfoRepo.manager.find('PurchaseOrderItem', {
-            where: { purchase_order: { status: 'DRAFT' } },
-            relations: ['purchase_order']
-        });
-
-        const giItems = await this.pfoRepo.manager.find('GoodsIssueItem', {
-            where: { issue: { status: In(['CONFIRMED', 'DELIVERED']) } },
-            relations: ['issue']
-        });
-
         const dashboardMap = new Map();
         
         for (const req of (pmrs as any[])) {
@@ -373,22 +363,7 @@ export class PfoDemandService {
              });
         }
         
-        for (const poi of (poItems as any[])) {
-            if (poi.material_id && dashboardMap.has(poi.material_id)) {
-                dashboardMap.get(poi.material_id).po_draft += Number(poi.quantity || 0);
-            }
-        }
-        
-        for (const gii of (giItems as any[])) {
-            if (gii.material_id && dashboardMap.has(gii.material_id)) {
-                const stats = dashboardMap.get(gii.material_id);
-                if (gii.issue?.type === 'OUTSOURCING') {
-                    stats.ngc_delivered += Number(gii.quantity || 0);
-                } else if (gii.issue?.type === 'PRODUCTION' || !gii.issue?.type) {
-                    stats.inventory_used += Number(gii.quantity || 0);
-                }
-            }
-        }
+        await this.applyPoGiTotals('material_id', dashboardMap, ['DRAFT']);
 
         return Array.from(dashboardMap.values());
     }
@@ -410,16 +385,6 @@ export class PfoDemandService {
                 'material_requirements.product.category_link'
             ],
             order: { id: 'DESC' }
-        });
-
-        const poItems = await this.pfoRepo.manager.find('PurchaseOrderItem', {
-            where: { purchase_order: { status: In(['DRAFT', 'ORDERED']) } },
-            relations: ['purchase_order']
-        });
-
-        const giItems = await this.pfoRepo.manager.find('GoodsIssueItem', {
-            where: { issue: { status: In(['CONFIRMED', 'DELIVERED']) } },
-            relations: ['issue']
         });
 
         const dashboardMap = new Map();
@@ -520,23 +485,60 @@ export class PfoDemandService {
             }
         }
 
-        for (const poi of (poItems as any[])) {
-            if (poi.product_id && dashboardMap.has(poi.product_id)) {
-                dashboardMap.get(poi.product_id).po_draft += Number(poi.quantity || 0);
-            }
-        }
+        await this.applyPoGiTotals('product_id', dashboardMap, ['DRAFT', 'ORDERED']);
 
-        for (const gii of (giItems as any[])) {
-            if (gii.product_id && dashboardMap.has(gii.product_id)) {
-                const stats = dashboardMap.get(gii.product_id);
-                if (gii.issue?.type === 'OUTSOURCING') {
-                    stats.ngc_delivered += Number(gii.quantity || 0);
-                } else if (gii.issue?.type === 'PRODUCTION' || !gii.issue?.type) {
-                    stats.inventory_used += Number(gii.quantity || 0);
+        return Array.from(dashboardMap.values());
+    }
+
+    /**
+     * Cộng PO (theo trạng thái poStatuses) và phiếu xuất (CONFIRMED/DELIVERED) bằng SQL
+     * cho đúng tập id có trong map (thay vì nạp toàn bộ dòng rồi cộng trong JS).
+     * OUTSOURCING → ngc_delivered; PRODUCTION hoặc null → inventory_used; type khác bỏ qua.
+     */
+    private async applyPoGiTotals(
+        col: 'material_id' | 'product_id',
+        dashboardMap: Map<number, any>,
+        poStatuses: string[],
+    ) {
+        const ids = Array.from(dashboardMap.keys());
+        const CHUNK = 1000;
+        for (let i = 0; i < ids.length; i += CHUNK) {
+            const part = ids.slice(i, i + CHUNK);
+
+            const poRows: Array<{ id: any; qty: any }> = await this.pfoRepo.manager
+                .createQueryBuilder('PurchaseOrderItem', 'poi')
+                .innerJoin('poi.purchase_order', 'po')
+                .select(`poi.${col}`, 'id')
+                .addSelect('COALESCE(SUM(poi.quantity::numeric), 0)', 'qty')
+                .where('po.status IN (:...poStatuses)', { poStatuses })
+                .andWhere(`poi.${col} IN (:...ids)`, { ids: part })
+                .groupBy(`poi.${col}`)
+                .getRawMany();
+            for (const r of poRows) {
+                const stats = dashboardMap.get(Number(r.id));
+                if (stats) stats.po_draft += Number(r.qty || 0);
+            }
+
+            const giRows: Array<{ id: any; type: any; qty: any }> = await this.pfoRepo.manager
+                .createQueryBuilder('GoodsIssueItem', 'gii')
+                .innerJoin('gii.issue', 'gi')
+                .select(`gii.${col}`, 'id')
+                .addSelect('gi.type', 'type')
+                .addSelect('COALESCE(SUM(gii.quantity::numeric), 0)', 'qty')
+                .where('gi.status IN (:...giStatuses)', { giStatuses: ['CONFIRMED', 'DELIVERED'] })
+                .andWhere(`gii.${col} IN (:...ids)`, { ids: part })
+                .groupBy(`gii.${col}`)
+                .addGroupBy('gi.type')
+                .getRawMany();
+            for (const r of giRows) {
+                const stats = dashboardMap.get(Number(r.id));
+                if (!stats) continue;
+                if (r.type === 'OUTSOURCING') {
+                    stats.ngc_delivered += Number(r.qty || 0);
+                } else if (r.type === 'PRODUCTION' || !r.type) {
+                    stats.inventory_used += Number(r.qty || 0);
                 }
             }
         }
-
-        return Array.from(dashboardMap.values());
     }
 }

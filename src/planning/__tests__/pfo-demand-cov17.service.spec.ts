@@ -29,6 +29,7 @@ describe('PfoDemandService (TEST-COV17)', () => {
                 count: jest.fn().mockResolvedValue(0),
                 delete: jest.fn().mockResolvedValue({ affected: 1 }),
                 find: jest.fn().mockResolvedValue([]),
+                createQueryBuilder: jest.fn(),
             },
         };
         orderRepo = {
@@ -208,6 +209,19 @@ describe('PfoDemandService (TEST-COV17)', () => {
         });
     });
 
+    // PO/GI sums are SQL aggregates: first getRawMany = PO rows, second = GI rows
+    const mockSums = (po: any[], gi: any[]) => {
+        const rows = [po, gi];
+        pfoRepo.manager.createQueryBuilder.mockImplementation(() => {
+            const qb: any = {};
+            for (const m of ['innerJoin', 'select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy']) {
+                qb[m] = jest.fn().mockReturnValue(qb);
+            }
+            qb.getRawMany = jest.fn().mockResolvedValue(rows.shift() || []);
+            return qb;
+        });
+    };
+
     describe('getNplDemandDashboard', () => {
         it('aggregates planned requirements, draft POs, and confirmed/delivered goods issues', async () => {
             pfoRepo.manager.find
@@ -251,17 +265,15 @@ describe('PfoDemandService (TEST-COV17)', () => {
                         pfo: null,
                     },
                 ])
-                .mockResolvedValueOnce([
-                    { material_id: 1, quantity: 30 },
-                    { material_id: 999, quantity: 50 }, // unknown material ignored
-                    { material_id: null, quantity: 10 },
-                ])
-                .mockResolvedValueOnce([
-                    { material_id: 1, quantity: 25, issue: { type: 'OUTSOURCING' } },
-                    { material_id: 1, quantity: 15, issue: { type: 'PRODUCTION' } },
-                    { material_id: 1, quantity: 5, issue: {} }, // falsy type treated as inventory_used
-                    { material_id: 888, quantity: 10, issue: { type: 'PRODUCTION' } },
-                ]);
+                ;
+            mockSums(
+                [{ id: '1', qty: '30' }],
+                [
+                    { id: '1', type: 'OUTSOURCING', qty: '25' },
+                    { id: '1', type: 'PRODUCTION', qty: '15' },
+                    { id: '1', type: null, qty: '5' }, // falsy type treated as inventory_used
+                ],
+            );
 
             const result = await service.getNplDemandDashboard();
 
@@ -379,18 +391,14 @@ describe('PfoDemandService (TEST-COV17)', () => {
                 },
             ]);
 
-            pfoRepo.manager.find
-                .mockResolvedValueOnce([
-                    { product_id: 50, quantity: 6 },
-                    { product_id: 51, quantity: 12 },
-                    { product_id: 999, quantity: 3 },
-                ])
-                .mockResolvedValueOnce([
-                    { product_id: 50, quantity: 4, issue: { type: 'OUTSOURCING' } },
-                    { product_id: 50, quantity: 2, issue: { type: 'PRODUCTION' } },
-                    { product_id: 51, quantity: 5, issue: {} },
-                    { product_id: 999, quantity: 1, issue: { type: 'PRODUCTION' } },
-                ]);
+            mockSums(
+                [{ id: '50', qty: '6' }, { id: '51', qty: '12' }],
+                [
+                    { id: '50', type: 'OUTSOURCING', qty: '4' },
+                    { id: '50', type: 'PRODUCTION', qty: '2' },
+                    { id: '51', type: null, qty: '5' },
+                ],
+            );
 
             const result = await service.getGcDemandDashboard();
 
