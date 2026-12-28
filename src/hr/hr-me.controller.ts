@@ -60,12 +60,15 @@ export class HrMeController {
     @Request() req: any,
     @Query('month') month?: string,
     @Query('year') year?: string,
+    @Query('limit') limit?: string,
   ) {
     const employee = await this.resolveMyEmployee(req);
+    const n = limit !== undefined && /^\d+$/.test(String(limit)) ? Number(limit) : 0;
     return this.hrService.findAttendances(
       employee.id,
       month ? +month : undefined,
       year ? +year : undefined,
+      n >= 1 && n <= 100 ? n : undefined,
     );
   }
 

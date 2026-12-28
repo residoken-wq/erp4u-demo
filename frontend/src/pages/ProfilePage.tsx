@@ -58,7 +58,7 @@ const ProfilePage: React.FC = () => {
 
             if (emp) {
                 const [attRes, leaveRes, payRes, assetRes, balRes] = await Promise.all([
-                    api.get('/hr/me/attendances'),
+                    api.get('/hr/me/attendances?limit=40'),
                     api.get('/hr/me/leaves'),
                     api.get('/hr/me/payslips'),
                     api.get('/hr/me/assets'),

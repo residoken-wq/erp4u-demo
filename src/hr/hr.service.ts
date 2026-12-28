@@ -216,7 +216,7 @@ export class HrService {
     }
 
     // ==================== ATTENDANCE ====================
-    async findAttendances(employeeId?: number, month?: number, year?: number) {
+    async findAttendances(employeeId?: number, month?: number, year?: number, limit?: number) {
         const where: any = {};
         if (employeeId) where.employee_id = employeeId;
 
@@ -230,7 +230,8 @@ export class HrService {
         return this.attendanceRepo.find({
             where,
             relations: ['employee'],
-            order: { date: 'DESC', check_in: 'DESC' }
+            order: { date: 'DESC', check_in: 'DESC' },
+            ...(limit ? { take: limit } : {}),
         });
     }
 
