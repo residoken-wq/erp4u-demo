@@ -115,6 +115,8 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   const detailSeqRef = useRef(0);
   const detailOrderIdRef = useRef<number | null>(null);
   const consumptionSeqRef = useRef(0);
+  // Lệnh sản xuất mà consumptionData đang thuộc về (null = chưa tải thành công cho lệnh nào).
+  const consumptionOrderIdRef = useRef<number | null>(null);
   const [consumptionData, setConsumptionData] = useState<any>(null);
   const [consumptionLoading, setConsumptionLoading] = useState(false);
   const [consumptionSubmitting, setConsumptionSubmitting] = useState(false);
@@ -271,6 +273,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     try {
       const res = await api.get(`/production/orders/${orderId}/consumptions`);
       if (seq !== consumptionSeqRef.current) return;
+      consumptionOrderIdRef.current = orderId;
       setConsumptionData(res.data || null);
       setConsumptionIdemKey(generateClientIdempotencyKey('CONS', orderId));
     } catch (err: any) {
@@ -308,6 +311,10 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     setDetailTab(initialTab);
     setDetailOpen(true);
     setDetailLoadError(false);
+    // Không giữ dữ liệu/khoá gửi tiêu hao của lệnh mở trước đó.
+    consumptionOrderIdRef.current = null;
+    setConsumptionData(null);
+    setConsumptionIdemKey('');
     consumptionForm.resetFields();
     consumptionForm.setFieldsValue({
       consumption_date: dayjs(),
@@ -318,6 +325,11 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
 
   const handleRecordConsumption = async (values: any) => {
     if (!detailOrder?.id) return;
+    const orderId = Number(detailOrder.id);
+    if (consumptionOrderIdRef.current !== orderId) {
+      message.error('Chưa tải được dữ liệu tiêu hao của lệnh này. Vui lòng mở lại lệnh sản xuất.');
+      return;
+    }
     const sourceItems: any[] = consumptionData?.source_issue_items || [];
     const selectedSource = sourceItems.find(
       (s) => Number(s.goods_issue_item_id) === Number(values.goods_issue_item_id),
@@ -335,8 +347,8 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     setConsumptionSubmitting(true);
     try {
       const idemKey =
-        consumptionIdemKey || generateClientIdempotencyKey('CONS', detailOrder.id);
-      await api.post(`/production/orders/${detailOrder.id}/consumptions`, {
+        consumptionIdemKey || generateClientIdempotencyKey('CONS', orderId);
+      await api.post(`/production/orders/${orderId}/consumptions`, {
         consumption_date: values.consumption_date
           ? dayjs(values.consumption_date).format('YYYY-MM-DD')
           : dayjs().format('YYYY-MM-DD'),
@@ -351,9 +363,11 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
         ],
       });
       message.success('Đã ghi nhận tiêu hao NPL thực tế (không trừ tồn lần hai)');
+      // Drawer đã đóng hoặc chuyển sang lệnh khác trong lúc gửi: không đụng form/dữ liệu của lệnh mới.
+      if (detailOrderIdRef.current !== orderId) return;
       consumptionForm.resetFields();
       consumptionForm.setFieldsValue({ consumption_date: dayjs() });
-      await fetchOrderConsumptions(detailOrder.id);
+      await fetchOrderConsumptions(orderId);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể ghi nhận tiêu hao NPL');
     } finally {
