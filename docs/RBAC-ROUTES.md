@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T07:03:46.310Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T07:20:32.481Z
 
 ## Tổng quan theo tầng
 
@@ -307,22 +307,22 @@
 | `GET` | `/inventory/warehouses/:id` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/warehouses.controller.ts:50](../src/inventory/warehouses.controller.ts:50) |
 | `PATCH` | `/inventory/warehouses/:id` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/warehouses.controller.ts:77](../src/inventory/warehouses.controller.ts:77) |
 | `PUT` | `/inventory/warehouses/:id` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/warehouses.controller.ts:65](../src/inventory/warehouses.controller.ts:65) |
-| `GET` | `/lookups/cash-accounts` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:89](../src/lookups/lookups.controller.ts:89) |
-| `GET` | `/lookups/categories` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:58](../src/lookups/lookups.controller.ts:58) |
-| `GET` | `/lookups/customers` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:24](../src/lookups/lookups.controller.ts:24) |
-| `GET` | `/lookups/employees` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:53](../src/lookups/lookups.controller.ts:53) |
-| `GET` | `/lookups/materials` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:63](../src/lookups/lookups.controller.ts:63) |
-| `GET` | `/lookups/pfos` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:114](../src/lookups/lookups.controller.ts:114) |
-| `GET` | `/lookups/processes` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:109](../src/lookups/lookups.controller.ts:109) |
+| `GET` | `/lookups/cash-accounts` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:97](../src/lookups/lookups.controller.ts:97) |
+| `GET` | `/lookups/categories` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:66](../src/lookups/lookups.controller.ts:66) |
+| `GET` | `/lookups/customers` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:32](../src/lookups/lookups.controller.ts:32) |
+| `GET` | `/lookups/employees` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:61](../src/lookups/lookups.controller.ts:61) |
+| `GET` | `/lookups/materials` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:71](../src/lookups/lookups.controller.ts:71) |
+| `GET` | `/lookups/pfos` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:122](../src/lookups/lookups.controller.ts:122) |
+| `GET` | `/lookups/processes` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:117](../src/lookups/lookups.controller.ts:117) |
 | `GET` | `/lookups/products` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:19](../src/lookups/lookups.controller.ts:19) |
-| `GET` | `/lookups/project-tasks` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:73](../src/lookups/lookups.controller.ts:73) |
-| `GET` | `/lookups/projects` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:68](../src/lookups/lookups.controller.ts:68) |
-| `GET` | `/lookups/purchase-orders` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:104](../src/lookups/lookups.controller.ts:104) |
-| `GET` | `/lookups/sales-orders` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:94](../src/lookups/lookups.controller.ts:94) |
-| `GET` | `/lookups/suppliers` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:29](../src/lookups/lookups.controller.ts:29) |
-| `GET` | `/lookups/user-groups` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:99](../src/lookups/lookups.controller.ts:99) |
+| `GET` | `/lookups/project-tasks` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:81](../src/lookups/lookups.controller.ts:81) |
+| `GET` | `/lookups/projects` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:76](../src/lookups/lookups.controller.ts:76) |
+| `GET` | `/lookups/purchase-orders` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:112](../src/lookups/lookups.controller.ts:112) |
+| `GET` | `/lookups/sales-orders` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:102](../src/lookups/lookups.controller.ts:102) |
+| `GET` | `/lookups/suppliers` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:37](../src/lookups/lookups.controller.ts:37) |
+| `GET` | `/lookups/user-groups` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:107](../src/lookups/lookups.controller.ts:107) |
 | `GET` | `/lookups/users` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:14](../src/lookups/lookups.controller.ts:14) |
-| `GET` | `/lookups/warehouses` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:38](../src/lookups/lookups.controller.ts:38) |
+| `GET` | `/lookups/warehouses` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:46](../src/lookups/lookups.controller.ts:46) |
 | `GET` | `/marketing/campaigns` | `PERM` | MARKETING:view | `MARKETING` | [src/marketing/marketing.controller.ts:30](../src/marketing/marketing.controller.ts:30) |
 | `POST` | `/marketing/campaigns` | `PERM` | MARKETING:create | `MARKETING` | [src/marketing/marketing.controller.ts:42](../src/marketing/marketing.controller.ts:42) |
 | `DELETE` | `/marketing/campaigns/:id` | `PERM` | MARKETING:delete | `MARKETING` | [src/marketing/marketing.controller.ts:66](../src/marketing/marketing.controller.ts:66) |

@@ -1,5 +1,5 @@
 import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
-import { Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
 import { User } from '../users/entities/user.entity';
@@ -246,7 +246,38 @@ export class LookupsService {
     }));
   }
 
-  async getProducts(q?: string, limit?: number): Promise<ProductLookupItem[]> {
+  private toProductLookupItem(p: Product): ProductLookupItem {
+    return {
+      id: p.id,
+      code: p.sku,
+      sku: p.sku,
+      name: p.name,
+      unit: p.unit || 'cái',
+      category: p.category || null,
+    };
+  }
+
+  async getProducts(q?: string, limit?: number, ids?: number[]): Promise<ProductLookupItem[]> {
+    if (ids !== undefined) {
+      if (
+        !Array.isArray(ids) ||
+        ids.length > 200 ||
+        ids.some((id) => !Number.isSafeInteger(id) || id < 1)
+      ) {
+        throw new BadRequestException('ids phải gồm tối đa 200 số nguyên dương');
+      }
+      if (ids.length === 0) return [];
+
+      // Include inactive products so existing selections retain their display labels.
+      const products = await this.productRepo
+        .createQueryBuilder('p')
+        .select(['p.id', 'p.sku', 'p.name', 'p.unit', 'p.category'])
+        .where('p.id IN (:...ids)', { ids })
+        .orderBy('p.name', 'ASC')
+        .getMany();
+      return products.map((p) => this.toProductLookupItem(p));
+    }
+
     const take = resolveTake(q, limit);
     const qb = this.productRepo
       .createQueryBuilder('p')
@@ -261,14 +292,7 @@ export class LookupsService {
 
     qb.orderBy('p.name', 'ASC').take(take);
     const products = await qb.getMany();
-    return products.map((p) => ({
-      id: p.id,
-      code: p.sku,
-      sku: p.sku,
-      name: p.name,
-      unit: p.unit || 'cái',
-      category: p.category || null,
-    }));
+    return products.map((p) => this.toProductLookupItem(p));
   }
 
   async getCustomers(q?: string, limit?: number, actor?: ScopeActor | null): Promise<CustomerLookupItem[]> {

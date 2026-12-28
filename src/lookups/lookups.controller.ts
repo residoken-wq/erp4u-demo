@@ -17,8 +17,16 @@ export class LookupsController {
   }
 
   @Get('products')
-  getProducts(@Query('q') q?: string, @Query('limit') limit?: string) {
-    return this.lookupsService.getProducts(q, limit ? Number(limit) : undefined);
+  getProducts(
+    @Query('q') q?: string,
+    @Query('limit') limit?: string,
+    @Query('ids') ids?: string,
+  ) {
+    return this.lookupsService.getProducts(
+      q,
+      limit ? Number(limit) : undefined,
+      this.parseProductIds(ids),
+    );
   }
 
   @Get('customers')
@@ -127,5 +135,29 @@ export class LookupsController {
       throw new BadRequestException('limit phải là số nguyên dương');
     }
     return value;
+  }
+
+  private parseProductIds(ids?: string): number[] | undefined {
+    if (ids === undefined) return undefined;
+    if (typeof ids !== 'string' || !ids.trim()) {
+      throw new BadRequestException('ids phải là danh sách số nguyên dương cách nhau bởi dấu phẩy');
+    }
+
+    const parts = ids.split(',');
+    if (parts.length > 200) {
+      throw new BadRequestException('ids tối đa 200 phần tử');
+    }
+
+    const parsed: number[] = [];
+    for (const part of parts) {
+      const trimmed = part.trim();
+      const num = Number(trimmed);
+      if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(num) || num < 1) {
+        throw new BadRequestException('ids phải gồm các số nguyên dương');
+      }
+      parsed.push(num);
+    }
+
+    return Array.from(new Set(parsed));
   }
 }

@@ -276,6 +276,43 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     expect((res[0] as any).profit_margin).toBeUndefined();
   });
 
+  it('getProducts with ids returns matching products including inactive ones without price/cost', async () => {
+    const qb = createMockQueryBuilder([
+      { id: 10, sku: 'SP-001', name: 'Sản phẩm hoạt động', unit: 'cái', category: 'Áo', is_active: true, base_price: 50000, cost_price: 20000 },
+      { id: 11, sku: 'SP-002', name: 'Sản phẩm ngừng bán', unit: '', category: null, is_active: false, base_price: 80000, cost_price: 30000 },
+    ]);
+    mockProductRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    const controller = new LookupsController(service);
+    const res = await controller.getProducts(undefined, undefined, '10, 11, 10');
+
+    expect(qb.select).toHaveBeenCalledWith(['p.id', 'p.sku', 'p.name', 'p.unit', 'p.category']);
+    expect(qb.where).toHaveBeenCalledWith('p.id IN (:...ids)', { ids: [10, 11] });
+    expect(qb.where).not.toHaveBeenCalledWith('p.is_active = :active', expect.anything());
+    expect(qb.andWhere).not.toHaveBeenCalled();
+    expect(res).toEqual([
+      { id: 10, code: 'SP-001', sku: 'SP-001', name: 'Sản phẩm hoạt động', unit: 'cái', category: 'Áo' },
+      { id: 11, code: 'SP-002', sku: 'SP-002', name: 'Sản phẩm ngừng bán', unit: 'cái', category: null },
+    ]);
+    expect((res[0] as any).base_price).toBeUndefined();
+    expect((res[1] as any).cost_price).toBeUndefined();
+  });
+
+  it('getProducts rejects invalid ids format or > 200 ids with HTTP 400', async () => {
+    const controller = new LookupsController(service);
+    const over200 = Array.from({ length: 201 }, (_, i) => i + 1).join(',');
+    for (const invalidIds of ['', '   ', '0', '1,0', '-1', '1.5', 'abc', '1,,2', '1,', over200]) {
+      expect(() => controller.getProducts(undefined, undefined, invalidIds)).toThrow(BadRequestException);
+    }
+    expect(() => controller.getProducts(undefined, undefined, ['1', '2'] as unknown as string)).toThrow(
+      BadRequestException,
+    );
+
+    const over200Arr = Array.from({ length: 201 }, (_, i) => i + 1);
+    await expect(service.getProducts(undefined, undefined, over200Arr)).rejects.toThrow(BadRequestException);
+    await expect(service.getProducts(undefined, undefined, [0])).rejects.toThrow(BadRequestException);
+  });
+
   it('getMaterials returns category alongside id, code, name, unit without cost fields', async () => {
     const res = await service.getMaterials();
     expect(res).toEqual([
