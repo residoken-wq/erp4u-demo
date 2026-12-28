@@ -144,6 +144,15 @@ export interface ProductionMaterialCostLine {
 }
 
 export const SUPPLIER_TX_LIMIT = 500;
+const ISSUE_LIST_LIMIT = 500;
+
+function limitedIssues<T>(rows: T[]) {
+  return {
+    items: rows.slice(0, ISSUE_LIST_LIMIT),
+    truncated: rows.length > ISSUE_LIST_LIMIT,
+    limit: ISSUE_LIST_LIMIT,
+  };
+}
 
 export interface PurchaseReceiptDraftInput {
   items: {
@@ -2330,12 +2339,19 @@ export class InventoryService {
     });
   }
 
-  async getCompletedDeliveries() {
-    return this.deliveryRepo.find({
+  async getCompletedDeliveries(limited = false) {
+    const options = {
       where: { status: In(EXPORTED_DELIVERY_STATUSES) },
       relations: ['sales_order', 'sales_order.customer', 'items'],
-      order: { created_at: 'DESC' }
+    };
+    if (!limited) return this.deliveryRepo.find({ ...options, order: { created_at: 'DESC' } });
+
+    const rows = await this.deliveryRepo.find({
+      ...options,
+      order: { delivery_date: 'DESC', id: 'DESC' },
+      take: ISSUE_LIST_LIMIT + 1,
     });
+    return limitedIssues(rows);
   }
 
   async confirmStockExport(deliveryId: number, warehouseCode: string = 'KHO_TP', updated_by: string = 'System') {
@@ -2944,28 +2960,39 @@ export class InventoryService {
     return giRepo.findOne({ where: { id }, relations: ['items', 'items.material', 'supplier'] });
   }
 
-  async getGoodsIssues(query?: { po_id?: number; supplier_id?: number }) {
-    const where: any = {};
+  async getGoodsIssues(query?: { po_id?: number; supplier_id?: number }, limited = false) {
+    const where: { po_id?: number; supplier_id?: number } = {};
     if (query?.po_id) where.po_id = query.po_id;
     if (query?.supplier_id) where.supplier_id = query.supplier_id;
 
-    return this.goodsIssueRepo.find({
-      where,
-      relations: [
-        'items', 
-        'items.material', 
-        'supplier', 
-        'purchase_order', 
-        'purchase_order.pfo', 
-        'purchase_order.pfo.sales_order', 
-        'purchase_order.pfo.sales_order.customer', 
-        'purchase_order.child_pos', 
-        'purchase_order.child_pos.pfo', 
-        'purchase_order.child_pos.pfo.sales_order', 
-        'purchase_order.child_pos.pfo.sales_order.customer'
-      ],
-      order: { created_at: 'DESC' }
-    });
+    const relations = [
+      'items',
+      'items.material',
+      'supplier',
+      'purchase_order',
+      'purchase_order.pfo',
+      'purchase_order.pfo.sales_order',
+      'purchase_order.pfo.sales_order.customer',
+      'purchase_order.child_pos',
+      'purchase_order.child_pos.pfo',
+      'purchase_order.child_pos.pfo.sales_order',
+      'purchase_order.child_pos.pfo.sales_order.customer'
+    ];
+    if (!limited) return this.goodsIssueRepo.find({ where, relations, order: { created_at: 'DESC' } });
+
+    const order = { updated_at: 'DESC', id: 'DESC' } as const;
+    const draftWhere = { ...where, status: GoodsIssueStatus.DRAFT };
+    const [drafts, draft_count] = await Promise.all([
+      this.goodsIssueRepo.find({ where: draftWhere, relations, order, take: ISSUE_LIST_LIMIT + 1 }),
+      this.goodsIssueRepo.count({ where: draftWhere }),
+    ]);
+    // Reserve space for every draft before filling the remaining slots and one lookahead row.
+    const remaining = ISSUE_LIST_LIMIT + 1 - drafts.length;
+    const others = remaining > 0 ? await this.goodsIssueRepo.find({
+      where: { ...where, status: Not(GoodsIssueStatus.DRAFT) },
+      relations, order, take: remaining,
+    }) : [];
+    return { ...limitedIssues([...drafts, ...others]), draft_count };
   }
 
   async getUnlinkedIssues(pfoId: number, supplierId?: number) {
