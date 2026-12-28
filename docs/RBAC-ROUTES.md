@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T07:42:27.947Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T07:59:26.530Z
 
 ## Tổng quan theo tầng
 
@@ -173,20 +173,20 @@
 | `POST` | `/hr/leaves` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:163](../src/hr/hr.controller.ts:163) |
 | `DELETE` | `/hr/leaves/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:181](../src/hr/hr.controller.ts:181) |
 | `PUT` | `/hr/leaves/:id/approve` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:170](../src/hr/hr.controller.ts:170) |
-| `GET` | `/hr/me` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:41](../src/hr/hr-me.controller.ts:41) |
-| `GET` | `/hr/me/assets` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:146](../src/hr/hr-me.controller.ts:146) |
-| `GET` | `/hr/me/attendances` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:47](../src/hr/hr-me.controller.ts:47) |
-| `GET` | `/hr/me/attendances/:id` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:62](../src/hr/hr-me.controller.ts:62) |
-| `GET` | `/hr/me/balance` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:153](../src/hr/hr-me.controller.ts:153) |
-| `POST` | `/hr/me/check-in` | `AUTH` | selfOr(HR:create) | `HR` | [src/hr/hr-me.controller.ts:164](../src/hr/hr-me.controller.ts:164) |
-| `POST` | `/hr/me/check-out` | `AUTH` | selfOr(HR:create) | `HR` | [src/hr/hr-me.controller.ts:171](../src/hr/hr-me.controller.ts:171) |
-| `GET` | `/hr/me/leaves` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:76](../src/hr/hr-me.controller.ts:76) |
-| `POST` | `/hr/me/leaves` | `AUTH` | selfOr(HR:create) | `HR` | [src/hr/hr-me.controller.ts:101](../src/hr/hr-me.controller.ts:101) |
-| `GET` | `/hr/me/leaves/:id` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:87](../src/hr/hr-me.controller.ts:87) |
-| `GET` | `/hr/me/payslips` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:117](../src/hr/hr-me.controller.ts:117) |
-| `GET` | `/hr/me/payslips/:id` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:132](../src/hr/hr-me.controller.ts:132) |
-| `GET` | `/hr/me/reviews` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:178](../src/hr/hr-me.controller.ts:178) |
-| `POST` | `/hr/me/reviews/:id/submit` | `AUTH` | selfOr(HR:create) | `HR` | [src/hr/hr-me.controller.ts:185](../src/hr/hr-me.controller.ts:185) |
+| `GET` | `/hr/me` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:51](../src/hr/hr-me.controller.ts:51) |
+| `GET` | `/hr/me/assets` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:156](../src/hr/hr-me.controller.ts:156) |
+| `GET` | `/hr/me/attendances` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:57](../src/hr/hr-me.controller.ts:57) |
+| `GET` | `/hr/me/attendances/:id` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:72](../src/hr/hr-me.controller.ts:72) |
+| `GET` | `/hr/me/balance` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:163](../src/hr/hr-me.controller.ts:163) |
+| `POST` | `/hr/me/check-in` | `AUTH` | selfOr(HR:create) | `HR` | [src/hr/hr-me.controller.ts:174](../src/hr/hr-me.controller.ts:174) |
+| `POST` | `/hr/me/check-out` | `AUTH` | selfOr(HR:create) | `HR` | [src/hr/hr-me.controller.ts:181](../src/hr/hr-me.controller.ts:181) |
+| `GET` | `/hr/me/leaves` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:86](../src/hr/hr-me.controller.ts:86) |
+| `POST` | `/hr/me/leaves` | `AUTH` | selfOr(HR:create) | `HR` | [src/hr/hr-me.controller.ts:111](../src/hr/hr-me.controller.ts:111) |
+| `GET` | `/hr/me/leaves/:id` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:97](../src/hr/hr-me.controller.ts:97) |
+| `GET` | `/hr/me/payslips` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:127](../src/hr/hr-me.controller.ts:127) |
+| `GET` | `/hr/me/payslips/:id` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:142](../src/hr/hr-me.controller.ts:142) |
+| `GET` | `/hr/me/reviews` | `AUTH` | selfOr(HR:view) | `HR` | [src/hr/hr-me.controller.ts:188](../src/hr/hr-me.controller.ts:188) |
+| `POST` | `/hr/me/reviews/:id/submit` | `AUTH` | selfOr(HR:create) | `HR` | [src/hr/hr-me.controller.ts:195](../src/hr/hr-me.controller.ts:195) |
 | `GET` | `/hr/payslips` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:257](../src/hr/hr.controller.ts:257) |
 | `POST` | `/hr/payslips` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:308](../src/hr/hr.controller.ts:308) |
 | `DELETE` | `/hr/payslips/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:350](../src/hr/hr.controller.ts:350) |
