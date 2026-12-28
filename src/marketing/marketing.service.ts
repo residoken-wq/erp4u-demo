@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Not } from 'typeorm';
+import { LIST_LIMIT, limitedList, listWithOpenRows, newestFirst } from '../common/limited-list';
 import { MarketingCampaign, CampaignStatus, CampaignType } from './entities/marketing-campaign.entity';
 import { CustomerSegment, SegmentType } from './entities/customer-segment.entity';
 import { AutomationWorkflow, WorkflowStatus } from './entities/automation-workflow.entity';
@@ -31,6 +32,11 @@ export class MarketingService {
             order: { created_at: 'DESC' },
             relations: ['created_by'],
         });
+    }
+
+    findLimitedCampaigns() {
+        const live = In([CampaignStatus.RUNNING, CampaignStatus.SCHEDULED]);
+        return listWithOpenRows(this.campaignRepo, { status: live }, { status: Not(live) }, ['created_by']);
     }
 
     async findCampaignById(id: number): Promise<MarketingCampaign> {
@@ -77,6 +83,10 @@ export class MarketingService {
         return this.segmentRepo.find({
             order: { created_at: 'DESC' },
         });
+    }
+
+    async findLimitedSegments() {
+        return limitedList(...await this.segmentRepo.findAndCount({ order: newestFirst, take: LIST_LIMIT }));
     }
 
     async findSegmentById(id: number): Promise<CustomerSegment> {

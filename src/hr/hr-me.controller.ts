@@ -190,8 +190,9 @@ export class HrMeController {
 
   @Get('reviews')
   @AuthOnly({ selfOr: { module: 'HR', action: 'view' } })
-  async getMyReviews(@Request() req: any) {
+  async getMyReviews(@Request() req: any, @Query('limit_mode') limitMode?: string) {
     const employee = await this.resolveMyEmployee(req);
+    if (limitMode === '1') return this.hrService.findLimitedEmployeeReviews(employee.id);
     return this.hrService.findEmployeeReviews(employee.id);
   }
 

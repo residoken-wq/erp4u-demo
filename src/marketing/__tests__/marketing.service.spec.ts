@@ -1,7 +1,8 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { In } from 'typeorm';
+import { MarketingController } from '../marketing.controller';
+import { In, Not } from 'typeorm';
 import { MarketingService } from '../marketing.service';
 import { MarketingCampaign, CampaignStatus, CampaignType } from '../entities/marketing-campaign.entity';
 import { CustomerSegment, SegmentType } from '../entities/customer-segment.entity';
@@ -110,6 +111,34 @@ describe('MarketingService (Unit Tests / TEST-COV5)', () => {
     }).compile();
 
     service = module.get<MarketingService>(MarketingService);
+  });
+
+  it('keeps running and scheduled campaigns, then fills the cap with recent history', async () => {
+    const controller = new MarketingController(service);
+    const open = [CampaignStatus.RUNNING, CampaignStatus.SCHEDULED];
+    const live = open.map((status, id) => ({ id, status, created_at: new Date(0) }));
+    mockCampaignRepo.find.mockResolvedValueOnce(live);
+    const recent = Array.from({ length: 498 }, (_, i) => ({ id: i + 2, created_at: new Date(i + 1) }));
+    mockCampaignRepo.findAndCount = jest.fn().mockResolvedValue([recent, 600]);
+    const page = await controller.getAllCampaigns('1');
+    expect(mockCampaignRepo.find).toHaveBeenCalledWith({ where: { status: In(open) }, relations: ['created_by'] });
+    expect(mockCampaignRepo.findAndCount).toHaveBeenCalledWith({
+      where: { status: Not(In(open)) }, relations: ['created_by'], take: 498,
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
+    expect(page).toEqual({ items: [...recent.reverse(), live[1], live[0]], limit: 500, total: 602, truncated: true });
+    await expect(controller.getAllCampaigns()).resolves.toEqual([]);
+    expect(mockCampaignRepo.find).toHaveBeenLastCalledWith({ relations: ['created_by'], order: { created_at: 'DESC' } });
+  });
+
+  it('caps segments only for the list, keeping the legacy selector response', async () => {
+    const controller = new MarketingController(service);
+    const items = Array.from({ length: 500 }, (_, id) => ({ id }));
+    mockSegmentRepo.findAndCount = jest.fn().mockResolvedValue([items, 501]);
+    await expect(controller.getAllSegments('1')).resolves.toEqual({ items, limit: 500, total: 501, truncated: true });
+    expect(mockSegmentRepo.findAndCount).toHaveBeenCalledWith({ order: { created_at: 'DESC', id: 'DESC' }, take: 500 });
+    await expect(controller.getAllSegments()).resolves.toEqual(segments);
+    expect(mockSegmentRepo.find).toHaveBeenCalledWith({ order: { created_at: 'DESC' } });
   });
 
   describe('Campaigns CRUD & status transitions', () => {

@@ -625,7 +625,8 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('review-campaigns')
-    findAllReviewCampaigns() {
+    findAllReviewCampaigns(@Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.hrService.findLimitedReviewCampaigns();
         return this.hrService.findAllReviewCampaigns();
     }
 

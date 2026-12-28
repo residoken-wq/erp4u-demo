@@ -1,3 +1,4 @@
+import { useTabList, listNotice, type LimitedList } from './useTabList';
 import React, { useState, useEffect } from 'react';
 import { Tabs, Table, Button, Modal, Form, Input, Select, DatePicker, Tag, message, Space, Popconfirm, InputNumber, AutoComplete } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SendOutlined } from '@ant-design/icons';
@@ -21,14 +22,14 @@ const Review360Tab: React.FC<Props> = ({ employees }) => {
     const [editingQ, setEditingQ] = useState<any>(null);
 
     // Campaigns State
-    const [campaigns, setCampaigns] = useState<any[]>([]);
+    const [campaigns, loadCampaigns, loadingCampaigns] = useTabList<LimitedList>(
+        activeTab === 'campaigns', async () => (await api.get('/hr/review-campaigns?limit_mode=1')).data, []);
     const [cModal, setCModal] = useState(false);
     const [cForm] = Form.useForm();
     const [editingC, setEditingC] = useState<any>(null);
 
     useEffect(() => {
         loadQuestions();
-        loadCampaigns();
     }, []);
 
     // Derived dynamic categories from question bank
@@ -69,13 +70,6 @@ const Review360Tab: React.FC<Props> = ({ employees }) => {
     };
 
     // --- Campaigns Logic ---
-    const loadCampaigns = async () => {
-        try {
-            const res = await api.get('/hr/review-campaigns');
-            setCampaigns(res.data);
-        } catch (e) { console.error(e); }
-    };
-
     const handleSaveC = async (values: any) => {
         try {
             const config_json = dynamicCategories.map(cat => ({
@@ -178,8 +172,10 @@ const Review360Tab: React.FC<Props> = ({ employees }) => {
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => { cForm.resetFields(); setCModal(true); }} style={{ marginBottom: 16 }}>
                     Tạo đợt đánh giá
                 </Button>
+                {listNotice(campaigns)}
                 <Table
-                    dataSource={campaigns}
+                    loading={loadingCampaigns}
+                    dataSource={campaigns?.items ?? []}
                     rowKey="id"
                     size="small"
                     columns={[

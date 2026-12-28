@@ -9,6 +9,8 @@ import {
 import usePermission from '../hooks/usePermission';
 import api from '../utils/api';
 
+import { useTabList, listNotice, type LimitedList } from '../components/hr/useTabList';
+
 // Import HR Components
 import EmployeesTab from '../components/hr/EmployeesTab';
 import AttendanceTab from '../components/hr/AttendanceTab';

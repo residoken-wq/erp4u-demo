@@ -29,11 +29,7 @@ import { TenantContext } from '../common/tenancy/tenant-context';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, monthBoundsVN, shiftBusinessDate, toBusinessDate, todayVN } from '../common/business-date';
-
-const HR_LIST_LIMIT = 500;
-function limitedList<T>(items: T[], total: number) {
-    return { items, total, limit: HR_LIST_LIMIT, truncated: items.length < total };
-}
+import { LIST_LIMIT as HR_LIST_LIMIT, limitedList, listWithOpenRows } from '../common/limited-list';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -2058,6 +2054,11 @@ You MUST return ONLY a valid JSON object in this structure:
         return this.reviewCampaignRepo.find({ order: { created_at: 'DESC' } });
     }
 
+    findLimitedReviewCampaigns() {
+        return listWithOpenRows(this.reviewCampaignRepo,
+            { status: Not(CampaignStatus.COMPLETED) }, { status: CampaignStatus.COMPLETED });
+    }
+
     async createReviewCampaign(data: Partial<ReviewCampaign> & { participant_ids?: number[] }, manager?: EntityManager) {
         const { participant_ids, ...campaignData } = data;
         const repo = manager?.getRepository(ReviewCampaign) ?? this.reviewCampaignRepo;
@@ -2155,6 +2156,13 @@ You MUST return ONLY a valid JSON object in this structure:
             relations: ['campaign', 'reviewer', 'reviewee'],
             order: { created_at: 'DESC' }
         });
+    }
+
+    findLimitedEmployeeReviews(reviewerId: number) {
+        return listWithOpenRows(this.employeeReviewRepo,
+            { reviewer_id: reviewerId, status: Not(ReviewStatus.SUBMITTED) },
+            { reviewer_id: reviewerId, status: ReviewStatus.SUBMITTED },
+            ['campaign', 'reviewer', 'reviewee']);
     }
 
     async submitEmployeeReview(id: number, answers: any, { generateFeedback = true } = {}) {
