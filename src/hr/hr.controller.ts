@@ -1,4 +1,5 @@
 import { Controller, Get, Header, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe, ForbiddenException } from '@nestjs/common';
+import { withSafeUser, withSafeUsers } from './hr-user-view';
 import { EmployeeDirectory, HrSensitiveInterceptor, SkipHrSensitive } from './hr-sensitive.interceptor';
 import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
@@ -53,24 +54,24 @@ export class HrController {
     @Perm('HR', 'view')
     @EmployeeDirectory()
     @Get('employees')
-    findAllEmployees() {
-        return this.hrService.findAllEmployees();
+    async findAllEmployees() {
+        return withSafeUsers(await this.hrService.findAllEmployees(), 'user');
     }
 
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @EmployeeDirectory()
     @Get('employees/by-user/:userId')
-    findEmployeeByUserId(@Param('userId') userId: string) {
-        return this.hrService.findEmployeeByUserId(+userId);
+    async findEmployeeByUserId(@Param('userId') userId: string) {
+        return withSafeUser(await this.hrService.findEmployeeByUserId(+userId) as any, 'user');
     }
 
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @EmployeeDirectory()
     @Get('employees/:id')
-    findOneEmployee(@Param('id') id: string) {
-        return this.hrService.findOneEmployee(+id);
+    async findOneEmployee(@Param('id') id: string) {
+        return withSafeUser(await this.hrService.findOneEmployee(+id), 'user');
     }
 
     @RequirePermission('HR', 'can_create')
@@ -156,8 +157,8 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('leaves')
-    findAllLeaves(@Query('status') status?: LeaveStatus) {
-        return this.hrService.findAllLeaves(status);
+    async findAllLeaves(@Query('status') status?: LeaveStatus) {
+        return withSafeUsers(await this.hrService.findAllLeaves(status), 'approved_by');
     }
 
     @RequirePermission('HR', 'can_create')
