@@ -118,14 +118,13 @@ export class CashAccountsController {
     @Query('month') month?: string,
     @Query('search') search?: string,
     @Req() req?: any,
+    @Query('count_only') countOnly?: string,
   ) {
     await this.ownerScope?.requireAll(req?.user);
-    return this.service.getUnclassifiedTransactions({
-      type,
-      status,
-      month,
-      search,
-    });
+    const query = { type, status, month, search };
+    return countOnly === '1'
+      ? this.service.countUnclassifiedTransactions(query)
+      : this.service.getUnclassifiedTransactions(query);
   }
 
   @Perm('FINANCE', 'view')

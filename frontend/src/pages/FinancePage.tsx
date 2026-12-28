@@ -174,7 +174,7 @@ const FinancePage: React.FC = () => {
                     .then(({ data }) => ({ data, unavailableMessage: null }))
                     .catch(error => ({ data: { count: 0 }, unavailableMessage: classifyListError(error).unavailableMessage })),
                 api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: [] })),
-                api.get(`/finance/cash-accounts/unclassified`)
+                api.get(`/finance/cash-accounts/unclassified?count_only=1`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
                     .catch(error => ({ data: { total: 0 }, unavailableMessage: classifyListError(error).unavailableMessage })),
             ]);

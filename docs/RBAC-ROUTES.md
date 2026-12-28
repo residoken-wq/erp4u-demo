@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T06:27:03.609Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T06:44:21.850Z
 
 ## Tổng quan theo tầng
 
@@ -87,13 +87,13 @@
 | `GET` | `/files/s/*` | `PUBLIC` | - | `CORE` | [src/files/files.controller.ts:33](../src/files/files.controller.ts:33) |
 | `POST` | `/files/sign` | `AUTH` | AUTH | `CORE` | [src/files/files.controller.ts:21](../src/files/files.controller.ts:21) |
 | `GET` | `/finance/cash-accounts` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:35](../src/finance/cash-accounts.controller.ts:35) |
-| `POST` | `/finance/cash-accounts` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/cash-accounts.controller.ts:154](../src/finance/cash-accounts.controller.ts:154) |
-| `DELETE` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/cash-accounts.controller.ts:175](../src/finance/cash-accounts.controller.ts:175) |
-| `GET` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:147](../src/finance/cash-accounts.controller.ts:147) |
-| `PUT` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:161](../src/finance/cash-accounts.controller.ts:161) |
-| `POST` | `/finance/cash-accounts/:id/set-default` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:168](../src/finance/cash-accounts.controller.ts:168) |
-| `POST` | `/finance/cash-accounts/allocate` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:139](../src/finance/cash-accounts.controller.ts:139) |
-| `GET` | `/finance/cash-accounts/allocation-logs` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:131](../src/finance/cash-accounts.controller.ts:131) |
+| `POST` | `/finance/cash-accounts` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/cash-accounts.controller.ts:153](../src/finance/cash-accounts.controller.ts:153) |
+| `DELETE` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/cash-accounts.controller.ts:174](../src/finance/cash-accounts.controller.ts:174) |
+| `GET` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:146](../src/finance/cash-accounts.controller.ts:146) |
+| `PUT` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:160](../src/finance/cash-accounts.controller.ts:160) |
+| `POST` | `/finance/cash-accounts/:id/set-default` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:167](../src/finance/cash-accounts.controller.ts:167) |
+| `POST` | `/finance/cash-accounts/allocate` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:138](../src/finance/cash-accounts.controller.ts:138) |
+| `GET` | `/finance/cash-accounts/allocation-logs` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:130](../src/finance/cash-accounts.controller.ts:130) |
 | `GET` | `/finance/cash-accounts/defaults` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:52](../src/finance/cash-accounts.controller.ts:52) |
 | `PUT` | `/finance/cash-accounts/defaults` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:59](../src/finance/cash-accounts.controller.ts:59) |
 | `GET` | `/finance/cash-accounts/ledger` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:66](../src/finance/cash-accounts.controller.ts:66) |
