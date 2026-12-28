@@ -438,4 +438,20 @@ describe('ShippingController.getAllDeliveries limit_mode=1 cap & summary', () =>
       ],
     });
   });
+
+  it('áp lại phạm vi người bán khi đọc chi tiết (không chỉ lọc theo ID)', async () => {
+    const dataset = makeDeliveries(30);
+    const ownerId = dataset[0].sales_order?.customer_id;
+    const scope = { sql: 'owner_scope_test', parameters: { ownerId } };
+    const { controller, createdQbs } = createInMemoryHarness(dataset, scope as any);
+
+    const res: any = await controller.getAllDeliveries(undefined, undefined, undefined, undefined, undefined, { user: { id: 9, groupId: 1 } }, '1');
+
+    const [summaryQb, idQb, detailQb] = createdQbs;
+    expect(summaryQb.andWhere).toHaveBeenCalledWith(scope.sql, scope.parameters);
+    expect(idQb.andWhere).toHaveBeenCalledWith(scope.sql, scope.parameters);
+    expect(detailQb.andWhere).toHaveBeenCalledWith(scope.sql, scope.parameters);
+    expect(res.items.length).toBeGreaterThan(0);
+    expect(res.items.every((d: any) => dataset.find((r) => r.id === d.id)?.sales_order?.customer_id === ownerId)).toBe(true);
+  });
 });

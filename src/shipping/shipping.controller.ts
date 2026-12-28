@@ -324,8 +324,11 @@ export class ShippingController {
 
             let deliveries: SalesDelivery[] = [];
             if (pageIds.length > 0) {
-                deliveries = await this.buildDeliveryDetailQuery()
-                    .where('d.id IN (:...pageIds)', { pageIds })
+                const detailQb = this.buildDeliveryDetailQuery()
+                    .where('d.id IN (:...pageIds)', { pageIds });
+                // Áp lại phạm vi + bộ lọc khi đọc chi tiết (như bản đủ), phòng dữ liệu đổi giữa hai lần đọc.
+                this.applyDeliveriesFilters(detailQb, scope, filters);
+                deliveries = await detailQb
                     .orderBy('d.delivery_date', 'DESC')
                     .addOrderBy('d.created_at', 'DESC')
                     .addOrderBy('d.id', 'DESC')

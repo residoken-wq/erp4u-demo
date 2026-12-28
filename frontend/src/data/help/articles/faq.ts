@@ -1510,7 +1510,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:358",
             "frontend/src/pages/settings/ShippingCarriersTab.tsx:570",
             "src/shipping/shipping.controller.ts:280",
-            "src/shipping/shipping.controller.ts:437",
+            "src/shipping/shipping.controller.ts:440",
         ],
         related: ["ADM-022","ADM-024","INV-025"],
         deepLink: { label: "Mở màn hình", path: "/system/settings" },

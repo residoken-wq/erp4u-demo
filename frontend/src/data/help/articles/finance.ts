@@ -578,7 +578,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/FinancePage.tsx:1069',
             'src/shipping/shipping.controller.ts:28',
             'src/shipping/shipping.controller.ts:64',
-            'src/shipping/shipping.controller.ts:497',
+            'src/shipping/shipping.controller.ts:500',
             'src/finance/finance.service.ts:1171',
             'src/finance/finance.service.ts:1291',
         ],
