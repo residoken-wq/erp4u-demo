@@ -2756,40 +2756,55 @@ export class SalesReturnService {
     return this.enrichReturnsWithAccountingData(list);
   }
 
-  async listForFinance(filters?: {
-    status?: string;
-    search?: string;
-  }, actor?: ScopeActor | null): Promise<SalesReturn[]> {
+  private async financeQuery(
+    filters: Pick<SalesReturnFilters, 'status' | 'search'> | undefined,
+    actor: ScopeActor | null | undefined,
+    options: FindManyOptions<SalesReturn>,
+  ) {
     const allowedStatuses: SalesReturnStatus[] =
       filters?.status && filters.status !== 'ALL'
         ? [filters.status as SalesReturnStatus]
         : ['RECEIVED', 'COMPLETED'];
 
-    const options: FindManyOptions<SalesReturn> = {
-      where: { status: In(allowedStatuses) },
+    const criteria = { ...options, where: { status: In(allowedStatuses) } };
+    const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'owner') : null;
+    const scoped = scope
+      ? this.returnRepo.createQueryBuilder('sr').setFindOptions(criteria)
+        .innerJoin('sales_orders', 'owner', 'owner.id = sr.sales_order_id')
+        .andWhere(scope.sql, scope.parameters)
+      : null;
+    return { criteria, scoped };
+  }
+
+  private filterFinanceReturns(list: SalesReturn[], search?: string) {
+    const q = search?.trim().toLowerCase();
+    return q ? list.filter((r) =>
+      r.return_code?.toLowerCase().includes(q) ||
+      r.order_code?.toLowerCase().includes(q) ||
+      (r.customer_name || '').toLowerCase().includes(q),
+    ) : list;
+  }
+
+  async countForFinance(filters?: Pick<SalesReturnFilters, 'status' | 'search'>, actor?: ScopeActor | null) {
+    const search = filters?.search?.trim();
+    const { criteria, scoped } = await this.financeQuery(filters, actor, search
+      ? { select: ['id', 'return_code', 'order_code', 'customer_name'] }
+      : {});
+    if (!search) {
+      return { count: scoped ? await scoped.getCount() : await this.returnRepo.count(criteria) };
+    }
+    // Preserve literal substring matching (including % and _) without loading items.
+    const rows = scoped ? await scoped.getMany() : await this.returnRepo.find(criteria);
+    return { count: this.filterFinanceReturns(rows, search).length };
+  }
+
+  async listForFinance(filters?: Pick<SalesReturnFilters, 'status' | 'search'>, actor?: ScopeActor | null): Promise<SalesReturn[]> {
+    const { criteria, scoped } = await this.financeQuery(filters, actor, {
       relations: ['items'],
       order: { created_at: 'DESC' },
-    };
-    const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'owner') : null;
-    const list = scope
-      ? await this.returnRepo.createQueryBuilder('sr').setFindOptions(options)
-        .innerJoin('sales_orders', 'owner', 'owner.id = sr.sales_order_id')
-        .andWhere(scope.sql, scope.parameters).getMany()
-      : await this.returnRepo.find(options);
-
-    const filtered =
-      filters?.search && filters.search.trim()
-        ? list.filter((r) => {
-            const q = filters.search!.trim().toLowerCase();
-            return (
-              r.return_code?.toLowerCase().includes(q) ||
-              r.order_code?.toLowerCase().includes(q) ||
-              (r.customer_name || '').toLowerCase().includes(q)
-            );
-          })
-        : list;
-
-    return this.enrichReturnsWithAccountingData(filtered);
+    });
+    const list = scoped ? await scoped.getMany() : await this.returnRepo.find(criteria);
+    return this.enrichReturnsWithAccountingData(this.filterFinanceReturns(list, filters?.search));
   }
 
   async listByOrder(salesOrderId: number): Promise<SalesReturn[]> {

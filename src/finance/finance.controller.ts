@@ -196,11 +196,15 @@ export class FinanceController {
     @Query('status') status?: string,
     @Query('search') search?: string,
     @Req() req?: any,
+    @Query('count_only') countOnly?: string,
   ) {
     if (!this.salesReturnService) {
       throw new BadRequestException('SalesReturnService chưa sẵn sàng');
     }
-    return this.salesReturnService.listForFinance({ status, search }, req?.user ?? null);
+    const actor = req?.user ?? null;
+    return countOnly === '1'
+      ? this.salesReturnService.countForFinance({ status, search }, actor)
+      : this.salesReturnService.listForFinance({ status, search }, actor);
   }
 
   @Perm('FINANCE', 'view')
