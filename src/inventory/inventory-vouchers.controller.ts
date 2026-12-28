@@ -60,12 +60,17 @@ export class InventoryVouchersController {
     @Query('type') type?: string,
     @Query('status') status?: string,
     @Query('warehouse_code') warehouseCode?: string,
+    @Query('limit_mode') limitMode?: string,
   ) {
-    return this.vouchersService.list({
+    const filters = {
       type,
       status,
       warehouse_code: warehouseCode,
-    });
+    };
+    if (limitMode === '1') {
+      return this.vouchersService.listLimited(filters);
+    }
+    return this.vouchersService.list(filters);
   }
 
   @Perm('INVENTORY', 'create')

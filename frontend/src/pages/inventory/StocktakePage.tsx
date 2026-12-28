@@ -99,6 +99,8 @@ const StocktakePage: React.FC = () => {
   const canViewCost = canViewInventoryCost || canViewFinanceCost;
   const [loading, setLoading] = useState(false);
   const [vouchers, setVouchers] = useState<any[]>([]);
+  const [vouchersTruncated, setVouchersTruncated] = useState(false);
+  const [vouchersLimit, setVouchersLimit] = useState(500);
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
@@ -137,13 +139,16 @@ const StocktakePage: React.FC = () => {
     setLoading(true);
     try {
       const [vRes, wRes, pRes, mRes, cRes] = await Promise.all([
-        api.get('/inventory/vouchers?type=COUNT,COUNT_REVERSAL'),
+        api.get('/inventory/vouchers?type=COUNT,COUNT_REVERSAL&limit_mode=1'),
         api.get('/lookups/warehouses?includeInactive=true').catch(() => ({ data: [] })),
         api.get('/lookups/products').catch(() => ({ data: [] })),
         api.get('/lookups/materials').catch(() => ({ data: [] })),
         api.get('/lookups/categories').catch(() => ({ data: [] })),
       ]);
-      setVouchers(Array.isArray(vRes.data) ? vRes.data : []);
+      const vBody = vRes.data;
+      setVouchers(Array.isArray(vBody) ? vBody : Array.isArray(vBody?.items) ? vBody.items : []);
+      setVouchersTruncated(!Array.isArray(vBody) && vBody?.truncated === true);
+      setVouchersLimit(Number(vBody?.limit) || 500);
       setWarehouses(Array.isArray(wRes.data) ? wRes.data : []);
       setProducts(Array.isArray(pRes.data) ? pRes.data : []);
       setMaterials(Array.isArray(mRes.data) ? mRes.data : []);
@@ -939,6 +944,15 @@ const StocktakePage: React.FC = () => {
           message="Quy trình kiểm kê chuẩn (Q5)"
           description="Khi lập phiếu, hệ thống chụp tồn sổ (snapshot) và mốc thời gian/lịch sử của từng mặt hàng trong phạm vi chọn. Nếu tồn kho phát sinh giao dịch sau lúc chụp, hệ thống từ chối chốt dòng biến động và yêu cầu chụp lại số sổ để đếm lại."
         />
+
+        {vouchersTruncated && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={`Danh sách chỉ hiện tối đa ${vouchersLimit} phiếu: phiếu nháp (cần xử lý) được xếp trước, sau đó đến các phiếu gần nhất. Phiếu cũ hơn không hiển thị ở đây.`}
+          />
+        )}
 
         <Table
           loading={loading}

@@ -58,6 +58,8 @@ const OpeningStockPage: React.FC = () => {
   const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('INVENTORY');
   const [loading, setLoading] = useState(false);
   const [vouchers, setVouchers] = useState<any[]>([]);
+  const [vouchersTruncated, setVouchersTruncated] = useState(false);
+  const [vouchersLimit, setVouchersLimit] = useState(500);
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
@@ -86,12 +88,15 @@ const OpeningStockPage: React.FC = () => {
     setLoading(true);
     try {
       const [vRes, wRes, pRes, mRes] = await Promise.all([
-        api.get('/inventory/vouchers?type=OPENING'),
+        api.get('/inventory/vouchers?type=OPENING&limit_mode=1'),
         api.get('/lookups/warehouses?includeInactive=true').catch(() => ({ data: [] })),
         api.get('/lookups/products').catch(() => ({ data: [] })),
         api.get('/lookups/materials').catch(() => ({ data: [] })),
       ]);
-      setVouchers(Array.isArray(vRes.data) ? vRes.data : []);
+      const vBody = vRes.data;
+      setVouchers(Array.isArray(vBody) ? vBody : Array.isArray(vBody?.items) ? vBody.items : []);
+      setVouchersTruncated(!Array.isArray(vBody) && vBody?.truncated === true);
+      setVouchersLimit(Number(vBody?.limit) || 500);
       setWarehouses(Array.isArray(wRes.data) ? wRes.data : []);
       setProducts(Array.isArray(pRes.data) ? pRes.data : []);
       setMaterials(Array.isArray(mRes.data) ? mRes.data : []);
@@ -469,6 +474,15 @@ const OpeningStockPage: React.FC = () => {
           style={{ marginBottom: 16 }}
           message="Quy tắc chốt tồn đầu kỳ (Q4): Chặn chốt nếu cặp (Kho, SKU/NPL) đã có StockHistory hoặc số dư tồn hiện hữu. Sau khi chốt, phiếu không thể sửa hoặc chốt lại; nếu sai sót hãy lập phiếu điều chỉnh có kiểm soát."
         />
+
+        {vouchersTruncated && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={`Danh sách chỉ hiện tối đa ${vouchersLimit} phiếu: phiếu nháp (cần xử lý) được xếp trước, sau đó đến các phiếu gần nhất. Phiếu cũ hơn không hiển thị ở đây.`}
+          />
+        )}
 
         <Table
           loading={loading}
