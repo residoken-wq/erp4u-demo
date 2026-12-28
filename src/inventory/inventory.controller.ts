@@ -273,8 +273,8 @@ export class InventoryController {
 
   @Perm('INVENTORY', 'view')
   @Get('deliveries/completed')
-  async getCompletedDeliveries() {
-    return this.inventoryService.getCompletedDeliveries();
+  async getCompletedDeliveries(@Query('limit_mode') limitMode?: string) {
+    return this.inventoryService.getCompletedDeliveries(limitMode === '1');
   }
 
   @Perm('INVENTORY', 'create')
@@ -359,11 +359,15 @@ export class InventoryController {
 
   @Perm('INVENTORY', 'view')
   @Get('goods-issue')
-  async getGoodsIssues(@Query('po_id') poId?: string, @Query('supplier_id') supplierId?: string) {
+  async getGoodsIssues(
+    @Query('po_id') poId?: string,
+    @Query('supplier_id') supplierId?: string,
+    @Query('limit_mode') limitMode?: string,
+  ) {
     const query: any = {};
     if (poId) query.po_id = Number(poId);
     if (supplierId) query.supplier_id = Number(supplierId);
-    return this.inventoryService.getGoodsIssues(query);
+    return this.inventoryService.getGoodsIssues(query, limitMode === '1');
   }
 
   @Perm('INVENTORY', 'view')

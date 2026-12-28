@@ -45,6 +45,12 @@ const DEFAULT_WAREHOUSES = [
     { code: 'KHO_THANH_LY', name: 'Kho Thanh Lý', color: 'gray', allowedTypes: ['PRODUCT', 'MATERIAL'], is_active: true, is_system: true, type: 'LIQUIDATION' },
 ];
 
+type IssueList = { items: any[]; truncated?: boolean; draft_count?: number };
+
+function readIssueList(data: IssueList | any[] | null): IssueList {
+    return Array.isArray(data) ? { items: data } : data ?? { items: [] };
+}
+
 const InventoryPage: React.FC = () => {
     const { pending, start, finish } = usePendingActions<number | 'receipt' | 'reset' | 'adjust' | 'transfer' | 'convertBtp'>();
     const confirmingReceipt = pending.has('receipt');
@@ -78,9 +84,10 @@ const InventoryPage: React.FC = () => {
     const [history, setHistory] = useState<any[]>([]);
     const [pendingReceipts, setPendingReceipts] = useState<any[]>([]);
     const [pendingDeliveries, setPendingDeliveries] = useState<any[]>([]); // <--- New State: Pending Export Requests
-    const [completedDeliveries, setCompletedDeliveries] = useState<any[]>([]); // <--- New State: Completed Export Deliveries
+    const [completedDeliveries, setCompletedDeliveries] = useState<IssueList>({ items: [] });
     const [shippingCarriers, setShippingCarriers] = useState<any[]>([]); // <--- Shipping Carriers
-    const [goodsIssues, setGoodsIssues] = useState<any[]>([]); // <--- Phiếu Xuất NPL
+    const [goodsIssues, setGoodsIssues] = useState<IssueList>({ items: [] });
+    const draftCount = goodsIssues.draft_count ?? goodsIssues.items.filter(g => g.status === 'DRAFT').length;
     const [suppliers, setSuppliers] = useState<any[]>([]);
     const [purchaseReferences, setPurchaseReferences] = useState<Awaited<ReturnType<typeof fetchLookup<'purchase-orders'>>>>([]);
     const [recentPurchaseReferences, setRecentPurchaseReferences] = useState<typeof purchaseReferences>([]);
@@ -165,9 +172,9 @@ const InventoryPage: React.FC = () => {
                 api.get('/inventory/history').catch(() => ({ data: [] })),
                 api.get('/inventory/goods-receipt/pending').catch(() => ({ data: [] })),
                 api.get('/inventory/deliveries/pending').catch(() => ({ data: [] })),
-                api.get('/inventory/deliveries/completed').catch(() => ({ data: [] })),
+                api.get('/inventory/deliveries/completed?limit_mode=1').catch(() => ({ data: [] })),
                 api.get('/inventory/shipping-carriers').catch(() => ({ data: [] })),
-                api.get('/inventory/goods-issue').catch(() => ({ data: [] })),
+                api.get('/inventory/goods-issue?limit_mode=1').catch(() => ({ data: [] })),
                 api.get('/lookups/suppliers').catch(() => ({ data: [] })),
                 api.get('/inventory/sales-returns?status=APPROVED&count_only=1').catch(() => ({ data: { count: 0 } })),
                 api.get('/inventory/purchase-returns?status=PENDING_STOCK&count_only=1').catch(() => ({ data: { count: 0 } })),
@@ -179,9 +186,9 @@ const InventoryPage: React.FC = () => {
             setHistory(hRes.data);
             setPendingReceipts(grRes.data || []);
             setPendingDeliveries(dRes.data || []);
-            setCompletedDeliveries(cdRes.data || []);
+            setCompletedDeliveries(readIssueList(cdRes.data));
             setShippingCarriers(cRes.data || []);
-            setGoodsIssues(giRes.data || []);
+            setGoodsIssues(readIssueList(giRes.data));
             setSuppliers(supRes.data || []);
             setPendingSalesReturnsCount(srRes.data?.count ?? 0);
             setPendingPurchaseReturnsCount(prRes.data?.count ?? 0);
@@ -1160,9 +1167,12 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB DANH SÁCH PHIẾU XUẤT KHO ĐÃ HOÀN THÀNH (New) */}
                     <Tabs.TabPane tab={<span><CheckCircleOutlined /> Phiếu Xuất kho</span>} key="COMPLETED_EXPORTS">
+                        {completedDeliveries.truncated && (
+                            <Alert type="info" message="Đang hiển thị 500 phiếu gần nhất" style={{ marginBottom: 12 }} />
+                        )}
                         <Table
                             scroll={{ x: 'max-content' }}
-                            dataSource={completedDeliveries}
+                            dataSource={completedDeliveries.items}
                             rowKey="id"
                             size="small"
                             expandable={{
@@ -1192,10 +1202,13 @@ const InventoryPage: React.FC = () => {
                     </Tabs.TabPane>
 
                     {/* TAB PHIẾU XUẤT NPL (GIA CÔNG) */}
-                    <Tabs.TabPane tab={<span><AppstoreOutlined /> Xuất NPL gia công {goodsIssues.filter(g => g.status === 'DRAFT').length > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{goodsIssues.filter(g => g.status === 'DRAFT').length}</Tag>}</span>} key="GOODS_ISSUE">
+                    <Tabs.TabPane tab={<span><AppstoreOutlined /> Xuất NPL gia công {draftCount > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{draftCount}</Tag>}</span>} key="GOODS_ISSUE">
+                        {goodsIssues.truncated && (
+                            <Alert type="info" message="Đang hiển thị 500 phiếu: phiếu nháp trước, sau đó các phiếu cập nhật gần nhất" style={{ marginBottom: 12 }} />
+                        )}
                         <Table
                             scroll={{ x: 'max-content' }}
-                            dataSource={goodsIssues}
+                            dataSource={goodsIssues.items}
                             rowKey="id"
                             size="small"
                             expandable={{
