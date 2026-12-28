@@ -63,10 +63,9 @@ describe('BOD Dashboard 7 decisions (BOD-DECISIONS)', () => {
       { id: 2, lead_status: 'SAMPLE_APPROVED', potential_value: '4000000' },
     ];
     const getNetSalesRevenue = jest.fn()
-      .mockResolvedValueOnce(1000000)
-      .mockResolvedValueOnce(2000000)
-      .mockResolvedValueOnce(3000000)
-      .mockResolvedValueOnce(7000000); // current month actual
+      .mockResolvedValueOnce(7000000); // current month actual (partial month, still its own query)
+    const getNetSalesRevenueByMonth = jest.fn(async (keys: string[]) =>
+      new Map(keys.map((k, i) => [k, [1000000, 2000000, 3000000][i - 9] ?? 0])));
 
     const service: any = Object.assign(Object.create(SalesService.prototype), {
       FORECAST_WEIGHTS: {
@@ -79,6 +78,7 @@ describe('BOD Dashboard 7 decisions (BOD-DECISIONS)', () => {
       },
       customerRepo: { find: jest.fn().mockResolvedValue(openLeads) },
       getNetSalesRevenue,
+      getNetSalesRevenueByMonth,
     });
 
     const forecast = await service.calculateForecastData();
@@ -284,8 +284,8 @@ describe('BOD Dashboard 7 decisions (BOD-DECISIONS)', () => {
       { id: 1, groupId: 1 },
     );
 
-    expect(spies.forecast).toHaveBeenCalledWith(12);
-    expect(spies.monthlyTrend).toHaveBeenCalledWith(12);
+    expect(spies.forecast).toHaveBeenCalledWith(12, expect.any(Promise));
+    expect(spies.monthlyTrend).toHaveBeenCalledWith(12, expect.any(Promise));
     expect(spies.lostReasons).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), 12);
     expect(spies.scorecard).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), undefined);
     expect(spies.ar).toHaveBeenCalledWith(undefined);
@@ -309,8 +309,8 @@ describe('BOD Dashboard 7 decisions (BOD-DECISIONS)', () => {
       { startDate: '2026-12-01', endDate: '2026-12-31', assignedToId: 23 },
       { id: 12, groupId: 2 },
     );
-    expect(spies.forecast).toHaveBeenLastCalledWith(-1);
-    expect(spies.monthlyTrend).toHaveBeenLastCalledWith(-1);
+    expect(spies.forecast).toHaveBeenLastCalledWith(-1, expect.any(Promise));
+    expect(spies.monthlyTrend).toHaveBeenLastCalledWith(-1, expect.any(Promise));
     expect(spies.lostReasons).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Date), -1);
     expect(spies.scorecard).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Date), -1);
     expect(spies.ar).toHaveBeenLastCalledWith(-1);

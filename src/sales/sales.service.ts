@@ -4802,7 +4802,10 @@ export class SalesService {
         const scorecardData = await this.calculateScorecardData(start, end, ownerId ? assignedToId : undefined);
 
         // === 5. FORECAST DATA ===
-        const forecastData = await this.calculateForecastData(assignedToId);
+        // 12 tháng gần nhất tính 1 lần (2 truy vấn), dùng chung cho dự báo (3 tháng trước) và xu hướng.
+        const netSalesByMonth = this.getNetSalesRevenueByMonth(this.trailingMonthKeys(), assignedToId);
+        netSalesByMonth.catch(() => undefined);
+        const forecastData = await this.calculateForecastData(assignedToId, netSalesByMonth);
 
         // === 6. TOP PRODUCTS ===
         const topProducts = await this.calculateTopProductsData(start, end, assignedToId, filters.productType);
@@ -4816,7 +4819,7 @@ export class SalesService {
             : undefined;
 
         // === 9. MONTHLY TREND (12 months) ===
-        const monthlyTrend = await this.calculateMonthlyTrendData(assignedToId);
+        const monthlyTrend = await this.calculateMonthlyTrendData(assignedToId, netSalesByMonth);
 
         // === 10. TOP CUSTOMERS ===
         const topCustomers = await this.calculateTopCustomersData(start, end, assignedToId, ownerId);
@@ -4837,6 +4840,60 @@ export class SalesService {
         const query = this.orderRepo.createQueryBuilder('o').select([]);
         this.addNetSalesRevenue(query, start, end, assignedToId, 'total');
         return Number((await query.getRawOne())?.total ?? 0);
+    }
+
+    /**
+     * Doanh thu thuần theo tháng giờ VN cho `monthKeys` (YYYY-MM): 2 truy vấn (doanh số theo ngày bán + trả hàng theo
+     * ngày ghi nhận) thay cho 1 truy vấn/tháng. Cùng quy tắc addNetSalesRevenue: loại báo giá/huỷ/đơn nội bộ,
+     * trả hàng RECEIVED/COMPLETED của đơn hợp lệ (kể cả đơn bán ngoài kỳ), lọc người bán.
+     */
+    async getNetSalesRevenueByMonth(monthKeys: string[], assignedToId?: number): Promise<Map<string, number>> {
+        const result = new Map<string, number>(monthKeys.map(key => [key, 0]));
+        if (!monthKeys.length) return result;
+        const params: Record<string, unknown> = {
+            revenueExcludedStatuses: [SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED],
+            revenueReturnStatuses: ['RECEIVED', 'COMPLETED'],
+            [INTERNAL_PRODUCTION_CUSTOMER_PARAM]: INTERNAL_PRODUCTION_CUSTOMER_NAME,
+        };
+        const bucket = (column: string) => {
+            const whens = monthKeys.map((key, i) => {
+                const bounds = monthBoundsVN(key);
+                params[`nsMonthStart${i}`] = bounds.start;
+                params[`nsMonthEnd${i}`] = bounds.end;
+                return `WHEN ${column} BETWEEN :nsMonthStart${i} AND :nsMonthEnd${i} THEN '${key}'`;
+            });
+            return `CASE ${whens.join(' ')} END`;
+        };
+        const orderBucket = bucket('o.order_date');
+        const returnBucket = bucket('COALESCE(sr.received_at, sr.completed_at)');
+        const allStart = params['nsMonthStart0'];
+        const allEnd = params[`nsMonthEnd${monthKeys.length - 1}`];
+        const scope = <Q extends SelectQueryBuilder<any>>(query: Q) => {
+            query.andWhere('o.status NOT IN (:...revenueExcludedStatuses)')
+                .andWhere(excludeInternalProductionSql('o'));
+            if (assignedToId !== undefined) query.andWhere('o.assigned_to_id = :revenueOwnerId', { revenueOwnerId: assignedToId });
+            return query;
+        };
+
+        const salesQuery = scope(this.orderRepo.createQueryBuilder('o')
+            .select(orderBucket, 'ns_month')
+            .addSelect('COALESCE(SUM(o.total_amount), 0)', 'amount')
+            .where(`o.order_date BETWEEN :nsAllStart AND :nsAllEnd`))
+            .groupBy('ns_month')
+            .setParameters({ ...params, nsAllStart: allStart, nsAllEnd: allEnd });
+        const returnsQuery = scope(this.orderRepo.createQueryBuilder('o')
+            .innerJoin('SalesReturn', 'sr', 'sr.sales_order_id = o.id')
+            .select(returnBucket, 'ns_month')
+            .addSelect('COALESCE(SUM(sr.total_received_amount), 0)', 'amount')
+            .where('sr.status IN (:...revenueReturnStatuses)')
+            .andWhere('COALESCE(sr.received_at, sr.completed_at) BETWEEN :nsAllStart AND :nsAllEnd'))
+            .groupBy('ns_month')
+            .setParameters({ ...params, nsAllStart: allStart, nsAllEnd: allEnd });
+
+        const [sales, returns] = await Promise.all([salesQuery.getRawMany(), returnsQuery.getRawMany()]);
+        for (const row of sales) if (row.ns_month && result.has(row.ns_month)) result.set(row.ns_month, result.get(row.ns_month)! + Number(row.amount ?? 0));
+        for (const row of returns) if (row.ns_month && result.has(row.ns_month)) result.set(row.ns_month, result.get(row.ns_month)! - Number(row.amount ?? 0));
+        return result;
     }
 
     private addNetSalesRevenue<T extends ObjectLiteral>(
@@ -4997,16 +5054,21 @@ export class SalesService {
             prev > 0 ? Math.round(((current - prev) / prev) * 100) : (current > 0 ? 100 : 0);
 
         // 4. Funnel Stages (cumulative from all leads in period, keeping converted customers)
-        const qs = (statuses: string[]) => this.leadCohort(start, end, assignedToId)
-            .andWhere('c.lead_status IN (:...s)', { s: statuses })
-            .getCount();
+        // Một câu SQL: COUNT(*) FILTER thay cho 4 COUNT riêng (cùng cohort, cùng phạm vi người bán).
+        const stageRow = await this.leadCohort(start, end, assignedToId)
+            .select([])
+            .addSelect("COUNT(*) FILTER (WHERE c.lead_status IN ('CONTACTED', 'QUALIFIED', 'SAMPLE_APPROVED', 'NEGOTIATION', 'WON'))", 'contacted')
+            .addSelect("COUNT(*) FILTER (WHERE c.lead_status IN ('QUALIFIED', 'SAMPLE_APPROVED', 'NEGOTIATION', 'WON'))", 'qualified')
+            .addSelect("COUNT(*) FILTER (WHERE c.lead_status IN ('SAMPLE_APPROVED', 'NEGOTIATION', 'WON'))", 'sample_approved')
+            .addSelect("COUNT(*) FILTER (WHERE c.lead_status IN ('NEGOTIATION', 'WON'))", 'negotiation')
+            .getRawOne();
 
         const funnelStages = {
             new: totalLeads,
-            contacted: await qs(['CONTACTED', 'QUALIFIED', 'SAMPLE_APPROVED', 'NEGOTIATION', 'WON']),
-            qualified: await qs(['QUALIFIED', 'SAMPLE_APPROVED', 'NEGOTIATION', 'WON']),
-            sample_approved: await qs(['SAMPLE_APPROVED', 'NEGOTIATION', 'WON']),
-            negotiation: await qs(['NEGOTIATION', 'WON']),
+            contacted: Number(stageRow?.contacted ?? 0),
+            qualified: Number(stageRow?.qualified ?? 0),
+            sample_approved: Number(stageRow?.sample_approved ?? 0),
+            negotiation: Number(stageRow?.negotiation ?? 0),
             won: wonLeads,
         };
 
@@ -5391,19 +5453,28 @@ export class SalesService {
         return salesUsers;
     }
 
-    private async calculateForecastData(assignedToId?: number) {
+    private trailingMonthKeys(now: Date = new Date()): string[] {
+        const currentMonth = new Date(todayVN(now).slice(0, 7) + '-01T00:00:00Z');
+        return Array.from({ length: 12 }, (_, idx) => {
+            const month = new Date(currentMonth);
+            month.setUTCMonth(month.getUTCMonth() - (11 - idx));
+            return month.toISOString().slice(0, 7);
+        });
+    }
+
+    private async calculateForecastData(assignedToId?: number, netSalesByMonth?: Promise<Map<string, number>>) {
         const now = new Date();
         const months = [];
         const currentMonth = new Date(todayVN(now).slice(0, 7) + '-01T00:00:00Z');
+
+        const netByMonth = await (netSalesByMonth ?? this.getNetSalesRevenueByMonth(this.trailingMonthKeys(now), assignedToId));
 
         // Past 3 months actual
         for (let i = 3; i >= 1; i--) {
             const month = new Date(currentMonth);
             month.setUTCMonth(month.getUTCMonth() - i);
             const monthKey = month.toISOString().slice(0, 7);
-            const { start: monthStart, end: monthEnd } = monthBoundsVN(monthKey);
-
-            const actualRevenue = await this.getNetSalesRevenue(monthStart, monthEnd, assignedToId);
+            const actualRevenue = netByMonth.get(monthKey) ?? 0;
 
             months.push({
                 month: monthKey,
@@ -5739,7 +5810,7 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: MONTHLY TREND 12 MONTHS =====================
-    private async calculateMonthlyTrendData(assignedToId?: number) {
+    private async calculateMonthlyTrendData(assignedToId?: number, netSalesByMonth?: Promise<Map<string, number>>) {
         try {
             const currentMonth = new Date(todayVN().slice(0, 7) + '-01T00:00:00Z');
             const firstMonth = new Date(currentMonth);
@@ -5759,6 +5830,7 @@ export class SalesService {
             const orders = await ordersQuery.getRawMany();
 
             const monthlyCents = await this.loadPaidRevenueCentsByMonth(startDate, endDate, assignedToId);
+            const netByMonth = await (netSalesByMonth ?? this.getNetSalesRevenueByMonth(this.trailingMonthKeys(), assignedToId));
 
             const months = [];
             for (let i = 11; i >= 0; i--) {
@@ -5770,7 +5842,7 @@ export class SalesService {
                     const date = toBusinessDate(o.date);
                     return date >= period.startDate && date <= period.endDate;
                 });
-                const actualRevenue = await this.getNetSalesRevenue(period.start, period.end, assignedToId);
+                const actualRevenue = netByMonth.get(monthKey) ?? 0;
 
                 const expectedRevenue = monthOrders
                     .filter(o => o.status === 'QUOTATION')

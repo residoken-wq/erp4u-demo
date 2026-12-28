@@ -37,7 +37,7 @@ describe('SalesService paid revenue across KPI and monthly trends', () => {
       return rows.filter(row => row.date >= start && row.date <= end);
     });
     const service: SalesService = Object.assign(Object.create(SalesService.prototype), {
-      orderRepo, transRepo: { find }, getNetSalesRevenue: jest.fn().mockResolvedValue(0),
+      orderRepo, transRepo: { find }, getNetSalesRevenue: jest.fn().mockResolvedValue(0), getNetSalesRevenueByMonth: jest.fn().mockResolvedValue(new Map()),
     });
     const january = monthBoundsVN('2026-01');
     const kpi = (id?: number) => service['sumOrderPaidRevenueInRange'](january.start, january.end, id);

@@ -29,6 +29,7 @@ describe('UTC-FIX3: VN month/date keys across Sales, Upload, HR (TZ-independent)
         },
         transRepo: { find: jest.fn().mockResolvedValue([]) },
         getNetSalesRevenue: jest.fn().mockResolvedValue(0),
+        getNetSalesRevenueByMonth: jest.fn().mockResolvedValue(new Map()),
       }) as SalesService;
     }
 
