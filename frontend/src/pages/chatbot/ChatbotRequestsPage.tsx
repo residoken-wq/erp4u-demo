@@ -115,14 +115,8 @@ const ChatbotRequestsPage: React.FC = () => {
   // Fetch Users
   useEffect(() => {
     api
-      .get('/users')
-      .then((res) => {
-        if (Array.isArray(res.data)) {
-          setUsers(res.data);
-        } else if (Array.isArray(res.data?.items)) {
-          setUsers(res.data.items);
-        }
-      })
+      .get('/lookups/users')
+      .then((res) => setUsers(res.data))
       .catch(() => {});
   }, []);
 

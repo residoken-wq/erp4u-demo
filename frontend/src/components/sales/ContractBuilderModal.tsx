@@ -66,7 +66,7 @@ interface Props {
     onCancel: () => void;
     onSuccess?: () => void | Promise<unknown>; // Added for reload
     initialData: any; // Order Data
-    templates: any[]; // Contract Templates
+    templates: Array<{ id: number; name: string; has_items_table: boolean; has_text_content: boolean }>;
 }
 
 const SELLER_KEYS = [
@@ -88,12 +88,16 @@ const BUILT_IN_VARS = [
     ...TEXT_CONTENT_KEYS
 ];
 
-function TemplatePicker({ templates, value, onChange, hasContent }: {
+function TemplatePicker({ templates, value, onChange, hasContent, loadTemplate }: {
+    loadTemplate: (id: number) => Promise<boolean>;
     templates: Props['templates'];
     value?: number;
     onChange?: (id: number) => void;
     hasContent: boolean;
 }) {
+    const select = async (id: number) => {
+        if (await loadTemplate(id)) onChange?.(id);
+    };
     return <Select
         value={value}
         placeholder="Chọn mẫu hợp đồng"
@@ -102,9 +106,9 @@ function TemplatePicker({ templates, value, onChange, hasContent }: {
         virtual={false}
         options={templates.map(t => ({
             value: t.id, label: t.name,
-            description: t.description || [
-                /\{\{\s*items_table\s*\}\}/.test(t.content) ? 'Bảng sản phẩm trong mẫu' : 'Bảng sản phẩm ở phụ lục',
-                t.content.includes('text_content_') && 'có phần tự soạn',
+            description: [
+                t.has_items_table ? 'Bảng sản phẩm trong mẫu' : 'Bảng sản phẩm ở phụ lục',
+                t.has_text_content && 'có phần tự soạn',
             ].filter(Boolean).join(', '),
         }))}
         optionRender={({ data }) => <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
@@ -112,12 +116,12 @@ function TemplatePicker({ templates, value, onChange, hasContent }: {
             <div style={{ fontSize: 12, color: '#595959' }}>{data.description}</div>
         </div>}
         onChange={id => {
-            if (!hasContent) return onChange?.(id);
+            if (!hasContent) return select(id);
             Modal.confirm({
                 title: 'Đổi mẫu hợp đồng?',
                 content: 'Nội dung sẽ được tạo lại theo mẫu mới. Các chỉnh sửa tay có thể bị mất.',
                 okText: 'Đổi mẫu', cancelText: 'Giữ mẫu hiện tại',
-                onOk: () => onChange?.(id),
+                onOk: () => select(id),
             });
         }}
     />;
@@ -192,6 +196,30 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
     const active = React.useRef(false);
+    const selectedTemplate = React.useRef<{ id: number; content: string } | null>(null);
+    const templateRequest = React.useRef(0);
+    const [loadingTemplate, setLoadingTemplate] = useState(false);
+    const [initialTemplate, setInitialTemplate] = useState<{ id: number; content: string } | null>(null);
+    const loadTemplate = async (id: number) => {
+        const request = ++templateRequest.current;
+        setLoadingTemplate(true);
+        try {
+            const { data } = await api.get(`/system/templates/${id}`);
+            if (!active.current || request !== templateRequest.current) return false;
+            if (data?.id !== id || typeof data.content !== 'string' || !data.content.trim()) {
+                throw new Error('Invalid contract template');
+            }
+            selectedTemplate.current = data;
+            return true;
+        } catch {
+            if (active.current && request === templateRequest.current) {
+                message.error('Không tải được nội dung mẫu hợp đồng. Vui lòng chọn lại mẫu.');
+            }
+            return false;
+        } finally {
+            if (active.current && request === templateRequest.current) setLoadingTemplate(false);
+        }
+    };
     React.useLayoutEffect(() => {
         active.current = true;
         return () => { active.current = false; };
@@ -297,17 +325,23 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                 sign_date: parseContractSignDate(initialVars.sign_date),
             });
 
-            if (initialData.contract_html) {
-                setPreviewHtml(initialData.contract_html);
-                setIsUsingSavedHtml(true);
-                // Still need to extract variables from the template to show the correct form fields
-                const template = templates.find(t => t.id === templateId);
-                if (template) {
-                    extractVarsFromTemplate(template.content);
-                }
-            } else {
-                setIsUsingSavedHtml(false);
-                handleGeneratePreview(restoredImages);
+            setPreviewHtml(initialData.contract_html || '');
+            setIsUsingSavedHtml(!!initialData.contract_html);
+            templateRequest.current += 1;
+            selectedTemplate.current = null;
+            setInitialTemplate(null);
+            setLoadingTemplate(false);
+            setCustomVariables([]);
+            setActiveTextContentVars([]);
+            const id = form.getFieldValue('template_id');
+            if (templates.some(t => t.id === id)) {
+                const pending = loadTemplate(id);
+                const request = templateRequest.current;
+                pending.then(ok => {
+                    if (!active.current || request !== templateRequest.current) return;
+                    if (ok) setInitialTemplate(selectedTemplate.current);
+                    else form.setFieldValue('template_id', undefined);
+                });
             }
         }
     }, [open, initialData, templates]);
@@ -393,6 +427,12 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
     }, [autoFillValues, orderVars, initialData, form, isUsingSavedHtml]);
 
     useEffect(() => {
+        if (!initialTemplate || initialTemplate !== selectedTemplate.current) return;
+        if (isUsingSavedHtml) extractVarsFromTemplate(initialTemplate.content);
+        else handleGeneratePreview();
+    }, [initialTemplate]);
+
+    useEffect(() => {
         if (open && initialData && !isUsingSavedHtml && Object.keys(sellerInfo).length) {
             handleGeneratePreview();
         }
@@ -401,15 +441,8 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
     const handleGeneratePreview = (images = appendixImages) => {
         if (!active.current) return;
         const values = form.getFieldsValue();
-        const template = templates.find(t => t.id === values.template_id);
-
-        if (!template) {
-            setIsUsingSavedHtml(false);
-            setPreviewHtml('<div style="padding:20px; text-align:center; color:#999">Vui lòng chọn mẫu hợp đồng</div>');
-            setCustomVariables([]);
-            setActiveTextContentVars([]);
-            return;
-        }
+        const template = selectedTemplate.current;
+        if (!template || template.id !== values.template_id) return;
 
         let content = template.content;
 
@@ -641,7 +674,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             const savedSeq = editSeq.current;
             const values = form.getFieldsValue();
             
-            if (!templates.some(t => t.id === values.template_id)) {
+            if (!previewHtml.trim() || !selectedTemplate.current || selectedTemplate.current.id !== values.template_id) {
                 message.error("Vui lòng chọn mẫu hợp đồng");
                 return;
             }
@@ -760,18 +793,18 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             footer={[
                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, width: '100%' }} key="footer-group">
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {canUpdate && <Button type="primary" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving} disabled={uploading}>
+                        {canUpdate && <Button type="primary" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving} disabled={uploading || loadingTemplate}>
                             Lưu bản nháp
                         </Button>}
                         {canUpdate && canCreate && <Tooltip title="Tạo bản lưu trữ không thể chỉnh sửa.">
-                            <Button icon={<FileSyncOutlined />} onClick={() => handleSave(true)} disabled={saving || uploading}>
+                            <Button icon={<FileSyncOutlined />} onClick={() => handleSave(true)} disabled={saving || uploading || loadingTemplate}>
                                 Lưu &amp; tạo phiên bản
                             </Button>
                         </Tooltip>}
                     </div>
                     <div>
                         <Button key="cancel" disabled={saving} onClick={onCancel}>Đóng</Button>
-                        <Button key="print" icon={<PrinterOutlined />} onClick={handlePrint} size="middle" style={{ marginLeft: 8 }}>
+                        <Button key="print" icon={<PrinterOutlined />} disabled={!previewHtml.trim()} onClick={handlePrint} size="middle" style={{ marginLeft: 8 }}>
                             In Hợp Đồng
                         </Button>
                     </div>
@@ -790,14 +823,14 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             )}
             <Row gutter={isMobile ? 0 : 24} style={isMobile ? undefined : { height: '70vh' }}>
                 <Col xs={24} md={7} style={isMobile ? { marginBottom: 12 } : { borderRight: '1px solid #f0f0f0', height: '100%', overflowY: 'auto', overflowWrap: 'anywhere', paddingRight: 10 }}>
-                    <Form form={form} layout="vertical" disabled={saving} onValuesChange={changed => {
+                    <Form form={form} layout="vertical" disabled={saving || loadingTemplate} onValuesChange={changed => {
                         editSeq.current += 1;
                         if ('is_contract_visible' in changed) portalConfirmedAction.current = nextPortalConfirmedOnToggle();
                         else handleGeneratePreview();
                     }}>
                         <Card title="Thông Tin Chung" size="small" bordered={false}>
                             <Form.Item name="template_id" label="Mẫu Hợp Đồng">
-                                <TemplatePicker templates={templates} hasContent={!!form.getFieldValue('template_id') || status !== 'Chưa có hợp đồng'} />
+                                <TemplatePicker templates={templates} loadTemplate={loadTemplate} hasContent={!!form.getFieldValue('template_id') || status !== 'Chưa có hợp đồng'} />
                             </Form.Item>
                             <Form.Item name="sign_date" label="Ngày Ký (Hiển thị)">
                                 <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} placeholder="Chọn ngày ký" />
@@ -950,7 +983,8 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                             </Button>
                         </div>
                     )}
-                    {(saving || sellerLoading) && <Spin spinning style={{position: 'absolute', top: '50%', left: '50%', zIndex: 10}}/>}
+                    {(saving || sellerLoading || loadingTemplate) && <Spin spinning style={{position: 'absolute', top: '50%', left: '50%', zIndex: 10}}/>}
+                    {!loadingTemplate && !previewHtml && <p>Vui lòng chọn mẫu hợp đồng</p>}
                     <SignedHtml
                         profile="rich"
                         html={previewHtml}

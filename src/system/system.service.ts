@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Product } from '../products/product.entity';
@@ -416,8 +416,25 @@ export class SystemService {
 
 
     // --- CONTRACT TEMPLATES ---
-    async getTemplates() {
+    async getTemplates(lite = false) {
+        if (lite) {
+            // Keep the picker hints without sending the HTML of every template.
+            return this.templateRepo.createQueryBuilder('t')
+                .select('t.id', 'id')
+                .addSelect('t.name', 'name')
+                .addSelect("t.content ~ :itemsPattern", 'has_items_table')
+                .setParameter('itemsPattern', String.raw`\{\{\s*items_table\s*\}\}`)
+                .addSelect("strpos(t.content, 'text_content_') > 0", 'has_text_content')
+                .orderBy('t.updated_at', 'DESC')
+                .getRawMany();
+        }
         return this.templateRepo.find({ order: { updated_at: 'DESC' } });
+    }
+
+    async getTemplate(id: number) {
+        const template = await this.templateRepo.findOne({ where: { id }, select: { id: true, content: true } });
+        if (!template) throw new NotFoundException('Không tìm thấy mẫu hợp đồng');
+        return template;
     }
 
     async saveTemplate(data: any) {
