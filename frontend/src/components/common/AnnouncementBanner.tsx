@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { pendingRequest } from '../../utils/pendingRequest';
 import SafeHtml from './SafeHtml';
 import { Alert, Button, Modal, List, Typography, Tag, Space, Badge } from 'antd';
 import { NotificationOutlined, CheckOutlined } from '@ant-design/icons';
@@ -31,15 +32,23 @@ const TYPE_LABELS: Record<string, string> = {
     IMPORTANT: 'Quan trọng'
 };
 
+const getAnnouncements = pendingRequest(
+    () => api.get('/announcements/user/active'),
+    () => localStorage.getItem('token'),
+);
+
 const AnnouncementBanner: React.FC = () => {
     const [announcements, setAnnouncements] = useState<Announcement[]>([]);
     const [modalOpen, setModalOpen] = useState(false);
     const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
     const [unreadCount, setUnreadCount] = useState(0);
 
-    const loadAnnouncements = async () => {
+    const revision = useRef(0);
+    const loadAnnouncements = async (refresh = false) => {
+        const request = ++revision.current;
         try {
-            const annRes = await api.get('/announcements/user/active').catch(() => ({ data: [] }));
+            const annRes = await getAnnouncements(refresh).catch(() => ({ data: [] }));
+            if (request !== revision.current) return;
             const normalAnnouncements = Array.isArray(annRes.data) ? annRes.data : [];
             setAnnouncements(normalAnnouncements);
             setUnreadCount(normalAnnouncements.filter((a: any) => !a.is_read).length);
@@ -50,15 +59,27 @@ const AnnouncementBanner: React.FC = () => {
 
     useEffect(() => {
         loadAnnouncements();
-        // Cập nhật mỗi 5 phút
-        const interval = setInterval(loadAnnouncements, 5 * 60 * 1000);
-        return () => clearInterval(interval);
+        let missed = false;
+        const poll = () => {
+            missed = document.visibilityState === 'hidden';
+            if (!missed) void loadAnnouncements();
+        };
+        const catchUp = () => {
+            if (missed && document.visibilityState === 'visible') poll();
+        };
+        const interval = setInterval(poll, 5 * 60 * 1000);
+        document.addEventListener('visibilitychange', catchUp);
+        return () => {
+            revision.current++;
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', catchUp);
+        };
     }, []);
 
     const handleMarkAsRead = async (id: number | string) => {
         try {
             await api.post(`/announcements/${id}/read`);
-            loadAnnouncements();
+            loadAnnouncements(true);
         } catch (e) {
             console.error('Không thể đánh dấu đã đọc:', e);
         }
@@ -67,7 +88,7 @@ const AnnouncementBanner: React.FC = () => {
     const handleMarkAllAsRead = async () => {
         try {
             await api.post('/announcements/user/read-all');
-            loadAnnouncements();
+            loadAnnouncements(true);
         } catch (e) {
             console.error('Không thể đánh dấu tất cả đã đọc:', e);
         }
