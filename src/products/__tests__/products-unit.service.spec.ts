@@ -539,6 +539,66 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
         { order_code: 'SO-CUST-01', customer_id: 10, customer_name: 'Khách hàng Demo 01', quantity: 5 },
       ]);
     });
+
+    it('getSalesHistory aggregates returned_quantity and returned_amount only from RECEIVED/COMPLETED returns', async () => {
+      const { service, productRepo } = createHarness();
+      const orderItems = [
+        { id: 101, order_code: 'SO-01', quantity: 10, unit_price: 50000, total_price: 500000 },
+        { id: 102, order_code: 'SO-02', quantity: 4, unit_price: 50000, total_price: 200000 },
+      ];
+      const returnRows = [
+        { sales_order_item_id: 101, return_status: 'RECEIVED', received_quantity: 2, line_total: 100000 },
+        { sales_order_item_id: 101, return_status: 'COMPLETED', received_quantity: 1, line_total: 50000 },
+        { sales_order_item_id: 101, return_status: 'APPROVED', received_quantity: 0, line_total: 100000 },
+        { sales_order_item_id: 101, return_status: 'CANCELLED', received_quantity: 2, line_total: 100000 },
+        { sales_order_item_id: 102, return_status: 'DRAFT', received_quantity: 0, line_total: 50000 },
+      ];
+
+      productRepo.findOne.mockResolvedValueOnce({ id: 1, sku: 'SP-01' });
+      productRepo.manager.query.mockImplementationOnce(async (sql: string, params: any[]) => {
+        expect(sql).toContain('COALESCE(ret.returned_quantity, 0) as returned_quantity');
+        expect(sql).toContain('COALESCE(ret.returned_amount, 0) as returned_amount');
+        expect(sql).toContain('FROM sales_return_items ri');
+        expect(sql).toContain('INNER JOIN sales_returns sr ON ri.sales_return_id = sr.id');
+        expect(sql).toContain("WHERE sr.status IN ('RECEIVED', 'COMPLETED')");
+        expect(sql).toContain('GROUP BY ri.sales_order_item_id');
+        expect(params).toEqual([1, 'SP-01', 'Sản Xuất Nội Bộ']);
+
+        const settledStatuses = new Set(['RECEIVED', 'COMPLETED']);
+        return orderItems.map((oi) => {
+          const matched = returnRows.filter(
+            (r) => r.sales_order_item_id === oi.id && settledStatuses.has(r.return_status),
+          );
+          return {
+            ...oi,
+            returned_quantity: matched.reduce((sum, r) => sum + r.received_quantity, 0),
+            returned_amount: matched.reduce((sum, r) => sum + r.line_total, 0),
+          };
+        });
+      });
+
+      const history = await service.getSalesHistory(1);
+      expect(history).toEqual([
+        {
+          id: 101,
+          order_code: 'SO-01',
+          quantity: 10,
+          unit_price: 50000,
+          total_price: 500000,
+          returned_quantity: 3,
+          returned_amount: 150000,
+        },
+        {
+          id: 102,
+          order_code: 'SO-02',
+          quantity: 4,
+          unit_price: 50000,
+          total_price: 200000,
+          returned_quantity: 0,
+          returned_amount: 0,
+        },
+      ]);
+    });
   });
 
   describe('packing specs', () => {
