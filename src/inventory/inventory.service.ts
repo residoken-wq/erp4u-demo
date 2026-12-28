@@ -2992,7 +2992,9 @@ export class InventoryService {
       where: { ...where, status: Not(GoodsIssueStatus.DRAFT) },
       relations, order, take: remaining,
     }) : [];
-    return { ...limitedIssues([...drafts, ...others]), draft_count };
+    // Phiếu vừa được xác nhận giữa hai lần đọc có thể xuất hiện ở cả hai nhóm: giữ một dòng.
+    const draftIds = new Set(drafts.map((d) => d.id));
+    return { ...limitedIssues([...drafts, ...others.filter((o) => !draftIds.has(o.id))]), draft_count };
   }
 
   async getUnlinkedIssues(pfoId: number, supplierId?: number) {

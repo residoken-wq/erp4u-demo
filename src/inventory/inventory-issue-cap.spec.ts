@@ -72,4 +72,16 @@ describe('Inventory issue list limits', () => {
     expect(goodsIssueRepo.find).toHaveBeenCalledTimes(1);
     expect(goodsIssueRepo.count).toHaveBeenCalledWith({ where: { ...filters, status: 'DRAFT' } });
   });
+
+  it('keeps one row when a draft is confirmed between the two reads', async () => {
+    const { api, goodsIssueRepo } = setup();
+    const draft = { id: 5, status: 'DRAFT' };
+    const confirmed = { id: 5, status: 'CONFIRMED' };
+    const other = { id: 9, status: 'CONFIRMED' };
+    goodsIssueRepo.find.mockResolvedValueOnce([draft]).mockResolvedValueOnce([confirmed, other]);
+    goodsIssueRepo.count.mockResolvedValue(1);
+    const res: any = await api.getGoodsIssues('7', '8', '1');
+    expect(res.items.map((r: any) => r.id)).toEqual([5, 9]);
+    expect(res.truncated).toBe(false);
+  });
 });

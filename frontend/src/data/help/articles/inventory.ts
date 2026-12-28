@@ -679,7 +679,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.service.ts:1796',
             'src/inventory/inventory.service.ts:1988',
             'src/inventory/inventory.service.ts:2008',
-            'src/inventory/inventory.service.ts:3255',
+            'src/inventory/inventory.service.ts:3257',
             'frontend/src/pages/PurchasingPage.tsx:707',
             'frontend/src/pages/PurchasingPage.tsx:880',
             'frontend/src/pages/PurchasingPage.tsx:960',

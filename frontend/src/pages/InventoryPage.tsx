@@ -1204,7 +1204,7 @@ const InventoryPage: React.FC = () => {
                     {/* TAB PHIẾU XUẤT NPL (GIA CÔNG) */}
                     <Tabs.TabPane tab={<span><AppstoreOutlined /> Xuất NPL gia công {draftCount > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{draftCount}</Tag>}</span>} key="GOODS_ISSUE">
                         {goodsIssues.truncated && (
-                            <Alert type="info" message="Đang hiển thị 500 phiếu gần nhất" style={{ marginBottom: 12 }} />
+                            <Alert type="info" message="Đang hiển thị 500 phiếu: phiếu nháp trước, sau đó các phiếu cập nhật gần nhất" style={{ marginBottom: 12 }} />
                         )}
                         <Table
                             scroll={{ x: 'max-content' }}
