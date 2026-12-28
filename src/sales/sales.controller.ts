@@ -362,7 +362,14 @@ export class SalesController {
     @Perm('SALES', 'view')
     @Get()
     @RequirePermission('SALES', 'can_view')
-    findAll(@Req() req?: any) { return this.s.findAll(req?.user ?? null); }
+    findAll(@Req() req?: any, @Query('lite') lite?: string, @Query('status') status?: string) {
+        const statuses = status ? String(status).split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+        const isLite = lite === '1' || lite === 'true';
+        if (!isLite && !statuses) {
+            return this.s.findAll(req?.user ?? null);
+        }
+        return this.s.findAll(req?.user ?? null, { lite: isLite, status: statuses });
+    }
 
     // --- QUAN TRỌNG: FIX LỖI 500 ---
     // Dùng chung 1 API để tìm theo ID hoặc CODE

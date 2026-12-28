@@ -226,7 +226,7 @@ const SalesInboxPage: React.FC = () => {
         const turn = ++salesRequest.current;
         setSalesState((prev) => ({ ...prev, loading: true, unavailableMessage: null, errorMessage: null }));
         try {
-            const res = await api.get('/sales');
+            const res = await api.get('/sales?lite=1');
             if (!isCurrentRequest(turn, salesRequest.current)) return;
             const items = Array.isArray(res.data) ? res.data : [];
             setSalesState({ loading: false, items, unavailableMessage: null, errorMessage: null });

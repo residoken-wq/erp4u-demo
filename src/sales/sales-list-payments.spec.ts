@@ -1,3 +1,7 @@
+import { BadRequestException } from '@nestjs/common';
+import { In } from 'typeorm';
+import { SalesOwnerScopeService } from '../system/sales-owner-scope.service';
+import { SalesController } from './sales.controller';
 import { SalesService } from './sales.service';
 
 describe('SalesService.findAll', () => {
@@ -75,5 +79,127 @@ describe('SalesService.findAll', () => {
         expect(result[1].customer?.assigned_to).toEqual({ id: 4, full_name: 'Nhân viên Demo 04', username: 'staff04' });
         expect(result[1].customer?.assigned_to).not.toHaveProperty('email');
         expect(result[1].customer?.assigned_to).not.toHaveProperty('password');
+    });
+
+    it('full mode without params calls payment & return progress computation; lite=1 skips both and drops customer.assigned_to', async () => {
+        const orders = [
+            {
+                id: 11,
+                total_amount: 500,
+                order_code: 'SO-DEMO-11',
+                customer_name: 'Old Demo',
+                customer: { id: 101, name: 'Khách hàng Demo 11', phone: '0900000001' },
+                assigned_to: { id: 2, full_name: 'Nhân viên Demo 02', username: 'staff02' },
+            },
+        ];
+        const orderRepo = { find: jest.fn().mockResolvedValue(orders) };
+        const transRepo = { find: jest.fn().mockResolvedValue([]) };
+        const getOrderReturnProgressMap = jest.fn().mockResolvedValue(new Map());
+        const service = Object.assign(Object.create(SalesService.prototype), {
+            orderRepo,
+            transRepo,
+            salesReturnSourceService: { getOrderReturnProgressMap },
+        }) as SalesService;
+
+        // Bản đủ (không tham số) vẫn tính công nợ & tiến độ trả hàng
+        const fullRows = await service.findAll() as any[];
+        expect(transRepo.find).toHaveBeenCalledTimes(1);
+        expect(getOrderReturnProgressMap).toHaveBeenCalledWith([11]);
+        expect(fullRows[0]).toMatchObject({ paid_amount: 0, payment_status: 'UNPAID', return_progress_status: 'NONE' });
+
+        transRepo.find.mockClear();
+        getOrderReturnProgressMap.mockClear();
+        orderRepo.find.mockClear();
+
+        // Bản nhẹ (lite=1) bỏ tính công nợ & tiến độ trả hàng, chỉ join customer & assigned_to
+        const liteRows = await service.findAll(undefined, { lite: true }) as any[];
+        expect(orderRepo.find).toHaveBeenCalledWith({
+            order: { order_date: 'DESC' },
+            relations: ['customer', 'assigned_to'],
+        });
+        expect(transRepo.find).not.toHaveBeenCalled();
+        expect(getOrderReturnProgressMap).not.toHaveBeenCalled();
+        expect(liteRows).toEqual([
+            {
+                ...orders[0],
+                customer_name: 'Khách hàng Demo 11',
+            },
+        ]);
+        expect(liteRows[0]).not.toHaveProperty('payment_status');
+        expect(liteRows[0]).not.toHaveProperty('return_progress_status');
+    });
+
+    it('lite=1 enforces seller owner scope so seller A cannot see seller B orders', async () => {
+        const allOrders = [
+            {
+                id: 1,
+                order_code: 'SO-DEMO-A',
+                assigned_to_id: 10,
+                customer_id: 101,
+                customer: { id: 101, name: 'Khách hàng Demo A', assigned_to_id: 10 },
+                assigned_to: { id: 10, full_name: 'Nhân viên Demo A', username: 'sales_a' },
+            },
+            {
+                id: 2,
+                order_code: 'SO-DEMO-B',
+                assigned_to_id: 20,
+                customer_id: 102,
+                customer: { id: 102, name: 'Khách hàng Demo B', assigned_to_id: 20 },
+                assigned_to: { id: 20, full_name: 'Nhân viên Demo B', username: 'sales_b' },
+            },
+        ];
+        const ownerScope = new SalesOwnerScopeService(
+            { getValue: jest.fn().mockResolvedValue('true') } as any,
+            { hasAny: jest.fn().mockResolvedValue(false) } as any,
+        );
+        const createQueryBuilder = jest.fn(() => {
+            let scopedActorId: number | undefined;
+            const qb: any = {
+                setFindOptions: jest.fn().mockReturnThis(),
+                andWhere: jest.fn((_sql: string, params: Record<string, any>) => {
+                    scopedActorId = params?.salesOwnerScopeActorId;
+                    return qb;
+                }),
+                getMany: jest.fn(async () =>
+                    allOrders.filter((o) => scopedActorId !== undefined && o.assigned_to_id === scopedActorId),
+                ),
+            };
+            return qb;
+        });
+        const transRepo = { find: jest.fn() };
+        const service = Object.assign(Object.create(SalesService.prototype), {
+            ownerScope,
+            orderRepo: { createQueryBuilder },
+            transRepo,
+        }) as SalesService;
+
+        const sellerA = { id: 10, groupId: 2 };
+        const rowsA = await service.findAll(sellerA, { lite: true }) as any[];
+        expect(rowsA.map((r) => r.order_code)).toEqual(['SO-DEMO-A']);
+        expect(transRepo.find).not.toHaveBeenCalled();
+
+        const sellerB = { id: 20, groupId: 2 };
+        const rowsB = await service.findAll(sellerB, { lite: true }) as any[];
+        expect(rowsB.map((r) => r.order_code)).toEqual(['SO-DEMO-B']);
+    });
+
+    it('filters valid status list in SQL and throws 400 BadRequestException on invalid status', async () => {
+        const orderRepo = { find: jest.fn().mockResolvedValue([]) };
+        const transRepo = { find: jest.fn() };
+        const service = Object.assign(Object.create(SalesService.prototype), { orderRepo, transRepo }) as SalesService;
+        const controller = new SalesController(service);
+
+        await controller.findAll({ user: { id: 1, groupId: 1 } }, '1', 'QUOTATION, SO_PENDING');
+        expect(orderRepo.find).toHaveBeenCalledWith({
+            where: { status: In(['QUOTATION', 'SO_PENDING']) },
+            order: { order_date: 'DESC' },
+            relations: ['customer', 'assigned_to'],
+        });
+        expect(transRepo.find).not.toHaveBeenCalled();
+
+        await expect(controller.findAll({ user: null }, '1', 'QUOTATION,INVALID_STATUS')).rejects.toThrow(
+            BadRequestException,
+        );
+        await expect(service.findAll(undefined, { status: ['NOPE'] })).rejects.toThrow(/không hợp lệ/);
     });
 });

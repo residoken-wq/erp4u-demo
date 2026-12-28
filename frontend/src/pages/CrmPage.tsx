@@ -250,7 +250,7 @@ const CrmPage: React.FC = () => {
         try {
             const [resCust, resSales, resProd, resUsers] = await Promise.all([
                 api.get('/customers'),
-                api.get('/sales').catch(e => ({ data: [] })),
+                api.get('/sales?lite=1').catch(e => ({ data: [] })),
                 api.get('/products').catch(e => ({ data: [] })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
