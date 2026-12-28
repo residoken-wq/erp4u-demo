@@ -17433,12 +17433,12 @@
         "src/products/products.controller.ts:29",
         "src/products/products.controller.ts:38",
         "frontend/src/App.tsx:584",
-        "frontend/src/pages/PackingSpecsPage.tsx:160",
-        "frontend/src/pages/PackingSpecsPage.tsx:387",
-        "frontend/src/pages/PackingSpecsPage.tsx:467",
-        "frontend/src/pages/PackingSpecsPage.tsx:490",
-        "frontend/src/pages/PackingSpecsPage.tsx:509",
-        "frontend/src/pages/PackingSpecsPage.tsx:551",
+        "frontend/src/pages/PackingSpecsPage.tsx:158",
+        "frontend/src/pages/PackingSpecsPage.tsx:385",
+        "frontend/src/pages/PackingSpecsPage.tsx:465",
+        "frontend/src/pages/PackingSpecsPage.tsx:488",
+        "frontend/src/pages/PackingSpecsPage.tsx:507",
+        "frontend/src/pages/PackingSpecsPage.tsx:540",
         "src/categories/categories.controller.ts:13"
       ],
       "related": [
