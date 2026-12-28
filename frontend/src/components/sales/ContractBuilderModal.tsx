@@ -16,6 +16,7 @@ import {
 import {
     hasUnsavedContractEdits,
     shouldBumpRevisionSeq,
+    shouldLateLoadContractTemplate,
     shouldResetContractForm,
     waitWithTimeout,
 } from '../../utils/contractSaveState';
@@ -197,11 +198,13 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
     const [uploading, setUploading] = useState(false);
     const active = React.useRef(false);
     const selectedTemplate = React.useRef<{ id: number; content: string } | null>(null);
+    const loadingTemplateIdRef = React.useRef<number | null>(null);
     const templateRequest = React.useRef(0);
     const [loadingTemplate, setLoadingTemplate] = useState(false);
     const [initialTemplate, setInitialTemplate] = useState<{ id: number; content: string } | null>(null);
     const loadTemplate = async (id: number) => {
         const request = ++templateRequest.current;
+        loadingTemplateIdRef.current = id;
         setLoadingTemplate(true);
         try {
             const { data } = await api.get(`/system/templates/${id}`);
@@ -217,8 +220,20 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             }
             return false;
         } finally {
-            if (active.current && request === templateRequest.current) setLoadingTemplate(false);
+            if (active.current && request === templateRequest.current) {
+                loadingTemplateIdRef.current = null;
+                setLoadingTemplate(false);
+            }
         }
+    };
+    const startInitialTemplateLoad = (id: number) => {
+        const pending = loadTemplate(id);
+        const request = templateRequest.current;
+        pending.then(ok => {
+            if (!active.current || request !== templateRequest.current) return;
+            if (ok) setInitialTemplate(selectedTemplate.current);
+            else form.setFieldValue('template_id', undefined);
+        });
     };
     React.useLayoutEffect(() => {
         active.current = true;
@@ -228,6 +243,7 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
     const editSeq = React.useRef<number>(0);
     const lastSavedSeq = React.useRef<number>(0);
     const initializedOrderId = React.useRef<string | number | null>(null);
+    const initializedDataRef = React.useRef<any>(null);
     const latestVersionRef = React.useRef(initialData?.version);
     latestVersionRef.current = initialData?.version;
     const pendingRevisionCheckRef = React.useRef<{ versionBeforeSave: unknown } | null>(null);
@@ -296,14 +312,42 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
     // Initial Setup
     useEffect(() => {
         if (open && initialData) {
-            if (!shouldResetContractForm({
+            const sameOrder = initializedOrderId.current === initialData.id;
+            const sameInitialData = sameOrder && initializedDataRef.current === initialData;
+            const shouldReset = !sameInitialData && shouldResetContractForm({
                 initializedOrderId: initializedOrderId.current,
                 nextOrderId: initialData.id,
                 dirtySinceSave: hasUnsavedContractEdits(editSeq.current, lastSavedSeq.current),
-            })) {
+            });
+            if (!shouldReset) {
+                if (selectedTemplate.current != null || loadingTemplateIdRef.current != null) return;
+                let formTemplateId = form.getFieldValue('template_id');
+                if (
+                    formTemplateId == null &&
+                    sameInitialData &&
+                    !hasUnsavedContractEdits(editSeq.current, lastSavedSeq.current) &&
+                    templates.length > 0
+                ) {
+                    formTemplateId = templates[0].id;
+                    form.setFieldValue('template_id', formTemplateId);
+                }
+                if (
+                    typeof formTemplateId === 'number' &&
+                    shouldLateLoadContractTemplate({
+                        initializedOrderId: initializedOrderId.current,
+                        nextOrderId: initialData.id,
+                        selectedTemplateId: null,
+                        loadingTemplateId: null,
+                        formTemplateId,
+                        templates,
+                    })
+                ) {
+                    startInitialTemplateLoad(formTemplateId);
+                }
                 return;
             }
             initializedOrderId.current = initialData.id;
+            initializedDataRef.current = initialData;
             lastSavedSeq.current = editSeq.current;
 
             // Restore saved appendix images or from items
@@ -333,20 +377,15 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             setPreviewHtml(initialData.contract_html || '');
             setIsUsingSavedHtml(!!initialData.contract_html);
             templateRequest.current += 1;
+            loadingTemplateIdRef.current = null;
             selectedTemplate.current = null;
             setInitialTemplate(null);
             setLoadingTemplate(false);
             setCustomVariables([]);
             setActiveTextContentVars([]);
             const id = form.getFieldValue('template_id');
-            if (templates.some(t => t.id === id)) {
-                const pending = loadTemplate(id);
-                const request = templateRequest.current;
-                pending.then(ok => {
-                    if (!active.current || request !== templateRequest.current) return;
-                    if (ok) setInitialTemplate(selectedTemplate.current);
-                    else form.setFieldValue('template_id', undefined);
-                });
+            if (typeof id === 'number' && templates.some(t => t.id === id)) {
+                startInitialTemplateLoad(id);
             }
         }
     }, [open, initialData, templates]);

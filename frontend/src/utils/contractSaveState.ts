@@ -28,6 +28,34 @@ export function shouldResetContractForm({
     return !dirtySinceSave;
 }
 
+export interface LateLoadTemplateInput {
+    initializedOrderId: string | number | null | undefined;
+    nextOrderId: string | number | null | undefined;
+    selectedTemplateId: number | null | undefined;
+    loadingTemplateId?: number | null | undefined;
+    formTemplateId: number | null | undefined;
+    templates: Array<{ id: number }>;
+}
+
+/**
+ * Khi `templates` tải về muộn sau lần khởi tạo cùng đơn (chưa tải mẫu nào,
+ * không có lượt tải đang chạy và `template_id` trên form nằm trong danh sách),
+ * cho phép nạp nội dung mẫu mà không reset form hay ghi đè `contract_html`.
+ */
+export function shouldLateLoadContractTemplate({
+    initializedOrderId,
+    nextOrderId,
+    selectedTemplateId,
+    loadingTemplateId,
+    formTemplateId,
+    templates,
+}: LateLoadTemplateInput): boolean {
+    if (nextOrderId == null || initializedOrderId !== nextOrderId) return false;
+    if (selectedTemplateId != null || loadingTemplateId != null) return false;
+    if (formTemplateId == null) return false;
+    return templates.some((t) => t.id === formTemplateId);
+}
+
 /**
  * Chỉ tăng `revisionSeq` dự phòng khi phát hành phiên bản mà `version` trên đơn
  * không đổi sau `await onSuccess()` (ví dụ nơi gọi không tải lại đơn).

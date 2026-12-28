@@ -32,11 +32,18 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import {
+  buildOwnerEditOptions,
+  buildOwnerFilterOptions,
+  resolveOwnerDisplay,
+  type LookupUser,
+  type RequestOwnerFields,
+} from './chatbotRequestOwner';
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
 
-interface RequestRow {
+interface RequestRow extends RequestOwnerFields {
   id: string;
   code: string;
   type: string;
@@ -102,7 +109,8 @@ const ChatbotRequestsPage: React.FC = () => {
   const [ownerFilter, setOwnerFilter] = useState<string>('');
 
   // Users for owner dropdown
-  const [users, setUsers] = useState<Array<{ id: number; full_name: string; username: string }>>([]);
+  const [users, setUsers] = useState<LookupUser[]>([]);
+  const [usersLoaded, setUsersLoaded] = useState<boolean>(false);
 
   // Drawer detail state
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
@@ -116,7 +124,10 @@ const ChatbotRequestsPage: React.FC = () => {
   useEffect(() => {
     api
       .get('/lookups/users')
-      .then((res) => setUsers(res.data))
+      .then((res) => {
+        setUsers(Array.isArray(res.data) ? res.data : []);
+        setUsersLoaded(true);
+      })
       .catch(() => {});
   }, []);
 
@@ -267,10 +278,10 @@ const ChatbotRequestsPage: React.FC = () => {
       dataIndex: 'owner_user_id',
       key: 'owner_user_id',
       width: 160,
-      render: (ownerId: number | null) => {
-        if (!ownerId) return <Text type="secondary">Chưa phân công</Text>;
-        const u = users.find((x) => x.id === ownerId);
-        return <span>{u?.full_name || `User #${ownerId}`}</span>;
+      render: (ownerId: number | null, row: RequestRow) => {
+        const resolved = resolveOwnerDisplay(ownerId, users, usersLoaded, row);
+        if (!resolved) return <Text type="secondary">Chưa phân công</Text>;
+        return resolved.isInactive ? <Text type="secondary">{resolved.label}</Text> : <span>{resolved.label}</span>;
       },
     },
     {
@@ -359,14 +370,7 @@ const ChatbotRequestsPage: React.FC = () => {
               onChange={(val) => setOwnerFilter(val || '')}
               allowClear
               style={{ width: '100%' }}
-              options={[
-                { label: 'Tất cả người phụ trách', value: '' },
-                { label: 'Chưa phân công', value: 'unassigned' },
-                ...users.map((u) => ({
-                  label: u.full_name || u.username,
-                  value: String(u.id),
-                })),
-              ]}
+              options={buildOwnerFilterOptions(users, requests, usersLoaded, ownerFilter)}
             />
           </Col>
           <Col span={6} style={{ textAlign: 'right' }}>
@@ -483,10 +487,7 @@ const ChatbotRequestsPage: React.FC = () => {
                 <Select
                   placeholder="Chọn nhân viên phụ trách"
                   allowClear
-                  options={users.map((u) => ({
-                    label: `${u.full_name} (@${u.username})`,
-                    value: u.id,
-                  }))}
+                  options={buildOwnerEditOptions(users, detail, usersLoaded)}
                 />
               </Form.Item>
 

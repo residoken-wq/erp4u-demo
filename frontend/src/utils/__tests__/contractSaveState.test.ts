@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     hasUnsavedContractEdits,
     shouldBumpRevisionSeq,
+    shouldLateLoadContractTemplate,
     shouldResetContractForm,
     waitWithTimeout,
 } from '../contractSaveState.ts';
@@ -123,4 +124,51 @@ test('waitWithTimeout: không gây unhandled rejection nếu promise reject sau 
     const result = await waitWithTimeout(lateReject, 10);
     assert.equal(result, 'timeout');
     await new Promise((resolve) => setTimeout(resolve, 50));
+});
+
+test('shouldLateLoadContractTemplate: nạp mẫu khi templates về muộn cho cùng đơn chưa tải mẫu', () => {
+    assert.equal(shouldLateLoadContractTemplate({
+        initializedOrderId: 101,
+        nextOrderId: 101,
+        selectedTemplateId: null,
+        loadingTemplateId: null,
+        formTemplateId: 5,
+        templates: [{ id: 5 }, { id: 6 }],
+    }), true);
+
+    assert.equal(shouldLateLoadContractTemplate({
+        initializedOrderId: 101,
+        nextOrderId: 101,
+        selectedTemplateId: 5,
+        loadingTemplateId: null,
+        formTemplateId: 5,
+        templates: [{ id: 5 }],
+    }), false);
+
+    assert.equal(shouldLateLoadContractTemplate({
+        initializedOrderId: 101,
+        nextOrderId: 101,
+        selectedTemplateId: null,
+        loadingTemplateId: 5,
+        formTemplateId: 5,
+        templates: [{ id: 5 }],
+    }), false);
+
+    assert.equal(shouldLateLoadContractTemplate({
+        initializedOrderId: 101,
+        nextOrderId: 101,
+        selectedTemplateId: null,
+        loadingTemplateId: null,
+        formTemplateId: 99,
+        templates: [{ id: 5 }],
+    }), false);
+
+    assert.equal(shouldLateLoadContractTemplate({
+        initializedOrderId: 101,
+        nextOrderId: 102,
+        selectedTemplateId: null,
+        loadingTemplateId: null,
+        formTemplateId: 5,
+        templates: [{ id: 5 }],
+    }), false);
 });
