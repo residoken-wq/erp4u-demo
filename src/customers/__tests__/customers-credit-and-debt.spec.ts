@@ -1,8 +1,10 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { CustomersController } from '../customers.controller';
 import { CustomersService } from '../customers.service';
 import { CustomerType } from '../customer.entity';
 import { CreditTransactionType } from '../customer-credit.entity';
 import { loadOrderPaymentSummaryMap } from '../../finance/order-payment';
+import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 
 jest.mock('../../finance/order-payment', () => ({
     ...jest.requireActual('../../finance/order-payment'),
@@ -226,6 +228,156 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             const res: any[] = await service.findAll({ type: CustomerType.CUSTOMER, limit: 10 });
             expect(res[0].total_revenue).toBe(1000000);
             expect(res[0].current_debt).toBe(650000);
+        });
+
+        it('keeps default full calculation when no params are passed', async () => {
+            mockCustomerRepo.find.mockResolvedValueOnce([
+                {
+                    id: 1,
+                    name: 'Khách hàng Test 01',
+                    credit_limit: 5000000,
+                    credit_balance: 100000,
+                    orders: [
+                        { order_code: 'SO-01', status: 'CONFIRMED', total_amount: 1000000 },
+                    ],
+                },
+            ]);
+            mockTransRepo.find.mockResolvedValueOnce([
+                { type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-01', amount: 250000 },
+            ]);
+
+            const res: any[] = await service.findAll();
+            expect(mockCustomerRepo.find).toHaveBeenCalledWith({
+                where: { is_active: true },
+                order: { id: 'DESC' },
+                relations: ['parent', 'contacts', 'assigned_to', 'orders'],
+            });
+            expect(mockTransRepo.find).toHaveBeenCalled();
+            expect(res[0].total_revenue).toBe(1000000);
+            expect(res[0].current_debt).toBe(750000);
+            expect(res[0].credit_limit).toBe(5000000);
+            expect(res[0].credit_balance).toBe(100000);
+        });
+
+        it('lite mode skips debt calculation, has no row cap, and strips financial fields', async () => {
+            mockCustomerRepo.find.mockResolvedValueOnce([
+                {
+                    id: 1,
+                    code: 'KH-01',
+                    name: 'Khách hàng Test 01',
+                    credit_limit: 5000000,
+                    current_debt: 750000,
+                    credit_balance: 100000,
+                    contacts: [{ id: 10, full_name: 'Liên hệ A' }],
+                    assigned_to: { id: 2, full_name: 'NV A' },
+                },
+            ]);
+
+            const res: any[] = await service.findAll({ lite: true });
+
+            expect(mockCustomerRepo.find).toHaveBeenCalledWith({
+                where: { is_active: true },
+                order: { id: 'DESC' },
+                relations: ['contacts', 'assigned_to'],
+            });
+            expect(mockTransRepo.find).not.toHaveBeenCalled();
+            expect(loadOrderPaymentSummaryMap).not.toHaveBeenCalled();
+            expect(mockCustomerRepo.manager.getRepository).not.toHaveBeenCalled();
+            expect(res).toHaveLength(1);
+            expect(res[0].contacts).toHaveLength(1);
+            expect(res[0].assigned_to).toEqual({ id: 2, full_name: 'NV A' });
+            expect(res[0]).not.toHaveProperty('credit_limit');
+            expect(res[0]).not.toHaveProperty('current_debt');
+            expect(res[0]).not.toHaveProperty('credit_balance');
+            expect(res[0]).not.toHaveProperty('opening_debt');
+            expect(res[0]).not.toHaveProperty('total_revenue');
+        });
+
+        it('lite mode respects sales owner scope, type, and include_inactive without joining orders', async () => {
+            const actor = { id: 12, groupId: 7 };
+            const scopeSvc = new SalesOwnerScopeService(
+                { getValue: async () => 'true' } as any,
+                { hasAny: async () => false } as any,
+            );
+            const predicateSpy = jest.spyOn(scopeSvc, 'predicate');
+            const scopedService = new CustomersService(
+                mockCustomerRepo,
+                mockContactRepo,
+                mockCommentRepo,
+                mockCreditRepo,
+                mockTransRepo,
+                mockSessionRepo,
+                mockSystemService,
+                scopeSvc,
+            );
+            const scopedQb = {
+                setFindOptions: jest.fn().mockReturnThis(),
+                andWhere: jest.fn().mockReturnThis(),
+                leftJoinAndSelect: jest.fn().mockReturnThis(),
+                getMany: jest.fn().mockResolvedValue([
+                    {
+                        id: 9,
+                        code: 'KH-09',
+                        name: 'Khách hàng Test 09',
+                        is_active: false,
+                        credit_limit: 2000000,
+                        current_debt: 300000,
+                        credit_balance: 50000,
+                        assigned_to_id: actor.id,
+                    },
+                ]),
+            };
+            mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(scopedQb);
+
+            const res: any[] = await scopedService.findAll(
+                { lite: true, type: CustomerType.LEAD, includeInactive: true },
+                actor,
+            );
+
+            expect(predicateSpy).toHaveBeenCalledTimes(1);
+            expect(predicateSpy).toHaveBeenCalledWith(actor, 'customer');
+            expect(scopedQb.setFindOptions).toHaveBeenCalledWith({
+                where: { type: CustomerType.LEAD },
+                order: { id: 'DESC' },
+                take: undefined,
+                relations: ['contacts', 'assigned_to'],
+            });
+            expect(scopedQb.andWhere).toHaveBeenCalledWith(
+                '"customer"."assigned_to_id" = :salesOwnerScopeActorId',
+                { salesOwnerScopeActorId: actor.id },
+            );
+            expect(scopedQb.leftJoinAndSelect).not.toHaveBeenCalled();
+            expect(mockTransRepo.find).not.toHaveBeenCalled();
+            expect(res[0]).not.toHaveProperty('credit_limit');
+            expect(res[0]).not.toHaveProperty('current_debt');
+            expect(res[0]).not.toHaveProperty('credit_balance');
+        });
+
+        it('controller keeps stripCreditBalance on default and skips finance check on lite=1', async () => {
+            const mockSvc = {
+                findAll: jest.fn().mockResolvedValue([
+                    { id: 1, name: 'Khách hàng Test 01', credit_balance: 150000 },
+                ]),
+            };
+            const mockPermCache = { hasAny: jest.fn().mockResolvedValue(false) };
+            const controller = new CustomersController(mockSvc as any, mockPermCache as any);
+            const req = { user: { id: 1, groupId: 2 } };
+
+            const defaultRows: any = await controller.findAll(undefined, undefined, undefined, req, undefined, undefined);
+            expect(mockPermCache.hasAny).toHaveBeenCalledTimes(1);
+            expect(defaultRows[0]).not.toHaveProperty('credit_balance');
+
+            mockPermCache.hasAny.mockClear();
+            mockSvc.findAll.mockResolvedValueOnce([
+                { id: 1, name: 'Khách hàng Test 01', credit_balance: 150000 },
+            ]);
+            const liteRows: any = await controller.findAll(undefined, undefined, undefined, req, undefined, '1');
+            expect(mockSvc.findAll).toHaveBeenLastCalledWith(
+                expect.objectContaining({ lite: true }),
+                req.user,
+            );
+            expect(mockPermCache.hasAny).not.toHaveBeenCalled();
+            expect(liteRows[0]).not.toHaveProperty('credit_balance');
         });
 
         it('getOrders throws NotFoundException for missing customer and falls back when payment summary fails', async () => {

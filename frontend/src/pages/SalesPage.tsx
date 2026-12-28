@@ -175,7 +175,7 @@ const SalesPage: React.FC = () => {
             const [resSales, resProd, resCust, resUsers] = await Promise.all([
                 api.get('/sales').catch(e => ({ data: [] })),
                 api.get('/products').catch(e => ({ data: [] })),
-                api.get('/customers').catch(e => ({ data: [] })),
+                api.get('/customers?lite=1').catch(e => ({ data: [] })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
 

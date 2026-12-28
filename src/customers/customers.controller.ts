@@ -41,14 +41,17 @@ export class CustomersController {
     @Query('compact') compact?: string,
     @Req() req?: any,
     @Query('include_inactive') includeInactive?: string,
+    @Query('lite') lite?: string,
   ) {
+    const isLite = lite === '1' || lite === 'true';
     const rows = await this.s.findAll({
       type,
       limit: limit ? parseInt(limit, 10) : undefined,
       compact: compact === 'true',
       includeInactive: parseIncludeInactive(includeInactive),
+      lite: isLite,
     }, req?.user ?? null);
-    const allowFinance = await this.canViewFinance(req);
+    const allowFinance = isLite ? false : await this.canViewFinance(req);
     return Array.isArray(rows) ? rows.map((row) => this.stripCreditBalance(row, allowFinance)) : rows;
   }
   @Perm('SALES', 'view')

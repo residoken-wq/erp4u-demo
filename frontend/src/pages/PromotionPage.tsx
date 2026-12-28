@@ -93,7 +93,7 @@ const PromotionPage: React.FC = () => {
     const fetchMasterData = useCallback(async () => {
         try {
             const [custRes, prodRes] = await Promise.all([
-                api.get(`/customers`),
+                api.get('/customers?lite=1'),
                 api.get(`/products`),
             ]);
             setCustomers(custRes.data || []);

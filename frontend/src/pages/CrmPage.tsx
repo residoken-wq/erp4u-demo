@@ -249,7 +249,7 @@ const CrmPage: React.FC = () => {
         setLoading(true);
         try {
             const [resCust, resSales, resProd, resUsers] = await Promise.all([
-                api.get('/customers'),
+                api.get('/customers?lite=1'),
                 api.get('/sales?lite=1').catch(e => ({ data: [] })),
                 api.get('/products').catch(e => ({ data: [] })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
@@ -389,7 +389,8 @@ const CrmPage: React.FC = () => {
     const handleCustomerSelect = (customerId: number) => {
         const selected = allCustomers.find((c: any) => c.id === customerId);
         if (selected) {
-            const hasOrders = selected.orders && selected.orders.length > 0;
+            const hasOrders = (selected.orders && selected.orders.length > 0)
+                || orders.some((o: any) => (o.customer?.id ?? o.customer_id) === customerId);
             const isExistingCustomer = selected.type === 'CUSTOMER';
             const isExistingLead = selected.type === 'LEAD';
 

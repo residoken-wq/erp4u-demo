@@ -60,7 +60,7 @@ const QuoteEditor: React.FC<{ id?: string }> = ({ id }) => {
             if (!initial) return true;
             const [resProd, resCust, resUsers] = await Promise.all([
                 api.get('/products').catch(() => ({ data: [] })),
-                api.get('/customers').catch(() => ({ data: [] })),
+                api.get('/customers?lite=1').catch(() => ({ data: [] })),
                 api.get('/lookups/users').catch(() => ({ data: [] })),
             ]);
             if (!current()) return false;
