@@ -277,13 +277,75 @@ export class ProductionService {
     });
   }
 
-  async getAllOrders(filters?: { pfoId?: number }) {
+  async getAllOrders(filters?: { pfoId?: number; lite?: boolean }) {
     const pfoId = filters?.pfoId;
-    return reportOrders(await this.prodRepo.find({
-      ...(pfoId !== undefined ? { where: { pfo_id: pfoId } } : {}),
-      order: { created_at: 'DESC' },
-      relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
-    }));
+    if (!filters?.lite) {
+      return reportOrders(await this.prodRepo.find({
+        ...(pfoId !== undefined ? { where: { pfo_id: pfoId } } : {}),
+        order: { created_at: 'DESC' },
+        relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
+      }));
+    }
+
+    const qb = this.prodRepo
+      .createQueryBuilder('po')
+      // Nạp đủ cột như bản đầy đủ (product, pfo, work_orders), chỉ bỏ work_orders.steps.
+      .leftJoinAndSelect('po.product', 'product')
+      .leftJoinAndSelect('po.pfo', 'pfo')
+      .leftJoinAndSelect('po.work_orders', 'wo')
+      .orderBy('po.created_at', 'DESC')
+      .addOrderBy('wo.id', 'ASC');
+
+    if (pfoId !== undefined) {
+      qb.where('po.pfo_id = :pfoId', { pfoId });
+    }
+
+    const orders = await qb.getMany();
+    const woIds = Array.from(
+      new Set(
+        orders
+          .flatMap((o) => (Array.isArray(o.work_orders) ? o.work_orders : []))
+          .map((wo) => Number(wo?.id))
+          .filter((id) => Number.isSafeInteger(id) && id > 0),
+      ),
+    );
+
+    const stepSummaryMap = new Map<number, { total: number; completed: number; in_progress: number }>();
+    if (woIds.length > 0) {
+      const rawStepRows = await this.stepRepo
+        .createQueryBuilder('s')
+        .innerJoin('s.work_order', 'wo')
+        .select('wo.id', 'work_order_id')
+        .addSelect('COUNT(s.id)', 'total_steps')
+        .addSelect(`SUM(CASE WHEN s.status = 'COMPLETED' THEN 1 ELSE 0 END)`, 'completed_steps')
+        .addSelect(`SUM(CASE WHEN s.status = 'IN_PROGRESS' THEN 1 ELSE 0 END)`, 'in_progress_steps')
+        .where('wo.id IN (:...woIds)', { woIds })
+        .groupBy('wo.id')
+        .getRawMany();
+
+      for (const row of rawStepRows || []) {
+        const woId = Number(row.work_order_id);
+        if (!Number.isSafeInteger(woId)) continue;
+        stepSummaryMap.set(woId, {
+          total: Number(row.total_steps || 0),
+          completed: Number(row.completed_steps || 0),
+          in_progress: Number(row.in_progress_steps || 0),
+        });
+      }
+    }
+
+    for (const order of orders) {
+      if (!Array.isArray(order.work_orders)) continue;
+      for (const wo of order.work_orders) {
+        (wo as any).step_summary = stepSummaryMap.get(Number(wo.id)) ?? {
+          total: 0,
+          completed: 0,
+          in_progress: 0,
+        };
+      }
+    }
+
+    return reportOrders(orders);
   }
 
   async getOrderById(id: number) {

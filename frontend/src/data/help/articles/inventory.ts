@@ -1210,6 +1210,8 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/inventory/SampleInventoryPage.tsx:90',
             'frontend/src/pages/inventory/SampleInventoryPage.tsx:465',
             'frontend/src/pages/inventory/SampleInventoryPage.tsx:494',
+            'frontend/src/pages/inventory/SampleInventoryPage.tsx:507',
+            'frontend/src/pages/inventory/SampleInventoryPage.tsx:522',
             'src/inventory/samples/inventory-samples.controller.ts:10',
             'src/inventory/samples/inventory-samples.controller.ts:15',
             'src/inventory/samples/inventory-samples.controller.ts:74',
@@ -1232,7 +1234,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-029-step-02-vi.webp',
                 title: "2. Đối chiếu lịch sử",
-                description: "Mở “Lịch sử Nhập/Xuất Mẫu” để đối chiếu các phiếu nhập và xuất của hàng mẫu. Hai tab chỉ dùng để tra cứu khi thực hiện các bước này. Khi lập hoặc sửa phiếu mẫu, ở “Chọn Báo giá / SO”, người thiếu quyền xem đơn bán có thể tìm theo mã hoặc tên khách hàng. Đối chiếu tên khách trên kết quả trước khi liên kết phiếu.",
+                description: "Mở “Lịch sử Nhập/Xuất Mẫu” để đối chiếu các phiếu nhập và xuất của hàng mẫu. Danh sách hiện tối đa 500 phiếu mới nhất; khi có thông báo giới hạn, chọn khoảng ở “Lọc theo ngày” để xem phiếu cũ hơn. Hai tab chỉ dùng để tra cứu khi thực hiện các bước này. Khi lập hoặc sửa phiếu mẫu, ở “Chọn Báo giá / SO”, người thiếu quyền xem đơn bán có thể tìm theo mã hoặc tên khách hàng. Đối chiếu tên khách trên kết quả trước khi liên kết phiếu.",
                 tip: "Nếu thiếu dữ liệu, xóa từ khóa và kiểm tra quyền INVENTORY:view cùng gói INVENTORY.",
             },
         ],

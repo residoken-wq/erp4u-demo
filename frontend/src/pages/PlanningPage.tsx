@@ -75,7 +75,7 @@ const PlanningPage: React.FC = () => {
                 api.get('/planning/pfo/suggestions').catch(() => ({ data: [] })),
                 api.get('/planning').catch(() => ({ data: [] })),
                 api.get('/lookups/suppliers').catch(() => ({ data: [] })),
-                api.get('/production/orders')
+                api.get('/production/orders?lite=1')
                     .then(({ data }) => ({ data, lockedMessage: null }))
                     .catch(classifyProductionListError),
                 api.get('/lookups/products').catch(() => ({ data: [] })),

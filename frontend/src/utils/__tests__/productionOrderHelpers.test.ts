@@ -284,6 +284,33 @@ describe('getProductionActualCostSummary', () => {
       { actualUnitCost: 5000, standardMaterialUnitCost: 0, standardUnitCost: 0, variance: 5000, variancePercent: null },
     );
   });
+  it('supports step_summary from lite orders identically to full steps array', () => {
+    const full = summarizeWorkOrderSteps([
+      {
+        id: 1,
+        steps: [
+          { status: 'COMPLETED' },
+          { status: 'IN_PROGRESS' },
+          { status: 'PENDING' },
+        ],
+      },
+      {
+        id: 2,
+        steps: [{ status: 'COMPLETED' }],
+      },
+    ]);
+    const lite = summarizeWorkOrderSteps([
+      { id: 1, step_summary: { total: 3, completed: 1, in_progress: 1 } },
+      { id: 2, step_summary: { total: 1, completed: 1, in_progress: 0 } },
+    ]);
+    assert.deepEqual(lite, full);
+    assert.deepEqual(lite, {
+      workOrderCount: 2,
+      totalSteps: 4,
+      completedSteps: 2,
+      inProgressSteps: 1,
+    });
+  });
 });
 
 describe('getCloseShortValidationError (GOLIVE-FIX6-REVIEW)', () => {

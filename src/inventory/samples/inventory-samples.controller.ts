@@ -1,5 +1,5 @@
 import { Perm } from '../../auth/permissions.decorator';
-import { Controller, Get, Post, Body, Param, Put, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Put, Delete, Query } from '@nestjs/common';
 import { InventorySamplesService } from './inventory-samples.service';
 import { SampleTransactionType } from './sample-transaction.entity';
 import { RequiresPackage } from '../../common/packages/requires-package.decorator';
@@ -14,7 +14,18 @@ export class InventorySamplesController {
 
     @Perm('INVENTORY', 'view')
     @Get('transactions')
-    async getTransactions() {
+    async getTransactions(
+        @Query('from') from?: string,
+        @Query('to') to?: string,
+    ) {
+        const normalizedFrom = from?.trim() || undefined;
+        const normalizedTo = to?.trim() || undefined;
+        if (normalizedFrom !== undefined || normalizedTo !== undefined) {
+            return this.samplesService.getTransactions({
+                from: normalizedFrom,
+                to: normalizedTo,
+            });
+        }
         return this.samplesService.getTransactions();
     }
 

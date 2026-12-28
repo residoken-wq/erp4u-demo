@@ -47,13 +47,27 @@ export class ProductionController {
 
   @Perm('PRODUCTION', 'view')
   @Get('orders')
-  getAllWorkOrders(@Query('pfo_id') pfoIdRaw?: string) {
+  getAllWorkOrders(
+    @Query('pfo_id') pfoIdRaw?: string,
+    @Query('lite') liteRaw?: string,
+  ) {
+    let pfoId: number | undefined;
     if (pfoIdRaw !== undefined && pfoIdRaw !== '') {
-      const pfoId = Number(pfoIdRaw);
-      if (!Number.isSafeInteger(pfoId) || pfoId <= 0) {
+      const parsed = Number(pfoIdRaw);
+      if (!Number.isSafeInteger(parsed) || parsed <= 0) {
         throw new BadRequestException('pfo_id không hợp lệ');
       }
+      pfoId = parsed;
+    }
+    const lite = liteRaw === '1' || liteRaw === 'true';
+    if (pfoId !== undefined && lite) {
+      return this.productionService.getAllOrders({ pfoId, lite: true });
+    }
+    if (pfoId !== undefined) {
       return this.productionService.getAllOrders({ pfoId });
+    }
+    if (lite) {
+      return this.productionService.getAllOrders({ lite: true });
     }
     return this.productionService.getAllOrders();
   }

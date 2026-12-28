@@ -937,8 +937,8 @@
         "src/inventory/inventory.service.ts:3200",
         "src/inventory/inventory.service.ts:3222",
         "src/inventory/inventory.service.ts:3280",
-        "src/production/production.service.ts:684",
-        "src/production/production.service.ts:2265",
+        "src/production/production.service.ts:657",
+        "src/production/production.service.ts:2238",
         "frontend/src/App.tsx:648",
         "frontend/src/App.tsx:658",
         "frontend/src/App.tsx:656",
@@ -4419,12 +4419,12 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "src/production/production.service.ts:1151",
-        "src/production/production.service.ts:1146",
+        "src/production/production.service.ts:1124",
+        "src/production/production.service.ts:1119",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:566",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1222",
-        "src/production/production.service.ts:1135",
-        "src/production/production.service.ts:1186"
+        "src/production/production.service.ts:1108",
+        "src/production/production.service.ts:1159"
       ],
       "related": [
         "PRD-028",
@@ -4485,8 +4485,8 @@
       "evidence": [
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1037",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1075",
-        "src/production/production.service.ts:669",
-        "src/production/production.service.ts:720"
+        "src/production/production.service.ts:642",
+        "src/production/production.service.ts:693"
       ],
       "related": [
         "PRD-019",
@@ -8800,6 +8800,8 @@
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:90",
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:465",
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:494",
+        "frontend/src/pages/inventory/SampleInventoryPage.tsx:507",
+        "frontend/src/pages/inventory/SampleInventoryPage.tsx:522",
         "src/inventory/samples/inventory-samples.controller.ts:10",
         "src/inventory/samples/inventory-samples.controller.ts:15",
         "src/inventory/samples/inventory-samples.controller.ts:74"
@@ -8829,7 +8831,7 @@
         {
           "image": "/help/screenshots/INV-029-step-02-vi.webp",
           "title": "2. Đối chiếu lịch sử",
-          "description": "Mở “Lịch sử Nhập/Xuất Mẫu” để đối chiếu các phiếu nhập và xuất của hàng mẫu. Hai tab chỉ dùng để tra cứu khi thực hiện các bước này. Khi lập hoặc sửa phiếu mẫu, ở “Chọn Báo giá / SO”, người thiếu quyền xem đơn bán có thể tìm theo mã hoặc tên khách hàng. Đối chiếu tên khách trên kết quả trước khi liên kết phiếu.",
+          "description": "Mở “Lịch sử Nhập/Xuất Mẫu” để đối chiếu các phiếu nhập và xuất của hàng mẫu. Danh sách hiện tối đa 500 phiếu mới nhất; khi có thông báo giới hạn, chọn khoảng ở “Lọc theo ngày” để xem phiếu cũ hơn. Hai tab chỉ dùng để tra cứu khi thực hiện các bước này. Khi lập hoặc sửa phiếu mẫu, ở “Chọn Báo giá / SO”, người thiếu quyền xem đơn bán có thể tìm theo mã hoặc tên khách hàng. Đối chiếu tên khách trên kết quả trước khi liên kết phiếu.",
           "tip": "Nếu thiếu dữ liệu, xóa từ khóa và kiểm tra quyền INVENTORY:view cùng gói INVENTORY."
         }
       ]
@@ -10590,8 +10592,8 @@
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1055",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1086",
         "src/production/production.controller.ts:164",
-        "src/production/production.service.ts:832",
-        "src/production/production.service.ts:958"
+        "src/production/production.service.ts:805",
+        "src/production/production.service.ts:931"
       ],
       "related": [
         "PRD-028",
@@ -10667,10 +10669,10 @@
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1257",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1288",
         "src/production/production.controller.ts:189",
-        "src/production/production.service.ts:1135",
-        "src/production/production.service.ts:1146",
-        "src/production/production.service.ts:1151",
-        "src/production/production.service.ts:1186"
+        "src/production/production.service.ts:1108",
+        "src/production/production.service.ts:1119",
+        "src/production/production.service.ts:1124",
+        "src/production/production.service.ts:1159"
       ],
       "related": [
         "PRD-019",
@@ -10756,8 +10758,8 @@
         "frontend/src/components/planning/ProductionOrdersTab.tsx:660",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:756",
         "src/production/production.service.ts:205",
-        "src/production/production.service.ts:555",
-        "src/production/production.service.ts:749",
+        "src/production/production.service.ts:528",
+        "src/production/production.service.ts:722",
         "src/common/utils/production-order-status.util.ts:134",
         "src/inventory/inventory.service.ts:3200",
         "src/inventory/inventory.service.ts:3279",
@@ -10767,7 +10769,7 @@
         "frontend/src/components/planning/ProductionOrdersTab.tsx:416",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:924",
         "src/production/production.controller.ts:137",
-        "src/production/production.service.ts:340",
+        "src/production/production.service.ts:313",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:893",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:562",
         "frontend/src/pages/PlanningPage.tsx:369",
@@ -10999,8 +11001,8 @@
       },
       "evidence": [
         "src/production/production.controller.ts:132",
-        "src/production/production.service.ts:684",
-        "src/production/production.service.ts:2265",
+        "src/production/production.service.ts:657",
+        "src/production/production.service.ts:2238",
         "src/planning/planning.service.ts:648",
         "src/inventory/inventory.service.ts:3222",
         "src/inventory/inventory.service.ts:3550",
@@ -11089,7 +11091,7 @@
         "src/inventory/production-cost.ts:36",
         "src/production/production.controller.ts:11",
         "src/production/production.service.ts:282",
-        "src/production/production.service.ts:297",
+        "src/production/production.service.ts:295",
         "src/auth/cost-visibility/cost-visibility.constants.ts:41"
       ],
       "related": [
@@ -11169,9 +11171,9 @@
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1020",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1025",
         "frontend/src/utils/productionOrderHelpers.ts:237",
-        "src/production/production.service.ts:578",
-        "src/production/production.service.ts:1592",
-        "src/production/production.service.ts:1627",
+        "src/production/production.service.ts:551",
+        "src/production/production.service.ts:1565",
+        "src/production/production.service.ts:1600",
         "src/common/cost-snapshot/load-parts.ts:15",
         "src/auth/cost-visibility/cost-visibility.constants.ts:36"
       ],
@@ -13542,8 +13544,8 @@
         "src/purchasing/purchasing.controller.ts:86",
         "src/common/utils/production-bom.ts:8",
         "src/common/utils/production-order-status.util.ts:134",
-        "src/production/production.service.ts:555",
-        "src/production/production.service.ts:749"
+        "src/production/production.service.ts:528",
+        "src/production/production.service.ts:722"
       ],
       "related": [
         "INV-009",
@@ -24903,10 +24905,10 @@
         "src/planning/pfo-execution.service.ts:145",
         "src/planning/planning.service.ts:653",
         "src/planning/planning.controller.ts:196",
-        "src/production/production.service.ts:419",
-        "src/production/production.service.ts:684",
-        "src/production/production.service.ts:2175",
-        "src/production/production.service.ts:2265"
+        "src/production/production.service.ts:392",
+        "src/production/production.service.ts:657",
+        "src/production/production.service.ts:2148",
+        "src/production/production.service.ts:2238"
       ],
       "related": [
         "PRD-031",

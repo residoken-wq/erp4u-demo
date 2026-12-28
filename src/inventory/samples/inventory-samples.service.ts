@@ -6,6 +6,9 @@ import { SampleTransactionItem } from './sample-transaction-item.entity';
 import { InventoryService } from '../inventory.service';
 import { InventoryStock } from '../inventory-stock.entity';
 import { lockMastersInOrder, lockStocksInOrder, lockWarehousesInOrder } from '../inventory-lock.helper';
+import { dateBoundsVN, dayBoundsVN } from '../../common/business-date';
+
+export const SAMPLE_TX_LIMIT = 500;
 
 @Injectable()
 export class InventorySamplesService {
@@ -148,11 +151,55 @@ export class InventorySamplesService {
         return this.getTransaction(tx.id);
     }
 
-    async getTransactions() {
-        return this.txRepo.find({
-            relations: ['items', 'items.product', 'customer'],
-            order: { created_at: 'DESC' }
-        });
+    async getTransactions(filters?: { from?: string; to?: string }) {
+        const from = filters?.from?.trim() || undefined;
+        const to = filters?.to?.trim() || undefined;
+        let fromStart: Date | undefined;
+        let toEnd: Date | undefined;
+
+        try {
+            if (from && to) {
+                const bounds = dateBoundsVN(from, to);
+                fromStart = bounds.start;
+                toEnd = bounds.end;
+            } else if (from) {
+                fromStart = dayBoundsVN(from).start;
+            } else if (to) {
+                toEnd = dayBoundsVN(to).end;
+            }
+        } catch (err) {
+            if (err instanceof RangeError) {
+                throw new BadRequestException(
+                    'Khoảng ngày không hợp lệ (định dạng YYYY-MM-DD, ngày bắt đầu <= ngày kết thúc)',
+                );
+            }
+            throw err;
+        }
+
+        const query = this.txRepo
+            .createQueryBuilder('tx')
+            .leftJoinAndSelect('tx.items', 'items')
+            .leftJoinAndSelect('items.product', 'product')
+            .leftJoinAndSelect('tx.customer', 'customer')
+            .orderBy('tx.created_at', 'DESC')
+            .addOrderBy('tx.id', 'DESC')
+            .take(SAMPLE_TX_LIMIT + 1);
+
+        if (fromStart) {
+            query.andWhere('tx.created_at >= :fromStart', { fromStart });
+        }
+        if (toEnd) {
+            query.andWhere('tx.created_at <= :toEnd', { toEnd });
+        }
+
+        const rows = await query.getMany();
+        const truncated = rows.length > SAMPLE_TX_LIMIT;
+        const items = truncated ? rows.slice(0, SAMPLE_TX_LIMIT) : rows;
+        return {
+            items,
+            truncated,
+            limit: SAMPLE_TX_LIMIT,
+        };
     }
 
     async getTransaction(id: number, manager?: EntityManager) {

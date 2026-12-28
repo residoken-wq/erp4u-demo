@@ -215,11 +215,23 @@ describe('InventorySamplesService (COV22)', () => {
         items: [{ product_id: 1, quantity: 1 }],
       });
 
-      await service.getTransactions();
-      expect(txRepo.find).toHaveBeenCalledWith({
-        relations: ['items', 'items.product', 'customer'],
-        order: { created_at: 'DESC' },
-      });
+      const mockRows = [{ id: draft!.id, code: draft!.code }];
+      const qb: any = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(mockRows),
+      };
+      txRepo.createQueryBuilder = jest.fn().mockReturnValue(qb);
+
+      const txRes = await service.getTransactions();
+      expect(txRepo.createQueryBuilder).toHaveBeenCalledWith('tx');
+      expect(qb.orderBy).toHaveBeenCalledWith('tx.created_at', 'DESC');
+      expect(qb.addOrderBy).toHaveBeenCalledWith('tx.id', 'DESC');
+      expect(qb.take).toHaveBeenCalledWith(501);
+      expect(txRes).toEqual({ items: mockRows, truncated: false, limit: 500 });
 
       const found = await service.getTransaction(draft!.id);
       expect(found?.id).toBe(draft!.id);
