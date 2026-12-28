@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Header, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { withSafeUser, withSafeUsers } from './hr-user-view';
 import { EmployeeDirectory, HrSensitiveInterceptor, SkipHrSensitive } from './hr-sensitive.interceptor';
 import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
@@ -12,6 +12,22 @@ import { RequirePermission, Perm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { todayVN } from '../common/business-date';
+
+/** Khoảng kỳ lương YYYY-MM..YYYY-MM (tối đa 36 tháng); thiếu cả hai → không lọc khoảng. */
+export function parsePayslipPeriodRange(from?: string, to?: string): { from: number; to: number } | undefined {
+    if (!from && !to) return undefined;
+    const parse = (value?: string) => {
+        const m = /^(\d{4})-(\d{2})$/.exec(value ?? '');
+        const month = m ? Number(m[2]) : 0;
+        if (!m || month < 1 || month > 12) throw new BadRequestException('Kỳ lương phải có dạng YYYY-MM');
+        return Number(m[1]) * 12 + month - 1;
+    };
+    const start = parse(from);
+    const end = parse(to);
+    if (end < start) throw new BadRequestException('Kỳ lương "đến" phải sau kỳ "từ"');
+    if (end - start >= 36) throw new BadRequestException('Khoảng kỳ lương tối đa 36 tháng');
+    return { from: start, to: end };
+}
 
 @Controller('hr')
 @UseInterceptors(HrSensitiveInterceptor)
@@ -157,8 +173,23 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('leaves')
-    async findAllLeaves(@Query('status') status?: LeaveStatus) {
-        return withSafeUsers(await this.hrService.findAllLeaves(status), 'approved_by');
+    async findAllLeaves(
+        @Query('status') status?: LeaveStatus,
+        @Query('year') year?: string,
+        @Query('limit_mode') limitMode?: string,
+        @Request() req?: any,
+    ) {
+        const parsedYear = year ? Number(year) : undefined;
+        const filterYear = parsedYear && Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 9999 ? parsedYear : undefined;
+        if (limitMode === '1') {
+            const page = await this.hrService.findLimitedLeaves(status, filterYear);
+            const locked_leave_ids = req?.user && await hasPermission(req.user, this.permCache, 'HR_SENSITIVE', 'view')
+                ? await this.hrService.lockedLeaveIds(page.items) : [];
+            return { ...page, items: withSafeUsers(page.items, 'approved_by'), locked_leave_ids };
+        }
+        const rows = filterYear ? await this.hrService.findAllLeaves(status, undefined, filterYear)
+            : await this.hrService.findAllLeaves(status);
+        return withSafeUsers(rows, 'approved_by');
     }
 
     @RequirePermission('HR', 'can_create')
@@ -229,7 +260,8 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('assets')
-    findAllAssets(@Query('employee_id') employeeId?: string) {
+    findAllAssets(@Query('employee_id') employeeId?: string, @Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.hrService.findLimitedAssets(employeeId ? +employeeId : undefined);
         return this.hrService.findAllAssets(employeeId ? +employeeId : undefined);
     }
 
@@ -263,7 +295,10 @@ export class HrController {
         @Query('employee_id') employeeId?: string,
         @Query('month') month?: string,
         @Query('year') year?: string,
+        @Query('from_period') fromPeriod?: string,
+        @Query('to_period') toPeriod?: string,
     ) {
+        const range = parsePayslipPeriodRange(fromPeriod, toPeriod);
         let targetEmployeeId = employeeId ? +employeeId : undefined;
         if (!(await hasPermission(req.user, this.permCache, 'HR_SENSITIVE', 'view'))) {
             const userId = Number(req.user?.id ?? req.user?.userId);
@@ -277,6 +312,7 @@ export class HrController {
             targetEmployeeId,
             month ? +month : undefined,
             year ? +year : undefined,
+            range,
         );
     }
 
@@ -359,7 +395,8 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('trainings')
-    findTrainingPlans(@Query('employee_id') employeeId?: string) {
+    findTrainingPlans(@Query('employee_id') employeeId?: string, @Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.hrService.findLimitedTrainingPlans(employeeId ? +employeeId : undefined);
         return this.hrService.findTrainingPlans(employeeId ? +employeeId : undefined);
     }
 

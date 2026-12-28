@@ -5,16 +5,20 @@ import api from '../../utils/api';
 import dayjs from 'dayjs';
 import { isPayrollLocked } from './payrollLock';
 
+import { toVnDateString } from '../../utils/dateUtils';
+
 const { Option } = Select;
 
 interface Props {
+    month: dayjs.Dayjs;
+    onMonthChange: (month: dayjs.Dayjs) => void;
     employees: any[];
     attendances: any[];
     payslips: any[];
     onRefresh: () => void;
 }
 
-const AttendanceTab: React.FC<Props> = ({ employees, attendances, payslips, onRefresh }) => {
+const AttendanceTab: React.FC<Props> = ({ month, onMonthChange, employees, attendances, payslips, onRefresh }) => {
     const [selectedEmp, setSelectedEmp] = useState<number | null>(null);
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
@@ -128,7 +132,7 @@ const AttendanceTab: React.FC<Props> = ({ employees, attendances, payslips, onRe
                                 <Button type="primary" size="large" icon={<LoginOutlined />} onClick={() => handleCheckIn(selectedEmp)}>
                                     CHECK IN
                                 </Button>
-                                <Button size="large" icon={<LogoutOutlined />} disabled={isPayrollLocked(payslips, selectedEmp, new Date())} title={isPayrollLocked(payslips, selectedEmp, new Date()) ? 'Kỳ lương đã được thanh toán.' : undefined} onClick={() => handleCheckOut(selectedEmp)}>
+                                <Button size="large" icon={<LogoutOutlined />} disabled={isPayrollLocked(payslips, selectedEmp, toVnDateString(new Date())!)} title={isPayrollLocked(payslips, selectedEmp, toVnDateString(new Date())!) ? 'Kỳ lương đã được thanh toán.' : undefined} onClick={() => handleCheckOut(selectedEmp)}>
                                     CHECK OUT
                                 </Button>
                             </Space>
@@ -172,6 +176,10 @@ const AttendanceTab: React.FC<Props> = ({ employees, attendances, payslips, onRe
                             ) : (
                                 <Calendar
                                     fullscreen={false}
+                                    value={month}
+                                    onChange={date => {
+                                        if (!date.isSame(month, 'month')) onMonthChange(date.startOf('month'));
+                                    }}
                                     dateCellRender={(value) => {
                                         const listData = attendances.filter(a =>
                                             a.employee_id === selectedEmp &&

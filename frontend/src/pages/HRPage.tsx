@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Tabs, Card } from 'antd';
+import { Tabs, Card, DatePicker, Select, Space } from 'antd';
+import dayjs, { Dayjs } from 'dayjs';
+import { toVnDateString } from '../utils/dateUtils';
 import {
     UserOutlined, ClockCircleOutlined, CalendarOutlined, GiftOutlined,
     DollarOutlined, ReadOutlined, TeamOutlined, ScheduleOutlined
@@ -20,6 +22,34 @@ import Review360Tab from '../components/hr/Review360Tab';
 
 const { TabPane } = Tabs;
 
+const currentMonth = () => dayjs(toVnDateString(new Date())).startOf('month');
+const period = (date: Dayjs) => ({ month: date.month() + 1, year: date.year() });
+
+interface LimitedList {
+    items: any[];
+    total: number;
+    truncated: boolean;
+    locked_leave_ids?: number[];
+}
+
+function listNotice(page?: LimitedList) {
+    return page?.truncated && <p role="status">Đang hiện {page.items.length}/{page.total}</p>;
+}
+
+// Ignore late responses after switching periods, tabs or refreshing after a mutation.
+function useTabList<T>(enabled: boolean, load: () => Promise<T>, filters: unknown[]) {
+    const [data, setData] = useState<T>();
+    const [revision, setRevision] = useState(0);
+    useEffect(() => {
+        if (!enabled) return;
+        let active = true;
+        setData(undefined);
+        load().then(result => { if (active) setData(result); }).catch(console.error);
+        return () => { active = false; };
+    }, [enabled, revision, ...filters]);
+    return [data, () => setRevision(value => value + 1)] as const;
+}
+
 const HRPage: React.FC = () => {
     const canViewPayroll = usePermission('HR_SENSITIVE', 'view');
     const [activeTab, setActiveTab] = useState('employees');
@@ -28,11 +58,30 @@ const HRPage: React.FC = () => {
     const [employees, setEmployees] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
     const [shifts, setShifts] = useState<any[]>([]);
-    const [attendances, setAttendances] = useState<any[]>([]);
-    const [leaves, setLeaves] = useState<any[]>([]);
-    const [assets, setAssets] = useState<any[]>([]);
-    const [payslips, setPayslips] = useState<any[]>([]);
-    const [trainings, setTrainings] = useState<any[]>([]);
+    const [attendanceMonth, setAttendanceMonth] = useState(currentMonth);
+    const [payRange, setPayRange] = useState<[Dayjs, Dayjs]>(() => [currentMonth(), currentMonth()]);
+    const [leaveYear, setLeaveYear] = useState<number>();
+    const [leaveStatus, setLeaveStatus] = useState<string>();
+    const [attendances, loadAttendances] = useTabList<any[]>(activeTab === 'attendance', async () =>
+        (await api.get('/hr/attendances', { params: period(attendanceMonth) })).data, [attendanceMonth]);
+    const [leaves, loadLeaves] = useTabList<LimitedList>(activeTab === 'leave', async () =>
+        (await api.get('/hr/leaves', { params: { limit_mode: '1', year: leaveYear, status: leaveStatus } })).data,
+        [leaveYear, leaveStatus, canViewPayroll]);
+    const [assets, loadAssets] = useTabList<LimitedList>(activeTab === 'assets', async () =>
+        (await api.get('/hr/assets?limit_mode=1')).data, []);
+    const [trainings, loadTrainings] = useTabList<LimitedList>(activeTab === 'training', async () =>
+        (await api.get('/hr/trainings?limit_mode=1')).data, []);
+    const [payslips, loadPayslips] = useTabList<any[]>(canViewPayroll && activeTab === 'payslip', async () =>
+        (await api.get('/hr/payslips', { params: {
+            from_period: payRange[0].format('YYYY-MM'), to_period: payRange[1].format('YYYY-MM'),
+        } })).data, [payRange[0].valueOf(), payRange[1].valueOf()]);
+    const [attendanceLocks] = useTabList<any[]>(canViewPayroll && activeTab === 'attendance', async () => {
+        // Check-out always applies to today, including while browsing an older month.
+        const today = currentMonth();
+        const months = today.isSame(attendanceMonth, 'month') ? [today] : [today, attendanceMonth];
+        const responses = await Promise.all(months.map(date => api.get('/hr/payslips', { params: period(date) })));
+        return responses.flatMap(response => response.data);
+    }, [attendanceMonth]);
 
     // Load core data on mount
     useEffect(() => {
@@ -40,16 +89,6 @@ const HRPage: React.FC = () => {
         loadUsers();
         loadShifts();
     }, []);
-
-    // Load tab-specific data when tab changes
-    useEffect(() => {
-        if (activeTab === 'attendance') loadAttendances();
-        if (activeTab === 'leave') loadLeaves();
-        if (activeTab === 'assets') loadAssets();
-        if (canViewPayroll && ['attendance', 'leave', 'payslip'].includes(activeTab)) loadPayslips();
-        if (!canViewPayroll) setPayslips([]);
-        if (activeTab === 'training') loadTrainings();
-    }, [activeTab, canViewPayroll]);
 
     const loadEmployees = async () => {
         try {
@@ -69,41 +108,6 @@ const HRPage: React.FC = () => {
         try {
             const res = await api.get('/hr/shifts');
             setShifts(res.data);
-        } catch (e) { console.error(e); }
-    };
-
-    const loadAttendances = async () => {
-        try {
-            const res = await api.get('/hr/attendances');
-            setAttendances(res.data);
-        } catch (e) { console.error(e); }
-    };
-
-    const loadLeaves = async () => {
-        try {
-            const res = await api.get('/hr/leaves');
-            setLeaves(res.data);
-        } catch (e) { console.error(e); }
-    };
-
-    const loadAssets = async () => {
-        try {
-            const res = await api.get('/hr/assets');
-            setAssets(res.data);
-        } catch (e) { console.error(e); }
-    };
-
-    const loadPayslips = async () => {
-        try {
-            const res = await api.get('/hr/payslips');
-            setPayslips(res.data);
-        } catch (e) { console.error(e); }
-    };
-
-    const loadTrainings = async () => {
-        try {
-            const res = await api.get('/hr/trainings');
-            setTrainings(res.data);
         } catch (e) { console.error(e); }
     };
 
@@ -127,23 +131,44 @@ const HRPage: React.FC = () => {
                     </TabPane>
 
                     <TabPane tab={<><ClockCircleOutlined /> <span className="hide-mobile">Chấm công</span></>} key="attendance">
-                        <AttendanceTab employees={employees} attendances={attendances} payslips={payslips} onRefresh={loadAttendances} />
+                        <DatePicker picker="month" format="MM/YYYY" allowClear={false} value={attendanceMonth}
+                        aria-label="Tháng chấm công" style={{ marginBottom: 16 }}
+                        onChange={date => date && setAttendanceMonth(date.startOf('month'))} />
+                    <AttendanceTab month={attendanceMonth} onMonthChange={setAttendanceMonth}
+                        employees={employees} attendances={attendances ?? []} payslips={canViewPayroll ? attendanceLocks ?? [] : []} onRefresh={loadAttendances} />
                     </TabPane>
 
                     <TabPane tab={<><CalendarOutlined /> <span className="hide-mobile">Nghỉ phép</span></>} key="leave">
-                        <LeaveTab employees={employees} leaves={leaves} payslips={payslips} onRefresh={loadLeaves} />
+                        <Space wrap style={{ marginBottom: 16 }}>
+                        <DatePicker picker="year" placeholder="Tất cả năm" onChange={date => setLeaveYear(date?.year())} />
+                        <Select allowClear placeholder="Tất cả trạng thái" style={{ width: 180 }} onChange={setLeaveStatus}
+                            options={[
+                                { value: 'PENDING', label: 'Chờ duyệt' },
+                                { value: 'APPROVED', label: 'Đã duyệt' },
+                                { value: 'REJECTED', label: 'Từ chối' },
+                            ]} />
+                    </Space>
+                    {listNotice(leaves)}
+                    <LeaveTab employees={employees} leaves={leaves?.items ?? []} lockedIds={new Set(leaves?.locked_leave_ids)} onRefresh={loadLeaves} />
                     </TabPane>
 
                     <TabPane tab={<><GiftOutlined /> <span className="hide-mobile">Tài sản</span></>} key="assets">
-                        <AssetsTab employees={employees} assets={assets} onRefresh={loadAssets} />
+                        {listNotice(assets)}
+                    <AssetsTab employees={employees} assets={assets?.items ?? []} onRefresh={loadAssets} />
                     </TabPane>
 
                     {canViewPayroll && <TabPane tab={<><DollarOutlined /> <span className="hide-mobile">Lương</span></>} key="payslip">
-                        <PayslipTab employees={employees} payslips={payslips} onRefresh={loadPayslips} />
+                        <DatePicker.RangePicker picker="month" format="MM/YYYY" allowClear={false} value={payRange}
+                        placeholder={['Từ tháng', 'Đến tháng']} aria-label="Kỳ lương" style={{ marginBottom: 16 }}
+                        onChange={dates => {
+                            if (dates?.[0] && dates[1]) setPayRange([dates[0].startOf('month'), dates[1].startOf('month')]);
+                        }} />
+                    <PayslipTab employees={employees} payslips={payslips ?? []} onRefresh={loadPayslips} />
                     </TabPane>}
 
                     <TabPane tab={<><ReadOutlined /> <span className="hide-mobile">Đào tạo</span></>} key="training">
-                        <TrainingTab employees={employees} trainings={trainings} onRefresh={loadTrainings} />
+                        {listNotice(trainings)}
+                    <TrainingTab employees={employees} trainings={trainings?.items ?? []} onRefresh={loadTrainings} />
                     </TabPane>
 
                     <TabPane tab={<><ScheduleOutlined /> <span className="hide-mobile">Ca</span></>} key="shifts">

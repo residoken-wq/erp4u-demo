@@ -262,13 +262,13 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                     onChange={e => setSearchText(e.target.value)}
                     style={{ width: 220 }}
                 />
-                <DatePicker.RangePicker 
+                {paymentOnly && <DatePicker.RangePicker
                     picker="month"
                     format="MM/YYYY"
                     onChange={(dates) => setDateRange(dates)}
                     placeholder={['Từ tháng', 'Đến tháng']}
                     allowClear
-                />
+                />}
             </Space>
             {standardWarning(defaulted)}
             <Table

@@ -3,7 +3,6 @@ import { Table, Button, Modal, Form, Select, DatePicker, Row, Col, Tag, Space, m
 import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, DeleteOutlined, CalendarOutlined, SettingOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
-import { isPayrollLocked } from './payrollLock';
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -11,11 +10,11 @@ const { TextArea } = Input;
 interface Props {
     employees: any[];
     leaves: any[];
-    payslips: any[];
+    lockedIds: Set<number>;
     onRefresh: () => void;
 }
 
-const LeaveTab: React.FC<Props> = ({ employees, leaves, payslips, onRefresh }) => {
+const LeaveTab: React.FC<Props> = ({ employees, leaves, lockedIds, onRefresh }) => {
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [selectedEmpId, setSelectedEmpId] = useState<number | null>(null);
@@ -120,7 +119,7 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, payslips, onRefresh }) =
             title: 'Thao tác',
             width: 240,
             render: (_: any, r: any) => (
-                r.status !== 'PENDING' || isPayrollLocked(payslips, r.employee_id, r.start_date, r.end_date) ? (
+                r.status !== 'PENDING' || lockedIds.has(r.id) ? (
                     <Tooltip title={r.status !== 'PENDING' ? 'Đơn nghỉ phép đã được xử lý.' : 'Kỳ lương đã được thanh toán.'}>
                         <span><Button size="small" disabled>Thao tác</Button></span>
                     </Tooltip>
