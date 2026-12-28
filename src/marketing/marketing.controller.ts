@@ -29,7 +29,8 @@ export class MarketingController {
 
     @Perm('MARKETING', 'view')
     @Get('campaigns')
-    async getAllCampaigns(): Promise<MarketingCampaign[]> {
+    async getAllCampaigns(@Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.marketingService.findLimitedCampaigns();
         return this.marketingService.findAllCampaigns();
     }
 
@@ -74,7 +75,8 @@ export class MarketingController {
 
     @Perm('MARKETING', 'view')
     @Get('segments')
-    async getAllSegments(): Promise<CustomerSegment[]> {
+    async getAllSegments(@Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.marketingService.findLimitedSegments();
         return this.marketingService.findAllSegments();
     }
 

@@ -1,3 +1,4 @@
+import { useTabList, listNotice, type LimitedList } from '../components/hr/useTabList';
 import React, { useEffect, useState } from 'react';
 import { Card, Table, Button, Tag, Modal, Form, Input, Select, message, Space, Tooltip, Popconfirm, Row, Col, Statistic, Progress, Badge, Tabs, DatePicker } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, PlayCircleOutlined, PauseCircleOutlined, MailOutlined, MessageOutlined, RocketOutlined, BarChartOutlined, TeamOutlined, ThunderboltOutlined, CommentOutlined, InboxOutlined } from '@ant-design/icons';
@@ -37,10 +38,12 @@ interface Segment {
 }
 
 const MarketingPage: React.FC = () => {
-    const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-    const [segments, setSegments] = useState<Segment[]>([]);
+    const [campaigns, setCampaigns] = useState<LimitedList<Campaign>>();
+    const [segments, setSegments] = useState<LimitedList<Segment>>();
     const [loading, setLoading] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [segmentOptions, , loadingOptions] = useTabList<Segment[]>(isModalOpen, async () =>
+        (await api.get('/marketing/segments')).data, []);
     const [editingItem, setEditingItem] = useState<Campaign | null>(null);
     const [dashboardStats, setDashboardStats] = useState<any>({});
     const [form] = Form.useForm();
@@ -50,13 +53,13 @@ const MarketingPage: React.FC = () => {
         setLoading(true);
         try {
             const results = await Promise.allSettled([
-                api.get('/marketing/campaigns'),
-                api.get('/marketing/segments'),
+                api.get('/marketing/campaigns?limit_mode=1'),
+                api.get('/marketing/segments?limit_mode=1'),
                 api.get('/marketing/dashboard'),
             ]);
             const [cRes, sRes, dRes] = results;
-            if (cRes.status === 'fulfilled') setCampaigns(Array.isArray(cRes.value.data) ? cRes.value.data : []);
-            if (sRes.status === 'fulfilled') setSegments(Array.isArray(sRes.value.data) ? sRes.value.data : []);
+            if (cRes.status === 'fulfilled') setCampaigns(cRes.value.data);
+            if (sRes.status === 'fulfilled') setSegments(sRes.value.data);
             if (dRes.status === 'fulfilled') setDashboardStats(dRes.value.data || {});
         } catch (e: any) {
             if (e.response?.status === 403) {
@@ -291,7 +294,8 @@ const MarketingPage: React.FC = () => {
                         label: <span><RocketOutlined /> Chiến dịch</span>,
                         children: (
                             <Table
-                                dataSource={campaigns}
+                                title={campaigns?.truncated ? () => listNotice(campaigns) : undefined}
+                                dataSource={campaigns?.items ?? []}
                                 columns={columns}
                                 rowKey="id"
                                 loading={loading}
@@ -304,7 +308,8 @@ const MarketingPage: React.FC = () => {
                         label: <span><TeamOutlined /> Phân khúc</span>,
                         children: (
                             <Table
-                                dataSource={segments}
+                                title={segments?.truncated ? () => listNotice(segments) : undefined}
+                                dataSource={segments?.items ?? []}
                                 columns={[
                                     { title: 'Tên phân khúc', dataIndex: 'name' },
                                     {
@@ -373,8 +378,8 @@ const MarketingPage: React.FC = () => {
                         </Col>
                         <Col span={12}>
                             <Form.Item name="segment_id" label="Phân khúc khách hàng">
-                                <Select placeholder="Chọn phân khúc" allowClear>
-                                    {segments.map(s => (
+                                <Select loading={loadingOptions} placeholder="Chọn phân khúc" allowClear>
+                                    {segmentOptions?.map(s => (
                                         <Option key={s.id} value={s.id}>{s.name} ({s.customer_count} KH)</Option>
                                     ))}
                                 </Select>

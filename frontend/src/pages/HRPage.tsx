@@ -9,6 +9,8 @@ import {
 import usePermission from '../hooks/usePermission';
 import api from '../utils/api';
 
+import { useTabList, listNotice, type LimitedList } from '../components/hr/useTabList';
+
 // Import HR Components
 import EmployeesTab from '../components/hr/EmployeesTab';
 import AttendanceTab from '../components/hr/AttendanceTab';
@@ -17,7 +19,6 @@ import AssetsTab from '../components/hr/AssetsTab';
 import PayslipTab from '../components/hr/PayslipTab';
 import TrainingTab from '../components/hr/TrainingTab';
 import ShiftsTab from '../components/hr/ShiftsTab';
-import { listNotice, useTabList, type LimitedList } from '../components/hr/useTabList';
 import RecruitmentTab from '../components/hr/RecruitmentTab';
 import Review360Tab from '../components/hr/Review360Tab';
 

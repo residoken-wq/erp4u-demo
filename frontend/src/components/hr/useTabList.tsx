@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 
-export interface LimitedList {
-    items: any[];
+export interface LimitedList<T = any> {
+    items: T[];
     total: number;
+    limit?: number;
     truncated: boolean;
     locked_leave_ids?: number[];
 }
@@ -15,12 +16,12 @@ export function listNotice(page?: LimitedList) {
 export function useTabList<T>(enabled: boolean, load: () => Promise<T>, filters: unknown[], onError: (error: unknown) => void = console.error) {
     const [data, setData] = useState<T>();
     const [revision, setRevision] = useState(0);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(enabled);
     useEffect(() => {
+        setLoading(enabled);
         if (!enabled) return;
         let active = true;
         setData(undefined);
-        setLoading(true);
         load().then(result => { if (active) setData(result); })
             .catch(error => { if (active) onError(error); })
             .finally(() => { if (active) setLoading(false); });

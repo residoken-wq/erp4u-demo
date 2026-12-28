@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useTabList, listNotice, type LimitedList } from './useTabList';
+import React, { useState } from 'react';
 import { Card, Table, Tag, Button, Modal, Form, Radio, Input, message, Space, Typography, Badge, Tooltip } from 'antd';
 import { FormOutlined, RobotOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
@@ -11,8 +12,8 @@ interface Props {
 }
 
 const EmployeeReviewTab: React.FC<Props> = ({ employee }) => {
-    const [reviews, setReviews] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [reviews, loadReviews, loading] = useTabList<LimitedList>(
+        !!employee?.id, async () => (await api.get('/hr/me/reviews?limit_mode=1')).data, [employee?.id]);
     
     // Do review Modal
     const [doModal, setDoModal] = useState(false);
@@ -22,23 +23,6 @@ const EmployeeReviewTab: React.FC<Props> = ({ employee }) => {
 
     // View Review Modal
     const [viewModal, setViewModal] = useState(false);
-
-    useEffect(() => {
-        if (employee?.id) {
-            loadReviews();
-        }
-    }, [employee]);
-
-    const loadReviews = async () => {
-        setLoading(true);
-        try {
-            const res = await api.get('/hr/me/reviews');
-            setReviews(res.data);
-        } catch (e) {
-            console.error(e);
-        }
-        setLoading(false);
-    };
 
     const handleDoReview = (review: any) => {
         setCurrentReview(review);
@@ -73,9 +57,10 @@ const EmployeeReviewTab: React.FC<Props> = ({ employee }) => {
                 </Typography.Text>
             </div>
             
+            {listNotice(reviews)}
             <Table
                 loading={loading}
-                dataSource={reviews}
+                dataSource={employee?.id ? reviews?.items ?? [] : []}
                 rowKey="id"
                 size="small"
                 columns={[

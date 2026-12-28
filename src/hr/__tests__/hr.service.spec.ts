@@ -1,3 +1,6 @@
+import { Not } from 'typeorm';
+import { HrController } from '../hr.controller';
+import { HrMeController } from '../hr-me.controller';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { HrService } from '../hr.service';
 import { Candidate, CandidateStatus } from '../entities/candidate.entity';
@@ -8,9 +11,55 @@ import { ActivityLog } from '../../system/entities/activity-log.entity';
 import { EmailService } from '../../common/services/email.service';
 
 describe('HrService uncovered recruitment, training, asset, and 360 review flows (TEST-COV16)', () => {
+  it('retains every unfinished campaign beyond 500 and only counts completed history', async () => {
+    const { service, reviewCampaignRepo } = createHarness();
+    const controller = new HrController(service, {} as any);
+    const items = Array.from({ length: 501 }, (_, id) => ({ id, created_at: new Date(id) }));
+    reviewCampaignRepo.find.mockResolvedValueOnce(items);
+    reviewCampaignRepo.count.mockResolvedValueOnce(2);
+    await expect(controller.findAllReviewCampaigns('1')).resolves.toEqual({
+      items: [...items].reverse(), total: 503, limit: 500, truncated: true,
+    });
+    expect(reviewCampaignRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+      where: { status: Not(CampaignStatus.COMPLETED) },
+    }));
+    expect(reviewCampaignRepo.count).toHaveBeenCalledWith({ where: { status: CampaignStatus.COMPLETED } });
+    expect(reviewCampaignRepo.findAndCount).not.toHaveBeenCalled();
+    await expect(controller.findAllReviewCampaigns()).resolves.toEqual([]);
+    expect(reviewCampaignRepo.find).toHaveBeenLastCalledWith({ order: { created_at: 'DESC' } });
+  });
+
+  it('scopes both pending and submitted reviews to the signed-in reviewer', async () => {
+    const { service, employeeReviewRepo } = createHarness();
+    jest.spyOn(service, 'findEmployeeByUserId').mockResolvedValue({ id: 12 } as any);
+    const controller = new HrMeController(service);
+    const req = { user: { id: 9 } };
+    const pending = { id: 1, created_at: new Date(0) };
+    const submitted = { id: 2, created_at: new Date(1) };
+    const relations = ['campaign', 'reviewer', 'reviewee'];
+    employeeReviewRepo.find.mockResolvedValueOnce([pending]);
+    employeeReviewRepo.findAndCount.mockResolvedValueOnce([[submitted], 1]);
+    await expect(controller.getMyReviews(req, '1')).resolves.toEqual({
+      items: [submitted, pending], total: 2, limit: 500, truncated: false,
+    });
+    expect(employeeReviewRepo.find).toHaveBeenCalledWith({
+      where: { reviewer_id: 12, status: Not(ReviewStatus.SUBMITTED) }, relations,
+    });
+    expect(employeeReviewRepo.findAndCount).toHaveBeenCalledWith({
+      where: { reviewer_id: 12, status: ReviewStatus.SUBMITTED }, relations, take: 499,
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
+    await expect(controller.getMyReviews(req)).resolves.toEqual([]);
+    expect(employeeReviewRepo.find).toHaveBeenLastCalledWith({
+      where: { reviewer_id: 12 }, relations, order: { created_at: 'DESC' },
+    });
+  });
+
   function createHarness(withAi = true) {
     const makeRepo = () => ({
       find: jest.fn().mockResolvedValue([]),
+      count: jest.fn(),
+      findAndCount: jest.fn(),
       findOne: jest.fn().mockResolvedValue(null),
       findOneBy: jest.fn().mockResolvedValue(null),
       create: jest.fn((d) => ({ ...d })),
