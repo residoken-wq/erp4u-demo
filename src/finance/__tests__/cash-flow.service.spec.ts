@@ -1,4 +1,11 @@
+import { Reflector } from '@nestjs/core';
+import { CashFlowController } from '../cash-flow.controller';
 import { CashFlowService } from '../cash-flow.service';
+import { PERMISSION_KEY, RBAC_KEY } from '../../auth/permissions.decorator';
+import { PermissionsGuard } from '../../auth/permissions.guard';
+import { REQUIRES_PACKAGE_KEY } from '../../common/packages/requires-package.decorator';
+import { COST_VISIBLE_METADATA } from '../../auth/cost-visibility';
+import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 
 describe('CashFlowService (Receivables, Payables, Alerts)', () => {
   function createService(opts?: {
@@ -269,6 +276,210 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
       ]);
       expect(alerts.find((a) => a.type === 'LOW_BALANCE')?.severity).toBe('error');
       expect(alerts.find((a) => a.type === 'OVERDUE_RECEIVABLE')?.description).toContain('3,000,000');
+    });
+  });
+
+  describe('buildAlerts & getAlertsWithSources (CASHFLOW-ONCE)', () => {
+    it('buildAlerts is pure and produces identical alerts to getAlerts for the same inputs', async () => {
+      const yesterday = new Date(Date.now() - 86400000);
+      const service = createService({
+        threshold: '20000000',
+        summaryRaw: {
+          totalIncome: 5000000,
+          totalExpense: 0,
+          expectedIncome: 1000000,
+          expectedExpense: 10000000,
+        },
+        salesOrders: [
+          {
+            order_code: 'SO-PURE-01',
+            customer_id: 1,
+            customer: { name: 'Khách hàng Demo 01' },
+            total_amount: 4000000,
+            paid_amount: 1000000,
+            delivery_date: yesterday,
+          },
+        ],
+        purchaseOrders: [
+          {
+            po_code: 'PO-PURE-01',
+            supplier_id: 2,
+            supplier_name: 'NCC Demo 02',
+            total_amount: 12000000,
+            paid_amount: 0,
+            remaining: 12000000,
+            created_at: new Date(),
+          },
+        ],
+      });
+
+      const [summary, receivables, payables, alerts] = await Promise.all([
+        service.getCashFlowSummary(),
+        service.getReceivables(),
+        service.getPayables(),
+        service.getAlerts(),
+      ]);
+
+      expect(service.buildAlerts(summary, receivables, payables, 20000000)).toEqual(alerts);
+    });
+
+    it('getAlertsWithSources matches separate endpoints on the same mock and computes each source once', async () => {
+      const yesterday = new Date(Date.now() - 86400000);
+      const makeOpts = () => ({
+        threshold: '20000000',
+        summaryRaw: {
+          totalIncome: 5000000,
+          totalExpense: 1000000,
+          todayIncome: 200000,
+          todayExpense: 100000,
+          expectedIncome: 1000000,
+          expectedExpense: 10000000,
+        },
+        salesOrders: [
+          {
+            order_code: 'SO-ONCE-01',
+            customer_id: 1,
+            customer: { name: 'Khách hàng Demo 01' },
+            total_amount: 4000000,
+            paid_amount: 1000000,
+            delivery_date: yesterday,
+          },
+        ],
+        purchaseOrders: [
+          {
+            po_code: 'PO-ONCE-01',
+            supplier_id: 2,
+            supplier_name: 'NCC Demo 02',
+            total_amount: 12000000,
+            paid_amount: 0,
+            remaining: 12000000,
+            created_at: new Date('2026-12-27T00:00:00Z'),
+          },
+        ],
+      });
+
+      const separateService = createService(makeOpts());
+      const expected = {
+        alerts: await separateService.getAlerts(),
+        summary: await separateService.getCashFlowSummary(),
+        receivables: await separateService.getReceivables(),
+        payables: await separateService.getPayables(),
+      };
+
+      const combinedService = createService(makeOpts());
+      const spyReceivables = jest.spyOn(combinedService, 'getReceivables');
+      const spyPayables = jest.spyOn(combinedService, 'getPayables');
+      const spySummary = jest.spyOn(combinedService, 'getCashFlowSummary');
+      const spyBuildAlerts = jest.spyOn(combinedService, 'buildAlerts');
+
+      const combined = await combinedService.getAlertsWithSources();
+
+      expect(combined).toEqual(expected);
+      expect(spyReceivables).toHaveBeenCalledTimes(1);
+      expect(spyPayables).toHaveBeenCalledTimes(1);
+      expect(spySummary).toHaveBeenCalledTimes(1);
+      expect(spyBuildAlerts).toHaveBeenCalledTimes(1);
+
+      const { transRepo, salesRepo, purchaseReturns, systemService } = combinedService as any;
+      expect(salesRepo.find).toHaveBeenCalledTimes(1);
+      expect(transRepo.createQueryBuilder).toHaveBeenCalledTimes(2); // total + today only
+      expect(systemService.getValue).toHaveBeenCalledTimes(1);
+      expect(purchaseReturns.getSupplierPurchaseBalances).toHaveBeenCalledTimes(2); // 1x no-arg payables + 1x 7d forecast
+    });
+
+    it('preserves sales owner scope in getAlertsWithSources and computes scoped sources once', async () => {
+      const actor = { id: 7, groupId: 2 };
+      const yesterday = new Date(Date.now() - 86400000);
+      const makeScopedService = () => {
+        const transRepo: any = { createQueryBuilder: jest.fn() };
+        const salesRepo: any = {
+          find: jest.fn().mockResolvedValue([
+            {
+              order_code: 'SO-SCOPE-01',
+              customer_id: 1,
+              customer: { name: 'Khách hàng Demo 01' },
+              total_amount: 3000000,
+              paid_amount: 0,
+              delivery_date: yesterday,
+            },
+          ]),
+        };
+        const poRepo: any = {
+          getSupplierPurchaseBalances: jest.fn().mockResolvedValue([
+            {
+              po_code: 'PO-SCOPE-01',
+              supplier_id: 2,
+              supplier_name: 'NCC Demo 02',
+              total_amount: 15000000,
+              paid_amount: 0,
+              remaining: 15000000,
+              created_at: new Date('2026-12-27T00:00:00Z'),
+            },
+          ]),
+        };
+        const systemService: any = { getValue: jest.fn().mockResolvedValue('20000000') };
+        const ownerScope = new SalesOwnerScopeService(
+          { getValue: async () => 'true' } as any,
+          { hasAny: async () => false } as any,
+        );
+        return new CashFlowService(transRepo, salesRepo, poRepo, systemService, undefined, undefined, ownerScope);
+      };
+
+      const separate = makeScopedService();
+      const expected = {
+        alerts: await separate.getAlerts(actor),
+        summary: await separate.getCashFlowSummary(actor),
+        receivables: await separate.getReceivables(actor),
+        payables: await separate.getPayables(),
+      };
+
+      const combined = makeScopedService();
+      const result = await combined.getAlertsWithSources(actor);
+
+      expect(result).toEqual(expected);
+      expect(result.summary.currentBalance).toBeNull();
+      const { transRepo, salesRepo, purchaseReturns } = combined as any;
+      expect(salesRepo.find).toHaveBeenCalledTimes(1);
+      expect(purchaseReturns.getSupplierPurchaseBalances).toHaveBeenCalledTimes(1);
+      expect(transRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('controller getAlerts dispatches ?include=sources and preserves identical route permissions', async () => {
+      const alertsResult = [{ id: 'low-balance' }];
+      const sourcesResult = { alerts: alertsResult, summary: {}, receivables: [], payables: [] };
+      const mockService: any = {
+        getAlerts: jest.fn().mockResolvedValue(alertsResult),
+        getAlertsWithSources: jest.fn().mockResolvedValue(sourcesResult),
+      };
+      const controller = new CashFlowController(mockService);
+      const req = { user: { id: 7, groupId: 2 } };
+
+      await expect(controller.getAlerts(undefined, req)).resolves.toEqual(alertsResult);
+      await expect(controller.getAlerts('sources', req)).resolves.toEqual(sourcesResult);
+      expect(mockService.getAlerts).toHaveBeenCalledWith(req.user);
+      expect(mockService.getAlertsWithSources).toHaveBeenCalledWith(req.user);
+
+      const reflector = new Reflector();
+      const routes = ['getSummary', 'getChart', 'getReceivables', 'getPayables', 'getAlerts'] as const;
+      for (const route of routes) {
+        const handler = CashFlowController.prototype[route];
+        expect(reflector.get(RBAC_KEY, handler)).toEqual({ tier: 'PERM', any: [{ module: 'FINANCE', action: 'view' }] });
+        expect(reflector.get(PERMISSION_KEY, handler)).toEqual({ moduleCode: 'FINANCE', action: 'can_view' });
+      }
+      expect(reflector.get(REQUIRES_PACKAGE_KEY, CashFlowController)).toBe('FINANCE');
+      expect(reflector.get(COST_VISIBLE_METADATA, CashFlowController)).toEqual({ modules: ['FINANCE'] });
+
+      const guard = new PermissionsGuard(
+        reflector,
+        { findOne: jest.fn().mockResolvedValue({ module_code: 'FINANCE', can_view: false }) } as any,
+        {} as any,
+      );
+      const ctx: any = {
+        getClass: () => CashFlowController,
+        getHandler: () => CashFlowController.prototype.getAlerts,
+        switchToHttp: () => ({ getRequest: () => ({ user: { id: 7, groupId: 2 }, query: { include: 'sources' } }) }),
+      };
+      await expect(guard.canActivate(ctx)).rejects.toMatchObject({ status: 403 });
     });
   });
 });
