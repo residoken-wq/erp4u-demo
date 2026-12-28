@@ -2,6 +2,7 @@ import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards, Optional } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { CustomerType } from './customer.entity';
+import { CUSTOMER_FINANCE_VIEW } from './customer-credit-visibility.interceptor';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm } from '../auth/permissions.decorator';
@@ -19,6 +20,7 @@ export class CustomersController {
   ) { }
 
   private async canViewFinance(req?: any): Promise<boolean> {
+    if (req?.[CUSTOMER_FINANCE_VIEW] !== undefined) return req[CUSTOMER_FINANCE_VIEW];
     const groupId = req?.user?.groupId ?? req?.user?.group_id;
     if (!groupId || !this.permCache) return false;
     return this.permCache.hasAny(groupId, [{ module: 'FINANCE', action: 'view' }]);
