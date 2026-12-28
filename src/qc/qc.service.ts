@@ -1,12 +1,13 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { QualityInspection, QCStatus, QCType } from './quality-inspection.entity';
 import { DefectSeverity, QCDefectItem } from './qc-defect-item.entity';
 import { assertInspectionQuantities, getInspectionCode, lockOpenInspection } from './qc-inspection.util';
 import * as dayjs from 'dayjs';
 
 const COMPLETION_STATUSES = [QCStatus.PASSED, QCStatus.FAILED, QCStatus.CONDITIONAL];
+const QC_LIST_LIMIT = 500;
 
 @Injectable()
 export class QCService {
@@ -40,12 +41,38 @@ export class QCService {
     });
   }
 
-  async getAll(query?: { type?: string; status?: string; supplier_id?: number; po_id?: number }) {
+  async getAll(query?: { type?: string; status?: string; supplier_id?: number; po_id?: number; limit_mode?: boolean }) {
     const where: any = {};
     if (query?.type) where.type = query.type;
     if (query?.status) where.status = query.status;
     if (query?.supplier_id) where.supplier_id = query.supplier_id;
     if (query?.po_id) where.po_id = query.po_id;
+
+    if (query?.limit_mode) {
+      const relations = ['supplier', 'purchase_order', 'defect_items'];
+      const order = { created_at: 'DESC', id: 'DESC' } as const;
+      let inspections: QualityInspection[];
+      if (query?.status) {
+        inspections = await this.qcRepo.find({ where, relations, order, take: QC_LIST_LIMIT + 1 });
+      } else {
+        // Phiếu chờ/đang kiểm luôn đứng trước để không bị cắt khỏi danh sách dù cũ hơn 500 phiếu đã xử lý.
+        const openStatuses = [QCStatus.PENDING, QCStatus.IN_PROGRESS];
+        const open = await this.qcRepo.find({
+          where: { ...where, status: In(openStatuses) }, relations, order, take: QC_LIST_LIMIT + 1,
+        });
+        const remaining = QC_LIST_LIMIT + 1 - open.length;
+        const done = remaining > 0 ? await this.qcRepo.find({
+          // Lấy dư bằng số phiếu mở: một phiếu vừa chốt giữa hai lần đọc có thể xuất hiện lại ở nhóm này.
+          where: { ...where, status: Not(In(openStatuses)) }, relations, order, take: remaining + open.length,
+        }) : [];
+        const openIds = new Set(open.map((qc) => qc.id));
+        inspections = [...open, ...done.filter((qc) => !openIds.has(qc.id))];
+      }
+      const truncated = inspections.length > QC_LIST_LIMIT;
+      const items = (truncated ? inspections.slice(0, QC_LIST_LIMIT) : inspections)
+        .map(qc => this.showSupplierDefectMetrics(qc));
+      return { items, truncated, limit: QC_LIST_LIMIT };
+    }
 
     const inspections = await this.qcRepo.find({
       where,

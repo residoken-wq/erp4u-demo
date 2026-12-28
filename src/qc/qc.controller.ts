@@ -32,13 +32,15 @@ export class QCController {
     @Query('type') type?: string,
     @Query('status') status?: string,
     @Query('supplier_id') supplierId?: string,
-    @Query('po_id') poId?: string
+    @Query('po_id') poId?: string,
+    @Query('limit_mode') limitMode?: string
   ) {
     const query: any = {};
     if (type) query.type = type;
     if (status) query.status = status;
     if (supplierId) query.supplier_id = Number(supplierId);
     if (poId) query.po_id = Number(poId);
+    if (limitMode === '1' || limitMode === 'true') query.limit_mode = true;
     return this.qcService.getAll(query);
   }
 

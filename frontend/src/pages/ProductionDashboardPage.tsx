@@ -12,6 +12,48 @@ import usePermission from '../hooks/usePermission';
 import { classifyProductionListError } from '../utils/productionOrderHelpers';
 import { classifyListError } from '../utils/fetchFallback';
 
+interface AssignmentSummary {
+    active_count: number;
+    completed_count: number;
+    total_count: number;
+    total_assigned_qty: number;
+    total_completed_qty: number;
+    recent: any[];
+}
+
+const EMPTY_ASSIGNMENT_SUMMARY: AssignmentSummary = {
+    active_count: 0,
+    completed_count: 0,
+    total_count: 0,
+    total_assigned_qty: 0,
+    total_completed_qty: 0,
+    recent: [],
+};
+
+const normalizeAssignmentSummary = (data: any): AssignmentSummary => {
+    if (Array.isArray(data)) {
+        return {
+            active_count: data.filter(a => ['ASSIGNED', 'IN_PROGRESS'].includes(a.status)).length,
+            completed_count: data.filter(a => a.status === 'COMPLETED').length,
+            total_count: data.length,
+            total_assigned_qty: data.reduce((s, a) => s + Number(a.assigned_quantity || 0), 0),
+            total_completed_qty: data.reduce((s, a) => s + Number(a.completed_quantity || 0), 0),
+            recent: data.slice(0, 20),
+        };
+    }
+    if (data && typeof data === 'object') {
+        return {
+            active_count: Number(data.active_count || 0),
+            completed_count: Number(data.completed_count || 0),
+            total_count: Number(data.total_count || 0),
+            total_assigned_qty: Number(data.total_assigned_qty || 0),
+            total_completed_qty: Number(data.total_completed_qty || 0),
+            recent: Array.isArray(data.recent) ? data.recent : [],
+        };
+    }
+    return EMPTY_ASSIGNMENT_SUMMARY;
+};
+
 const ProductionDashboardPage: React.FC = () => {
     const { canView: canViewPurchasing } = usePermission('PURCHASE');
     const [loading, setLoading] = useState(true);
@@ -19,7 +61,7 @@ const ProductionDashboardPage: React.FC = () => {
     const [pos, setPOs] = useState<any[]>([]);
     const [poUnavailableMessage, setPoUnavailableMessage] = useState<string | null>(null);
     const [qcSummary, setQcSummary] = useState<any>(null);
-    const [assignments, setAssignments] = useState<any[]>([]);
+    const [assignmentSummary, setAssignmentSummary] = useState<AssignmentSummary>(EMPTY_ASSIGNMENT_SUMMARY);
     const [assignmentsLockedMessage, setAssignmentsLockedMessage] = useState<string | null>(null);
 
     const fetchDashboard = async () => {
@@ -34,7 +76,7 @@ const ProductionDashboardPage: React.FC = () => {
                     ? api.get('/purchasing?lite=1').then(({ data }) => ({ data, unavailableMessage: null })).catch(classifyListError)
                     : Promise.resolve({ data: [], unavailableMessage: null }),
                 api.get('/qc/summary').catch(() => ({ data: null })),
-                api.get('/production/assignments')
+                api.get('/production/assignments?summary=1')
                     .then(({ data }) => ({ data, lockedMessage: null }))
                     .catch(classifyProductionListError)
             ]);
@@ -45,7 +87,7 @@ const ProductionDashboardPage: React.FC = () => {
                 setQcSummary(qcRes.data);
             }
             if (plansRes || assignRes.lockedMessage) {
-                setAssignments(Array.isArray(assignRes.data) ? assignRes.data : []);
+                setAssignmentSummary(normalizeAssignmentSummary(assignRes.data));
                 setAssignmentsLockedMessage(assignRes.lockedMessage);
             }
         } catch (e) { console.error(e); }
@@ -81,10 +123,8 @@ const ProductionDashboardPage: React.FC = () => {
         poUnavailableMessage ? '—' : Number(value).toLocaleString() + ' ₫';
 
     // Assignment metrics
-    const activeAssignments = assignments.filter(a => ['ASSIGNED', 'IN_PROGRESS'].includes(a.status));
-    const completedAssignments = assignments.filter(a => a.status === 'COMPLETED');
-    const totalAssignedQty = assignments.reduce((s, a) => s + Number(a.assigned_quantity || 0), 0);
-    const totalCompletedQty = assignments.reduce((s, a) => s + Number(a.completed_quantity || 0), 0);
+    const totalAssignedQty = assignmentSummary.total_assigned_qty;
+    const totalCompletedQty = assignmentSummary.total_completed_qty;
 
     const poStatusColor = (s: string) => {
         switch (s) {
@@ -258,8 +298,8 @@ const ProductionDashboardPage: React.FC = () => {
                     ) : (
                         <div>
                             <Row gutter={16} style={{ marginBottom: 16 }}>
-                                <Col span={6}><Card size="small"><Statistic title="Phân bổ đang chạy" value={activeAssignments.length} valueStyle={{ color: '#272F72' }} /></Card></Col>
-                                <Col span={6}><Card size="small"><Statistic title="Hoàn thành" value={completedAssignments.length} valueStyle={{ color: '#52c41a' }} /></Card></Col>
+                                <Col span={6}><Card size="small"><Statistic title="Phân bổ đang chạy" value={assignmentSummary.active_count} valueStyle={{ color: '#272F72' }} /></Card></Col>
+                                <Col span={6}><Card size="small"><Statistic title="Hoàn thành" value={assignmentSummary.completed_count} valueStyle={{ color: '#52c41a' }} /></Card></Col>
                                 <Col span={6}><Card size="small"><Statistic title="Tổng SL giao" value={totalAssignedQty} /></Card></Col>
                                 <Col span={6}>
                                     <Card size="small">
@@ -276,9 +316,9 @@ const ProductionDashboardPage: React.FC = () => {
                                 </Col>
                             </Row>
 
-                            {assignments.length > 0 ? (
+                            {(assignmentSummary.total_count > 0 || assignmentSummary.recent.length > 0) ? (
                                 <Table
-                                    dataSource={assignments.slice(0, 20)}
+                                    dataSource={assignmentSummary.recent}
                                     rowKey="id"
                                     size="small"
                                     pagination={false}
