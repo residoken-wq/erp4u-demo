@@ -1,4 +1,4 @@
-import { HrMeController } from '../hr-me.controller';
+import { HrMeController, toMyLeaveView } from '../hr-me.controller';
 import { HrService } from '../hr.service';
 
 describe('HR /hr/me/leaves SQL filter', () => {
@@ -11,7 +11,7 @@ describe('HR /hr/me/leaves SQL filter', () => {
         const me = new HrMeController(service);
         const res = await me.getMyLeaves({ user: { userId: 3 } }, 'PENDING' as any);
         expect(service.findAllLeaves).toHaveBeenCalledWith('PENDING', 7);
-        expect(res).toBe(mine);
+        expect(res).toEqual(mine);
     });
 
     describe('findAllLeaves', () => {
@@ -35,5 +35,24 @@ describe('HR /hr/me/leaves SQL filter', () => {
             await service.findAllLeaves();
             expect(find.mock.calls[1][0].where).toEqual({});
         });
+    });
+
+    it('người duyệt chỉ còn id và họ tên, không lộ email/IP/thiết bị', async () => {
+        const leave = {
+            id: 2,
+            employee_id: 7,
+            approved_by: { id: 9, full_name: 'Duyệt Test 01', email: 'duyet01@example.com', ip_address: '203.0.113.5', device_info: 'x', last_activity_at: new Date() },
+        };
+        const service = {
+            findEmployeeByUserId: jest.fn().mockResolvedValue({ id: 7, user_id: 3 }),
+            findAllLeaves: jest.fn().mockResolvedValue([leave]),
+            findOneLeave: jest.fn().mockResolvedValue(leave),
+        } as unknown as HrService;
+        const me = new HrMeController(service);
+        const list = await me.getMyLeaves({ user: { userId: 3 } });
+        expect(list[0].approved_by).toEqual({ id: 9, full_name: 'Duyệt Test 01' });
+        const one = await me.getMyLeaveById({ user: { userId: 3 } }, '2');
+        expect(one.approved_by).toEqual({ id: 9, full_name: 'Duyệt Test 01' });
+        expect(toMyLeaveView({ id: 3, approved_by: null })).toEqual({ id: 3, approved_by: null });
     });
 });

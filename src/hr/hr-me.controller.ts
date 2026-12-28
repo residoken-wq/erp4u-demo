@@ -19,6 +19,16 @@ import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { todayVN } from '../common/business-date';
 
+/**
+ * Nhân viên chỉ cần biết ai duyệt đơn của mình: không trả email, IP, thiết bị,
+ * thời điểm hoạt động… của người duyệt.
+ */
+export function toMyLeaveView<T extends { approved_by?: any }>(leave: T): T {
+  if (!leave || leave.approved_by == null) return leave;
+  const { id, full_name } = leave.approved_by;
+  return { ...leave, approved_by: { id, full_name } };
+}
+
 @Controller('hr/me')
 @UseInterceptors(HrSensitiveInterceptor)
 @RequiresPackage(PackageKey.HR)
@@ -80,7 +90,8 @@ export class HrMeController {
     @Query('status') status?: LeaveStatus,
   ) {
     const employee = await this.resolveMyEmployee(req);
-    return this.hrService.findAllLeaves(status, employee.id);
+    const leaves = await this.hrService.findAllLeaves(status, employee.id);
+    return leaves.map(toMyLeaveView);
   }
 
   @Get('leaves/:id')
@@ -94,7 +105,7 @@ export class HrMeController {
     if (leave.employee_id !== employee.id) {
       throw new ForbiddenException('Bạn chỉ có thể xem đơn nghỉ phép của chính mình');
     }
-    return leave;
+    return toMyLeaveView(leave);
   }
 
   @Post('leaves')
