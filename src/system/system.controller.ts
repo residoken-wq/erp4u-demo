@@ -2,7 +2,7 @@ import { assertAnyPermission } from '../auth/rbac-assert.helper';
 import { PermAction } from '../auth/permission-catalog';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { Public } from '../auth/public.decorator';
-import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, ParseIntPipe, Query, UseGuards, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { SystemService } from './system.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -191,7 +191,11 @@ export class SystemController {
     // --- CONTRACT TEMPLATES ---
     @AnyPerm(['SYSTEM', 'view'], ['SALES', 'view'])
     @Get('templates')
-    getTemplates() { return this.s.getTemplates(); }
+    getTemplates(@Query('lite') lite?: string) { return this.s.getTemplates(lite === '1'); }
+
+    @AnyPerm(['SYSTEM', 'view'], ['SALES', 'view'])
+    @Get('templates/:id')
+    getTemplate(@Param('id', ParseIntPipe) id: number) { return this.s.getTemplate(id); }
 
     @Perm('SYSTEM', 'update')
     @Post('templates')

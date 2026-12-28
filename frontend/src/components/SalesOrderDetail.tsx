@@ -858,9 +858,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
     const fetchContractTemplates = async () => {
         try {
-            const res = await api.get('/system/templates');
+            const res = await api.get('/system/templates', { params: { lite: 1 } });
             setContractTemplates(res.data);
-        } catch (e) { console.error('Failed to load templates'); }
+        } catch { message.error('Không tải được danh sách mẫu hợp đồng.'); }
     };
 
     useEffect(() => { fetchContractTemplates(); }, []);

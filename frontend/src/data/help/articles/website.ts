@@ -20,7 +20,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         evidence: [
             "src/system/system.controller.ts:183",
             "src/system/system.controller.ts:187",
-            "src/system/system.service.ts:588",
+            "src/system/system.service.ts:605",
         ],
         related: ["WEB-003"],
         steps: [
