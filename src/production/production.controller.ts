@@ -188,12 +188,14 @@ export class ProductionController {
   getAssignments(
     @Query('pfo_id') pfoId?: string,
     @Query('supplier_id') supplierId?: string,
-    @Query('step_id') stepId?: string
+    @Query('step_id') stepId?: string,
+    @Query('summary') summary?: string
   ) {
     const query: any = {};
     if (pfoId) query.pfo_id = Number(pfoId);
     if (supplierId) query.supplier_id = Number(supplierId);
     if (stepId) query.step_id = Number(stepId);
+    if (summary === '1' || summary === 'true') query.summary = true;
     return this.productionService.getAssignments(query);
   }
 

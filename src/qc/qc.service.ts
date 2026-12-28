@@ -7,6 +7,7 @@ import { assertInspectionQuantities, getInspectionCode, lockOpenInspection } fro
 import * as dayjs from 'dayjs';
 
 const COMPLETION_STATUSES = [QCStatus.PASSED, QCStatus.FAILED, QCStatus.CONDITIONAL];
+const QC_LIST_LIMIT = 500;
 
 @Injectable()
 export class QCService {
@@ -40,12 +41,25 @@ export class QCService {
     });
   }
 
-  async getAll(query?: { type?: string; status?: string; supplier_id?: number; po_id?: number }) {
+  async getAll(query?: { type?: string; status?: string; supplier_id?: number; po_id?: number; limit_mode?: boolean }) {
     const where: any = {};
     if (query?.type) where.type = query.type;
     if (query?.status) where.status = query.status;
     if (query?.supplier_id) where.supplier_id = query.supplier_id;
     if (query?.po_id) where.po_id = query.po_id;
+
+    if (query?.limit_mode) {
+      const inspections = await this.qcRepo.find({
+        where,
+        relations: ['supplier', 'purchase_order', 'defect_items'],
+        order: { created_at: 'DESC', id: 'DESC' },
+        take: QC_LIST_LIMIT + 1,
+      });
+      const truncated = inspections.length > QC_LIST_LIMIT;
+      const items = (truncated ? inspections.slice(0, QC_LIST_LIMIT) : inspections)
+        .map(qc => this.showSupplierDefectMetrics(qc));
+      return { items, truncated, limit: QC_LIST_LIMIT };
+    }
 
     const inspections = await this.qcRepo.find({
       where,

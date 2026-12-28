@@ -4,7 +4,7 @@ import { freezeStandardCost } from '../common/cost-snapshot/freeze-standard';
 import { randomCodeSuffix } from '../common/utils/document-code.util';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { ProductionOrder } from './entities/production-order.entity';
 import { ProductionConsumption } from './entities/production-consumption.entity';
 import { ProductionConsumptionItem } from './entities/production-consumption-item.entity';
@@ -2414,17 +2414,72 @@ export class ProductionService {
     return this.assignRepo.save(assignment);
   }
 
-  async getAssignments(query?: { pfo_id?: number; supplier_id?: number; step_id?: number }) {
+  private buildAssignmentWhere(query?: { pfo_id?: number; supplier_id?: number; step_id?: number }) {
     const where: any = {};
     if (query?.pfo_id) where.pfo_id = query.pfo_id;
     if (query?.supplier_id) where.supplier_id = query.supplier_id;
     if (query?.step_id) where.step_id = query.step_id;
+    return where;
+  }
 
-    return this.assignRepo.find({
+  private applyAssignmentFilters(
+    qb: SelectQueryBuilder<OutsourcingAssignment>,
+    where: { pfo_id?: number; supplier_id?: number; step_id?: number },
+  ) {
+    if (where.pfo_id !== undefined) qb.andWhere('a.pfo_id = :pfo_id', { pfo_id: where.pfo_id });
+    if (where.supplier_id !== undefined) qb.andWhere('a.supplier_id = :supplier_id', { supplier_id: where.supplier_id });
+    if (where.step_id !== undefined) qb.andWhere('a.step_id = :step_id', { step_id: where.step_id });
+    return qb;
+  }
+
+  async getAssignments(query?: { pfo_id?: number; supplier_id?: number; step_id?: number; summary?: boolean }) {
+    const where = this.buildAssignmentWhere(query);
+
+    if (!query?.summary) {
+      return this.assignRepo.find({
+        where,
+        relations: ['supplier', 'production_order', 'step'],
+        order: { created_at: 'DESC' }
+      });
+    }
+
+    const aggQb = this.applyAssignmentFilters(
+      this.assignRepo
+        .createQueryBuilder('a')
+        .select('COUNT(*)::int', 'total_count')
+        .addSelect('COUNT(*) FILTER (WHERE a.status IN (:assignedStatus, :inProgressStatus))::int', 'active_count')
+        .addSelect('COUNT(*) FILTER (WHERE a.status = :completedStatus)::int', 'completed_count')
+        .addSelect('COALESCE(SUM(a.assigned_quantity), 0)', 'total_assigned_qty')
+        .addSelect('COALESCE(SUM(a.completed_quantity), 0)', 'total_completed_qty')
+        .setParameters({
+          assignedStatus: AssignmentStatus.ASSIGNED,
+          inProgressStatus: AssignmentStatus.IN_PROGRESS,
+          completedStatus: AssignmentStatus.COMPLETED,
+        }),
       where,
-      relations: ['supplier', 'production_order', 'step'],
-      order: { created_at: 'DESC' }
-    });
+    );
+
+    const recentQb = this.applyAssignmentFilters(
+      this.assignRepo
+        .createQueryBuilder('a')
+        .leftJoinAndSelect('a.supplier', 'supplier')
+        .leftJoinAndSelect('a.production_order', 'production_order')
+        .leftJoinAndSelect('a.step', 'step')
+        .orderBy('a.created_at', 'DESC')
+        .take(20),
+      where,
+    );
+
+    const [raw, recent] = await Promise.all([aggQb.getRawOne(), recentQb.getMany()]);
+
+    return {
+      active_count: Number(raw?.active_count ?? 0),
+      completed_count: Number(raw?.completed_count ?? 0),
+      total_count: Number(raw?.total_count ?? 0),
+      total_assigned_qty: Number(raw?.total_assigned_qty ?? 0),
+      total_completed_qty: Number(raw?.total_completed_qty ?? 0),
+      recent,
+    };
   }
 
   async getAssignmentDetail(id: number) {

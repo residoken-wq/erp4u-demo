@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, message, Card, Statistic, Row, Col, Divider, Popconfirm, Empty, Tabs, Descriptions, Upload, Image } from 'antd';
+import { Alert, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, message, Card, Statistic, Row, Col, Divider, Popconfirm, Empty, Tabs, Descriptions, Upload, Image } from 'antd';
 import type { UploadProps, UploadFile } from 'antd';
 import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, DeleteOutlined, ExperimentOutlined, BarChartOutlined, BugOutlined, WarningOutlined, SearchOutlined, ExclamationCircleOutlined, FileSearchOutlined } from '@ant-design/icons';
 import api from '../utils/api';
@@ -34,6 +34,7 @@ const DefectProofImages: React.FC<{ images: string[] }> = ({ images }) => {
 
 const QCPage: React.FC = () => {
     const [inspections, setInspections] = useState<any[]>([]);
+    const [isTruncated, setIsTruncated] = useState(false);
     const [summary, setSummary] = useState<any>(null);
     const [suppliers, setSuppliers] = useState<any[]>([]);
     const [pos, setPos] = useState<any[]>([]);
@@ -90,8 +91,14 @@ const QCPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [res, sumRes] = await Promise.all([api.get('/qc'), api.get('/qc/summary')]);
-            setInspections(Array.isArray(res.data) ? res.data : []);
+            const [res, sumRes] = await Promise.all([api.get('/qc?limit_mode=1'), api.get('/qc/summary')]);
+            if (Array.isArray(res.data)) {
+                setInspections(res.data);
+                setIsTruncated(false);
+            } else {
+                setInspections(Array.isArray(res.data?.items) ? res.data.items : []);
+                setIsTruncated(Boolean(res.data?.truncated));
+            }
             setSummary(sumRes.data);
         } catch (e) { console.error(e); }
         setLoading(false);
@@ -301,43 +308,53 @@ const QCPage: React.FC = () => {
                 }]) : []),
                 {
                     key: 'list', label: 'Danh sách Phiếu QC', children: (
-                        <Table
-                            dataSource={inspections}
-                            rowKey="id"
-                            loading={loading}
-                            size="small"
-                            scroll={{ x: 'max-content' }}
-                            columns={[
-                                { title: 'Mã QC / PO', width: 160, render: (r: any) => (
-                                    <div>
-                                        <b>{r.code}</b>
-                                        {r.purchase_order && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>PO: {r.purchase_order.po_code}</div>}
-                                    </div>
-                                )},
-                                { title: 'Loại', dataIndex: 'type', width: 120, align: 'center' as const, render: (t: string) => <Tag color={t === 'OUTSOURCING' ? 'purple' : t === 'INCOMING' ? 'blue' : 'cyan'}>{t === 'OUTSOURCING' ? 'Gia công' : t === 'INCOMING' ? 'NPL' : 'Thành phẩm'}</Tag> },
-                                { title: 'NCC/GC', render: (_: any, r: any) => r.supplier?.name || '-' },
-                                { title: 'SL Kiểm', dataIndex: 'total_quantity', width: 80, align: 'right' as const, render: (v: number) => Number(v).toLocaleString() },
-                                { title: 'Đạt', dataIndex: 'passed_quantity', width: 70, align: 'right' as const, render: (v: number) => <span style={{ color: '#52c41a' }}>{Number(v).toLocaleString()}</span> },
-                                { title: 'Lỗi', dataIndex: 'defect_quantity', width: 70, align: 'right' as const, render: (v: number) => <span style={{ color: v > 0 ? '#ff4d4f' : '#999' }}>{Number(v).toLocaleString()}</span> },
-                                { title: '% Lỗi', dataIndex: 'defect_rate', width: 80, align: 'center' as const, render: (v: number) => <Tag color={Number(v) > 5 ? 'red' : Number(v) > 2 ? 'orange' : 'green'}>{Number(v).toFixed(1)}%</Tag> },
-                                { title: 'Điểm NCC', dataIndex: 'supplier_score', width: 80, align: 'center' as const, render: (v: any) => v ? <b>{Number(v).toFixed(1)}</b> : '-' },
-                                { title: 'Trạng thái', dataIndex: 'status', width: 120, align: 'center' as const, render: (t: string) => <Tag color={statusColor(t)}>{statusLabel(t)}</Tag> },
-                                { title: 'Ngày', dataIndex: 'inspection_date', width: 90, render: (t: any) => t ? dayjs(t).format('DD/MM/YY') : '-' },
-                                {
-                                    title: '', key: 'act', width: 120, align: 'right' as const,
-                                    render: (r: any) => (
-                                        <Space size={4}>
-                                            <Button size="small" icon={<EyeOutlined />} onClick={() => viewDetail(r.id)} />
-                                            {r.status === 'PENDING' && (
-                                                <Popconfirm title="Xóa phiếu?" onConfirm={() => handleDelete(r.id)}>
-                                                    <Button size="small" danger icon={<DeleteOutlined />} />
-                                                </Popconfirm>
-                                            )}
-                                        </Space>
-                                    )
-                                }
-                            ]}
-                        />
+                        <>
+                            {isTruncated && (
+                                <Alert
+                                    type="info"
+                                    showIcon
+                                    message="Đang hiển thị 500 phiếu gần nhất"
+                                    style={{ marginBottom: 12 }}
+                                />
+                            )}
+                            <Table
+                                dataSource={inspections}
+                                rowKey="id"
+                                loading={loading}
+                                size="small"
+                                scroll={{ x: 'max-content' }}
+                                columns={[
+                                    { title: 'Mã QC / PO', width: 160, render: (r: any) => (
+                                        <div>
+                                            <b>{r.code}</b>
+                                            {r.purchase_order && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>PO: {r.purchase_order.po_code}</div>}
+                                        </div>
+                                    )},
+                                    { title: 'Loại', dataIndex: 'type', width: 120, align: 'center' as const, render: (t: string) => <Tag color={t === 'OUTSOURCING' ? 'purple' : t === 'INCOMING' ? 'blue' : 'cyan'}>{t === 'OUTSOURCING' ? 'Gia công' : t === 'INCOMING' ? 'NPL' : 'Thành phẩm'}</Tag> },
+                                    { title: 'NCC/GC', render: (_: any, r: any) => r.supplier?.name || '-' },
+                                    { title: 'SL Kiểm', dataIndex: 'total_quantity', width: 80, align: 'right' as const, render: (v: number) => Number(v).toLocaleString() },
+                                    { title: 'Đạt', dataIndex: 'passed_quantity', width: 70, align: 'right' as const, render: (v: number) => <span style={{ color: '#52c41a' }}>{Number(v).toLocaleString()}</span> },
+                                    { title: 'Lỗi', dataIndex: 'defect_quantity', width: 70, align: 'right' as const, render: (v: number) => <span style={{ color: v > 0 ? '#ff4d4f' : '#999' }}>{Number(v).toLocaleString()}</span> },
+                                    { title: '% Lỗi', dataIndex: 'defect_rate', width: 80, align: 'center' as const, render: (v: number) => <Tag color={Number(v) > 5 ? 'red' : Number(v) > 2 ? 'orange' : 'green'}>{Number(v).toFixed(1)}%</Tag> },
+                                    { title: 'Điểm NCC', dataIndex: 'supplier_score', width: 80, align: 'center' as const, render: (v: any) => v ? <b>{Number(v).toFixed(1)}</b> : '-' },
+                                    { title: 'Trạng thái', dataIndex: 'status', width: 120, align: 'center' as const, render: (t: string) => <Tag color={statusColor(t)}>{statusLabel(t)}</Tag> },
+                                    { title: 'Ngày', dataIndex: 'inspection_date', width: 90, render: (t: any) => t ? dayjs(t).format('DD/MM/YY') : '-' },
+                                    {
+                                        title: '', key: 'act', width: 120, align: 'right' as const,
+                                        render: (r: any) => (
+                                            <Space size={4}>
+                                                <Button size="small" icon={<EyeOutlined />} onClick={() => viewDetail(r.id)} />
+                                                {r.status === 'PENDING' && (
+                                                    <Popconfirm title="Xóa phiếu?" onConfirm={() => handleDelete(r.id)}>
+                                                        <Button size="small" danger icon={<DeleteOutlined />} />
+                                                    </Popconfirm>
+                                                )}
+                                            </Space>
+                                        )
+                                    }
+                                ]}
+                            />
+                        </>
                     )
                 },
                 {
