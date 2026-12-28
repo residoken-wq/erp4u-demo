@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import {
     budgetVsActual, dashboardCounts, projectsNeedingAttention, tasksOfOpenProjects, workloadByAssignee,
 } from '../../utils/taskBoard';
+import { TEXT_MUTED_AA } from '../../theme/brand';
 
 const { Text } = Typography;
 
@@ -62,11 +63,11 @@ const ProjectsDashboard: React.FC<Props> = ({ projects, tasks, canViewCost, task
             <Row gutter={[16, 16]}>
                 <Col xs={24} lg={12}>
                     <Card bordered={false} title="Khối lượng theo người" style={{ borderRadius: 12 }} bodyStyle={{ maxHeight: 320, overflowY: 'auto' }}>
-                        {workload.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có việc đang mở" /> : workload.map(w => (
+                        {workload.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={<span style={{ color: TEXT_MUTED_AA }}>Không có việc đang mở</span>} /> : workload.map(w => (
                             <div key={w.key} style={{ marginBottom: 10 }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                     <Text>{w.name}</Text>
-                                    <Text type="secondary">{w.open} việc{w.overdue ? <Text type="danger"> ({w.overdue} quá hạn)</Text> : null}</Text>
+                                    <Text style={{ color: TEXT_MUTED_AA }}>{w.open} việc{w.overdue ? <Text type="danger"> ({w.overdue} quá hạn)</Text> : null}</Text>
                                 </div>
                                 <Progress
                                     percent={(w.open / maxOpen) * 100}
@@ -79,7 +80,7 @@ const ProjectsDashboard: React.FC<Props> = ({ projects, tasks, canViewCost, task
                 </Col>
                 <Col xs={24} lg={12}>
                     <Card bordered={false} title="Dự án cần chú ý" style={{ borderRadius: 12 }} bodyStyle={{ maxHeight: 320, overflowY: 'auto' }}>
-                        {attention.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có dự án cần chú ý" /> : (
+                        {attention.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={<span style={{ color: TEXT_MUTED_AA }}>Không có dự án cần chú ý</span>} /> : (
                             <Table
                                 size="small" pagination={false} rowKey="id" dataSource={attention}
                                 onRow={r => ({ onClick: () => navigate(`/projects/${r.id}`), style: { cursor: 'pointer' } })}
@@ -103,7 +104,7 @@ const ProjectsDashboard: React.FC<Props> = ({ projects, tasks, canViewCost, task
                 {budget && budget.length > 0 && (
                     <Col xs={24}>
                         <Card bordered={false} title="Dự toán và chi phí nhập tay theo công việc" style={{ borderRadius: 12 }}>
-                            <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>Chưa gồm phiếu chi, PO gắn dự án — xem tab Phân tích chi phí của dự án.</Text>
+                            <Text style={{ color: TEXT_MUTED_AA, display: 'block', marginBottom: 8 }}>Chưa gồm phiếu chi, PO gắn dự án — xem tab Phân tích chi phí của dự án.</Text>
                             <Table
                                 size="small" pagination={false} rowKey="id" dataSource={budget} scroll={{ x: 500 }}
                                 columns={[
