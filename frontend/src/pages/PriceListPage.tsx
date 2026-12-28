@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography, Tooltip, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined, ExperimentOutlined } from '@ant-design/icons';
-import api from '../utils/api';
+import api, { isRequestTimeoutError } from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
 import usePermission from '../hooks/usePermission';
 import { useEntitlements } from '../hooks/useEntitlements';
@@ -77,7 +77,7 @@ const PriceListsPage: React.FC = () => {
             setPriceLists(Array.isArray(resLists.data) ? resLists.data : []);
             return true;
         } catch (e) {
-            if (!silent) message.error('Lỗi tải dữ liệu');
+            if (!silent && !isRequestTimeoutError(e)) message.error('Lỗi tải dữ liệu');
             return false;
         } finally {
             setLoading(false);
@@ -90,7 +90,9 @@ const PriceListsPage: React.FC = () => {
         if (!canCreate) return;
         api.get('/lookups/products').then(({ data }) => {
             setProducts(data.map((p: any) => ({ id: p.id, label: p.sku + ' - ' + p.name, value: p.sku })));
-        }).catch(() => message.error('Lỗi tải sản phẩm áp dụng'));
+        }).catch((e) => {
+            if (!isRequestTimeoutError(e)) message.error('Lỗi tải sản phẩm áp dụng');
+        });
     }, [canCreate]);
 
     useEffect(() => {
@@ -146,7 +148,7 @@ const PriceListsPage: React.FC = () => {
             setCurrentRules(res.data || []);
             return true;
         } catch (e) {
-            if (!silent) message.error('Lỗi tải quy tắc giá');
+            if (!silent && !isRequestTimeoutError(e)) message.error('Lỗi tải quy tắc giá');
             return false;
         } finally {
             setLoadingRules(false);
@@ -180,7 +182,9 @@ const PriceListsPage: React.FC = () => {
         api.get(`/products/${prod.id}`).then(res => {
             setAiProduct(res.data);
             setIsAiModalOpen(true);
-        }).catch(() => message.error('Lỗi lấy giá vốn sản phẩm'));
+        }).catch((e) => {
+            if (!isRequestTimeoutError(e)) message.error('Lỗi lấy giá vốn sản phẩm');
+        });
     };
 
     const handleAiApply = (prices: any) => {

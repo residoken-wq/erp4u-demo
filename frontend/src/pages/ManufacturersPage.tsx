@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
-import api from '../utils/api';
+import api, { isRequestTimeoutError } from '../utils/api';
 import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import { fetchLookup } from '../utils/lookups';
 import { SAVED_BUT_RELOAD_FAILED_MESSAGE } from '../utils/requestTimeout';
@@ -80,7 +80,7 @@ const ManufacturersPage: React.FC = () => {
         setData(Array.isArray(res.data) ? res.data : []);
         return true;
     } catch(e) {
-        if (!silent) message.error('Lỗi tải dữ liệu');
+        if (!silent && !isRequestTimeoutError(e)) message.error('Lỗi tải dữ liệu');
         return false;
     } finally {
         setLoading(false);
@@ -91,10 +91,14 @@ const ManufacturersPage: React.FC = () => {
       fetchData();
       api.get('/lookups/materials').then(({ data }) => {
           setMaterials(data.map((m: any) => ({ label: m.code + ' - ' + m.name, value: m.id })));
-      }).catch(() => message.error('Lỗi tải nguyên liệu'));
+      }).catch((e) => {
+          if (!isRequestTimeoutError(e)) message.error('Lỗi tải nguyên liệu');
+      });
       api.get('/lookups/products').then(({ data }) => {
           setProducts(data.map((p: any) => ({ label: p.sku + ' - ' + p.name, value: p.id })));
-      }).catch(() => message.error('Lỗi tải sản phẩm'));
+      }).catch((e) => {
+          if (!isRequestTimeoutError(e)) message.error('Lỗi tải sản phẩm');
+      });
   }, []);
 
   useEffect(() => {
