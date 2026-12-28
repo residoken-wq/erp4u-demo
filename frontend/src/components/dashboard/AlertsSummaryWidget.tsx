@@ -9,7 +9,7 @@ import {
   ArrowRightOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import api from '../../utils/api';
+import { getAlertsSummary } from '../../utils/alertsSummary';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
 import { brandColors } from '../../theme/brand';
@@ -35,12 +35,13 @@ export interface AlertsSummaryData {
 
 export const AlertsSummaryWidget: React.FC = () => {
   const navigate = useNavigate();
-  const { isEnabled } = useEntitlements();
+  const { isEnabled, loading: checkingPackages } = useEntitlements();
   const [data, setData] = useState<AlertsSummaryData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [hidden, setHidden] = useState<boolean>(false);
 
   useEffect(() => {
+    if (checkingPackages) return;
     // Ẩn hoàn toàn nếu gói AI tắt
     if (!isEnabled(PackageKey.AI)) {
       setHidden(true);
@@ -48,8 +49,7 @@ export const AlertsSummaryWidget: React.FC = () => {
     }
 
     let isMounted = true;
-    api
-      .get('/alerts/summary')
+    getAlertsSummary()
       .then((res) => {
         if (!isMounted) return;
         if (res.data) {
@@ -70,7 +70,7 @@ export const AlertsSummaryWidget: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [isEnabled]);
+  }, [checkingPackages, isEnabled]);
 
   if (hidden || !isEnabled(PackageKey.AI)) {
     return null;

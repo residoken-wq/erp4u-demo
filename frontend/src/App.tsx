@@ -15,6 +15,7 @@ import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation } f
 import { Drawer } from 'antd'; // <--- Import Drawer
 import useMobile from './hooks/useMobile'; // <--- Import Hook
 import useDemoMode from './hooks/useDemoMode';
+import { getAlertsSummary } from './utils/alertsSummary';
 import api from './utils/api';
 import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/packages';
 import { FLOATING_ACTION_SAFE_BOTTOM, FLOATING_ACTION_SIZE } from './config/layout';
@@ -199,10 +200,12 @@ const AppShell: React.FC<AppShellProps> = ({
     // Fetch alert summary for menu badge
     useEffect(() => {
         if (!isAuthenticated || (typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname)) || !hasAI) return;
-        const fetchAlertSummary = () => {
-            api.get('/alerts/summary')
+        let revision = 0;
+        const fetchAlertSummary = (refresh = false) => {
+            const request = ++revision;
+            getAlertsSummary(refresh)
                 .then((res) => {
-                    if (res.data) {
+                    if (request === revision && res.data) {
                         const count = res.data.total_open ?? (
                             (res.data.by_type?.['stock.low_cover'] || 0) +
                             (res.data.by_type?.['order.at_risk'] || 0) +
@@ -212,12 +215,14 @@ const AppShell: React.FC<AppShellProps> = ({
                         setOpenAlertsCount(count);
                     }
                 })
-                .catch(() => setOpenAlertsCount(0));
+                .catch(() => { if (request === revision) setOpenAlertsCount(0); });
         };
         fetchAlertSummary();
-        window.addEventListener('erp4u:alerts-updated', fetchAlertSummary);
+        const refreshSummary = () => fetchAlertSummary(true);
+        window.addEventListener('erp4u:alerts-updated', refreshSummary);
         return () => {
-            window.removeEventListener('erp4u:alerts-updated', fetchAlertSummary);
+            revision++;
+            window.removeEventListener('erp4u:alerts-updated', refreshSummary);
         };
     }, [isAuthenticated, hasAI]);
 
