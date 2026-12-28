@@ -194,6 +194,75 @@ describe('InventoryVouchersService (cov19 pure & transactional edges)', () => {
       expect(qb.andWhere).toHaveBeenCalledTimes(3);
     });
 
+    describe('listLimited (limit_mode)', () => {
+      const ids = (from: number, n: number) =>
+        Array.from({ length: n }, (_, i) => ({ id: String(from + i) }));
+      function setup(pending: any[], rest: any[]) {
+        const { service, repos } = makeService();
+        const idQb: any = {
+          select: jest.fn().mockReturnThis(),
+          addSelect: jest.fn().mockReturnThis(),
+          orderBy: jest.fn().mockReturnThis(),
+          addOrderBy: jest.fn().mockReturnThis(),
+          limit: jest.fn().mockReturnThis(),
+          andWhere: jest.fn().mockReturnThis(),
+          getRawMany: jest.fn().mockResolvedValueOnce(pending).mockResolvedValueOnce(rest),
+        };
+        const loadQb: any = {
+          leftJoinAndSelect: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          getMany: jest.fn(async () => {
+            const arg = loadQb.where.mock.calls[0][1].ids as number[];
+            return [...arg].reverse().map((id) => ({ id, items: [] }));
+          }),
+        };
+        repos.InventoryVoucher.createQueryBuilder
+          .mockReturnValueOnce(idQb)
+          .mockReturnValueOnce(idQb)
+          .mockReturnValueOnce(loadQb);
+        return { service, idQb, loadQb };
+      }
+
+      it('exactly 500 vouchers is not truncated', async () => {
+        const { service } = setup([], ids(1, 500));
+        const r = await service.listLimited();
+        expect(r.items).toHaveLength(500);
+        expect(r.truncated).toBe(false);
+        expect(r.limit).toBe(500);
+      });
+
+      it('501 vouchers is truncated to 500', async () => {
+        const { service, idQb } = setup([], ids(1, 501));
+        const r = await service.listLimited({ type: 'OPENING' });
+        expect(r.items).toHaveLength(500);
+        expect(r.truncated).toBe(true);
+        expect(idQb.limit).toHaveBeenNthCalledWith(1, 501);
+        expect(idQb.limit).toHaveBeenNthCalledWith(2, 501);
+      });
+
+      it('old pending vouchers come first and are never cut', async () => {
+        const { service } = setup(ids(9000, 3), ids(1, 501));
+        const r = await service.listLimited();
+        expect(r.items).toHaveLength(500);
+        expect(r.truncated).toBe(true);
+        expect(r.items.slice(0, 3).map((v: any) => v.id)).toEqual([9000, 9001, 9002]);
+      });
+
+      it('dedupes ids present in both groups', async () => {
+        const { service } = setup(ids(1, 2), [{ id: '2' }, { id: '3' }]);
+        const r = await service.listLimited();
+        expect(r.items.map((v: any) => v.id)).toEqual([1, 2, 3]);
+        expect(r.truncated).toBe(false);
+      });
+
+      it('returns empty without loading when nothing matches', async () => {
+        const { service, loadQb } = setup([], []);
+        const r = await service.listLimited();
+        expect(r).toEqual({ items: [], truncated: false, limit: 500 });
+        expect(loadQb.getMany).not.toHaveBeenCalled();
+      });
+    });
+
     it('getById throws NotFoundException when voucher is missing', async () => {
       const { service, repos } = makeService();
       repos.InventoryVoucher.findOne.mockResolvedValueOnce(null);

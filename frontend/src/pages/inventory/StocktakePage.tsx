@@ -99,6 +99,8 @@ const StocktakePage: React.FC = () => {
   const canViewCost = canViewInventoryCost || canViewFinanceCost;
   const [loading, setLoading] = useState(false);
   const [vouchers, setVouchers] = useState<any[]>([]);
+  const [vouchersTruncated, setVouchersTruncated] = useState(false);
+  const [vouchersLimit, setVouchersLimit] = useState(500);
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
@@ -133,17 +135,38 @@ const StocktakePage: React.FC = () => {
   const [dirtyCounts, setDirtyCounts] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Lọc kho/trạng thái ở máy chủ TRƯỚC khi giới hạn 500 phiếu (không lọc sau trên trình duyệt).
+  const voucherFetchSeq = useRef(0);
+  const fetchVouchers = async (status = statusFilter, warehouse = warehouseFilter) => {
+    const seq = ++voucherFetchSeq.current;
+    const params: Record<string, string> = { type: 'COUNT,COUNT_REVERSAL', limit_mode: '1' };
+    if (status !== 'ALL') params.status = status;
+    if (warehouse !== 'ALL') params.warehouse_code = warehouse;
+    try {
+      const vRes = await api.get('/inventory/vouchers', { params });
+      if (seq !== voucherFetchSeq.current) return;
+      const vBody = vRes.data;
+      setVouchers(Array.isArray(vBody) ? vBody : Array.isArray(vBody?.items) ? vBody.items : []);
+      setVouchersTruncated(!Array.isArray(vBody) && vBody?.truncated === true);
+      setVouchersLimit(Number(vBody?.limit) || 500);
+    } catch (err: any) {
+      if (seq !== voucherFetchSeq.current) return;
+      setVouchers([]);
+      setVouchersTruncated(false);
+      throw err;
+    }
+  };
+
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [vRes, wRes, pRes, mRes, cRes] = await Promise.all([
-        api.get('/inventory/vouchers?type=COUNT,COUNT_REVERSAL'),
+      await fetchVouchers();
+      const [wRes, pRes, mRes, cRes] = await Promise.all([
         api.get('/lookups/warehouses?includeInactive=true').catch(() => ({ data: [] })),
         api.get('/lookups/products').catch(() => ({ data: [] })),
         api.get('/lookups/materials').catch(() => ({ data: [] })),
         api.get('/lookups/categories').catch(() => ({ data: [] })),
       ]);
-      setVouchers(Array.isArray(vRes.data) ? vRes.data : []);
       setWarehouses(Array.isArray(wRes.data) ? wRes.data : []);
       setProducts(Array.isArray(pRes.data) ? pRes.data : []);
       setMaterials(Array.isArray(mRes.data) ? mRes.data : []);
@@ -158,6 +181,18 @@ const StocktakePage: React.FC = () => {
   useEffect(() => {
     fetchAll();
   }, []);
+
+  const filtersMounted = useRef(false);
+  useEffect(() => {
+    if (!filtersMounted.current) {
+      filtersMounted.current = true;
+      return;
+    }
+    setLoading(true);
+    fetchVouchers(statusFilter, warehouseFilter)
+      .catch((err: any) => message.error(err?.response?.data?.message || 'Lỗi tải danh sách phiếu'))
+      .finally(() => setLoading(false));
+  }, [statusFilter, warehouseFilter]);
 
   const activeWarehouses = useMemo(
     () => warehouses.filter((w) => w.is_active !== false),
@@ -939,6 +974,15 @@ const StocktakePage: React.FC = () => {
           message="Quy trình kiểm kê chuẩn (Q5)"
           description="Khi lập phiếu, hệ thống chụp tồn sổ (snapshot) và mốc thời gian/lịch sử của từng mặt hàng trong phạm vi chọn. Nếu tồn kho phát sinh giao dịch sau lúc chụp, hệ thống từ chối chốt dòng biến động và yêu cầu chụp lại số sổ để đếm lại."
         />
+
+        {vouchersTruncated && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={`Danh sách chỉ hiện tối đa ${vouchersLimit} phiếu: phiếu nháp (cần xử lý) được xếp trước, sau đó đến các phiếu gần nhất. Phiếu cũ hơn không hiển thị ở đây.`}
+          />
+        )}
 
         <Table
           loading={loading}

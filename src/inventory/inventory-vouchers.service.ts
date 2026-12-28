@@ -11,7 +11,9 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository } from 'typeorm';
+import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
+
+export const VOUCHER_LIST_LIMIT = 500;
 import * as dayjs from 'dayjs';
 import {
   InventoryVoucher,
@@ -1337,7 +1339,74 @@ export class InventoryVouchersService {
       .leftJoinAndSelect('v.items', 'items')
       .orderBy('v.created_at', 'DESC')
       .addOrderBy('items.line_no', 'ASC');
+    this.applyListFilters(qb, query);
+    const rows = await qb.getMany();
+    return this.attachReversalLinks(rows);
+  }
 
+  /**
+   * Bản có trần: tối đa VOUCHER_LIST_LIMIT phiếu. Phiếu nháp (còn cần xử lý)
+   * luôn được lấy trước, sau đó bù phiếu khác mới nhất trước.
+   */
+  async listLimited(query?: {
+    type?: string;
+    status?: string;
+    warehouse_code?: string;
+  }): Promise<{ items: InventoryVoucher[]; truncated: boolean; limit: number }> {
+    const limit = VOUCHER_LIST_LIMIT;
+    const fetchIds = async (draft: boolean, take: number): Promise<number[]> => {
+      const qb = this.voucherRepo
+        .createQueryBuilder('v')
+        .select('v.id', 'id')
+        .addSelect('v.created_at', 'created_at')
+        .orderBy('v.created_at', 'DESC')
+        .addOrderBy('v.id', 'DESC')
+        .limit(take);
+      this.applyListFilters(qb, query);
+      if (draft) {
+        qb.andWhere('v.status = :pendingStatus', { pendingStatus: InventoryVoucherStatus.DRAFT });
+      } else {
+        qb.andWhere('v.status <> :pendingStatus', { pendingStatus: InventoryVoucherStatus.DRAFT });
+      }
+      const raw = await qb.getRawMany();
+      return raw.map((r: any) => Number(r.id));
+    };
+
+    const pendingIds = await fetchIds(true, limit + 1);
+    let ids = pendingIds;
+    if (pendingIds.length <= limit) {
+      const restIds = await fetchIds(false, limit + 1 + pendingIds.length);
+      const seen = new Set(pendingIds);
+      ids = [...pendingIds];
+      for (const id of restIds) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          ids.push(id);
+        }
+      }
+    }
+    const truncated = ids.length > limit;
+    ids = ids.slice(0, limit);
+    if (ids.length === 0) {
+      return { items: [], truncated: false, limit };
+    }
+    const rows = await this.voucherRepo
+      .createQueryBuilder('v')
+      .leftJoinAndSelect('v.items', 'items')
+      .where('v.id IN (:...ids)', { ids })
+      .getMany();
+    const order = new Map(ids.map((id, i) => [id, i]));
+    rows.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0));
+    for (const r of rows) {
+      r.items?.sort((x, y) => (x.line_no ?? 0) - (y.line_no ?? 0));
+    }
+    return { items: await this.attachReversalLinks(rows), truncated, limit };
+  }
+
+  private applyListFilters(
+    qb: SelectQueryBuilder<InventoryVoucher>,
+    query?: { type?: string; status?: string; warehouse_code?: string },
+  ) {
     if (query?.type) {
       const types = query.type
         .split(',')
@@ -1357,9 +1426,7 @@ export class InventoryVouchersService {
         warehouse_code: query.warehouse_code,
       });
     }
-
-    const rows = await qb.getMany();
-    return this.attachReversalLinks(rows);
+    return qb;
   }
 
   async getById(id: number): Promise<InventoryVoucher> {
