@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Layout, Typography, Card, Table, Button, Tabs, Space, Modal, Form, InputNumber, Input, Select, message, Tag, Popconfirm, Row, Col, Tooltip, Alert, DatePicker } from 'antd';
 import { PlusOutlined, HistoryOutlined, CheckCircleOutlined, AppstoreOutlined, DeleteOutlined, EditOutlined, FileImageOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
@@ -6,6 +6,7 @@ import { fetchLookup } from '../../utils/lookups';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import { escapeHtml } from '../../utils/sanitizeHtml';
+import { runLatestSampleTransactionsRequest } from './sampleTransactionsRequest';
 
 const { Title } = Typography;
 const { Option } = Select;
@@ -39,6 +40,8 @@ const SampleInventoryPage: React.FC = () => {
     const [searchText, setSearchText] = useState('');
     
     const [loading, setLoading] = useState(false);
+    const [txLoading, setTxLoading] = useState(false);
+    const txFetchSeqRef = useRef(0);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modalType, setModalType] = useState<'IMPORT' | 'EXPORT'>('IMPORT');
     const [editingTxId, setEditingTxId] = useState<number | null>(null);
@@ -100,21 +103,22 @@ const SampleInventoryPage: React.FC = () => {
     };
 
     const fetchTransactions = async (range: [dayjs.Dayjs, dayjs.Dayjs] | null = txDateRange) => {
-        setLoading(true);
-        try {
-            const params = range?.[0] && range?.[1]
-                ? { from: range[0].format('YYYY-MM-DD'), to: range[1].format('YYYY-MM-DD') }
-                : undefined;
-            const res = await api.get('/inventory/samples/transactions', { params });
-            const payload = res.data;
-            const rows = Array.isArray(payload) ? payload : (payload?.items ?? payload?.transactions ?? []);
-            setTransactions(Array.isArray(rows) ? rows : []);
-            setTransactionsTruncated(Boolean(!Array.isArray(payload) && payload?.truncated));
-        } catch (e) {
-            message.error('Lỗi tải lịch sử');
-        } finally {
-            setLoading(false);
-        }
+        await runLatestSampleTransactionsRequest(
+            txFetchSeqRef,
+            async () => {
+                const params = range?.[0] && range?.[1]
+                    ? { from: range[0].format('YYYY-MM-DD'), to: range[1].format('YYYY-MM-DD') }
+                    : undefined;
+                const res = await api.get('/inventory/samples/transactions', { params });
+                return res.data;
+            },
+            {
+                setLoading: setTxLoading,
+                setTransactions,
+                setTransactionsTruncated,
+                onError: () => message.error('Lỗi tải lịch sử'),
+            },
+        );
     };
 
     const handleCreateTransaction = async (values: any) => {
@@ -524,7 +528,7 @@ const SampleInventoryPage: React.FC = () => {
                                         />
                                     )}
                                     <Table 
-                                        loading={loading}
+                                        loading={txLoading}
                                         columns={txColumns}
                                         dataSource={transactions}
                                         rowKey="id"

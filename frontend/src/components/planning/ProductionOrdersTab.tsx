@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -110,6 +110,11 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   const [detailOrder, setDetailOrder] = useState<any>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<string>('OVERVIEW');
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailLoadError, setDetailLoadError] = useState(false);
+  const detailSeqRef = useRef(0);
+  const detailOrderIdRef = useRef<number | null>(null);
+  const consumptionSeqRef = useRef(0);
   const [consumptionData, setConsumptionData] = useState<any>(null);
   const [consumptionLoading, setConsumptionLoading] = useState(false);
   const [consumptionSubmitting, setConsumptionSubmitting] = useState(false);
@@ -261,15 +266,40 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   };
 
   const fetchOrderConsumptions = async (orderId: number) => {
+    const seq = ++consumptionSeqRef.current;
     setConsumptionLoading(true);
     try {
       const res = await api.get(`/production/orders/${orderId}/consumptions`);
+      if (seq !== consumptionSeqRef.current) return;
       setConsumptionData(res.data || null);
       setConsumptionIdemKey(generateClientIdempotencyKey('CONS', orderId));
     } catch (err: any) {
+      if (seq !== consumptionSeqRef.current) return;
       message.error(err?.response?.data?.message || 'Không tải được dữ liệu tiêu hao NPL');
     } finally {
-      setConsumptionLoading(false);
+      if (seq === consumptionSeqRef.current) {
+        setConsumptionLoading(false);
+      }
+    }
+  };
+
+  const fetchOrderDetail = async (orderId: number) => {
+    const seq = ++detailSeqRef.current;
+    detailOrderIdRef.current = orderId;
+    setDetailLoadError(false);
+    setDetailLoading(true);
+    try {
+      const res = await api.get(`/production/orders/${orderId}`);
+      if (seq !== detailSeqRef.current || detailOrderIdRef.current !== orderId) return;
+      if (res.data) setDetailOrder(res.data);
+      setDetailLoadError(false);
+    } catch {
+      if (seq !== detailSeqRef.current || detailOrderIdRef.current !== orderId) return;
+      setDetailLoadError(true);
+    } finally {
+      if (seq === detailSeqRef.current) {
+        setDetailLoading(false);
+      }
     }
   };
 
@@ -277,17 +307,13 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     setDetailOrder(order);
     setDetailTab(initialTab);
     setDetailOpen(true);
+    setDetailLoadError(false);
     consumptionForm.resetFields();
     consumptionForm.setFieldsValue({
       consumption_date: dayjs(),
     });
-    try {
-      const res = await api.get(`/production/orders/${order.id}`);
-      if (res.data) setDetailOrder(res.data);
-    } catch {
-      // Fallback to list row data
-    }
     fetchOrderConsumptions(order.id);
+    await fetchOrderDetail(order.id);
   };
 
   const handleRecordConsumption = async (values: any) => {
@@ -472,12 +498,17 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
 
   const handleUpdateStep = async (stepId: number, currentStatus: string) => {
     const nextStatus = currentStatus === 'PENDING' ? 'IN_PROGRESS' : 'COMPLETED';
+    const targetOrderId = detailOrder?.id;
+    const openSeq = detailSeqRef.current;
     try {
       await api.put(`/production/steps/${stepId}/status`, { status: nextStatus });
       message.success('Đã cập nhật trạng thái công đoạn');
-      if (detailOrder?.id) {
-        const res = await api.get(`/production/orders/${detailOrder.id}`);
-        setDetailOrder(res.data);
+      if (targetOrderId) {
+        const res = await api.get(`/production/orders/${targetOrderId}`);
+        if (openSeq === detailSeqRef.current && detailOrderIdRef.current === targetOrderId && res.data) {
+          setDetailOrder(res.data);
+          setDetailLoadError(false);
+        }
       }
       onRefresh();
     } catch (err: any) {
@@ -897,7 +928,12 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
             : 'Chi tiết Lệnh SX'
         }
         open={detailOpen}
-        onClose={() => setDetailOpen(false)}
+        onClose={() => {
+          detailSeqRef.current++;
+          consumptionSeqRef.current++;
+          detailOrderIdRef.current = null;
+          setDetailOpen(false);
+        }}
         width={isMobile ? '100%' : 860}
         extra={
           detailOrder ? (
@@ -1063,7 +1099,27 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                     </Descriptions>
 
                     <Card size="small" title="Công đoạn sản xuất (WorkOrder)">
-                      {!detailOrder.work_orders || detailOrder.work_orders.length === 0 ? (
+                      {detailLoadError ? (
+                        <Alert
+                          type="warning"
+                          showIcon
+                          message="Không tải được chi tiết lệnh sản xuất"
+                          action={
+                            <Button
+                              size="small"
+                              icon={<ReloadOutlined />}
+                              loading={detailLoading}
+                              onClick={() => fetchOrderDetail(detailOrder.id)}
+                            >
+                              Tải lại
+                            </Button>
+                          }
+                        />
+                      ) : detailLoading && !detailOrder.work_orders?.some((wo: any) => Array.isArray(wo?.steps)) ? (
+                        <div style={{ padding: 24, textAlign: 'center' }}>
+                          <Spin />
+                        </div>
+                      ) : !detailOrder.work_orders || detailOrder.work_orders.length === 0 ? (
                         <Empty
                           image={Empty.PRESENTED_IMAGE_SIMPLE}
                           description="Lệnh sản xuất này chưa có WorkOrder / công đoạn (SKU chưa cấu hình Routing)"
