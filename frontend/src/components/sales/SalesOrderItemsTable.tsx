@@ -185,6 +185,8 @@ const PRODUCT_STOCK_READ_MODULES = ['SALES', 'INVENTORY', 'PRODUCT', 'PURCHASE',
 
 interface ProductPickerSelectProps {
     products: Product[];
+    productsLoading?: boolean;
+    productsError?: boolean;
     record: OrderItem;
     canViewStock: boolean;
     isMobile: boolean;
@@ -193,14 +195,21 @@ interface ProductPickerSelectProps {
 
 const SalesProductSelect: React.FC<ProductPickerSelectProps> = ({
     products,
+    productsLoading = false,
+    productsError = false,
     record,
     canViewStock,
     isMobile,
     onChange,
-}) => (
+}) => {
+    const catalogUnavailable = productsLoading || (productsError && products.length === 0);
+    return (
     <Select
         showSearch
-        placeholder="Chọn SP (Tìm tên hoặc mã SKU)"
+        loading={productsLoading}
+        disabled={catalogUnavailable}
+        placeholder={productsLoading ? 'Đang tải danh mục sản phẩm...' : 'Chọn SP (Tìm tên hoặc mã SKU)'}
+        notFoundContent={productsLoading ? 'Đang tải danh mục sản phẩm...' : undefined}
         filterOption={filterSalesProductOption}
         popupMatchSelectWidth={false}
         style={{ width: '100%' }}
@@ -275,11 +284,14 @@ const SalesProductSelect: React.FC<ProductPickerSelectProps> = ({
             );
         }}
     />
-);
+    );
+};
 
 interface Props {
     items: OrderItem[];
     products: Product[];
+    productsLoading?: boolean;
+    productsError?: boolean;
     isMobile: boolean;
     onItemChange: (index: number, field: string, value: any) => void;
     onRemoveItem: (index: number) => void;
@@ -289,6 +301,8 @@ interface Props {
 const SalesOrderItemsTable: React.FC<Props> = ({
     items,
     products,
+    productsLoading = false,
+    productsError = false,
     isMobile,
     onItemChange,
     onRemoveItem,
@@ -335,6 +349,8 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                     <div>
                         <SalesProductSelect
                             products={products}
+                            productsLoading={productsLoading}
+                            productsError={productsError}
                             record={record}
                             canViewStock={canViewStock}
                             isMobile={false}
@@ -490,6 +506,8 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                                 <div style={{ flex: 1, marginRight: 8 }}>
                                     <SalesProductSelect
                                         products={products}
+                                        productsLoading={productsLoading}
+                                        productsError={productsError}
                                         record={record}
                                         canViewStock={canViewStock}
                                         isMobile={true}

@@ -25,7 +25,7 @@ import { PackageKey } from '../config/packages';
 import { getPosFloatingButtonPosition } from '../config/layout';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 import { calculateSalesKpiMetrics } from '../utils/salesKpi';
-import { mapSalesProductCatalog } from '../utils/salesProductPicker';
+import useSalesProductCatalog from '../hooks/useSalesProductCatalog';
 
 const { RangePicker } = DatePicker;
 
@@ -73,7 +73,7 @@ const SalesPage: React.FC = () => {
 
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
-    const [products, setProducts] = useState<any[]>([]);
+    const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded } = useSalesProductCatalog();
     const [customers, setCustomers] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
 
@@ -132,6 +132,7 @@ const SalesPage: React.FC = () => {
 
             // Open order by ID
             const openOrderById = async () => {
+                void ensureProductsLoaded();
                 try {
                     const res = await api.get(`/sales/${orderId}`);
                     if (matchesOrderRoute(orderId, res.data)) showDetail(res.data);
@@ -172,19 +173,14 @@ const SalesPage: React.FC = () => {
         const turn = ++listTurn.current;
         setLoading(true);
         try {
-            const [resSales, resProd, resCust, resUsers] = await Promise.all([
+            const [resSales, resCust, resUsers] = await Promise.all([
                 api.get('/sales').catch(e => ({ data: [] })),
-                api.get('/products').catch(e => ({ data: [] })),
                 api.get('/customers?lite=1').catch(e => ({ data: [] })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
 
             if (!isCurrentRequest(turn, listTurn.current)) return;
             setData(Array.isArray(resSales.data) ? resSales.data : []);
-
-            if (Array.isArray(resProd.data)) {
-                setProducts(mapSalesProductCatalog(resProd.data));
-            }
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);
         } catch (e) {
@@ -212,6 +208,7 @@ const SalesPage: React.FC = () => {
     const openDetailModal = async (record?: any) => {
         const showDetail = beginDetail();
         const session = activeSession.current;
+        void ensureProductsLoaded();
         if (record && record.order_code) {
             try {
                 const res = await api.get(`/sales/${record.order_code}`);
@@ -656,6 +653,9 @@ const SalesPage: React.FC = () => {
                     initialData={editingOrder}
                     customers={customers}
                     products={products}
+                    productsLoading={productsLoading}
+                    productsError={productsError}
+                    onRetryProducts={() => { void ensureProductsLoaded(); }}
                     users={users}
                     isQuotation={false}
                     defaultCommentTab={deepLinkTab || undefined}

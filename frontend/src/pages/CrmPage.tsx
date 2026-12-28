@@ -24,7 +24,7 @@ import { AppstoreOutlined } from '@ant-design/icons';
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { groupLeads, leadIdleDays, leadSourceLabel, leadSources, type LeadStage } from '../utils/leadBoard';
 import { formatCurrencyVND } from '../utils/alertsHelper';
-import { mapSalesProductCatalog } from '../utils/salesProductPicker';
+import useSalesProductCatalog from '../hooks/useSalesProductCatalog';
 
 dayjs.extend(isBetween);
 
@@ -188,7 +188,7 @@ const CrmPage: React.FC = () => {
     const autoFilledFromSelectRef = React.useRef(false);
     // Sửa Lead trực tiếp từ danh sách: không cho đổi khách/chế độ (tránh cập nhật nhầm Lead cũ).
     const [isDirectLeadEdit, setIsDirectLeadEdit] = useState(false);
-    const [products, setProducts] = useState<any[]>([]);
+    const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded } = useSalesProductCatalog();
     const [users, setUsers] = useState<any[]>([]);
 
     // UI State
@@ -220,6 +220,7 @@ const CrmPage: React.FC = () => {
         expectedKind: 'quotation',
         onDraftLoaded: (draftDetail) => {
             editTurn.current++;
+            void ensureProductsLoaded();
             setAiDraftQuotationId(draftDetail.id);
             setEditingOrder(draftDetail.payload);
             setIsQuotationMode(true);
@@ -259,10 +260,9 @@ const CrmPage: React.FC = () => {
         const turn = ++loadTurn.current;
         setLoading(true);
         try {
-            const [resCust, resSales, resProd, resUsers] = await Promise.all([
+            const [resCust, resSales, resUsers] = await Promise.all([
                 api.get('/customers?lite=1'),
                 api.get('/sales?lite=1').catch(() => ({ data: null })),
-                api.get('/products').catch(e => ({ data: [] })),
                 api.get('/lookups/users').catch(e => ({ data: [] }))
             ]);
 
@@ -281,11 +281,6 @@ const CrmPage: React.FC = () => {
                 .filter((id: number) => Number.isInteger(id) && id > 0)));
             setQuotes(salesData.filter((row: any) => isQuoteRow(row)));
             setOrders(salesData.filter((s: any) => !['QUOTATION', 'CANCELLED'].includes(s.status)));
-
-            // Products
-            if (Array.isArray(resProd.data)) {
-                setProducts(mapSalesProductCatalog(resProd.data));
-            }
 
             // Users
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);
@@ -319,6 +314,7 @@ const CrmPage: React.FC = () => {
         if (orderId && quotes.length > 0) {
             const openOrderById = async () => {
                 const turn = ++editTurn.current;
+                void ensureProductsLoaded();
                 try {
                     const res = await api.get(`/sales/${orderId}`);
                     if (!isCurrentRequest(turn, editTurn.current)) return;
@@ -633,6 +629,7 @@ const CrmPage: React.FC = () => {
 
     const openDetailModal = async (record?: any, isQuote = false) => {
         const turn = ++editTurn.current;
+        void ensureProductsLoaded();
         if (record) {
             try {
                 const res = await api.get(`/sales/${record.order_code}`);
@@ -675,6 +672,7 @@ const CrmPage: React.FC = () => {
 
     const handleCloneQuote = async (record: any) => {
         const turn = ++editTurn.current;
+        void ensureProductsLoaded();
         try {
             const res = await api.get(`/sales/${record.order_code}`);
             if (!isCurrentRequest(turn, editTurn.current)) return;
@@ -1195,6 +1193,9 @@ const CrmPage: React.FC = () => {
                 isQuotation={isQuotationMode} 
                 customers={allCustomers} 
                 products={products} 
+                productsLoading={productsLoading}
+                productsError={productsError}
+                onRetryProducts={() => { void ensureProductsLoaded(); }}
                 users={users} 
                 aiDraftId={aiDraftQuotationId || undefined}
             />
@@ -1271,7 +1272,7 @@ const CrmPage: React.FC = () => {
                 </Form>
             </Modal>
 
-            <Drawer title={`Chăm sóc: ${currentCustomer?.name}`} width={isMobile ? '100%' : 450} open={followDrawerOpen} onClose={closeFollow} footer={canCreate && <Button type="primary" block onClick={() => { closeFollow(); editTurn.current++; setEditingOrder({ customer_id: currentCustomer.id }); setIsQuotationMode(true); setDetailModalOpen(true); }}>Tạo Báo Giá Ngay</Button>}>
+            <Drawer title={`Chăm sóc: ${currentCustomer?.name}`} width={isMobile ? '100%' : 450} open={followDrawerOpen} onClose={closeFollow} footer={canCreate && <Button type="primary" block onClick={() => { closeFollow(); editTurn.current++; void ensureProductsLoaded(); setEditingOrder({ customer_id: currentCustomer.id }); setIsQuotationMode(true); setDetailModalOpen(true); }}>Tạo Báo Giá Ngay</Button>}>
                 {/* Customer Info Section */}
                 <div style={{ background: '#f6f8fa', borderRadius: 8, padding: 12, marginBottom: 16 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
