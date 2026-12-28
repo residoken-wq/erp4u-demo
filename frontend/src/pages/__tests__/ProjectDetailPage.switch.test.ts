@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as labels from '../../utils/projectLabels.ts';
+import * as brand from '../../theme/brand.ts';
 
 const { createElement: h } = React;
 const Box = ({ children }: React.PropsWithChildren) => h('div', null, children);
@@ -57,6 +58,7 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
     react: React, antd, '@ant-design/icons': icons, dayjs,
     'react-router-dom': { useParams: () => ({ id: opts.routeId.v }), useNavigate: () => () => {} },
     '../utils/projectLabels': labels,
+    '../theme/brand': brand,
     '../utils/api': { default: opts.api, __esModule: true },
     '../components/TaskTimer': { default: () => null, __esModule: true },
     '../components/ProjectGantt': { default: () => null, __esModule: true },

@@ -8,6 +8,7 @@ import duration from 'dayjs/plugin/duration.js';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as labels from '../../utils/projectLabels.ts';
+import * as brand from '../../theme/brand.ts';
 
 const { createElement: h } = React;
 
@@ -204,6 +205,7 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
         dayjs,
         'react-router-dom': { useParams: () => ({ id: '99' }), useNavigate: () => () => {} },
         '../utils/projectLabels': labels,
+        '../theme/brand': brand,
         '../utils/api': { default: pageApi, __esModule: true },
         '../components/TaskTimer': {
           default: (props: any) => {
@@ -424,6 +426,7 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
         dayjs,
         'react-router-dom': { useParams: () => ({ id: '99' }), useNavigate: () => () => {} },
         '../utils/projectLabels': labels,
+        '../theme/brand': brand,
         '../utils/api': { default: pageApi, __esModule: true },
         '../components/TaskTimer': {
           default: (props: any) => {

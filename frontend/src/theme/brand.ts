@@ -40,6 +40,11 @@ export const brandColors = {
 } as const;
 
 /**
+ * Muted secondary text color with WCAG AA contrast (>= 4.5:1 on white).
+ */
+export const TEXT_MUTED_AA = '#64748B';
+
+/**
  * Chart Palette (>= 6 distinguishable colors)
  * Order: Navy, Orange, Dark Mint (sufficient contrast on white), Warm Amber, Indigo, Rose Plum
  */

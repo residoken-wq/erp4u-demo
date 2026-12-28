@@ -4,7 +4,7 @@ import { PlusOutlined, DeleteOutlined, EditOutlined, FolderOutlined, ProjectOutl
 import { useNavigate } from 'react-router-dom';
 import { PROJECT_STATUS_COLORS, getApiErrorMessage, projectStatusLabel } from '../utils/projectLabels';
 import { countProjectAttention, filterProjectList, getProjectAttentionKind, ProjectAttentionFilter } from '../utils/projectListFilters';
-import { brandColors } from '../theme/brand';
+import { brandColors, TEXT_MUTED_AA } from '../theme/brand';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
@@ -31,9 +31,8 @@ const ProjectsPage: React.FC = () => {
     const [filterType, setFilterType] = useState<string>('ALL'); // Add Type Filter
     const [attentionFilter, setAttentionFilter] = useState<ProjectAttentionFilter>('ALL');
 
-    // #64748B đạt 4.5:1 trên nền trắng.
-    const mutedColor = '#64748B';
-    const emptyCell = <span style={{ color: mutedColor }}>—</span>;
+    // TEXT_MUTED_AA (#64748B) đạt 4.5:1 trên nền trắng.
+    const emptyCell = <span style={{ color: TEXT_MUTED_AA }}>—</span>;
 
     const navigate = useNavigate();
     const isMobile = useMobile();
@@ -244,9 +243,9 @@ const ProjectsPage: React.FC = () => {
                 if (!r.start_date && !r.end_date) return emptyCell;
                 const overdue = getProjectAttentionKind(r, attentionNow) === 'overdue';
                 return (
-                    <span style={{ fontSize: 13, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: mutedColor }}>
+                    <span style={{ fontSize: 13, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: TEXT_MUTED_AA }}>
                         {r.start_date ? dayjs(r.start_date).format('DD/MM/YY') : '—'} →{' '}
-                        <span style={{ color: overdue ? '#DC2626' : mutedColor, fontWeight: overdue ? 500 : 400 }}>
+                        <span style={{ color: overdue ? '#DC2626' : TEXT_MUTED_AA, fontWeight: overdue ? 500 : 400 }}>
                             {r.end_date ? dayjs(r.end_date).format('DD/MM/YY') : '—'}
                         </span>
                     </span>
@@ -314,7 +313,7 @@ const ProjectsPage: React.FC = () => {
         <div style={{ paddingBottom: 24 }}>
             {!canView && (
                 <Card bordered={false} style={{ marginBottom: 16, borderRadius: 16 }}>
-                    <Text type="secondary">Cần quyền PROJECTS:view để xem danh sách dự án.</Text>
+                    <Text style={{ color: TEXT_MUTED_AA }}>Cần quyền PROJECTS:view để xem danh sách dự án.</Text>
                 </Card>
             )}
             <ProjectsDashboard projects={projects} tasks={allTasks} canViewCost={canViewCost} tasksError={tasksError} />
@@ -330,7 +329,7 @@ const ProjectsPage: React.FC = () => {
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', flex: '1 1 auto' }}>
                         <Input
                             allowClear
-                            prefix={<SearchOutlined style={{ color: mutedColor }} />}
+                            prefix={<SearchOutlined style={{ color: TEXT_MUTED_AA }} />}
                             placeholder="Tìm dự án..."
                             aria-label="Tìm dự án"
                             value={searchText}
@@ -415,7 +414,7 @@ const ProjectsPage: React.FC = () => {
                                             ? brandColors.navy
                                             : item.accent && item.count > 0
                                                 ? item.accent
-                                                : mutedColor,
+                                                : TEXT_MUTED_AA,
                                         fontWeight: 600,
                                     }}
                                 >
@@ -434,7 +433,7 @@ const ProjectsPage: React.FC = () => {
                         rowKey="id"
                         loading={loading}
                         pagination={{ pageSize: 15 }}
-                        locale={{ emptyText: hasActiveFilter ? 'Không có dự án khớp bộ lọc' : 'Chưa có dự án nào' }}
+                        locale={{ emptyText: <span style={{ color: TEXT_MUTED_AA }}>{hasActiveFilter ? 'Không có dự án khớp bộ lọc' : 'Chưa có dự án nào'}</span> }}
                         onRow={(record) => ({
                             onClick: () => navigate(`/projects/${record.id}`)
                         })}
@@ -446,7 +445,7 @@ const ProjectsPage: React.FC = () => {
                         grid={{ gutter: 20, xs: 1, sm: 2, md: 3, lg: 3, xl: 4, xxl: 4 }}
                         dataSource={filteredProjects}
                         loading={loading}
-                        locale={{ emptyText: hasActiveFilter ? 'Không có dự án khớp bộ lọc' : 'Chưa có dự án nào' }}
+                        locale={{ emptyText: <span style={{ color: TEXT_MUTED_AA }}>{hasActiveFilter ? 'Không có dự án khớp bộ lọc' : 'Chưa có dự án nào'}</span> }}
                         renderItem={r => (
                             <List.Item>
                                 <Card
@@ -472,7 +471,7 @@ const ProjectsPage: React.FC = () => {
                                                 </Title>
                                                 <Space size={4} wrap>
                                                     {r.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ border: 'none', background: '#fff0f6', color: '#eb2f96', margin: 0, fontSize: 11 }}>Đơn hàng</Tag>}
-                                                    <Text style={{ fontSize: 12, color: mutedColor, fontVariantNumeric: 'tabular-nums' }}>
+                                                    <Text style={{ fontSize: 12, color: TEXT_MUTED_AA, fontVariantNumeric: 'tabular-nums' }}>
                                                         {r.start_date || r.end_date
                                                             ? `${r.start_date ? dayjs(r.start_date).format('DD/MM') : '—'} → ${r.end_date ? dayjs(r.end_date).format('DD/MM') : '—'}`
                                                             : '—'}
@@ -484,7 +483,7 @@ const ProjectsPage: React.FC = () => {
 
                                     <div style={{ marginBottom: 16, marginTop: 'auto' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                                            <Text style={{ fontSize: 13, fontWeight: 500, color: mutedColor }}>Tiến độ</Text>
+                                            <Text style={{ fontSize: 13, fontWeight: 500, color: TEXT_MUTED_AA }}>Tiến độ</Text>
                                             <Text strong style={{ fontSize: 13, color: getProgress(r) === 100 ? '#15803D' : brandColors.navy }}>{getProgress(r)}%</Text>
                                         </div>
                                         <Progress 

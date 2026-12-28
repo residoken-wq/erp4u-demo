@@ -11,6 +11,7 @@ import {
     projectStatusLabel,
     taskStatusColor,
 } from '../utils/projectLabels';
+import { TEXT_MUTED_AA } from '../theme/brand';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import TaskTimer from '../components/TaskTimer';
@@ -271,9 +272,8 @@ const ProjectDetailPage: React.FC = () => {
     ];
     const doneTaskCount = allTasks.filter((t) => t.status === 'DONE').length;
     const taskProgress = allTasks.length ? Math.round((doneTaskCount * 100) / allTasks.length) : 0;
-    // #64748B đạt 4.5:1 trên nền trắng (màu secondary mặc định của antd thì không).
-    const mutedColor = '#64748B';
-    const emptyCell = <span style={{ color: mutedColor }}>—</span>;
+    // TEXT_MUTED_AA (#64748B) đạt 4.5:1 trên nền trắng (màu secondary mặc định của antd thì không).
+    const emptyCell = <span style={{ color: TEXT_MUTED_AA }}>—</span>;
     const openTaskModal = (r: any) => {
         setEditingTask(r);
         taskForm.setFieldsValue({
@@ -302,7 +302,7 @@ const ProjectDetailPage: React.FC = () => {
                                     <Avatar size="small" style={{ backgroundColor: '#272F72' }}>{project.manager.full_name.charAt(0)}</Avatar>
                                     <Text strong>{project.manager.full_name}</Text>
                                 </Space>
-                            ) : <Text type="secondary">Chưa phân công</Text>}
+                            ) : <Text style={{ color: TEXT_MUTED_AA }}>Chưa phân công</Text>}
                         </Descriptions.Item>
                         <Descriptions.Item label="Trạng thái">
                             <Tag color={PROJECT_STATUS_COLORS[project.status] || 'default'} style={{ fontWeight: 600, padding: '2px 8px' }}>
@@ -338,11 +338,11 @@ const ProjectDetailPage: React.FC = () => {
                                     ))}
                                 </Avatar.Group>
                             ) : (
-                                <span style={{ color: '#999', fontSize: 13 }}>Chỉ người quản lý có quyền truy cập</span>
+                                <span style={{ color: TEXT_MUTED_AA, fontSize: 13 }}>Chỉ người quản lý có quyền truy cập</span>
                             )}
                         </Descriptions.Item>
                         <Descriptions.Item label="Mô tả" span={isMobile ? 1 : 2}>
-                            <div style={{ whiteSpace: 'pre-wrap', color: '#555' }}>{project.description || <span style={{ fontStyle: 'italic', color: '#ccc' }}>Chưa có mô tả.</span>}</div>
+                            <div style={{ whiteSpace: 'pre-wrap', color: '#555' }}>{project.description || <span style={{ fontStyle: 'italic', color: TEXT_MUTED_AA }}>Chưa có mô tả.</span>}</div>
                         </Descriptions.Item>
                     </Descriptions>
                 </div>
@@ -459,7 +459,7 @@ const ProjectDetailPage: React.FC = () => {
                         rowKey="id"
                         size="middle"
                         scroll={{ x: 930 }}
-                        locale={{ emptyText: taskFilterActive ? 'Không có công việc khớp bộ lọc' : 'Dự án chưa có công việc' }}
+                        locale={{ emptyText: <span style={{ color: TEXT_MUTED_AA }}>{taskFilterActive ? 'Không có công việc khớp bộ lọc' : 'Dự án chưa có công việc'}</span> }}
                         columns={[
                             {
                                 title: 'Công việc', dataIndex: 'title', width: 220, fixed: 'left' as const, ellipsis: { showTitle: false },
@@ -497,7 +497,7 @@ const ProjectDetailPage: React.FC = () => {
                                 title: 'Người phụ trách', dataIndex: 'assignee', width: 150, ellipsis: { showTitle: false },
                                 render: (u: any) => u?.full_name
                                     ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
-                                    : <span style={{ color: mutedColor }}>Chưa giao</span>
+                                    : <span style={{ color: TEXT_MUTED_AA }}>Chưa giao</span>
                             },
                             {
                                 title: 'Chi phí', key: 'cost', width: 140, align: 'right' as const,
@@ -507,8 +507,8 @@ const ProjectDetailPage: React.FC = () => {
                                     if (actual === '-' && estimated === '-') return emptyCell;
                                     return (
                                         <div style={{ lineHeight: 1.35, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                            <div><Text type="secondary" style={{ fontSize: 12 }}>Thực tế </Text>{actual === '-' ? '—' : <Text type="danger">{actual}</Text>}</div>
-                                            <div><Text type="secondary" style={{ fontSize: 12 }}>Dự toán {estimated === '-' ? '—' : estimated}</Text></div>
+                                            <div><Text style={{ fontSize: 12, color: TEXT_MUTED_AA }}>Thực tế </Text>{actual === '-' ? <span style={{ color: TEXT_MUTED_AA }}>—</span> : <Text type="danger">{actual}</Text>}</div>
+                                            <div><Text style={{ fontSize: 12, color: TEXT_MUTED_AA }}>Dự toán {estimated === '-' ? '—' : estimated}</Text></div>
                                         </div>
                                     );
                                 }
@@ -521,8 +521,8 @@ const ProjectDetailPage: React.FC = () => {
                                     const overdue = r.due_date && isTaskOverdue(r.due_date, r.status);
                                     return (
                                         <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                                            <Text type="secondary">{r.start_date ? dayjs(r.start_date).format('DD/MM') : '—'} → </Text>
-                                            <Text type={overdue ? 'danger' : undefined} strong={Boolean(overdue)}>{r.due_date ? dayjs(r.due_date).format('DD/MM/YY') : '—'}</Text>
+                                            <Text style={{ color: TEXT_MUTED_AA }}>{r.start_date ? dayjs(r.start_date).format('DD/MM') : '—'} → </Text>
+                                            <Text type={overdue ? 'danger' : undefined} strong={Boolean(overdue)} style={!r.due_date ? { color: TEXT_MUTED_AA } : undefined}>{r.due_date ? dayjs(r.due_date).format('DD/MM/YY') : '—'}</Text>
                                         </span>
                                     );
                                 }
@@ -637,13 +637,13 @@ const ProjectDetailPage: React.FC = () => {
                                     { title: 'Công việc (hoàn thành/tổng số)', render: (r) => (
                                         <Progress percent={r.task_count > 0 ? Math.round((r.done_count / r.task_count) * 100) : 0} size="small" format={() => `${r.done_count}/${r.task_count}`} />
                                     )},
-                                    { title: 'Chi phí dự toán', dataIndex: 'estimated_cost', align: 'right', render: (c: number) => <Text type="secondary">{c != null ? `${Number(c).toLocaleString()} đ` : '—'}</Text> },
+                                    { title: 'Chi phí dự toán', dataIndex: 'estimated_cost', align: 'right', render: (c: number) => <Text style={{ color: TEXT_MUTED_AA }}>{c != null ? `${Number(c).toLocaleString()} đ` : '—'}</Text> },
                                     { title: 'Chi phí thực tế', dataIndex: 'actual_cost', align: 'right', render: (c: number) => <Text strong type="danger">{c != null ? `${Number(c).toLocaleString()} đ` : '—'}</Text> },
                                 ]}
                             />
                         </>
                     ) : (
-                        <div style={{ textAlign: 'center', padding: 60, background: '#fafafa', borderRadius: 8, color: '#888' }}>
+                        <div style={{ textAlign: 'center', padding: 60, background: '#fafafa', borderRadius: 8, color: TEXT_MUTED_AA }}>
                             <DollarOutlined style={{ fontSize: 48, color: '#d9d9d9', marginBottom: 16 }} />
                             <div>Không có dữ liệu chi phí</div>
                         </div>
@@ -679,12 +679,15 @@ const ProjectDetailPage: React.FC = () => {
                                     <Text style={{ color: '#111827', fontWeight: 500 }}>{taskProgress}%</Text>
                                 </span>
                             )}
-                            <Text style={{ color: mutedColor }}>{allTasks.length ? `${doneTaskCount}/${allTasks.length} công việc hoàn thành` : 'Chưa có công việc'}</Text>
-                            {project.end_date && (
-                                <Text type={dayjs(project.end_date).isBefore(dayjs(), 'day') && !['COMPLETED', 'CANCELLED'].includes(project.status) ? 'danger' : 'secondary'}>
-                                    Hạn dự án {dayjs(project.end_date).format('DD/MM/YYYY')}
-                                </Text>
-                            )}
+                            <Text style={{ color: TEXT_MUTED_AA }}>{allTasks.length ? `${doneTaskCount}/${allTasks.length} công việc hoàn thành` : 'Chưa có công việc'}</Text>
+                            {project.end_date && (() => {
+                                const isProjectOverdue = dayjs(project.end_date).isBefore(dayjs(), 'day') && !['COMPLETED', 'CANCELLED'].includes(project.status);
+                                return (
+                                    <Text type={isProjectOverdue ? 'danger' : undefined} style={isProjectOverdue ? undefined : { color: TEXT_MUTED_AA }}>
+                                        Hạn dự án {dayjs(project.end_date).format('DD/MM/YYYY')}
+                                    </Text>
+                                );
+                            })()}
                         </div>
                     </div>
                 </div>
@@ -829,7 +832,7 @@ const ProjectDetailPage: React.FC = () => {
                             {users.map(u => <Option key={u.id} value={u.id}>{u.full_name}</Option>)}
                         </Select>
                     </Form.Item>
-                    <p style={{ color: '#888', fontSize: 13, marginTop: -8 }}>
+                    <p style={{ color: TEXT_MUTED_AA, fontSize: 13, marginTop: -8 }}>
                         Chỉ thành viên và người quản lý mới có thể xem chi tiết dự án này.
                     </p>
                 </Form>
