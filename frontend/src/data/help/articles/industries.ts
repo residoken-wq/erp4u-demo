@@ -32,8 +32,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/FinancePage.tsx:186',
             'src/planning/planning.controller.ts:127',
             'src/planning/planning.controller.ts:133',
-            'src/qc/qc.controller.ts:63',
-            'src/qc/qc.controller.ts:70',
+            'src/qc/qc.controller.ts:65',
+            'src/qc/qc.controller.ts:72',
             'src/inventory/inventory.controller.ts:171',
         ],
         related: ["GS-003","GS-012","COR-005","COR-017","COR-018","COR-021","COR-026","PRD-001","BP-001","BP-003","FIN-021","GLO-009","GLO-015","GLO-012","ROLE-005","ROLE-002","BP-008","BP-009"],
@@ -81,7 +81,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Hoàn tất phiếu QC và ghi lỗi của lô",
-                description: "native verified (src/qc/qc.controller.ts:63, src/qc/qc.controller.ts:70).",
+                description: "native verified (src/qc/qc.controller.ts:65, src/qc/qc.controller.ts:72).",
             },
             {
                 title: "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
