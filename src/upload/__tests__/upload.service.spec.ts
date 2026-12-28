@@ -194,6 +194,20 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     expect(await service.listFiles()).toEqual([]);
   });
 
+  it('listFiles caps to 100 newest by default and supports limit/offset', async () => {
+    const { service, fileStorage } = createHarness();
+    const many = Array.from({ length: 130 }, (_, i) => ({
+      name: `img${i}.png`, url: `/img${i}.png`, size: 1, modified: new Date(2026, 0, 1, 0, i).toISOString(),
+    }));
+    fileStorage.list.mockResolvedValue(many);
+    const first = await service.listFiles();
+    expect(first).toHaveLength(100);
+    expect(first[0].name).toBe('img129.png');
+    const rest = await service.listFiles(undefined, 100, 100);
+    expect(rest.map((i) => i.name)).toEqual(many.slice(0, 30).reverse().map((i) => i.name));
+    expect(await service.listFiles(undefined, 5, 2)).toHaveLength(5);
+  });
+
   it('uploadFile and uploadImage sanitize filenames, handle collisions, and skip watermark for non-images', async () => {
     const { service, fileStorage } = createHarness();
     fileStorage.exists.mockResolvedValueOnce(true);

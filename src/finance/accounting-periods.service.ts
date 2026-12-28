@@ -350,14 +350,17 @@ export class AccountingPeriodService {
         ? Number(year)
         : Number(todayVN().slice(0, 4));
 
+    // Có truyền year: chỉ đọc kỳ của năm đó (trước đây đọc hết rồi lọc sau).
     const rows = await this.periodRepo.find({
+      ...(year ? { where: { year: targetYear } } : {}),
       order: { period_key: 'DESC' },
     });
     const byKey = new Map<string, AccountingPeriod>();
     for (const r of rows) byKey.set(r.period_key, r);
 
-    const reconCounts = await this.reconRepo
-      .createQueryBuilder('r')
+    const reconQb = this.reconRepo.createQueryBuilder('r');
+    if (year) reconQb.innerJoin('r.period', 'p', 'p.year = :targetYear', { targetYear });
+    const reconCounts = await reconQb
       .select('r.period_id', 'period_id')
       .addSelect('COUNT(*)', 'total_rows')
       .addSelect(

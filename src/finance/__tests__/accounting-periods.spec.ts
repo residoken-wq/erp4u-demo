@@ -242,6 +242,7 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
         return r;
       }),
       createQueryBuilder: jest.fn(() => ({
+        innerJoin: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
         addSelect: jest.fn().mockReturnThis(),
         groupBy: jest.fn().mockReturnThis(),

@@ -289,6 +289,7 @@ export class UsersService {
       .leftJoinAndSelect('user.group', 'group')
       .where('user.last_activity_at > :timeLimit', { timeLimit })
       .orderBy('user.last_activity_at', 'DESC')
+      .take(200)
       .getMany();
   }
 
