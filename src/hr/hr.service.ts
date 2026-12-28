@@ -535,9 +535,10 @@ export class HrService {
     }
 
     // ==================== LEAVE REQUEST ====================
-    async findAllLeaves(status?: LeaveStatus) {
+    async findAllLeaves(status?: LeaveStatus, employeeId?: number) {
         const where: any = {};
         if (status) where.status = status;
+        if (employeeId) where.employee_id = employeeId;
         return this.leaveRepo.find({
             where,
             relations: ['employee', 'approved_by'],

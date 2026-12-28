@@ -80,8 +80,7 @@ export class HrMeController {
     @Query('status') status?: LeaveStatus,
   ) {
     const employee = await this.resolveMyEmployee(req);
-    const leaves = await this.hrService.findAllLeaves(status);
-    return leaves.filter((l: any) => l.employee_id === employee.id);
+    return this.hrService.findAllLeaves(status, employee.id);
   }
 
   @Get('leaves/:id')
