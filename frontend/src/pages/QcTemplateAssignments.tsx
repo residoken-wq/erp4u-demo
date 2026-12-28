@@ -50,8 +50,8 @@ export default function QcTemplateAssignments({ templateId, canUpdate }: { templ
         setLoading(true);
         setListError('');
         try {
-            const { data } = await api.get<QcAssignment[]>('/qc/template-assignments', { signal });
-            if (!signal?.aborted) setAssignments(data.filter(row => row.template_id === templateId));
+            const { data } = await api.get<QcAssignment[]>('/qc/template-assignments', { signal, params: { template_id: templateId } });
+            if (!signal?.aborted) setAssignments(data);
         } catch (error) {
             if (!signal?.aborted) setListError(qcErrorMessage(error, 'Không tải được danh sách gán bộ tiêu chí.'));
         } finally {

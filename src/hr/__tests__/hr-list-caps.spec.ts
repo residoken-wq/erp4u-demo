@@ -1,4 +1,4 @@
-import { Between } from 'typeorm';
+import { Between, In, LessThan, MoreThanOrEqual, Not } from 'typeorm';
 import { HrController } from '../hr.controller';
 import { HrService } from '../hr.service';
 import { LeaveStatus } from '../entities/leave-request.entity';
@@ -82,6 +82,61 @@ describe('HR list queries', () => {
         expect(await service.findLimitedLeaves(LeaveStatus.PENDING)).toEqual({
             items: pending, limit: 500, total: 501, truncated: false,
         });
+    });
+
+    it('reserves candidate slots for every non-terminal status within the job', async () => {
+        const { service, controller } = setup();
+        const active = { id: 1, applied_at: new Date(0) };
+        const rows = Array.from({ length: 499 }, (_, id) => ({ id: id + 2, applied_at: new Date(id + 1) }));
+        service.candidateRepo = {
+            find: jest.fn().mockResolvedValue([active]),
+            findAndCount: jest.fn().mockResolvedValue([rows, 600]),
+        };
+        const page = await controller.findCandidates('7', '1');
+        expect(service.candidateRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+            where: { job_post_id: 7, status: Not(In(['HIRED', 'REJECTED'])) }, relations: ['job_post'],
+        }));
+        expect(service.candidateRepo.findAndCount).toHaveBeenCalledWith({
+            where: { job_post_id: 7, status: In(['HIRED', 'REJECTED']) }, relations: ['job_post'],
+            take: 499, order: { applied_at: 'DESC', id: 'DESC' },
+        });
+        expect(page).toEqual({ items: [...rows.reverse(), active], total: 601, truncated: true, limit: 500 });
+    });
+
+    it('keeps interviews from midnight VN and fills with the latest history in calendar order', async () => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-01-02T16:59:00Z'));
+        try {
+            const { service, controller } = setup();
+            const start = new Date('2026-01-01T17:00:00Z');
+            const today = { id: 500, scheduled_at: start };
+            const past = Array.from({ length: 499 }, (_, i) => ({ id: 499 - i }));
+            service.interviewRepo = {
+                find: jest.fn().mockResolvedValue([today]),
+                findAndCount: jest.fn().mockResolvedValue([past, 501]),
+            };
+            const page = await controller.findInterviews('4', '1');
+            expect(service.interviewRepo.find).toHaveBeenCalledWith({
+                where: { candidate_id: 4, scheduled_at: MoreThanOrEqual(start) }, relations: ['candidate'],
+                order: { scheduled_at: 'ASC', id: 'ASC' },
+            });
+            expect(service.interviewRepo.findAndCount).toHaveBeenCalledWith({
+                where: { candidate_id: 4, scheduled_at: LessThan(start) }, relations: ['candidate'],
+                take: 499, order: { scheduled_at: 'DESC', id: 'DESC' },
+            });
+            expect(page).toEqual({ items: [...Array.from({ length: 499 }, (_, i) => ({ id: i + 1 })), today],
+                total: 502, limit: 500, truncated: true });
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it.each(['findCandidates', 'findInterviews'] as const)('%s preserves arrays and never caps open rows', async method => {
+        const { service, controller } = setup();
+        const rows = Array.from({ length: 501 }, (_, id) => ({ id }));
+        const repo = { find: jest.fn().mockResolvedValue(rows), count: jest.fn().mockResolvedValue(2) };
+        service.candidateRepo = service.interviewRepo = repo;
+        expect(await controller[method]()).toBe(rows);
+        expect(await controller[method](undefined, '1')).toEqual({ items: rows, total: 503, limit: 500, truncated: true });
     });
 
     it.each(['findAllAssets', 'findTrainingPlans'] as const)('%s keeps employee scope and opts in to limits', async method => {

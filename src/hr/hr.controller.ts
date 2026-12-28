@@ -464,7 +464,8 @@ export class HrController {
     @Perm('HR', 'view')
     @Get('recruitment/candidates')
     @RequirePermission('HR', 'can_view')
-    findCandidates(@Query('job_id') jobId?: string) {
+    findCandidates(@Query('job_id') jobId?: string, @Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.hrService.findLimitedCandidates(jobId ? +jobId : undefined);
         return this.hrService.findCandidates(jobId ? +jobId : undefined);
     }
 
@@ -564,7 +565,8 @@ export class HrController {
     @Perm('HR', 'view')
     @Get('recruitment/interviews')
     @RequirePermission('HR', 'can_view')
-    findInterviews(@Query('candidate_id') candidateId?: string) {
+    findInterviews(@Query('candidate_id') candidateId?: string, @Query('limit_mode') limitMode?: string) {
+        if (limitMode === '1') return this.hrService.findLimitedInterviews(candidateId ? +candidateId : undefined);
         return this.hrService.findInterviews(candidateId ? +candidateId : undefined);
     }
 

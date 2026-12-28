@@ -180,6 +180,15 @@ export class QcTemplateTargetQuery {
   supplier_id?: number;
 }
 
+export class QcTemplateAssignmentQuery extends QcTemplateTargetQuery {
+  @ValidateIf(supplied)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_QC_INTEGER)
+  template_id?: number;
+}
+
 export class CreateQcTemplateAssignmentDto extends QcTemplateTargetQuery {
   @IsInt()
   @Min(1)

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, EntityManager, Not, QueryFailedError } from 'typeorm';
+import { Repository, Between, EntityManager, In, LessThan, MoreThanOrEqual, Not, QueryFailedError } from 'typeorm';
 import { Employee } from './entities/employee.entity';
 import { Attendance, AttendanceStatus } from './entities/attendance.entity';
 import { LeaveRequest, LeaveStatus, LeaveType } from './entities/leave-request.entity';
@@ -1559,6 +1559,22 @@ export class HrService {
         return this.candidateRepo.find({ where, relations: ['job_post'], order: { applied_at: 'DESC' } });
     }
 
+    async findLimitedCandidates(jobId?: number) {
+        const scope = jobId ? { job_post_id: jobId } : {};
+        const closed = In([CandidateStatus.HIRED, CandidateStatus.REJECTED]);
+        const options = { relations: ['job_post'], order: { applied_at: 'DESC', id: 'DESC' } as const };
+        const active = await this.candidateRepo.find({ ...options, where: { ...scope, status: Not(closed) } });
+        const where = { ...scope, status: closed };
+        const take = HR_LIST_LIMIT - active.length;
+        if (take <= 0) {
+            return limitedList(active, active.length + await this.candidateRepo.count({ where }));
+        }
+        const [rows, count] = await this.candidateRepo.findAndCount({ ...options, where, take });
+        const items = [...active, ...rows].sort((a, b) =>
+            b.applied_at.getTime() - a.applied_at.getTime() || b.id - a.id);
+        return limitedList(items, active.length + count);
+    }
+
     async getCandidateByToken(token: string) {
         return this.candidateRepo.findOne({ 
             where: { portal_token: token },
@@ -1977,6 +1993,26 @@ You MUST return ONLY a valid JSON object in this structure:
          const where: any = {};
          if (candidateId) where.candidate_id = candidateId;
          return this.interviewRepo.find({ where, relations: ['candidate'], order: { scheduled_at: 'ASC' } });
+    }
+
+    async findLimitedInterviews(candidateId?: number) {
+        const scope = candidateId ? { candidate_id: candidateId } : {};
+        const start = dayBoundsVN(todayVN()).start;
+        const relations = ['candidate'];
+        const upcoming = await this.interviewRepo.find({
+            relations, where: { ...scope, scheduled_at: MoreThanOrEqual(start) },
+            order: { scheduled_at: 'ASC', id: 'ASC' },
+        });
+        const where = { ...scope, scheduled_at: LessThan(start) };
+        const take = HR_LIST_LIMIT - upcoming.length;
+        if (take <= 0) {
+            return limitedList(upcoming, upcoming.length + await this.interviewRepo.count({ where }));
+        }
+        // Select the most recent history, then restore chronological display order.
+        const [past, count] = await this.interviewRepo.findAndCount({
+            relations, where, take, order: { scheduled_at: 'DESC', id: 'DESC' },
+        });
+        return limitedList([...past.reverse(), ...upcoming], upcoming.length + count);
     }
 
     async createInterview(data: Partial<Interview>) {

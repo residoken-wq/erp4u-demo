@@ -5,7 +5,7 @@ import { QcTemplateAssignment, QcTemplateTargetType } from './entities/qc-templa
 import { QcTemplateCriterion } from './entities/qc-template-criterion.entity';
 import { QcSamplingMethod, QcTemplate } from './entities/qc-template.entity';
 import { QualityInspectionCheck } from './entities/quality-inspection-check.entity';
-import { CreateQcTemplateAssignmentDto, QcCriterionDto, QcTemplateTargetQuery, SaveQcTemplateDto } from './qc.dto';
+import { CreateQcTemplateAssignmentDto, QcCriterionDto, QcTemplateAssignmentQuery, SaveQcTemplateDto } from './qc.dto';
 
 const USED_CRITERION_MESSAGE = 'Tiêu chí đã có kết quả kiểm — hãy tạo bộ tiêu chí mới';
 const CRITERIA_ORDER = { sort_order: 'ASC', id: 'ASC' } as const;
@@ -54,7 +54,7 @@ export class QcTemplatesService {
     return this.saveTemplate({ is_active: false }, id);
   }
 
-  listAssignments(query: QcTemplateTargetQuery) {
+  listAssignments(query: QcTemplateAssignmentQuery) {
     return this.assignments.find({
       where: query.target_key === undefined ? query : { ...query, target_key: query.target_key.trim() },
       order: { id: 'ASC' },
