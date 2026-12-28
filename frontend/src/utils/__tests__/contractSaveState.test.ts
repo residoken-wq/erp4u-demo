@@ -1,12 +1,43 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    contractTemplateState,
     hasUnsavedContractEdits,
     shouldBumpRevisionSeq,
     shouldLateLoadContractTemplate,
     shouldResetContractForm,
     waitWithTimeout,
 } from '../contractSaveState.ts';
+
+test('Đổi ngày ký trước khi danh sách mẫu về: chặn lưu HTML cũ đến khi tạo lại', () => {
+    assert.equal(contractTemplateState(7, null, false, false).waiting, true);
+    const changed = contractTemplateState(7, null, false, true);
+    assert.equal(changed.saveBlocked, true);
+    assert.equal(changed.regenerate, false);
+    assert.equal(contractTemplateState(7, 6, false, true).waiting, true);
+    assert.equal(contractTemplateState(7, 7, true, true).saveBlocked, true);
+    const loaded = contractTemplateState(7, 7, false, true);
+    assert.equal(loaded.regenerate, true);
+    assert.equal(loaded.saveBlocked, true);
+    const regenerated = contractTemplateState(7, 7, false, false);
+    assert.equal(regenerated.saveBlocked, false);
+    assert.equal(regenerated.regenerate, false);
+});
+
+test('Hợp đồng cũ không gắn mẫu: không chờ, vẫn lưu được như trước', () => {
+    const state = contractTemplateState(undefined, null, false, false);
+    assert.equal(state.waiting, false);
+    assert.equal(state.saveBlocked, false);
+});
+
+test('Mẫu đã lưu bị xoá khỏi danh sách: không chờ mãi; đổi biến thì chặn lưu đến khi chọn mẫu khác', () => {
+    const idle = contractTemplateState(7, null, false, false, true);
+    assert.equal(idle.waiting, false);
+    assert.equal(idle.saveBlocked, false);
+    const changed = contractTemplateState(7, null, false, true, true);
+    assert.equal(changed.saveBlocked, true);
+    assert.equal(changed.regenerate, false);
+});
 
 test('shouldResetContractForm: khởi tạo khi mở lần đầu hoặc đổi sang đơn khác', () => {
     assert.equal(shouldResetContractForm({

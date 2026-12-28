@@ -28,6 +28,23 @@ export function shouldResetContractForm({
     return !dirtySinceSave;
 }
 
+export function contractTemplateState(
+    formTemplateId: number | null | undefined,
+    loadedTemplateId: number | null | undefined,
+    loading: boolean,
+    previewPending: boolean,
+    templateMissing = false,
+) {
+    // Mẫu đã bị xoá khỏi danh sách thì không chờ nữa; đổi biến khi đó vẫn bị chặn lưu qua previewPending.
+    const waiting = loading
+        || (formTemplateId != null && loadedTemplateId !== formTemplateId && !templateMissing);
+    return {
+        waiting,
+        regenerate: previewPending && !waiting && formTemplateId != null && loadedTemplateId === formTemplateId,
+        saveBlocked: waiting || previewPending,
+    };
+}
+
 export interface LateLoadTemplateInput {
     initializedOrderId: string | number | null | undefined;
     nextOrderId: string | number | null | undefined;
