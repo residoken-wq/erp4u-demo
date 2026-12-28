@@ -155,6 +155,29 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       expect(result.items).toEqual([]);
     });
 
+    it('getAllPOs: no params keeps legacy relations and no where', async () => {
+      mockPoRepo.find.mockClear();
+      mockPoRepo.find.mockResolvedValue([]);
+      await service.getAllPOs();
+      const arg = mockPoRepo.find.mock.calls[0][0];
+      expect(arg.relations).toEqual(['supplier', 'items', 'items.material', 'items.product', 'items.print_design', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer']);
+      expect(arg.where).toBeUndefined();
+      expect(arg.order).toEqual({ created_at: 'DESC' });
+    });
+
+    it('getAllPOs: lite drops items; filters status and supplier_id; bad values give 400', async () => {
+      mockPoRepo.find.mockClear();
+      mockPoRepo.find.mockResolvedValue([]);
+      await service.getAllPOs({ lite: true, status: ['SENT', 'DELIVERED'], supplier_id: 7 });
+      const arg = mockPoRepo.find.mock.calls[0][0];
+      expect(arg.relations.some((r: string) => r.startsWith('items'))).toBe(false);
+      expect(arg.relations).toContain('supplier');
+      expect(arg.where.supplier_id).toBe(7);
+      expect(arg.where.status).toBeDefined();
+      await expect(service.getAllPOs({ status: ['NOPE'] })).rejects.toThrow(/không hợp lệ/);
+      await expect(service.getAllPOs({ supplier_id: Number.NaN })).rejects.toThrow(/không hợp lệ/);
+    });
+
     it('delegates getAllPOs, getPOByCode, getPOById, and createGoodsReceiptDraft', async () => {
       mockPoRepo.find.mockResolvedValue([{ id: 1, po_code: 'PO-01' }]);
       mockPoRepo.findOne.mockResolvedValue({ id: 1, po_code: 'PO-01' });

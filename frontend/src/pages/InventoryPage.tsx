@@ -214,7 +214,7 @@ const InventoryPage: React.FC = () => {
         setPurchaseLookupError('');
         if (!canViewPurchasing) return;
         let active = true;
-        api.get('/purchasing').then(({ data }) => {
+        api.get('/purchasing?lite=1').then(({ data }) => {
             if (active) setPurchaseOrders(Array.isArray(data) ? data : []);
         }).catch(error => {
             if (active) setPurchaseLookupError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải PO.');

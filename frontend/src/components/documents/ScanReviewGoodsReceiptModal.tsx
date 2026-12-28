@@ -58,7 +58,7 @@ export const ScanReviewGoodsReceiptModal: React.FC<ScanReviewGoodsReceiptModalPr
     setPOError('');
     if (!open || !canViewPO) return;
     let active = true;
-    api.get('/purchasing').then(({ data }) => {
+    api.get('/purchasing?lite=1').then(({ data }) => {
       if (active) setPoList(Array.isArray(data) ? data : []);
     }).catch(error => {
       if (active) setPOError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải đơn mua hàng.');

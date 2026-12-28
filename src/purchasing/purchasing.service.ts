@@ -233,8 +233,26 @@ export class PurchasingService {
         await assertCatalogIdsActiveForNewDocument(manager, 'Product', items.map((i) => i?.product_id), (p) => `Sản phẩm ${p.sku || p.name || `#${p.id}`}`);
     }
 
-    async getAllPOs() {
-        return this.poRepo.find({ relations: ['supplier', 'items', 'items.material', 'items.product', 'items.print_design', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer'], order: { created_at: 'DESC' } });
+    /**
+     * Danh sách PO. Không tham số = hành vi cũ (tải đủ items).
+     * lite: bỏ join items; status/supplier_id lọc trong SQL. Sai status => 400.
+     */
+    async getAllPOs(opts: { lite?: boolean; status?: string[]; supplier_id?: number } = {}) {
+        const where: any = {};
+        if (opts.status && opts.status.length) {
+            const valid = Object.values(POStatus) as string[];
+            const bad = opts.status.filter((st) => !valid.includes(st));
+            if (bad.length) throw new BadRequestException(`Trạng thái PO không hợp lệ: ${bad.join(', ')}`);
+            where.status = In(opts.status);
+        }
+        if (opts.supplier_id !== undefined) {
+            if (!Number.isInteger(opts.supplier_id)) throw new BadRequestException('supplier_id không hợp lệ');
+            where.supplier_id = opts.supplier_id;
+        }
+        const relations = opts.lite
+            ? ['supplier', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer']
+            : ['supplier', 'items', 'items.material', 'items.product', 'items.print_design', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer'];
+        return this.poRepo.find({ ...(Object.keys(where).length ? { where } : {}), relations, order: { created_at: 'DESC' } });
     }
 
     async getPOByCode(code: string) {

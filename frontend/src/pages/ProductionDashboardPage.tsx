@@ -31,7 +31,7 @@ const ProductionDashboardPage: React.FC = () => {
                     return null;
                 }),
                 canViewPurchasing
-                    ? api.get('/purchasing').then(({ data }) => ({ data, unavailableMessage: null })).catch(classifyListError)
+                    ? api.get('/purchasing?lite=1').then(({ data }) => ({ data, unavailableMessage: null })).catch(classifyListError)
                     : Promise.resolve({ data: [], unavailableMessage: null }),
                 api.get('/qc/summary').catch(() => ({ data: null })),
                 api.get('/production/assignments')
