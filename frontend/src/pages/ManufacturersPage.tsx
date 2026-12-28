@@ -66,6 +66,7 @@ const ManufacturersPage: React.FC = () => {
   // Tồn kho NPL (Supplier Stock)
   const [supplierStocks, setSupplierStocks] = useState<any[]>([]);
   const [supplierTransactions, setSupplierTransactions] = useState<any[]>([]);
+  const [transactionsTruncated, setTransactionsTruncated] = useState(false);
   const [stockDateRange, setStockDateRange] = useState<StockDateRange>(null);
 
   const [form] = Form.useForm();
@@ -151,6 +152,7 @@ const ManufacturersPage: React.FC = () => {
       setRoutingPrices([]);
       setSupplierStocks([]);
       setSupplierTransactions([]);
+      setTransactionsTruncated(false);
       setSelItemId(null); setSelProductId(null); setInputPrice(null);
       setDateRange([]); 
       setStockDateRange(null);
@@ -189,10 +191,12 @@ const ManufacturersPage: React.FC = () => {
           if (seq !== stocksRequestSeq.current) return;
           setSupplierStocks(res.data.stocks || []);
           setSupplierTransactions(res.data.transactions || []);
+          setTransactionsTruncated(Boolean(res.data.transactions_truncated));
       } catch (e) {
           if (seq !== stocksRequestSeq.current) return;
           setSupplierStocks([]);
           setSupplierTransactions([]);
+          setTransactionsTruncated(false);
       }
   };
 
@@ -535,6 +539,14 @@ const ManufacturersPage: React.FC = () => {
                                     }} 
                                 />
                             </div>
+                            {transactionsTruncated && (
+                                <Alert
+                                    type="info"
+                                    showIcon
+                                    message="Chỉ hiển thị 500 giao dịch gần nhất trong khoảng đang xem — thu hẹp khoảng ngày để xem các giao dịch cũ hơn"
+                                    style={{ marginBottom: 12 }}
+                                />
+                            )}
 
                             <Tabs items={[
                                 {
