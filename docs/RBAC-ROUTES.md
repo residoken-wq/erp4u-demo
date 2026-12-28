@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T17:16:32.230Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T17:35:42.024Z
 
 ## Tổng quan theo tầng
 
@@ -108,10 +108,10 @@
 | `POST` | `/finance/categories` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:52](../src/finance/finance.controller.ts:52) |
 | `DELETE` | `/finance/categories/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/finance.controller.ts:54](../src/finance/finance.controller.ts:54) |
 | `PUT` | `/finance/categories/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:53](../src/finance/finance.controller.ts:53) |
-| `POST` | `/finance/credit-offsets` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:266](../src/finance/finance.controller.ts:266) |
-| `POST` | `/finance/credit-offsets/:creditId/reverse` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:298](../src/finance/finance.controller.ts:298) |
-| `POST` | `/finance/credit-offsets/by-transaction/:transactionId/reverse` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:278](../src/finance/finance.controller.ts:278) |
-| `GET` | `/finance/credit-offsets/customer/:customerId` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:254](../src/finance/finance.controller.ts:254) |
+| `POST` | `/finance/credit-offsets` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:270](../src/finance/finance.controller.ts:270) |
+| `POST` | `/finance/credit-offsets/:creditId/reverse` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:302](../src/finance/finance.controller.ts:302) |
+| `POST` | `/finance/credit-offsets/by-transaction/:transactionId/reverse` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:282](../src/finance/finance.controller.ts:282) |
+| `GET` | `/finance/credit-offsets/customer/:customerId` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:258](../src/finance/finance.controller.ts:258) |
 | `POST` | `/finance/delivery-expense/:deliveryId` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:110](../src/finance/finance.controller.ts:110) |
 | `POST` | `/finance/delivery-expense/batch` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:100](../src/finance/finance.controller.ts:100) |
 | `GET` | `/finance/history/:refCode` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:139](../src/finance/finance.controller.ts:139) |
@@ -128,9 +128,9 @@
 | `GET` | `/finance/periods/audit-logs` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/accounting-periods.controller.ts:40](../src/finance/accounting-periods.controller.ts:40) |
 | `GET` | `/finance/report` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:122](../src/finance/finance.controller.ts:122) |
 | `GET` | `/finance/sales-returns` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:192](../src/finance/finance.controller.ts:192) |
-| `POST` | `/finance/sales-returns/:id/settle` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:217](../src/finance/finance.controller.ts:217) |
-| `GET` | `/finance/sales-returns/:id/settlement-summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:206](../src/finance/finance.controller.ts:206) |
-| `POST` | `/finance/sales-returns/:id/vat` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:238](../src/finance/finance.controller.ts:238) |
+| `POST` | `/finance/sales-returns/:id/settle` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:221](../src/finance/finance.controller.ts:221) |
+| `GET` | `/finance/sales-returns/:id/settlement-summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:210](../src/finance/finance.controller.ts:210) |
+| `POST` | `/finance/sales-returns/:id/vat` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:242](../src/finance/finance.controller.ts:242) |
 | `GET` | `/finance/so-profit` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:129](../src/finance/finance.controller.ts:129) |
 | `GET` | `/finance/summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:50](../src/finance/finance.controller.ts:50) |
 | `POST` | `/finance/suppliers/:id/apply-credit` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:161](../src/finance/finance.controller.ts:161) |
