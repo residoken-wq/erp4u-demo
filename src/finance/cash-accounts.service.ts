@@ -46,6 +46,13 @@ export interface LedgerQuery {
   includeUnclassified?: boolean;
 }
 
+interface UnclassifiedQuery {
+  type?: string;
+  status?: string;
+  month?: string;
+  search?: string;
+}
+
 @Injectable()
 export class CashAccountsService {
   constructor(
@@ -1038,17 +1045,9 @@ export class CashAccountsService {
     };
   }
 
-  async getUnclassifiedTransactions(query?: {
-    type?: string;
-    status?: string;
-    month?: string;
-    search?: string;
-  }) {
+  private async buildUnclassifiedQuery(query?: UnclassifiedQuery) {
     const unclassified = await this.getUnclassifiedAccount();
-    const qb = this.transRepo
-      .createQueryBuilder('t')
-      .leftJoinAndSelect('t.category', 'category')
-      .leftJoinAndSelect('t.cash_account', 'cash_account');
+    const qb = this.transRepo.createQueryBuilder('t');
 
     if (unclassified) {
       qb.where(
@@ -1080,8 +1079,22 @@ export class CashAccountsService {
       );
     }
 
-    qb.orderBy('t.date', 'DESC').addOrderBy('t.id', 'DESC');
-    const items = await qb.getMany();
+    return { qb, unclassified };
+  }
+
+  async countUnclassifiedTransactions(query?: UnclassifiedQuery) {
+    const { qb } = await this.buildUnclassifiedQuery(query);
+    return { total: await qb.getCount() };
+  }
+
+  async getUnclassifiedTransactions(query?: UnclassifiedQuery) {
+    const { qb, unclassified } = await this.buildUnclassifiedQuery(query);
+    const items = await qb
+      .leftJoinAndSelect('t.category', 'category')
+      .leftJoinAndSelect('t.cash_account', 'cash_account')
+      .orderBy('t.date', 'DESC')
+      .addOrderBy('t.id', 'DESC')
+      .getMany();
 
     let incomeTotal = 0;
     let expenseTotal = 0;

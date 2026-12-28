@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { CashAccountsService } from '../cash-accounts.service';
+import { CashAccountsController } from '../cash-accounts.controller';
+import { PERMISSION_KEY, RBAC_KEY } from '../../auth/permissions.decorator';
 import {
   UNCLASSIFIED_ACCOUNT_CODE,
   applyLegacyAccountBackfill,
@@ -526,6 +528,53 @@ describe('CashAccountsService & Ledger (P0-PKG6 / FIN-002)', () => {
       ).rejects.toThrow(BadRequestException);
 
       expect(activityLogRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('counts the same unclassified cash flows without loading rows', async () => {
+      const rows = [
+        { id: 1, cash_account_id: null, reference_type: null },
+        { id: 2, cash_account_id: unclassifiedAcc.id, reference_type: null },
+        { id: 3, cash_account_id: cashAcc.id, reference_type: null },
+        { id: 4, cash_account_id: null, reference_type: 'GOODS_ISSUE_PRODUCT' },
+      ];
+      const { service, transRepo } = createService();
+      const qb = transRepo.createQueryBuilder('t');
+      let matches = rows;
+      qb.where.mockImplementation((sql: string, params: { unclassifiedId: number }) => {
+        expect(sql).toBe('(t.cash_account_id IS NULL OR t.cash_account_id = :unclassifiedId)');
+        matches = rows.filter(row =>
+          row.cash_account_id === null || row.cash_account_id === params.unclassifiedId,
+        );
+        return qb;
+      });
+      qb.andWhere.mockImplementation((sql: string) => {
+        expect(sql).toBe(buildCashFlowSqlCondition('t.reference_type'));
+        matches = matches.filter(row => isCashFlowReferenceType(row.reference_type));
+        return qb;
+      });
+      qb.getMany.mockImplementation(async () => matches);
+      qb.getCount = jest.fn(async () => matches.length);
+      const scope = { requireAll: jest.fn() };
+      const controller = new CashAccountsController(service, scope as any);
+      const req = { user: { id: 42 } };
+      const load = (flag?: string) =>
+        controller.getUnclassified(undefined, undefined, undefined, undefined, req, flag);
+
+      const count = await load('1');
+      expect(qb.getCount).toHaveBeenCalledTimes(1);
+      expect(qb.getMany).not.toHaveBeenCalled();
+      expect(qb.leftJoinAndSelect).not.toHaveBeenCalled();
+      expect(qb.orderBy).not.toHaveBeenCalled();
+      const full = await load();
+      expect(full).toMatchObject({ total: 2, items: [{ id: 1 }, { id: 2 }] });
+      expect(count).toEqual({ total: full.total });
+      expect(scope.requireAll.mock.calls).toEqual([[req.user], [req.user]]);
+      expect(Reflect.getMetadata(RBAC_KEY, controller.getUnclassified)).toEqual({
+        tier: 'PERM', any: [{ module: 'FINANCE', action: 'view' }],
+      });
+      expect(Reflect.getMetadata(PERMISSION_KEY, controller.getUnclassified)).toEqual({
+        moduleCode: 'FINANCE', action: 'can_view',
+      });
     });
 
     it('excludes non-cash entries from unclassified query and rejects allocating non-cash entries', async () => {
