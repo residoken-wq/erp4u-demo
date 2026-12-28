@@ -17,6 +17,7 @@ import AssetsTab from '../components/hr/AssetsTab';
 import PayslipTab from '../components/hr/PayslipTab';
 import TrainingTab from '../components/hr/TrainingTab';
 import ShiftsTab from '../components/hr/ShiftsTab';
+import { listNotice, useTabList, type LimitedList } from '../components/hr/useTabList';
 import RecruitmentTab from '../components/hr/RecruitmentTab';
 import Review360Tab from '../components/hr/Review360Tab';
 
@@ -24,31 +25,6 @@ const { TabPane } = Tabs;
 
 const currentMonth = () => dayjs(toVnDateString(new Date())).startOf('month');
 const period = (date: Dayjs) => ({ month: date.month() + 1, year: date.year() });
-
-interface LimitedList {
-    items: any[];
-    total: number;
-    truncated: boolean;
-    locked_leave_ids?: number[];
-}
-
-function listNotice(page?: LimitedList) {
-    return page?.truncated && <p role="status">Đang hiện {page.items.length}/{page.total}</p>;
-}
-
-// Ignore late responses after switching periods, tabs or refreshing after a mutation.
-function useTabList<T>(enabled: boolean, load: () => Promise<T>, filters: unknown[]) {
-    const [data, setData] = useState<T>();
-    const [revision, setRevision] = useState(0);
-    useEffect(() => {
-        if (!enabled) return;
-        let active = true;
-        setData(undefined);
-        load().then(result => { if (active) setData(result); }).catch(console.error);
-        return () => { active = false; };
-    }, [enabled, revision, ...filters]);
-    return [data, () => setRevision(value => value + 1)] as const;
-}
 
 const HRPage: React.FC = () => {
     const canViewPayroll = usePermission('HR_SENSITIVE', 'view');

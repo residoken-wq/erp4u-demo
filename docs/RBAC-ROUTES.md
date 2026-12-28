@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T16:10:31.402Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-28T16:33:38.674Z
 
 ## Tổng quan theo tầng
 
@@ -145,8 +145,8 @@
 | `GET` | `/help/content` | `AUTH` | AUTH | `CORE` | [src/help/help.controller.ts:61](../src/help/help.controller.ts:61) |
 | `POST` | `/help/feedback` | `AUTH` | AUTH | `CORE` | [src/help/help.controller.ts:113](../src/help/help.controller.ts:113) |
 | `GET` | `/help/feedback/summary` | `PERM` | SYSTEM:view | `CORE` | [src/help/help.controller.ts:136](../src/help/help.controller.ts:136) |
-| `POST` | `/hr/assessments/:id/approve-interview` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:542](../src/hr/hr.controller.ts:542) |
-| `POST` | `/hr/assessments/:id/reject` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:553](../src/hr/hr.controller.ts:553) |
+| `POST` | `/hr/assessments/:id/approve-interview` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:543](../src/hr/hr.controller.ts:543) |
+| `POST` | `/hr/assessments/:id/reject` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:554](../src/hr/hr.controller.ts:554) |
 | `GET` | `/hr/assets` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:260](../src/hr/hr.controller.ts:260) |
 | `POST` | `/hr/assets` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:268](../src/hr/hr.controller.ts:268) |
 | `DELETE` | `/hr/assets/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:282](../src/hr/hr.controller.ts:282) |
@@ -158,8 +158,8 @@
 | `GET` | `/hr/balance/:employeeId` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:248](../src/hr/hr.controller.ts:248) |
 | `POST` | `/hr/check-in` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:137](../src/hr/hr.controller.ts:137) |
 | `POST` | `/hr/check-out` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:144](../src/hr/hr.controller.ts:144) |
-| `GET` | `/hr/employee-reviews` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:652](../src/hr/hr.controller.ts:652) |
-| `POST` | `/hr/employee-reviews/:id/submit` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:665](../src/hr/hr.controller.ts:665) |
+| `GET` | `/hr/employee-reviews` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:654](../src/hr/hr.controller.ts:654) |
+| `POST` | `/hr/employee-reviews/:id/submit` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:667](../src/hr/hr.controller.ts:667) |
 | `GET` | `/hr/employees` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:69](../src/hr/hr.controller.ts:69) |
 | `POST` | `/hr/employees` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:93](../src/hr/hr.controller.ts:93) |
 | `DELETE` | `/hr/employees/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:114](../src/hr/hr.controller.ts:114) |
@@ -195,37 +195,37 @@
 | `POST` | `/hr/payslips/:id/pay` | `PERM` | FINANCE:create | `HR` | [src/hr/hr.controller.ts:379](../src/hr/hr.controller.ts:379) |
 | `GET` | `/hr/payslips/approved` | `PERM` | FINANCE:create | `HR` | [src/hr/hr.controller.ts:371](../src/hr/hr.controller.ts:371) |
 | `GET` | `/hr/payslips/work-summary` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:319](../src/hr/hr.controller.ts:319) |
-| `GET` | `/hr/recruitment/assessments/:candidateId` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:521](../src/hr/hr.controller.ts:521) |
-| `PUT` | `/hr/recruitment/assessments/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:535](../src/hr/hr.controller.ts:535) |
-| `POST` | `/hr/recruitment/assessments/:id/approve-interview` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:542](../src/hr/hr.controller.ts:542) |
-| `POST` | `/hr/recruitment/assessments/:id/evaluate` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:528](../src/hr/hr.controller.ts:528) |
-| `POST` | `/hr/recruitment/assessments/:id/reject` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:553](../src/hr/hr.controller.ts:553) |
+| `GET` | `/hr/recruitment/assessments/:candidateId` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:522](../src/hr/hr.controller.ts:522) |
+| `PUT` | `/hr/recruitment/assessments/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:536](../src/hr/hr.controller.ts:536) |
+| `POST` | `/hr/recruitment/assessments/:id/approve-interview` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:543](../src/hr/hr.controller.ts:543) |
+| `POST` | `/hr/recruitment/assessments/:id/evaluate` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:529](../src/hr/hr.controller.ts:529) |
+| `POST` | `/hr/recruitment/assessments/:id/reject` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:554](../src/hr/hr.controller.ts:554) |
 | `GET` | `/hr/recruitment/candidates` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:464](../src/hr/hr.controller.ts:464) |
-| `POST` | `/hr/recruitment/candidates` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:471](../src/hr/hr.controller.ts:471) |
-| `DELETE` | `/hr/recruitment/candidates/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:485](../src/hr/hr.controller.ts:485) |
-| `PUT` | `/hr/recruitment/candidates/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:478](../src/hr/hr.controller.ts:478) |
-| `GET` | `/hr/recruitment/candidates/:id/email/preview` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:492](../src/hr/hr.controller.ts:492) |
-| `POST` | `/hr/recruitment/candidates/:id/email/send` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:500](../src/hr/hr.controller.ts:500) |
-| `POST` | `/hr/recruitment/candidates/:id/generate-questions` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:514](../src/hr/hr.controller.ts:514) |
-| `POST` | `/hr/recruitment/candidates/:id/send-assessment` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:507](../src/hr/hr.controller.ts:507) |
-| `GET` | `/hr/recruitment/interviews` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:564](../src/hr/hr.controller.ts:564) |
-| `POST` | `/hr/recruitment/interviews` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:571](../src/hr/hr.controller.ts:571) |
-| `DELETE` | `/hr/recruitment/interviews/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:585](../src/hr/hr.controller.ts:585) |
-| `PUT` | `/hr/recruitment/interviews/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:578](../src/hr/hr.controller.ts:578) |
+| `POST` | `/hr/recruitment/candidates` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:472](../src/hr/hr.controller.ts:472) |
+| `DELETE` | `/hr/recruitment/candidates/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:486](../src/hr/hr.controller.ts:486) |
+| `PUT` | `/hr/recruitment/candidates/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:479](../src/hr/hr.controller.ts:479) |
+| `GET` | `/hr/recruitment/candidates/:id/email/preview` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:493](../src/hr/hr.controller.ts:493) |
+| `POST` | `/hr/recruitment/candidates/:id/email/send` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:501](../src/hr/hr.controller.ts:501) |
+| `POST` | `/hr/recruitment/candidates/:id/generate-questions` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:515](../src/hr/hr.controller.ts:515) |
+| `POST` | `/hr/recruitment/candidates/:id/send-assessment` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:508](../src/hr/hr.controller.ts:508) |
+| `GET` | `/hr/recruitment/interviews` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:565](../src/hr/hr.controller.ts:565) |
+| `POST` | `/hr/recruitment/interviews` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:573](../src/hr/hr.controller.ts:573) |
+| `DELETE` | `/hr/recruitment/interviews/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:587](../src/hr/hr.controller.ts:587) |
+| `PUT` | `/hr/recruitment/interviews/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:580](../src/hr/hr.controller.ts:580) |
 | `GET` | `/hr/recruitment/jobs` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:426](../src/hr/hr.controller.ts:426) |
 | `POST` | `/hr/recruitment/jobs` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:433](../src/hr/hr.controller.ts:433) |
 | `DELETE` | `/hr/recruitment/jobs/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:447](../src/hr/hr.controller.ts:447) |
 | `PUT` | `/hr/recruitment/jobs/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:440](../src/hr/hr.controller.ts:440) |
 | `POST` | `/hr/recruitment/jobs/parse-requirements` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:454](../src/hr/hr.controller.ts:454) |
-| `GET` | `/hr/review-campaigns` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:623](../src/hr/hr.controller.ts:623) |
-| `POST` | `/hr/review-campaigns` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:630](../src/hr/hr.controller.ts:630) |
-| `DELETE` | `/hr/review-campaigns/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:644](../src/hr/hr.controller.ts:644) |
-| `PUT` | `/hr/review-campaigns/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:637](../src/hr/hr.controller.ts:637) |
-| `GET` | `/hr/review-questions` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:594](../src/hr/hr.controller.ts:594) |
-| `POST` | `/hr/review-questions` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:601](../src/hr/hr.controller.ts:601) |
-| `POST` | `/hr/review-questions-seed` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:672](../src/hr/hr.controller.ts:672) |
-| `DELETE` | `/hr/review-questions/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:615](../src/hr/hr.controller.ts:615) |
-| `PUT` | `/hr/review-questions/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:608](../src/hr/hr.controller.ts:608) |
+| `GET` | `/hr/review-campaigns` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:625](../src/hr/hr.controller.ts:625) |
+| `POST` | `/hr/review-campaigns` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:632](../src/hr/hr.controller.ts:632) |
+| `DELETE` | `/hr/review-campaigns/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:646](../src/hr/hr.controller.ts:646) |
+| `PUT` | `/hr/review-campaigns/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:639](../src/hr/hr.controller.ts:639) |
+| `GET` | `/hr/review-questions` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:596](../src/hr/hr.controller.ts:596) |
+| `POST` | `/hr/review-questions` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:603](../src/hr/hr.controller.ts:603) |
+| `POST` | `/hr/review-questions-seed` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:674](../src/hr/hr.controller.ts:674) |
+| `DELETE` | `/hr/review-questions/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:617](../src/hr/hr.controller.ts:617) |
+| `PUT` | `/hr/review-questions/:id` | `PERM` | HR:update | `HR` | [src/hr/hr.controller.ts:610](../src/hr/hr.controller.ts:610) |
 | `GET` | `/hr/shifts` | `PERM` | HR:view | `HR` | [src/hr/hr.controller.ts:40](../src/hr/hr.controller.ts:40) |
 | `POST` | `/hr/shifts` | `PERM` | HR:create | `HR` | [src/hr/hr.controller.ts:47](../src/hr/hr.controller.ts:47) |
 | `DELETE` | `/hr/shifts/:id` | `PERM` | HR:delete | `HR` | [src/hr/hr.controller.ts:61](../src/hr/hr.controller.ts:61) |

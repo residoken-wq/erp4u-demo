@@ -17,7 +17,7 @@ import { QcTemplateResolver } from '../qc-template-resolver.service';
 import { QcTemplateAssignmentsController, QcTemplatesController } from '../qc-templates.controller';
 import { QcTemplatesService } from '../qc-templates.service';
 import { QCController } from '../qc.controller';
-import { ConfirmQcInspectionDto, ResolveQcTemplateDto, SaveQcTemplateDto } from '../qc.dto';
+import { ConfirmQcInspectionDto, QcTemplateAssignmentQuery, ResolveQcTemplateDto, SaveQcTemplateDto } from '../qc.dto';
 import { QCService } from '../qc.service';
 import { QcFinalResult, QCStatus, QualityInspection } from '../quality-inspection.entity';
 
@@ -145,6 +145,18 @@ describe('QC templates API', () => {
     const { templatesService } = fixtures();
     await expect(templatesService.create({ ...templateBody, sampling_method: QcSamplingMethod.FIXED_PERCENT }))
       .rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('filters assignments by validated template id and keeps the unfiltered list', async () => {
+    const { templatesService, assignments } = fixtures();
+    const pipe = new ValidationPipe({ transform: true, whitelist: true });
+    const metadata = { type: 'query' as const, metatype: QcTemplateAssignmentQuery };
+    const query = await pipe.transform({ template_id: '2', target_key: ' demo ' }, metadata);
+    await expect(pipe.transform({ template_id: '0' }, metadata)).rejects.toBeInstanceOf(BadRequestException);
+    const rows = [{ id: 1, template_id: 1, target_key: 'demo' }, { id: 2, template_id: 2, target_key: 'demo' }];
+    await assignments.save(rows);
+    expect(await templatesService.listAssignments(query)).toEqual([rows[1]]);
+    expect(await templatesService.listAssignments({})).toEqual(rows);
   });
 
   it('stores assignment sentinels, lists by target, and translates a unique-key failure', async () => {

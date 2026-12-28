@@ -5,7 +5,7 @@ import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { planReceiptSampling } from './aql/receipt-sampling';
 import { QcTemplateResolver } from './qc-template-resolver.service';
 import { QcTemplatesService } from './qc-templates.service';
-import { CreateQcTemplateAssignmentDto, QcTemplateTargetQuery, ResolveQcTemplateDto, SamplingPlanPreviewQuery, SaveQcTemplateDto } from './qc.dto';
+import { CreateQcTemplateAssignmentDto, QcTemplateAssignmentQuery, ResolveQcTemplateDto, SamplingPlanPreviewQuery, SaveQcTemplateDto } from './qc.dto';
 
 @Controller('qc/templates')
 @RequiresPackage(PackageKey.PRODUCTION)
@@ -69,7 +69,7 @@ export class QcTemplateAssignmentsController {
 
   @Perm('PRODUCTION', 'view')
   @Get()
-  list(@Query() query: QcTemplateTargetQuery) {
+  list(@Query() query: QcTemplateAssignmentQuery) {
     return this.templates.listAssignments(query);
   }
 

@@ -1,3 +1,4 @@
+import { listNotice, useTabList, type LimitedList } from './useTabList';
 import React, { useState, useEffect } from 'react';
 import { Tabs, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, Switch, message, Tooltip, Typography, Alert, Drawer, Divider, Card, Badge, Spin, Progress, Popconfirm } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, SendOutlined, CalendarOutlined, LoadingOutlined, CheckCircleOutlined, CloseCircleOutlined, RobotOutlined, PaperClipOutlined, WarningOutlined } from '@ant-design/icons';
@@ -26,8 +27,12 @@ const RecruitmentTab: React.FC = () => {
     
     // States
     const [jobs, setJobs] = useState<any[]>([]);
-    const [candidates, setCandidates] = useState<any[]>([]);
-    const [interviews, setInterviews] = useState<any[]>([]);
+    const [candidates, loadCandidates, loadingCandidates] = useTabList<LimitedList>(
+        activeKey === 'candidates', async () => (await api.get('/hr/recruitment/candidates?limit_mode=1')).data,
+        [], () => message.error('Lỗi tải danh sách ứng viên'));
+    const [interviews, loadInterviews, loadingInterviews] = useTabList<LimitedList>(
+        activeKey === 'interviews', async () => (await api.get('/hr/recruitment/interviews?limit_mode=1')).data,
+        [], () => message.error('Lỗi tải danh sách phỏng vấn'));
     const [loading, setLoading] = useState(false);
 
     const [candidateEmailEnabled, setCandidateEmailEnabled] = useState(false);
@@ -98,8 +103,6 @@ const RecruitmentTab: React.FC = () => {
 
     useEffect(() => {
         if (activeKey === 'jobs') loadJobs();
-        if (activeKey === 'candidates') loadCandidates();
-        if (activeKey === 'interviews') loadInterviews();
     }, [activeKey]);
 
     const loadJobs = async () => {
@@ -109,28 +112,6 @@ const RecruitmentTab: React.FC = () => {
             setJobs(res.data || []);
         } catch (e) {
             message.error('Lỗi tải danh sách tin tuyển dụng');
-        }
-        setLoading(false);
-    };
-
-    const loadCandidates = async () => {
-        setLoading(true);
-        try {
-            const res = await api.get('/hr/recruitment/candidates');
-            setCandidates(res.data || []);
-        } catch (e) {
-            message.error('Lỗi tải danh sách ứng viên');
-        }
-        setLoading(false);
-    };
-
-    const loadInterviews = async () => {
-        setLoading(true);
-        try {
-            const res = await api.get('/hr/recruitment/interviews');
-            setInterviews(res.data || []);
-        } catch (e) {
-            message.error('Lỗi tải danh sách phỏng vấn');
         }
         setLoading(false);
     };
@@ -374,10 +355,11 @@ const RecruitmentTab: React.FC = () => {
                 </TabPane>
 
                 <TabPane tab="Ứng Viên" key="candidates">
+                    {listNotice(candidates)}
                     <Table
                         size="small"
-                        loading={loading}
-                        dataSource={candidates}
+                        loading={loadingCandidates}
+                        dataSource={candidates?.items ?? []}
                         rowKey="id"
                         columns={[
                             { title: 'Tên', dataIndex: 'name', key: 'name' },
@@ -431,10 +413,11 @@ const RecruitmentTab: React.FC = () => {
                 </TabPane>
 
                 <TabPane tab="Lịch Phỏng Vấn" key="interviews">
+                    {listNotice(interviews)}
                     <Table
                         size="small"
-                        loading={loading}
-                        dataSource={interviews}
+                        loading={loadingInterviews}
+                        dataSource={interviews?.items ?? []}
                         rowKey="id"
                         columns={[
                             { title: 'Ứng viên', key: 'candidate', render: (_, record) => record.candidate?.name },
