@@ -284,8 +284,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Điều phối nội bộ","Kế toán"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/projects/projects.controller.ts:51',
-            'src/projects/projects.controller.ts:89',
+            'src/projects/projects.controller.ts:52',
+            'src/projects/projects.controller.ts:90',
             'src/finance/finance.controller.ts:29',
             'src/finance/finance.controller.ts:80',
             'frontend/src/pages/FinancePage.tsx:186',
@@ -319,7 +319,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Tạo dự án chung và khai báo mốc",
-                description: "configurable verified (src/projects/projects.controller.ts:51, src/projects/projects.controller.ts:89).",
+                description: "configurable verified (src/projects/projects.controller.ts:52, src/projects/projects.controller.ts:90).",
             },
             {
                 title: "Fit/gap — Phân loại thu chi bằng danh mục",
@@ -370,9 +370,9 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:330',
             'src/finance/finance.controller.ts:80',
             'frontend/src/pages/FinancePage.tsx:186',
-            'src/projects/projects.controller.ts:51',
-            'src/projects/projects.controller.ts:89',
-            'src/projects/projects.controller.ts:81',
+            'src/projects/projects.controller.ts:52',
+            'src/projects/projects.controller.ts:90',
+            'src/projects/projects.controller.ts:82',
             'frontend/src/pages/ProjectDetailPage.tsx:62',
         ],
         related: ["GS-003","GS-012","COR-005","GS-008","PJT-001","PJT-004","COR-027","BP-001","BP-005","FIN-021","GLO-006","GLO-013","ROLE-008","ROLE-006","BP-013"],
@@ -408,11 +408,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Tạo dự án chung và khai báo mốc",
-                description: "configurable verified (src/projects/projects.controller.ts:51, src/projects/projects.controller.ts:89).",
+                description: "configurable verified (src/projects/projects.controller.ts:52, src/projects/projects.controller.ts:90).",
             },
             {
                 title: "Fit/gap — Đọc tổng hợp chi phí dự án",
-                description: "native verified (src/projects/projects.controller.ts:81, frontend/src/pages/ProjectDetailPage.tsx:62).",
+                description: "native verified (src/projects/projects.controller.ts:82, frontend/src/pages/ProjectDetailPage.tsx:62).",
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",

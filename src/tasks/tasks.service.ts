@@ -118,15 +118,21 @@ export class TasksService {
     /** Người xem không có quyền truy cập dự án chỉ thấy {id, title(, status)} của dự án/mốc lồng. */
     private async redactLinks<T extends Task | null | undefined>(rows: T[], user: any): Promise<T[]> {
         const canUpdateAll = await this.canUpdateAllTasks(user);
-        const allowed = new Map<number, boolean>();
+        const ids = new Set<number>();
+        if (!canUpdateAll) {
+            for (const task of rows) {
+                if (task?.project_id != null && (task.project || task.milestone)) ids.add(task.project_id);
+            }
+        }
+        // As with individual access checks, hide details if the lookup fails.
+        const allowed = ids.size
+            ? await this.projects.accessibleProjectIds([...ids], user).catch(() => new Set<number>())
+            : new Set<number>();
         for (const task of rows) {
             if (!task) continue;
             const pid = task.project_id;
             if (!task.project && !task.milestone) continue;
-            if (!canUpdateAll && pid != null && !allowed.has(pid)) {
-                allowed.set(pid, await this.projects.assertProjectAccess(pid, user).then(() => true, () => false));
-            }
-            const canSeeProject = pid != null && (canUpdateAll || allowed.get(pid));
+            const canSeeProject = pid != null && (canUpdateAll || allowed.has(pid));
             const t = task as any;
             if (t.project && !canSeeProject) t.project = { id: t.project.id, title: t.project.title, status: t.project.status };
             if (t.milestone && (!canSeeProject || t.milestone.project_id !== pid)) {

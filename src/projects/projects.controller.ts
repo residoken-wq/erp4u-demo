@@ -8,6 +8,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   Req,
   UseGuards,
   Inject,
@@ -43,9 +44,9 @@ export class ProjectsController {
 
   @Perm('PROJECTS', 'view')
   @Get()
-  async findAll(@Req() req: any) {
+  async findAll(@Req() req: any, @Query('lite') lite?: string) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'view');
-    return this.service.findAll(req.user);
+    return this.service.findAll(req.user, lite === '1');
   }
 
   @Perm('PROJECTS', 'view')

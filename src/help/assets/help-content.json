@@ -1474,9 +1474,9 @@
         "frontend/src/pages/ProjectsPage.tsx:460",
         "frontend/src/pages/ProjectDetailPage.tsx:768",
         "frontend/src/pages/ProjectDetailPage.tsx:193",
-        "src/projects/projects.controller.ts:25",
-        "src/projects/projects.controller.ts:36",
-        "src/projects/projects.controller.ts:50",
+        "src/projects/projects.controller.ts:26",
+        "src/projects/projects.controller.ts:37",
+        "src/projects/projects.controller.ts:51",
         "src/projects/projects.service.ts:30"
       ],
       "related": [
@@ -4961,9 +4961,9 @@
         "frontend/src/pages/ProjectDetailPage.tsx:375",
         "frontend/src/pages/TasksPage.tsx:351",
         "src/tasks/tasks.service.ts:121",
-        "src/tasks/tasks.service.ts:195",
-        "src/tasks/tasks.service.ts:313",
-        "src/tasks/tasks.service.ts:412"
+        "src/tasks/tasks.service.ts:201",
+        "src/tasks/tasks.service.ts:319",
+        "src/tasks/tasks.service.ts:418"
       ],
       "related": [
         "PJT-003",
@@ -17800,12 +17800,12 @@
         "frontend/src/components/TaskTimer.tsx:152",
         "frontend/src/components/TaskTimer.tsx:191",
         "frontend/src/components/TaskTimer.tsx:231",
-        "src/projects/projects.controller.ts:43",
+        "src/projects/projects.controller.ts:44",
         "src/tasks/tasks.controller.ts:42",
         "src/tasks/tasks.controller.ts:66",
         "src/tasks/tasks.controller.ts:72",
         "src/tasks/tasks.controller.ts:78",
-        "src/tasks/tasks.service.ts:230"
+        "src/tasks/tasks.service.ts:236"
       ],
       "related": [
         "COR-028",
@@ -21038,13 +21038,13 @@
         "frontend/src/App.tsx:385",
         "frontend/src/App.tsx:663",
         "frontend/src/App.tsx:656",
-        "src/projects/projects.controller.ts:25",
-        "src/projects/projects.controller.ts:36",
-        "src/projects/projects.controller.ts:43",
+        "src/projects/projects.controller.ts:26",
+        "src/projects/projects.controller.ts:37",
+        "src/projects/projects.controller.ts:44",
         "frontend/src/pages/ProjectsPage.tsx:375",
         "frontend/src/pages/ProjectsPage.tsx:565",
         "frontend/src/pages/ProjectsPage.tsx:83",
-        "src/projects/projects.controller.ts:50",
+        "src/projects/projects.controller.ts:51",
         "src/lookups/lookups.controller.ts:8"
       ],
       "related": [
@@ -21115,10 +21115,10 @@
         "frontend/src/App.tsx:435",
         "frontend/src/App.tsx:695",
         "frontend/src/App.tsx:684",
-        "src/projects/projects.controller.ts:51",
         "src/projects/projects.controller.ts:52",
-        "src/projects/projects.controller.ts:65",
+        "src/projects/projects.controller.ts:53",
         "src/projects/projects.controller.ts:66",
+        "src/projects/projects.controller.ts:67",
         "frontend/src/pages/ProjectsPage.tsx:206",
         "frontend/src/pages/ProjectDetailPage.tsx:289",
         "frontend/src/pages/ProjectDetailPage.tsx:296",
@@ -21129,8 +21129,8 @@
         "frontend/src/pages/ProjectDetailPage.tsx:248",
         "frontend/src/pages/ProjectDetailPage.tsx:331",
         "frontend/src/pages/ProjectDetailPage.tsx:252",
+        "src/projects/projects.service.ts:194",
         "src/projects/projects.service.ts:178",
-        "src/projects/projects.service.ts:162",
         "src/lookups/lookups.controller.ts:14"
       ],
       "related": [
@@ -21193,14 +21193,14 @@
         "frontend/src/App.tsx:385",
         "frontend/src/App.tsx:663",
         "frontend/src/App.tsx:656",
-        "src/projects/projects.controller.ts:25",
-        "src/projects/projects.controller.ts:36",
-        "src/projects/projects.controller.ts:43",
+        "src/projects/projects.controller.ts:26",
+        "src/projects/projects.controller.ts:37",
+        "src/projects/projects.controller.ts:44",
         "frontend/src/pages/ProjectsPage.tsx:65",
         "frontend/src/pages/ProjectDetailPage.tsx:57",
         "src/projects/projects.service.ts:30",
-        "src/projects/projects.service.ts:60",
-        "src/projects/projects.service.ts:77"
+        "src/projects/projects.service.ts:63",
+        "src/projects/projects.service.ts:80"
       ],
       "related": [
         "PJT-002",
@@ -21266,15 +21266,15 @@
         "frontend/src/App.tsx:385",
         "frontend/src/App.tsx:663",
         "frontend/src/App.tsx:656",
-        "src/projects/projects.controller.ts:25",
-        "src/projects/projects.controller.ts:36",
-        "src/projects/projects.controller.ts:43",
+        "src/projects/projects.controller.ts:26",
+        "src/projects/projects.controller.ts:37",
+        "src/projects/projects.controller.ts:44",
         "frontend/src/pages/ProjectsPage.tsx:206",
         "frontend/src/pages/ProjectDetailPage.tsx:159",
         "frontend/src/pages/ProjectDetailPage.tsx:355",
         "frontend/src/pages/ProjectDetailPage.tsx:375",
-        "src/projects/projects.controller.ts:88",
-        "src/projects/projects.service.ts:321"
+        "src/projects/projects.controller.ts:89",
+        "src/projects/projects.service.ts:337"
       ],
       "related": [
         "COR-027"
@@ -21335,8 +21335,8 @@
         "frontend/src/App.tsx:435",
         "frontend/src/App.tsx:695",
         "frontend/src/App.tsx:684",
-        "src/projects/projects.controller.ts:51",
         "src/projects/projects.controller.ts:52",
+        "src/projects/projects.controller.ts:53",
         "frontend/src/pages/ProjectDetailPage.tsx:397",
         "frontend/src/pages/ProjectDetailPage.tsx:403",
         "frontend/src/pages/ProjectDetailPage.tsx:549",
@@ -21351,9 +21351,9 @@
         "frontend/src/utils/projectLabels.ts:96",
         "frontend/src/utils/projectLabels.ts:106",
         "src/tasks/tasks.controller.ts:73",
-        "src/tasks/tasks.service.ts:251",
-        "src/tasks/tasks.service.ts:154",
-        "src/tasks/tasks.service.ts:206",
+        "src/tasks/tasks.service.ts:257",
+        "src/tasks/tasks.service.ts:160",
+        "src/tasks/tasks.service.ts:212",
         "src/lookups/lookups.controller.ts:14"
       ],
       "related": [
@@ -21413,8 +21413,8 @@
         "src/tasks/tasks.controller.ts:19",
         "src/tasks/tasks.controller.ts:42",
         "src/tasks/tasks.service.ts:24",
-        "src/tasks/tasks.service.ts:195",
-        "src/tasks/tasks.service.ts:313"
+        "src/tasks/tasks.service.ts:201",
+        "src/tasks/tasks.service.ts:319"
       ],
       "related": [
         "COR-027"
@@ -21475,8 +21475,8 @@
         "frontend/src/App.tsx:435",
         "frontend/src/App.tsx:695",
         "frontend/src/App.tsx:684",
-        "src/projects/projects.controller.ts:51",
         "src/projects/projects.controller.ts:52",
+        "src/projects/projects.controller.ts:53",
         "frontend/src/pages/ProjectDetailPage.tsx:397",
         "frontend/src/pages/ProjectDetailPage.tsx:403",
         "frontend/src/pages/ProjectDetailPage.tsx:438",
@@ -21507,7 +21507,7 @@
         "frontend/src/utils/projectLabels.ts:8",
         "frontend/src/utils/projectLabels.ts:106",
         "src/tasks/tasks.controller.ts:73",
-        "src/tasks/tasks.service.ts:251"
+        "src/tasks/tasks.service.ts:257"
       ],
       "related": [
         "PJT-011",
@@ -21574,9 +21574,9 @@
         "frontend/src/App.tsx:434",
         "frontend/src/App.tsx:695",
         "frontend/src/App.tsx:684",
-        "src/projects/projects.controller.ts:25",
-        "src/projects/projects.controller.ts:36",
-        "src/projects/projects.controller.ts:43",
+        "src/projects/projects.controller.ts:26",
+        "src/projects/projects.controller.ts:37",
+        "src/projects/projects.controller.ts:44",
         "frontend/src/pages/ProjectsPage.tsx:41",
         "frontend/src/pages/ProjectsPage.tsx:189",
         "frontend/src/pages/ProjectsPage.tsx:263",
@@ -21587,8 +21587,8 @@
         "frontend/src/components/projects/ProjectsDashboard.tsx:81",
         "frontend/src/components/projects/ProjectsDashboard.tsx:104",
         "frontend/src/pages/ProjectDetailPage.tsx:367",
-        "src/projects/projects.service.ts:60",
-        "src/projects/projects.service.ts:68"
+        "src/projects/projects.service.ts:63",
+        "src/projects/projects.service.ts:71"
       ],
       "related": [
         "PJT-008",
@@ -21654,16 +21654,16 @@
         "frontend/src/App.tsx:385",
         "frontend/src/App.tsx:663",
         "frontend/src/App.tsx:656",
-        "src/projects/projects.controller.ts:25",
-        "src/projects/projects.controller.ts:36",
-        "src/projects/projects.controller.ts:43",
+        "src/projects/projects.controller.ts:26",
+        "src/projects/projects.controller.ts:37",
+        "src/projects/projects.controller.ts:44",
         "frontend/src/pages/ProjectsPage.tsx:189",
         "frontend/src/pages/ProjectsPage.tsx:243",
         "frontend/src/pages/ProjectsPage.tsx:470",
         "frontend/src/pages/ProjectsPage.tsx:582",
         "frontend/src/pages/ProjectsPage.tsx:79",
-        "src/projects/projects.controller.ts:57",
-        "src/projects/projects.service.ts:118",
+        "src/projects/projects.controller.ts:58",
+        "src/projects/projects.service.ts:134",
         "src/projects/entities/project.entity.ts:11"
       ],
       "related": [
@@ -21781,7 +21781,7 @@
         "src/tasks/tasks.service.ts:62",
         "src/tasks/tasks.service.ts:66",
         "src/tasks/tasks.service.ts:72",
-        "src/tasks/tasks.service.ts:148"
+        "src/tasks/tasks.service.ts:154"
       ],
       "related": [
         "PJT-007",
@@ -21868,8 +21868,8 @@
         "frontend/src/utils/taskBoard.ts:148",
         "frontend/src/utils/taskBoard.ts:169",
         "frontend/src/utils/taskBoard.ts:190",
-        "src/projects/projects.controller.ts:25",
-        "src/projects/projects.controller.ts:36"
+        "src/projects/projects.controller.ts:26",
+        "src/projects/projects.controller.ts:37"
       ],
       "related": [
         "PJT-003",
@@ -21945,7 +21945,7 @@
         "frontend/src/pages/ProjectDetailPage.tsx:270",
         "frontend/src/pages/ProjectDetailPage.tsx:439",
         "frontend/src/pages/ProjectDetailPage.tsx:458",
-        "src/projects/projects.controller.ts:35",
+        "src/projects/projects.controller.ts:36",
         "frontend/src/pages/ProjectDetailPage.tsx:510",
         "frontend/src/pages/ProjectDetailPage.tsx:521",
         "frontend/src/pages/ProjectDetailPage.tsx:273",
@@ -25383,8 +25383,8 @@
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:23",
         "src/auth/default-group-templates.ts:44",
-        "src/projects/projects.controller.ts:50",
-        "src/projects/projects.controller.ts:57"
+        "src/projects/projects.controller.ts:51",
+        "src/projects/projects.controller.ts:58"
       ],
       "related": [
         "COR-027",
@@ -26182,8 +26182,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/projects/projects.controller.ts:51",
-        "src/projects/projects.controller.ts:89",
+        "src/projects/projects.controller.ts:52",
+        "src/projects/projects.controller.ts:90",
         "src/finance/finance.controller.ts:29",
         "src/finance/finance.controller.ts:80",
         "frontend/src/pages/FinancePage.tsx:186"
@@ -26231,7 +26231,7 @@
         },
         {
           "title": "Fit/gap — Tạo dự án chung và khai báo mốc",
-          "description": "configurable verified (src/projects/projects.controller.ts:51, src/projects/projects.controller.ts:89)."
+          "description": "configurable verified (src/projects/projects.controller.ts:52, src/projects/projects.controller.ts:90)."
         },
         {
           "title": "Fit/gap — Phân loại thu chi bằng danh mục",
@@ -26307,9 +26307,9 @@
         "src/sales/sales.controller.ts:330",
         "src/finance/finance.controller.ts:80",
         "frontend/src/pages/FinancePage.tsx:186",
-        "src/projects/projects.controller.ts:51",
-        "src/projects/projects.controller.ts:89",
-        "src/projects/projects.controller.ts:81",
+        "src/projects/projects.controller.ts:52",
+        "src/projects/projects.controller.ts:90",
+        "src/projects/projects.controller.ts:82",
         "frontend/src/pages/ProjectDetailPage.tsx:62"
       ],
       "related": [
@@ -26361,11 +26361,11 @@
         },
         {
           "title": "Fit/gap — Tạo dự án chung và khai báo mốc",
-          "description": "configurable verified (src/projects/projects.controller.ts:51, src/projects/projects.controller.ts:89)."
+          "description": "configurable verified (src/projects/projects.controller.ts:52, src/projects/projects.controller.ts:90)."
         },
         {
           "title": "Fit/gap — Đọc tổng hợp chi phí dự án",
-          "description": "native verified (src/projects/projects.controller.ts:81, frontend/src/pages/ProjectDetailPage.tsx:62)."
+          "description": "native verified (src/projects/projects.controller.ts:82, frontend/src/pages/ProjectDetailPage.tsx:62)."
         },
         {
           "title": "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",

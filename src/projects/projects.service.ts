@@ -43,8 +43,11 @@ export class ProjectsService {
         return hasPermission(user, this.permCacheService, 'PROJECTS', 'update');
     }
 
-    async findAll(user: any) {
-        const options: FindManyOptions<Project> = {
+    async findAll(user: any, lite = false) {
+        const options: FindManyOptions<Project> = lite ? {
+            select: { id: true, title: true, status: true },
+            order: { created_at: 'DESC' },
+        } : {
             relations: ['manager', 'members', 'sales_order', 'sales_order.customer', 'tasks'],
             select: {
                 tasks: {
@@ -84,6 +87,19 @@ export class ProjectsService {
                 OR EXISTS ${salesOwnership.getQuery()})`,
             { userId },
         );
+    }
+
+    async accessibleProjectIds(ids: number[], user: any): Promise<Set<number>> {
+        if (!ids.length) return new Set();
+        const query = this.repo.createQueryBuilder('project')
+            .select('project.id')
+            .where('project.id = ANY(:ids)', { ids });
+        if (!await this.canViewAllProjects(user)) {
+            const uid = Number(user?.id ?? user?.userId);
+            if (!Number.isInteger(uid) || uid <= 0 || uid > 2147483647) return new Set();
+            this.scopeProjects(query, uid);
+        }
+        return new Set((await query.getMany()).map(project => project.id));
     }
 
     async findOne(id: number, user?: any, manager?: EntityManager) {
