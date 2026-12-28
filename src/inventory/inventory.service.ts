@@ -5194,4 +5194,30 @@ export class InventoryService {
       order: { id: 'ASC' },
     });
   }
+
+  /** Sum PRODUCT stock quantities per item_id across internal warehouses, excluding KHO_MAU. */
+  async getProductStockTotals(productIds: number[]): Promise<Map<number, number>> {
+    const ids = [...new Set(productIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
+    const stockMap = new Map<number, number>();
+    if (ids.length === 0) return stockMap;
+
+    const batchSize = 1000;
+    for (let offset = 0; offset < ids.length; offset += batchSize) {
+      const batchIds = ids.slice(offset, offset + batchSize);
+      const rows = await this.stockRepo
+        .createQueryBuilder('s')
+        .select('s.item_id', 'item_id')
+        .addSelect('COALESCE(SUM(s.quantity), 0)', 'total_quantity')
+        .where('s.item_type = :itemType', { itemType: 'PRODUCT' })
+        .andWhere('s.item_id IN (:...ids)', { ids: batchIds })
+        .andWhere('s.warehouse_code <> :sampleWarehouse', { sampleWarehouse: 'KHO_MAU' })
+        .groupBy('s.item_id')
+        .getRawMany<{ item_id: string | number; total_quantity: string | number }>();
+
+      for (const row of rows) {
+        stockMap.set(Number(row.item_id), Number(row.total_quantity || 0));
+      }
+    }
+    return stockMap;
+  }
 }
