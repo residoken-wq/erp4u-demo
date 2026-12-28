@@ -295,7 +295,7 @@ function createInMemoryHarness(allRows: MockDelivery[], ownerScopePredicate?: { 
 }
 
 describe('ShippingController.getAllDeliveries limit_mode=1 cap & summary', () => {
-  it('returns 500 newest items by (created_at, id), truncated=true, and SQL summary matching hand-computed total over > 500 rows', async () => {
+  it('returns 500 newest items by (delivery_date, created_at, id), truncated=true, and SQL summary matching hand-computed total over > 500 rows', async () => {
     const dataset = makeDeliveries(525);
     const expectedSummary = handComputeSummary(dataset);
     const { controller, createdQbs } = createInMemoryHarness(dataset);
@@ -316,9 +316,9 @@ describe('ShippingController.getAllDeliveries limit_mode=1 cap & summary', () =>
     expect(res.summary).toEqual(expectedSummary);
     expect(res.summary.total_count).toBe(525);
 
-    // Verify IDs are newest 500 by (created_at DESC, id DESC)
+    // Cùng thứ tự với bản đủ: (delivery_date DESC, created_at DESC, id DESC)
     const expectedTopIds = [...dataset]
-      .sort((a, b) => b.created_at.getTime() - a.created_at.getTime() || b.id - a.id)
+      .sort((a, b) => b.delivery_date.localeCompare(a.delivery_date) || b.created_at.getTime() - a.created_at.getTime() || b.id - a.id)
       .slice(0, DELIVERIES_LIST_LIMIT)
       .map((d) => d.id);
     expect(res.items.map((d: any) => d.id)).toEqual(expectedTopIds);
@@ -328,7 +328,8 @@ describe('ShippingController.getAllDeliveries limit_mode=1 cap & summary', () =>
     const [, idQb, detailQb] = createdQbs;
     expect(idQb._selectJoins).toEqual([]);
     expect(idQb.select).toHaveBeenCalledWith('d.id', 'id');
-    expect(idQb.orderBy).toHaveBeenCalledWith('d.created_at', 'DESC');
+    expect(idQb.orderBy).toHaveBeenCalledWith('d.delivery_date', 'DESC');
+    expect(idQb.addOrderBy).toHaveBeenCalledWith('d.created_at', 'DESC');
     expect(idQb.addOrderBy).toHaveBeenCalledWith('d.id', 'DESC');
     expect(idQb.limit).toHaveBeenCalledWith(DELIVERIES_LIST_LIMIT + 1);
 

@@ -310,7 +310,9 @@ export class ShippingController {
             this.applyDeliveriesFilters(idQb, scope, filters);
             const idRows = await idQb
                 .select('d.id', 'id')
-                .orderBy('d.created_at', 'DESC')
+                // Cùng thứ tự với bản đủ: ngày giao, rồi thời gian tạo, rồi id.
+                .orderBy('d.delivery_date', 'DESC')
+                .addOrderBy('d.created_at', 'DESC')
                 .addOrderBy('d.id', 'DESC')
                 .limit(DELIVERIES_LIST_LIMIT + 1)
                 .getRawMany();
@@ -324,7 +326,8 @@ export class ShippingController {
             if (pageIds.length > 0) {
                 deliveries = await this.buildDeliveryDetailQuery()
                     .where('d.id IN (:...pageIds)', { pageIds })
-                    .orderBy('d.created_at', 'DESC')
+                    .orderBy('d.delivery_date', 'DESC')
+                    .addOrderBy('d.created_at', 'DESC')
                     .addOrderBy('d.id', 'DESC')
                     .getMany();
             }
