@@ -10,6 +10,7 @@ import {
     GlobalOutlined,
 } from '@ant-design/icons';
 import api from '../utils/api';
+import ProductSearchSelect from '../components/common/ProductSearchSelect';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -41,7 +42,6 @@ const PackingSpecsPage: React.FC = () => {
     const { canCreate, canUpdate, canDelete } = usePermission('PRODUCT');
     const [specs, setSpecs] = useState<PackingSpec[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
-    const [products, setProducts] = useState<any[]>([]);
     const [loading, setLoading] = useState<boolean>(false);
     const [filterCategoryId, setFilterCategoryId] = useState<number | undefined>(undefined);
     const [searchText, setSearchText] = useState<string>('');
@@ -79,14 +79,12 @@ const PackingSpecsPage: React.FC = () => {
     const fetchData = async () => {
         try {
             setLoading(true);
-            const [specRes, catRes, prodRes] = await Promise.all([
+            const [specRes, catRes] = await Promise.all([
                 api.get('/products/packing-specs'),
                 api.get('/categories'),
-                api.get('/products')
             ]);
             setSpecs(Array.isArray(specRes.data) ? specRes.data : []);
             setCategories(Array.isArray(catRes.data) ? catRes.data : []);
-            setProducts(Array.isArray(prodRes.data) ? prodRes.data : []);
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi khi tải dữ liệu quy cách đóng gói');
         } finally {
@@ -521,21 +519,12 @@ const PackingSpecsPage: React.FC = () => {
                                 label="Sản phẩm cụ thể áp dụng (Tùy chọn - Multi-choice)"
                                 help="Tùy chọn: Chọn nếu chỉ muốn giới hạn cho một số mã sản phẩm cụ thể."
                             >
-                                <Select 
-                                    mode="multiple" 
-                                    placeholder="Chọn các sản phẩm cụ thể nếu cần..." 
+                                <ProductSearchSelect
+                                    mode="multiple"
+                                    placeholder="Gõ tên hoặc SKU để tìm sản phẩm..."
                                     allowClear
                                     maxTagCount="responsive"
-                                    showSearch
-                                    filterOption={(input, option) =>
-                                        String(option?.children || '').toLowerCase().includes(input.toLowerCase())
-                                    }
-                                    style={{ width: '100%' }}
-                                >
-                                    {products.map(p => (
-                                        <Option key={p.id} value={p.id}>{p.sku} - {p.name}</Option>
-                                    ))}
-                                </Select>
+                                />
                             </Form.Item>
                         </Col>
                     </Row>
