@@ -57,7 +57,7 @@ describe('Inventory issue list limits', () => {
     expect(goodsIssueRepo.count).toHaveBeenCalledWith({ where });
     expect(goodsIssueRepo.find).toHaveBeenNthCalledWith(1, expect.objectContaining({ where, order, take: 501 }));
     expect(goodsIssueRepo.find).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      where: { ...filters, status: Not('DRAFT') }, order, take: 500,
+      where: { ...filters, status: Not('DRAFT') }, order, take: 501,
     }));
   });
 
@@ -83,5 +83,17 @@ describe('Inventory issue list limits', () => {
     const res: any = await api.getGoodsIssues('7', '8', '1');
     expect(res.items.map((r: any) => r.id)).toEqual([5, 9]);
     expect(res.truncated).toBe(false);
+  });
+
+  it('still detects truncation at 501 distinct ids when a draft reappears as confirmed', async () => {
+    const { api, goodsIssueRepo } = setup();
+    const draft = { id: 0, status: 'DRAFT' };
+    const others = [{ id: 0, status: 'CONFIRMED' }, ...rows(500)];
+    goodsIssueRepo.find.mockResolvedValueOnce([draft]).mockResolvedValueOnce(others);
+    goodsIssueRepo.count.mockResolvedValue(1);
+    const res: any = await api.getGoodsIssues('7', '8', '1');
+    expect(res.items).toHaveLength(500);
+    expect(res.truncated).toBe(true);
+    expect(goodsIssueRepo.find).toHaveBeenNthCalledWith(2, expect.objectContaining({ take: 501 }));
   });
 });

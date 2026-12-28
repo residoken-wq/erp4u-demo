@@ -2987,10 +2987,11 @@ export class InventoryService {
       this.goodsIssueRepo.count({ where: draftWhere }),
     ]);
     // Reserve space for every draft before filling the remaining slots and one lookahead row.
+    // Lấy dư đúng số nháp vì một nháp vừa được xác nhận giữa hai lần đọc có thể xuất hiện lại ở nhóm này.
     const remaining = ISSUE_LIST_LIMIT + 1 - drafts.length;
     const others = remaining > 0 ? await this.goodsIssueRepo.find({
       where: { ...where, status: Not(GoodsIssueStatus.DRAFT) },
-      relations, order, take: remaining,
+      relations, order, take: remaining + drafts.length,
     }) : [];
     // Phiếu vừa được xác nhận giữa hai lần đọc có thể xuất hiện ở cả hai nhóm: giữ một dòng.
     const draftIds = new Set(drafts.map((d) => d.id));
