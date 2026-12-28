@@ -982,9 +982,6 @@ const InventoryPage: React.FC = () => {
         if (resourceStatus.goodsIssues.loading || resourceStatus.goodsIssues.error) {
             return resourceStatus.goodsIssues.error || 'Đang tải danh sách phiếu xuất NPL...';
         }
-        if ((canViewPurchasing && resourceStatus.purchaseOrders.loading) || (canViewPlanning && resourceStatus.productionPlans.loading)) {
-            return 'Đang tải thông tin PO / Lệnh SX...';
-        }
         const hasValidPos = resourceStatus.purchaseOrders.loaded && !resourceStatus.purchaseOrders.error && !resourceStatus.purchaseOrders.stale;
         const hasValidPlans = resourceStatus.productionPlans.loaded && !resourceStatus.productionPlans.error && !resourceStatus.productionPlans.stale;
 
@@ -1000,9 +997,11 @@ const InventoryPage: React.FC = () => {
         const pfo = attachedPfo || (planPfo?.status ? planPfo : null);
 
         if (canViewPurchasing && r?.po_id && !po?.status && (!hasValidPos || resourceStatus.purchaseOrders.error)) {
+            if (resourceStatus.purchaseOrders.loading) return 'Đang tải thông tin PO...';
             return resourceStatus.purchaseOrders.error || 'Chưa tải được thông tin PO để kiểm tra trạng thái';
         }
         if (canViewPlanning && pfoId && !pfo?.status && (!hasValidPlans || resourceStatus.productionPlans.error)) {
+            if (resourceStatus.productionPlans.loading) return 'Đang tải thông tin Lệnh SX...';
             return resourceStatus.productionPlans.error || 'Chưa tải được thông tin Lệnh SX để kiểm tra trạng thái';
         }
         return getGoodsIssueParentBlockReason(pfo?.status, po?.status);
