@@ -48,12 +48,15 @@ export function canApproveRow(row: Pick<InventoryAdjustmentRequestRow, 'requeste
 
 const fmtQty = (v: unknown) => (v === null || v === undefined || v === '' ? '-' : Number(v).toLocaleString('vi-VN'));
 
+const ADJUSTMENT_LIST_CAP = 500;
+
 interface Props {
     canUpdate: boolean;
     itemLabel: (itemType: string, itemId: number) => string;
     refreshKey?: number;
     onChanged?: () => void;
     onPendingCountChange?: (count: number) => void;
+    onBadgeRefresh?: () => void;
 }
 
 const STATUS_TAG: Record<InventoryAdjustmentRequestRow['status'], { color: string; text: string }> = {
@@ -62,7 +65,7 @@ const STATUS_TAG: Record<InventoryAdjustmentRequestRow['status'], { color: strin
     REJECTED: { color: 'red', text: 'Từ chối' },
 };
 
-const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabel, refreshKey, onChanged, onPendingCountChange }) => {
+const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabel, refreshKey, onChanged, onPendingCountChange, onBadgeRefresh }) => {
     const [status, setStatus] = useState<string>('PENDING');
     const [rows, setRows] = useState<InventoryAdjustmentRequestRow[]>([]);
     const [loading, setLoading] = useState(false);
@@ -77,13 +80,19 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
             const res = await api.get('/inventory/adjustment-requests', { params: status === 'ALL' ? {} : { status } });
             const data: InventoryAdjustmentRequestRow[] = Array.isArray(res.data) ? res.data : [];
             setRows(data);
-            if (status === 'PENDING') onPendingCountChange?.(data.length);
+            if (status === 'PENDING') {
+                if (data.length < ADJUSTMENT_LIST_CAP) {
+                    onPendingCountChange?.(data.length);
+                } else {
+                    onBadgeRefresh?.();
+                }
+            }
         } catch {
             message.error('Không tải được phiếu điều chỉnh tồn');
         } finally {
             setLoading(false);
         }
-    }, [status, onPendingCountChange]);
+    }, [status, onPendingCountChange, onBadgeRefresh]);
 
     useEffect(() => { load(); }, [load, refreshKey]);
 
@@ -118,6 +127,7 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
             setRejecting(null);
             setRejectReason('');
             await load();
+            onBadgeRefresh?.();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Không từ chối được phiếu');
         } finally {

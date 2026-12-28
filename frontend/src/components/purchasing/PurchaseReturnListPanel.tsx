@@ -129,11 +129,11 @@ const PurchaseReturnListPanel: React.FC<Props> = ({
       const list = Array.isArray(res.data) ? res.data : [];
       setReturns(list);
 
-      if (mode === 'INVENTORY') {
+      if (mode === 'INVENTORY' && !poId && !supplierFilter && typeFilter === 'ALL') {
         onPendingCountChange?.(
           list.filter((r: any) => r.status === 'PENDING_STOCK').length,
         );
-      } else if (mode === 'FINANCE') {
+      } else if (mode === 'FINANCE' && !poId && !supplierFilter && typeFilter === 'ALL') {
         onPendingCountChange?.(
           list.filter((r: any) => r.status === 'STOCK_CONFIRMED').length,
         );

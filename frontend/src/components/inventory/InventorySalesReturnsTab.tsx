@@ -43,11 +43,13 @@ interface ReceiveLineState {
 }
 
 interface Props {
+  refreshSignal?: number;
   onSuccess?: () => void;
   onPendingCountChange?: (count: number) => void;
 }
 
 const InventorySalesReturnsTab: React.FC<Props> = ({
+  refreshSignal = 0,
   onSuccess,
   onPendingCountChange,
 }) => {
@@ -83,7 +85,7 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
 
   useEffect(() => {
     fetchReturns();
-  }, []);
+  }, [refreshSignal]);
 
   const filtered = useMemo(() => {
     return returns.filter((r) => {

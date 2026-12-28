@@ -8,18 +8,19 @@ import { InventoryService } from './inventory.service';
 describe('Inventory badge counts', () => {
   const receiptRepo = { find: jest.fn(), countBy: jest.fn() };
   const deliveryRepo = { find: jest.fn(), countBy: jest.fn() };
+  const goodsIssueRepo = { find: jest.fn(), count: jest.fn() };
   const stockRepo = { find: jest.fn() };
   const repo = {
     find: jest.fn(), countBy: jest.fn(),
     manager: { getRepository: jest.fn(() => stockRepo) },
   };
-  const inventory = Object.assign(Object.create(InventoryService.prototype), { receiptRepo, deliveryRepo });
+  const inventory = Object.assign(Object.create(InventoryService.prototype), { receiptRepo, deliveryRepo, goodsIssueRepo });
   const adjustments = Object.assign(Object.create(InventoryAdjustmentRequestsService.prototype), { repo });
   const controller = new InventoryController(inventory, undefined, undefined, adjustments);
 
   beforeEach(() => jest.clearAllMocks());
 
-  it.each(['getPendingGoodsReceipts', 'getPendingDeliveries', 'listAdjustmentRequests'] as const)(
+  it.each(['getPendingGoodsReceipts', 'getPendingDeliveries', 'listAdjustmentRequests', 'getGoodsIssues'] as const)(
     '%s keeps the inventory view permission on the shared list/count handler',
     method => {
       expect(Reflect.getMetadata(GUARDS_METADATA, InventoryController)).toContain(PermissionsGuard);
@@ -77,5 +78,27 @@ describe('Inventory badge counts', () => {
     const withoutAdjustments = new InventoryController(inventory);
     await expect(withoutAdjustments.listAdjustmentRequests()).resolves.toEqual([]);
     await expect(withoutAdjustments.listAdjustmentRequests('PENDING', '1')).resolves.toEqual({ count: 0 });
+  });
+
+  it('counts DRAFT goods issues with matching filters when count_only=1 and leaves list branch intact', async () => {
+    goodsIssueRepo.count.mockResolvedValueOnce(7).mockResolvedValueOnce(2);
+    await expect(controller.getGoodsIssues(undefined, undefined, undefined, '1')).resolves.toEqual({ count: 7 });
+    expect(goodsIssueRepo.count).toHaveBeenNthCalledWith(1, { where: { status: 'DRAFT' } });
+    expect(goodsIssueRepo.find).not.toHaveBeenCalled();
+
+    await expect(controller.getGoodsIssues('12', '34', '1', '1')).resolves.toEqual({ count: 2 });
+    expect(goodsIssueRepo.count).toHaveBeenNthCalledWith(2, {
+      where: { po_id: 12, supplier_id: 34, status: 'DRAFT' },
+    });
+    expect(goodsIssueRepo.find).not.toHaveBeenCalled();
+
+    const rows = [{ id: 1, status: 'DRAFT' }];
+    goodsIssueRepo.find.mockResolvedValueOnce(rows);
+    await expect(controller.getGoodsIssues('12', '34')).resolves.toBe(rows);
+    expect(goodsIssueRepo.find).toHaveBeenCalledWith({
+      where: { po_id: 12, supplier_id: 34 },
+      relations: expect.any(Array),
+      order: { created_at: 'DESC' },
+    });
   });
 });
