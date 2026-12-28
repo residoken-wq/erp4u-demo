@@ -201,7 +201,8 @@ export class UploadService {
 
   async listFiles(source?: string, limit?: number, offset?: number, q?: string) {
     const needle = (q ?? '').trim().toLowerCase();
-    const take = Number.isInteger(limit) && Number(limit) > 0 ? Math.min(Number(limit), 500) : 100;
+    // Không truyền limit → trả toàn bộ như cũ (tương thích nơi gọi ngoài, vd CMS); có limit → tối đa 500.
+    const take = Number.isInteger(limit) && Number(limit) > 0 ? Math.min(Number(limit), 500) : Number.POSITIVE_INFINITY;
     const skip = Number.isInteger(offset) && Number(offset) > 0 ? Number(offset) : 0;
     const items = (await this.fileStorage.list?.()) ?? [];
     return items
