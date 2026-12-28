@@ -184,6 +184,10 @@ const CrmPage: React.FC = () => {
     const [salesCheckState, setSalesCheckState] = useState<'idle' | 'checking' | 'failed'>('idle');
     const customerSelectTurn = React.useRef(0);
     const leadIdFromSelectRef = React.useRef(false);
+    // Các trường form do lần chọn khách trước tự điền (nguồn, trạng thái, giá trị, phụ trách…).
+    const autoFilledFromSelectRef = React.useRef(false);
+    // Sửa Lead trực tiếp từ danh sách: không cho đổi khách/chế độ (tránh cập nhật nhầm Lead cũ).
+    const [isDirectLeadEdit, setIsDirectLeadEdit] = useState(false);
     const [products, setProducts] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
 
@@ -395,6 +399,8 @@ const CrmPage: React.FC = () => {
     const openCreateLead = () => {
         resetCustomerSelectCheck();
         leadIdFromSelectRef.current = false;
+        autoFilledFromSelectRef.current = false;
+        setIsDirectLeadEdit(false);
         setEditingLeadId(null);
         const autoCode = `LEAD-${dayjs().format('YYMMDD')}-${Math.floor(Math.random() * 1000)}`;
         formLead.setFieldsValue({ code: autoCode });
@@ -419,11 +425,16 @@ const CrmPage: React.FC = () => {
     };
 
     const handleCustomerSelect = async (customerId: number | undefined) => {
+        if (isDirectLeadEdit) return;
         const turn = ++customerSelectTurn.current;
-        // Bỏ kết quả của lần chọn trước (Lead cũ được gắn do chọn khách, cờ khách quay lại).
+        // Bỏ kết quả của lần chọn trước (Lead cũ được gắn do chọn khách, cờ khách quay lại, các trường đã tự điền).
         if (leadIdFromSelectRef.current) {
             leadIdFromSelectRef.current = false;
             setEditingLeadId(null);
+        }
+        if (autoFilledFromSelectRef.current) {
+            autoFilledFromSelectRef.current = false;
+            formLead.resetFields(['name', 'phone', 'lead_source', 'lead_status', 'potential_value', 'assigned_to_id']);
         }
         setIsReturningCustomer(false);
         setSalesCheckState('idle');
@@ -445,6 +456,7 @@ const CrmPage: React.FC = () => {
 
             if (hasOrders || isExistingCustomer) {
                 setIsReturningCustomer(true);
+                autoFilledFromSelectRef.current = true;
                 formLead.setFieldsValue({ lead_source: 'RETURNING_CUSTOMER' });
                 if (isExistingLead) {
                     // Existing lead - will update instead of creating new
@@ -468,6 +480,8 @@ const CrmPage: React.FC = () => {
     const handleEditLead = (lead: any) => {
         resetCustomerSelectCheck();
         leadIdFromSelectRef.current = false;
+        autoFilledFromSelectRef.current = false;
+        setIsDirectLeadEdit(true);
         setEditingLeadId(lead.id);
         setIsNewCustomerMode(false); // Default to existing customer mode technically, but for editing we reuse the form
         // Pre-fill
@@ -1210,7 +1224,7 @@ const CrmPage: React.FC = () => {
                     {!isNewCustomerMode ? (
                         <>
                         <Form.Item label="Khách hàng có sẵn" name="customer_id" rules={[{ required: !isNewCustomerMode }]}>
-                            <Select showSearch placeholder="Tìm theo tên/sđt" optionFilterProp="label" options={customerOptionsForLead} allowClear onChange={(v) => handleCustomerSelect(v ?? undefined)} />
+                            <Select showSearch placeholder="Tìm theo tên/sđt" optionFilterProp="label" options={customerOptionsForLead} allowClear disabled={isDirectLeadEdit} onChange={(v) => handleCustomerSelect(v ?? undefined)} />
                         </Form.Item>
                         {isReturningCustomer && (
                             <div style={{ background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 6, padding: '8px 12px', marginBottom: 12 }}>
@@ -1251,7 +1265,7 @@ const CrmPage: React.FC = () => {
                             </Form.Item>
                         </Col>
                     </Row>
-                    <Button type="link" onClick={() => { setIsNewCustomerMode(!isNewCustomerMode); formLead.resetFields(['name', 'phone', 'customer_id']); handleCustomerSelect(undefined); }}>
+                    <Button type="link" disabled={isDirectLeadEdit} onClick={() => { setIsNewCustomerMode(!isNewCustomerMode); formLead.resetFields(['name', 'phone', 'customer_id']); handleCustomerSelect(undefined); }}>
                         {isNewCustomerMode ? "Chọn KH có sẵn" : "+ Thêm KH Mới"}
                     </Button>
                 </Form>
