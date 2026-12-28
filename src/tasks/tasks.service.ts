@@ -415,6 +415,23 @@ export class TasksService {
             .map(({ task_id, start_time }) => ({ task_id, start_time }));
     }
 
+    async getMyRunningTimer(user: any) {
+        const rawId = typeof user === 'number' ? user : (user?.id ?? user?.userId);
+        const userId = Number(rawId);
+        if (!Number.isInteger(userId) || userId <= 0 || userId > 2147483647) {
+            return null;
+        }
+        const log = await this.timeLogRepo.findOne({
+            where: { user_id: userId, end_time: IsNull() },
+            select: { id: true, task_id: true, user_id: true, start_time: true },
+            order: { start_time: 'DESC' },
+        });
+        if (!log || log.end_time != null || (log.user_id != null && Number(log.user_id) !== userId)) {
+            return null;
+        }
+        return { id: log.id, task_id: log.task_id, start_time: log.start_time };
+    }
+
     async getTaskLogs(taskId: number, user?: any) {
         const query = this.taskRepo.createQueryBuilder('task')
             .leftJoin('task.project', 'project')

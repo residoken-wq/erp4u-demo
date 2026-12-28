@@ -8,6 +8,7 @@ import duration from 'dayjs/plugin/duration.js';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as labels from '../../utils/projectLabels.ts';
+import * as taskFilters from '../../utils/projectTaskFilters.ts';
 import * as brand from '../../theme/brand.ts';
 
 const { createElement: h } = React;
@@ -71,11 +72,12 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
     const api = {
       get: async (url: string) => {
         getUrls.push(url);
-        return {
-          data: [
-            { id: 1, user_id: 7, start_time: new Date(Date.now() - 5000).toISOString(), end_time: null },
-          ],
-        };
+        if (url === '/tasks/my-running-timer') {
+          return {
+            data: { id: 1, task_id: 202, start_time: new Date(Date.now() - 5000).toISOString() },
+          };
+        }
+        return { data: null };
       },
       post: async (url: string, body: any) => {
         postCalls.push({ url, body });
@@ -126,12 +128,21 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
       assert.equal(getUrls.length, 0);
     });
 
-    await t.test('legacy mode without runningSince/runningLoaded calls /tasks/:id/logs', async () => {
+    await t.test('uncontrolled mode without runningSince/runningLoaded calls GET /tasks/my-running-timer once even across multiple TaskTimers', async () => {
       await act(async () => {
-        root.render(h(TaskTimer, { taskId: 202 }));
+        root.render(
+          h(
+            'div',
+            null,
+            h(TaskTimer, { taskId: 202 }),
+            h(TaskTimer, { taskId: 203 }),
+            h(TaskTimer, { taskId: 204 }),
+          ),
+        );
       });
-      assert.deepEqual(getUrls, ['/tasks/202/logs']);
+      assert.deepEqual(getUrls, ['/tasks/my-running-timer']);
       assert.match(dom.window.document.body.textContent || '', /Dừng/);
+      assert.match(dom.window.document.body.textContent || '', /Bắt đầu làm/);
     });
 
     await t.test('ProjectDetailPage loads /tasks/timers/running once and passes runningSince/runningLoaded/onUpdate to TaskTimer', async () => {
@@ -203,8 +214,13 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
         },
         '@ant-design/icons': new Proxy({}, { get: () => () => null }),
         dayjs,
-        'react-router-dom': { useParams: () => ({ id: '99' }), useNavigate: () => () => {} },
+        'react-router-dom': {
+          useParams: () => ({ id: '99' }),
+          useNavigate: () => () => {},
+          useSearchParams: () => [new URLSearchParams(), () => {}],
+        },
         '../utils/projectLabels': labels,
+        '../utils/projectTaskFilters': taskFilters,
         '../theme/brand': brand,
         '../utils/api': { default: pageApi, __esModule: true },
         '../components/TaskTimer': {
@@ -321,11 +337,11 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
       try {
         const switchApi = {
           get: async (url: string) => {
-            if (url === '/tasks/401/logs') {
+            if (url === '/tasks/my-running-timer') {
               await firstLogsGate;
-              return { data: [{ id: 1, user_id: 7, start_time: new Date().toISOString(), end_time: null }] };
+              return { data: { id: 1, task_id: 401, start_time: new Date().toISOString() } };
             }
-            return { data: [] };
+            return { data: null };
           },
           post: async () => ({ data: {} }),
         };
@@ -424,8 +440,13 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
         },
         '@ant-design/icons': new Proxy({}, { get: () => () => null }),
         dayjs,
-        'react-router-dom': { useParams: () => ({ id: '99' }), useNavigate: () => () => {} },
+        'react-router-dom': {
+          useParams: () => ({ id: '99' }),
+          useNavigate: () => () => {},
+          useSearchParams: () => [new URLSearchParams(), () => {}],
+        },
         '../utils/projectLabels': labels,
+        '../utils/projectTaskFilters': taskFilters,
         '../theme/brand': brand,
         '../utils/api': { default: pageApi, __esModule: true },
         '../components/TaskTimer': {

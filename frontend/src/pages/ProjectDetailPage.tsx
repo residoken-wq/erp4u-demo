@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented } from 'antd';
-import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined, SearchOutlined } from '@ant-design/icons';
-import { useParams, useNavigate } from 'react-router-dom';
+import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined, SearchOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     PROJECT_STATUS_COLORS,
     formatProjectCost,
@@ -11,6 +11,16 @@ import {
     projectStatusLabel,
     taskStatusColor,
 } from '../utils/projectLabels';
+import {
+    applyProjectTaskFiltersToSearchParams,
+    clearProjectTaskFilterSearchParams,
+    filterProjectTasks,
+    groupProjectTasks,
+    hasProjectTaskUrlParams,
+    parseProjectTaskFilters,
+    ProjectTaskGroupBy,
+    ProjectTaskStatusFilter,
+} from '../utils/projectTaskFilters';
 import { TEXT_MUTED_AA } from '../theme/brand';
 import api from '../utils/api';
 import dayjs from 'dayjs';
@@ -26,6 +36,7 @@ const { Title, Text } = Typography;
 const ProjectDetailPage: React.FC = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PROJECTS');
     const currentUser = (() => {
@@ -33,8 +44,12 @@ const ProjectDetailPage: React.FC = () => {
         catch { return {}; }
     })();
 
+    const initialTaskFilters = parseProjectTaskFilters(
+        searchParams,
+        localStorage.getItem('project_tasks_view_mode'),
+    );
     const [project, setProject] = useState<any>(null);
-    const [taskView, setTaskView] = useState<'list' | 'kanban'>(() => (localStorage.getItem('project_tasks_view_mode') === 'kanban' ? 'kanban' : 'list'));
+    const [taskView, setTaskView] = useState<'list' | 'kanban'>(initialTaskFilters.view);
     const { canView: canViewProjects, canUpdate: canUpdateProjects } = usePermission('PROJECTS');
     const [costSummary, setCostSummary] = useState<any>(null);
     const [milestones, setMilestones] = useState<any[]>([]);
@@ -44,9 +59,14 @@ const ProjectDetailPage: React.FC = () => {
     const [runningTimersError, setRunningTimersError] = useState(false);
     const [loading, setLoading] = useState(false);
     const [updatingTaskId, setUpdatingTaskId] = useState<number | null>(null);
-    const [taskSearch, setTaskSearch] = useState('');
-    const [taskStatusFilter, setTaskStatusFilter] = useState<string | undefined>(undefined);
-    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<number | 'none' | undefined>(undefined);
+    const [taskSearch, setTaskSearch] = useState(initialTaskFilters.q);
+    const [taskStatusFilter, setTaskStatusFilter] = useState<ProjectTaskStatusFilter | undefined>(initialTaskFilters.status);
+    const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<number | 'none' | undefined>(initialTaskFilters.assignee);
+    const [taskGroupBy, setTaskGroupBy] = useState<ProjectTaskGroupBy>(initialTaskFilters.group);
+    const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+    const [activeTab, setActiveTab] = useState<string>(() =>
+        hasProjectTaskUrlParams(searchParams) ? 'tasks' : 'overview'
+    );
 
     // Task Modal
     const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -68,6 +88,40 @@ const ProjectDetailPage: React.FC = () => {
     const timerFetchSeq = React.useRef(0);
     const currentIdRef = React.useRef(id);
     currentIdRef.current = id;
+    const prevProjectIdRef = React.useRef(id);
+    const searchParamsKey = searchParams.toString();
+
+    const updateTaskFilters = (patch: Partial<{
+        q: string;
+        status: ProjectTaskStatusFilter | undefined;
+        assignee: number | 'none' | undefined;
+        view: 'list' | 'kanban';
+        group: ProjectTaskGroupBy;
+    }>) => {
+        const nextState = {
+            q: 'q' in patch ? (patch.q ?? '') : taskSearch,
+            status: 'status' in patch ? patch.status : taskStatusFilter,
+            assignee: 'assignee' in patch ? patch.assignee : taskAssigneeFilter,
+            view: 'view' in patch ? (patch.view ?? 'list') : taskView,
+            group: 'group' in patch ? (patch.group ?? 'none') : taskGroupBy,
+        };
+        if ('q' in patch) setTaskSearch(nextState.q);
+        if ('status' in patch) setTaskStatusFilter(nextState.status);
+        if ('assignee' in patch) setTaskAssigneeFilter(nextState.assignee);
+        if ('view' in patch) {
+            setTaskView(nextState.view);
+            localStorage.setItem('project_tasks_view_mode', nextState.view);
+        }
+        if ('group' in patch) {
+            setTaskGroupBy(nextState.group);
+            setCollapsedGroups({});
+        }
+        setSearchParams(applyProjectTaskFiltersToSearchParams(searchParams, nextState), { replace: true });
+    };
+
+    const toggleGroupCollapsed = (groupKey: string) => {
+        setCollapsedGroups((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+    };
 
     const buildRunningTimerMap = (data: unknown): Record<number, string> => {
         const timerMap: Record<number, string> = {};
@@ -134,6 +188,8 @@ const ProjectDetailPage: React.FC = () => {
     };
 
     useEffect(() => {
+        const isProjectSwitch = prevProjectIdRef.current !== id;
+        prevProjectIdRef.current = id;
         setProject(null);
         setMilestones([]);
         setCostSummary(null);
@@ -149,12 +205,38 @@ const ProjectDetailPage: React.FC = () => {
         setIsMembersModalOpen(false);
         membersForm.resetFields();
         setUpdatingTaskId(null);
-        setTaskSearch('');
-        setTaskStatusFilter(undefined);
-        setTaskAssigneeFilter(undefined);
+        if (isProjectSwitch) {
+            setTaskSearch('');
+            setTaskStatusFilter(undefined);
+            setTaskAssigneeFilter(undefined);
+            setTaskGroupBy('none');
+            setCollapsedGroups({});
+            setTaskView(localStorage.getItem('project_tasks_view_mode') === 'kanban' ? 'kanban' : 'list');
+            setActiveTab('overview');
+            if (hasProjectTaskUrlParams(searchParams)) {
+                setSearchParams(clearProjectTaskFilterSearchParams(searchParams), { replace: true });
+            }
+        }
         fetchProject();
         return () => { fetchSeq.current++; timerFetchSeq.current++; };
     }, [id]);
+
+    useEffect(() => {
+        if (prevProjectIdRef.current !== id) return;
+        const parsed = parseProjectTaskFilters(
+            searchParams,
+            localStorage.getItem('project_tasks_view_mode'),
+        );
+        if (parsed.q || taskSearch.trim()) {
+            setTaskSearch(parsed.q);
+        }
+        setTaskStatusFilter(parsed.status);
+        setTaskAssigneeFilter(parsed.assignee);
+        setTaskGroupBy(parsed.group);
+        if (searchParams.has('view')) {
+            setTaskView(parsed.view);
+        }
+    }, [searchParamsKey]);
 
     const handleSaveMilestone = async (values: any) => {
         if (editingMilestone ? !canUpdate : !canCreate) return;
@@ -256,15 +338,15 @@ const ProjectDetailPage: React.FC = () => {
     if (!project) return <div style={{ padding: 40, textAlign: 'center' }}>Đang tải chi tiết dự án...</div>;
 
     const allTasks: any[] = project.tasks || [];
-    const taskQuery = taskSearch.trim().toLowerCase();
-    const taskAssigneeId = (t: any) => t.assignee_id ?? t.assignee?.id ?? null;
-    const filteredTasks = allTasks.filter((t) =>
-        (!taskQuery || String(t.title || '').toLowerCase().includes(taskQuery))
-        && (!taskStatusFilter || t.status === taskStatusFilter)
-        && (taskAssigneeFilter === undefined
-            || (taskAssigneeFilter === 'none' ? taskAssigneeId(t) == null : taskAssigneeId(t) === taskAssigneeFilter)),
-    );
-    const taskFilterActive = Boolean(taskQuery || taskStatusFilter || taskAssigneeFilter !== undefined);
+    const filteredTasks = filterProjectTasks(allTasks, {
+        q: taskSearch,
+        status: taskStatusFilter,
+        assignee: taskAssigneeFilter,
+    });
+    const taskFilterActive = Boolean(taskSearch.trim() || taskStatusFilter || taskAssigneeFilter !== undefined);
+    const taskGroups = taskView === 'list' && taskGroupBy !== 'none'
+        ? groupProjectTasks(filteredTasks, taskGroupBy)
+        : [];
     const assigneeFilterOptions = [
         ...Array.from(new Map(allTasks.filter((t) => t.assignee?.id != null).map((t) => [t.assignee.id, t.assignee.full_name || `#${t.assignee.id}`])).entries())
             .map(([value, label]) => ({ value, label: String(label) })),
@@ -283,6 +365,101 @@ const ProjectDetailPage: React.FC = () => {
         });
         setIsTaskModalOpen(true);
     };
+
+    const taskColumns = [
+        {
+            title: 'Công việc', dataIndex: 'title', width: 220, fixed: 'left' as const, ellipsis: { showTitle: false },
+            sorter: (a: any, b: any) => String(a.title || '').localeCompare(String(b.title || ''), 'vi'),
+            render: (t: string) => <Tooltip title={t} placement="topLeft"><Text strong>{t}</Text></Tooltip>,
+        },
+        {
+            title: 'Trạng thái', dataIndex: 'status', width: 140,
+            render: (s: string, r: any) => {
+                const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
+                if (access.canChangeStatus) {
+                    return (
+                        <Select
+                            size="small"
+                            variant="borderless"
+                            aria-label="Đổi trạng thái công việc"
+                            value={s}
+                            loading={updatingTaskId === r.id}
+                            style={{ width: 128, marginLeft: -7 }}
+                            popupMatchSelectWidth={false}
+                            onChange={(val) => handleQuickTaskStatusChange(r.id, val)}
+                        >
+                            {(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map(st => (
+                                <Option key={st} value={st}>
+                                    <Tag color={taskStatusColor(st)} style={{ marginRight: 0 }}>{projectStatusLabel(st)}</Tag>
+                                </Option>
+                            ))}
+                        </Select>
+                    );
+                }
+                return <Tag color={taskStatusColor(s)}>{projectStatusLabel(s)}</Tag>;
+            }
+        },
+        {
+            title: 'Người phụ trách', dataIndex: 'assignee', width: 150, ellipsis: { showTitle: false },
+            render: (u: any) => u?.full_name
+                ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
+                : <span style={{ color: TEXT_MUTED_AA }}>Chưa giao</span>
+        },
+        {
+            title: 'Chi phí', key: 'cost', width: 140, align: 'right' as const,
+            render: (r: any) => {
+                const actual = formatProjectCost(r.actual_cost);
+                const estimated = formatProjectCost(r.estimated_cost);
+                if (actual === '-' && estimated === '-') return emptyCell;
+                return (
+                    <div style={{ lineHeight: 1.35, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        <div><Text style={{ fontSize: 12, color: TEXT_MUTED_AA }}>Thực tế </Text>{actual === '-' ? <span style={{ color: TEXT_MUTED_AA }}>—</span> : <Text type="danger">{actual}</Text>}</div>
+                        <div><Text style={{ fontSize: 12, color: TEXT_MUTED_AA }}>Dự toán {estimated === '-' ? '—' : estimated}</Text></div>
+                    </div>
+                );
+            }
+        },
+        {
+            title: 'Thời hạn', key: 'schedule', width: 130,
+            sorter: (a: any, b: any) => (a.due_date ? dayjs(a.due_date).valueOf() : Infinity) - (b.due_date ? dayjs(b.due_date).valueOf() : Infinity),
+            render: (r: any) => {
+                if (!r.start_date && !r.due_date) return emptyCell;
+                const overdue = r.due_date && isTaskOverdue(r.due_date, r.status);
+                return (
+                    <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                        <Text style={{ color: TEXT_MUTED_AA }}>{r.start_date ? dayjs(r.start_date).format('DD/MM') : '—'} → </Text>
+                        <Text type={overdue ? 'danger' : undefined} strong={Boolean(overdue)} style={!r.due_date ? { color: TEXT_MUTED_AA } : undefined}>{r.due_date ? dayjs(r.due_date).format('DD/MM/YY') : '—'}</Text>
+                    </span>
+                );
+            }
+        },
+        {
+            title: 'Thao tác',
+            key: 'timer',
+            width: 150,
+            align: 'right' as const,
+            render: (r: any) => {
+                const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
+                return (
+                    <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
+                        <TaskTimer
+                            taskId={r.id}
+                            compact
+                            hideStartButton={r.status === 'DONE'}
+                            runningSince={runningTimers[r.id] ?? null}
+                            runningLoaded={runningTimersLoaded}
+                            onUpdate={fetchProject}
+                        />
+                        {access.canChangeStatus && (
+                            <Tooltip title="Sửa công việc">
+                                <Button type="text" size="small" aria-label="Sửa công việc" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => openTaskModal(r)} />
+                            </Tooltip>
+                        )}
+                    </div>
+                );
+            }
+        }
+    ];
 
     const items = [
         {
@@ -400,14 +577,14 @@ const ProjectDetailPage: React.FC = () => {
                 <div style={{ animation: 'fadeIn 0.3s', paddingBottom: 72 }}>
                     <div className={isMobile ? 'task-toolbar task-toolbar-mobile' : 'task-toolbar'}>
                         <div className="task-toolbar-left">
-                            <Segmented value={taskView} onChange={v => { setTaskView(v as 'list' | 'kanban'); localStorage.setItem('project_tasks_view_mode', String(v)); }} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
+                            <Segmented value={taskView} onChange={v => updateTaskFilters({ view: v as 'list' | 'kanban' })} options={[{ label: 'Danh sách', value: 'list' }, { label: 'Kanban', value: 'kanban' }]} />
                             <Input
                                 allowClear
                                 prefix={<SearchOutlined style={{ color: '#9CA3AF' }} />}
                                 placeholder="Tìm công việc..."
                                 aria-label="Tìm công việc"
                                 value={taskSearch}
-                                onChange={(e) => setTaskSearch(e.target.value)}
+                                onChange={(e) => updateTaskFilters({ q: e.target.value })}
                                 className="task-toolbar-search"
                                 style={isMobile ? { width: '100%' } : undefined}
                             />
@@ -416,7 +593,7 @@ const ProjectDetailPage: React.FC = () => {
                                 placeholder="Trạng thái"
                                 aria-label="Lọc theo trạng thái"
                                 value={taskStatusFilter}
-                                onChange={(v) => setTaskStatusFilter(v)}
+                                onChange={(v) => updateTaskFilters({ status: v ? (v as ProjectTaskStatusFilter) : undefined })}
                                 style={{ width: 145 }}
                                 options={(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map((st) => ({ value: st, label: projectStatusLabel(st) }))}
                             />
@@ -427,10 +604,23 @@ const ProjectDetailPage: React.FC = () => {
                                 placeholder="Người phụ trách"
                                 aria-label="Lọc theo người phụ trách"
                                 value={taskAssigneeFilter}
-                                onChange={(v) => setTaskAssigneeFilter(v)}
+                                onChange={(v) => updateTaskFilters({ assignee: v == null || String(v) === '' ? undefined : (v === 'none' ? 'none' : Number(v)) })}
                                 style={{ width: 170 }}
                                 options={assigneeFilterOptions}
                             />
+                            {taskView === 'list' && (
+                                <Select
+                                    aria-label="Nhóm theo"
+                                    value={taskGroupBy}
+                                    onChange={(v) => updateTaskFilters({ group: (v || 'none') as ProjectTaskGroupBy })}
+                                    style={{ width: 195 }}
+                                    options={[
+                                        { value: 'none', label: 'Nhóm theo: Không' },
+                                        { value: 'status', label: 'Nhóm theo: Trạng thái' },
+                                        { value: 'assignee', label: 'Nhóm theo: Người phụ trách' },
+                                    ]}
+                                />
+                            )}
                         </div>
                         {canCreate && <Button type="primary" className="task-toolbar-cta" icon={<PlusOutlined />} onClick={() => { setEditingTask(null); taskForm.resetFields(); setIsTaskModalOpen(true); }}>Thêm công việc</Button>}
                     </div>
@@ -454,107 +644,68 @@ const ProjectDetailPage: React.FC = () => {
                             <Button size="small" onClick={retryRunningTimers}>Thử lại</Button>
                         </div>
                     )}
-                    <Table
-                        dataSource={filteredTasks}
-                        rowKey="id"
-                        size="middle"
-                        scroll={{ x: 930 }}
-                        locale={{ emptyText: <span style={{ color: TEXT_MUTED_AA }}>{taskFilterActive ? 'Không có công việc khớp bộ lọc' : 'Dự án chưa có công việc'}</span> }}
-                        columns={[
-                            {
-                                title: 'Công việc', dataIndex: 'title', width: 220, fixed: 'left' as const, ellipsis: { showTitle: false },
-                                sorter: (a: any, b: any) => String(a.title || '').localeCompare(String(b.title || ''), 'vi'),
-                                render: (t: string) => <Tooltip title={t} placement="topLeft"><Text strong>{t}</Text></Tooltip>,
-                            },
-                            {
-                                title: 'Trạng thái', dataIndex: 'status', width: 140,
-                                render: (s: string, r: any) => {
-                                    const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
-                                    if (access.canChangeStatus) {
-                                        return (
-                                            <Select
-                                                size="small"
-                                                variant="borderless"
-                                                aria-label="Đổi trạng thái công việc"
-                                                value={s}
-                                                loading={updatingTaskId === r.id}
-                                                style={{ width: 128, marginLeft: -7 }}
-                                                popupMatchSelectWidth={false}
-                                                onChange={(val) => handleQuickTaskStatusChange(r.id, val)}
-                                            >
-                                                {(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map(st => (
-                                                    <Option key={st} value={st}>
-                                                        <Tag color={taskStatusColor(st)} style={{ marginRight: 0 }}>{projectStatusLabel(st)}</Tag>
-                                                    </Option>
-                                                ))}
-                                            </Select>
-                                        );
-                                    }
-                                    return <Tag color={taskStatusColor(s)}>{projectStatusLabel(s)}</Tag>;
-                                }
-                            },
-                            {
-                                title: 'Người phụ trách', dataIndex: 'assignee', width: 150, ellipsis: { showTitle: false },
-                                render: (u: any) => u?.full_name
-                                    ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
-                                    : <span style={{ color: TEXT_MUTED_AA }}>Chưa giao</span>
-                            },
-                            {
-                                title: 'Chi phí', key: 'cost', width: 140, align: 'right' as const,
-                                render: (r: any) => {
-                                    const actual = formatProjectCost(r.actual_cost);
-                                    const estimated = formatProjectCost(r.estimated_cost);
-                                    if (actual === '-' && estimated === '-') return emptyCell;
-                                    return (
-                                        <div style={{ lineHeight: 1.35, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                                            <div><Text style={{ fontSize: 12, color: TEXT_MUTED_AA }}>Thực tế </Text>{actual === '-' ? <span style={{ color: TEXT_MUTED_AA }}>—</span> : <Text type="danger">{actual}</Text>}</div>
-                                            <div><Text style={{ fontSize: 12, color: TEXT_MUTED_AA }}>Dự toán {estimated === '-' ? '—' : estimated}</Text></div>
-                                        </div>
-                                    );
-                                }
-                            },
-                            {
-                                title: 'Thời hạn', key: 'schedule', width: 130,
-                                sorter: (a: any, b: any) => (a.due_date ? dayjs(a.due_date).valueOf() : Infinity) - (b.due_date ? dayjs(b.due_date).valueOf() : Infinity),
-                                render: (r: any) => {
-                                    if (!r.start_date && !r.due_date) return emptyCell;
-                                    const overdue = r.due_date && isTaskOverdue(r.due_date, r.status);
-                                    return (
-                                        <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                                            <Text style={{ color: TEXT_MUTED_AA }}>{r.start_date ? dayjs(r.start_date).format('DD/MM') : '—'} → </Text>
-                                            <Text type={overdue ? 'danger' : undefined} strong={Boolean(overdue)} style={!r.due_date ? { color: TEXT_MUTED_AA } : undefined}>{r.due_date ? dayjs(r.due_date).format('DD/MM/YY') : '—'}</Text>
-                                        </span>
-                                    );
-                                }
-                            },
-                            {
-                                title: 'Thao tác',
-                                key: 'timer',
-                                width: 150,
-                                align: 'right' as const,
-                                render: (r: any) => {
-                                    const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
-                                    return (
-                                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
-                                            <TaskTimer
-                                                taskId={r.id}
-                                                compact
-                                                hideStartButton={r.status === 'DONE'}
-                                                runningSince={runningTimers[r.id] ?? null}
-                                                runningLoaded={runningTimersLoaded}
-                                                onUpdate={fetchProject}
+                    {taskGroupBy === 'none' || filteredTasks.length === 0 ? (
+                        <Table
+                            dataSource={filteredTasks}
+                            rowKey="id"
+                            size="middle"
+                            scroll={{ x: 930 }}
+                            locale={{ emptyText: <span style={{ color: TEXT_MUTED_AA }}>{taskFilterActive ? 'Không có công việc khớp bộ lọc' : 'Dự án chưa có công việc'}</span> }}
+                            columns={taskColumns}
+                        />
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            {taskGroups.map((group) => {
+                                const isCollapsed = Boolean(collapsedGroups[group.key]);
+                                return (
+                                    <div key={group.key} data-task-group={group.key} style={{ border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden' }}>
+                                        <button
+                                            type="button"
+                                            aria-expanded={!isCollapsed}
+                                            onClick={() => toggleGroupCollapsed(group.key)}
+                                            style={{
+                                                width: '100%',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                padding: '10px 14px',
+                                                background: '#fafafa',
+                                                border: 'none',
+                                                borderBottom: isCollapsed ? 'none' : '1px solid #f0f0f0',
+                                                cursor: 'pointer',
+                                                textAlign: 'left',
+                                            }}
+                                        >
+                                            <Space size={8}>
+                                                {isCollapsed ? <RightOutlined style={{ fontSize: 12, color: TEXT_MUTED_AA }} /> : <DownOutlined style={{ fontSize: 12, color: TEXT_MUTED_AA }} />}
+                                                {taskGroupBy === 'status' ? (
+                                                    <Tag color={group.color} style={{ marginRight: 0 }}>{group.label}</Tag>
+                                                ) : (
+                                                    <Space size={6}>
+                                                        <Avatar size={20} icon={<UserOutlined />} />
+                                                        <Text strong={!group.isUnassigned} style={group.isUnassigned ? { color: TEXT_MUTED_AA } : undefined}>
+                                                            {group.label}
+                                                        </Text>
+                                                    </Space>
+                                                )}
+                                                <Text style={{ color: TEXT_MUTED_AA, fontSize: 13 }}>({group.tasks.length})</Text>
+                                            </Space>
+                                        </button>
+                                        {!isCollapsed && (
+                                            <Table
+                                                dataSource={group.tasks}
+                                                rowKey="id"
+                                                size="middle"
+                                                pagination={false}
+                                                scroll={{ x: 930 }}
+                                                columns={taskColumns}
                                             />
-                                            {access.canChangeStatus && (
-                                                <Tooltip title="Sửa công việc">
-                                                    <Button type="text" size="small" aria-label="Sửa công việc" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => openTaskModal(r)} />
-                                                </Tooltip>
-                                            )}
-                                        </div>
-                                    );
-                                }
-                            }
-                        ]}
-                    />
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                     </>
                     )}
                 </div>
@@ -692,7 +843,7 @@ const ProjectDetailPage: React.FC = () => {
                     </div>
                 </div>
 
-                <Tabs defaultActiveKey="overview" items={items} tabBarStyle={{ marginBottom: 24 }} />
+                <Tabs activeKey={activeTab} onChange={setActiveTab} items={items} tabBarStyle={{ marginBottom: 24 }} />
             </Card>
 
             <Modal

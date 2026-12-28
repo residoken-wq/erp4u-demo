@@ -109,7 +109,10 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       }),
       findOne: jest.fn(async ({ where }: any) => {
         const found = timeLogs.find(
-          (l) => l.task_id === where?.task_id && l.user_id === where?.user_id && !l.end_time,
+          (l) =>
+            (where?.task_id === undefined || l.task_id === where.task_id) &&
+            l.user_id === where?.user_id &&
+            !l.end_time,
         );
         return found ? { ...found } : null;
       }),
@@ -540,6 +543,64 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       const methodNames = Object.getOwnPropertyNames(TasksController.prototype);
       expect(methodNames.indexOf('getRunningTimers')).toBeLessThan(methodNames.indexOf('update'));
       expect(methodNames.indexOf('getRunningTimers')).toBeLessThan(methodNames.indexOf('getLogs'));
+    });
+
+    it('getMyRunningTimer returns only active timer of current user (or null) in one query', async () => {
+      const service = await createService();
+      const t1 = new Date('2026-12-26T08:00:00.000Z');
+      const t2 = new Date('2026-12-26T09:00:00.000Z');
+      timeLogs.push(
+        { id: 1, task_id: 10, user_id: 21, start_time: t2, end_time: null, description: 'other user' },
+        { id: 2, task_id: 11, user_id: 20, start_time: t2, end_time: new Date('2026-12-26T09:30:00.000Z') },
+        { id: 3, task_id: 12, user_id: 20, start_time: t1, end_time: null, description: 'active mine' },
+      );
+
+      const mine = await service.getMyRunningTimer({ id: 20 });
+      expect(mockTimeLogRepo.findOne).toHaveBeenCalledTimes(1);
+      expect(mockTimeLogRepo.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { user_id: 20, end_time: expect.anything() },
+          select: { id: true, task_id: true, user_id: true, start_time: true },
+        }),
+      );
+      expect(mine).toEqual({ id: 3, task_id: 12, start_time: t1 });
+      expect(mine).not.toHaveProperty('user_id');
+      expect(mine).not.toHaveProperty('description');
+
+      expect(await service.getMyRunningTimer({ id: 99 })).toBeNull();
+
+      mockTimeLogRepo.findOne.mockClear();
+      expect(await service.getMyRunningTimer({ id: 0 })).toBeNull();
+      expect(await service.getMyRunningTimer(undefined)).toBeNull();
+      expect(mockTimeLogRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('exposes GET /tasks/my-running-timer with AUTH tier before :id routes and delegates req.user', async () => {
+      const service = await createService();
+      const spy = jest.spyOn(service, 'getMyRunningTimer').mockResolvedValue({
+        id: 3,
+        task_id: 12,
+        start_time: new Date('2026-12-26T08:00:00.000Z'),
+      });
+      const controller = new TasksController(service);
+
+      const result = await controller.getMyRunningTimer({ user: { id: 20 } });
+      expect(spy).toHaveBeenCalledWith({ id: 20 });
+      expect(result).toMatchObject({ id: 3, task_id: 12 });
+
+      const rbac = Reflect.getMetadata(RBAC_KEY, TasksController.prototype.getMyRunningTimer);
+      expect(rbac).toEqual({ tier: 'AUTH' });
+      const routePath = Reflect.getMetadata(PATH_METADATA, TasksController.prototype.getMyRunningTimer);
+      expect(routePath).toBe('my-running-timer');
+
+      const methodNames = Object.getOwnPropertyNames(TasksController.prototype);
+      const idx = methodNames.indexOf('getMyRunningTimer');
+      expect(idx).toBeGreaterThan(-1);
+      expect(idx).toBeLessThan(methodNames.indexOf('update'));
+      expect(idx).toBeLessThan(methodNames.indexOf('remove'));
+      expect(idx).toBeLessThan(methodNames.indexOf('startTimer'));
+      expect(idx).toBeLessThan(methodNames.indexOf('stopTimer'));
+      expect(idx).toBeLessThan(methodNames.indexOf('getLogs'));
     });
   });
 

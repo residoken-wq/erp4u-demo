@@ -8,6 +8,32 @@ import { getApiErrorMessage } from '../utils/projectLabels';
 
 dayjs.extend(duration);
 
+interface RunningTimerPayload {
+    id?: number;
+    task_id?: number;
+    start_time?: string | null;
+}
+
+let inFlightMyRunningTimer: {
+    userKey: string;
+    promise: Promise<RunningTimerPayload | null>;
+} | null = null;
+
+function fetchMyRunningTimerOnce(userKey: string): Promise<RunningTimerPayload | null> {
+    if (inFlightMyRunningTimer && inFlightMyRunningTimer.userKey === userKey) {
+        return inFlightMyRunningTimer.promise;
+    }
+    const promise = api.get('/tasks/my-running-timer')
+        .then((res) => (res?.data && typeof res.data === 'object' ? (res.data as RunningTimerPayload) : null))
+        .finally(() => {
+            if (inFlightMyRunningTimer?.promise === promise) {
+                inFlightMyRunningTimer = null;
+            }
+        });
+    inFlightMyRunningTimer = { userKey, promise };
+    return promise;
+}
+
 interface TaskTimerProps {
     taskId: number;
     onUpdate?: () => void;
@@ -101,16 +127,14 @@ const TaskTimer: React.FC<TaskTimerProps> = ({
         setSeconds(0);
         const checkRunningTimer = async () => {
             try {
-                // Check if user has an active timer for this task
-                // We need an endpoint to check active status specifically, or we check logs
-                const res = await api.get(`/tasks/${taskId}/logs`);
+                const running = await fetchMyRunningTimerOnce(String(user.id ?? 'anon'));
                 if (!active || !mountedRef.current || taskSeqRef.current !== reqSeq) return;
-                const logs = res.data;
-                const activeLog = Array.isArray(logs)
-                    ? logs.find((l: any) => l.user_id === user.id && !l.end_time)
-                    : null;
+                const matchedStart =
+                    running && Number(running.task_id) === Number(taskId)
+                        ? running.start_time
+                        : null;
 
-                applyRunningStart(activeLog ? activeLog.start_time : null);
+                applyRunningStart(matchedStart);
             } catch (e) {
                 if (!active || !mountedRef.current || taskSeqRef.current !== reqSeq) return;
                 console.error('Lỗi kiểm tra bộ đếm giờ', e);
