@@ -1125,7 +1125,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/TasksPage.tsx:530',
             'frontend/src/pages/ProjectsPage.tsx:207',
             'frontend/src/pages/ProjectDetailPage.tsx:563',
-            'frontend/src/pages/ProjectDetailPage.tsx:737',
+            'frontend/src/pages/ProjectDetailPage.tsx:753',
             'frontend/src/components/TaskTimer.tsx:131',
             'frontend/src/components/TaskTimer.tsx:152',
             'frontend/src/components/TaskTimer.tsx:191',
