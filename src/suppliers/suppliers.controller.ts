@@ -1,11 +1,14 @@
 import { AnyPerm, AuthOnly, RequireAnyPermission } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Body, Param, Put, Patch, Delete, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Put, Patch, Delete, Query, Req, UseGuards, Optional, Inject } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
 import { SuppliersService } from './suppliers.service';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { CostVisible } from '../auth/cost-visibility';
+import { PermissionCacheService } from '../auth/permission-cache.service';
+import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
+import { sanitizeBookingForUser } from '../products/booking-visibility.helper';
 
 @Controller('suppliers')
 @CorePackage()
@@ -14,7 +17,11 @@ import { CostVisible } from '../auth/cost-visibility';
   purchaseKeys: ['cost_per_unit', 'cost_price', 'price'],
 })
 export class SuppliersController {
-  constructor(private readonly s: SuppliersService) { }
+  constructor(
+    private readonly s: SuppliersService,
+    @Optional() private readonly permCacheService?: PermissionCacheService,
+    @Optional() @Inject(ENTITLEMENT_PROVIDER) private readonly entitlements?: EntitlementProvider,
+  ) { }
 
   // --- CRUD NHÀ CUNG CẤP ---
 
@@ -36,8 +43,8 @@ export class SuppliersController {
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
   @Get(':id')
-  async findOne(@Param('id') id: number) {
-    return await this.s.findOne(id); // Dùng await
+  async findOne(@Param('id') id: number, @Req() req?: any) {
+    return sanitizeBookingForUser(req?.user, await this.s.findOne(id), this.entitlements, this.permCacheService);
   }
 
   // --- MỚI: LẤY LỊCH SỬ GIAO DỊCH ---
@@ -50,8 +57,8 @@ export class SuppliersController {
 
   @AnyPerm(['INVENTORY', 'update'], ['PURCHASE', 'update'])
   @Put(':id')
-  async update(@Param('id') id: number, @Body() b: any) {
-    return await this.s.update(id, b); // Dùng await
+  async update(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    return sanitizeBookingForUser(req?.user, await this.s.update(id, b), this.entitlements, this.permCacheService);
   }
 
   @AnyPerm(['INVENTORY', 'delete'], ['PURCHASE', 'delete'])

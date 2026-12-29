@@ -40,6 +40,7 @@ import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-
 import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
 import { WEBSITE_SERVICE, WebsiteProductConfigBridge } from '../common/extension-points';
 import { INTERNAL_PRODUCTION_CUSTOMER_NAME, excludeInternalProductionSql } from '../sales/internal-production-order';
+import { attachAvailableStockToProducts, stripBookingFields } from './booking-visibility.helper';
 
 /** Giới hạn an toàn bản in: cả tập nằm trong RAM server và được FE dựng thành một trang HTML; 20.000 dòng đủ cho kho thực tế. */
 export const PRODUCT_PRINT_MAX_ROWS = 20000;
@@ -222,7 +223,7 @@ export class ProductsService implements OnModuleInit {
         }
         const byId = new Map(rows.map(r => [Number(r.id), r]));
         const items = ids.map(id => byId.get(id)).filter((r): r is Product => !!r);
-        await this.populateComboDescriptions(items);
+        await this.populateComboAndAvailableStock(items);
         return items;
     }
 
@@ -396,8 +397,8 @@ export class ProductsService implements OnModuleInit {
             relations: ['category_link']
         });
 
-        // For COMBO products, fetch and attach component info
-        await this.populateComboDescriptions(products);
+        // For COMBO products, fetch and attach component info and available_stock
+        await this.populateComboAndAvailableStock(products);
         return products;
     }
 
@@ -523,8 +524,8 @@ export class ProductsService implements OnModuleInit {
                 });
                 const byId = new Map(rows.map(r => [Number(r.id), r]));
                 const ordered = chunk.map(id => byId.get(id)).filter((r): r is Product => !!r);
-                await this.populateComboDescriptions(ordered, components);
-                await this.applyBookingVisibility(ordered, withBooking, params.month, products);
+                const componentsByProduct = await this.populateComboDescriptionsInternal(ordered, components);
+                await this.applyBookingVisibility(ordered, withBooking, params.month, products, componentsByProduct, components);
                 items.push(...ordered.map(toPrintRow));
             }
             return { items, total: items.length };
@@ -571,23 +572,26 @@ export class ProductsService implements OnModuleInit {
         return { items, total };
     }
 
-    /** Có quyền: gắn số booking hiển thị; thiếu quyền: bỏ mọi trường booking. */
+    /** Có quyền: gắn số booking hiển thị; thiếu quyền: gắn available_stock (nếu chưa có) rồi bỏ mọi trường booking. */
     private async applyBookingVisibility(
         items: any[],
         withBooking: boolean,
         month?: string,
         repo: Repository<Product> = this.productRepo,
+        componentsByProduct?: Map<number, ProductComponent[]>,
+        componentRepo: Repository<ProductComponent> = this.componentRepo,
     ) {
         if (items.length === 0) return;
         if (withBooking) {
             await this.attachDisplayBooking(items, items.map(it => Number(it.id)), month, repo);
             return;
         }
-        for (const item of items) {
-            Reflect.deleteProperty(item, 'booking_stock');
-            Reflect.deleteProperty(item, 'approved_booking_stock');
-            Reflect.deleteProperty(item, 'display_booking_stock');
-            Reflect.deleteProperty(item, 'display_approved_booking_stock');
+        const missingAvail = items.filter((item) => item && item.available_stock === undefined);
+        if (missingAvail.length > 0) {
+            await this.attachAvailableStock(missingAvail, componentsByProduct, componentRepo);
+        }
+        for (let i = 0; i < items.length; i++) {
+            items[i] = stripBookingFields(items[i]);
         }
     }
 
@@ -739,7 +743,8 @@ export class ProductsService implements OnModuleInit {
             ...(params.activeOnly ? { where: { is_active: true } } : {}),
             select: [
                 'id', 'sku', 'name', 'category_id', 'product_type',
-                'base_price', 'quantity_in_stock', 'image_url', 'is_active',
+                'base_price', 'quantity_in_stock', 'booking_stock', 'approved_booking_stock',
+                'image_url', 'is_active',
             ],
             order: { id: 'DESC' },
         });
@@ -751,8 +756,11 @@ export class ProductsService implements OnModuleInit {
         const total = matches.length;
         const offset = (params.page - 1) * params.limit;
         const items = matches.slice(offset, offset + params.limit);
-        if (this.componentRepo && items.some((m) => m.product?.product_type === 'COMBO')) {
-            await this.populateComboDescriptions(items.map((m) => m.product));
+        const matchedProducts = items.map((m) => m.product).filter(Boolean);
+        if (this.componentRepo && matchedProducts.some((p) => p.product_type === 'COMBO')) {
+            await this.populateComboAndAvailableStock(matchedProducts);
+        } else {
+            attachAvailableStockToProducts(matchedProducts);
         }
         return { items, total };
     }
@@ -901,16 +909,13 @@ export class ProductsService implements OnModuleInit {
         return params.page !== undefined ? { items, total } : items;
     }
 
-    async populateComboDescriptions(products: any[], componentRepo: Repository<ProductComponent> = this.componentRepo) {
-        // Callers pass either products or order items with a product relation.
-        const comboProducts = products
-            .filter(item => item.product_type === 'COMBO' || item.product?.product_type === 'COMBO')
-            .map(item => item.product || item)
-            .filter(product => product.id);
-        const productIds = [...new Set<number>(comboProducts.map(product => Number(product.id)))];
+    private async loadComboComponentsMap(
+        productIds: number[],
+        componentRepo: Repository<ProductComponent> = this.componentRepo,
+    ): Promise<Map<number, ProductComponent[]>> {
         const componentsByProduct = new Map<number, ProductComponent[]>();
+        if (!componentRepo || productIds.length === 0) return componentsByProduct;
         const batchSize = 1000;
-
         for (let offset = 0; offset < productIds.length; offset += batchSize) {
             const batch = await componentRepo.find({
                 where: { parent_product: { id: In(productIds.slice(offset, offset + batchSize)) } },
@@ -926,6 +931,20 @@ export class ProductsService implements OnModuleInit {
                 else componentsByProduct.set(parentId, [component]);
             }
         }
+        return componentsByProduct;
+    }
+
+    private async populateComboDescriptionsInternal(
+        products: any[],
+        componentRepo: Repository<ProductComponent> = this.componentRepo,
+    ): Promise<Map<number, ProductComponent[]>> {
+        // Callers pass either products or order items with a product relation.
+        const comboProducts = products
+            .filter(item => item.product_type === 'COMBO' || item.product?.product_type === 'COMBO')
+            .map(item => item.product || item)
+            .filter(product => product.id);
+        const productIds = [...new Set<number>(comboProducts.map(product => Number(product.id)))];
+        const componentsByProduct = await this.loadComboComponentsMap(productIds, componentRepo);
 
         for (const product of comboProducts) {
             const components = componentsByProduct.get(Number(product.id)) ?? [];
@@ -971,6 +990,39 @@ export class ProductsService implements OnModuleInit {
                 }
             }
         }
+        return componentsByProduct;
+    }
+
+    async populateComboDescriptions(products: any[], componentRepo: Repository<ProductComponent> = this.componentRepo) {
+        await this.populateComboDescriptionsInternal(products, componentRepo);
+    }
+
+    async attachAvailableStock(
+        products: any[],
+        componentsByProduct?: Map<number, ProductComponent[]>,
+        componentRepo: Repository<ProductComponent> = this.componentRepo,
+    ): Promise<void> {
+        if (!Array.isArray(products) || products.length === 0) return;
+        let resolvedMap = componentsByProduct;
+        if (!resolvedMap && componentRepo) {
+            const missingComboIds = [...new Set<number>(
+                products
+                    .filter((p) => p && p.product_type === 'COMBO' && p.id && !Array.isArray(p.components))
+                    .map((p) => Number(p.id)),
+            )];
+            if (missingComboIds.length > 0) {
+                resolvedMap = await this.loadComboComponentsMap(missingComboIds, componentRepo);
+            }
+        }
+        attachAvailableStockToProducts(products, resolvedMap);
+    }
+
+    private async populateComboAndAvailableStock(
+        products: any[],
+        componentRepo: Repository<ProductComponent> = this.componentRepo,
+    ): Promise<void> {
+        const componentsByProduct = await this.populateComboDescriptionsInternal(products, componentRepo);
+        await this.attachAvailableStock(products, componentsByProduct, componentRepo);
     }
 
 
@@ -986,7 +1038,7 @@ export class ProductsService implements OnModuleInit {
     async findOne(id: number) {
         const product = await this.productRepo.findOne({ where: { id }, relations: ['category_link'] });
         if (product) {
-            await this.populateComboDescriptions([product]);
+            await this.populateComboAndAvailableStock([product]);
             if (this.websiteService) {
                 try {
                     const config = await this.websiteService.getProductWebsiteConfig(product.id);
@@ -1002,7 +1054,7 @@ export class ProductsService implements OnModuleInit {
     async findOneBySku(sku: string) {
         const product = await this.productRepo.findOne({ where: { sku }, relations: ['category_link'] });
         if (product) {
-            await this.populateComboDescriptions([product]);
+            await this.populateComboAndAvailableStock([product]);
             if (this.websiteService) {
                 try {
                     const config = await this.websiteService.getProductWebsiteConfig(product.id);
@@ -1820,10 +1872,12 @@ export class ProductsService implements OnModuleInit {
     async getComboComponents(sku: string) {
         const product = await this.productRepo.findOne({ where: { sku } });
         if (!product) return [];
-        return this.componentRepo.find({
+        const components = await this.componentRepo.find({
             where: { parent_product: { id: product.id } },
             relations: ['child_product']
         });
+        await this.attachAvailableStock(components.map((c) => c.child_product).filter(Boolean));
+        return components;
     }
 
     async addComponent(parentSku: string, childSku: string, quantity: number) {

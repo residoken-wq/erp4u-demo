@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
+  Optional,
   Param,
   ParseIntPipe,
   Post,
@@ -20,8 +22,11 @@ import {
   RequirePermission,
 } from '../auth/permissions.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 import { PackageKey } from '../common/packages/package.registry';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
+import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
+import { sanitizeBookingForUser } from '../products/booking-visibility.helper';
 import {
   CancelPurchaseReturnDto,
   ConfirmPurchaseReturnStockDto,
@@ -55,7 +60,15 @@ import { extractClientRequestId } from '../common/utils/client-request-id.util';
   ],
 })
 export class PurchaseReturnsController {
-  constructor(private readonly service: PurchaseReturnsService) {}
+  constructor(
+    private readonly service: PurchaseReturnsService,
+    @Optional() private readonly permCacheService?: PermissionCacheService,
+    @Optional() @Inject(ENTITLEMENT_PROVIDER) private readonly entitlements?: EntitlementProvider,
+  ) {}
+
+  private sanitizeBooking<T>(req: any, data: T): Promise<T> {
+    return sanitizeBookingForUser(req?.user, data, this.entitlements, this.permCacheService);
+  }
 
   @AnyPerm(
     ['INVENTORY', 'view'],
@@ -70,7 +83,7 @@ export class PurchaseReturnsController {
     ['FINANCE', 'can_view'],
   )
   @Get()
-  listAll(
+  async listAll(
     @Req() req: any,
     @Query('return_type') returnType?: string,
     @Query('status') status?: string,
@@ -89,7 +102,8 @@ export class PurchaseReturnsController {
       goods_issue_id: goodsIssueId ? Number(goodsIssueId) : undefined,
       search,
     };
-    return countOnly === '1' ? this.service.countAll(filters) : this.service.listAll(filters);
+    if (countOnly === '1') return this.service.countAll(filters);
+    return this.sanitizeBooking(req, await this.service.listAll(filters));
   }
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'], ['FINANCE', 'view'])
@@ -148,8 +162,8 @@ export class PurchaseReturnsController {
     ['FINANCE', 'can_view'],
   )
   @Get(':id')
-  getDetail(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.service.getDetail(id, this.isProductionOnly(req));
+  async getDetail(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.sanitizeBooking(req, await this.service.getDetail(id, this.isProductionOnly(req)));
   }
 
   private isProductionOnly(req: any) {
@@ -168,11 +182,11 @@ export class PurchaseReturnsController {
     ['PRODUCTION', 'can_create'],
   )
   @Post()
-  createDraft(@Body() body: CreatePurchaseReturnDto, @Req() req: any) {
-    return this.service.createDraft(
+  async createDraft(@Body() body: CreatePurchaseReturnDto, @Req() req: any) {
+    return this.sanitizeBooking(req, await this.service.createDraft(
       { ...body, client_request_id: extractClientRequestId(body, req) },
       req.user,
-    );
+    ));
   }
 
   @AnyPerm(
@@ -186,11 +200,12 @@ export class PurchaseReturnsController {
     ['PRODUCTION', 'can_update'],
   )
   @Put(':id')
-  updateDraft(
+  async updateDraft(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdatePurchaseReturnDto,
+    @Req() req?: any,
   ) {
-    return this.service.updateDraft(id, body);
+    return this.sanitizeBooking(req, await this.service.updateDraft(id, body));
   }
 
   @AnyPerm(
@@ -204,14 +219,14 @@ export class PurchaseReturnsController {
     ['PRODUCTION', 'can_update'],
   )
   @Post(':id/submit')
-  submitReturn(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.service.submitReturn(id, req.user);
+  async submitReturn(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.sanitizeBooking(req, await this.service.submitReturn(id, req.user));
   }
 
   @Perm('INVENTORY', 'create')
   @RequirePermission('INVENTORY', 'can_create')
   @Post(':id/confirm-stock')
-  confirmStock(
+  async confirmStock(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: ConfirmPurchaseReturnStockDto,
     @Req() req: any,
@@ -219,17 +234,17 @@ export class PurchaseReturnsController {
     const confirmKey =
       (req.headers?.['x-client-request-id'] as string) ||
       body?.confirm_request_key;
-    return this.service.confirmStock(
+    return this.sanitizeBooking(req, await this.service.confirmStock(
       id,
       { ...(body || {}), confirm_request_key: confirmKey },
       req.user,
-    );
+    ));
   }
 
   @AnyPerm(['FINANCE', 'create'], ['FINANCE', 'update'])
   @RequireAnyPermission(['FINANCE', 'can_create'], ['FINANCE', 'can_update'])
   @Post(':id/settle')
-  settleReturn(
+  async settleReturn(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: SettlePurchaseReturnDto,
     @Req() req: any,
@@ -238,22 +253,22 @@ export class PurchaseReturnsController {
       (req?.headers?.['x-client-request-id'] as string) ||
       body?.request_key ||
       body?.client_request_id;
-    return this.service.settleReturn(
+    return this.sanitizeBooking(req, await this.service.settleReturn(
       id,
       { ...(body || {}), request_key: requestKey },
       req?.user,
-    );
+    ));
   }
 
   @AnyPerm(['FINANCE', 'create'], ['FINANCE', 'update'])
   @RequireAnyPermission(['FINANCE', 'can_create'], ['FINANCE', 'can_update'])
   @Post(':id/convert-to-debt-offset')
-  convertToDebtOffset(
+  async convertToDebtOffset(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: ConvertPurchaseReturnToDebtOffsetDto,
     @Req() req: any,
   ) {
-    return this.service.convertRefundToDebtOffset(id, body || {}, req?.user);
+    return this.sanitizeBooking(req, await this.service.convertRefundToDebtOffset(id, body || {}, req?.user));
   }
 
   @AnyPerm(
@@ -267,12 +282,12 @@ export class PurchaseReturnsController {
     ['PRODUCTION', 'can_update'],
   )
   @Post(':id/cancel')
-  cancelReturn(
+  async cancelReturn(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: CancelPurchaseReturnDto,
     @Req() req: any,
   ) {
-    return this.service.cancelReturn(id, body || {}, req.user);
+    return this.sanitizeBooking(req, await this.service.cancelReturn(id, body || {}, req.user));
   }
 
   @AnyPerm(

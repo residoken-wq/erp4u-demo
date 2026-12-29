@@ -9,6 +9,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { stripCostPrice } from './cost-filter.helper';
+import { canSeeBooking, stripBookingFields } from './booking-visibility.helper';
 import {
   parseProductChildQuery,
   parseProductPageQuery,
@@ -69,11 +70,12 @@ export class ProductsController {
 
   /** Booking động: cần gói Sản xuất và PRODUCTION:view; thiếu thì bỏ trường (không lỗi). */
   private async canSeeBooking(user: any): Promise<boolean> {
-    if (!user || !this.entitlements) return false;
-    const groupId = user.groupId || user.group_id;
-    if (!groupId) return false;
-    if (!(await this.entitlements.isEnabled(PackageKey.PRODUCTION))) return false;
-    return this.permCacheService.hasAny(groupId, [{ module: 'PRODUCTION', action: 'view' }]);
+    return canSeeBooking(user, this.entitlements, this.permCacheService);
+  }
+
+  private async sanitizeBooking<T>(req: any, data: T): Promise<T> {
+    if (!data) return data;
+    return (await this.canSeeBooking(req?.user)) ? data : stripBookingFields(data);
   }
 
   private async canViewCost(req?: any): Promise<boolean> {
@@ -156,13 +158,10 @@ export class ProductsController {
       ...(isLite ? { lite: true } : {}),
     });
     if (isLite) {
-      return products;
+      return this.sanitizeBooking(req, products);
     }
     const canViewCost = await this.canViewCost(req);
-    if (!canViewCost) {
-      return stripCostPrice(products);
-    }
-    return products;
+    return this.sanitizeBooking(req, canViewCost ? products : stripCostPrice(products));
   }
 
   @RequireAnyPermission(
@@ -296,7 +295,7 @@ export class ProductsController {
     );
     const result = await this.service.findSimilar(params);
     const canViewCost = await this.canViewCost(req);
-    return canViewCost ? result : stripCostPrice(result);
+    return this.sanitizeBooking(req, canViewCost ? result : stripCostPrice(result));
   }
 
   @RequireAnyPermission(
@@ -333,7 +332,7 @@ export class ProductsController {
     );
     const result = await this.service.findVariants(params);
     const canViewCost = await this.canViewCost(req);
-    return canViewCost ? result : stripCostPrice(result);
+    return this.sanitizeBooking(req, canViewCost ? result : stripCostPrice(result));
   }
 
   @RequireAnyPermission(
@@ -370,7 +369,7 @@ export class ProductsController {
     );
     const canViewCost = await this.canViewCost(req);
     const result = await this.service.findDescendants(params, { canViewCost });
-    return canViewCost ? result : stripCostPrice(result);
+    return this.sanitizeBooking(req, canViewCost ? result : stripCostPrice(result));
   }
 
   @RequireAnyPermission(
@@ -400,9 +399,9 @@ export class ProductsController {
       'FINANCE',
     ]);
     if (!canViewCost) {
-      return stripCostPrice(product);
+      return this.sanitizeBooking(req, stripCostPrice(product));
     }
-    return product;
+    return this.sanitizeBooking(req, product);
   }
 
   @Perm('PRODUCT', 'create')
@@ -565,9 +564,9 @@ export class ProductsController {
       'FINANCE',
     ]);
     if (!canViewCost) {
-      return stripCostPrice(combo);
+      return this.sanitizeBooking(req, stripCostPrice(combo));
     }
-    return combo;
+    return this.sanitizeBooking(req, combo);
   }
   @Perm('PRODUCT', 'create')
   @Post('combo/add') addComboItem(@Body() body: any) { return this.service.addComponent(body.parentSku, body.childSku, Number(body.qty)); }

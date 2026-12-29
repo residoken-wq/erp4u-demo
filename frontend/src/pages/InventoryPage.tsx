@@ -1,5 +1,6 @@
 import { inventoryStockValue } from '../utils/inventoryStockValue';
 import { normalizeReceiptQuantity } from '../utils/receiptQuantity';
+import { calculateAvailableStock } from '../utils/salesPayStockHelpers';
 import usePendingActions from '../hooks/usePendingActions';
 import { createPaymentRequestId, resolveStableRequestId } from '../utils/paymentRequestId';
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
@@ -200,6 +201,7 @@ const InventoryPage: React.FC = () => {
     const { canUpdate: canApproveAdjustment } = usePermission('INVENTORY_ADJ_APPROVE');
     const { canView: canViewPurchasing, canCreate: canCreatePurchase } = usePermission('PURCHASE');
     const { canView: canViewPlanning, canCreate: canCreateProduction } = usePermission('PRODUCTION');
+    const canViewBooking = canViewPlanning && products.some(p => p?.booking_stock != null || p?.approved_booking_stock != null);
     const [purchaseLookupError, setPurchaseLookupError] = useState('');
     const [planningLookupError, setPlanningLookupError] = useState('');
 
@@ -1481,25 +1483,32 @@ const InventoryPage: React.FC = () => {
                                                 title: 'Tồn kho khả dụng',
                                                 render: (_: any, item: any) => {
                                                     const prod = products.find(p => p.sku === item.sku);
-                                                    const qty = Number(prod?.quantity_in_stock || 0);
-                                                    const approved = Number(prod?.approved_booking_stock || 0);
-                                                    return <b>{(qty - approved).toLocaleString()}</b>;
+                                                    if (!prod) return <b>-</b>;
+                                                    const available = calculateAvailableStock({
+                                                        availableStock: prod.available_stock,
+                                                        totalStock: prod.quantity_in_stock,
+                                                        bookingStock: prod.booking_stock,
+                                                        approvedBookingStock: prod.approved_booking_stock,
+                                                    });
+                                                    return <b>{available.toLocaleString()}</b>;
                                                 }
                                             },
-                                            {
-                                                title: 'Booking',
-                                                render: (_: any, item: any) => {
-                                                    const prod = products.find(p => p.sku === item.sku);
-                                                    return <b>{prod ? Number(prod.booking_stock || 0).toLocaleString() : '-'}</b>;
-                                                }
-                                            },
-                                            {
-                                                title: 'Approve',
-                                                render: (_: any, item: any) => {
-                                                    const prod = products.find(p => p.sku === item.sku);
-                                                    return <b>{prod ? Number(prod.approved_booking_stock || 0).toLocaleString() : '-'}</b>;
-                                                }
-                                            },
+                                            ...(canViewBooking ? [
+                                                {
+                                                    title: 'Booking',
+                                                    render: (_: any, item: any) => {
+                                                        const prod = products.find(p => p.sku === item.sku);
+                                                        return <b>{prod && prod.booking_stock != null ? Number(prod.booking_stock).toLocaleString() : '-'}</b>;
+                                                    }
+                                                },
+                                                {
+                                                    title: 'Approve',
+                                                    render: (_: any, item: any) => {
+                                                        const prod = products.find(p => p.sku === item.sku);
+                                                        return <b>{prod && prod.approved_booking_stock != null ? Number(prod.approved_booking_stock).toLocaleString() : '-'}</b>;
+                                                    }
+                                                },
+                                            ] : []),
                                             { title: 'Ghi chú', dataIndex: 'note' },
                                         ]}
                                     />

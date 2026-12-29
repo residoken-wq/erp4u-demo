@@ -155,7 +155,9 @@ describe('PAGING-PR4 month/booking params and gating', () => {
     const result = await ctrl.findAll(req, undefined, undefined, '1');
     expect(result).toMatchObject({ total: 2, items: [{ id: 2 }, { id: 1 }] });
     expect(JSON.stringify(result)).not.toContain('booking_stock');
-    expect(JSON.stringify(await ctrl.findAll(req))).toContain('approved_booking_stock');
+    const unpagedHidden = await ctrl.findAll(req);
+    expect(JSON.stringify(unpagedHidden)).not.toContain('booking_stock');
+    expect(JSON.stringify(unpagedHidden)).not.toContain('approved_booking_stock');
   });
   it('no entitlement provider or no user -> no booking', async () => {
     const service: any = { findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }) };
