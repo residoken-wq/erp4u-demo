@@ -120,8 +120,10 @@ export class ProductsController {
     @Query('duplicates') duplicates?: string,
     @Query('threshold') threshold?: string,
     @Query('same_category_only') sameCategoryOnly?: string,
+    @Query('category_ids') categoryIds?: string,
   ) {
     if (page !== undefined) {
+      const canViewCostPage = await this.canViewCost(req);
       const params = parseProductPageQuery(
         {
           page,
@@ -129,6 +131,7 @@ export class ProductsController {
           q,
           sort,
           category_id: categoryId,
+          category_ids: categoryIds,
           kind,
           month,
           roots_only: rootsOnly,
@@ -141,9 +144,9 @@ export class ProductsController {
           limit,
         },
         parseIncludeInactive(includeInactive),
+        canViewCostPage,
       );
       const withBooking = await this.canSeeBooking(req?.user);
-      const canViewCostPage = await this.canViewCost(req);
       const result = await this.service.findPage(params, { withBooking, canViewCost: canViewCostPage });
       return canViewCostPage ? result : stripCostPrice(result);
     }
@@ -193,13 +196,15 @@ export class ProductsController {
     @Query('lite') lite?: string,
     @Query('compact') compact?: string,
     @Query('limit') limit?: string,
+    @Query('category_ids') categoryIds?: string,
   ) {
     // PAGING-PR7: in toàn tập, JSON thô (FE dựng HTML + escape như cũ). Quyền như GET /products.
-    const params = parseProductPrintQuery(
-      { format, price_mode: priceMode, q, sort, category_id: categoryId, kind, mode, month, page, page_size: pageSize, lite, compact, limit },
-      parseIncludeInactive(includeInactive),
-    );
     const canViewCost = await this.canViewCost(req);
+    const params = parseProductPrintQuery(
+      { format, price_mode: priceMode, q, sort, category_id: categoryId, category_ids: categoryIds, kind, mode, month, page, page_size: pageSize, lite, compact, limit },
+      parseIncludeInactive(includeInactive),
+      canViewCost,
+    );
     if (params.priceMode === 'full' && !canViewCost) {
       throw new ForbiddenException('Không có quyền xem giá vốn nên không thể in đủ cột giá.');
     }

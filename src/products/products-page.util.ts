@@ -18,9 +18,11 @@ export interface ProductFilterParams {
 export interface ProductPageParams extends ProductFilterParams {
   page: number;
   pageSize: number;
-  sortField: 'name' | 'sku' | 'id' | 'booking' | 'approved_booking';
+  sortField: 'name' | 'sku' | 'id' | 'base_price' | 'quantity_in_stock' | 'cost_price' | 'booking' | 'approved_booking';
   sortDir: 'ASC' | 'DESC';
   hasExplicitSort: boolean;
+  /** Hợp của category_id và category_ids (đã khử trùng); undefined nếu không lọc nhiều danh mục. */
+  categoryIds?: number[];
   /** YYYY-MM; chỉ có nghĩa khi người gọi được xem booking. */
   month?: string;
 }
@@ -32,6 +34,7 @@ export interface ProductPageRawQuery {
   sort?: string;
   include_inactive?: string;
   category_id?: string;
+  category_ids?: string;
   kind?: string;
   month?: string;
   roots_only?: string;
@@ -79,6 +82,8 @@ export interface ProductSimilarQueryParams {
 const SORT_FIELDS = new Set(['name', 'sku', 'id']);
 /** Sort tính toán: cần gói Sản xuất + PRODUCTION:view (kiểm ở controller). */
 export const BOOKING_SORT_FIELDS = new Set(['booking', 'approved_booking']);
+/** Sort cột số chỉ cho ?page=/in (cây và nhóm trùng sắp xếp trong JS theo name|sku|id). */
+const PAGE_COLUMN_SORT_FIELDS = new Set(['base_price', 'quantity_in_stock', 'cost_price']);
 const PAGE_MODES = new Set<ProductPageMode>(['ALL', 'MAIN', 'SEMI', 'FLAGGED', 'ROOT']);
 
 function strictInt(raw: string, label: string): number {
@@ -142,23 +147,29 @@ function parseSortParam(
 function parseSortParam(
   rawSort: string | undefined,
   defaultSort: { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' },
-  allowBooking: true,
+  pageSort: true,
+  canViewCost?: boolean,
 ): { sortField: ProductPageParams['sortField']; sortDir: 'ASC' | 'DESC'; hasExplicitSort: boolean };
 function parseSortParam(
   rawSort: string | undefined,
   defaultSort: { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' },
-  allowBooking = false,
+  pageSort = false,
+  canViewCost = false,
 ): { sortField: ProductPageParams['sortField']; sortDir: 'ASC' | 'DESC'; hasExplicitSort: boolean } {
   if (rawSort === undefined || rawSort === '') {
     return { ...defaultSort, hasExplicitSort: false };
   }
   const [field, dir = 'asc', ...rest] = String(rawSort).split(':');
   const d = dir.toLowerCase();
-  const fieldOk = SORT_FIELDS.has(field) || (allowBooking && BOOKING_SORT_FIELDS.has(field));
+  const fieldOk = SORT_FIELDS.has(field)
+    || (pageSort && (BOOKING_SORT_FIELDS.has(field) || PAGE_COLUMN_SORT_FIELDS.has(field)));
   if (rest.length || !fieldOk || (d !== 'asc' && d !== 'desc')) {
-    throw new BadRequestException(allowBooking
-      ? 'sort chỉ nhận name|sku|id|booking|approved_booking với asc|desc, ví dụ sort=name:asc.'
+    throw new BadRequestException(pageSort
+      ? 'sort chỉ nhận name|sku|id|base_price|quantity_in_stock|cost_price|booking|approved_booking với asc|desc, ví dụ sort=name:asc.'
       : 'sort chỉ nhận name|sku|id với asc|desc, ví dụ sort=name:asc.');
+  }
+  if (field === 'cost_price' && !canViewCost) {
+    throw new BadRequestException('Không có quyền sắp xếp theo giá vốn.');
   }
   return {
     sortField: field as ProductPageParams['sortField'],
@@ -224,13 +235,22 @@ function parseProductFilters(raw: ProductPageRawQuery, includeInactive: boolean)
   };
 }
 
-export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive: boolean): ProductPageParams {
+export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive: boolean, canViewCost = false): ProductPageParams {
   const { page, pageSize } = parsePagingWindow(raw);
   const filters = parseProductFilters(raw, includeInactive);
   const defaultSort = filters.rootsOnly
     ? { sortField: 'sku' as const, sortDir: 'ASC' as const }
     : { sortField: 'id' as const, sortDir: 'DESC' as const };
-  const { sortField, sortDir, hasExplicitSort } = parseSortParam(raw.sort, defaultSort, true);
+  const { sortField, sortDir, hasExplicitSort } = parseSortParam(raw.sort, defaultSort, true, canViewCost);
+  let categoryIds: number[] | undefined;
+  if (raw.category_ids !== undefined && raw.category_ids !== '') {
+    const parts = String(raw.category_ids).split(',');
+    if (parts.length > 50) throw new BadRequestException('category_ids tối đa 50 giá trị.');
+    categoryIds = parts.map((x) => strictInt(x, 'category_ids'));
+    if (filters.categoryId !== undefined) categoryIds.push(filters.categoryId);
+    categoryIds = [...new Set(categoryIds)];
+    if (categoryIds.length > 50) throw new BadRequestException('category_ids tối đa 50 giá trị.');
+  }
   let month: string | undefined;
   if (raw.month !== undefined && raw.month !== '') {
     const m = String(raw.month);
@@ -246,6 +266,7 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
     sortDir,
     hasExplicitSort,
     month,
+    categoryIds,
   };
 }
 
@@ -318,6 +339,7 @@ export interface ProductPrintParams extends Omit<ProductPageParams, 'page' | 'pa
 export function parseProductPrintQuery(
   raw: ProductPageRawQuery & { format?: string; price_mode?: string },
   includeInactive: boolean,
+  canViewCost = false,
 ): ProductPrintParams {
   if (raw.format !== 'print') throw new BadRequestException("format chỉ nhận 'print'.");
   for (const key of ['page', 'page_size', 'lite', 'compact', 'limit'] as const) {
@@ -327,6 +349,6 @@ export function parseProductPrintQuery(
   if (mode !== 'full' && mode !== 'hide_prices') {
     throw new BadRequestException("price_mode chỉ nhận 'full' (đủ cột) hoặc 'hide_prices' (ẩn giá vốn/giá bán).");
   }
-  const { page: _p, pageSize: _s, ...rest } = parseProductPageQuery({ ...raw, page: '1' }, includeInactive);
+  const { page: _p, pageSize: _s, ...rest } = parseProductPageQuery({ ...raw, page: '1' }, includeInactive, canViewCost);
   return { ...rest, priceMode: mode };
 }

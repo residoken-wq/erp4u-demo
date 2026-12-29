@@ -35,9 +35,9 @@ describe('Products page SQL (PAGING-PR3)', () => {
     await ds.query(`CREATE SCHEMA "${schema}"`);
     created = true;
     await TenantContext.run({ tenantId: schema, schema }, () => ds.runMigrations());
-    const products = ds.getRepository(Product);
+    const products = ds.getRepository<Product>('Product');
     service = new ProductsService(
-      products, null, ds.getRepository(ProductComponent), null, null, null, null, null, null, null,
+      products, null, ds.getRepository('ProductComponent'), null, null, null, null, null, null, null,
     );
     const categories = ds.getRepository('Category');
     const [a, b] = await categories.save([
@@ -50,10 +50,13 @@ describe('Products page SQL (PAGING-PR3)', () => {
     for (let n = 1; n <= 12; n++) {
       base.push({
         sku: `TEST-${String(n).padStart(3, '0')}`, name: `Sản phẩm Demo ${n}`, cost_price: 1000 * n,
-        quantity_in_stock: n * 3, is_active: n !== 5,
+        quantity_in_stock: (13 - n) * 3, is_active: n !== 5,
         category_id: n === 6 ? categoryB : n === 7 ? null : categoryA,
       });
     }
+    // TEST-006 and TEST-007 straddle the six-row page boundary in both directions.
+    base[6].cost_price = base[5].cost_price;
+    base[6].quantity_in_stock = base[5].quantity_in_stock;
     base[3].name = base[4].name = 'Nhóm Demo trùng tên';
     base[5].name = 'Nhóm Demo B';
     base[6].name = 'Nhóm Demo tự do';
@@ -68,7 +71,7 @@ describe('Products page SQL (PAGING-PR3)', () => {
       category_id: categoryA, cost_price: 5 * n,
       attributes: { variants: [{ name: 'Demo', cost_price: 10 * n }] },
     })));
-    await ds.getRepository(ProductComponent).save(combos.flatMap(parent_product => [
+    await ds.getRepository('ProductComponent').save(combos.flatMap(parent_product => [
       { parent_product, child_product: saved[0], quantity: 2, sort_order: 1 },
       { parent_product, child_product: saved[1], quantity: 0, sort_order: 2 },
     ]));
@@ -297,7 +300,10 @@ describe('Products page SQL (PAGING-PR3)', () => {
       expect(Object.keys(row).sort()).toEqual([
         'id', 'sku', 'name', 'cost_price', 'base_price', 'image_url', 'quantity_in_stock',
       ].sort());
-      expect(Number(row.quantity_in_stock)).toBe(1);
+      // Tồn combo phải khớp đúng trang (cùng populateComboDescriptions).
+      const [pageRow] = (await page({ q: 'TEST-COMBO-1' })).items;
+      expect(Number(row.quantity_in_stock)).toBe(Number(pageRow.quantity_in_stock));
+      expect(Number(row.quantity_in_stock)).toBeGreaterThan(0);
       expect(Number(row.cost_price)).toBe(5);
     });
 
@@ -352,6 +358,65 @@ describe('Products page SQL (PAGING-PR3)', () => {
         await products.delete({ sku: In(rows.map(row => row.sku)) });
       }
     });
+  });
+
+  it('filters by several categories (union with category_id)', async () => {
+    const api = controller(true);
+    const list = (ids: string, id?: string): Promise<any> => api.findAll(
+      { user: { id: 1 } }, 'true', undefined, '1', '20', undefined, undefined, id, 'STANDARD',
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, ids,
+    );
+    const expected = saved.slice(0, 12).filter(x => x.sku !== 'TEST-007').map(x => x.id);
+    const both = await list(`${categoryA},${categoryB}`);
+    const union = await list(String(categoryB), String(categoryA));
+    const onlyB = await page({ category_ids: String(categoryB) });
+    expect(onlyB.total).toBe(1);
+    expect(onlyB.items.map(x => x.id)).toEqual([saved[5].id]);
+    for (const result of [both, union]) {
+      expect(result.total).toBe(expected.length);
+      expect(result.items).toHaveLength(expected.length);
+      expect(new Set(result.items.map(x => x.id))).toEqual(new Set(expected));
+    }
+  });
+
+  it('sorts by base_price with id DESC tie-break', async () => {
+    await ds.getRepository('Product').update({ sku: 'TEST-001' }, { base_price: 50 });
+    await ds.getRepository('Product').update({ sku: 'TEST-002' }, { base_price: 50 });
+    await ds.getRepository('Product').update({ sku: 'TEST-003' }, { base_price: 10 });
+    const asc = (await page({ sort: 'base_price:asc', kind: 'STANDARD', page_size: '100' })).items;
+    const desc = (await page({ sort: 'base_price:desc', kind: 'STANDARD', page_size: '100' })).items;
+    const prices = (rows: any[]) => rows.map(x => Number(x.base_price));
+    expect(prices(asc)).toEqual([...prices(asc)].sort((a, b) => a - b));
+    expect(prices(desc)).toEqual([...prices(desc)].sort((a, b) => b - a));
+    const tied = desc.filter(x => Number(x.base_price) === 50).map(x => Number(x.id));
+    expect(tied).toEqual([...tied].sort((a, b) => b - a));
+    expect(tied).toHaveLength(2);
+  });
+
+  it.each([
+    ['cost_price:asc', true],
+    ['cost_price:desc', false],
+    ['quantity_in_stock:asc', false],
+    ['quantity_in_stock:desc', true],
+  ] as const)('orders IDs across pages for %s with id DESC on ties', async (sort, increasingSku) => {
+    const api = controller(sort.startsWith('cost_price'));
+    const tied = [saved[5].id, saved[6].id].sort((a, b) => b - a);
+    const low = saved.slice(0, 5).map(x => x.id);
+    const high = saved.slice(7, 12).map(x => x.id);
+    const expected = increasingSku ? [...low, ...tied, ...high] : [...high.reverse(), ...tied, ...low.reverse()];
+    for (const p of [1, 2]) {
+      const result: any = await api.findAll(
+        { user: { id: 1 } }, 'true', undefined, String(p), '6', 'TEST-0', sort, undefined, 'STANDARD',
+      );
+      expect(result.total).toBe(12);
+      expect(result.items.map(x => x.id)).toEqual(expected.slice((p - 1) * 6, p * 6));
+    }
+  });
+
+  it('rejects cost_price sort without cost permission', async () => {
+    await expect(controller(false).findAll(
+      { user: { id: 1 } }, 'true', undefined, '1', '10', undefined, 'cost_price:asc',
+    )).rejects.toThrow('giá vốn');
   });
 });
 

@@ -437,7 +437,7 @@ export class ProductsService implements OnModuleInit {
 
     /** Bộ lọc chung cho ?page= và in toàn tập (không gồm duplicates/ROOT). */
     private buildPageFilter(
-        params: Pick<ProductPageParams, 'activeOnly' | 'categoryId' | 'kind' | 'q' | 'mode'>,
+        params: Pick<ProductPageParams, 'activeOnly' | 'categoryId' | 'categoryIds' | 'kind' | 'q' | 'mode'>,
         repo: Repository<Product> = this.productRepo,
     ) {
         const qb = repo.createQueryBuilder('p');
@@ -445,7 +445,8 @@ export class ProductsService implements OnModuleInit {
         if (params.mode === 'MAIN') qb.andWhere(`p.product_type IS DISTINCT FROM 'SEMI_FINISHED'`);
         else if (params.mode === 'SEMI') qb.andWhere(`p.product_type = 'SEMI_FINISHED'`);
         else if (params.mode === 'FLAGGED') qb.andWhere('p.is_flagged = true');
-        if (params.categoryId !== undefined) qb.andWhere('p.category_id = :categoryId', { categoryId: params.categoryId });
+        if (params.categoryIds?.length) qb.andWhere('p.category_id IN (:...categoryIds)', { categoryIds: params.categoryIds });
+        else if (params.categoryId !== undefined) qb.andWhere('p.category_id = :categoryId', { categoryId: params.categoryId });
         if (params.kind === 'COMBO') qb.andWhere(`p.product_type = 'COMBO'`);
         else if (params.kind === 'STANDARD') qb.andWhere(`p.product_type IS DISTINCT FROM 'COMBO'`);
         if (params.q !== '') {
@@ -539,14 +540,18 @@ export class ProductsService implements OnModuleInit {
         if (computedSort && !withBooking) {
             throw new ForbiddenException('Cần gói Sản xuất và quyền PRODUCTION:view để sắp xếp theo booking.');
         }
+        const jsSortOnly = params.sortField === 'name' || params.sortField === 'sku' || params.sortField === 'id';
+        if ((params.duplicates || params.rootsOnly || params.mode === 'ROOT') && params.categoryIds?.length) {
+            throw new BadRequestException('category_ids chỉ dùng cho danh sách thường, không cho nhóm trùng/cây gốc.');
+        }
         if (params.duplicates) {
-            if (computedSort) throw new BadRequestException('duplicates chỉ sắp xếp theo name|sku|id.');
+            if (!jsSortOnly) throw new BadRequestException('duplicates chỉ sắp xếp theo name|sku|id.');
             const result = await this.findDuplicatesPage(params, opts);
             await this.applyBookingVisibility(result.items, withBooking, params.month);
             return result;
         }
         if (params.rootsOnly || params.mode === 'ROOT') {
-            if (computedSort) throw new BadRequestException('roots_only chỉ sắp xếp theo name|sku|id.');
+            if (!jsSortOnly) throw new BadRequestException('roots_only chỉ sắp xếp theo name|sku|id.');
             const result = await this.findRootsPage(params, opts);
             await this.applyBookingVisibility(result.items, withBooking, params.month);
             return result;
