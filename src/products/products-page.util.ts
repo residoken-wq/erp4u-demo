@@ -1,19 +1,28 @@
 import { BadRequestException } from '@nestjs/common';
 
 export type ProductPageKind = 'ALL' | 'STANDARD' | 'COMBO';
+export type ProductPageMode = 'ALL' | 'MAIN' | 'SEMI' | 'FLAGGED' | 'ROOT';
 
-export interface ProductPageParams {
-  page: number;
-  pageSize: number;
+export interface ProductFilterParams {
   q: string;
-  sortField: 'name' | 'sku' | 'id' | 'booking' | 'approved_booking';
-  sortDir: 'ASC' | 'DESC';
   activeOnly: boolean;
   categoryId?: number;
   kind: ProductPageKind;
+  rootsOnly: boolean;
+  mode: ProductPageMode;
+  duplicates: boolean;
+  threshold: number;
+  sameCategoryOnly: boolean;
+}
+
+export interface ProductPageParams extends ProductFilterParams {
+  page: number;
+  pageSize: number;
+  sortField: 'name' | 'sku' | 'id' | 'booking' | 'approved_booking';
+  sortDir: 'ASC' | 'DESC';
+  hasExplicitSort: boolean;
   /** YYYY-MM; chỉ có nghĩa khi người gọi được xem booking. */
   month?: string;
-  rootsOnly: boolean;
 }
 
 export interface ProductPageRawQuery {
@@ -26,6 +35,10 @@ export interface ProductPageRawQuery {
   kind?: string;
   month?: string;
   roots_only?: string;
+  mode?: string;
+  duplicates?: string;
+  threshold?: string;
+  same_category_only?: string;
   lite?: string;
   compact?: string;
   limit?: string;
@@ -41,9 +54,32 @@ export interface ProductChildQueryParams {
   sortDir?: 'ASC' | 'DESC';
 }
 
+export interface ProductSimilarRawQuery {
+  name?: string;
+  exclude_id?: string;
+  threshold?: string;
+  same_category_only?: string;
+  category_id?: string;
+  limit?: string;
+  page?: string;
+}
+
+export interface ProductSimilarQueryParams {
+  name: string;
+  excludeId?: number;
+  threshold: number;
+  sameCategoryOnly: boolean;
+  categoryId?: number;
+  limit: number;
+  /** Trang 1-based; offset = (page - 1) * limit. */
+  page: number;
+  activeOnly: boolean;
+}
+
 const SORT_FIELDS = new Set(['name', 'sku', 'id']);
 /** Sort tính toán: cần gói Sản xuất + PRODUCTION:view (kiểm ở controller). */
 export const BOOKING_SORT_FIELDS = new Set(['booking', 'approved_booking']);
+const PAGE_MODES = new Set<ProductPageMode>(['ALL', 'MAIN', 'SEMI', 'FLAGGED', 'ROOT']);
 
 function strictInt(raw: string, label: string): number {
   const s = String(raw).trim();
@@ -68,21 +104,54 @@ function parseBooleanFlag(raw: string | undefined, label: string): boolean {
   throw new BadRequestException(`${label} chỉ nhận 0|1|true|false.`);
 }
 
+export function parseThresholdParam(raw: string | undefined): number {
+  if (raw === undefined || raw === '') return 0.5;
+  const s = String(raw).trim();
+  if (s === '') return 0.5;
+  const num = Number(s);
+  if (!Number.isFinite(num)) {
+    throw new BadRequestException('threshold phải là số từ 30 đến 100 (hoặc 0.3 đến 1.0).');
+  }
+  if (num >= 0.3 && num <= 1) {
+    return num;
+  }
+  if (num >= 30 && num <= 100) {
+    return num / 100;
+  }
+  throw new BadRequestException('threshold phải từ 30 đến 100 (hoặc 0.3 đến 1.0).');
+}
+
+function parseModeParam(rawMode: string | undefined, rootsOnlyFlag: boolean): ProductPageMode {
+  if (rawMode !== undefined && rawMode !== '') {
+    const mode = String(rawMode).trim().toUpperCase() as ProductPageMode;
+    if (!PAGE_MODES.has(mode)) {
+      throw new BadRequestException('mode chỉ nhận ALL|MAIN|SEMI|FLAGGED|ROOT.');
+    }
+    if (rootsOnlyFlag && mode !== 'ROOT') {
+      throw new BadRequestException("Không dùng 'roots_only=1' cùng với 'mode' khác 'ROOT'.");
+    }
+    return mode;
+  }
+  return rootsOnlyFlag ? 'ROOT' : 'ALL';
+}
+
 function parseSortParam(
   rawSort: string | undefined,
   defaultSort: { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' },
-): { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' };
+): { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC'; hasExplicitSort: boolean };
 function parseSortParam(
   rawSort: string | undefined,
   defaultSort: { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' },
   allowBooking: true,
-): { sortField: ProductPageParams['sortField']; sortDir: 'ASC' | 'DESC' };
+): { sortField: ProductPageParams['sortField']; sortDir: 'ASC' | 'DESC'; hasExplicitSort: boolean };
 function parseSortParam(
   rawSort: string | undefined,
   defaultSort: { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' },
   allowBooking = false,
-): { sortField: ProductPageParams['sortField']; sortDir: 'ASC' | 'DESC' } {
-  if (rawSort === undefined || rawSort === '') return defaultSort;
+): { sortField: ProductPageParams['sortField']; sortDir: 'ASC' | 'DESC'; hasExplicitSort: boolean } {
+  if (rawSort === undefined || rawSort === '') {
+    return { ...defaultSort, hasExplicitSort: false };
+  }
   const [field, dir = 'asc', ...rest] = String(rawSort).split(':');
   const d = dir.toLowerCase();
   const fieldOk = SORT_FIELDS.has(field) || (allowBooking && BOOKING_SORT_FIELDS.has(field));
@@ -94,6 +163,7 @@ function parseSortParam(
   return {
     sortField: field as ProductPageParams['sortField'],
     sortDir: d === 'asc' ? 'ASC' : 'DESC',
+    hasExplicitSort: true,
   };
 }
 
@@ -118,18 +188,17 @@ function parsePagingWindow(raw: Pick<ProductPageRawQuery, 'page' | 'page_size' |
   return { page, pageSize };
 }
 
-export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive: boolean): ProductPageParams {
-  const { page, pageSize } = parsePagingWindow(raw);
-  const rootsOnly = parseBooleanFlag(raw.roots_only, 'roots_only');
-  const defaultSort = rootsOnly
-    ? { sortField: 'sku' as const, sortDir: 'ASC' as const }
-    : { sortField: 'id' as const, sortDir: 'DESC' as const };
-  const { sortField, sortDir } = parseSortParam(raw.sort, defaultSort, true);
+function parseProductFilters(raw: ProductPageRawQuery, includeInactive: boolean): ProductFilterParams {
+  const rootsOnlyFlag = parseBooleanFlag(raw.roots_only, 'roots_only');
+  const mode = parseModeParam(raw.mode, rootsOnlyFlag);
+  const rootsOnly = mode === 'ROOT';
 
   let kind: ProductPageKind = 'ALL';
   if (raw.kind !== undefined && raw.kind !== '') {
-    const k = String(raw.kind).toUpperCase();
-    if (k !== 'ALL' && k !== 'STANDARD' && k !== 'COMBO') throw new BadRequestException('kind chỉ nhận ALL|STANDARD|COMBO.');
+    const k = String(raw.kind).trim().toUpperCase();
+    if (k !== 'ALL' && k !== 'STANDARD' && k !== 'COMBO') {
+      throw new BadRequestException('kind chỉ nhận ALL|STANDARD|COMBO.');
+    }
     kind = k;
   }
 
@@ -138,6 +207,30 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
     categoryId = strictInt(raw.category_id, 'category_id');
   }
 
+  const duplicates = parseBooleanFlag(raw.duplicates, 'duplicates');
+  const threshold = parseThresholdParam(raw.threshold);
+  const sameCategoryOnly = parseBooleanFlag(raw.same_category_only, 'same_category_only');
+
+  return {
+    q: raw.q === undefined ? '' : String(raw.q),
+    activeOnly: !includeInactive,
+    categoryId,
+    kind,
+    rootsOnly,
+    mode,
+    duplicates,
+    threshold,
+    sameCategoryOnly,
+  };
+}
+
+export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive: boolean): ProductPageParams {
+  const { page, pageSize } = parsePagingWindow(raw);
+  const filters = parseProductFilters(raw, includeInactive);
+  const defaultSort = filters.rootsOnly
+    ? { sortField: 'sku' as const, sortDir: 'ASC' as const }
+    : { sortField: 'id' as const, sortDir: 'DESC' as const };
+  const { sortField, sortDir, hasExplicitSort } = parseSortParam(raw.sort, defaultSort, true);
   let month: string | undefined;
   if (raw.month !== undefined && raw.month !== '') {
     const m = String(raw.month);
@@ -146,16 +239,50 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
   }
 
   return {
+    ...filters,
     page,
     pageSize,
-    q: raw.q === undefined ? '' : String(raw.q),
     sortField,
     sortDir,
-    activeOnly: !includeInactive,
-    categoryId,
-    kind,
+    hasExplicitSort,
     month,
-    rootsOnly,
+  };
+}
+
+export function parseProductSummaryQuery(raw: ProductPageRawQuery, includeInactive: boolean): ProductFilterParams {
+  return parseProductFilters(raw, includeInactive);
+}
+
+export function parseProductSimilarQuery(raw: ProductSimilarRawQuery, includeInactive: boolean): ProductSimilarQueryParams {
+  const excludeId =
+    raw.exclude_id !== undefined && raw.exclude_id !== ''
+      ? strictInt(raw.exclude_id, 'exclude_id')
+      : undefined;
+  const categoryId =
+    raw.category_id !== undefined && raw.category_id !== ''
+      ? strictInt(raw.category_id, 'category_id')
+      : undefined;
+  let limit = 20;
+  if (raw.limit !== undefined && raw.limit !== '') {
+    limit = strictInt(raw.limit, 'limit');
+    if (limit > 20) {
+      throw new BadRequestException('limit tối đa là 20.');
+    }
+  }
+  const page = raw.page !== undefined && raw.page !== '' ? strictInt(raw.page, 'page') : 1;
+  if (page > 500) {
+    throw new BadRequestException('page tối đa là 500.');
+  }
+
+  return {
+    name: raw.name === undefined ? '' : String(raw.name),
+    excludeId,
+    threshold: parseThresholdParam(raw.threshold),
+    sameCategoryOnly: parseBooleanFlag(raw.same_category_only, 'same_category_only'),
+    categoryId,
+    limit,
+    page,
+    activeOnly: !includeInactive,
   };
 }
 

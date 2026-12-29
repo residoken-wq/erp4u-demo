@@ -424,3 +424,134 @@ describe('Products tree & variants SQL (PAGING-PR5)', () => {
     await expect(visible.getVariants(String(treeOff.id), { user: { id: 1 } }, 'false')).rejects.toThrow();
   });
 });
+
+describe('Products duplicates, summary & similar SQL (PAGING-PR6)', () => {
+  jest.setTimeout(120_000);
+
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const feSimilarity = require('../../../frontend/src/utils/stringSimilarity');
+  const schema = `pgpr6_${process.pid}_${Date.now()}`;
+  let ds: DataSource;
+  let created = false;
+  let service: ProductsService;
+  let categoryA: number;
+  let categoryB: number;
+  let dupA1: Product;
+  let dupA2: Product;
+  let dupBCombo: Product;
+  let root1: Product;
+  let root2: Product;
+
+  const controller = (canView: boolean) => new ProductsController(service, {
+    canViewCostPrice: jest.fn().mockResolvedValue(canView),
+  } as any);
+
+  beforeAll(async () => {
+    ds = new DataSource(buildDataSourceOptions(process.env, {
+      schema, synchronize: false, migrationsRun: false,
+      extra: { options: `-c search_path=${schema},public` },
+    }));
+    await ds.initialize();
+    await ds.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp" SCHEMA public');
+    await ds.query(`CREATE SCHEMA "${schema}"`);
+    created = true;
+    await TenantContext.run({ tenantId: schema, schema }, () => ds.runMigrations());
+
+    const products = ds.getRepository(Product);
+    service = new ProductsService(
+      products, null, ds.getRepository(ProductComponent), null, null, null, null, null, null, null,
+    );
+    const categories = ds.getRepository('Category');
+    const [a, b] = await categories.save([
+      { code: 'DUP-CAT-A', name: 'Danh mục Trùng A' },
+      { code: 'DUP-CAT-B', name: 'Danh mục Trùng B' },
+    ]);
+    categoryA = a.id;
+    categoryB = b.id;
+
+    dupA1 = await products.save({
+      sku: 'DUP-A1', name: 'Áo Sơ Mi Trắng Demo', category_id: categoryA, cost_price: 1000, profit_margin: 20, is_active: true, is_flagged: true,
+    });
+    dupA2 = await products.save({
+      sku: 'DUP-A2', name: 'Ao so mi trang demo', category_id: categoryA, cost_price: 1100, profit_margin: 20, is_active: true, is_flagged: false,
+    });
+    dupBCombo = await products.save({
+      sku: 'DUP-B-COMBO', name: 'Áo Sơ Mi Trắng Demo Bộ', product_type: 'COMBO', category_id: categoryB, cost_price: 2000, profit_margin: 25, is_active: true, is_flagged: true,
+    });
+    await products.save([
+      { sku: 'DUP-SEMI-1', name: 'BTP Vải Lụa Demo', product_type: 'SEMI_FINISHED', category_id: categoryA, cost_price: 300, is_active: true },
+      { sku: 'DUP-SEMI-2', name: 'BTP Vai lua demo', product_type: 'SEMI_FINISHED', category_id: categoryA, cost_price: 310, is_active: true },
+      { sku: 'DUP-OFF', name: 'Áo Sơ Mi Trắng Demo Ngừng', category_id: categoryA, cost_price: 900, is_active: false },
+    ]);
+    root1 = await products.save({ sku: 'ROOT-DUP', name: 'Áo Gốc Trùng Demo', category_id: categoryA, cost_price: 500, is_active: true });
+    await products.save({ sku: 'ROOT-DUP_1', name: 'Áo Gốc Trùng Demo S', category_id: categoryA, cost_price: 510, is_active: true });
+    root2 = await products.save({ sku: 'ROOT-DUP2', name: 'Ao goc trung demo', category_id: categoryB, cost_price: 520, is_active: true });
+    await products.save({ sku: 'ROOT-DUP2_1', name: 'Ao goc trung demo M', category_id: categoryB, cost_price: 530, is_active: true });
+  });
+
+  afterAll(async () => {
+    if (!ds?.isInitialized) return;
+    try {
+      if (created) await ds.query(`DROP SCHEMA "${schema}" CASCADE`);
+    } finally {
+      await ds.destroy();
+    }
+  });
+
+  it('matches FE duplicate detection and summary counts before secondary filters', async () => {
+    const api = controller(false);
+    const legacyMain = (await service.findAll({ activeOnly: true })).filter((p: any) => p.product_type !== 'SEMI_FINISHED');
+    const feDup = feSimilarity.findDuplicateProductGroups(legacyMain, { threshold: 0.5, sameCategoryOnly: false });
+
+    const summary = await api.getSummary('false', undefined, String(categoryB), 'COMBO', undefined, 'MAIN', '1', '50', '0');
+    expect(summary).toEqual({
+      root_count: 2,
+      duplicate_count: feDup.totalDuplicates,
+      group_count: feDup.totalGroups,
+    });
+
+    const listAll: any = await api.findAll(
+      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      'MAIN', '1', '50', '0',
+    );
+    expect(listAll.total).toBe(summary.duplicate_count);
+    expect(listAll.items.map((x: any) => x.id)).toEqual(feDup.duplicateProducts.map((x: any) => x.id));
+    expect(JSON.stringify(listAll)).not.toMatch(/cost_price|profit_margin/);
+
+    // Secondary filter narrows list while summary keeps full mode duplicate count
+    const comboOnly: any = await api.findAll(
+      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, String(categoryB), 'COMBO', undefined, undefined, undefined, undefined,
+      'MAIN', '1', '50', '0',
+    );
+    expect(comboOnly.total).toBe(1);
+    expect(comboOnly.items[0].id).toBe(dupBCombo.id);
+
+    // Turning duplicates off resets duplicate_count and group_count to 0
+    const summaryOff = await api.getSummary('false', undefined, undefined, undefined, undefined, 'MAIN', '0');
+    expect(summaryOff).toEqual({ root_count: 2, duplicate_count: 0, group_count: 0 });
+  });
+
+  it('supports mode=ROOT & mode=SEMI & same_category_only & similar endpoint + cache invalidation', async () => {
+    const api = controller(false);
+
+    const rootDupSummary = await api.getSummary('false', undefined, undefined, undefined, undefined, 'ROOT', '1', '50', '0');
+    expect(rootDupSummary).toEqual({ root_count: 2, duplicate_count: 2, group_count: 1 });
+
+    const rootDupSameCat = await api.getSummary('false', undefined, undefined, undefined, undefined, 'ROOT', '1', '50', '1');
+    expect(rootDupSameCat).toEqual({ root_count: 2, duplicate_count: 0, group_count: 0 });
+
+    const semiSummary = await api.getSummary('false', undefined, undefined, undefined, undefined, 'SEMI', '1', '50', '0');
+    expect(semiSummary).toEqual({ root_count: 2, duplicate_count: 2, group_count: 1 });
+
+    const similar: any = await api.getSimilar({ user: { id: 1 } }, 'Áo Sơ Mi Trắng Demo', String(dupA1.id), '50');
+    expect(similar.total).toBeGreaterThanOrEqual(2);
+    expect(similar.items.some((m: any) => m.product.id === dupA2.id)).toBe(true);
+    expect(similar.items.some((m: any) => m.product.id === dupA1.id)).toBe(false);
+    expect(JSON.stringify(similar)).not.toMatch(/cost_price|profit_margin/);
+
+    // Write invalidates cache
+    await service.create({ sku: 'DUP-NEW', name: 'Áo Sơ Mi Trắng Demo Mới', category_id: categoryA, is_active: true });
+    const afterCreate = await api.getSummary('false', undefined, undefined, undefined, undefined, 'MAIN', '1', '50', '0');
+    expect(afterCreate.duplicate_count).toBeGreaterThan(2);
+  });
+});

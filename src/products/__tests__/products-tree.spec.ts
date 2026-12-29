@@ -254,7 +254,7 @@ describe('ProductsService & ProductsController tree/variants unit tests (PAGING-
     }
   });
 
-  it('selects extra hierarchy columns only for search, name sorting or category filters', async () => {
+  it('findPage dùng cây cache đủ cột (tải 1 lần); descendants chỉ chọn thêm cột khi tìm kiếm', async () => {
     const { service, productRepo } = createHarness(rows);
     const base = ['id', 'sku', 'product_type', 'is_active'];
     const selected = () => productRepo.find.mock.calls.filter(([opts]) => !opts.relations).map(([opts]) => opts.select);
@@ -262,7 +262,8 @@ describe('ProductsService & ProductsController tree/variants unit tests (PAGING-
     await service.findDescendants(parseProductChildQuery('1', { q: '  ' }, false));
     await service.findPage(parseProductPageQuery({ page: '1', roots_only: '1', category_id: '1', sort: 'name:asc' }, false));
     await service.findDescendants(parseProductChildQuery('1', { q: 'XXL' }, false));
-    expect(selected()).toEqual([base, base, [...base, 'name', 'category_id'], [...base, 'name', 'attributes']]);
+    const full = ['id', 'sku', 'name', 'category_id', 'product_type', 'attributes', 'is_active'];
+    expect(selected()).toEqual([full, base, [...base, 'name', 'attributes']]);
   });
 
   it('logs timings for 20,000 demo products with an in-memory repository', async () => {
