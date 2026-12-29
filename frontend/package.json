@@ -13,6 +13,7 @@
   "nodeTestFiles": [
     "src/utils/__tests__/financeTab.test.ts",
     "src/utils/__tests__/pendingRequest.test.ts",
+    "src/utils/__tests__/deepLink.test.ts",
     "src/utils/__tests__/productsPackageFlags.test.ts",
     "src/utils/__tests__/salesRefresh.test.ts",
     "src/utils/__tests__/contractSignDate.test.ts",

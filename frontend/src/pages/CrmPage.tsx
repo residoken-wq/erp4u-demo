@@ -9,6 +9,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Dropdown, Table, Button, message, Card, Modal, Form, Input, Select, Space, Timeline, Drawer, Row, Col, Statistic, Divider, Popconfirm, Tooltip, Progress, Avatar, Tag, Badge, Tabs, InputNumber, Typography, DatePicker, List, Checkbox, Empty } from 'antd'; // <--- Đã thêm Tabs, Empty
 import { EllipsisOutlined, UserOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SendOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PrinterOutlined, LinkOutlined, CopyOutlined, UnorderedListOutlined, BellOutlined, SearchOutlined, FilterOutlined, RiseOutlined, TagOutlined, CalendarOutlined, RightOutlined, PhoneOutlined, MailOutlined, EnvironmentOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ordersLink } from '../utils/deepLink';
 import api from '../utils/api';
 import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import dayjs from 'dayjs';
@@ -212,6 +213,8 @@ const CrmPage: React.FC = () => {
     const [detailModalOpen, setDetailModalOpen] = useState(false);
     const refreshTurn = React.useRef(0);
     const editTurn = React.useRef(0);
+    const [deepLinkTab, setDeepLinkTab] = useState<string | null>(null);
+    const [deepLinkHighlight, setDeepLinkHighlight] = useState<string | null>(null);
     const [editingOrder, setEditingOrder] = useState<any>(null);
     const [isQuotationMode, setIsQuotationMode] = useState(false);
     const [aiDraftQuotationId, setAiDraftQuotationId] = useState<string | null>(null);
@@ -313,7 +316,9 @@ const CrmPage: React.FC = () => {
             shouldUpdateParams = true;
         }
 
-        if (orderId && quotes.length > 0) {
+        if (orderId) {
+            const linkTab = searchParams.get('tab');
+            const linkHighlight = searchParams.get('highlight');
             const openOrderById = async () => {
                 const turn = ++editTurn.current;
                 void ensureProductsLoaded();
@@ -321,18 +326,22 @@ const CrmPage: React.FC = () => {
                     const res = await api.get(`/sales/${orderId}`);
                     if (!isCurrentRequest(turn, editTurn.current)) return;
                     if (res.data) {
+                        if (res.data.status !== 'QUOTATION') {
+                            navigate(ordersLink(res.data.id ?? orderId, linkTab, linkHighlight) as string, { replace: true });
+                            return;
+                        }
+                        setDeepLinkTab(linkTab);
+                        setDeepLinkHighlight(linkHighlight);
                         setEditingOrder(res.data);
-                        setIsQuotationMode(res.data.status === 'QUOTATION');
+                        setIsQuotationMode(true);
                         setDetailModalOpen(true);
                     }
-                } catch (e) {
+                } catch (e: any) {
                     if (!isCurrentRequest(turn, editTurn.current)) return;
-                    const found = quotes.find(q => q.id === parseInt(orderId, 10));
-                    if (found) {
-                        setEditingOrder(found);
-                        setIsQuotationMode(found.status === 'QUOTATION');
-                        setDetailModalOpen(true);
-                    }
+                    const code = e?.response?.status;
+                    if (code === 403) message.error('Bạn không có quyền xem đơn này');
+                    else if (code === 404) message.error('Không tìm thấy đơn');
+                    else message.error('Không mở được đơn, vui lòng thử lại');
                 }
             };
             openOrderById();
@@ -345,7 +354,7 @@ const CrmPage: React.FC = () => {
         if (shouldUpdateParams) {
             setSearchParams(searchParams);
         }
-    }, [searchParams, allCustomers, quotes]);
+    }, [searchParams, allCustomers]);
 
     // --- FILTERING ---
     const filterByDate = (list: any[]) => {
@@ -1173,7 +1182,7 @@ const CrmPage: React.FC = () => {
 
             <SalesOrderDetail 
                 open={detailModalOpen} 
-                onClose={() => { editTurn.current++; refreshTurn.current++; setDetailModalOpen(false); setAiDraftQuotationId(null); }} 
+                onClose={() => { editTurn.current++; refreshTurn.current++; setDetailModalOpen(false); setAiDraftQuotationId(null); setDeepLinkTab(null); setDeepLinkHighlight(null); }} 
                 onSuccess={async () => {
                     if (!isCurrentRequest(detailSession, editTurn.current)) return false;
                     fetchData();
@@ -1193,6 +1202,8 @@ const CrmPage: React.FC = () => {
                 }} 
                 initialData={editingOrder} 
                 isQuotation={isQuotationMode} 
+                defaultCommentTab={deepLinkTab || undefined}
+                highlightCommentId={deepLinkHighlight || undefined}
                 customers={allCustomers} 
                 products={products} 
                 productsLoading={productsLoading}

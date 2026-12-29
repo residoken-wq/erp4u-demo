@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { safeInternalPath } from '../utils/deepLink';
 import { Card, Row, Col, Statistic, Table, Typography, Space, Button, Alert, Tag } from 'antd';
 import { RobotOutlined, CheckCircleOutlined, MessageOutlined, SyncOutlined, UserOutlined } from '@ant-design/icons';
 import api from '../utils/api';
@@ -7,6 +9,7 @@ import usePermission from '../hooks/usePermission';
 const { Title, Text } = Typography;
 
 const AiDashboardPage: React.FC = () => {
+    const navigate = useNavigate();
     const [stats, setStats] = useState<any>(null);
     const [insights, setInsights] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -105,7 +108,7 @@ const AiDashboardPage: React.FC = () => {
                             description={insight.message} 
                             type={insight.type.toLowerCase()} 
                             showIcon 
-                            action={<Button size="small" type="primary" onClick={() => window.location.href = insight.actionUrl}>Xem chi tiết</Button>}
+                            action={safeInternalPath(insight.actionUrl) ? <Button size="small" type="primary" onClick={() => navigate(safeInternalPath(insight.actionUrl) as string)}>Xem chi tiết</Button> : undefined}
                             style={{ marginBottom: 12 }}
                         />
                     ))
