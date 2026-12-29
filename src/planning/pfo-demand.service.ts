@@ -414,7 +414,8 @@ export class PfoDemandService {
              });
         }
         
-        await this.applyPoGiTotals('material_id', dashboardMap, ['DRAFT']);
+        // DEMANDAUDIT Q2 (chủ duyệt 29/12): chỉ bảng NPL giới hạn phiếu xuất theo PFO đang mở.
+        await this.applyPoGiTotals('material_id', dashboardMap, ['DRAFT'], { onlyOpenPfoIssues: true });
 
         return Array.from(dashboardMap.values());
     }
@@ -542,7 +543,7 @@ export class PfoDemandService {
     }
 
     /**
-     * Cộng PO (theo trạng thái poStatuses) và phiếu xuất (CONFIRMED/DELIVERED, chỉ của PFO chưa CLOSED) bằng SQL
+     * Cộng PO (theo trạng thái poStatuses) và phiếu xuất (CONFIRMED/DELIVERED; onlyOpenPfoIssues: chỉ của PFO chưa CLOSED) bằng SQL
      * cho đúng tập id có trong map (thay vì nạp toàn bộ dòng rồi cộng trong JS).
      * OUTSOURCING → ngc_delivered; PRODUCTION hoặc null → inventory_used; type khác bỏ qua.
      */
@@ -550,6 +551,7 @@ export class PfoDemandService {
         col: 'material_id' | 'product_id',
         dashboardMap: Map<number, any>,
         poStatuses: string[],
+        opts: { onlyOpenPfoIssues?: boolean } = {},
     ) {
         const ids = Array.from(dashboardMap.keys());
         const CHUNK = 1000;
@@ -570,20 +572,23 @@ export class PfoDemandService {
                 if (stats) stats.po_draft += Number(r.qty || 0);
             }
 
-            const giRows: Array<{ id: any; type: any; qty: any }> = await this.pfoRepo.manager
+            const giQb = this.pfoRepo.manager
                 .createQueryBuilder('GoodsIssueItem', 'gii')
                 .innerJoin('gii.issue', 'gi')
                 .select(`gii.${col}`, 'id')
                 .addSelect('gi.type', 'type')
                 .addSelect('COALESCE(SUM(gii.quantity::numeric), 0)', 'qty')
-                .where('gi.status IN (:...giStatuses)', { giStatuses: ['CONFIRMED', 'DELIVERED'] })
+                .where('gi.status IN (:...giStatuses)', { giStatuses: ['CONFIRMED', 'DELIVERED'] });
+            if (opts.onlyOpenPfoIssues) {
                 // Chỉ cộng phiếu xuất của PFO đang có trên bảng (chưa đóng); phiếu PFO đã đóng/không gắn PFO bị loại.
-                .andWhere(qb => 'gi.pfo_id IN ' + qb.subQuery()
+                giQb.andWhere(qb => 'gi.pfo_id IN ' + qb.subQuery()
                     .select('open_pfo.id')
                     .from('ProductionFulfillmentOrder', 'open_pfo')
                     .where('open_pfo.status <> :closedPfo')
                     .getQuery())
-                .setParameter('closedPfo', PfoStatus.CLOSED)
+                    .setParameter('closedPfo', PfoStatus.CLOSED);
+            }
+            const giRows: Array<{ id: any; type: any; qty: any }> = await giQb
                 .andWhere(`gii.${col} IN (:...ids)`, { ids: part })
                 .groupBy(`gii.${col}`)
                 .addGroupBy('gi.type')

@@ -121,4 +121,11 @@ describe('PfoDemandService PO/GI sums in SQL', () => {
         expect(qbs.GoodsIssueItem.setParameter).toHaveBeenCalledWith('closedPfo', PfoStatus.CLOSED);
         expect(qbs.PurchaseOrderItem.gcSql).toEqual([]);
     });
+
+    it('GC: issue sums are NOT restricted by PFO status (DEMANDAUDIT Q2 chỉ áp cho NPL)', async () => {
+        const { service, qbs } = build({ kind: 'gc', mapRows: [pfoWith([10])], po: [], gi: [] });
+        await service.getGcDemandDashboard();
+        expect(qbs.GoodsIssueItem.gcSql).toEqual([]);
+        expect(qbs.GoodsIssueItem.setParameter).not.toHaveBeenCalledWith('closedPfo', expect.anything());
+    });
 });
