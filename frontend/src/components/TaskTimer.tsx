@@ -204,7 +204,7 @@ const TaskTimer: React.FC<TaskTimerProps> = ({
     if (hideStartButton && !isRunning && !isModalOpen) return null;
 
     return (
-        <div style={{ display: 'inline-block' }}>
+        <div style={{ display: 'inline-block', maxWidth: '100%' }}>
             {!isRunning ? (
                 compact ? (
                     <Button
@@ -226,7 +226,7 @@ const TaskTimer: React.FC<TaskTimerProps> = ({
                     </Button>
                 )
             ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: compact ? 'flex-end' : undefined, gap: compact ? 4 : 10 }}>
                     <div style={{
                         fontFamily: 'monospace',
                         fontSize: compact ? 13 : 16,

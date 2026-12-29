@@ -9,6 +9,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as labels from '../../utils/projectLabels.ts';
 import * as taskFilters from '../../utils/projectTaskFilters.ts';
+import * as projectProgress from '../../utils/projectProgress.ts';
 import * as brand from '../../theme/brand.ts';
 
 const { createElement: h } = React;
@@ -210,7 +211,7 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
           Card: Box, Table, Button: Box, Tag: Box, Tabs, Descriptions, Modal: () => null, Form, Input,
           DatePicker: () => null, message: { success() {}, error() {} }, Row: Box, Col: Box,
           Progress: () => null, Select, Typography: { Title: Box, Text: Box }, Space: Box,
-          Avatar, Tooltip: Box, Popconfirm: Box, Segmented: () => null,
+          Avatar, Tooltip: Box, Popconfirm: Box, Segmented: () => null, Grid: { useBreakpoint: () => ({ md: true }) },
         },
         '@ant-design/icons': new Proxy({}, { get: () => () => null }),
         dayjs,
@@ -221,6 +222,7 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
         },
         '../utils/projectLabels': labels,
         '../utils/projectTaskFilters': taskFilters,
+        '../utils/projectProgress': projectProgress,
         '../theme/brand': brand,
         '../utils/api': { default: pageApi, __esModule: true },
         '../components/TaskTimer': {
@@ -436,7 +438,7 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
           Card: Box, Table, Button, Tag: Box, Tabs, Descriptions, Modal: () => null, Form, Input,
           DatePicker: () => null, message: { success() {}, error() {} }, Row: Box, Col: Box,
           Progress: () => null, Select, Typography: { Title: Box, Text: Box }, Space: Box,
-          Avatar, Tooltip: Box, Popconfirm: Box, Segmented: () => null,
+          Avatar, Tooltip: Box, Popconfirm: Box, Segmented: () => null, Grid: { useBreakpoint: () => ({ md: true }) },
         },
         '@ant-design/icons': new Proxy({}, { get: () => () => null }),
         dayjs,
@@ -447,6 +449,7 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
         },
         '../utils/projectLabels': labels,
         '../utils/projectTaskFilters': taskFilters,
+        '../utils/projectProgress': projectProgress,
         '../theme/brand': brand,
         '../utils/api': { default: pageApi, __esModule: true },
         '../components/TaskTimer': {

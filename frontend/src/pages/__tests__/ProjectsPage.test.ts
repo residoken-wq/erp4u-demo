@@ -8,6 +8,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as labels from '../../utils/projectLabels.ts';
 import * as listFilters from '../../utils/projectListFilters.ts';
+import * as projectProgress from '../../utils/projectProgress.ts';
 import * as brand from '../../theme/brand.ts';
 
 const { createElement: h } = React;
@@ -123,6 +124,7 @@ async function loadProjectsPage(api: any) {
         'react-router-dom': { useNavigate: () => () => {} },
         '../utils/projectLabels': labels,
         '../utils/projectListFilters': listFilters,
+        '../utils/projectProgress': projectProgress,
         '../theme/brand': brand,
         '../utils/api': { default: api, __esModule: true },
         dayjs,
@@ -196,6 +198,16 @@ test('ProjectsPage: tìm kiếm, lối tắt trễ/sắp hạn bấm bật-tắt
                 manager: null,
                 tasks: [],
             },
+            {
+                id: 5,
+                title: 'Dự án Demo Đã hoàn thành',
+                status: 'COMPLETED',
+                project_type: 'GENERAL',
+                start_date: null,
+                end_date: null,
+                manager: null,
+                tasks: [{ status: 'DONE' }, { status: 'TODO' }],
+            },
         ];
 
         const api = {
@@ -219,7 +231,7 @@ test('ProjectsPage: tìm kiếm, lối tắt trễ/sắp hạn bấm bật-tắt
         const allBtn = buttons.find((b) => (b.textContent || '').includes('Tất cả'));
         const overdueBtn = buttons.find((b) => (b.textContent || '').includes('Trễ hạn'));
         const dueSoonBtn = buttons.find((b) => (b.textContent || '').includes('Sắp đến hạn'));
-        assert.ok(allBtn?.textContent?.includes('(4)'));
+        assert.ok(allBtn?.textContent?.includes('(5)'));
         assert.ok(overdueBtn?.textContent?.includes('(1)'));
         assert.ok(dueSoonBtn?.textContent?.includes('(1)'));
 
@@ -235,9 +247,11 @@ test('ProjectsPage: tìm kiếm, lối tắt trễ/sắp hạn bấm bật-tắt
         const firstTh = doc.querySelector('th');
         assert.equal(firstTh?.getAttribute('data-ellipsis'), 'true');
         assert.ok((doc.body.textContent || '').includes('50%'));
+        assert.ok((doc.body.textContent || '').includes('100%'));
+        assert.ok((doc.body.textContent || '').includes('Chưa có công việc'));
         assert.ok((doc.body.textContent || '').includes('—'));
 
-        // Bấm "Trễ hạn" -> lọc chỉ còn 1 dòng; bấm lại -> bỏ lọc còn 4 dòng
+        // Bấm "Trễ hạn" -> lọc chỉ còn 1 dòng; bấm lại -> bỏ lọc còn 5 dòng
         await act(async () => {
             overdueBtn!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
         });
@@ -247,7 +261,7 @@ test('ProjectsPage: tìm kiếm, lối tắt trễ/sắp hạn bấm bật-tắt
         await act(async () => {
             overdueBtn!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
         });
-        assert.equal(doc.querySelectorAll('tbody tr').length, 4);
+        assert.equal(doc.querySelectorAll('tbody tr').length, 5);
 
         // Tìm theo tên không khớp -> hiện trạng thái trống khi đang lọc
         const searchInput = doc.querySelector('input[aria-label="Tìm dự án"]') as HTMLInputElement;

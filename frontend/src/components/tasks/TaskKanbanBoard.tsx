@@ -9,6 +9,7 @@ import {
     BOARD_COLUMN_LABELS, BOARD_STATUSES, BoardFilters, BoardStatus, BoardTask,
     canEditTask, dueLevel, filterTasks, groupByColumn, initials,
 } from '../../utils/taskBoard';
+import { TEXT_MUTED_AA } from '../../theme/brand';
 
 const { Text } = Typography;
 
@@ -79,7 +80,7 @@ const KanbanCard: React.FC<{ task: any; draggable: boolean; saving?: boolean; on
     );
 };
 
-const KanbanColumn: React.FC<{ status: BoardStatus; items: any[]; children: React.ReactNode }> = ({ status, items, children }) => {
+const KanbanColumn: React.FC<{ status: BoardStatus; items: any[]; emptyHint?: string | null; children: React.ReactNode }> = ({ status, items, emptyHint, children }) => {
     const { setNodeRef, isOver } = useDroppable({ id: status });
     return (
         <div
@@ -94,7 +95,21 @@ const KanbanColumn: React.FC<{ status: BoardStatus; items: any[]; children: Reac
                 <Badge count={items.length} showZero color="#8c8c8c" />
             </div>
             {children}
-            {items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có việc" />}
+            {items.length === 0 && (
+                <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <span>Không có việc</span>
+                            {emptyHint && (
+                                <Text style={{ fontSize: 12, color: TEXT_MUTED_AA }}>
+                                    {emptyHint}
+                                </Text>
+                            )}
+                        </div>
+                    }
+                />
+            )}
         </div>
     );
 };
@@ -137,6 +152,19 @@ const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [items, scope, projectId, assigneeId, priority, search, overdueOnly, fixedProjectId, currentUserId, canViewAll],
     );
+
+    const activeFilterLabels: string[] = [];
+    if (scope === 'MINE') activeFilterLabels.push('Việc của tôi');
+    if (priority) activeFilterLabels.push(`Mức độ: ${projectPriorityLabel(priority)}`);
+    if (overdueOnly) activeFilterLabels.push('Chỉ quá hạn');
+    if (fixedProjectId == null) {
+        if (projectId != null) activeFilterLabels.push('Dự án');
+        if (assigneeId != null) activeFilterLabels.push('Người được giao');
+        if (search.trim()) activeFilterLabels.push('Từ khoá');
+    }
+    const activeFilterHint = activeFilterLabels.length > 0
+        ? `Đang bật lọc Kanban: ${activeFilterLabels.join(', ')}`
+        : null;
 
     const handleDragEnd = async (e: DragEndEvent) => {
         if (!e.over) return;
@@ -213,7 +241,7 @@ const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
             <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
                 <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 8, alignItems: 'flex-start' }}>
                     {BOARD_STATUSES.map(status => (
-                        <KanbanColumn key={status} status={status} items={grouped[status]}>
+                        <KanbanColumn key={status} status={status} items={grouped[status]} emptyHint={activeFilterHint}>
                             {grouped[status].slice(0, limits[status] ?? PAGE_SIZE).map(t => (
                                 <KanbanCard
                                     key={t.id}

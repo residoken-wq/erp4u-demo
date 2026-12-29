@@ -8,6 +8,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as labels from '../../utils/projectLabels.ts';
 import * as taskFilters from '../../utils/projectTaskFilters.ts';
+import * as projectProgress from '../../utils/projectProgress.ts';
 import * as brand from '../../theme/brand.ts';
 
 const { createElement: h } = React;
@@ -17,6 +18,7 @@ async function loadProjectDetailPage(opts: {
   routeId: { v: string };
   initialSearch?: string;
   projectsById: Record<string, any>;
+  breakpoints?: Record<string, boolean>;
 }) {
   const source = await readFile(new URL('../ProjectDetailPage.tsx', import.meta.url), 'utf8');
   const { code } = await transform(source, { loader: 'tsx', format: 'cjs' });
@@ -91,10 +93,16 @@ async function loadProjectDetailPage(opts: {
         null,
         columns.map((c: any, idx: number) => {
           const colKey = String(c.key || c.dataIndex || idx);
-          if (!c.sorter) return h('th', { key: colKey }, c.title);
+          const thProps: Record<string, any> = {
+            key: colKey,
+            'data-col-key': colKey,
+            'data-width': c.width != null ? String(c.width) : '',
+            'data-fixed': c.fixed ? String(c.fixed) : '',
+          };
+          if (!c.sorter) return h('th', thProps, c.title);
           return h(
             'th',
-            { key: colKey },
+            thProps,
             h(
               'button',
               {
@@ -207,7 +215,7 @@ async function loadProjectDetailPage(opts: {
     message: { success() {}, error() {} },
     Row: Box,
     Col: Box,
-    Progress: () => null,
+    Progress: ({ percent }: any) => h('div', { 'data-progress': String(percent) }),
     Select,
     Typography: { Title: Box, Text: Box },
     Space: Box,
@@ -215,6 +223,7 @@ async function loadProjectDetailPage(opts: {
     Tooltip: Box,
     Popconfirm: Box,
     Segmented,
+    Grid: { useBreakpoint: () => opts.breakpoints ?? { md: true } },
   };
 
   const api = {
@@ -241,6 +250,7 @@ async function loadProjectDetailPage(opts: {
     },
     '../utils/projectLabels': labels,
     '../utils/projectTaskFilters': taskFilters,
+    '../utils/projectProgress': projectProgress,
     '../theme/brand': brand,
     '../utils/api': { default: api, __esModule: true },
     '../components/TaskTimer': { default: () => null, __esModule: true },
@@ -608,6 +618,84 @@ test('ProjectDetailPage keeps sort across group switches, syncs sort across grou
     assert.equal(doc.querySelector('button[data-sort-col="due"]')?.getAttribute('data-sort-order'), '');
 
     await act(async () => { root.unmount(); });
+  } finally {
+    g.window = prev.window;
+    g.document = prev.document;
+    g.localStorage = prev.localStorage;
+    g.IS_REACT_ACT_ENVIRONMENT = prev.act;
+    if (prev.window === undefined) delete g.window;
+    if (prev.document === undefined) delete g.document;
+    if (prev.localStorage === undefined) delete g.localStorage;
+    dom.window.close();
+  }
+});
+
+test('ProjectDetailPage: responsive columns (< md vs >= md), wrapping action cell, and unified COMPLETED progress', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
+  const g = globalThis as any;
+  const prev = { window: g.window, document: g.document, localStorage: g.localStorage, act: g.IS_REACT_ACT_ENVIRONMENT };
+  g.window = dom.window;
+  g.document = dom.window.document;
+  g.localStorage = dom.window.localStorage;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+  dom.window.localStorage.setItem('user', JSON.stringify({ id: 5 }));
+
+  try {
+    const projectsById = {
+      '50': {
+        id: 50,
+        title: 'Dự án Đã Hoàn Thành',
+        status: 'COMPLETED',
+        milestones: [],
+        members: [],
+        tasks: [
+          { id: 1, title: 'Việc 1', status: 'DONE', creator_id: 5 },
+          { id: 2, title: 'Việc 2', status: 'TODO', creator_id: 5 },
+        ],
+      },
+    };
+
+    const mobileLoaded = await loadProjectDetailPage({
+      routeId: { v: '50' },
+      projectsById,
+      breakpoints: { xs: true, sm: false, md: false },
+    });
+    const root = createRoot(dom.window.document.getElementById('root')!);
+    await act(async () => { root.render(h(mobileLoaded.Page)); });
+
+    const doc = dom.window.document;
+    const mobileTitleTh = doc.querySelector('th[data-col-key="title"]');
+    assert.equal(mobileTitleTh?.getAttribute('data-fixed'), '');
+    assert.equal(mobileTitleTh?.getAttribute('data-width'), '160');
+
+    const actionTh = doc.querySelector('th[data-col-key="timer"]');
+    assert.equal(actionTh?.getAttribute('data-width'), '150');
+
+    const editBtn = doc.querySelector('button[aria-label="Sửa công việc"]');
+    const actionWrap = editBtn?.parentElement?.parentElement as HTMLElement | null;
+    assert.ok(actionWrap);
+    assert.equal(actionWrap!.style.flexWrap, 'wrap');
+    assert.equal(actionWrap!.style.gap, '4px');
+
+    const progressBar = doc.querySelector('[data-progress]');
+    assert.equal(progressBar?.getAttribute('data-progress'), '100');
+    assert.match(doc.body.textContent || '', /100%/);
+    assert.match(doc.body.textContent || '', /1\/2 công việc hoàn thành/);
+
+    await act(async () => { root.unmount(); });
+
+    const desktopLoaded = await loadProjectDetailPage({
+      routeId: { v: '50' },
+      projectsById,
+      breakpoints: { md: true },
+    });
+    const root2 = createRoot(dom.window.document.getElementById('root')!);
+    await act(async () => { root2.render(h(desktopLoaded.Page)); });
+    const desktopTitleTh = doc.querySelector('th[data-col-key="title"]');
+    assert.equal(desktopTitleTh?.getAttribute('data-fixed'), 'left');
+    assert.equal(desktopTitleTh?.getAttribute('data-width'), '220');
+
+    await act(async () => { root2.unmount(); });
   } finally {
     g.window = prev.window;
     g.document = prev.document;

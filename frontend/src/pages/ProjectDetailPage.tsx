@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented } from 'antd';
+import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented, Grid } from 'antd';
 import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined, SearchOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -25,6 +25,7 @@ import {
     sortProjectTasks,
 } from '../utils/projectTaskFilters';
 import { TEXT_MUTED_AA } from '../theme/brand';
+import { getProjectProgress } from '../utils/projectProgress';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import TaskTimer from '../components/TaskTimer';
@@ -41,6 +42,8 @@ const ProjectDetailPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const isMobile = useMobile();
+    const screens = Grid.useBreakpoint();
+    const isBelowMd = screens.md === false || (screens.md === undefined && Boolean(screens.xs || screens.sm));
     const { canCreate, canUpdate, canDelete } = usePermission('PROJECTS');
     const currentUser = (() => {
         try { return JSON.parse(localStorage.getItem('user') || '{}'); }
@@ -412,8 +415,9 @@ const ProjectDetailPage: React.FC = () => {
             .map(([value, label]) => ({ value, label: String(label) })),
         { value: 'none' as const, label: 'Chưa giao' },
     ];
-    const doneTaskCount = allTasks.filter((t) => t.status === 'DONE').length;
-    const taskProgress = allTasks.length ? Math.round((doneTaskCount * 100) / allTasks.length) : 0;
+    const projectProgress = getProjectProgress(project);
+    const doneTaskCount = projectProgress.done;
+    const taskProgress = projectProgress.percent;
     // TEXT_MUTED_AA (#64748B) đạt 4.5:1 trên nền trắng (màu secondary mặc định của antd thì không).
     const emptyCell = <span style={{ color: TEXT_MUTED_AA }}>—</span>;
     const openTaskModal = (r: any) => {
@@ -428,7 +432,7 @@ const ProjectDetailPage: React.FC = () => {
 
     const taskColumns = [
         {
-            title: 'Công việc', dataIndex: 'title', key: 'title', width: 220, fixed: 'left' as const, ellipsis: { showTitle: false },
+            title: 'Công việc', dataIndex: 'title', key: 'title', width: isBelowMd ? 160 : 220, ...(isBelowMd ? {} : { fixed: 'left' as const }), ellipsis: { showTitle: false },
             sorter: true,
             sortOrder: sortField === 'title' ? (sortOrder ?? null) : null,
             render: (t: string) => <Tooltip title={t} placement="topLeft"><Text strong>{t}</Text></Tooltip>,
@@ -503,7 +507,7 @@ const ProjectDetailPage: React.FC = () => {
             render: (r: any) => {
                 const access = getTaskEditAccess(r, currentUser?.id, canUpdate);
                 return (
-                    <div style={{ display: 'flex', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', justifyContent: 'flex-end' }}>
                         <TaskTimer
                             taskId={r.id}
                             compact
@@ -903,13 +907,18 @@ const ProjectDetailPage: React.FC = () => {
                             {project.project_type === 'SO_PROJECT' && <Tag color="magenta" style={{ marginRight: 0, border: 'none', background: '#fff0f6', color: '#eb2f96' }}>Đơn hàng</Tag>}
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginTop: 6, fontVariantNumeric: 'tabular-nums' }}>
-                            {allTasks.length > 0 && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} title="Tỷ lệ công việc Hoàn thành trên tổng số công việc của dự án">
-                                    <Progress percent={taskProgress} size="small" showInfo={false} strokeColor="#272F72" style={{ width: 120, margin: 0 }} aria-label={`Tiến độ ${taskProgress}%`} />
-                                    <Text style={{ color: '#111827', fontWeight: 500 }}>{taskProgress}%</Text>
+                            {(projectProgress.hasTasks || project.status === 'COMPLETED') && (
+                                <span
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                                    title={project.status === 'COMPLETED' ? 'Dự án đã hoàn thành' : 'Tỷ lệ công việc Hoàn thành trên tổng số công việc của dự án'}
+                                >
+                                    <Progress percent={taskProgress} size="small" showInfo={false} strokeColor={taskProgress === 100 ? '#52c41a' : '#272F72'} style={{ width: 120, margin: 0 }} aria-label={`Tiến độ ${taskProgress}%`} />
+                                    <Text style={{ color: '#111827', fontWeight: 500 }}>{projectProgress.label}</Text>
                                 </span>
                             )}
-                            <Text style={{ color: TEXT_MUTED_AA }}>{allTasks.length ? `${doneTaskCount}/${allTasks.length} công việc hoàn thành` : 'Chưa có công việc'}</Text>
+                            <Text style={{ color: TEXT_MUTED_AA }}>
+                                {projectProgress.hasTasks ? `${doneTaskCount}/${projectProgress.total} công việc hoàn thành` : 'Chưa có công việc'}
+                            </Text>
                             {project.end_date && (() => {
                                 const isProjectOverdue = dayjs(project.end_date).isBefore(dayjs(), 'day') && !['COMPLETED', 'CANCELLED'].includes(project.status);
                                 return (

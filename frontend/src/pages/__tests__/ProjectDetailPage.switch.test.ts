@@ -8,6 +8,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as labels from '../../utils/projectLabels.ts';
 import * as taskFilters from '../../utils/projectTaskFilters.ts';
+import * as projectProgress from '../../utils/projectProgress.ts';
 import * as brand from '../../theme/brand.ts';
 
 const { createElement: h } = React;
@@ -53,6 +54,7 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
     Card: Box, Table: () => null, Button, Tag: Box, Tabs, Descriptions, Modal, Form, Input, DatePicker: () => null,
     message: { success() {}, error() {} }, Row: Box, Col: Box, Progress: () => null, Select,
     Typography: { Title: Box, Text: Box }, Space: Box, Avatar, Tooltip: Box, Popconfirm: Box, Segmented,
+    Grid: { useBreakpoint: () => ({ md: true }) },
   };
   const icons = new Proxy({}, { get: () => () => null });
   const modules: Record<string, unknown> = {
@@ -73,6 +75,7 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
     },
     '../utils/projectLabels': labels,
     '../utils/projectTaskFilters': taskFilters,
+    '../utils/projectProgress': projectProgress,
     '../theme/brand': brand,
     '../utils/api': { default: opts.api, __esModule: true },
     '../components/TaskTimer': { default: () => null, __esModule: true },
