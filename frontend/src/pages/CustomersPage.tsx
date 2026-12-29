@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, InputNumber, Popconfirm, Space, Tag, Row, Col, Select, Tabs, Divider, DatePicker, Statistic, Tooltip } from 'antd';
+import { Alert, Table, Button, message, Card, Modal, Form, Input, InputNumber, Popconfirm, Space, Tag, Row, Col, Select, Tabs, Divider, DatePicker, Statistic, Tooltip } from 'antd';
 import { ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, SearchOutlined, AuditOutlined, MinusCircleOutlined, BranchesOutlined, HistoryOutlined, DollarOutlined, MessageOutlined, RobotOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
@@ -68,6 +68,7 @@ const CustomersPage: React.FC = () => {
 
     // Fetch Data (trang hiện tại, phân trang phía máy chủ)
     const gate = useRef(createLatestGate()).current;
+    const [loadFailed, setLoadFailed] = useState(false);
     const fetchData = () => setRefresh(n => n + 1);
     const changeSearch = (value: string) => {
         gate.cancel();
@@ -92,6 +93,7 @@ const CustomersPage: React.FC = () => {
         if (searchPending) return;
         const state = { page, pageSize, q: searchText, sortOrder, showInactive };
         setLoading(true);
+        setLoadFailed(false);
         loadCustomerPage(
             async (params, signal) => (await api.get('/customers', { params, signal })).data,
             state, gate,
@@ -106,7 +108,9 @@ const CustomersPage: React.FC = () => {
             setLoading(false);
         }).catch((e: any) => {
             if (e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') return;
-            message.error('Lỗi tải dữ liệu');
+            // Không giữ dòng của trang/bộ lọc trước: dễ sửa nhầm khách khi số trang đã đổi.
+            setCustomers([]);
+            setLoadFailed(true);
             setLoading(false);
         });
         return () => gate.cancel();
@@ -334,6 +338,15 @@ const CustomersPage: React.FC = () => {
                 <div style={{ marginBottom: 16 }}>
                     <Input placeholder="Tìm kiếm..." prefix={<SearchOutlined style={{ color: '#ccc' }} />} style={{ width: isMobile ? '100%' : 300 }} value={searchText} onChange={e => changeSearch(e.target.value)} allowClear />
                 </div>
+                {loadFailed && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        style={{ marginBottom: 16 }}
+                        message="Không tải được danh sách khách hàng"
+                        action={<Button size="small" loading={loading} onClick={fetchData}>Thử lại</Button>}
+                    />
+                )}
                 <Table
                     columns={columns}
                     dataSource={customers}
