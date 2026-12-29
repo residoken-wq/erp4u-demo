@@ -21,6 +21,7 @@ import {
   RETURN_STATUS_META,
   SalesReturnStatus,
 } from '../../utils/salesReturnHelper';
+import { buildFinanceSalesReturnsUrl, parseFinanceSalesReturns } from '../../utils/financeSalesReturnsQuery';
 import SalesReturnAccountingModal from '../sales/SalesReturnAccountingModal';
 
 interface Props {
@@ -38,16 +39,15 @@ const FinanceSalesReturnsTab: React.FC<Props> = ({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchText, setSearchText] = useState('');
   const [activeReturnId, setActiveReturnId] = useState<number | null>(null);
+  const [capInfo, setCapInfo] = useState<{ shown: number; total: number } | null>(null);
 
   const fetchList = async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (statusFilter !== 'ALL') params.set('status', statusFilter);
-      if (searchText.trim()) params.set('search', searchText.trim());
-      const res = await api.get(`/finance/sales-returns?${params.toString()}`);
-      const rows = Array.isArray(res.data) ? res.data : [];
+      const res = await api.get(buildFinanceSalesReturnsUrl(statusFilter, searchText));
+      const { rows, capInfo: cap } = parseFinanceSalesReturns(res.data);
       setReturns(rows);
+      setCapInfo(cap);
       onPendingCountChange?.(
         rows.filter((r: any) => r.status === 'RECEIVED').length,
       );
@@ -192,6 +192,13 @@ const FinanceSalesReturnsTab: React.FC<Props> = ({
           Làm mới
         </Button>
       </div>
+
+      {capInfo && (
+        <div style={{ marginBottom: 8, color: '#8c8c8c' }}>
+          Đang hiện {capInfo.shown}/{capInfo.total} (phiếu chưa hoàn tiền / chờ xử lý luôn hiện đủ, phiếu đã kết thúc hiện các phiếu mới nhất)
+          <div style={{ fontSize: 12 }}>Tìm kiếm (Enter) sẽ tra trên toàn bộ phiếu</div>
+        </div>
+      )}
 
       <Table
         dataSource={returns}
