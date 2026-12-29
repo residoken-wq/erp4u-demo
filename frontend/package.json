@@ -203,7 +203,8 @@
     "src/components/__tests__/ProjectGantt.test.ts",
     "src/pages/__tests__/customerPaging.test.ts",
     "src/utils/__tests__/financeTab.test.ts",
-    "src/utils/__tests__/deepLink.test.ts"
+    "src/utils/__tests__/deepLink.test.ts",
+    "src/utils/__tests__/productsPaging.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",
