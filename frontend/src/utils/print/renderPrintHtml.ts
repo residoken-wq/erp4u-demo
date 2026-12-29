@@ -90,7 +90,7 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
   const stamp = uploaded(branding.company_stamp_image || data.company_stamp_image || c.COMPANY_STAMP_IMAGE);
   const footer = [
     branding.print_footer_note || data.print_footer_note || c.PRINT_CUSTOM_NOTE_FOOTER,
-    type !== 'POS_RECEIPT' && data.uuid && origin ? 'ERP4U · ' + origin + '/portal/' + data.uuid : '',
+    type !== 'POS_RECEIPT' && data.uuid && origin ? 'ERP4U · ' + origin + '/portal/quote/' + data.uuid : '',
   ].filter(Boolean).join(' · ');
   const color = [schema.primary_color, branding.print_primary_color, data.print_primary_color, c.PRINT_PRIMARY_COLOR]
     .find(v => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v)) || '#0050b3';

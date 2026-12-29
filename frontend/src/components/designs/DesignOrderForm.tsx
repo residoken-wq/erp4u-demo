@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Form, Input, InputNumber, Select, DatePicker, Row, Col, Button, message, Upload, Alert } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
@@ -12,6 +12,38 @@ interface DesignOrderFormProps {
     initialValues?: any;
     onSuccess: () => void;
 }
+
+// Ô chọn đơn bán (tìm theo mã đơn/khách). Không có quyền xem đơn bán -> quay về ô nhập ID như cũ.
+const SalesOrderPicker: React.FC<{ value?: any; onChange?: (v: any) => void }> = ({ value, onChange }) => {
+    const [orders, setOrders] = useState<any[] | null>(null);
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        let alive = true;
+        api.get('/sales?lite=1')
+            .then(res => { if (alive) setOrders(Array.isArray(res.data) ? res.data : (res.data?.data ?? [])); })
+            .catch(() => { if (alive) setFailed(true); });
+        return () => { alive = false; };
+    }, []);
+    if (failed) {
+        return <Input value={value ?? ''} onChange={e => onChange?.(e.target.value)} placeholder="Nhập ID đơn bán" />;
+    }
+    const options = (orders || []).map((o: any) => ({
+        value: o.id,
+        label: `${o.order_code || `#${o.id}`}${o.customer?.name ? ` — ${o.customer.name}` : ''}`,
+    }));
+    return (
+        <Select
+            showSearch
+            allowClear
+            loading={orders === null}
+            value={value === '' ? undefined : value}
+            onChange={v => onChange?.(v ?? null)}
+            options={options}
+            optionFilterProp="label"
+            placeholder="Chọn đơn bán theo mã đơn hoặc tên khách"
+        />
+    );
+};
 
 const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSuccess }) => {
     const [form] = Form.useForm();
@@ -70,8 +102,8 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
                     </Form.Item>
                 </Col>
                 <Col span={12}>
-                    <Form.Item label="Liên kết Đơn hàng (SO / PO)" name="sales_order_id">
-                        <Input placeholder="Nhập ID (Tính năng autocomplete sẽ cập nhật sau)" />
+                    <Form.Item label="Liên kết Đơn bán (SO)" name="sales_order_id">
+                        <SalesOrderPicker />
                     </Form.Item>
                 </Col>
             </Row>
