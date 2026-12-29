@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Drawer, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented, Grid } from 'antd';
+import { Alert, Card, Table, Button, Tag, Tabs, Descriptions, Modal, Drawer, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented, Grid } from 'antd';
 import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined, SearchOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -12,6 +12,7 @@ import {
     isTaskVersionConflict,
     projectStatusLabel,
     taskStatusColor,
+    mergeTaskDraft,
     withTaskVersion,
 } from '../utils/projectLabels';
 import {
@@ -82,7 +83,14 @@ const ProjectDetailPage: React.FC = () => {
     );
 
     // Task Modal
-    const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+    const [isTaskModalOpen, setModalVisible] = useState(false);
+    const editSession = React.useRef(0);
+    const [conflicts, setConflicts] = useState<string[]>([]);
+    const setIsTaskModalOpen = (open: boolean) => {
+        editSession.current++;
+        setConflicts([]);
+        setModalVisible(open);
+    };
     const [editingTask, setEditingTask] = useState<any>(null);
     const [taskForm] = Form.useForm();
 
@@ -397,20 +405,27 @@ const ProjectDetailPage: React.FC = () => {
         } catch (e: any) { message.error(getApiErrorMessage(e, 'Không thể xoá')); }
     };
 
-    const reloadOnTaskConflict = async (err: any, taskId?: number): Promise<boolean> => {
+    const reloadOnTaskConflict = async (err: any, taskId?: number, session?: number): Promise<boolean> => {
         if (!isTaskVersionConflict(err)) return false;
-        const pid = id;
-        if (taskId == null) message.warning(TASK_VERSION_CONFLICT_MESSAGE);
-        const reloaded = await fetchProject();
-        if (pid !== currentIdRef.current || taskId == null || !reloaded) return true;
-        const latest = (reloaded.tasks || []).find((t: any) => t.id === taskId);
-        if (latest) {
-            setEditingTask((current: any) => current?.id === taskId ? latest : current);
-            message.warning('Việc này vừa được người khác sửa. Đã tải bản mới nhất; nội dung bạn đang nhập vẫn giữ, kiểm tra rồi lưu lại.');
-        } else if (isTaskModalOpen && editingTask?.id === taskId) {
-            closeTaskDrawer();
-            taskForm.resetFields();
+        if (taskId == null) {
+            message.warning(TASK_VERSION_CONFLICT_MESSAGE);
+            await fetchProject();
+            return true;
         }
+        const reloaded = await fetchProject();
+        if (id !== currentIdRef.current || session !== editSession.current) return true;
+        const latest = reloaded?.tasks?.find((t: any) => t.id === taskId);
+        if (!latest) {
+            message.error('Không tải được bản mới, thử lại.');
+            return true;
+        }
+        const { merged, conflicts } = mergeTaskDraft(editingTask, taskForm.getFieldsValue(), latest);
+        if ('start_date' in merged) merged.start_date = merged.start_date ? dayjs(merged.start_date) : null;
+        if ('due_date' in merged) merged.due_date = merged.due_date ? dayjs(merged.due_date) : null;
+        taskForm.setFieldsValue(merged);
+        setConflicts(conflicts);
+        setEditingTask(latest);
+        message.warning('Việc này vừa được người khác sửa. Đã tải bản mới nhất; nội dung bạn đang nhập vẫn giữ, kiểm tra rồi lưu lại.');
         return true;
     };
 
@@ -465,6 +480,7 @@ const ProjectDetailPage: React.FC = () => {
     };
 
     const handleSaveTask = async (values: any) => {
+        const session = ++editSession.current;
         const pid = id;
         try {
             if (editingTask && taskEditingAccess.isLimitedAssigneeEdit) {
@@ -476,7 +492,7 @@ const ProjectDetailPage: React.FC = () => {
                     }, editingTask),
                 );
                 message.success('Đã cập nhật công việc');
-                if (pid !== currentIdRef.current) return;
+                if (pid !== currentIdRef.current || session !== editSession.current) return;
                 closeTaskDrawer();
                 taskForm.resetFields();
                 fetchProject();
@@ -500,13 +516,13 @@ const ProjectDetailPage: React.FC = () => {
                 message.success('Đã tạo công việc');
             }
             
-            if (pid !== currentIdRef.current) return;
+            if (pid !== currentIdRef.current || session !== editSession.current) return;
             closeTaskDrawer();
             taskForm.resetFields();
             fetchProject(); // Reload to see new task
         } catch (e) {
-            if (pid !== currentIdRef.current) return;
-            if (editingTask && (await reloadOnTaskConflict(e, editingTask.id))) return;
+            if (pid !== currentIdRef.current || session !== editSession.current) return;
+            if (editingTask && (await reloadOnTaskConflict(e, editingTask.id, session))) return;
             message.error(getApiErrorMessage(e, 'Không thể lưu công việc'));
         }
     };
@@ -1141,6 +1157,10 @@ const ProjectDetailPage: React.FC = () => {
                 )}
             >
                 <Form form={taskForm} layout="vertical" onFinish={handleSaveTask} initialValues={{ status: 'TODO', priority: 'MEDIUM' }}>
+                    {conflicts.length > 0 && (
+                        <Alert type="warning" showIcon message="Kiểm tra các giá trị trên máy chủ trước khi lưu lại"
+                            description={<ul>{conflicts.map(item => <li key={item}>{item}</li>)}</ul>} />
+                    )}
                     {editingTask && taskEditingAccess.isLimitedAssigneeEdit ? (
                         <>
                             <Form.Item name="status" label="Trạng thái">

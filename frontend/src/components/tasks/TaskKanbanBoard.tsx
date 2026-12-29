@@ -4,7 +4,13 @@ import { ClockCircleOutlined, LoadingOutlined, FlagOutlined, SearchOutlined } fr
 import { DndContext, DragEndEvent, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
-import { projectPriorityLabel } from '../../utils/projectLabels';
+import {
+    TASK_VERSION_CONFLICT_MESSAGE,
+    getApiErrorMessage,
+    isTaskVersionConflict,
+    projectPriorityLabel,
+    withTaskVersion,
+} from '../../utils/projectLabels';
 import {
     BOARD_COLUMN_LABELS, BOARD_STATUSES, BoardFilters, BoardStatus, BoardTask,
     canEditTask, dueLevel, filterTasks, groupByColumn, initials,
@@ -29,8 +35,8 @@ export interface TaskKanbanBoardProps {
     /** Bấm thẻ → mở form sửa của trang. */
     onOpenTask: (task: any) => void;
     /** Báo trang cha đồng bộ trạng thái mới sau khi API thành công. */
-    onStatusChanged?: (taskId: number, status: BoardStatus) => void;
-    /** Tải lại dữ liệu từ server khi kết quả lưu không chắc chắn (lỗi mạng). */
+    onStatusChanged?: (taskId: number, status: BoardStatus, version?: number) => void;
+    /** Tải lại dữ liệu từ server khi kết quả lưu không chắc chắn (lỗi mạng) hoặc xung đột phiên bản (409). */
     onReload?: () => void;
 }
 
@@ -180,14 +186,25 @@ const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
         setItems(list => list.map(t => (t.id === id ? { ...t, status: next } : t)));
         let uncertain = false;
         try {
-            await api.put(`/tasks/${id}`, { status: next });
+            const res = await api.put(`/tasks/${id}`, withTaskVersion({ status: next }, task));
             pendingRef.current.delete(id);
-            onStatusChanged?.(id, next);
+            const nextVersion = typeof res?.data?.version === 'number'
+                ? res.data.version
+                : (typeof task.version === 'number' ? task.version + 1 : undefined);
+            if (nextVersion !== undefined) {
+                setItems(list => list.map(t => (t.id === id ? { ...t, status: next, version: nextVersion } : t)));
+            }
+            onStatusChanged?.(id, next, nextVersion);
         } catch (err: any) {
             pendingRef.current.delete(id);
             if (err?.response) {
                 setItems(list => list.map(t => (t.id === id ? { ...t, status: prev } : t)));
-                message.error(err.response?.data?.message || 'Không thể đổi trạng thái công việc');
+                if (isTaskVersionConflict(err)) {
+                    message.warning(TASK_VERSION_CONFLICT_MESSAGE);
+                    onReload?.();
+                } else {
+                    message.error(getApiErrorMessage(err, 'Không thể đổi trạng thái công việc'));
+                }
             } else {
                 // Lỗi mạng/timeout: server có thể đã lưu hoặc chưa — tải lại để biết chắc.
                 uncertain = true;

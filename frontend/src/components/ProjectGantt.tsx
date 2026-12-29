@@ -5,7 +5,16 @@ import dayjs from 'dayjs';
 import api from '../utils/api';
 import { message, Tag } from 'antd';
 import usePermission from '../hooks/usePermission';
-import { getApiErrorMessage, getTaskEditAccess, projectStatusColor, projectStatusLabel, taskStatusColor } from '../utils/projectLabels';
+import {
+    TASK_VERSION_CONFLICT_MESSAGE,
+    getApiErrorMessage,
+    getTaskEditAccess,
+    isTaskVersionConflict,
+    projectStatusColor,
+    projectStatusLabel,
+    taskStatusColor,
+    withTaskVersion,
+} from '../utils/projectLabels';
 import { splitGanttItems } from '../utils/projectGantt';
 
 interface ProjectGanttProps {
@@ -90,11 +99,14 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
         });
     });
 
+    const pendingDates = React.useRef(new Set<number>());
+    const savedVersions = React.useRef(new Map<number, number>());
     const handleDateChange = async (task: Task) => {
+        const isMilestone = task.id.startsWith('m-');
+        const id = parseInt(task.id.split('-')[1]);
+        if (task.isDisabled || (!isMilestone && pendingDates.current.has(id))) return false;
+        if (!isMilestone) pendingDates.current.add(id);
         try {
-            if (task.isDisabled) return false;
-            const isMilestone = task.id.startsWith('m-');
-            const id = parseInt(task.id.split('-')[1]);
             const payload = {
                 start_date: task.start,
                 due_date: task.end
@@ -103,14 +115,25 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
             if (isMilestone) {
                 await api.put(`/projects/milestones/${id}`, payload);
             } else {
-                await api.put(`/tasks/${id}`, payload); // Need to ensure PUT /tasks/:id supports start_date
+                const sourceTask = tasks.find(t => Number(t.id) === id);
+                const saved = savedVersions.current.get(id);
+                const version = saved == null ? sourceTask?.version : Math.max(saved, sourceTask?.version ?? saved);
+                const { data } = await api.put(`/tasks/${id}`, withTaskVersion(payload, { version }));
+                if (typeof data?.version === 'number') savedVersions.current.set(id, data.version);
             }
             message.success('Đã cập nhật tiến độ');
             if (onUpdate) onUpdate();
             return true;
         } catch (e) {
-            message.error(getApiErrorMessage(e, 'Không cập nhật được tiến độ'));
+            if (!isMilestone && isTaskVersionConflict(e)) {
+                message.warning(TASK_VERSION_CONFLICT_MESSAGE);
+                onUpdate?.();
+            } else {
+                message.error(getApiErrorMessage(e, 'Không cập nhật được tiến độ'));
+            }
             return false;
+        } finally {
+            if (!isMilestone) pendingDates.current.delete(id);
         }
     };
 

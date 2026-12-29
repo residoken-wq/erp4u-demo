@@ -50,6 +50,7 @@ async function loadPage(opts: Opts) {
 
   const formFinishRef = { current: null as null | ((vals: any) => any) };
   const formInstance = {
+    getFieldsValue: () => ({ ...calls.formValues }),
     setFieldsValue(vals: any) {
       calls.formValues = { ...calls.formValues, ...vals };
     },
@@ -127,6 +128,7 @@ async function loadPage(opts: Opts) {
   Descriptions.Item = Box;
 
   const antd = {
+    Alert: ({ description }: any) => h('div', { role: 'alert' }, description),
     Card: Box,
     Table,
     Button: ({ children, onClick, 'aria-label': ariaLabel, 'data-task-edit': dte }: any) =>
@@ -428,7 +430,7 @@ test('quick edit and task drawer send version and warn + reload on 409 conflict'
         if (mode === 'conflict_drawer') {
           currentProj = {
             ...currentProj,
-            tasks: [{ ...currentProj.tasks[0], title: 'Việc 1 (bản mới)', status: 'REVIEW', version: 3 }],
+            tasks: [{ ...currentProj.tasks[0], title: 'Việc 1 (bản mới)', status: 'DONE', version: 3 }],
           };
           throw conflictErr();
         }
@@ -464,12 +466,15 @@ test('quick edit and task drawer send version and warn + reload on 409 conflict'
     assert.ok(doc.querySelector('[data-drawer="task"]'), 'drawer remains open with latest task version');
     assert.equal(loaded.calls.warning[1], 'Việc này vừa được người khác sửa. Đã tải bản mới nhất; nội dung bạn đang nhập vẫn giữ, kiểm tra rồi lưu lại.');
     assert.equal(loaded.calls.formValues.title, draft);
+    assert.equal(loaded.calls.formValues.status, 'DONE');
+    assert.ok(doc.querySelector('[role="alert"]')?.textContent?.includes('Tên công việc: Việc 1 (bản mới)'));
 
     mode = 'ok';
     await act(async () => { saveBtn.click(); });
     assert.equal(loaded.calls.put[2].url, '/tasks/1');
     assert.equal(loaded.calls.put[2].body.version, 3);
     assert.equal(loaded.calls.put[2].body.title, draft);
+    assert.equal(loaded.calls.put[2].body.status, 'DONE');
     assert.equal(doc.querySelector('[data-drawer="task"]'), null);
     await unmount();
   });

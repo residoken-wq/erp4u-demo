@@ -26,6 +26,7 @@
     "src/utils/__tests__/renderPrintHtml.test.ts",
     "src/utils/__tests__/printStudio.test.ts",
     "src/utils/__tests__/projectLabels.test.ts",
+    "src/utils/__tests__/mergeTaskDraft.test.ts",
     "src/utils/__tests__/receiptQuantity.test.ts",
     "src/utils/__tests__/salesFooter.test.ts",
     "src/utils/__tests__/productionRoute.test.ts",
@@ -195,7 +196,8 @@
     "src/pages/__tests__/ProjectDetailPage.filters.test.ts",
     "src/pages/__tests__/ProjectDetailPage.drawer.test.ts",
     "src/utils/__tests__/projectProgress.test.ts",
-    "src/utils/__tests__/bookingHideAvailableStock.test.ts"
+    "src/utils/__tests__/bookingHideAvailableStock.test.ts",
+    "src/components/__tests__/ProjectGantt.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

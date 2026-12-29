@@ -13,9 +13,17 @@ import * as brand from '../../../theme/brand.ts';
 const { createElement: h } = React;
 const Box = ({ children }: React.PropsWithChildren) => h('div', null, children);
 
-async function loadKanbanBoard() {
+async function loadKanbanBoard(opts?: { putImpl?: (url: string, body: any) => Promise<any> }) {
   const source = await readFile(new URL('../TaskKanbanBoard.tsx', import.meta.url), 'utf8');
   const { code } = await transform(source, { loader: 'tsx', format: 'cjs' });
+
+  const calls = {
+    put: [] as Array<{ url: string; body: any }>,
+    warning: [] as string[],
+    error: [] as string[],
+    success: [] as string[],
+  };
+  let latestOnDragEnd: ((e: any) => Promise<void> | void) | null = null;
 
   const antd = {
     Avatar: ({ children, style }: any) => h('span', { 'data-avatar': 'true', style }, children),
@@ -38,11 +46,18 @@ async function loadKanbanBoard() {
     Tag: ({ children, style }: any) => h('span', { style }, children),
     Tooltip: ({ children }: any) => h('span', null, children),
     Typography: { Text: ({ children }: any) => h('span', null, children) },
-    message: { error() {}, warning() {}, success() {} },
+    message: {
+      error: (m: string) => calls.error.push(m),
+      warning: (m: string) => calls.warning.push(m),
+      success: (m: string) => calls.success.push(m),
+    },
   };
 
   const dndCore = {
-    DndContext: ({ children }: any) => h('div', { 'data-dnd-context': 'true' }, children),
+    DndContext: ({ children, onDragEnd }: any) => {
+      latestOnDragEnd = onDragEnd || null;
+      return h('div', { 'data-dnd-context': 'true' }, children);
+    },
     PointerSensor: function PointerSensor() {},
     TouchSensor: function TouchSensor() {},
     useSensor: () => ({}),
@@ -58,7 +73,15 @@ async function loadKanbanBoard() {
     '@ant-design/icons': icons,
     '@dnd-kit/core': dndCore,
     dayjs,
-    '../../utils/api': { default: { put: async () => ({ data: {} }) }, __esModule: true },
+    '../../utils/api': {
+      default: {
+        put: async (url: string, body: any) => {
+          calls.put.push({ url, body });
+          return opts?.putImpl ? opts.putImpl(url, body) : { data: {} };
+        },
+      },
+      __esModule: true,
+    },
     '../../utils/projectLabels': labels,
     '../../utils/taskBoard': taskBoard,
     '../../theme/brand': brand,
@@ -70,7 +93,11 @@ async function loadKanbanBoard() {
     return modules[id];
   });
 
-  return compiled.exports.default as React.ComponentType<any>;
+  return {
+    Board: compiled.exports.default as React.ComponentType<any>,
+    calls,
+    triggerDragEnd: (e: any) => latestOnDragEnd?.(e),
+  };
 }
 
 test('TaskKanbanBoard renders 4 flexible columns (>=220px) and wraps long card text', async () => {
@@ -82,7 +109,7 @@ test('TaskKanbanBoard renders 4 flexible columns (>=220px) and wraps long card t
   g.IS_REACT_ACT_ENVIRONMENT = true;
 
   try {
-    const Board = await loadKanbanBoard();
+    const { Board } = await loadKanbanBoard();
     const root = createRoot(dom.window.document.getElementById('root')!);
     const tasks = [
       {
@@ -139,7 +166,7 @@ test('TaskKanbanBoard shows small active filter hint in empty columns when Kanba
   g.IS_REACT_ACT_ENVIRONMENT = true;
 
   try {
-    const Board = await loadKanbanBoard();
+    const { Board } = await loadKanbanBoard();
     const root = createRoot(dom.window.document.getElementById('root')!);
     const tasks = [
       { id: 1, title: 'Việc Demo 1', status: 'TODO', priority: 'LOW', assignee_id: 99, due_date: dayjs().add(3, 'day').toISOString() },
@@ -177,6 +204,80 @@ test('TaskKanbanBoard shows small active filter hint in empty columns when Kanba
     });
     await act(async () => { overdueCheckbox.click(); });
     assert.doesNotMatch(doc.body.textContent || '', /Đang bật lọc Kanban/);
+
+    await act(async () => { root.unmount(); });
+  } finally {
+    g.window = prev.window;
+    g.document = prev.document;
+    g.IS_REACT_ACT_ENVIRONMENT = prev.act;
+    if (prev.window === undefined) delete g.window;
+    if (prev.document === undefined) delete g.document;
+    dom.window.close();
+  }
+});
+
+test('TaskKanbanBoard sends version on drag and reverts + reloads on 409 conflict', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
+  const g = globalThis as any;
+  const prev = { window: g.window, document: g.document, act: g.IS_REACT_ACT_ENVIRONMENT };
+  g.window = dom.window;
+  g.document = dom.window.document;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+
+  try {
+    let failConflict = false;
+    const { Board, calls, triggerDragEnd } = await loadKanbanBoard({
+      putImpl: async (_url, body) => {
+        if (failConflict) {
+          const err: any = new Error('Conflict');
+          err.response = { status: 409, data: { message: labels.TASK_VERSION_CONFLICT_MESSAGE } };
+          throw err;
+        }
+        return { data: { id: 1, status: body.status, version: 3 } };
+      },
+    });
+    const root = createRoot(dom.window.document.getElementById('root')!);
+    const statusChanges: Array<{ id: number; status: string; version?: number }> = [];
+    let reloadCount = 0;
+    const tasks = [
+      { id: 1, title: 'Thẻ Demo', status: 'TODO', priority: 'MEDIUM', creator_id: 5, version: 2 },
+    ];
+
+    await act(async () => {
+      root.render(h(Board, {
+        tasks,
+        currentUserId: 5,
+        canUpdate: true,
+        canViewAll: true,
+        onOpenTask: () => {},
+        onStatusChanged: (id: number, status: string, version?: number) => statusChanges.push({ id, status, version }),
+        onReload: () => { reloadCount += 1; },
+      }));
+    });
+
+    const columnCounts = () =>
+      [...dom.window.document.querySelectorAll('[data-badge]')].map((el) => Number(el.getAttribute('data-badge')));
+
+    assert.deepEqual(columnCounts(), [1, 0, 0, 0]);
+
+    await act(async () => {
+      await triggerDragEnd({ active: { id: 1 }, over: { id: 'IN_PROGRESS' } });
+    });
+    assert.deepEqual(calls.put[0], { url: '/tasks/1', body: { status: 'IN_PROGRESS', version: 2 } });
+    assert.deepEqual(statusChanges[0], { id: 1, status: 'IN_PROGRESS', version: 3 });
+    assert.deepEqual(columnCounts(), [0, 1, 0, 0]);
+    assert.equal(reloadCount, 0);
+
+    // Lần kéo tiếp theo gửi version mới (3); nếu 409 -> cảnh báo, trả thẻ về cột cũ, gọi onReload.
+    failConflict = true;
+    await act(async () => {
+      await triggerDragEnd({ active: { id: 1 }, over: { id: 'DONE' } });
+    });
+    assert.deepEqual(calls.put[1], { url: '/tasks/1', body: { status: 'DONE', version: 3 } });
+    assert.equal(calls.warning[0], labels.TASK_VERSION_CONFLICT_MESSAGE);
+    assert.equal(calls.error.length, 0);
+    assert.deepEqual(columnCounts(), [0, 1, 0, 0]);
+    assert.equal(reloadCount, 1);
 
     await act(async () => { root.unmount(); });
   } finally {
