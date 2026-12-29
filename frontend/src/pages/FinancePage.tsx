@@ -612,7 +612,7 @@ const FinancePage: React.FC = () => {
             render: (_: any, r: any) => {
                 if (r.status === 'DRAFT') return <Tag color="warning" icon={<ClockCircleOutlined />}>Nháp</Tag>;
                 if (r.status === 'CANCELLED') return <Tag color="error" icon={<CloseOutlined />}>Đã hủy</Tag>;
-                return <Tag color="success" icon={<CheckCircleOutlined />}>Đã chi</Tag>;
+                return <Tag color="success" icon={<CheckCircleOutlined />}>{r.type === 'INCOME' ? 'Đã thu' : 'Đã chi'}</Tag>;
             }
         },
         {
@@ -1882,7 +1882,17 @@ const FinancePage: React.FC = () => {
                         label="Chọn Danh mục (Lọc theo Loại phiếu)"
                         rules={[{ required: true, message: 'Vui lòng chọn danh mục' }]}
                     >
-                        <Select placeholder="Chọn danh mục...">
+                        <Select
+                            placeholder="Chọn danh mục..."
+                            notFoundContent={
+                                <div style={{ padding: 8, textAlign: 'center' }}>
+                                    <div>Chưa có danh mục {currentTransType === 'INCOME' ? 'thu' : 'chi'} nào.</div>
+                                    <Button type="link" onClick={() => { setIsTransModalOpen(false); setEditingTransaction(null); setActiveTab('CATEGORIES'); }}>
+                                        Mở tab Danh Mục để thêm
+                                    </Button>
+                                </div>
+                            }
+                        >
                             {categories
                                 .filter(c => c.type === currentTransType)
                                 .map(c => (
