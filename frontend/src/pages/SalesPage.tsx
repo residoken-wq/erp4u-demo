@@ -192,7 +192,8 @@ const SalesPage: React.FC = () => {
         // Biểu mẫu đơn và giao hàng cần khách hàng, nhân viên. Không tải lại khi lật trang.
         const loadLookup = async (request: Promise<{ data: any[] }>, update: (rows: any[]) => void) => {
             const response = await request.catch(() => null);
-            if (active) update(Array.isArray(response?.data) ? response.data : []);
+            // Tải lỗi thì giữ danh sách đang có, tránh làm trống ô chọn trong đơn đang mở.
+            if (active && Array.isArray(response?.data)) update(response.data);
         };
         void loadLookup(api.get('/customers?lite=1'), setCustomers);
         void loadLookup(api.get('/lookups/users'), setUsers);
@@ -570,7 +571,7 @@ const SalesPage: React.FC = () => {
                     )}
                 </div>
 
-                {loadError && (
+                {loadError && !showReturns && (
                     <Alert type="error" showIcon message="Không tải được danh sách đơn hàng"
                         action={<Button size="small" onClick={fetchData}>Thử lại</Button>} />
                 )}
