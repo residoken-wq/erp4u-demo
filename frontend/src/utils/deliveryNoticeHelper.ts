@@ -39,9 +39,10 @@ export const PLACEHOLDER_GUIDE = [
     { key: '{SHIPPING_FEE}', label: 'Phí vận chuyển', example: '200,000' },
     { key: '{SHIPPING_CARRIER_INFO}', label: 'Đơn vị vận chuyển / Chành xe', example: 'Đơn vị vận chuyển Mẫu' },
     { key: '{PAYMENT_METHOD}', label: 'Hình thức thanh toán', example: 'Chuyển khoản ngân hàng' },
-    { key: '{BANK_INFO}', label: 'Thông tin tài khoản ngân hàng', example: 'Ngân hàng Mẫu - 0123456789 - CONIX ERP4U' },
+    { key: '{BANK_INFO}', label: 'Thông tin tài khoản ngân hàng', example: 'Ngân hàng Mẫu - 0123456789 - Công ty Demo 01' },
     { key: '{SALE_NAME}', label: 'Tên Sale Agent / Admin', example: 'Nhân viên Kinh doanh 01' },
-    { key: '{HOTLINE}', label: 'Hotline ERP4U', example: '1900-0000' },
+    { key: '{HOTLINE}', label: 'Hotline hỗ trợ', example: '1900-0000' },
+    { key: '{COMPANY_NAME}', label: 'Tên công ty (bỏ trống nếu chưa cấu hình)', example: 'Công ty Demo 01' },
 ];
 
 export const DEFAULT_DELIVERY_NOTICE_TEMPLATES: DeliveryNoticeTemplate[] = [
@@ -50,9 +51,9 @@ export const DEFAULT_DELIVERY_NOTICE_TEMPLATES: DeliveryNoticeTemplate[] = [
         name: 'Mẫu 1: Chuẩn B2B (Thanh toán khi nhận hàng)',
         type: 'B2B_STANDARD',
         isDefault: true,
-        content: `THÔNG BÁO GIAO HÀNG
+        content: `THÔNG BÁO GIAO HÀNG – {COMPANY_NAME}
 
-Hàng hóa của {CUSTOMER_NAME} đang trên đường giao. ERP4U gửi thông tin để Quý khách theo dõi, nhận hàng và thanh toán.
+Hàng hóa của {CUSTOMER_NAME} đang trên đường giao. Xin gửi thông tin để Quý khách theo dõi, nhận hàng và thanh toán.
 
 1. Thông tin hàng hóa:
 {ITEMS_LIST}
@@ -69,12 +70,12 @@ Người liên hệ: {CONTACT_NAME} - {CONTACT_PHONE}
 - Số tiền hàng còn lại: {REMAINING_AMOUNT} đ – Thanh toán khi nhận hàng.
 
 4. Phản hồi hàng hóa:
-Khi nhận hàng, anh/chị vui lòng kiểm đếm và ký nhận vào phiếu xuất kho, scan/chụp gửi xác nhận với ERP4U về việc nhận đủ hàng và làm cơ sở để ERP4U tiếp nhận hỗ trợ hàng hóa về sự cố (nếu có).
-Trong vòng 3 - 5 ngày kể từ ngày nhận hàng, Khách hàng kiểm tra toàn bộ sản phẩm (chất liệu, kích thước...) và phản hồi nếu có lỗi sản xuất để ERP4U tiếp nhận xử lý kịp thời.
+Khi nhận hàng, anh/chị vui lòng kiểm đếm và ký nhận vào phiếu xuất kho, scan/chụp gửi xác nhận việc nhận đủ hàng để làm cơ sở tiếp nhận hỗ trợ hàng hóa về sự cố (nếu có).
+Trong vòng 3 - 5 ngày kể từ ngày nhận hàng, Khách hàng kiểm tra toàn bộ sản phẩm (chất liệu, kích thước...) và phản hồi nếu có lỗi sản xuất để được tiếp nhận xử lý kịp thời.
 
-Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng ERP4U.
+Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng {COMPANY_NAME}.
 Trân trọng,
-{SALE_NAME} - ERP4U
+{SALE_NAME} - {COMPANY_NAME}
 Hotline: {HOTLINE}`
     },
     {
@@ -82,9 +83,9 @@ Hotline: {HOTLINE}`
         name: 'Mẫu 2: Giao Tỉnh / Chành Xe (Chuyển khoản trước khi giao)',
         type: 'PROVINCE_CHANH_XE',
         isDefault: false,
-        content: `THÔNG BÁO GIAO HÀNG
+        content: `THÔNG BÁO GIAO HÀNG – {COMPANY_NAME}
 
-Hàng hóa của {CUSTOMER_NAME} đã sản xuất xong. ERP4U gửi thông tin để Quý khách sắp xếp thanh toán và nhận hàng.
+Hàng hóa của {CUSTOMER_NAME} đã sản xuất xong. Xin gửi thông tin để Quý khách sắp xếp thanh toán và nhận hàng.
 
 1. Thông tin hàng hóa:
 {ITEMS_LIST}
@@ -104,12 +105,12 @@ Hàng hóa của {CUSTOMER_NAME} đã sản xuất xong. ERP4U gửi thông tin 
 - Nội dung CK: {ORDER_CODE}
 
 4. Phản hồi hàng hóa:
-Khi nhận hàng, anh/chị vui lòng kiểm đếm ký nhận số lượng vào phiếu xuất kho, đây là xác nhận về việc nhận đủ hàng và làm cơ sở để ERP4U tiếp nhận hỗ trợ hàng hóa về sự cố (lỗi sản xuất nếu có).
-Trong vòng 3 - 5 ngày kể từ ngày nhận hàng, Quý khách kiểm tra hàng hóa, nếu có lỗi sản xuất vui lòng phản hồi trong khoảng thời gian này để ERP4U tiếp nhận xử lý.
+Khi nhận hàng, anh/chị vui lòng kiểm đếm ký nhận số lượng vào phiếu xuất kho, đây là xác nhận về việc nhận đủ hàng và làm cơ sở tiếp nhận hỗ trợ hàng hóa về sự cố (lỗi sản xuất nếu có).
+Trong vòng 3 - 5 ngày kể từ ngày nhận hàng, Quý khách kiểm tra hàng hóa, nếu có lỗi sản xuất vui lòng phản hồi trong khoảng thời gian này để được tiếp nhận xử lý.
 
-Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng ERP4U.
+Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng {COMPANY_NAME}.
 Trân trọng,
-{SALE_NAME} - ERP4U
+{SALE_NAME} - {COMPANY_NAME}
 Hotline: {HOTLINE}`
     },
     {
@@ -117,7 +118,7 @@ Hotline: {HOTLINE}`
         name: 'Mẫu 3: Giao Hàng Từng Phần / Đợt (Có hẹn giao bù)',
         type: 'PARTIAL_DELIVERY',
         isDefault: false,
-        content: `THÔNG BÁO GIAO HÀNG – ERP4U
+        content: `THÔNG BÁO GIAO HÀNG – {COMPANY_NAME}
 
 Theo trao đổi, thống nhất về việc giao nhận hàng và thanh toán, Em gửi thông tin giao hàng đợt này để mình sắp xếp nhân sự phụ trách nhận hàng ạ.
 Ngày giao hàng: {DELIVERY_DATE}
@@ -139,14 +140,14 @@ Người nhận: {CONTACT_NAME} - {CONTACT_PHONE}
 
 4. Lưu ý khi nhận hàng:
 - Anh/Chị vui lòng kiểm đếm & ký nhận trên Phiếu xuất kho.
-- Sau khi ký nhận, ERP4U không chịu trách nhiệm về thiếu hụt số lượng hàng hóa.
+- Sau khi ký nhận, chúng tôi không chịu trách nhiệm về thiếu hụt số lượng hàng hóa.
 
 5. Kiểm tra sản phẩm:
-Trong vòng 3–5 ngày sau khi nhận hàng, Anh/Chị vui lòng kiểm tra toàn bộ sản phẩm (chất liệu, kích thước...) và phản hồi nếu có lỗi sản xuất để ERP4U hỗ trợ kịp thời.
+Trong vòng 3–5 ngày sau khi nhận hàng, Anh/Chị vui lòng kiểm tra toàn bộ sản phẩm (chất liệu, kích thước...) và phản hồi nếu có lỗi sản xuất để được hỗ trợ kịp thời.
 
-Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng ERP4U.
+Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng {COMPANY_NAME}.
 Trân trọng,
-{SALE_NAME} - ERP4U
+{SALE_NAME} - {COMPANY_NAME}
 Hotline: {HOTLINE}`
     },
     {
@@ -155,7 +156,7 @@ Hotline: {HOTLINE}`
         type: 'QUICK_ZALO',
         isDefault: false,
         content: `Dạ em chào Anh/Chị {CONTACT_NAME} - {CUSTOMER_NAME},
-Hàng hóa của Quý khách đã sản xuất xong. ERP4U gửi thông tin để Anh/Chị theo dõi và nhận hàng nhé:
+Hàng hóa của Quý khách đã sản xuất xong. Em xin gửi thông tin để Anh/Chị theo dõi và nhận hàng nhé:
 
 - Đơn hàng: {ORDER_CODE} | Phiếu XK: {DELIVERY_CODE}
 - Ngày giao: {DELIVERY_DATE}
@@ -167,8 +168,8 @@ Hàng hóa của Quý khách đã sản xuất xong. ERP4U gửi thông tin đ�
 - Đơn vị vận chuyển: {SHIPPING_CARRIER_INFO}
 - Tiền hàng còn lại: {REMAINING_AMOUNT} đ ({PAYMENT_METHOD})
 
-Anh/Chị vui lòng kiểm đếm, ký nhận vào Phiếu xuất kho và phản hồi lại giúp ERP4U nếu có bất kỳ vấn đề gì trong vòng 3-5 ngày nhé ạ.
-Cảm ơn Quý khách đã luôn đồng hành cùng ERP4U!
+Anh/Chị vui lòng kiểm đếm, ký nhận vào Phiếu xuất kho và phản hồi lại nếu có bất kỳ vấn đề gì trong vòng 3-5 ngày nhé ạ.
+Cảm ơn Quý khách đã luôn đồng hành cùng {COMPANY_NAME}!
 Hotline hỗ trợ: {HOTLINE}`
     }
 ];
@@ -295,6 +296,7 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
     const saleName = order.assigned_to?.full_name || order.assigned_to?.name || order.created_by?.full_name || 'Admin ERP4U';
     const salePhone = order.assigned_to?.phone || order.created_by?.phone || '';
     const hotline = companyConfig?.COMPANY_PHONE || '';
+    const companyName = typeof companyConfig?.COMPANY_NAME === 'string' ? companyConfig.COMPANY_NAME.trim() : '';
 
     let result = templateContent;
     result = result.replace(/\{CUSTOMER_NAME\}/g, customerName);
@@ -315,6 +317,16 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
     result = result.replace(/\{BANK_INFO\}/g, bankInfoStr);
     result = result.replace(/\{SALE_NAME\}/g, saleName + (salePhone ? ` (${salePhone})` : ''));
     result = result.replace(/\{HOTLINE\}/g, hotline);
+
+    if (companyName) {
+        result = result.replace(/\{COMPANY_NAME\}/g, companyName);
+    } else {
+        // Bỏ dấu gạch/từ nối trơ khi chưa cấu hình tên công ty
+        result = result.replace(/[ \t]*[–-][ \t]*\{COMPANY_NAME\}/g, '');
+        result = result.replace(/[ \t]+cùng[ \t]+\{COMPANY_NAME\}/gi, '');
+        result = result.replace(/\{COMPANY_NAME\}[ \t]*/g, '');
+        result = result.replace(/[ \t]+$/gm, '');
+    }
 
     // Bỏ dòng nhãn trơ khi chưa cấu hình hotline
     result = result.replace(/^[ \t]*Hotline(?: hỗ trợ)?:[ \t]*$\n?/gim, '');

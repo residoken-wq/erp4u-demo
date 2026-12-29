@@ -206,7 +206,7 @@ export default function PortalB2BOrderModal({ requestId, onClose, onSuccess, slu
                             </div>
                             <h2 className="text-2xl font-bold text-gray-800 mb-2">Gửi Yêu Cầu Thành Công!</h2>
                             <p className="text-gray-600 mb-6">
-                                Cảm ơn bạn đã quan tâm. Đội ngũ ERP4U sẽ liên hệ lại trong thời gian sớm nhất để tư vấn và gửi mẫu.
+                                Cảm ơn bạn đã quan tâm. Chúng tôi sẽ liên hệ lại trong thời gian sớm nhất để tư vấn và gửi mẫu.
                             </p>
                             {serverQuote && (serverQuote.order_code || serverQuote.unit_price !== undefined || serverQuote.total_amount !== undefined) && (
                                 <div className="w-full bg-gray-50 border border-gray-200 rounded-xl p-4 mb-6 text-left text-sm space-y-1.5">

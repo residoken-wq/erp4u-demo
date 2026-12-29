@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
 import { buildPayslipPayload, calcStandardWorkDays, formatBreakHoursLabel, formatWorkDaysSourceLabel, getDefaultedPayslips, getPayslipWorkHoursBreakdown, getWorkDaysAlternatives, isHourlyPayslip } from '../../utils/payslipHelpers';
+import { companyBrand } from '../../utils/companyBrandHelper';
 
 const { Option } = Select;
 
@@ -33,8 +34,20 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [payingSubmitting, setPayingSubmitting] = useState(false);
     const [workSummary, setWorkSummary] = useState<any>(null);
+    const [companyConfig, setCompanyConfig] = useState<any>(null);
     const workDaysAlternatives = useMemo(() => getWorkDaysAlternatives(workSummary), [workSummary]);
     const screens = Grid.useBreakpoint();
+
+    React.useEffect(() => {
+        if (!viewPayslip) return;
+        let cancelled = false;
+        api.get('/system/company/internal')
+            .then((res) => { if (!cancelled) setCompanyConfig(res.data); })
+            .catch(() => { if (!cancelled) setCompanyConfig(null); });
+        return () => { cancelled = true; };
+    }, [viewPayslip]);
+
+    const companyBrandInfo = companyBrand(companyConfig);
 
     React.useEffect(() => {
         if (!canPayPayslip) return;
@@ -380,7 +393,9 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                     <div style={{ fontFamily: 'Arial, sans-serif', fontSize: 13 }}>
                         {/* Header với Logo */}
                         <div style={{ textAlign: 'center', marginBottom: 16 }}>
-                            <div style={{ fontSize: 28, fontWeight: 'bold', color: '#272F72', marginBottom: 4 }}>ERP4U</div>
+                            {companyBrandInfo.name && (
+                                <div style={{ fontSize: 28, fontWeight: 'bold', color: '#272F72', marginBottom: 4 }}>{companyBrandInfo.name}</div>
+                            )}
                             <h3 style={{ margin: 0, fontSize: 16 }}>BẢNG THANH TOÁN LƯƠNG</h3>
                             <p style={{ margin: '4px 0 0', color: '#666' }}>Tháng {viewPayslip.month} / {viewPayslip.year}</p>
                         </div>

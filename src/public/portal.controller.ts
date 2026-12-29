@@ -28,6 +28,7 @@ import {
 import { runPortalWrite } from './portal-write-request';
 import { getPortalSessionTtlMs } from '../common/security/session-ttl.util';
 import { toBusinessDate, todayVN } from '../common/business-date';
+import { escapeBrandHtml, resolveEmailBrandName, stripEmailNewlines } from '../common/utils/company-brand.util';
 
 type PortalPromotion = Awaited<ReturnType<SalesService['getPromotionWithProducts']>>['promotion'];
 
@@ -175,11 +176,15 @@ export class PortalController {
             const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
             try {
+                const companyCfg = await this.configRepo?.findOne?.({ where: { key: 'COMPANY_NAME' } });
+                const brandName = resolveEmailBrandName(companyCfg?.value);
+                const escapedBrand = escapeBrandHtml(brandName);
+
                 // Send OTP email
                 const htmlContent = `
             <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 460px; margin: 0 auto; padding: 30px; background: #fff;">
                 <div style="text-align: center; margin-bottom: 24px;">
-                    <h1 style="color: #23A7D3; font-size: 24px; margin: 0;">ERP4U</h1>
+                    <h1 style="color: #23A7D3; font-size: 24px; margin: 0;">${escapedBrand}</h1>
                     <p style="color: #888; font-size: 13px; margin-top: 4px;">Cổng Đối Tác B2B</p>
                 </div>
                 <div style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 20px;">
@@ -190,20 +195,20 @@ export class PortalController {
                     <p style="color: #999; font-size: 12px; margin-top: 12px;">Mã hết hạn sau 5 phút</p>
                 </div>
                 <p style="color: #666; font-size: 13px; line-height: 1.5;">
-                    Xin chào <strong>${customer.name}</strong>,<br/>
+                    Xin chào <strong>${escapeBrandHtml(customer.name)}</strong>,<br/>
                     Vui lòng nhập mã trên vào trang đăng nhập để truy cập Cổng Đối Tác.<br/>
                     Nếu bạn không yêu cầu mã này, vui lòng bỏ qua email.
                 </p>
                 <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
                 <p style="color: #aaa; font-size: 11px; text-align: center;">
-                    © ${todayVN().slice(0, 4)} ERP4U
+                    © ${todayVN().slice(0, 4)} ${escapedBrand}
                 </p>
             </div>
         `;
 
                 const sent = await this.emailService.sendPortalOtp(
                     email,
-                    '[ERP4U] Mã xác thực đăng nhập Cổng Đối Tác',
+                    stripEmailNewlines(`[${brandName}] Mã xác thực đăng nhập Cổng Đối Tác`),
                     htmlContent
                 );
                 if (!sent) throw new Error('OTP delivery failed');

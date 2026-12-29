@@ -6,6 +6,7 @@ import { DemoModeService } from './demo-mode.service';
 import { TENANT_MAIL_FALLBACK, TenantMailFallback } from './tenant-mail-fallback';
 import { TenantConfigService } from '../tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../tenancy/tenant-context';
+import { resolveEmailBrandName, stripEmailNewlines } from '../utils/company-brand.util';
 
 @Injectable()
 export class EmailService {
@@ -37,6 +38,7 @@ export class EmailService {
         let fromName: string | undefined;
         let fromEmail: string | undefined;
         let secureStr: string | undefined;
+        let companyName: string | undefined;
 
         if (this.tenantConfigService) {
             let cfg: Record<string, string | undefined>;
@@ -50,6 +52,7 @@ export class EmailService {
                     'SMTP_FROM_NAME',
                     'SMTP_FROM_EMAIL',
                     'SMTP_SECURE',
+                    'COMPANY_NAME',
                 ],
                 {
                     envKeyMap: {
@@ -69,6 +72,7 @@ export class EmailService {
             fromName = cfg['SMTP_FROM_NAME'];
             fromEmail = cfg['SMTP_FROM_EMAIL'];
             secureStr = cfg['SMTP_SECURE'];
+            companyName = cfg['COMPANY_NAME'];
         } else {
             const dbConfig = await this.getLegacyDbSmtpConfig();
             const isDefaultTenant =
@@ -92,6 +96,7 @@ export class EmailService {
                 dbConfig['SMTP_FROM_EMAIL'] ||
                 (isDefaultTenant ? this.configService.get<string>('SMTP_FROM') : undefined);
             secureStr = dbConfig['SMTP_SECURE'];
+            companyName = dbConfig['COMPANY_NAME'];
         }
 
         const port = portRaw ? Number(portRaw) : undefined;
@@ -104,8 +109,8 @@ export class EmailService {
             port: Number.isFinite(port) && (port as number) > 0 ? port : undefined,
             user,
             pass,
-            fromName: fromName || 'ERP4U',
-            fromEmail: fromEmail || 'noreply@example.com',
+            fromName: stripEmailNewlines(fromName) || resolveEmailBrandName(companyName),
+            fromEmail: fromEmail || (user && user.includes('@') ? user : 'noreply@example.com'),
             secure,
         };
     }
@@ -114,7 +119,7 @@ export class EmailService {
         try {
             const configs = await this.dataSource.query(`
                 SELECT key, value FROM system_configs 
-                WHERE key IN ('SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM_NAME', 'SMTP_FROM_EMAIL', 'SMTP_SECURE')
+                WHERE key IN ('SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM_NAME', 'SMTP_FROM_EMAIL', 'SMTP_SECURE', 'COMPANY_NAME')
             `);
             const result: Record<string, string> = {};
             configs.forEach((c: any) => result[c.key] = c.value);

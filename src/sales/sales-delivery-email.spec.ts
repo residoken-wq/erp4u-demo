@@ -261,4 +261,41 @@ describe('SalesController & SalesService delivery email', () => {
     expect(mockSendMail).not.toHaveBeenCalled();
     expect(deliveryRepo.update).not.toHaveBeenCalled();
   });
+
+  it('uses tenant COMPANY_NAME in subject and footer, escapes HTML, strips newlines, and falls back to ERP4U when blank', async () => {
+    const baseDelivery = {
+      id: 92,
+      code: 'PXK-DEMO-92',
+      delivery_date: '2026-12-01',
+      items: [{ sku: 'SKU-DEMO-92', quantity: 1 }],
+      sales_order: { uuid: 'demo-uuid-92', customer: { name: 'Khách hàng Demo 01', email: 'demo01@example.com' } },
+    };
+    const deliveryRepo = { findOne: jest.fn().mockResolvedValue(baseDelivery) };
+
+    const withBrand = Object.assign(Object.create(SalesService.prototype), {
+      deliveryRepo,
+      systemService: { getCompanyConfig: jest.fn().mockResolvedValue({ COMPANY_NAME: 'Công ty Demo 01' }) },
+    }) as SalesService;
+    const branded = await withBrand.previewDeliveryEmail(92);
+    expect(branded.subject).toBe('[Công ty Demo 01] Thông Báo Giao Hàng - PXK-DEMO-92');
+    expect(branded.html).toContain('Cảm ơn quý khách đã tin tưởng Công ty Demo 01.');
+
+    const withBlank = Object.assign(Object.create(SalesService.prototype), {
+      deliveryRepo,
+      systemService: { getCompanyConfig: jest.fn().mockResolvedValue({ COMPANY_NAME: '   ' }) },
+    }) as SalesService;
+    const fallback = await withBlank.previewDeliveryEmail(92);
+    expect(fallback.subject).toBe('[ERP4U] Thông Báo Giao Hàng - PXK-DEMO-92');
+    expect(fallback.html).toContain('Cảm ơn quý khách đã tin tưởng ERP4U.');
+
+    const withUnsafe = Object.assign(Object.create(SalesService.prototype), {
+      deliveryRepo,
+      systemService: { getCompanyConfig: jest.fn().mockResolvedValue({ COMPANY_NAME: 'Công ty <b>Demo</b>\r\n01' }) },
+    }) as SalesService;
+    const escaped = await withUnsafe.previewDeliveryEmail(92);
+    expect(escaped.subject).toBe('[Công ty <b>Demo</b> 01] Thông Báo Giao Hàng - PXK-DEMO-92');
+    expect(escaped.subject).not.toMatch(/[\r\n]/);
+    expect(escaped.html).toContain('Cảm ơn quý khách đã tin tưởng Công ty &lt;b&gt;Demo&lt;/b&gt; 01.');
+    expect(escaped.html).not.toContain('<b>Demo</b>');
+  });
 });

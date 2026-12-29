@@ -202,4 +202,33 @@ describe('deliveryNoticeHelper', () => {
             `${(999999999999).toLocaleString('vi-VN')}|${(-50000).toLocaleString('vi-VN')}|${(1000000049999).toLocaleString('vi-VN')}`,
         );
     });
+
+    it('uses COMPANY_NAME in default templates when configured and omits ERP4U/connectors when blank', () => {
+        for (const tpl of DEFAULT_DELIVERY_NOTICE_TEMPLATES) {
+            assert.ok(!tpl.content.includes('ERP4U'), `Default template ${tpl.id} must not hardcode ERP4U`);
+
+            const withBrand = formatDeliveryNotice(tpl.content, {
+                order: { order_code: 'DH-01', assigned_to: { full_name: 'Sale Demo' } },
+                delivery: { code: 'PXK-01' },
+                shipContactName: 'Người nhận Demo',
+                shipContactPhone: '0900000001',
+                companyConfig: { COMPANY_NAME: 'Công ty Demo 01' },
+            });
+            assert.ok(withBrand.includes('Công ty Demo 01'));
+            assert.ok(!withBrand.includes('{COMPANY_NAME}'));
+            assert.ok(!withBrand.includes('ERP4U'));
+
+            const withoutBrand = formatDeliveryNotice(tpl.content, {
+                order: { order_code: 'DH-01', assigned_to: { full_name: 'Sale Demo' } },
+                delivery: { code: 'PXK-01' },
+                shipContactName: 'Người nhận Demo',
+                shipContactPhone: '0900000001',
+                companyConfig: {},
+            });
+            assert.ok(!withoutBrand.includes('ERP4U'));
+            assert.ok(!withoutBrand.includes('{COMPANY_NAME}'));
+            assert.ok(!/[–-]\s*$/m.test(withoutBrand), `Dangling dash in ${tpl.id}`);
+            assert.ok(!/cùng\s*[.!]/i.test(withoutBrand), `Dangling connector in ${tpl.id}`);
+        }
+    });
 });
