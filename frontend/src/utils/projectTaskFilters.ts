@@ -4,6 +4,8 @@ export type ProjectTaskViewMode = 'list' | 'kanban';
 export type ProjectTaskGroupBy = 'none' | 'status' | 'assignee';
 export type ProjectTaskStatusFilter = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE';
 export type ProjectTaskAssigneeFilter = number | 'none' | undefined;
+export type ProjectTaskSortField = 'title' | 'due';
+export type ProjectTaskSortOrder = 'ascend' | 'descend';
 
 export interface ProjectTaskFilterState {
     q: string;
@@ -11,6 +13,8 @@ export interface ProjectTaskFilterState {
     assignee?: ProjectTaskAssigneeFilter;
     view: ProjectTaskViewMode;
     group: ProjectTaskGroupBy;
+    sortField?: ProjectTaskSortField;
+    sortOrder?: ProjectTaskSortOrder;
 }
 
 export interface ProjectTaskGroup<T = any> {
@@ -30,7 +34,30 @@ export const PROJECT_TASK_STATUS_ORDER: readonly ProjectTaskStatusFilter[] = [
 
 const VALID_STATUSES = new Set<string>(PROJECT_TASK_STATUS_ORDER);
 const VALID_GROUPS = new Set<string>(['none', 'status', 'assignee']);
-const TASK_URL_PARAM_KEYS = ['q', 'status', 'assignee', 'view', 'group'] as const;
+const VALID_SORT_FIELDS = new Set<string>(['title', 'due']);
+const TASK_URL_PARAM_KEYS = ['q', 'status', 'assignee', 'view', 'group', 'sort'] as const;
+
+function parseSortParam(raw: string | null): {
+    sortField?: ProjectTaskSortField;
+    sortOrder?: ProjectTaskSortOrder;
+} {
+    if (!raw) return {};
+    const parts = raw.split(':');
+    if (parts.length !== 2) return {};
+    const [field, dir] = parts;
+    if (!VALID_SORT_FIELDS.has(field)) return {};
+    if (dir !== 'asc' && dir !== 'desc') return {};
+    return {
+        sortField: field as ProjectTaskSortField,
+        sortOrder: dir === 'asc' ? 'ascend' : 'descend',
+    };
+}
+
+function getDueTimeMs(dueDate: string | Date | null | undefined): number | null {
+    if (!dueDate) return null;
+    const ts = dueDate instanceof Date ? dueDate.getTime() : Date.parse(String(dueDate));
+    return Number.isFinite(ts) ? ts : null;
+}
 
 export function getTaskAssigneeId(task: { assignee_id?: number | null; assignee?: { id?: number | null } | null }): number | null {
     const raw = task.assignee_id ?? task.assignee?.id ?? null;
@@ -74,12 +101,16 @@ export function parseProjectTaskFilters(
             ? (rawGroup as ProjectTaskGroupBy)
             : 'none';
 
+    const { sortField, sortOrder } = parseSortParam(searchParams.get('sort'));
+
     return {
         q: rawQ,
         status,
         assignee,
         view,
         group,
+        sortField,
+        sortOrder,
     };
 }
 
@@ -115,6 +146,12 @@ export function applyProjectTaskFiltersToSearchParams(
         next.delete('group');
     }
 
+    if (state.sortField && state.sortOrder) {
+        next.set('sort', `${state.sortField}:${state.sortOrder === 'ascend' ? 'asc' : 'desc'}`);
+    } else {
+        next.delete('sort');
+    }
+
     return next;
 }
 
@@ -148,6 +185,29 @@ export function filterProjectTasks<T extends {
             }
         }
         return true;
+    });
+}
+
+export function sortProjectTasks<T extends {
+    title?: string | null;
+    due_date?: string | Date | null;
+}>(
+    tasks: T[],
+    sortField?: ProjectTaskSortField,
+    sortOrder?: ProjectTaskSortOrder,
+): T[] {
+    if (!sortField || !sortOrder) return tasks;
+    const dir = sortOrder === 'ascend' ? 1 : -1;
+    return [...tasks].sort((a, b) => {
+        if (sortField === 'title') {
+            return dir * String(a.title || '').localeCompare(String(b.title || ''), 'vi');
+        }
+        const aMs = getDueTimeMs(a.due_date);
+        const bMs = getDueTimeMs(b.due_date);
+        if (aMs === null && bMs === null) return 0;
+        if (aMs === null) return 1;
+        if (bMs === null) return -1;
+        return dir * (aMs - bMs);
     });
 }
 

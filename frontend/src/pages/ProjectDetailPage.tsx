@@ -19,7 +19,10 @@ import {
     hasProjectTaskUrlParams,
     parseProjectTaskFilters,
     ProjectTaskGroupBy,
+    ProjectTaskSortField,
+    ProjectTaskSortOrder,
     ProjectTaskStatusFilter,
+    sortProjectTasks,
 } from '../utils/projectTaskFilters';
 import { TEXT_MUTED_AA } from '../theme/brand';
 import api from '../utils/api';
@@ -63,7 +66,11 @@ const ProjectDetailPage: React.FC = () => {
     const [taskStatusFilter, setTaskStatusFilter] = useState<ProjectTaskStatusFilter | undefined>(initialTaskFilters.status);
     const [taskAssigneeFilter, setTaskAssigneeFilter] = useState<number | 'none' | undefined>(initialTaskFilters.assignee);
     const [taskGroupBy, setTaskGroupBy] = useState<ProjectTaskGroupBy>(initialTaskFilters.group);
+    const [sortField, setSortField] = useState<ProjectTaskSortField | undefined>(initialTaskFilters.sortField);
+    const [sortOrder, setSortOrder] = useState<ProjectTaskSortOrder | undefined>(initialTaskFilters.sortOrder);
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+    const [groupPages, setGroupPages] = useState<Record<string, number>>({});
+    const [listPage, setListPage] = useState<number>(1);
     const [activeTab, setActiveTab] = useState<string>(() =>
         hasProjectTaskUrlParams(searchParams) ? 'tasks' : 'overview'
     );
@@ -97,6 +104,8 @@ const ProjectDetailPage: React.FC = () => {
         assignee: number | 'none' | undefined;
         view: 'list' | 'kanban';
         group: ProjectTaskGroupBy;
+        sortField: ProjectTaskSortField | undefined;
+        sortOrder: ProjectTaskSortOrder | undefined;
     }>) => {
         const nextState = {
             q: 'q' in patch ? (patch.q ?? '') : taskSearch,
@@ -104,6 +113,8 @@ const ProjectDetailPage: React.FC = () => {
             assignee: 'assignee' in patch ? patch.assignee : taskAssigneeFilter,
             view: 'view' in patch ? (patch.view ?? 'list') : taskView,
             group: 'group' in patch ? (patch.group ?? 'none') : taskGroupBy,
+            sortField: 'sortField' in patch ? patch.sortField : sortField,
+            sortOrder: 'sortOrder' in patch ? patch.sortOrder : sortOrder,
         };
         if ('q' in patch) setTaskSearch(nextState.q);
         if ('status' in patch) setTaskStatusFilter(nextState.status);
@@ -116,7 +127,38 @@ const ProjectDetailPage: React.FC = () => {
             setTaskGroupBy(nextState.group);
             setCollapsedGroups({});
         }
+        if ('sortField' in patch) setSortField(nextState.sortField);
+        if ('sortOrder' in patch) setSortOrder(nextState.sortOrder);
+        if (
+            'q' in patch ||
+            'status' in patch ||
+            'assignee' in patch ||
+            'group' in patch ||
+            'sortField' in patch ||
+            'sortOrder' in patch
+        ) {
+            setGroupPages({});
+            setListPage(1);
+        }
         setSearchParams(applyProjectTaskFiltersToSearchParams(searchParams, nextState), { replace: true });
+    };
+
+    const handleTaskTableChange = (_pagination: any, _filters: any, sorter: any, extra?: { action?: string }) => {
+        if (extra?.action && extra.action !== 'sort') return;
+        const activeSorter = Array.isArray(sorter) ? sorter[0] : sorter;
+        const nextOrder: ProjectTaskSortOrder | undefined =
+            activeSorter?.order === 'ascend' || activeSorter?.order === 'descend'
+                ? activeSorter.order
+                : undefined;
+        const rawKey = activeSorter?.columnKey ?? activeSorter?.field;
+        const nextField: ProjectTaskSortField | undefined =
+            nextOrder && (rawKey === 'title' || rawKey === 'due')
+                ? rawKey
+                : undefined;
+        updateTaskFilters({
+            sortField: nextField,
+            sortOrder: nextField ? nextOrder : undefined,
+        });
     };
 
     const toggleGroupCollapsed = (groupKey: string) => {
@@ -210,7 +252,11 @@ const ProjectDetailPage: React.FC = () => {
             setTaskStatusFilter(undefined);
             setTaskAssigneeFilter(undefined);
             setTaskGroupBy('none');
+            setSortField(undefined);
+            setSortOrder(undefined);
             setCollapsedGroups({});
+            setGroupPages({});
+            setListPage(1);
             setTaskView(localStorage.getItem('project_tasks_view_mode') === 'kanban' ? 'kanban' : 'list');
             setActiveTab('overview');
             if (hasProjectTaskUrlParams(searchParams)) {
@@ -227,12 +273,25 @@ const ProjectDetailPage: React.FC = () => {
             searchParams,
             localStorage.getItem('project_tasks_view_mode'),
         );
+        const resetPage =
+            parsed.q !== taskSearch ||
+            parsed.status !== taskStatusFilter ||
+            parsed.assignee !== taskAssigneeFilter ||
+            parsed.group !== taskGroupBy ||
+            parsed.sortField !== sortField ||
+            parsed.sortOrder !== sortOrder;
         if (parsed.q || taskSearch.trim()) {
             setTaskSearch(parsed.q);
         }
         setTaskStatusFilter(parsed.status);
         setTaskAssigneeFilter(parsed.assignee);
         setTaskGroupBy(parsed.group);
+        setSortField(parsed.sortField);
+        setSortOrder(parsed.sortOrder);
+        if (resetPage) {
+            setGroupPages({});
+            setListPage(1);
+        }
         if (searchParams.has('view')) {
             setTaskView(parsed.view);
         }
@@ -343,9 +402,10 @@ const ProjectDetailPage: React.FC = () => {
         status: taskStatusFilter,
         assignee: taskAssigneeFilter,
     });
+    const sortedTasks = sortProjectTasks(filteredTasks, sortField, sortOrder);
     const taskFilterActive = Boolean(taskSearch.trim() || taskStatusFilter || taskAssigneeFilter !== undefined);
     const taskGroups = taskView === 'list' && taskGroupBy !== 'none'
-        ? groupProjectTasks(filteredTasks, taskGroupBy)
+        ? groupProjectTasks(sortedTasks, taskGroupBy)
         : [];
     const assigneeFilterOptions = [
         ...Array.from(new Map(allTasks.filter((t) => t.assignee?.id != null).map((t) => [t.assignee.id, t.assignee.full_name || `#${t.assignee.id}`])).entries())
@@ -368,8 +428,9 @@ const ProjectDetailPage: React.FC = () => {
 
     const taskColumns = [
         {
-            title: 'Công việc', dataIndex: 'title', width: 220, fixed: 'left' as const, ellipsis: { showTitle: false },
-            sorter: (a: any, b: any) => String(a.title || '').localeCompare(String(b.title || ''), 'vi'),
+            title: 'Công việc', dataIndex: 'title', key: 'title', width: 220, fixed: 'left' as const, ellipsis: { showTitle: false },
+            sorter: true,
+            sortOrder: sortField === 'title' ? (sortOrder ?? null) : null,
             render: (t: string) => <Tooltip title={t} placement="topLeft"><Text strong>{t}</Text></Tooltip>,
         },
         {
@@ -420,8 +481,9 @@ const ProjectDetailPage: React.FC = () => {
             }
         },
         {
-            title: 'Thời hạn', key: 'schedule', width: 130,
-            sorter: (a: any, b: any) => (a.due_date ? dayjs(a.due_date).valueOf() : Infinity) - (b.due_date ? dayjs(b.due_date).valueOf() : Infinity),
+            title: 'Thời hạn', key: 'due', width: 130,
+            sorter: true,
+            sortOrder: sortField === 'due' ? (sortOrder ?? null) : null,
             render: (r: any) => {
                 if (!r.start_date && !r.due_date) return emptyCell;
                 const overdue = r.due_date && isTaskOverdue(r.due_date, r.status);
@@ -644,11 +706,18 @@ const ProjectDetailPage: React.FC = () => {
                             <Button size="small" onClick={retryRunningTimers}>Thử lại</Button>
                         </div>
                     )}
-                    {taskGroupBy === 'none' || filteredTasks.length === 0 ? (
+                    {taskGroupBy === 'none' || sortedTasks.length === 0 ? (
                         <Table
-                            dataSource={filteredTasks}
+                            dataSource={sortedTasks}
                             rowKey="id"
                             size="middle"
+                            pagination={{
+                                current: Math.min(listPage, Math.max(1, Math.ceil(sortedTasks.length / 10))),
+                                pageSize: 10,
+                                hideOnSinglePage: true,
+                                onChange: (page) => setListPage(page),
+                            }}
+                            onChange={handleTaskTableChange}
                             scroll={{ x: 930 }}
                             locale={{ emptyText: <span style={{ color: TEXT_MUTED_AA }}>{taskFilterActive ? 'Không có công việc khớp bộ lọc' : 'Dự án chưa có công việc'}</span> }}
                             columns={taskColumns}
@@ -657,6 +726,10 @@ const ProjectDetailPage: React.FC = () => {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                             {taskGroups.map((group) => {
                                 const isCollapsed = Boolean(collapsedGroups[group.key]);
+                                const currentGroupPage = Math.min(
+                                    groupPages[group.key] || 1,
+                                    Math.max(1, Math.ceil(group.tasks.length / 10)),
+                                );
                                 return (
                                     <div key={group.key} data-task-group={group.key} style={{ border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden' }}>
                                         <button
@@ -696,7 +769,13 @@ const ProjectDetailPage: React.FC = () => {
                                                 dataSource={group.tasks}
                                                 rowKey="id"
                                                 size="middle"
-                                                pagination={false}
+                                                pagination={{
+                                                    current: currentGroupPage,
+                                                    pageSize: 10,
+                                                    hideOnSinglePage: true,
+                                                    onChange: (page) => setGroupPages((prev) => ({ ...prev, [group.key]: page })),
+                                                }}
+                                                onChange={handleTaskTableChange}
                                                 scroll={{ x: 930 }}
                                                 columns={taskColumns}
                                             />

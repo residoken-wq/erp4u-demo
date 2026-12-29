@@ -74,27 +74,103 @@ async function loadProjectDetailPage(opts: {
     return h('div', { 'data-active-tab': activeKey }, items.map((i: any) => h('section', { key: i.key, id: i.key }, i.children)));
   };
 
-  const Table = ({ dataSource = [], columns = [], locale }: any) => {
+  const Table = ({ dataSource = [], columns = [], locale, pagination, onChange }: any) => {
+    const isPaged = pagination !== false;
+    const pageSize = isPaged ? (pagination?.pageSize ?? 10) : dataSource.length || 10;
+    const current = isPaged ? (pagination?.current ?? 1) : 1;
+    const total = dataSource.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const pagedRows = isPaged ? dataSource.slice((current - 1) * pageSize, current * pageSize) : dataSource;
+    const showPagination = isPaged && total > 0 && !(pagination?.hideOnSinglePage && totalPages <= 1);
+
+    const header = h(
+      'thead',
+      null,
+      h(
+        'tr',
+        null,
+        columns.map((c: any, idx: number) => {
+          const colKey = String(c.key || c.dataIndex || idx);
+          if (!c.sorter) return h('th', { key: colKey }, c.title);
+          return h(
+            'th',
+            { key: colKey },
+            h(
+              'button',
+              {
+                type: 'button',
+                'data-sort-col': colKey,
+                'data-sort-order': c.sortOrder || '',
+                onClick: () => {
+                  const nextOrder =
+                    c.sortOrder === 'ascend' ? 'descend' : c.sortOrder === 'descend' ? undefined : 'ascend';
+                  onChange?.(
+                    { current, pageSize },
+                    {},
+                    { columnKey: colKey, field: c.dataIndex || colKey, order: nextOrder },
+                    { action: 'sort', currentDataSource: dataSource },
+                  );
+                },
+              },
+              c.title,
+            ),
+          );
+        }),
+      ),
+    );
+
     if (!dataSource.length) {
       return h('div', { 'data-empty': 'table' }, locale?.emptyText || 'EMPTY');
     }
+
     return h(
-      'table',
+      'div',
       null,
       h(
-        'tbody',
+        'table',
         null,
-        dataSource.map((row: any) =>
-          h(
-            'tr',
-            { key: row.id, 'data-task-id': String(row.id) },
-            columns.map((c: any, idx: number) => {
-              const val = c.dataIndex ? row[c.dataIndex] : row;
-              return h('td', { key: c.key || c.dataIndex || idx }, c.render ? (c.dataIndex ? c.render(val, row) : c.render(row)) : val);
-            }),
+        header,
+        h(
+          'tbody',
+          null,
+          pagedRows.map((row: any) =>
+            h(
+              'tr',
+              { key: row.id, 'data-task-id': String(row.id) },
+              columns.map((c: any, idx: number) => {
+                const val = c.dataIndex ? row[c.dataIndex] : row;
+                return h('td', { key: c.key || c.dataIndex || idx }, c.render ? (c.dataIndex ? c.render(val, row) : c.render(row)) : val);
+              }),
+            ),
           ),
         ),
       ),
+      showPagination
+        ? h(
+            'div',
+            {
+              'data-pagination': 'true',
+              'data-current': String(current),
+              'data-total': String(total),
+              'data-page-size': String(pageSize),
+            },
+            Array.from({ length: totalPages }, (_, i) => i + 1).map((p) =>
+              h(
+                'button',
+                {
+                  key: p,
+                  type: 'button',
+                  'data-page': String(p),
+                  onClick: () => {
+                    pagination?.onChange?.(p, pageSize);
+                    onChange?.({ current: p, pageSize }, {}, {}, { action: 'paginate', currentDataSource: dataSource });
+                  },
+                },
+                String(p),
+              ),
+            ),
+          )
+        : null,
     );
   };
 
@@ -192,8 +268,8 @@ async function loadProjectDetailPage(opts: {
   };
 }
 
-test('projectTaskFilters helpers parse, serialize, filter and group correctly', () => {
-  const sp = new URLSearchParams('q=API&status=IN_PROGRESS&assignee=7&view=kanban&group=status&other=1');
+test('projectTaskFilters helpers parse, serialize, filter, sort and group correctly', () => {
+  const sp = new URLSearchParams('q=API&status=IN_PROGRESS&assignee=7&view=kanban&group=status&sort=due:desc&other=1');
   const parsed = taskFilters.parseProjectTaskFilters(sp, 'list');
   assert.deepEqual(parsed, {
     q: 'API',
@@ -201,7 +277,13 @@ test('projectTaskFilters helpers parse, serialize, filter and group correctly', 
     assignee: 7,
     view: 'kanban',
     group: 'status',
+    sortField: 'due',
+    sortOrder: 'descend',
   });
+
+  const invalidSort = taskFilters.parseProjectTaskFilters(new URLSearchParams('sort=unknown:asc'), 'list');
+  assert.equal(invalidSort.sortField, undefined);
+  assert.equal(invalidSort.sortOrder, undefined);
 
   const updated = taskFilters.applyProjectTaskFiltersToSearchParams(sp, {
     q: '',
@@ -209,6 +291,8 @@ test('projectTaskFilters helpers parse, serialize, filter and group correctly', 
     assignee: 'none',
     view: 'list',
     group: 'assignee',
+    sortField: 'title',
+    sortOrder: 'ascend',
   });
   assert.equal(updated.get('other'), '1');
   assert.equal(updated.has('q'), false);
@@ -216,9 +300,28 @@ test('projectTaskFilters helpers parse, serialize, filter and group correctly', 
   assert.equal(updated.get('assignee'), 'none');
   assert.equal(updated.get('view'), 'list');
   assert.equal(updated.get('group'), 'assignee');
+  assert.equal(updated.get('sort'), 'title:asc');
 
   const cleared = taskFilters.clearProjectTaskFilterSearchParams(updated);
   assert.equal(cleared.toString(), 'other=1');
+
+  const sampleTasks = [
+    { id: 1, title: 'Beta', due_date: '2026-05-10' },
+    { id: 2, title: 'Alpha', due_date: null },
+    { id: 3, title: 'Gamma', due_date: '2026-05-01' },
+  ];
+  assert.deepEqual(
+    taskFilters.sortProjectTasks(sampleTasks, 'title', 'ascend').map((t) => t.id),
+    [2, 1, 3],
+  );
+  assert.deepEqual(
+    taskFilters.sortProjectTasks(sampleTasks, 'due', 'ascend').map((t) => t.id),
+    [3, 1, 2],
+  );
+  assert.deepEqual(
+    taskFilters.sortProjectTasks(sampleTasks, 'due', 'descend').map((t) => t.id),
+    [1, 3, 2],
+  );
 });
 
 test('ProjectDetailPage persists filters/view/group in URL, groups only in list mode, and resets on project switch', async () => {
@@ -334,6 +437,175 @@ test('ProjectDetailPage persists filters/view/group in URL, groups only in list 
       [...doc.querySelectorAll('tr[data-task-id]')].map((r) => r.getAttribute('data-task-id')),
       ['4'],
     );
+
+    await act(async () => { root.unmount(); });
+  } finally {
+    g.window = prev.window;
+    g.document = prev.document;
+    g.localStorage = prev.localStorage;
+    g.IS_REACT_ACT_ENVIRONMENT = prev.act;
+    if (prev.window === undefined) delete g.window;
+    if (prev.document === undefined) delete g.document;
+    if (prev.localStorage === undefined) delete g.localStorage;
+    dom.window.close();
+  }
+});
+
+test('ProjectDetailPage keeps sort across group switches, syncs sort across groups, and paginates groups > 10 tasks', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
+  const g = globalThis as any;
+  const prev = { window: g.window, document: g.document, localStorage: g.localStorage, act: g.IS_REACT_ACT_ENVIRONMENT };
+  g.window = dom.window;
+  g.document = dom.window.document;
+  g.localStorage = dom.window.localStorage;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+
+  try {
+    const todoTasks = Array.from({ length: 12 }, (_, idx) => {
+      const n = idx + 1;
+      const padded = String(n).padStart(2, '0');
+      const day = String(25 - n).padStart(2, '0');
+      return {
+        id: n,
+        title: `Task ${padded}`,
+        status: 'TODO',
+        due_date: `2026-06-${day}`,
+        assignee_id: 5,
+        assignee: { id: 5, full_name: 'An Demo' },
+      };
+    });
+    const inProgressTasks = [
+      { id: 101, title: 'Alpha việc', status: 'IN_PROGRESS', due_date: '2026-06-20', assignee_id: 6, assignee: { id: 6, full_name: 'Bình Demo' } },
+      { id: 102, title: 'Charlie việc', status: 'IN_PROGRESS', due_date: '2026-06-05', assignee_id: 6, assignee: { id: 6, full_name: 'Bình Demo' } },
+      { id: 103, title: 'Bravo việc', status: 'IN_PROGRESS', due_date: '2026-06-12', assignee_id: 6, assignee: { id: 6, full_name: 'Bình Demo' } },
+    ];
+
+    const projectsById = {
+      '30': {
+        id: 30,
+        title: 'Dự án Demo 30',
+        milestones: [],
+        members: [],
+        tasks: [...todoTasks, ...inProgressTasks],
+      },
+      '40': {
+        id: 40,
+        title: 'Dự án Demo 40',
+        milestones: [],
+        members: [],
+        tasks: [
+          { id: 201, title: 'Việc dự án 40', status: 'TODO', due_date: '2026-07-01', assignee_id: null, assignee: null },
+        ],
+      },
+    };
+
+    const routeId = { v: '30' };
+    const { Page, getSearch } = await loadProjectDetailPage({
+      routeId,
+      initialSearch: 'view=list&sort=title:desc',
+      projectsById,
+    });
+    const root = createRoot(dom.window.document.getElementById('root')!);
+    const doc = dom.window.document;
+
+    const setSelect = async (el: HTMLSelectElement, val: string) => {
+      el.value = val;
+      const key = Object.keys(el).find((k) => k.startsWith('__reactProps'));
+      await act(async () => {
+        (el as any)[key!].onChange({ currentTarget: { value: val }, target: { value: val } });
+      });
+    };
+    const setInput = async (el: HTMLInputElement, val: string) => {
+      el.value = val;
+      await act(async () => {
+        el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+    };
+
+    await act(async () => { root.render(h(Page)); });
+
+    // Initial ungrouped list keeps sort=title:desc from URL
+    assert.equal(doc.querySelector('button[data-sort-col="title"]')?.getAttribute('data-sort-order'), 'descend');
+    assert.equal(new URLSearchParams(getSearch()).get('sort'), 'title:desc');
+
+    // Switch groupBy to status -> sort=title:desc is preserved across all groups
+    const groupSelect = doc.querySelector('select[aria-label="Nhóm theo"]') as HTMLSelectElement;
+    await setSelect(groupSelect, 'status');
+    assert.equal(new URLSearchParams(getSearch()).get('sort'), 'title:desc');
+
+    const todoGroup = () => doc.querySelector('[data-task-group="TODO"]')!;
+    const inProgressGroup = () => doc.querySelector('[data-task-group="IN_PROGRESS"]')!;
+
+    assert.equal(todoGroup().querySelector('button[data-sort-col="title"]')?.getAttribute('data-sort-order'), 'descend');
+    assert.equal(inProgressGroup().querySelector('button[data-sort-col="title"]')?.getAttribute('data-sort-order'), 'descend');
+    assert.deepEqual(
+      [...inProgressGroup().querySelectorAll('tr[data-task-id]')].map((r) => r.getAttribute('data-task-id')),
+      ['102', '103', '101'],
+    );
+
+    // TODO group has 12 tasks -> paginated (10 on page 1), IN_PROGRESS has 3 tasks -> pagination hidden
+    const todoPagination = todoGroup().querySelector('[data-pagination="true"]');
+    assert.ok(todoPagination, 'TODO group (>10 tasks) must render pagination');
+    assert.equal(todoPagination?.getAttribute('data-total'), '12');
+    assert.equal(todoPagination?.getAttribute('data-page-size'), '10');
+    assert.equal(todoPagination?.getAttribute('data-current'), '1');
+    assert.equal(todoGroup().querySelectorAll('tr[data-task-id]').length, 10);
+    assert.deepEqual(
+      [...todoGroup().querySelectorAll('tr[data-task-id]')].slice(0, 2).map((r) => r.getAttribute('data-task-id')),
+      ['12', '11'],
+    );
+    assert.equal(inProgressGroup().querySelector('[data-pagination="true"]'), null);
+
+    // Go to page 2 of TODO group -> shows remaining 2 tasks (id 2, 1) without losing sort
+    const page2Btn = todoGroup().querySelector('button[data-page="2"]') as HTMLButtonElement;
+    await act(async () => { page2Btn.click(); });
+    assert.equal(todoGroup().querySelector('[data-pagination="true"]')?.getAttribute('data-current'), '2');
+    assert.deepEqual(
+      [...todoGroup().querySelectorAll('tr[data-task-id]')].map((r) => r.getAttribute('data-task-id')),
+      ['2', '1'],
+    );
+    assert.equal(new URLSearchParams(getSearch()).get('sort'), 'title:desc');
+
+    // Changing filter resets group pagination back to page 1
+    const searchInput = doc.querySelector('input[aria-label="Tìm công việc"]') as HTMLInputElement;
+    await setInput(searchInput, 'Task');
+    assert.equal(todoGroup().querySelector('[data-pagination="true"]')?.getAttribute('data-current'), '1');
+    await setInput(searchInput, '');
+    await act(async () => { (todoGroup().querySelector('button[data-page="2"]') as HTMLButtonElement).click(); });
+    assert.equal(todoGroup().querySelector('[data-pagination="true"]')?.getAttribute('data-current'), '2');
+
+    // Click sort on due column in IN_PROGRESS group -> ALL groups update to due:asc and reset to page 1
+    const inProgressDueSort = inProgressGroup().querySelector('button[data-sort-col="due"]') as HTMLButtonElement;
+    await act(async () => { inProgressDueSort.click(); });
+    assert.equal(new URLSearchParams(getSearch()).get('sort'), 'due:asc');
+    assert.equal(todoGroup().querySelector('button[data-sort-col="due"]')?.getAttribute('data-sort-order'), 'ascend');
+    assert.equal(inProgressGroup().querySelector('button[data-sort-col="due"]')?.getAttribute('data-sort-order'), 'ascend');
+    assert.equal(todoGroup().querySelector('button[data-sort-col="title"]')?.getAttribute('data-sort-order'), '');
+    assert.equal(todoGroup().querySelector('[data-pagination="true"]')?.getAttribute('data-current'), '1');
+    assert.deepEqual(
+      [...inProgressGroup().querySelectorAll('tr[data-task-id]')].map((r) => r.getAttribute('data-task-id')),
+      ['102', '103', '101'],
+    );
+    // Task 12 has earliest due_date (2026-06-13) and Task 3 has 2026-06-22 on page 1
+    assert.equal(todoGroup().querySelectorAll('tr[data-task-id]')[0].getAttribute('data-task-id'), '12');
+
+    // Switch groupBy to assignee -> sort due:asc stays, and pagination resets to page 1
+    await setSelect(groupSelect, 'assignee');
+    const assigneeGroup5 = doc.querySelector('[data-task-group="5"]')!;
+    assert.equal(new URLSearchParams(getSearch()).get('sort'), 'due:asc');
+    assert.equal(assigneeGroup5.querySelector('button[data-sort-col="due"]')?.getAttribute('data-sort-order'), 'ascend');
+    assert.equal(assigneeGroup5.querySelector('[data-pagination="true"]')?.getAttribute('data-current'), '1');
+
+    // Switch groupBy back to none -> sort due:asc still preserved
+    await setSelect(groupSelect, 'none');
+    assert.equal(new URLSearchParams(getSearch()).get('sort'), 'due:asc');
+    assert.equal(doc.querySelector('button[data-sort-col="due"]')?.getAttribute('data-sort-order'), 'ascend');
+
+    // Switch project -> sort key is cleared from URL and table sortOrder resets
+    routeId.v = '40';
+    await act(async () => { root.render(h(Page)); });
+    assert.equal(new URLSearchParams(getSearch()).toString(), '');
+    assert.equal(doc.querySelector('button[data-sort-col="due"]')?.getAttribute('data-sort-order'), '');
 
     await act(async () => { root.unmount(); });
   } finally {
