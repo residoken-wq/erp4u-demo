@@ -24,11 +24,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kinh doanh","Kế hoạch sản xuất","Thủ kho","Kế toán"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/sales/sales.controller.ts:330',
-            'src/sales/sales.controller.ts:174',
+            'src/sales/sales.controller.ts:338',
+            'src/sales/sales.controller.ts:182',
             'src/finance/finance.controller.ts:80',
-            'src/products/products.controller.ts:461',
-            'src/products/products.controller.ts:531',
+            'src/products/products.controller.ts:460',
+            'src/products/products.controller.ts:530',
             'frontend/src/pages/FinancePage.tsx:186',
             'src/planning/planning.controller.ts:127',
             'src/planning/planning.controller.ts:133',
@@ -65,15 +65,15 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Chuyển báo giá thành đơn bán",
-                description: "native verified (src/sales/sales.controller.ts:303).",
+                description: "native verified (src/sales/sales.controller.ts:311).",
             },
             {
                 title: "Fit/gap — Tạo biến thể bằng hậu tố SKU",
-                description: "configurable verified (src/products/products.controller.ts:448).",
+                description: "configurable verified (src/products/products.controller.ts:447).",
             },
             {
                 title: "Fit/gap — Khai báo BOM theo sản phẩm",
-                description: "configurable verified (src/products/products.controller.ts:518).",
+                description: "configurable verified (src/products/products.controller.ts:517).",
             },
             {
                 title: "Fit/gap — Tính nhu cầu vật tư theo PFO và BOM",
@@ -85,7 +85,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-                description: "native verified (src/sales/sales.controller.ts:175, src/inventory/inventory.controller.ts:138).",
+                description: "native verified (src/sales/sales.controller.ts:183, src/inventory/inventory.controller.ts:138).",
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
@@ -121,8 +121,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         evidence: [
             'src/inventory/inventory.controller.ts:131',
             'src/inventory/inventory.controller.ts:146',
-            'src/sales/sales.controller.ts:330',
-            'src/sales/sales.controller.ts:174',
+            'src/sales/sales.controller.ts:338',
+            'src/sales/sales.controller.ts:182',
             'src/finance/finance.controller.ts:122',
             'src/inventory/inventory.controller.ts:171',
             'src/inventory/inventory.controller.ts:46',
@@ -161,11 +161,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Chuyển báo giá thành đơn bán",
-                description: "native verified (src/sales/sales.controller.ts:303).",
+                description: "native verified (src/sales/sales.controller.ts:311).",
             },
             {
                 title: "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-                description: "native verified (src/sales/sales.controller.ts:175, src/inventory/inventory.controller.ts:138).",
+                description: "native verified (src/sales/sales.controller.ts:183, src/inventory/inventory.controller.ts:138).",
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
@@ -202,8 +202,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kế hoạch sản xuất","Quản lý xưởng","Thủ kho"],
         verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
-            'src/products/products.controller.ts:531',
-            'src/products/products.controller.ts:478',
+            'src/products/products.controller.ts:530',
+            'src/products/products.controller.ts:477',
             'src/planning/planning.controller.ts:127',
             'src/planning/planning.controller.ts:133',
             'src/production/production.controller.ts:126',
@@ -240,11 +240,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Khai báo BOM theo sản phẩm",
-                description: "configurable verified (src/products/products.controller.ts:518).",
+                description: "configurable verified (src/products/products.controller.ts:517).",
             },
             {
                 title: "Fit/gap — Khai báo công đoạn theo sản phẩm",
-                description: "configurable verified (src/products/products.controller.ts:465).",
+                description: "configurable verified (src/products/products.controller.ts:464).",
             },
             {
                 title: "Fit/gap — Tính nhu cầu vật tư theo PFO và BOM",
@@ -367,7 +367,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kinh doanh dịch vụ","Quản lý dự án","Kế toán"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/sales/sales.controller.ts:330',
+            'src/sales/sales.controller.ts:338',
             'src/finance/finance.controller.ts:80',
             'frontend/src/pages/FinancePage.tsx:189',
             'src/projects/projects.controller.ts:52',
@@ -404,7 +404,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Chuyển báo giá thành đơn bán",
-                description: "native verified (src/sales/sales.controller.ts:303).",
+                description: "native verified (src/sales/sales.controller.ts:311).",
             },
             {
                 title: "Fit/gap — Tạo dự án chung và khai báo mốc",
@@ -446,7 +446,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/pages/PosPage.tsx:186',
-            'src/sales/sales.controller.ts:26',
+            'src/sales/sales.controller.ts:29',
             'src/finance/finance.controller.ts:80',
             'frontend/src/pages/FinancePage.tsx:189',
             'src/inventory/inventory.controller.ts:46',
@@ -482,7 +482,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Thanh toán đơn tại POS",
-                description: "native verified (frontend/src/pages/PosPage.tsx:145, src/sales/sales.controller.ts:27).",
+                description: "native verified (frontend/src/pages/PosPage.tsx:145, src/sales/sales.controller.ts:35).",
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
@@ -524,8 +524,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/pages/WebsiteProductsPage.tsx:63',
-            'src/products/products.controller.ts:427',
-            'src/sales/sales.controller.ts:174',
+            'src/products/products.controller.ts:426',
+            'src/sales/sales.controller.ts:182',
             'src/finance/finance.controller.ts:80',
             'frontend/src/pages/FinancePage.tsx:189',
             'src/inventory/inventory.controller.ts:171',
@@ -561,11 +561,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Bật hoặc tắt cờ hiển thị sản phẩm từ màn hình ERP",
-                description: "configurable verified (frontend/src/pages/WebsiteProductsPage.tsx:51, src/products/products.controller.ts:426).",
+                description: "configurable verified (frontend/src/pages/WebsiteProductsPage.tsx:51, src/products/products.controller.ts:425).",
             },
             {
                 title: "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-                description: "native verified (src/sales/sales.controller.ts:175, src/inventory/inventory.controller.ts:138).",
+                description: "native verified (src/sales/sales.controller.ts:183, src/inventory/inventory.controller.ts:138).",
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
