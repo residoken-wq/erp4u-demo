@@ -42,6 +42,8 @@ import {
     inferPurchaseVatBasis,
     pickPurchaseVatBasis,
 } from './purchase-vat-basis.util';
+import { dayBoundsVN, shiftBusinessDate } from '../common/business-date';
+import type { PurchasingPageParams } from './purchasing-page.util';
 
 function legacyDistributePooledPayment(
     amountCents: number,
@@ -253,6 +255,105 @@ export class PurchasingService {
             ? ['supplier', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer']
             : ['supplier', 'items', 'items.material', 'items.product', 'items.print_design', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer'];
         return this.poRepo.find({ ...(Object.keys(where).length ? { where } : {}), relations, order: { created_at: 'DESC' } });
+    }
+
+    /** Escape `\`, `%`, `_` để dùng trong LIKE ... ESCAPE '\'. */
+    static escapeLike(value: string): string {
+        return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+    }
+
+    /**
+     * Danh sách PO phân trang: { items, total }.
+     * Chỉ nạp quan hệ đầy đủ cho các id thuộc trang hiện tại; thứ tự ổn định (phá hoà theo po.id).
+     */
+    async findPage(filter: PurchasingPageParams): Promise<{ items: PurchaseOrder[]; total: number }> {
+        const base = this.poRepo.createQueryBuilder('po');
+
+        if (filter.statuses && filter.statuses.length > 0) {
+            const valid = Object.values(POStatus) as string[];
+            const bad = filter.statuses.filter((st) => !valid.includes(st));
+            if (bad.length) throw new BadRequestException(`Trạng thái PO không hợp lệ: ${bad.join(', ')}`);
+            base.andWhere('po.status IN (:...statuses)', { statuses: filter.statuses });
+        }
+        if (filter.supplierId !== undefined) {
+            if (!Number.isInteger(filter.supplierId)) throw new BadRequestException('supplier_id không hợp lệ');
+            base.andWhere('po.supplier_id = :supplierId', { supplierId: filter.supplierId });
+        }
+        if (filter.type) {
+            base.andWhere('po.type = :poType', { poType: filter.type });
+        }
+        if (filter.hideDelivered) {
+            base.andWhere('po.status != :excludedStatus', { excludedStatus: POStatus.DELIVERED });
+        }
+        if (filter.dateFrom) {
+            base.andWhere('po.created_at >= :dateFrom', {
+                dateFrom: dayBoundsVN(filter.dateFrom).start,
+            });
+        }
+        if (filter.dateTo) {
+            base.andWhere('po.created_at < :dateToExclusive', {
+                dateToExclusive: filter.dateTo === '9999-12-31'
+                    ? new Date(dayBoundsVN(filter.dateTo).end.getTime() + 1)
+                    : dayBoundsVN(shiftBusinessDate(filter.dateTo, 1)).start,
+            });
+        }
+
+        const q = filter.q ?? '';
+        if (q.trim()) {
+            base
+                .leftJoin('po.supplier', 'supplier')
+                .leftJoin('po.pfo', 'pfo')
+                .leftJoin('pfo.sales_order', 'sales_order')
+                .leftJoin('sales_order.customer', 'customer');
+            const like = `%${PurchasingService.escapeLike(q)}%`;
+            base.andWhere(
+                `(LOWER(COALESCE(po.po_code, '')) LIKE LOWER(:pq) ESCAPE '\\'` +
+                ` OR LOWER(COALESCE(NULLIF(supplier.name, ''), CASE WHEN POSITION('NCC: ' IN COALESCE(po.note, '')) > 0 THEN SPLIT_PART(po.note, 'NCC: ', 2) ELSE '' END)) LIKE LOWER(:pq) ESCAPE '\\'` +
+                ` OR LOWER(COALESCE(NULLIF(customer.name, ''), sales_order.customer_name, '')) LIKE LOWER(:pq) ESCAPE '\\')`,
+                { pq: like },
+            );
+        }
+
+        const applyOrder = (qb: ReturnType<Repository<PurchaseOrder>['createQueryBuilder']>) => {
+            const [sortField, sortDirRaw] = (filter.sort ?? 'created_at:desc').split(':');
+            const dir: 'ASC' | 'DESC' = sortDirRaw === 'asc' ? 'ASC' : 'DESC';
+            if (sortField === 'id') {
+                qb.orderBy('po.id', dir);
+                return;
+            }
+            const colMap: Record<string, string> = {
+                created_at: 'po.created_at',
+                po_code: 'po.po_code',
+                total_amount: 'po.total_amount',
+            };
+            const col = colMap[sortField] ?? 'po.created_at';
+            qb.orderBy(col, dir).addOrderBy('po.id', dir);
+        };
+
+        const total = await base.clone().getCount();
+        const idQb = base.clone().select('po.id', 'id');
+        applyOrder(idQb);
+        const idRows = await idQb
+            .offset((filter.page - 1) * filter.pageSize)
+            .limit(filter.pageSize)
+            .getRawMany<{ id: number | string }>();
+        const ids = idRows.map((r) => Number(r.id));
+        if (!ids.length) return { items: [], total };
+
+        const qb = this.poRepo
+            .createQueryBuilder('po')
+            .leftJoinAndSelect('po.supplier', 'supplier')
+            .leftJoinAndSelect('po.items', 'items')
+            .leftJoinAndSelect('items.material', 'material')
+            .leftJoinAndSelect('items.product', 'product')
+            .leftJoinAndSelect('items.print_design', 'print_design')
+            .leftJoinAndSelect('po.pfo', 'pfo')
+            .leftJoinAndSelect('pfo.sales_order', 'sales_order')
+            .leftJoinAndSelect('sales_order.customer', 'customer')
+            .where('po.id IN (:...pids)', { pids: ids });
+        applyOrder(qb);
+        const items = await qb.getMany();
+        return { items, total };
     }
 
     async getPOByCode(code: string) {

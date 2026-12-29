@@ -12,6 +12,9 @@ import { extractClientRequestId } from '../common/utils/client-request-id.util';
 
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { parseSupplierAction } from './supplier-action.dto';
+import { parsePurchasingPageQuery } from './purchasing-page.util';
+
+export { parsePurchasingPageQuery };
 
 @Controller('purchasing')
 @RequiresPackage(PackageKey.INVENTORY)
@@ -29,7 +32,35 @@ export class PurchasingController {
 
   @Perm('PURCHASE', 'view')
   @Get()
-  findAll(@Query('lite') lite?: string, @Query('status') status?: string, @Query('supplier_id') supplierId?: string) {
+  findAll(
+    @Query('lite') lite?: string,
+    @Query('status') status?: string,
+    @Query('supplier_id') supplierId?: string,
+    @Query('page') page?: string,
+    @Query('page_size') pageSize?: string,
+    @Query('q') q?: string,
+    @Query('sort') sort?: string,
+    @Query('type') type?: string,
+    @Query('hide_delivered') hideDelivered?: string,
+    @Query('date_from') dateFrom?: string,
+    @Query('date_to') dateTo?: string,
+  ) {
+    const paging = parsePurchasingPageQuery({
+      page,
+      page_size: pageSize,
+      q,
+      sort,
+      status,
+      supplier_id: supplierId,
+      type,
+      hide_delivered: hideDelivered,
+      date_from: dateFrom,
+      date_to: dateTo,
+      lite,
+    });
+    if (paging) {
+      return this.s.findPage(paging);
+    }
     const statuses = status ? String(status).split(',').map((x) => x.trim()).filter(Boolean) : undefined;
     let sid: number | undefined;
     if (supplierId !== undefined && supplierId !== '') {
