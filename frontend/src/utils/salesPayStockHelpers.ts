@@ -221,9 +221,17 @@ export function computePaymentTransactionPreview(input: {
 }
 
 export interface AvailableStockInput {
+  availableStock?: number | string | null;
   totalStock?: number | string | null;
   bookingStock?: number | string | null;
   approvedBookingStock?: number | string | null;
+}
+
+export interface ProductStockFields {
+  available_stock?: number | string | null;
+  quantity_in_stock?: number | string | null;
+  booking_stock?: number | string | null;
+  approved_booking_stock?: number | string | null;
 }
 
 export interface InventoryStockApiRow {
@@ -276,14 +284,51 @@ export function buildWarehouseStockQueries(
 
 /**
  * Compute available stock matching backend `bookItems`:
+ * uses `availableStock` when provided, otherwise falls back to
  * `totalStock - Math.max(booking_stock, approved_booking_stock)`, clamped at >= 0.
  */
 export function calculateAvailableStock(input: AvailableStockInput): number {
+  const precomputed = toFiniteNumber(input.availableStock);
+  if (precomputed !== null) {
+    return Math.max(0, precomputed);
+  }
+  const hasBooking =
+    toFiniteNumber(input.bookingStock) !== null ||
+    toFiniteNumber(input.approvedBookingStock) !== null;
   const total = Math.max(0, Number(input.totalStock) || 0);
+  if (!hasBooking) {
+    return total;
+  }
   const tempBooking = Math.max(0, Number(input.bookingStock) || 0);
   const approvedBooking = Math.max(0, Number(input.approvedBookingStock) || 0);
   const effectiveBooking = Math.max(tempBooking, approvedBooking);
   return Math.max(0, total - effectiveBooking);
+}
+
+/**
+ * Resolve available stock from a product row (`available_stock` first; only falls back
+ * to `quantity_in_stock - max(booking_stock, approved_booking_stock)` when booking fields are present).
+ * Returns `null` when neither `available_stock` nor booking fields are present.
+ */
+export function resolveProductAvailableStock(
+  product: ProductStockFields | null | undefined,
+): number | null {
+  if (!product) return null;
+  const precomputed = toFiniteNumber(product.available_stock);
+  if (precomputed !== null) {
+    return Math.max(0, precomputed);
+  }
+  const hasBooking =
+    toFiniteNumber(product.booking_stock) !== null ||
+    toFiniteNumber(product.approved_booking_stock) !== null;
+  if (!hasBooking) {
+    return null;
+  }
+  return calculateAvailableStock({
+    totalStock: product.quantity_in_stock,
+    bookingStock: product.booking_stock,
+    approvedBookingStock: product.approved_booking_stock,
+  });
 }
 
 /**

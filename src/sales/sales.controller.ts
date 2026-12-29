@@ -1,6 +1,6 @@
 import { todayVN } from '../common/business-date';
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
-import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Res, HttpCode, ForbiddenException } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Inject, Res, HttpCode, ForbiddenException } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -13,6 +13,8 @@ import { hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CostVisible } from '../auth/cost-visibility';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
+import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
+import { canSeeBooking, stripBookingFields } from '../products/booking-visibility.helper';
 
 @Controller('sales')
 @RequiresPackage(PackageKey.SALES)
@@ -22,7 +24,13 @@ export class SalesController {
     constructor(
         private readonly s: SalesService,
         @Optional() private readonly permCache?: PermissionCacheService,
+        @Optional() @Inject(ENTITLEMENT_PROVIDER) private readonly entitlements?: EntitlementProvider,
     ) { }
+
+    private async sanitizeBooking<T>(req: any, data: T): Promise<T> {
+        if (!data) return data;
+        return (await canSeeBooking(req?.user, this.entitlements, this.permCache)) ? data : stripBookingFields(data);
+    }
 
     // ============================================================
     // 1. CÁC API TĨNH (STATIC ROUTES) - ĐẶT LÊN ĐẦU ĐỂ TRÁNH CONFLICT
@@ -340,7 +348,9 @@ export class SalesController {
 
     // Portal APIs
     @Perm('SALES', 'view')
-    @Get('portal/:uuid') getPortal(@Param('uuid') uuid: string) { return this.s.getQuoteByUuid(uuid); }
+    @Get('portal/:uuid') async getPortal(@Param('uuid') uuid: string, @Req() req?: any) {
+        return this.sanitizeBooking(req, await this.s.getQuoteByUuid(uuid));
+    }
     @Perm('SALES', 'update')
     @Post('portal/:uuid/action')
     customerAction(@Param('uuid') uuid: string, @Body() body: any, @Req() req: any) {
@@ -376,9 +386,9 @@ export class SalesController {
     @Perm('SALES', 'view')
     @Get(':idOrCode')
     @RequireSalesOwnerScope({ resource: 'order', param: 'idOrCode', lookup: 'idOrCode' })
-    findOne(@Param('idOrCode') idOrCode: string, @Req() req?: any) {
+    async findOne(@Param('idOrCode') idOrCode: string, @Req() req?: any) {
         console.log('--- GET /sales/:idOrCode ---', idOrCode); // Debug
-        return this.s.findOne(idOrCode, req?.user ?? null);
+        return this.sanitizeBooking(req, await this.s.findOne(idOrCode, req?.user ?? null));
     }
 
     // --- QUAN TRỌNG: FIX LỖI 404 CANNOT PUT ---

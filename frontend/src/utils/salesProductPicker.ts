@@ -9,6 +9,7 @@ export interface SalesProductCatalogRow {
   product_type?: string | null;
   image_url?: string | null;
   quantity_in_stock?: number | string | null;
+  available_stock?: number | string | null;
   booking_stock?: number | string | null;
   approved_booking_stock?: number | string | null;
   combo_components?: Array<{ child_id?: number; quantity?: number }> | null;
@@ -27,6 +28,7 @@ export interface SalesProductOption {
   type?: string;
   image_url?: string;
   quantity_in_stock?: number | string | null;
+  available_stock?: number | string | null;
   booking_stock?: number | string | null;
   approved_booking_stock?: number | string | null;
   combo_components?: Array<{ child_id?: number; quantity?: number }> | null;
@@ -42,6 +44,7 @@ export interface ProductPickerOptionInput {
   type?: string | null;
   product_type?: string | null;
   quantity_in_stock?: number | string | null;
+  available_stock?: number | string | null;
   booking_stock?: number | string | null;
   approved_booking_stock?: number | string | null;
   combo_components?: Array<{ child_id?: number; quantity?: number }> | null;
@@ -86,6 +89,7 @@ export function mapSalesProductCatalog(rows: unknown): SalesProductOption[] {
     type: p.product_type ?? undefined,
     image_url: p.image_url ?? undefined,
     quantity_in_stock: p.quantity_in_stock,
+    available_stock: p.available_stock,
     booking_stock: p.booking_stock,
     approved_booking_stock: p.approved_booking_stock,
     combo_components: p.combo_components,
@@ -154,12 +158,48 @@ export function buildProductPickerStockDisplay(
     };
   }
 
-  const tempBooking = Math.max(0, toFiniteNumber(product?.booking_stock) ?? 0);
-  const approvedBooking = Math.max(0, toFiniteNumber(product?.approved_booking_stock) ?? 0);
-  const reservedStock = Math.max(tempBooking, approvedBooking);
+  const precomputedAvailable = toFiniteNumber(product?.available_stock);
+  const rawTempBooking = toFiniteNumber(product?.booking_stock);
+  const rawApprovedBooking = toFiniteNumber(product?.approved_booking_stock);
+  const hasBookingFields = rawTempBooking !== null || rawApprovedBooking !== null;
 
   const unit = String(product?.unit ?? '').trim();
   const unitSuffix = unit ? ` ${unit}` : '';
+
+  if (precomputedAvailable !== null) {
+    if (totalStock > 0 && precomputedAvailable < totalStock) {
+      const reservedStock = hasBookingFields
+        ? Math.max(Math.max(0, rawTempBooking ?? 0), Math.max(0, rawApprovedBooking ?? 0))
+        : Math.max(0, totalStock - precomputedAvailable);
+      const tooltip = hasBookingFields
+        ? `Tồn kho − đã giữ cho đơn khác (${totalStock.toLocaleString('vi-VN')} − ${reservedStock.toLocaleString('vi-VN')})`
+        : 'Tồn kho khả dụng (đã trừ giữ chỗ cho đơn khác)';
+      return {
+        visible: true,
+        managesStock: true,
+        text: `Còn: ${precomputedAvailable.toLocaleString('vi-VN')}${unitSuffix}`,
+        isLowOrEmpty: precomputedAvailable <= 0,
+        tooltip,
+        totalStock,
+        reservedStock,
+        availableStock: precomputedAvailable,
+      };
+    }
+
+    return {
+      visible: true,
+      managesStock: true,
+      text: `Tồn: ${totalStock.toLocaleString('vi-VN')}${unitSuffix}`,
+      isLowOrEmpty: totalStock <= 0,
+      totalStock,
+      reservedStock: 0,
+      availableStock: totalStock < 0 ? totalStock : precomputedAvailable,
+    };
+  }
+
+  const tempBooking = Math.max(0, rawTempBooking ?? 0);
+  const approvedBooking = Math.max(0, rawApprovedBooking ?? 0);
+  const reservedStock = hasBookingFields ? Math.max(tempBooking, approvedBooking) : 0;
 
   if (reservedStock > 0) {
     const availableStock = totalStock - reservedStock;

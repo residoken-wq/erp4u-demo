@@ -540,8 +540,8 @@ const ProductsPage: React.FC = () => {
         } else {
             list = list.map(d => ({
                 ...d,
-                display_booking_stock: d.booking_stock || 0,
-                display_approved_booking_stock: d.approved_booking_stock || 0
+                display_booking_stock: d.display_booking_stock ?? d.booking_stock,
+                display_approved_booking_stock: d.display_approved_booking_stock ?? d.approved_booking_stock,
             }));
         }
 
@@ -712,7 +712,7 @@ const ProductsPage: React.FC = () => {
             hidden: !canViewCost
         },
         {
-            hidden: !hasProduction,
+            hidden: !canViewBooking,
             title: filterMonth ? `Đã Book (${filterMonth})` : 'Đã Booking', dataIndex: 'display_booking_stock', width: 100, align: 'right' as const,
             render: (v: number, record: any) => {
                 const val = Number(v || 0);
@@ -738,7 +738,7 @@ const ProductsPage: React.FC = () => {
             sorter: (a: any, b: any) => Number(a.display_booking_stock || 0) - Number(b.display_booking_stock || 0)
         },
         {
-            hidden: !hasProduction,
+            hidden: !canViewBooking,
             title: filterMonth ? `Approved (${filterMonth})` : 'Approved', dataIndex: 'display_approved_booking_stock', width: 100, align: 'right' as const,
             render: (v: number, record: any) => {
                 const val = Number(v || 0);
@@ -767,10 +767,20 @@ const ProductsPage: React.FC = () => {
             hidden: !hasProduction,
             title: 'Khả dụng', key: 'available_stock', width: 90, align: 'right' as const,
             render: (r: any) => {
-                const available = Number(r.quantity_in_stock || 0) - Number(r.display_approved_booking_stock || 0);
+                const available = (r.display_approved_booking_stock != null || r.approved_booking_stock != null || r.booking_stock != null)
+                    // Có số booking (người có quyền): giữ công thức cũ của trang; thiếu quyền: số khả dụng BE tính.
+                    ? Number(r.quantity_in_stock || 0) - Number(r.display_approved_booking_stock ?? r.approved_booking_stock ?? 0)
+                    : (r.available_stock != null ? Number(r.available_stock) : null);
+                if (available === null) return <span>—</span>;
                 return <Badge count={available} showZero overflowCount={999} style={{ backgroundColor: available > 0 ? '#52c41a' : '#faad14' }} />
             },
-            sorter: (a: any, b: any) => (Number(a.quantity_in_stock || 0) - Number(a.display_approved_booking_stock || 0)) - (Number(b.quantity_in_stock || 0) - Number(b.display_approved_booking_stock || 0))
+            sorter: (a: any, b: any) => {
+                const avail = (r: any) => (r.display_approved_booking_stock != null || r.approved_booking_stock != null || r.booking_stock != null)
+                    // Có số booking (người có quyền): giữ công thức cũ của trang; thiếu quyền: số khả dụng BE tính.
+                    ? Number(r.quantity_in_stock || 0) - Number(r.display_approved_booking_stock ?? r.approved_booking_stock ?? 0)
+                    : (r.available_stock != null ? Number(r.available_stock) : 0);
+                return avail(a) - avail(b);
+            }
         },
         {
             title: '', key: 'action', width: 210, fixed: 'right' as const, align: 'center' as const,
@@ -931,15 +941,17 @@ const ProductsPage: React.FC = () => {
                             ${option === 1 ? '<th>Giá bán</th>' : ''}
                             <th>Tồn kho thật</th>
                             ${option === 1 && canViewCost ? '<th>Giá trị tồn</th>' : ''}
-                            ${hasProduction ? `<th>Đã Booking</th>
-                            <th>Approved</th>
-                            <th>Khả dụng</th>` : ''}
+                            ${canViewBooking ? '<th>Đã Booking</th>\n                            <th>Approved</th>' : ''}
+                            ${hasProduction ? '<th>Khả dụng</th>' : ''}
                             <th class="empty-note">Ghi chú</th>
                         </tr>
                     </thead>
                     <tbody>
                         ${filteredData.map((item, index) => {
-                            const available = Number(item.quantity_in_stock || 0) - Number(item.display_approved_booking_stock || 0);
+                            const available = (item.display_approved_booking_stock != null || item.approved_booking_stock != null || item.booking_stock != null)
+                                // Có số booking (người có quyền): giữ công thức cũ của trang; thiếu quyền: số khả dụng BE tính.
+                                ? Number(item.quantity_in_stock || 0) - Number(item.display_approved_booking_stock ?? item.approved_booking_stock ?? 0)
+                                : (item.available_stock != null ? Number(item.available_stock) : null);
                             const inventoryValue = item.cost_price != null ? Number(item.quantity_in_stock || 0) * Number(item.cost_price) : 0;
                             const rawSrc = getGoogleDriveImageUrl(item.image_url);
                             const src = sanitizePrintImageUrl(rawSrc);
@@ -955,9 +967,9 @@ const ProductsPage: React.FC = () => {
                                 ${option === 1 ? `<td class="text-right">${Number(item.base_price || 0).toLocaleString()}</td>` : ''}
                                 <td class="text-right">${Number(item.quantity_in_stock || 0).toLocaleString()}</td>
                                 ${option === 1 && canViewCost ? `<td class="text-right">${item.cost_price != null ? inventoryValue.toLocaleString() : '—'}</td>` : ''}
-                                ${hasProduction ? `<td class="text-right">${Number(item.display_booking_stock || 0).toLocaleString()}</td>
-                                <td class="text-right">${Number(item.display_approved_booking_stock || 0).toLocaleString()}</td>
-                                <td class="text-right">${available.toLocaleString()}</td>` : ''}
+                                ${canViewBooking ? `<td class="text-right">${Number(item.display_booking_stock || 0).toLocaleString()}</td>
+                                <td class="text-right">${Number(item.display_approved_booking_stock || 0).toLocaleString()}</td>` : ''}
+                                ${hasProduction ? `<td class="text-right">${available !== null ? available.toLocaleString() : '—'}</td>` : ''}
                                 <td></td>
                             </tr>
                             `;

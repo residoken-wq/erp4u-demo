@@ -50,9 +50,9 @@ import {
     buildOfficialExportSummary,
     buildWarehouseStockQueries,
     buildWarehouseStockBreakdown,
-    calculateAvailableStock,
     calculateDeliveryLineProgress,
     getBookStockLockReason,
+    resolveProductAvailableStock,
     sanitizePermissionMessage,
     summarizeDeliveryLines,
 } from '../../utils/salesPayStockHelpers';
@@ -1316,43 +1316,27 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
         // Lookup stock from products list
         const productInfo = products.find((p: any) => p.value === item.sku);
-        const isCombo = productInfo?.type === 'COMBO';
-        const stockLoaded = Boolean(productInfo || item.product?.quantity_in_stock != null);
-        const totalStock = productInfo
-            ? Number(productInfo.quantity_in_stock || 0)
-            : Number(item.product?.quantity_in_stock || 0);
-        const tempBookingStock = productInfo
-            ? Number(productInfo.booking_stock || 0)
-            : Number(item.product?.booking_stock || 0);
-        const approvedBookingStock = productInfo
-            ? Number(productInfo.approved_booking_stock || 0)
-            : Number(item.product?.approved_booking_stock || 0);
-        let stock = calculateAvailableStock({
-            totalStock,
-            bookingStock: tempBookingStock,
-            approvedBookingStock,
-        });
+        const isCombo = productInfo?.type === 'COMBO' || item.product?.product_type === 'COMBO';
+        const resolvedBaseStock =
+            resolveProductAvailableStock(productInfo) ??
+            resolveProductAvailableStock(item.product);
+        let stockLoaded = resolvedBaseStock !== null;
+        let stock = resolvedBaseStock ?? 0;
 
         // Build combo children with individual stock info
         let comboChildren: any[] = [];
         if (isCombo && comboComponentsMap[item.sku]) {
             let minAvailableCombo = Infinity;
+            let allChildrenLoaded = comboComponentsMap[item.sku].length > 0;
             comboChildren = comboComponentsMap[item.sku].map((comp: any) => {
                 const childProduct = products.find((p: any) => p.value === comp.child_product?.sku);
-                const childTotalStock = childProduct
-                    ? Number(childProduct.quantity_in_stock || 0)
-                    : Number(comp.child_product?.quantity_in_stock || 0);
-                const childTempBooking = childProduct
-                    ? Number(childProduct.booking_stock || 0)
-                    : Number(comp.child_product?.booking_stock || 0);
-                const childApprovedBooking = childProduct
-                    ? Number(childProduct.approved_booking_stock || 0)
-                    : Number(comp.child_product?.approved_booking_stock || 0);
-                const childAvailable = calculateAvailableStock({
-                    totalStock: childTotalStock,
-                    bookingStock: childTempBooking,
-                    approvedBookingStock: childApprovedBooking,
-                });
+                const childResolved =
+                    resolveProductAvailableStock(childProduct) ??
+                    resolveProductAvailableStock(comp.child_product);
+                if (childResolved === null) {
+                    allChildrenLoaded = false;
+                }
+                const childAvailable = childResolved ?? 0;
                 const qtyPerCombo = Number(comp.quantity) || 1;
                 const totalNeeded = remaining * qtyPerCombo;
                 
@@ -1369,10 +1353,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 };
             });
             
-            if (minAvailableCombo !== Infinity) {
+            if (allChildrenLoaded && minAvailableCombo !== Infinity) {
                 stock = minAvailableCombo;
+                stockLoaded = true;
+            } else if (resolvedBaseStock !== null) {
+                stock = resolvedBaseStock;
+                stockLoaded = true;
             } else {
                 stock = 0;
+                stockLoaded = comboComponentsMap[item.sku].length === 0 && Boolean(productInfo || item.product?.quantity_in_stock != null);
             }
         }
 

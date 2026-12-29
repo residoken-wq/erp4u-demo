@@ -45,6 +45,7 @@ import { Transaction } from '../finance/transaction.entity';
 import { AccountingPeriodService } from '../finance/accounting-periods.service';
 import { Product } from '../products/product.entity';
 import { ProductsService } from '../products/products.service';
+import { attachAvailableStockToProducts } from '../products/booking-visibility.helper';
 import { InventoryService } from '../inventory/inventory.service';
 import { CustomersService } from '../customers/customers.service';
 import { PriceList } from './pricelist/price-list.entity';
@@ -2175,6 +2176,16 @@ export class SalesService {
         return this.dataSource ? this.dataSource.transaction(cancel) : cancel();
     }
 
+    private async attachOrderItemsAvailableStock(items?: Array<{ product?: any }> | null): Promise<void> {
+        const products = (items || []).map((it) => it?.product).filter(Boolean);
+        if (products.length === 0) return;
+        if (typeof (this.productsService as any)?.attachAvailableStock === 'function') {
+            await (this.productsService as any).attachAvailableStock(products);
+        } else {
+            attachAvailableStockToProducts(products);
+        }
+    }
+
     // --- LOGIC TÍNH TOÁN THANH TOÁN (Helper dùng chung từ order-receivable.ts) ---
     private getOrderReturnSummaryLoader() {
         return resolveOrderReturnSummaryLoader(this.salesReturnService);
@@ -2419,6 +2430,7 @@ export class SalesService {
 
         const order = await query.getOne();
         if (!order) throw new NotFoundException('Order not found');
+        await this.attachOrderItemsAvailableStock(order.items);
 
         // Tính toán số tiền đã trả
         const info = await this.calculatePaymentInfo(
@@ -3654,6 +3666,7 @@ export class SalesService {
         // Feature: Auto-populate description for COMBO products if empty
         if (order.items && order.items.length > 0) {
             await this.productsService.populateComboDescriptions(order.items);
+            await this.attachOrderItemsAvailableStock(order.items);
         }
 
         // Filter out deleted and internal comments for Portal View:

@@ -71,6 +71,7 @@ interface OrderItem {
         is_active?: boolean | null;
         unit?: string | null;
         quantity_in_stock?: number | string | null;
+        available_stock?: number | string | null;
         booking_stock?: number | string | null;
         approved_booking_stock?: number | string | null;
     };
@@ -173,6 +174,7 @@ interface Product {
     unit?: string;
     image_url?: string;
     quantity_in_stock?: number | string | null;
+    available_stock?: number | string | null;
     booking_stock?: number | string | null;
     approved_booking_stock?: number | string | null;
     combo_components?: Array<{ child_id?: number; quantity?: number }> | null;
@@ -231,6 +233,7 @@ const SalesProductSelect: React.FC<ProductPickerSelectProps> = ({
                     unit: fallbackProduct.unit,
                     product_type: fallbackProduct.product_type,
                     quantity_in_stock: fallbackProduct.quantity_in_stock,
+                    available_stock: fallbackProduct.available_stock,
                     booking_stock: fallbackProduct.booking_stock,
                     approved_booking_stock: fallbackProduct.approved_booking_stock,
                 }
