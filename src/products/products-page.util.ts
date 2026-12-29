@@ -6,11 +6,13 @@ export interface ProductPageParams {
   page: number;
   pageSize: number;
   q: string;
-  sortField: 'name' | 'sku' | 'id';
+  sortField: 'name' | 'sku' | 'id' | 'booking' | 'approved_booking';
   sortDir: 'ASC' | 'DESC';
   activeOnly: boolean;
   categoryId?: number;
   kind: ProductPageKind;
+  /** YYYY-MM; chỉ có nghĩa khi người gọi được xem booking. */
+  month?: string;
 }
 
 export interface ProductPageRawQuery {
@@ -21,12 +23,15 @@ export interface ProductPageRawQuery {
   include_inactive?: string;
   category_id?: string;
   kind?: string;
+  month?: string;
   lite?: string;
   compact?: string;
   limit?: string;
 }
 
-const SORT_FIELDS = new Set(['name', 'sku', 'id']);
+const SORT_FIELDS = new Set(['name', 'sku', 'id'])
+/** Sort tính toán: cần gói Sản xuất + PRODUCTION:view (kiểm ở controller). */
+export const BOOKING_SORT_FIELDS = new Set(['booking', 'approved_booking']);;
 
 function strictInt(raw: string, label: string): number {
   const s = String(raw).trim();
@@ -64,8 +69,8 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
   if (raw.sort !== undefined && raw.sort !== '') {
     const [field, dir = 'asc', ...rest] = String(raw.sort).split(':');
     const d = dir.toLowerCase();
-    if (rest.length || !SORT_FIELDS.has(field) || (d !== 'asc' && d !== 'desc')) {
-      throw new BadRequestException('sort chỉ nhận name|sku|id với asc|desc, ví dụ sort=name:asc.');
+    if (rest.length || (!SORT_FIELDS.has(field) && !BOOKING_SORT_FIELDS.has(field)) || (d !== 'asc' && d !== 'desc')) {
+      throw new BadRequestException('sort chỉ nhận name|sku|id|booking|approved_booking với asc|desc, ví dụ sort=name:asc.');
     }
     sortField = field as ProductPageParams['sortField'];
     sortDir = d === 'asc' ? 'ASC' : 'DESC';
@@ -83,6 +88,13 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
     categoryId = strictInt(raw.category_id, 'category_id');
   }
 
+  let month: string | undefined;
+  if (raw.month !== undefined && raw.month !== '') {
+    const m = String(raw.month);
+    if (!/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new BadRequestException('month phải có dạng YYYY-MM.');
+    month = m;
+  }
+
   return {
     page,
     pageSize,
@@ -92,5 +104,6 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
     activeOnly: !includeInactive,
     categoryId,
     kind,
+    month,
   };
 }
