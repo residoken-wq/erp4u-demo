@@ -114,7 +114,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-006-step-02-vi.png',
                 title: '2. Đọc lượng khả dụng',
-                description: 'So sánh “Tồn kho thực tế”, “Booking” và “Approve”. “Tồn kho khả dụng” trên bảng bằng tồn thực tế trừ “Approve”. Ví dụ tồn thực tế 20, Booking 8 và Approve 5 thì khả dụng là 15.',
+                description: 'So sánh “Tồn kho thực tế”, “Booking” và “Approve”. “Tồn kho khả dụng” trên bảng bằng tồn thực tế trừ giá trị lớn hơn giữa “Booking” và “Approve” (tối thiểu là 0). Ví dụ tồn thực tế 20, Booking 8 và Approve 5 thì phần giữ chỗ lớn hơn là 8, nên khả dụng là 12. Nếu doanh nghiệp chưa bật gói Sản xuất hoặc tài khoản thiếu quyền xem Sản xuất, hai cột “Booking” và “Approve” được ẩn đi; bạn vẫn xem được “Tồn kho khả dụng” đã trừ phần giữ chỗ cho đơn khác.',
             },
         ],
     },
@@ -1609,7 +1609,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-024-step-05-vi.png',
                 title: '5. Kế toán quyết toán hàng đã nhận',
-                description: 'Vào “Tài chính” (/finance) → “Hàng Khách Trả”, chọn “Đã nhập kho (Chờ kế toán)” và bấm “Xử lý Kế toán”. Đối chiếu giá trị hàng thực nhận, “Cấn trừ công nợ chưa thu” và số tiền còn có thể hoàn hoặc ghi có. Hệ thống cấn trừ phần phải thu trước. Nếu số tiền hoàn tối đa bằng 0, bấm “Xác nhận cấn trừ công nợ”. Nếu còn khoản đã thu phải xử lý, chọn “Hoàn tiền theo phương thức gốc (tạo phiếu chi mới)” và bấm “Xác nhận hoàn tiền”. Đối chiếu phiếu chi mới với phiếu thu gốc theo từng phương thức, kể cả khi đơn POS thu bằng nhiều phương thức.',
+                description: 'Vào “Tài chính” (/finance) → “Hàng Khách Trả”, chọn “Đã nhập kho (Chờ kế toán)” và bấm “Xử lý Kế toán”. Đối chiếu giá trị hàng thực nhận, “Cấn trừ công nợ chưa thu” và số tiền còn có thể hoàn hoặc ghi có. Hệ thống cấn trừ phần phải thu trước. Nếu số tiền hoàn tối đa bằng 0, bấm “Xác nhận cấn trừ công nợ”. Nếu còn khoản đã thu phải xử lý, chọn “Hoàn tiền theo phương thức gốc (tạo phiếu chi mới)” và bấm “Xác nhận hoàn tiền”. Đối chiếu phiếu chi mới với phiếu thu gốc theo từng phương thức, kể cả khi đơn POS thu bằng nhiều phương thức. Lưu ý danh sách ở tab này mặc định hiển thị tối đa 500 phiếu (luôn hiện đủ các phiếu chưa hoàn tiền hoặc còn chờ xử lý và các phiếu đã kết thúc mới nhất); khi cần tìm phiếu đã kết thúc cũ hơn, nhập từ khóa vào ô tìm kiếm và bấm Enter để tra trên toàn bộ phiếu.',
                 tip: 'Cần FINANCE:view và FINANCE:update. Nếu khách đã định danh đồng ý, chọn “Ghi có số dư khách hàng (Credit)”, đánh dấu ô xác nhận khách đã đồng ý và bấm “Xác nhận ghi có cho khách hàng”. Với POS khách lẻ, dùng phương án hoàn tiền theo phương thức gốc. “Số tiền hoàn / ghi có” mặc định theo gợi ý, giới hạn bởi mức tối đa hiển thị. Ghi chú kế toán là tùy chọn.',
             },
             {

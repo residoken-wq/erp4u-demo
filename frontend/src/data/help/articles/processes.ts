@@ -553,7 +553,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/BP-007-step-01-vi.png',
                 title: '1. Tạo đơn thiết kế liên kết đơn bán',
-                description: 'Trong “Thiết kế In ấn & Thêu” (/designs) → “Đơn Thiết Kế”, chọn “Tạo Đơn Thiết Kế”. Nhập tên Khách hàng Test 01, liên kết mã SO (ví dụ: SO-2026-0001), kích thước, màu in và hạn chốt theo DES-001.',
+                description: 'Trong “Thiết kế In ấn & Thêu” (/designs) → “Đơn Thiết Kế”, chọn “Tạo Đơn Thiết Kế”. Nhập tên đơn vị (ví dụ: Khách hàng Test 01), chọn đơn bán ở ô “Liên kết Đơn bán (SO)”, kích thước, màu in và hạn chốt theo DES-001.',
                 warning: 'Đơn bán hàng cần được tạo trước trên /orders. Kiểm tra chính xác mã SO để tránh nhầm lẫn liên kết sản phẩm.',
             },
             {

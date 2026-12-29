@@ -264,12 +264,12 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/PJT-006-step-01-vi.png',
                 title: "1. Mở công việc hoặc chọn trực tiếp trong bảng",
-                description: "Trong Dự án Test 01, mở tab “Công việc” và chọn “Danh sách”. Nếu bạn là người tạo công việc hoặc tài khoản có quyền PROJECTS:update, cột “Người phụ trách” hiện sẵn ô chọn nhanh (hiển thị “+ Gán” khi chưa có người phụ trách) để đổi trực tiếp ngay trong bảng; bạn cũng có thể bấm biểu tượng bút chì (“Sửa công việc”) ở cột “Thao tác” để mở ngăn kéo “Chi tiết công việc”. Tài khoản chỉ là người được giao việc (không phải người tạo và không có PROJECTS:update) sẽ không thấy ô chọn nhanh trong cột “Người phụ trách” (chỉ thấy tên hoặc “Chưa gán”), và khi mở ngăn kéo “Chi tiết công việc” chỉ được sửa “Trạng thái” và “Mô tả”.",
+                description: "Trong Dự án Test 01, mở tab “Công việc” và chọn “Danh sách”. Nếu bạn là người tạo công việc hoặc tài khoản có quyền PROJECTS:update, cột “Người phụ trách” hiện sẵn ô chọn nhanh (hiển thị “Chưa giao” khi chưa có người phụ trách) để đổi trực tiếp ngay trong bảng; bạn cũng có thể bấm biểu tượng bút chì (“Sửa công việc”) ở cột “Thao tác” để mở ngăn kéo “Chi tiết công việc”. Tài khoản chỉ là người được giao việc (không phải người tạo và không có PROJECTS:update) sẽ không thấy ô chọn nhanh trong cột “Người phụ trách” (chỉ thấy tên hoặc “Chưa giao”), và khi mở ngăn kéo “Chi tiết công việc” chỉ được sửa “Trạng thái” và “Mô tả”.",
             },
             {
                 image: '/help/screenshots/PJT-006-step-02-vi.png',
                 title: "2. Chọn người phụ trách",
-                description: "Để sửa nhanh ngay trong bảng, bấm vào ô “+ Gán” (hoặc tên người phụ trách hiện tại) ở cột “Người phụ trách” của Công việc Test 01, gõ tìm rồi chọn tài khoản Test 01 — hệ thống lưu ngay và báo “Đã cập nhật người phụ trách”. Nếu mở ngăn kéo “Chi tiết công việc”, chọn tài khoản Test 01 ở trường “Người phụ trách” rồi bấm “Lưu” để thấy thông báo “Đã cập nhật công việc”. Kiểm tra lại tên tài khoản Test 01 trong cột “Người phụ trách”.",
+                description: "Để sửa nhanh ngay trong bảng, bấm vào ô “Chưa giao” (hoặc tên người phụ trách hiện tại) ở cột “Người phụ trách” của Công việc Test 01, gõ tìm rồi chọn tài khoản Test 01 — hệ thống lưu ngay và báo “Đã cập nhật người phụ trách”; khi cần bỏ phân công, bấm nút xóa trong ô chọn nhanh để đưa về “Chưa giao”. Nếu mở ngăn kéo “Chi tiết công việc”, chọn tài khoản Test 01 ở trường “Người phụ trách” rồi bấm “Lưu” để thấy thông báo “Đã cập nhật công việc”. Kiểm tra lại tên tài khoản Test 01 trong cột “Người phụ trách”. Nếu trong lúc thao tác có người khác vừa sửa công việc này trước đó, chọn nhanh sẽ báo và tải lại bản mới nhất; còn trong ngăn kéo chi tiết, hệ thống giữ phần bạn đang nhập, cập nhật các trường khác theo bản mới nhất và hiện cảnh báo để bạn đối chiếu trước khi lưu lại.",
                 warning: "Nếu thấy “Không thể lưu thay đổi”, “Bạn chỉ có thể chỉnh sửa công việc do mình tạo hoặc được giao”, “Người được giao chỉ được sửa trạng thái hoặc mô tả”, “Không có quyền truy cập dự án” hoặc “Không thể lưu công việc”, kiểm tra quyền chỉnh sửa công việc và quyền truy cập dự án trước khi thử lại.",
             },
         ],
@@ -392,7 +392,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
                 image: '/help/screenshots/PJT-008-step-02-vi.png',
                 title: "2. Đổi trạng thái và kiểm tra",
                 description: "Trong “Trạng thái”, chọn “Cần làm”, “Đang làm”, “Chờ duyệt” hoặc “Hoàn thành”. Nếu mở ngăn kéo “Chi tiết công việc” thì bấm “Lưu”. Kiểm tra thông báo “Đã cập nhật trạng thái” (hoặc “Đã cập nhật công việc”) và nhãn mới trong cột “Trạng thái”, ví dụ “Hoàn thành”.",
-                warning: "Nếu thấy “Không thể cập nhật trạng thái”, “Không thể lưu công việc” hoặc “Bạn chỉ có thể chỉnh sửa công việc do mình tạo hoặc được giao”, kiểm tra lại vai trò với công việc hoặc quyền PROJECTS:update trước khi thử lại.",
+                warning: "Nếu thấy “Không thể cập nhật trạng thái”, “Không thể lưu công việc” hoặc “Bạn chỉ có thể chỉnh sửa công việc do mình tạo hoặc được giao”, kiểm tra lại vai trò với công việc hoặc quyền PROJECTS:update trước khi thử lại. Nếu hệ thống báo “Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.” khi đổi nhanh trên bảng (hoặc trên Kanban, Gantt), trạng thái sẽ trở về bản vừa lưu trên hệ thống để bạn kiểm tra lại. Nếu đang sửa trong ngăn kéo hoặc hộp thoại chi tiết và thấy cảnh báo “Kiểm tra các giá trị trên máy chủ trước khi lưu lại”, các thay đổi bạn vừa nhập vẫn được giữ còn các trường khác đã cập nhật theo bản mới nhất — hãy đối chiếu các giá trị được liệt kê trước khi bấm lưu lại.",
             },
             {
                 title: "3. Đổi nhanh bằng bảng Kanban",
@@ -445,7 +445,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/PJT-011-step-01-vi.webp',
                 title: "1. Đọc tiến độ trên dashboard và danh sách",
-                description: "Mở “Quản lý Dự án”, xem dashboard ở đầu trang gồm 4 ô chỉ số (“Dự án đang chạy”, “Việc quá hạn”, “Việc đến hạn 7 ngày”, “Đang ở trạng thái Hoàn thành”), khối “Khối lượng theo người”, bảng “Dự án cần chú ý” và khối “Dự toán và chi phí nhập tay theo công việc” (chỉ hiện với tài khoản có quyền xem giá vốn PROJECTS:view_cost_price và có dữ liệu chi phí trên công việc; tài khoản không có quyền này sẽ bị ẩn các số tiền chi phí). Sau đó xem “Tiến độ” ở hàng hoặc thẻ Dự án Test 01. Tỷ lệ là số việc “Hoàn thành” chia tổng số việc, làm tròn đến phần trăm. Dự án chưa có việc hiển thị 0% và dự án “Hoàn thành” hiển thị 100%.",
+                description: "Mở “Quản lý Dự án”, xem dashboard ở đầu trang gồm 4 ô chỉ số (“Dự án đang chạy”, “Việc quá hạn”, “Việc đến hạn 7 ngày”, “Đang ở trạng thái Hoàn thành”), khối “Khối lượng theo người”, bảng “Dự án cần chú ý” và khối “Dự toán và chi phí nhập tay theo công việc” (chỉ hiện với tài khoản có quyền xem giá vốn PROJECTS:view_cost_price và có dữ liệu chi phí trên công việc; tài khoản không có quyền này sẽ bị ẩn các số tiền chi phí). Sau đó xem “Tiến độ” ở hàng hoặc thẻ Dự án Test 01. Tỷ lệ là số việc “Hoàn thành” chia tổng số việc, làm tròn đến phần trăm. Dự án chưa có việc hiển thị “Chưa có công việc” và dự án “Hoàn thành” hiển thị 100%.",
             },
             {
                 image: '/help/screenshots/PJT-011-step-02-vi.png',
@@ -603,7 +603,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "3. Kéo thả để đổi trạng thái",
-                description: "Kéo thẻ từ cột hiện tại sang một trong 3 cột còn lại (trên màn hình cảm ứng nhấn giữ khoảng 200ms rồi kéo) để cập nhật trạng thái ngay; trong lúc đang lưu, thẻ tạm khoá để tránh kéo trùng. Nếu máy chủ từ chối cập nhật, thẻ tự quay về cột cũ và bạn sẽ thấy thông báo từ máy chủ hoặc “Không thể đổi trạng thái công việc”. Nếu chưa xác nhận được kết quả lưu, bảng sẽ tải lại dữ liệu.",
+                description: "Kéo thẻ từ cột hiện tại sang một trong 3 cột còn lại (trên màn hình cảm ứng nhấn giữ khoảng 200ms rồi kéo) để cập nhật trạng thái ngay; trong lúc đang lưu, thẻ tạm khoá để tránh kéo trùng. Nếu máy chủ từ chối cập nhật, thẻ tự quay về cột cũ và bạn sẽ thấy thông báo từ máy chủ hoặc “Không thể đổi trạng thái công việc”; riêng trường hợp có người khác vừa sửa công việc này trước đó, hệ thống báo “Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.” và tự tải lại dữ liệu mới. Nếu chưa xác nhận được kết quả lưu, bảng sẽ tải lại dữ liệu.",
             },
             {
                 title: "4. Lọc theo Việc của tôi, quá hạn và tiêu chí khác",

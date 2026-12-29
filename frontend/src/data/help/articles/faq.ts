@@ -2058,7 +2058,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/components/settings/ZnsConfigTab.tsx:414',
         ],
         related: ['GS-012', 'ADM-005'],
-        deepLink: { label: 'Cấu hình Email (SMTP)', path: '/system/settings' },
+        deepLink: { label: 'Cài đặt hệ thống (Zalo ZNS)', path: '/system/settings?tab=zns' },
         steps: [
             {
                 title: 'Mở tab “Zalo ZNS (OA)”',

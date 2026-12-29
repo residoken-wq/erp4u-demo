@@ -54,7 +54,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-001-step-02-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Nhập thông tin sản phẩm và liên kết đơn hàng",
-                description: "Nhập “Tên đơn vị (Tiếng Việt/Anh)” ví dụ “Khách hàng Test 01” (bắt buộc). Nhập mã đơn bán hàng hoặc đơn mua gia công vào ô “Liên kết Đơn hàng (SO / PO)” (ví dụ: SO-2026-0001). Chọn “Loại sản phẩm” (Túi, Gối, Chăn, Tấm lót hoặc Bộ combo), nhập “Kích thước” (ví dụ: 50x41 cm) và “Số lượng đặt” (ví dụ: 100).",
+                description: "Nhập “Tên đơn vị (Tiếng Việt/Anh)” ví dụ “Khách hàng Test 01” (bắt buộc). Ở ô “Liên kết Đơn bán (SO)”, gõ mã đơn hoặc tên khách rồi chọn đơn bán liên quan (nếu có). Tài khoản không có quyền xem đơn bán nhập ID số của đơn. Chọn “Loại sản phẩm” (Túi, Gối, Chăn, Tấm lót hoặc Bộ combo), nhập “Kích thước” (ví dụ: 50x41 cm) và “Số lượng đặt” (ví dụ: 100).",
             },
             // TODO(KH-014 screenshot): DES-001-step-03-vi.png — /designs, Nhân viên thiết kế
             {
