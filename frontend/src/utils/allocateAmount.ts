@@ -43,8 +43,13 @@ export function buildReceiptAllocations(
     const found = list.map(code => orders.find(s => s.order_code === code));
     const orderSum = found.reduce((sum, so) => sum + (so ? Number(so.total_amount) || 0 : 0), 0);
     const weights = found.map(so => (orderSum > 0 && so ? Number(so.total_amount) : 1));
-    const parts = allocateAmount(total, weights);
-    return list.map((refCode, i) => ({ refCode, amount: parts[i] }));
+    // Giữ cách chia đồng nguyên, chỉ chia theo xu khi phiếu có phần lẻ.
+    const scale = Number.isInteger(total) ? 1 : 100;
+    // Dịch dấu thập phân như allocationCents ở BE để 1.005 không bị làm tròn xuống.
+    const [digits, exponent = '0'] = total.toString().split('e');
+    const units = scale === 1 ? total : Number(digits + 'e' + (Number(exponent) + 2));
+    const parts = allocateAmount(units, weights);
+    return list.map((refCode, i) => ({ refCode, amount: parts[i] / scale }));
 }
 
 /** Phiếu thu chọn từ 2 mã đơn trở lên mà chưa có phân bổ → trả thông báo lỗi để chặn lưu. */

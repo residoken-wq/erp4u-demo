@@ -2194,6 +2194,7 @@ export class SalesService {
     private toOrderPaymentInfo(rec: OrderReceivableDetails, includeReturnBreakdown: boolean) {
         return {
             paid_amount: rec.paidAmount,
+            payment_status: paymentStatus(rec.paidAmount, rec.netAmount, rec.basePaidAmount),
             deposit_date: rec.depositDate,
             ...(includeReturnBreakdown
                 ? {
@@ -2242,7 +2243,7 @@ export class SalesService {
         };
         const balances = await loadOrderReceivableDetails([syntheticOrder], this.transRepo, singleLoadReturns);
         const rec = balances.get(syntheticOrder)!;
-        return this.toOrderPaymentInfo(rec, Boolean(singleLoadReturns));
+        return { ...this.toOrderPaymentInfo(rec, Boolean(singleLoadReturns)), remaining_amount: rec.remaining };
     }
 
     private toSafeOwnerSummary(user: any) {
@@ -2353,7 +2354,6 @@ export class SalesService {
                 ...this.scopedCustomerFields(order, scope ?? null),
                 customer_name: order.customer?.name || order.customer_name || null,
                 ...payInfo,
-                payment_status: paymentStatus(payInfo.paid_amount, netOrderAmount),
                 ...(hasReturnFinancialService ? { net_order_amount: netOrderAmount } : {}),
                 ...(hasReturnService
                     ? {
@@ -2401,7 +2401,7 @@ export class SalesService {
                 ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
                 customer_name: order.customer?.name || order.customer_name || null,
                 paid_amount: rec.paidAmount,
-                payment_status: paymentStatus(rec.paidAmount, rec.netAmount),
+                payment_status: paymentStatus(rec.paidAmount, rec.netAmount, rec.basePaidAmount),
                 deposit_date: rec.depositDate
             };
         });
@@ -2471,7 +2471,7 @@ export class SalesService {
             ...this.scopedCustomerFields(order, scope ?? null),
             customer_name: order.customer?.name || order.customer_name || null,
             paid_amount: info.paid_amount,
-            payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
+            payment_status: info.payment_status,
             deposit_date: info.deposit_date,
             ...(info.gross_paid_amount !== undefined
                 ? {
@@ -3730,7 +3730,7 @@ export class SalesService {
             ...publicOrder,
             items: publicItems,
             paid_amount: info.paid_amount,
-            payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
+            payment_status: info.payment_status,
             payments,
             deposit_date: info.deposit_date,
         };
@@ -3788,13 +3788,10 @@ export class SalesService {
             Number(order.paid_amount || 0),
         );
         const totalAmount = Number(order.total_amount || 0);
-        const netOrderAmount = Math.max(0, totalAmount - (info.returned_amount ?? 0));
         return {
             order_code: order.order_code,
             total_amount: totalAmount,
             ...info,
-            remaining_amount: Math.max(0, netOrderAmount - info.paid_amount),
-            payment_status: paymentStatus(info.paid_amount, netOrderAmount),
         };
     }
     async createDelivery(orderId: number, data: any) {
