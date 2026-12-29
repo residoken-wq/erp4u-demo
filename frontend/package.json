@@ -206,7 +206,8 @@
     "src/pages/__tests__/customerPaging.test.ts",
     "src/utils/__tests__/financeTab.test.ts",
     "src/utils/__tests__/deepLink.test.ts",
-    "src/utils/__tests__/productsPaging.test.ts"
+    "src/utils/__tests__/productsPaging.test.ts",
+    "src/components/system/__tests__/ChatbotConfigTab.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",
