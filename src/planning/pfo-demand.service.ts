@@ -376,7 +376,7 @@ export class PfoDemandService {
      */
     async getNplDemandDashboard() {
         const pmrs = await this.pfoRepo.manager.find('PfoMaterialRequirement', {
-            where: { material_id: Not(IsNull()) },
+            where: { material_id: Not(IsNull()), pfo: { status: Not(PfoStatus.CLOSED) } },
             relations: ['material', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer']
         });
 
@@ -542,7 +542,7 @@ export class PfoDemandService {
     }
 
     /**
-     * Cộng PO (theo trạng thái poStatuses) và phiếu xuất (CONFIRMED/DELIVERED) bằng SQL
+     * Cộng PO (theo trạng thái poStatuses) và phiếu xuất (CONFIRMED/DELIVERED, chỉ của PFO chưa CLOSED) bằng SQL
      * cho đúng tập id có trong map (thay vì nạp toàn bộ dòng rồi cộng trong JS).
      * OUTSOURCING → ngc_delivered; PRODUCTION hoặc null → inventory_used; type khác bỏ qua.
      */
@@ -577,6 +577,13 @@ export class PfoDemandService {
                 .addSelect('gi.type', 'type')
                 .addSelect('COALESCE(SUM(gii.quantity::numeric), 0)', 'qty')
                 .where('gi.status IN (:...giStatuses)', { giStatuses: ['CONFIRMED', 'DELIVERED'] })
+                // Chỉ cộng phiếu xuất của PFO đang có trên bảng (chưa đóng); phiếu PFO đã đóng/không gắn PFO bị loại.
+                .andWhere(qb => 'gi.pfo_id IN ' + qb.subQuery()
+                    .select('open_pfo.id')
+                    .from('ProductionFulfillmentOrder', 'open_pfo')
+                    .where('open_pfo.status <> :closedPfo')
+                    .getQuery())
+                .setParameter('closedPfo', PfoStatus.CLOSED)
                 .andWhere(`gii.${col} IN (:...ids)`, { ids: part })
                 .groupBy(`gii.${col}`)
                 .addGroupBy('gi.type')
