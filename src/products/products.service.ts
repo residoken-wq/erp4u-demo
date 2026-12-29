@@ -13,7 +13,14 @@ import { SupplierMaterial } from '../suppliers/supplier-material.entity';
 import { CategoriesService } from '../categories/categories.service';
 import { Category } from '../categories/category.entity';
 import { CreateVariantDto } from './dto/create-variant.dto';
-import { ProductPageParams, escapeLike } from './products-page.util';
+import { ProductChildQueryParams, ProductPageParams, escapeLike } from './products-page.util';
+import {
+  HierarchyProductInput,
+  buildProductHierarchy,
+  getVariantBaseSku,
+  matchesHierarchySearch,
+  matchesProductSearchText,
+} from './product-hierarchy.util';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
 import { WEBSITE_SERVICE, WebsiteProductConfigBridge } from '../common/extension-points';
@@ -100,6 +107,55 @@ export class ProductsService implements OnModuleInit {
         }
     }
 
+    private static readonly FULL_PRODUCT_SELECT: (keyof Product)[] = [
+        'id', 'sku', 'name', 'category_id', 'product_type', 'attributes',
+        'cost_price', 'base_price', 'quantity_in_stock', 'booking_stock',
+        'approved_booking_stock', 'profit_margin', 'is_active', 'is_flagged',
+        'unit', 'customer_description', 'processing_description', 'vat_description',
+        'image_url', 'show_on_website', 'contact_for_price', 'website_price',
+        'website_sale_price', 'website_order', 'website_display_name', 'tags',
+    ];
+
+    private async loadFullProductsByIds(ids: number[]): Promise<Product[]> {
+        if (ids.length === 0) return [];
+        const rows: Product[] = [];
+        const batchSize = 1000;
+        for (let offset = 0; offset < ids.length; offset += batchSize) {
+            const batch = await this.productRepo.find({
+                where: { id: In(ids.slice(offset, offset + batchSize)) },
+                select: ProductsService.FULL_PRODUCT_SELECT,
+                relations: ['category_link'],
+            });
+            rows.push(...batch);
+        }
+        const byId = new Map(rows.map(r => [Number(r.id), r]));
+        const items = ids.map(id => byId.get(id)).filter((r): r is Product => !!r);
+        await this.populateComboDescriptions(items);
+        return items;
+    }
+
+    private compareHierarchyField(
+        a: Pick<HierarchyProductInput, 'id' | 'name' | 'sku'>,
+        b: Pick<HierarchyProductInput, 'id' | 'name' | 'sku'>,
+        sortField: 'name' | 'sku' | 'id',
+        sortDir: 'ASC' | 'DESC',
+    ): number {
+        const dir = sortDir === 'ASC' ? 1 : -1;
+        if (sortField === 'id') {
+            return (Number(a.id) - Number(b.id)) * dir;
+        }
+        const cmp = String(a[sortField] || '').localeCompare(String(b[sortField] || '')) * dir;
+        return cmp !== 0 ? cmp : Number(b.id) - Number(a.id);
+    }
+
+    private async loadHierarchyRows(activeOnly: boolean): Promise<HierarchyProductInput[]> {
+        return this.productRepo.find({
+            ...(activeOnly ? { where: { is_active: true } } : {}),
+            select: ['id', 'sku', 'name', 'category_id', 'product_type', 'attributes', 'is_active'],
+            order: { id: 'DESC' },
+        });
+    }
+
     async findAll(options?: { activeOnly?: boolean; lite?: boolean }) {
         if (options?.lite) {
             return this.productRepo.find({
@@ -114,7 +170,7 @@ export class ProductsService implements OnModuleInit {
         const products = await this.productRepo.find({
             // DEL-SOFT: API danh sách mặc định ẩn sản phẩm ngừng sử dụng (gọi nội bộ giữ nguyên toàn bộ)
             ...(options?.activeOnly ? { where: { is_active: true } } : {}),
-            select: ['id', 'sku', 'name', 'category_id', 'product_type', 'attributes', 'cost_price', 'base_price', 'quantity_in_stock', 'booking_stock', 'approved_booking_stock', 'profit_margin', 'is_active', 'is_flagged', 'unit', 'customer_description', 'processing_description', 'vat_description', 'image_url', 'show_on_website', 'contact_for_price', 'website_price', 'website_sale_price', 'website_order', 'website_display_name', 'tags'],
+            select: ProductsService.FULL_PRODUCT_SELECT,
             order: { id: 'DESC' },
             relations: ['category_link']
         });
@@ -125,7 +181,7 @@ export class ProductsService implements OnModuleInit {
     }
 
     /**
-     * Phân trang tuỳ chọn (PAGING-PR3): chọn ID đã lọc+sắp xếp+LIMIT, rồi nạp đúng bản đủ
+     * Phân trang tuỳ chọn (PAGING-PR3 / PR5): chọn ID đã lọc+sắp xếp+LIMIT, rồi nạp đúng bản đủ
      * như findAll() cho các ID đó và tính combo theo lô. total tính trước LIMIT.
      */
     /**
@@ -158,11 +214,20 @@ export class ProductsService implements OnModuleInit {
     )`;
     }
 
-    async findPage(params: ProductPageParams, opts: { withBooking?: boolean } = {}): Promise<{ items: any[]; total: number }> {
+    async findPage(
+        params: ProductPageParams,
+        opts: { withBooking?: boolean; canViewCost?: boolean } = {},
+    ): Promise<{ items: any[]; total: number }> {
         const withBooking = !!opts.withBooking;
         const computedSort = params.sortField === 'booking' || params.sortField === 'approved_booking';
         if (computedSort && !withBooking) {
             throw new ForbiddenException('Cần gói Sản xuất và quyền PRODUCTION:view để sắp xếp theo booking.');
+        }
+        if (params.rootsOnly) {
+            if (computedSort) throw new BadRequestException('roots_only chỉ sắp xếp theo name|sku|id.');
+            const result = await this.findRootsPage(params, opts);
+            await this.applyBookingVisibility(result.items, withBooking, params.month);
+            return result;
         }
         const qb = this.productRepo.createQueryBuilder('p');
         if (params.activeOnly) qb.andWhere('p.is_active = true');
@@ -203,25 +268,24 @@ export class ProductsService implements OnModuleInit {
         const ids = idRows.map(r => Number(r.id));
         if (ids.length === 0) return { items: [], total };
 
-        const rows = await this.productRepo.find({
-            where: { id: In(ids) },
-            select: ['id', 'sku', 'name', 'category_id', 'product_type', 'attributes', 'cost_price', 'base_price', 'quantity_in_stock', 'booking_stock', 'approved_booking_stock', 'profit_margin', 'is_active', 'is_flagged', 'unit', 'customer_description', 'processing_description', 'vat_description', 'image_url', 'show_on_website', 'contact_for_price', 'website_price', 'website_sale_price', 'website_order', 'website_display_name', 'tags'],
-            relations: ['category_link'],
-        });
-        const byId = new Map(rows.map(r => [Number(r.id), r]));
-        const items = ids.map(id => byId.get(id)).filter((r): r is Product => !!r);
-        await this.populateComboDescriptions(items);
-        if (withBooking) {
-            await this.attachDisplayBooking(items, ids, params.month);
-        } else {
-            for (const item of items) {
-                Reflect.deleteProperty(item, 'booking_stock');
-                Reflect.deleteProperty(item, 'approved_booking_stock');
-                Reflect.deleteProperty(item, 'display_booking_stock');
-                Reflect.deleteProperty(item, 'display_approved_booking_stock');
-            }
-        }
+        const items = await this.loadFullProductsByIds(ids);
+        await this.applyBookingVisibility(items, withBooking, params.month);
         return { items, total };
+    }
+
+    /** Có quyền: gắn số booking hiển thị; thiếu quyền: bỏ mọi trường booking. */
+    private async applyBookingVisibility(items: any[], withBooking: boolean, month?: string) {
+        if (items.length === 0) return;
+        if (withBooking) {
+            await this.attachDisplayBooking(items, items.map(it => Number(it.id)), month);
+            return;
+        }
+        for (const item of items) {
+            Reflect.deleteProperty(item, 'booking_stock');
+            Reflect.deleteProperty(item, 'approved_booking_stock');
+            Reflect.deleteProperty(item, 'display_booking_stock');
+            Reflect.deleteProperty(item, 'display_approved_booking_stock');
+        }
     }
 
     /** Không chọn tháng: số lưu sẵn (như FE cũ). Chọn tháng: số theo lô cho đúng id trang; SP không có booking = 0. */
@@ -247,6 +311,154 @@ export class ProductsService implements OnModuleInit {
             it.display_booking_stock = Number(r?.booked) || 0;
             it.display_approved_booking_stock = Number(r?.approved) || 0;
         }
+    }
+
+    private async findRootsPage(
+        params: ProductPageParams,
+        options?: { canViewCost?: boolean },
+    ): Promise<{ items: any[]; total: number }> {
+        const rows = await this.loadHierarchyRows(params.activeOnly);
+        const hierarchy = buildProductHierarchy(rows);
+        const stripCostFromAttributes = options?.canViewCost === false;
+
+        let matchedRoots = hierarchy.rootProducts.filter((root) => {
+            if (params.categoryId !== undefined && Number(root.category_id) !== params.categoryId) {
+                return false;
+            }
+            if (params.kind === 'COMBO') {
+                return false;
+            }
+            if (params.q !== '') {
+                const node = hierarchy.hierarchyMap.get(Number(root.id));
+                return matchesHierarchySearch(root, node?.descendants || [], params.q, { stripCostFromAttributes });
+            }
+            return true;
+        });
+
+        const total = matchedRoots.length;
+        if (total === 0) return { items: [], total: 0 };
+
+        matchedRoots = [...matchedRoots].sort((a, b) =>
+            this.compareHierarchyField(a, b, params.sortField as 'name' | 'sku' | 'id', params.sortDir),
+        );
+
+        const offset = (params.page - 1) * params.pageSize;
+        const pageRoots = matchedRoots.slice(offset, offset + params.pageSize);
+        if (pageRoots.length === 0) return { items: [], total };
+
+        const ids = pageRoots.map(r => Number(r.id));
+        const fullItems = await this.loadFullProductsByIds(ids);
+        const items = fullItems.map((item) => {
+            const node = hierarchy.hierarchyMap.get(Number(item.id));
+            return {
+                ...item,
+                hierarchyLevel: node?.level ?? 0,
+                childCount: node?.childCount ?? 0,
+                totalDescendantCount: node?.totalDescendantCount ?? 0,
+            };
+        });
+        return { items, total };
+    }
+
+    /**
+     * Trả các biến thể cùng loại theo quy tắc ProductVariantsTab (tiền tố trước '_' đầu tiên, loại chính SKU).
+     */
+    async findVariants(params: ProductChildQueryParams): Promise<any[] | { items: any[]; total: number }> {
+        const product = await this.productRepo.findOne({
+            where: { id: params.id },
+            select: ['id', 'sku', 'is_active'],
+        });
+        if (!product || (params.activeOnly && !product.is_active)) {
+            throw new NotFoundException('Sản phẩm không tồn tại');
+        }
+
+        const baseSku = getVariantBaseSku(product.sku);
+        if (!baseSku) {
+            return params.page !== undefined ? { items: [], total: 0 } : [];
+        }
+
+        const qb = this.productRepo.createQueryBuilder('p');
+        if (params.activeOnly) qb.andWhere('p.is_active = true');
+        qb.andWhere('p.sku IS NOT NULL AND p.sku <> :ownSku', { ownSku: product.sku });
+        qb.andWhere(`p.sku LIKE :prefix ESCAPE '\\'`, { prefix: `${escapeLike(baseSku)}%` });
+
+        const trimmedQ = params.q.trim().toLowerCase();
+        if (trimmedQ !== '') {
+            const pattern = `%${escapeLike(trimmedQ)}%`;
+            qb.andWhere(`(LOWER(p.name) LIKE :q ESCAPE '\\' OR LOWER(p.sku) LIKE :q ESCAPE '\\')`, { q: pattern });
+        }
+
+        const sortField = params.sortField ?? 'id';
+        const sortDir = params.sortDir ?? 'DESC';
+        qb.select('p.id', 'id').orderBy(`p.${sortField}`, sortDir);
+        if (sortField !== 'id') qb.addOrderBy('p.id', 'DESC');
+
+        if (params.page !== undefined) {
+            const pageSize = params.pageSize ?? 20;
+            const total = await qb.getCount();
+            const idRows = await qb
+                .offset((params.page - 1) * pageSize)
+                .limit(pageSize)
+                .getRawMany<{ id: number }>();
+            const items = await this.loadFullProductsByIds(idRows.map(r => Number(r.id)));
+            return { items, total };
+        }
+
+        const idRows = await qb.getRawMany<{ id: number }>();
+        return this.loadFullProductsByIds(idRows.map(r => Number(r.id)));
+    }
+
+    /**
+     * Trả toàn bộ hậu duệ nhiều cấp theo quy tắc cây của productHierarchy.ts.
+     */
+    async findDescendants(
+        params: ProductChildQueryParams,
+        options?: { canViewCost?: boolean },
+    ): Promise<any[] | { items: any[]; total: number }> {
+        const product = await this.productRepo.findOne({
+            where: { id: params.id },
+            select: ['id', 'sku', 'is_active'],
+        });
+        if (!product || (params.activeOnly && !product.is_active)) {
+            throw new NotFoundException('Sản phẩm không tồn tại');
+        }
+
+        const rows = await this.loadHierarchyRows(params.activeOnly);
+        const hierarchy = buildProductHierarchy(rows);
+        const node = hierarchy.hierarchyMap.get(Number(product.id));
+        let entries = node?.descendantEntries ?? [];
+
+        const trimmedQ = params.q.trim().toLowerCase();
+        if (trimmedQ !== '') {
+            const stripCostFromAttributes = options?.canViewCost === false;
+            entries = entries.filter(({ product: child }) =>
+                matchesProductSearchText(child, trimmedQ, {
+                    includeAttributes: true,
+                    stripCostFromAttributes,
+                }),
+            );
+        }
+
+        if (params.sortField && params.sortDir) {
+            const { sortField, sortDir } = params;
+            entries = [...entries].sort((a, b) =>
+                this.compareHierarchyField(a.product, b.product, sortField, sortDir),
+            );
+        }
+
+        const total = entries.length;
+        const pagedEntries = params.page !== undefined
+            ? entries.slice((params.page - 1) * (params.pageSize ?? 20), (params.page - 1) * (params.pageSize ?? 20) + (params.pageSize ?? 20))
+            : entries;
+
+        const fullItems = await this.loadFullProductsByIds(pagedEntries.map(e => Number(e.product.id)));
+        const levelById = new Map(pagedEntries.map(e => [Number(e.product.id), e.hierarchyLevel]));
+        const items = fullItems.map(item => ({
+            ...item,
+            hierarchyLevel: levelById.get(Number(item.id)) ?? 1,
+        }));
+
+        return params.page !== undefined ? { items, total } : items;
     }
 
     async populateComboDescriptions(products: any[]) {

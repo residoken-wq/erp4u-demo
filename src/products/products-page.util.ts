@@ -13,6 +13,7 @@ export interface ProductPageParams {
   kind: ProductPageKind;
   /** YYYY-MM; chỉ có nghĩa khi người gọi được xem booking. */
   month?: string;
+  rootsOnly: boolean;
 }
 
 export interface ProductPageRawQuery {
@@ -24,14 +25,25 @@ export interface ProductPageRawQuery {
   category_id?: string;
   kind?: string;
   month?: string;
+  roots_only?: string;
   lite?: string;
   compact?: string;
   limit?: string;
 }
 
-const SORT_FIELDS = new Set(['name', 'sku', 'id'])
+export interface ProductChildQueryParams {
+  id: number;
+  activeOnly: boolean;
+  page?: number;
+  pageSize?: number;
+  q: string;
+  sortField?: 'name' | 'sku' | 'id';
+  sortDir?: 'ASC' | 'DESC';
+}
+
+const SORT_FIELDS = new Set(['name', 'sku', 'id']);
 /** Sort tính toán: cần gói Sản xuất + PRODUCTION:view (kiểm ở controller). */
-export const BOOKING_SORT_FIELDS = new Set(['booking', 'approved_booking']);;
+export const BOOKING_SORT_FIELDS = new Set(['booking', 'approved_booking']);
 
 function strictInt(raw: string, label: string): number {
   const s = String(raw).trim();
@@ -48,7 +60,47 @@ export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive: boolean): ProductPageParams {
+function parseBooleanFlag(raw: string | undefined, label: string): boolean {
+  if (raw === undefined || raw === '') return false;
+  const s = String(raw).trim().toLowerCase();
+  if (s === '1' || s === 'true') return true;
+  if (s === '0' || s === 'false') return false;
+  throw new BadRequestException(`${label} chỉ nhận 0|1|true|false.`);
+}
+
+function parseSortParam(
+  rawSort: string | undefined,
+  defaultSort: { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' },
+): { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' };
+function parseSortParam(
+  rawSort: string | undefined,
+  defaultSort: { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' },
+  allowBooking: true,
+): { sortField: ProductPageParams['sortField']; sortDir: 'ASC' | 'DESC' };
+function parseSortParam(
+  rawSort: string | undefined,
+  defaultSort: { sortField: 'name' | 'sku' | 'id'; sortDir: 'ASC' | 'DESC' },
+  allowBooking = false,
+): { sortField: ProductPageParams['sortField']; sortDir: 'ASC' | 'DESC' } {
+  if (rawSort === undefined || rawSort === '') return defaultSort;
+  const [field, dir = 'asc', ...rest] = String(rawSort).split(':');
+  const d = dir.toLowerCase();
+  const fieldOk = SORT_FIELDS.has(field) || (allowBooking && BOOKING_SORT_FIELDS.has(field));
+  if (rest.length || !fieldOk || (d !== 'asc' && d !== 'desc')) {
+    throw new BadRequestException(allowBooking
+      ? 'sort chỉ nhận name|sku|id|booking|approved_booking với asc|desc, ví dụ sort=name:asc.'
+      : 'sort chỉ nhận name|sku|id với asc|desc, ví dụ sort=name:asc.');
+  }
+  return {
+    sortField: field as ProductPageParams['sortField'],
+    sortDir: d === 'asc' ? 'ASC' : 'DESC',
+  };
+}
+
+function parsePagingWindow(raw: Pick<ProductPageRawQuery, 'page' | 'page_size' | 'lite' | 'compact' | 'limit'>): {
+  page: number;
+  pageSize: number;
+} {
   for (const key of ['lite', 'compact', 'limit'] as const) {
     if (raw[key] !== undefined) {
       throw new BadRequestException(`Không dùng '${key}' cùng với 'page'.`);
@@ -63,18 +115,16 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
   if (!Number.isSafeInteger((page - 1) * pageSize)) {
     throw new BadRequestException('Vị trí bắt đầu trang vượt giới hạn an toàn.');
   }
+  return { page, pageSize };
+}
 
-  let sortField: ProductPageParams['sortField'] = 'id';
-  let sortDir: ProductPageParams['sortDir'] = 'DESC';
-  if (raw.sort !== undefined && raw.sort !== '') {
-    const [field, dir = 'asc', ...rest] = String(raw.sort).split(':');
-    const d = dir.toLowerCase();
-    if (rest.length || (!SORT_FIELDS.has(field) && !BOOKING_SORT_FIELDS.has(field)) || (d !== 'asc' && d !== 'desc')) {
-      throw new BadRequestException('sort chỉ nhận name|sku|id|booking|approved_booking với asc|desc, ví dụ sort=name:asc.');
-    }
-    sortField = field as ProductPageParams['sortField'];
-    sortDir = d === 'asc' ? 'ASC' : 'DESC';
-  }
+export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive: boolean): ProductPageParams {
+  const { page, pageSize } = parsePagingWindow(raw);
+  const rootsOnly = parseBooleanFlag(raw.roots_only, 'roots_only');
+  const defaultSort = rootsOnly
+    ? { sortField: 'sku' as const, sortDir: 'ASC' as const }
+    : { sortField: 'id' as const, sortDir: 'DESC' as const };
+  const { sortField, sortDir } = parseSortParam(raw.sort, defaultSort, true);
 
   let kind: ProductPageKind = 'ALL';
   if (raw.kind !== undefined && raw.kind !== '') {
@@ -105,5 +155,28 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
     categoryId,
     kind,
     month,
+    rootsOnly,
+  };
+}
+
+export function parseProductChildQuery(
+  rawId: string | number,
+  raw: Pick<ProductPageRawQuery, 'page' | 'page_size' | 'q' | 'sort' | 'lite' | 'compact' | 'limit'>,
+  includeInactive: boolean,
+): ProductChildQueryParams {
+  const id = strictInt(String(rawId), 'id');
+  const paging = raw.page !== undefined ? parsePagingWindow(raw) : undefined;
+  const sort = raw.sort !== undefined && raw.sort !== ''
+    ? parseSortParam(raw.sort, { sortField: 'id', sortDir: 'DESC' })
+    : undefined;
+
+  return {
+    id,
+    activeOnly: !includeInactive,
+    page: paging?.page,
+    pageSize: paging?.pageSize,
+    q: raw.q === undefined ? '' : String(raw.q),
+    sortField: sort?.sortField,
+    sortDir: sort?.sortDir,
   };
 }

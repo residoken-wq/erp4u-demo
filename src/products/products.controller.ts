@@ -9,7 +9,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { stripCostPrice } from './cost-filter.helper';
-import { parseProductPageQuery } from './products-page.util';
+import { parseProductChildQuery, parseProductPageQuery } from './products-page.util';
 import { CostVisible } from '../auth/cost-visibility';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
 
@@ -70,6 +70,17 @@ export class ProductsController {
     return this.permCacheService.hasAny(groupId, [{ module: 'PRODUCTION', action: 'view' }]);
   }
 
+  private async canViewCost(req?: any): Promise<boolean> {
+    return this.permCacheService.canViewCostPrice(req?.user, [
+      'PRODUCT',
+      'PURCHASE',
+      'PRODUCTION',
+      'SALES',
+      'INVENTORY',
+      'FINANCE',
+    ]);
+  }
+
   @RequireAnyPermission(
     ['PRODUCT', 'can_view'],
     ['PURCHASE', 'can_view'],
@@ -98,22 +109,16 @@ export class ProductsController {
     @Query('month') month?: string,
     @Query('compact') compact?: string,
     @Query('limit') limit?: string,
+    @Query('roots_only') rootsOnly?: string,
   ) {
     if (page !== undefined) {
       const params = parseProductPageQuery(
-        { page, page_size: pageSize, q, sort, category_id: categoryId, kind, month, lite, compact, limit },
+        { page, page_size: pageSize, q, sort, category_id: categoryId, kind, month, roots_only: rootsOnly, lite, compact, limit },
         parseIncludeInactive(includeInactive),
       );
       const withBooking = await this.canSeeBooking(req?.user);
-      const result = await this.service.findPage(params, { withBooking });
-      const canViewCostPage = await this.permCacheService.canViewCostPrice(req?.user, [
-        'PRODUCT',
-        'PURCHASE',
-        'PRODUCTION',
-        'SALES',
-        'INVENTORY',
-        'FINANCE',
-      ]);
+      const canViewCostPage = await this.canViewCost(req);
+      const result = await this.service.findPage(params, { withBooking, canViewCost: canViewCostPage });
       return canViewCostPage ? result : stripCostPrice(result);
     }
     const isLite = lite === '1' || lite === 'true';
@@ -124,18 +129,85 @@ export class ProductsController {
     if (isLite) {
       return products;
     }
-    const canViewCost = await this.permCacheService.canViewCostPrice(req?.user, [
-      'PRODUCT',
-      'PURCHASE',
-      'PRODUCTION',
-      'SALES',
-      'INVENTORY',
-      'FINANCE',
-    ]);
+    const canViewCost = await this.canViewCost(req);
     if (!canViewCost) {
       return stripCostPrice(products);
     }
     return products;
+  }
+
+  @RequireAnyPermission(
+    ['PRODUCT', 'can_view'],
+    ['PURCHASE', 'can_view'],
+    ['PRODUCTION', 'can_view'],
+    ['SALES', 'can_view'],
+    ['INVENTORY', 'can_view'],
+  )
+  @AnyPerm(
+    ['PRODUCT', 'view'],
+    ['PURCHASE', 'view'],
+    ['PRODUCTION', 'view'],
+    ['SALES', 'view'],
+    ['INVENTORY', 'view'],
+  )
+  @Get(':id/variants')
+  async getVariants(
+    @Param('id') id: string,
+    @Req() req?: any,
+    @Query('include_inactive') includeInactive?: string,
+    @Query('page') page?: string,
+    @Query('page_size') pageSize?: string,
+    @Query('q') q?: string,
+    @Query('sort') sort?: string,
+    @Query('lite') lite?: string,
+    @Query('compact') compact?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const params = parseProductChildQuery(
+      id,
+      { page, page_size: pageSize, q, sort, lite, compact, limit },
+      parseIncludeInactive(includeInactive),
+    );
+    const result = await this.service.findVariants(params);
+    const canViewCost = await this.canViewCost(req);
+    return canViewCost ? result : stripCostPrice(result);
+  }
+
+  @RequireAnyPermission(
+    ['PRODUCT', 'can_view'],
+    ['PURCHASE', 'can_view'],
+    ['PRODUCTION', 'can_view'],
+    ['SALES', 'can_view'],
+    ['INVENTORY', 'can_view'],
+  )
+  @AnyPerm(
+    ['PRODUCT', 'view'],
+    ['PURCHASE', 'view'],
+    ['PRODUCTION', 'view'],
+    ['SALES', 'view'],
+    ['INVENTORY', 'view'],
+  )
+  @Get(':id/descendants')
+  async getDescendants(
+    @Param('id') id: string,
+    @Req() req?: any,
+    @Query('include_inactive') includeInactive?: string,
+    @Query('page') page?: string,
+    @Query('page_size') pageSize?: string,
+    @Query('q') q?: string,
+    @Query('sort') sort?: string,
+    @Query('lite') lite?: string,
+    @Query('compact') compact?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const params = parseProductChildQuery(
+      id,
+      { page, page_size: pageSize, q, sort, lite, compact, limit },
+      parseIncludeInactive(includeInactive),
+    );
+    const canViewCost = await this.canViewCost(req);
+    const result = await this.service.findDescendants(params, { canViewCost });
+    return canViewCost ? result : stripCostPrice(result);
   }
 
   @RequireAnyPermission(

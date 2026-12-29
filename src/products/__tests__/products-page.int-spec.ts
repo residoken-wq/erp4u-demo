@@ -257,3 +257,170 @@ describe('Products page SQL (PAGING-PR3)', () => {
     });
   });
 });
+
+describe('Products tree & variants SQL (PAGING-PR5)', () => {
+  jest.setTimeout(120_000);
+
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const feHierarchy = require('../../../frontend/src/utils/productHierarchy');
+  const schema = `pgpr5_${process.pid}_${Date.now()}`;
+  let ds: DataSource;
+  let created = false;
+  let service: ProductsService;
+  let categoryA: number;
+  let categoryB: number;
+  let treeA: Product;
+  let treeARed: Product;
+  let treeARedL: Product;
+  let linkedChild: Product;
+  let treeAOff: Product;
+  let treeB: Product;
+  let treeBXL: Product;
+  let treeOff: Product;
+
+  const controller = (canView: boolean) => new ProductsController(service, {
+    canViewCostPrice: jest.fn().mockResolvedValue(canView),
+  } as any);
+
+  beforeAll(async () => {
+    ds = new DataSource(buildDataSourceOptions(process.env, {
+      schema, synchronize: false, migrationsRun: false,
+      extra: { options: `-c search_path=${schema},public` },
+    }));
+    await ds.initialize();
+    await ds.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp" SCHEMA public');
+    await ds.query(`CREATE SCHEMA "${schema}"`);
+    created = true;
+    await TenantContext.run({ tenantId: schema, schema }, () => ds.runMigrations());
+
+    const products = ds.getRepository(Product);
+    service = new ProductsService(
+      products, null, ds.getRepository(ProductComponent), null, null, null, null, null, null, null,
+    );
+    const categories = ds.getRepository('Category');
+    const [a, b] = await categories.save([
+      { code: 'TREE-CAT-A', name: 'Danh mục Cây A' },
+      { code: 'TREE-CAT-B', name: 'Danh mục Cây B' },
+    ]);
+    categoryA = a.id;
+    categoryB = b.id;
+
+    // Cây 3 cấp: TREE-A -> TREE-A_RED -> TREE-A_RED_L + LINKED-CHILD (qua product_type)
+    treeA = await products.save({
+      sku: 'TREE-A', name: 'Áo Gốc Demo A', category_id: categoryA, cost_price: 1000, profit_margin: 20, is_active: true,
+    });
+    treeARed = await products.save({
+      sku: 'TREE-A_RED', name: 'Áo Demo Đỏ', category_id: categoryA, cost_price: 1100, profit_margin: 20,
+      attributes: { color: 'Đỏ' }, is_active: true,
+    });
+    treeARedL = await products.save({
+      sku: 'TREE-A_RED_L', name: 'Áo Demo Đỏ L', category_id: categoryB, cost_price: 1200, profit_margin: 20,
+      attributes: { color: 'Đỏ', size: 'XXL', variants: [{ name: 'Chi tiết', cost_price: 555 }] }, is_active: true,
+    });
+    linkedChild = await products.save({
+      sku: 'LINKED-CHILD', name: 'Biến thể đặc biệt', product_type: 'TREE-A_RED', category_id: categoryA,
+      cost_price: 1300, profit_margin: 20, attributes: { material: 'Cotton' }, is_active: true,
+    });
+    treeAOff = await products.save({
+      sku: 'TREE-A_OFF', name: 'Áo Ngừng Dùng', category_id: categoryA, cost_price: 1400, is_active: false,
+    });
+
+    // Loại trừ COMBO / SEMI_FINISHED khỏi cây nhưng giữ trong biến thể theo SKU prefix
+    await products.save([
+      { sku: 'TREE-A_COMBO', name: 'Combo Áo Demo', product_type: 'COMBO', category_id: categoryA, cost_price: 2000, is_active: true },
+      { sku: 'TREE-A_BTP', name: 'BTP Áo Demo', product_type: 'SEMI_FINISHED', category_id: categoryA, cost_price: 500, is_active: true },
+    ]);
+
+    // Cây thứ 2 + gốc ngừng dùng + sản phẩm đơn
+    treeB = await products.save({
+      sku: 'TREE-B', name: 'Quần Gốc Demo B', category_id: categoryB, cost_price: 1500, is_active: true,
+    });
+    treeBXL = await products.save({
+      sku: 'TREE-B_XL', name: 'Quần Demo XL', category_id: categoryB, cost_price: 1600, is_active: true,
+    });
+    treeOff = await products.save({
+      sku: 'TREE-OFF', name: 'Gốc Ngừng Demo', category_id: categoryA, cost_price: 900, is_active: false,
+    });
+    await products.save([
+      { sku: 'TREE-OFF_1', name: 'Con Ngừng Demo', category_id: categoryA, cost_price: 950, is_active: false },
+      { sku: 'SOLO-01', name: 'Sản phẩm đơn Demo', category_id: categoryA, cost_price: 700, is_active: true },
+    ]);
+  });
+
+  afterAll(async () => {
+    if (!ds?.isInitialized) return;
+    try {
+      if (created) await ds.query(`DROP SCHEMA "${schema}" CASCADE`);
+    } finally {
+      await ds.destroy();
+    }
+  });
+
+  it('roots_only matches productHierarchy.ts root count and IDs for active and inactive scopes', async () => {
+    for (const includeInactive of [false, true]) {
+      const legacy = await service.findAll({ activeOnly: !includeInactive });
+      const feResult = feHierarchy.buildProductHierarchy(legacy);
+      const apiResult: any = await controller(true).findAll(
+        { user: { id: 1 } },
+        includeInactive ? 'true' : 'false',
+        undefined, '1', '50', undefined, undefined, undefined, undefined, undefined, undefined, '1',
+      );
+      expect(apiResult.total).toBe(feResult.rootProducts.length);
+      expect(apiResult.items.map((x: any) => x.id)).toEqual(feResult.rootProducts.map((x: any) => x.id));
+    }
+  });
+
+  it('matches q on descendant name, sku and attributes in roots_only mode', async () => {
+    const api = controller(true);
+    const byAttr: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'cotton', undefined, undefined, undefined, undefined, undefined, '1');
+    expect(byAttr.total).toBe(1);
+    expect(byAttr.items.map((x: any) => x.id)).toEqual([treeA.id]);
+
+    const bySku: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'TREE-B_XL', undefined, undefined, undefined, undefined, undefined, '1');
+    expect(bySku.total).toBe(1);
+    expect(bySku.items.map((x: any) => x.id)).toEqual([treeB.id]);
+
+    // Hậu duệ ngừng dùng không khớp khi include_inactive=false, nhưng khớp khi include_inactive=true
+    const inactiveDescHidden: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'Áo Ngừng Dùng', undefined, undefined, undefined, undefined, undefined, '1');
+    expect(inactiveDescHidden.total).toBe(0);
+    const inactiveDescShown: any = await api.findAll({ user: { id: 1 } }, 'true', undefined, '1', '20', 'Áo Ngừng Dùng', undefined, undefined, undefined, undefined, undefined, '1');
+    expect(inactiveDescShown.total).toBe(1);
+    expect(inactiveDescShown.items[0].id).toBe(treeA.id);
+  });
+
+  it('returns 3-level descendants (array & paged) and respects include_inactive + cost visibility', async () => {
+    const visible = controller(true);
+    const hidden = controller(false);
+
+    const activeList: any = await hidden.getDescendants(String(treeA.id), { user: { id: 1 } });
+    expect(activeList.map((x: any) => ({ id: x.id, level: x.hierarchyLevel }))).toEqual([
+      { id: treeARed.id, level: 1 },
+      { id: linkedChild.id, level: 2 },
+      { id: treeARedL.id, level: 2 },
+    ]);
+    expect(JSON.stringify(activeList)).not.toMatch(/cost_price|profit_margin/);
+
+    const pagedWithInactive: any = await visible.getDescendants(String(treeA.id), { user: { id: 1 } }, 'true', '1', '2');
+    expect(pagedWithInactive.total).toBe(4);
+    expect(pagedWithInactive.items.map((x: any) => x.id)).toEqual([treeAOff.id, treeARed.id]);
+    expect(Number(pagedWithInactive.items[0].cost_price)).toBe(1400);
+
+    await expect(visible.getDescendants(String(treeOff.id), { user: { id: 1 } }, 'false')).rejects.toThrow();
+  });
+
+  it('returns SKU-prefix variants (array & paged) and hides inactive/cost', async () => {
+    const visible = controller(true);
+    const hidden = controller(false);
+
+    const variantsFromLeaf: any = await hidden.getVariants(String(treeARedL.id), { user: { id: 1 } }, 'false');
+    const leafVariantSkus = variantsFromLeaf.map((x: any) => x.sku).sort();
+    expect(leafVariantSkus).toEqual(['TREE-A', 'TREE-A_BTP', 'TREE-A_COMBO', 'TREE-A_RED']);
+    expect(JSON.stringify(variantsFromLeaf)).not.toMatch(/cost_price|profit_margin/);
+
+    const pagedVariants: any = await visible.getVariants(String(treeA.id), { user: { id: 1 } }, 'true', '1', '2', undefined, 'sku:asc');
+    expect(pagedVariants.total).toBe(5);
+    expect(pagedVariants.items.map((x: any) => x.sku)).toEqual(['TREE-A_BTP', 'TREE-A_COMBO']);
+
+    await expect(visible.getVariants(String(treeOff.id), { user: { id: 1 } }, 'false')).rejects.toThrow();
+  });
+});
