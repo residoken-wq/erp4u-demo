@@ -1,8 +1,6 @@
 import { DataSource } from 'typeorm';
 import { TenantContext } from '../../common/tenancy/tenant-context';
 import { buildDataSourceOptions } from '../../database/data-source';
-import { SalesOrder } from '../../sales/sales-order.entity';
-import { Transaction } from '../../finance/transaction.entity';
 import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 import { Customer, CustomerType } from '../customer.entity';
 import { CustomerCreditVisibilityInterceptor } from '../customer-credit-visibility.interceptor';
@@ -33,7 +31,7 @@ describe('Customers paging — real owner scope & debt parity (PAGING-PR1-FIX)',
     );
     return new CustomersService(
       ds.getRepository(Customer), ds.getRepository(CustomerContact), null as any, null as any,
-      ds.getRepository(Transaction), null as any, undefined, scope,
+      ds.getRepository('Transaction'), null as any, undefined, scope,
     );
   };
 
@@ -74,7 +72,7 @@ describe('Customers paging — real owner scope & debt parity (PAGING-PR1-FIX)',
     } as any as Customer);
     idByCode['S-CHILD'] = child.id;
 
-    const orders = ds.getRepository(SalesOrder);
+    const orders = ds.getRepository('SalesOrder');
     const o = (code: string, customer: string, owner: number | null, status: string, total: number, paid: number) =>
       ({ order_code: code, customer_id: idByCode[customer], assigned_to_id: owner, status, total_amount: total, paid_amount: paid }) as any;
     await orders.save([

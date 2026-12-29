@@ -1,8 +1,6 @@
 import { DataSource } from 'typeorm';
 import { TenantContext } from '../../common/tenancy/tenant-context';
 import { buildDataSourceOptions } from '../../database/data-source';
-import { SalesOrder } from '../../sales/sales-order.entity';
-import { Transaction } from '../../finance/transaction.entity';
 import { Customer } from '../customer.entity';
 import { CustomerContact } from '../customer-contact.entity';
 import { CustomersService } from '../customers.service';
@@ -30,7 +28,7 @@ describe('Customers paging SQL (PAGING-PR1)', () => {
     const customers = ds.getRepository(Customer);
     const make = (scope?: any) => new CustomersService(
       customers, ds.getRepository(CustomerContact), null as any, null as any,
-      ds.getRepository(Transaction), null as any, undefined, scope,
+      ds.getRepository('Transaction'), null as any, undefined, scope,
     );
     service = make();
     // Scope giả: chỉ thấy khách có id chẵn (khách không FK tới users).
@@ -47,7 +45,7 @@ describe('Customers paging SQL (PAGING-PR1)', () => {
     rows.push({ code: 'KHDEMO8', name: '100% Khách_Demo' });
     rows.push({ code: 'KHDEMO9', name: 'Đặng Demo Tiếng Việt' });
     const saved = await customers.save(rows as Customer[]);
-    const order = await ds.getRepository(SalesOrder).save({
+    const order = await ds.getRepository('SalesOrder').save({
       order_code: 'SO-DEMO-1', customer_id: saved[2].id, status: 'COMPLETED', total_amount: 1000, paid_amount: 400,
     } as any);
     void order;
