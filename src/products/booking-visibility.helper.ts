@@ -122,6 +122,21 @@ export function hasBookingFields(data: unknown, seen = new WeakSet<object>()): b
 }
 
 /**
+ * Sản phẩm lồng trong đơn/phiếu thường chưa có `available_stock`. Nếu chỉ gỡ booking thì FE
+ * coi cả tồn kho là khả dụng (cao hơn thật), nên tính sẵn số khả dụng trước khi gỡ.
+ */
+function deriveMissingAvailableStock(row: Record<string, any>): number | undefined {
+  if (row.available_stock !== undefined && row.available_stock !== null) return undefined;
+  if (row.quantity_in_stock === undefined || row.quantity_in_stock === null) return undefined;
+  if (row.booking_stock === undefined && row.approved_booking_stock === undefined) return undefined;
+  if (row.product_type === 'COMBO' && Array.isArray(row.components)
+    && row.components.every((c: any) => c?.child_product)) {
+    return computeComboAvailableStock(row.components);
+  }
+  return computeSingleAvailableStock(row);
+}
+
+/**
  * Đệ quy gỡ toàn bộ trường booking (`booking_stock`, `approved_booking_stock`, `display_*`).
  * Luôn clone nông đối tượng/mảng để không làm hỏng dữ liệu trong cache hoặc tham chiếu dùng chung.
  */
@@ -152,6 +167,8 @@ export function stripBookingFields<T>(data: T, seen = new WeakMap<object, unknow
     if (BOOKING_FIELD_SET.has(key)) continue;
     cloned[key] = val && typeof val === 'object' ? stripBookingFields(val, seen) : val;
   }
+  const available = deriveMissingAvailableStock(data as Record<string, any>);
+  if (available !== undefined) cloned.available_stock = available;
   return cloned as T;
 }
 

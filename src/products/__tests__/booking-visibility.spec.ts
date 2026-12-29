@@ -1,3 +1,4 @@
+import { stripBookingFields } from '../booking-visibility.helper';
 import { ProductsController } from '../products.controller';
 import { ProductsService } from '../products.service';
 import { SalesController } from '../../sales/sales.controller';
@@ -302,6 +303,24 @@ describe('BOOKING-HIDE: hide raw booking fields without permission, return avail
     expect(strippedCopy).not.toHaveProperty('booking_stock');
     expect(cachedRoot.booking_stock).toBe(9);
     expect(cachedRoot.approved_booking_stock).toBe(5);
+  });
+
+  it('stripBookingFields derives available_stock for nested products that lack it', () => {
+    const child = { id: 3, quantity_in_stock: 9, booking_stock: 1, approved_booking_stock: 3 };
+    const order = {
+      items: [
+        { product: { id: 1, quantity_in_stock: 10, booking_stock: 6, approved_booking_stock: 4 } },
+        { product: { id: 2, quantity_in_stock: 10, booking_stock: 6, available_stock: 7 } },
+        { product: { id: 4, product_type: 'COMBO', quantity_in_stock: 0, booking_stock: 0, components: [{ quantity: 2, child_product: child }] } },
+        { product: { id: 5, quantity_in_stock: 10 } },
+        { product: { id: 6, booking_stock: 2 } },
+      ],
+    };
+    const out: any = stripBookingFields(order);
+    expect(out.items.map((i: any) => i.product.available_stock)).toEqual([4, 7, 3, undefined, undefined]);
+    expect(out.items[2].product.components[0].child_product).toEqual({ id: 3, quantity_in_stock: 9, available_stock: 6 });
+    expect(JSON.stringify(out)).not.toContain('booking_stock');
+    expect((order.items[0].product as any).available_stock).toBeUndefined();
   });
 
   it('applyBookingVisibility attaches available_stock when stripping items missing it (including findPrintSet)', async () => {
