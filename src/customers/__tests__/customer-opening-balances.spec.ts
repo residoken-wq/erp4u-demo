@@ -394,6 +394,16 @@ describe('Opening balance write safeguards', () => {
 });
 
 describe('Opening balance conversion date, overlap confirmation and opening credit', () => {
+  it('import without a conversion date fails once for the whole file instead of on every row', async () => {
+    const { service, store } = createHarness(null);
+    const rows = [
+      { row: 2, customer_code: 'KH-TEST-01', amount: 1000000 },
+      { row: 3, customer_code: 'KH-TEST-02', amount: 2000000 },
+    ];
+    await expect(service.importRows(rows, { ...writer, batchKey: 'no-date' })).rejects.toThrow('Chưa cấu hình ngày chuyển đổi');
+    expect(store.openings).toHaveLength(0);
+  });
+
   it('refuses opening balances until a conversion date is configured; date can be set then locked', async () => {
     const { service, store } = createHarness(null);
     await expect(service.upsert(1, { amount: 100 }, writer)).rejects.toThrow('Chưa cấu hình ngày chuyển đổi');

@@ -9,8 +9,13 @@ interface ConversionSetting {
     locked: boolean;
 }
 
+interface Props {
+    /** Gọi sau khi lưu hoặc khoá thành công (vd. tab công nợ đầu kỳ tải lại). */
+    onChanged?: (setting: ConversionSetting) => void;
+}
+
 /** Ngày chuyển đổi số dư đầu kỳ: một ngày cho toàn hệ thống, khoá rồi thì không đổi được. */
-const OpeningConversionDateCard: React.FC = () => {
+const OpeningConversionDateCard: React.FC<Props> = ({ onChanged }) => {
     const [setting, setSetting] = useState<ConversionSetting>({ date: null, locked: false });
     const [value, setValue] = useState<Dayjs | null>(null);
     const [saving, setSaving] = useState(false);
@@ -21,8 +26,10 @@ const OpeningConversionDateCard: React.FC = () => {
             const data: ConversionSetting = { date: res?.data?.date ?? null, locked: !!res?.data?.locked };
             setSetting(data);
             setValue(data.date ? dayjs(data.date) : null);
+            return data;
         } catch {
             message.error('Không tải được ngày chuyển đổi số dư đầu kỳ');
+            return null;
         }
     }, []);
 
@@ -37,7 +44,8 @@ const OpeningConversionDateCard: React.FC = () => {
         try {
             await api.put('/customer-debts/conversion-date', { date: value.format('YYYY-MM-DD') });
             message.success('Đã lưu ngày chuyển đổi');
-            await load();
+            const data = await load();
+            if (data) onChanged?.(data);
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi lưu ngày chuyển đổi');
         } finally {
@@ -56,7 +64,8 @@ const OpeningConversionDateCard: React.FC = () => {
                 try {
                     await api.post('/customer-debts/conversion-date/lock');
                     message.success('Đã khoá ngày chuyển đổi');
-                    await load();
+                    const data = await load();
+                    if (data) onChanged?.(data);
                 } catch (e: any) {
                     message.error(e?.response?.data?.message || 'Không khoá được ngày chuyển đổi');
                 }

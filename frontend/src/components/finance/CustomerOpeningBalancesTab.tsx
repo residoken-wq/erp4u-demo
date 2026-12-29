@@ -8,6 +8,8 @@ import {
 import dayjs from 'dayjs';
 import api from '../../utils/api';
 import ExcelUploadModal from '../ExcelUploadModal';
+import OpeningConversionDateCard from '../settings/OpeningConversionDateCard';
+import { usePermission } from '../../hooks/usePermission';
 import { formatCashAccountLabel, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
 
 const { Text } = Typography;
@@ -82,6 +84,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
     const [saving, setSaving] = useState(false);
     const [requestKey, setRequestKey] = useState(newRequestKey());
     const [importOpen, setImportOpen] = useState(false);
+    const { canUpdate: canSetConversionDate } = usePermission('SYSTEM');
     const [receiptKey, setReceiptKey] = useState(newRequestKey);
     const [receiptFor, setReceiptFor] = useState<CustomerOpeningBalanceRow | null>(null);
     const [ledger, setLedger] = useState<LedgerData | null>(null);
@@ -290,12 +293,26 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
                     type="warning"
                     showIcon
                     style={{ marginBottom: 12 }}
-                    message="Chưa cấu hình ngày chuyển đổi số dư đầu kỳ. Vào Cài đặt hệ thống để thiết lập trước khi nhập công nợ đầu kỳ."
+                    message="Chưa cấu hình ngày chuyển đổi số dư đầu kỳ, nên chưa nhập được công nợ đầu kỳ (nhập tay hay Excel)."
+                    description={canSetConversionDate
+                        ? 'Chọn ngày chuyển đổi ngay bên dưới rồi bấm Lưu. Có thể khoá ngày sau khi đã nhập xong số dư.'
+                        : 'Nhờ người có quyền sửa Cài đặt hệ thống thiết lập ở mục Cài đặt hệ thống → Quy trình & dòng tiền → Ngày Chuyển Đổi Số Dư Đầu Kỳ.'}
                 />
             )}
+            {!conversionDate && !loading && canSetConversionDate && (
+                <OpeningConversionDateCard onChanged={() => load()} />
+            )}
             <Space style={{ marginBottom: 12 }} wrap>
-                {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => openEdit()}>Nhập công nợ đầu kỳ</Button>}
-                {(canCreate || canUpdate) && <Button icon={<FileExcelOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
+                {canCreate && (
+                    <Button type="primary" icon={<PlusOutlined />} disabled={!conversionDate} onClick={() => openEdit()}>
+                        Nhập công nợ đầu kỳ
+                    </Button>
+                )}
+                {(canCreate || canUpdate) && (
+                    <Button icon={<FileExcelOutlined />} disabled={!conversionDate} onClick={() => setImportOpen(true)}>
+                        Nhập từ Excel
+                    </Button>
+                )}
                 <Button icon={<ReloadOutlined />} onClick={load}>Tải lại</Button>
                 <Text type="secondary">
                     Tổng đầu kỳ: <Text strong>{money(totals.amount)}</Text> — Còn phải thu: <Text strong type="danger">{money(totals.remaining)}</Text>

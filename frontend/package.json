@@ -33,6 +33,7 @@
     "src/components/__tests__/SubscriptionTag.test.ts",
     "src/components/__tests__/TaskTimer.test.ts",
     "src/components/__tests__/ExcelUploadModal.test.ts",
+    "src/components/finance/__tests__/customerOpeningImportGuard.test.ts",
     "src/components/copilot/__tests__/copilot.test.ts",
     "src/components/copilot/__tests__/drafts.test.ts",
     "src/components/copilot/__tests__/voice.test.ts",
