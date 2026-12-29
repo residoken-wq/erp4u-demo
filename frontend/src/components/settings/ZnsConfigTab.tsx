@@ -29,7 +29,7 @@ export const ZnsConfigTab: React.FC = () => {
         refresh_token: res.data.refresh_token,
         order_confirm_template_id: res.data.order_confirm_template_id || '632184',
         delivery_notice_template_id: res.data.delivery_notice_template_id || '',
-        portal_base_url: res.data.portal_base_url || 'https://localhost:3000',
+        portal_base_url: res.data.portal_base_url || '',
         auto_send_on_order_confirm: res.data.auto_send_on_order_confirm || false,
         auto_send_on_delivery_shipped: res.data.auto_send_on_delivery_shipped || false,
         is_active: res.data.is_active !== undefined ? res.data.is_active : true,
@@ -269,8 +269,14 @@ export const ZnsConfigTab: React.FC = () => {
                 rules={[{ required: true }]}
                 extra="Dùng để sinh link đơn hàng {order_id} gửi cho khách hàng tra cứu"
               >
-                <Input placeholder="https://localhost:3000" />
+                <Input placeholder={window.location.origin} />
               </Form.Item>
+              {/^(?:https?:\/\/)?localhost(?=[:/?#]|$)/i.test(statusInfo?.portal_base_url?.trim() || '') && (
+                <Alert type="warning" showIcon
+                  message="Địa chỉ đã lưu dùng localhost. Khách hàng không thể mở liên kết này."
+                  description={`Hãy kiểm tra tên miền công khai của doanh nghiệp. Gợi ý: ${window.location.origin}`}
+                />
+              )}
             </Col>
             <Col xs={24} md={12}>
               <Form.Item name="is_active" valuePropName="checked" label="Kích hoạt tính năng Zalo ZNS">

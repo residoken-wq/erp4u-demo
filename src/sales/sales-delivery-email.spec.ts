@@ -4,6 +4,7 @@ import * as nodemailer from 'nodemailer';
 import { PERMISSION_KEY, RBAC_KEY } from '../auth/permissions.decorator';
 import { SalesController } from './sales.controller';
 import { SalesService } from './sales.service';
+import { TenantContext } from '../common/tenancy/tenant-context';
 
 jest.mock('nodemailer', () => ({
   createTransport: jest.fn(),
@@ -101,6 +102,25 @@ describe('SalesController & SalesService delivery email', () => {
     );
     expect(deliveryRepo.update).toHaveBeenCalledWith(77, { email_sent: true });
     expect(result).toEqual({ ...delivery, email_sent: true });
+  });
+
+  it('only includes a tracking link for the tenant with a configured public URL', async () => {
+    const service = Object.assign(Object.create(SalesService.prototype), {
+      deliveryRepo: { findOne: async () => ({
+        id: 91, code: 'PXK-DEMO-91', items: [{ sku: 'SKU-DEMO', quantity: 1 }],
+        sales_order: { uuid: 'demo-91', customer: { email: 'demo@example.com' } },
+      }) },
+      tenantConfig: { get: (name: string) =>
+        name === 'PUBLIC_APP_URL' && TenantContext.current().tenantId === 'demo_a'
+          ? 'https://a.example.com/' : undefined },
+    }) as SalesService;
+    const preview = (tenantId: string) => TenantContext.run(
+      { tenantId, schema: tenantId }, () => service.previewDeliveryEmail(91),
+    );
+    const [a, b] = await Promise.all([preview('demo_a'), preview('demo_b')]);
+    expect(a.html).toContain('href="https://a.example.com/portal/quote/demo-91"');
+    expect(b.html).toContain('SKU-DEMO');
+    expect(b.html).not.toMatch(/href=|theo dõi tiến độ|Xem Đơn Hàng Online/);
   });
 
   it('throws NotFoundException when delivery does not exist', async () => {

@@ -409,7 +409,7 @@ export class CashFlowService {
                 severity: 'warning',
                 title: `${overdueCustomers.length} khách hàng nợ quá hạn`,
                 description: `Tổng nợ quá hạn: ${totalOverdue.toLocaleString()}đ`,
-                link: '/finance?tab=receivables'
+                link: '/finance?tab=CASHFLOW'
             });
         }
 
@@ -422,7 +422,7 @@ export class CashFlowService {
                 severity: 'info',
                 title: `${urgentPayables.length} NCC cần thanh toán`,
                 description: `Có PO gần đây cần thanh toán để đảm bảo tiến độ.`,
-                link: '/finance?tab=payables'
+                link: '/finance?tab=CASHFLOW'
             });
         }
 
