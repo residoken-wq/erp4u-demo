@@ -208,7 +208,7 @@ async function loadProjectDetailPage(opts: {
     Tag: ({ children }: any) => h('span', null, children),
     Tabs,
     Descriptions,
-    Modal: () => null,
+    Modal: () => null, Drawer: () => null,
     Form,
     Input,
     DatePicker: () => null,

@@ -51,7 +51,7 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
       ),
     );
   const antd = {
-    Card: Box, Table: () => null, Button, Tag: Box, Tabs, Descriptions, Modal, Form, Input, DatePicker: () => null,
+    Card: Box, Table: () => null, Button, Tag: Box, Tabs, Descriptions, Modal, Drawer: Modal, Form, Input, DatePicker: () => null,
     message: { success() {}, error() {} }, Row: Box, Col: Box, Progress: () => null, Select,
     Typography: { Title: Box, Text: Box }, Space: Box, Avatar, Tooltip: Box, Popconfirm: Box, Segmented,
     Grid: { useBreakpoint: () => ({ md: true }) },

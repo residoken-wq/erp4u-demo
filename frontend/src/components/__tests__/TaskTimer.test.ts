@@ -208,7 +208,7 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
       const pageModules: Record<string, unknown> = {
         react: React,
         antd: {
-          Card: Box, Table, Button: Box, Tag: Box, Tabs, Descriptions, Modal: () => null, Form, Input,
+          Card: Box, Table, Button: Box, Tag: Box, Tabs, Descriptions, Modal: () => null, Drawer: () => null, Form, Input,
           DatePicker: () => null, message: { success() {}, error() {} }, Row: Box, Col: Box,
           Progress: () => null, Select, Typography: { Title: Box, Text: Box }, Space: Box,
           Avatar, Tooltip: Box, Popconfirm: Box, Segmented: () => null, Grid: { useBreakpoint: () => ({ md: true }) },
@@ -435,7 +435,7 @@ test('TaskTimer skips /tasks/:id/logs when runningLoaded/runningSince props are 
       const pageModules: Record<string, unknown> = {
         react: React,
         antd: {
-          Card: Box, Table, Button, Tag: Box, Tabs, Descriptions, Modal: () => null, Form, Input,
+          Card: Box, Table, Button, Tag: Box, Tabs, Descriptions, Modal: () => null, Drawer: () => null, Form, Input,
           DatePicker: () => null, message: { success() {}, error() {} }, Row: Box, Col: Box,
           Progress: () => null, Select, Typography: { Title: Box, Text: Box }, Space: Box,
           Avatar, Tooltip: Box, Popconfirm: Box, Segmented: () => null, Grid: { useBreakpoint: () => ({ md: true }) },
