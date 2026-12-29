@@ -65,7 +65,10 @@ export class FinanceController {
   ) {
     return this.s.getAllTransactions(month, type, status, accountId, req?.user ?? null);
   }
-  @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create') createTransaction(@Body() b: any, @Req() req?: any) { return this.s.createTransaction(stripSystemOnlyTransactionFields(b), undefined, req?.user ?? null); }
+  @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create')
+  createTransaction(@Body() b: any, @Req() req?: any) {
+    return this.s.createTransaction(stripSystemOnlyTransactionFields(b), undefined, req?.user ?? null, extractClientRequestId(b, req));
+  }
   @Perm('FINANCE', 'update') @Put('transactions/:id') @RequirePermission('FINANCE', 'can_update') async updateTransaction(@Param('id', ParseIntPipe) id: number, @Body() b: any, @Req() req?: any) {
     return this.s.updateTransaction(id, stripSystemOnlyTransactionFields(b), req?.user ?? null);
   }

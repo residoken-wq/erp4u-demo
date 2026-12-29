@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { lockFinanceRow, lockFinanceRows } from './finance-locks';
 import { BadRequestException, ConflictException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
+import { acquireClientRequestLock, canonicalClientRequestFingerprint, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
 import { NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
@@ -475,12 +475,28 @@ export class FinanceService {
         return this.accountingPeriodService?.resolveOpenAccountingDate(date, manager, { allowAutoAdjust: true });
     }
 
-    async createTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null) {
+    async createTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null, requestIdHeader?: string) {
         this.assertNoStocktakeFields(data);
         this.assertNoOpeningReference(data);
         if (data.id != null) throw new BadRequestException('Mã giao dịch được hệ thống cấp');
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
+        }
+        if (!manager) {
+            const { client_request_id, clientRequestId, client_request_fingerprint, ...payload } = data;
+            const requestId = this.resolveClientRequestId(data, requestIdHeader);
+            if (requestId) {
+                const fingerprint = canonicalClientRequestFingerprint({ operation: 'manual-transaction', payload });
+                return this.runInTransaction(async tx => {
+                    const repo = tx?.getRepository(Transaction) ?? this.transRepo;
+                    const replay = await this.findIdempotentPayment(repo, requestId, fingerprint, () => false, tx, actor);
+                    if (replay) return replay;
+                    return this.saveNewTransaction({
+                        ...payload, client_request_id: requestId, client_request_fingerprint: fingerprint,
+                    }, tx, actor);
+                });
+            }
+            data = payload;
         }
         if (!manager && (data.is_external_order || data.type === 'INCOME' || data.reference_type === 'SALES' || isOrderRefundTransaction(data) || this.isPurchasePayment(data) || this.accountingPeriodService)) {
             return this.runInTransaction(tx => this.saveNewTransaction(data, tx, actor));

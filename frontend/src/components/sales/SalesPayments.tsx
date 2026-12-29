@@ -313,6 +313,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             amount: overpayment,
                             reference_code: orderCode,
                             reference_type: 'SALES_REFUND',
+                            client_request_id: `${requestId.slice(-57)}-refund`,
                             description: `[HOÀN TIỀN] Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
                             partner_name: customerName,
                             date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),

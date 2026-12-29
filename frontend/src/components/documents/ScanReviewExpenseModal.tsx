@@ -1,3 +1,4 @@
+import { resolveVoucherAttempt, type VoucherAttempt } from '../../utils/paymentRequestId';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   Modal,
@@ -45,6 +46,8 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
 }) => {
   const { token } = theme.useToken();
   const [form] = Form.useForm();
+  const voucherAttempt = React.useRef<VoucherAttempt | null>(null);
+  const saving = React.useRef(false);
   const [loading, setLoading] = useState<boolean>(false);
 
   const transformed: TransformedExpenseTransaction = useMemo(() => {
@@ -58,6 +61,7 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
 
   useEffect(() => {
     if (open && scan) {
+      voucherAttempt.current = null;
       const init = transformed.initialValues;
       form.setFieldsValue({
         type: 'EXPENSE',
@@ -82,6 +86,8 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
       return;
     }
 
+    if (saving.current) return;
+    saving.current = true;
     setLoading(true);
     try {
       const payload = {
@@ -98,7 +104,8 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
       };
 
       // 1. Lưu transaction qua API thường
-      const res = await api.post('/finance/transactions', payload);
+      voucherAttempt.current = resolveVoucherAttempt(voucherAttempt.current, payload);
+      const res = await api.post('/finance/transactions', { ...payload, client_request_id: voucherAttempt.current.id });
       const createdTx = res.data;
       message.success('Đã lưu phiếu chi thành công!');
 
@@ -118,6 +125,7 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
     } catch (err: any) {
       message.error(err?.response?.data?.message || err.message || 'Lỗi khi lưu giao dịch chi');
     } finally {
+      saving.current = false;
       setLoading(false);
     }
   };

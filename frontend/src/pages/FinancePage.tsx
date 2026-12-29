@@ -1,3 +1,4 @@
+import { resolveVoucherAttempt, type VoucherAttempt } from '../utils/paymentRequestId';
 import { defaultExternalOrder, orderKind } from '../utils/orderVoucher';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import usePendingActions from '../hooks/usePendingActions';
@@ -87,6 +88,12 @@ const FinancePage: React.FC = () => {
 
     // UI State
     const [isTransModalOpen, setIsTransModalOpen] = useState(false);
+    const voucherAttempt = useRef<VoucherAttempt | null>(null);
+    const savingTrans = useRef(false);
+    const [isSavingTrans, setIsSavingTrans] = useState(false);
+    useEffect(() => {
+        if (isTransModalOpen) voucherAttempt.current = null;
+    }, [isTransModalOpen]);
     const changedTransactionFields = useRef(new Set<string>());
     // isCatModalOpen không còn dùng vì Form nằm trên trang, ta dùng editingCategory để control
     const [editingCategory, setEditingCategory] = useState<any>(null); // <--- MỚI: Lưu danh mục đang sửa
@@ -261,6 +268,9 @@ const FinancePage: React.FC = () => {
 
     // --- ACTIONS ---
     const handleSaveTrans = async (values: any) => {
+        if (savingTrans.current) return;
+        savingTrans.current = true;
+        setIsSavingTrans(true);
         try {
             // Logic xử lý tên đối tác
             let finalPartnerName = values.partner_name;
@@ -323,7 +333,8 @@ const FinancePage: React.FC = () => {
                 );
                 message.success('Cập nhật thành công');
             } else {
-                await api.post(`/finance/transactions`, payload);
+                voucherAttempt.current = resolveVoucherAttempt(voucherAttempt.current, payload);
+                await api.post('/finance/transactions', { ...payload, client_request_id: voucherAttempt.current.id });
                 message.success('Đã lưu giao dịch');
             }
 
@@ -336,6 +347,9 @@ const FinancePage: React.FC = () => {
             message.error(linkedKind === 'PURCHASE' && !externalOrder && String(reason).includes('vượt quá công nợ')
                 ? reason + ' Nếu là khoản phát sinh, chọn “Thu/chi ngoài gắn đơn”.'
                 : reason);
+        } finally {
+            savingTrans.current = false;
+            setIsSavingTrans(false);
         }
     };
 
@@ -1729,7 +1743,7 @@ const FinancePage: React.FC = () => {
             </Modal>
 
             {/* ... (Keep existing Modal) ... */}
-            <Modal title={editingTransaction ? "Cập nhật Giao Dịch" : "Lập Phiếu Thu / Chi"} open={isTransModalOpen} onCancel={() => { setIsTransModalOpen(false); setEditingTransaction(null); formTrans.resetFields(); }} footer={null}>
+            <Modal title={editingTransaction ? "Cập nhật Giao Dịch" : "Lập Phiếu Thu / Chi"} open={isTransModalOpen} onCancel={() => { if (savingTrans.current) return; setIsTransModalOpen(false); setEditingTransaction(null); formTrans.resetFields(); }} footer={null}>
                 <Form
                     form={formTrans}
                     layout="vertical"
@@ -1967,7 +1981,7 @@ const FinancePage: React.FC = () => {
                         </Form.List>}
                     </div>
 
-                    <Button type="primary" htmlType="submit" block size="large">Lưu Phiếu</Button>
+                    <Button type="primary" htmlType="submit" block size="large" loading={isSavingTrans}>Lưu Phiếu</Button>
                 </Form>
             </Modal>
 
