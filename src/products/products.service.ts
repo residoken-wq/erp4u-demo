@@ -13,6 +13,7 @@ import { SupplierMaterial } from '../suppliers/supplier-material.entity';
 import { CategoriesService } from '../categories/categories.service';
 import { Category } from '../categories/category.entity';
 import { CreateVariantDto } from './dto/create-variant.dto';
+import { ProductPageParams, escapeLike } from './products-page.util';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
 import { WEBSITE_SERVICE, WebsiteProductConfigBridge } from '../common/extension-points';
@@ -121,6 +122,42 @@ export class ProductsService implements OnModuleInit {
         // For COMBO products, fetch and attach component info
         await this.populateComboDescriptions(products);
         return products;
+    }
+
+    /**
+     * Phân trang tuỳ chọn (PAGING-PR3): chọn ID đã lọc+sắp xếp+LIMIT, rồi nạp đúng bản đủ
+     * như findAll() cho các ID đó và tính combo theo lô. total tính trước LIMIT.
+     */
+    async findPage(params: ProductPageParams): Promise<{ items: any[]; total: number }> {
+        const qb = this.productRepo.createQueryBuilder('p');
+        if (params.activeOnly) qb.andWhere('p.is_active = true');
+        if (params.categoryId !== undefined) qb.andWhere('p.category_id = :categoryId', { categoryId: params.categoryId });
+        if (params.kind === 'COMBO') qb.andWhere(`p.product_type = 'COMBO'`);
+        else if (params.kind === 'STANDARD') qb.andWhere(`p.product_type IS DISTINCT FROM 'COMBO'`);
+        if (params.q !== '') {
+            const pattern = `%${escapeLike(params.q.toLowerCase())}%`;
+            qb.andWhere(`(LOWER(p.name) LIKE :q ESCAPE '\\' OR LOWER(p.sku) LIKE :q ESCAPE '\\')`, { q: pattern });
+        }
+        const total = await qb.getCount();
+
+        qb.select('p.id', 'id').orderBy(`p.${params.sortField}`, params.sortDir);
+        if (params.sortField !== 'id') qb.addOrderBy('p.id', 'DESC');
+        const idRows = await qb
+            .offset((params.page - 1) * params.pageSize)
+            .limit(params.pageSize)
+            .getRawMany<{ id: number }>();
+        const ids = idRows.map(r => Number(r.id));
+        if (ids.length === 0) return { items: [], total };
+
+        const rows = await this.productRepo.find({
+            where: { id: In(ids) },
+            select: ['id', 'sku', 'name', 'category_id', 'product_type', 'attributes', 'cost_price', 'base_price', 'quantity_in_stock', 'booking_stock', 'approved_booking_stock', 'profit_margin', 'is_active', 'is_flagged', 'unit', 'customer_description', 'processing_description', 'vat_description', 'image_url', 'show_on_website', 'contact_for_price', 'website_price', 'website_sale_price', 'website_order', 'website_display_name', 'tags'],
+            relations: ['category_link'],
+        });
+        const byId = new Map(rows.map(r => [Number(r.id), r]));
+        const items = ids.map(id => byId.get(id)).filter((r): r is Product => !!r);
+        await this.populateComboDescriptions(items);
+        return { items, total };
     }
 
     async populateComboDescriptions(products: any[]) {

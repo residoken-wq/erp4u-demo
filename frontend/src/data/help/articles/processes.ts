@@ -217,7 +217,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:605',
             'frontend/src/App.tsx:586',
             'frontend/src/App.tsx:629',
-            'src/products/products.controller.ts:246',
+            'src/products/products.controller.ts:271',
             'src/inventory/inventory.service.ts:1213',
             'frontend/src/components/products/ProductBOMTab.tsx:64',
             'frontend/src/pages/PlanningPage.tsx:124',
