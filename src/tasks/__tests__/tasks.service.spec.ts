@@ -225,6 +225,17 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
+    it('preserves the assignee for undefined and clears it for null', async () => {
+      const service = await createService();
+      tasks.push({ id: 1, title: 'Demo', creator_id: 10, assignee_id: 20, status: TaskStatus.TODO });
+      const actor = { id: 10 };
+      const kept = await service.update(1, { title: 'Demo 02', assignee_id: undefined }, actor);
+      expect(kept).toMatchObject({ title: 'Demo 02', assignee_id: 20 });
+      const cleared = await service.update(1, { assignee_id: null }, actor);
+      expect(cleared?.assignee_id).toBeNull();
+      expect(mockNotifications.create).not.toHaveBeenCalled();
+    });
+
     it('allows creator, assignee, or PROJECTS:update admin and sends reassignment + status notifications', async () => {
       const service = await createService();
       tasks.push({
