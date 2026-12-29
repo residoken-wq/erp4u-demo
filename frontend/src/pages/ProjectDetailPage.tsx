@@ -429,12 +429,23 @@ const ProjectDetailPage: React.FC = () => {
         return true;
     };
 
+    const patchTaskLocal = (taskId: number, patch: any) => setProject((p: any) => p
+        ? { ...p, tasks: (p.tasks || []).map((t: any) => (t.id === taskId ? { ...t, ...patch } : t)) }
+        : p);
+    // Nhận ngay version mới để lần sửa nhanh kế tiếp không bị báo xung đột giả trong lúc chờ tải lại.
+    const applySavedVersion = (taskId: number, data: any) => {
+        if (typeof data?.version === 'number') patchTaskLocal(taskId, { version: data.version });
+    };
+
     const handleQuickTaskStatusChange = async (task: any, status: string) => {
+        if (quickPatchBusy.current.has(task.id)) return;
+        quickPatchBusy.current.add(task.id);
         const pid = id;
         setUpdatingTaskId(task.id);
         try {
-            await api.put(`/tasks/${task.id}`, withTaskVersion({ status }, task));
+            const { data } = await api.put(`/tasks/${task.id}`, withTaskVersion({ status }, task));
             if (pid !== currentIdRef.current) return;
+            applySavedVersion(task.id, data);
             message.success('Đã cập nhật trạng thái');
             fetchProject();
         } catch (e) {
@@ -442,7 +453,8 @@ const ProjectDetailPage: React.FC = () => {
                 message.error(getApiErrorMessage(e, 'Không thể cập nhật trạng thái'));
             }
         } finally {
-            setUpdatingTaskId(null);
+            quickPatchBusy.current.delete(task.id);
+            setUpdatingTaskId((cur) => (cur === task.id ? null : cur));
         }
     };
 
@@ -452,16 +464,15 @@ const ProjectDetailPage: React.FC = () => {
         quickPatchBusy.current.add(task.id);
         const pid = id;
         const before = { assignee_id: task.assignee_id ?? null, assignee: task.assignee ?? null, due_date: task.due_date ?? null };
-        const patchLocal = (patch: any) => setProject((p: any) => p
-            ? { ...p, tasks: (p.tasks || []).map((t: any) => (t.id === task.id ? { ...t, ...patch } : t)) }
-            : p);
+        const patchLocal = (patch: any) => patchTaskLocal(task.id, patch);
         patchLocal(field === 'assignee_id'
             ? { assignee_id: value, assignee: users.find((u: any) => u.id === value) ?? null }
             : { due_date: value });
         setUpdatingTaskId(task.id);
         try {
-            await api.put(`/tasks/${task.id}`, withTaskVersion({ [field]: value }, task));
+            const { data } = await api.put(`/tasks/${task.id}`, withTaskVersion({ [field]: value }, task));
             if (pid !== currentIdRef.current) return;
+            applySavedVersion(task.id, data);
             message.success(field === 'assignee_id' ? 'Đã cập nhật người phụ trách' : 'Đã cập nhật hạn');
             fetchProject();
         } catch (e) {
