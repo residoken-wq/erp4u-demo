@@ -354,11 +354,11 @@ export const CORE_ARTICLES: HelpTopic[] = [
         title: 'Cấp và thu hồi API Key tích hợp',
         category: 'ALL',
         categoryName: 'CORE',
-        tags: ['Cấu hình Email (SMTP)', 'Mở tab tích hợp'],
+        tags: ['Cài đặt hệ thống', 'Mở tab tích hợp'],
         summary: 'Cấp và thu hồi API Key tích hợp.',
         estimatedReadTime: '3 phút',
         updatedAt: '07/12/2026',
-        deepLink: { label: 'Cấu hình Email (SMTP)', path: '/system/settings' },
+        deepLink: { label: 'Cài đặt hệ thống', path: '/system/settings' },
         steps: [
             // TODO(KH-014 screenshot): COR-009-step-01-vi.png — /system/settings, Người phụ trách tích hợp (chỉ chụp danh sách đã che thông tin khóa)
             {

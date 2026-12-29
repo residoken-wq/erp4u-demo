@@ -2,6 +2,8 @@ import ExternalOrderVouchers from '../ExternalOrderVouchers';
 import usePendingActions from '../../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
 import usePermission from '../../hooks/usePermission';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { PackageKey } from '../../config/packages';
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { Table, Button, Statistic, Row, Col, Divider, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Space, Tooltip, Popconfirm, Dropdown, Alert, Spin } from 'antd';
 import { DollarOutlined, QrcodeOutlined, CheckCircleOutlined, EditOutlined, DeleteOutlined, FilePdfOutlined, PrinterOutlined, SwapOutlined, RollbackOutlined, WarningOutlined } from '@ant-design/icons';
@@ -51,7 +53,12 @@ interface Props {
 }
 
 const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidAmount, customerName, customerId, orderStatus, order, payments, onSuccess }) => {
-    const financePermissions = usePermission('FINANCE');
+    const rawFinancePermissions = usePermission('FINANCE');
+    const { isEnabled: isPackageEnabled, loading: entitlementsLoading } = useEntitlements();
+    const financeLocked = !entitlementsLoading && !isPackageEnabled(PackageKey.FINANCE);
+    const financePermissions = useMemo(() => (financeLocked
+        ? { ...rawFinancePermissions, canView: false, canCreate: false, canUpdate: false, canDelete: false }
+        : rawFinancePermissions), [financeLocked, rawFinancePermissions]);
     const canCreateCredit = financePermissions.canCreate;
     const isCancelled = orderStatus === 'CANCELLED';
     const isCompleted = orderStatus === 'COMPLETED';
@@ -685,6 +692,9 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 />
             )}
 
+            {financeLocked && (
+                <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Gói hiện tại chưa gồm phân hệ Tài chính nên chưa ghi nhận thanh toán tại đây." />
+            )}
             <ExternalOrderVouchers rows={payments.externalVouchers} />
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                 <b>Lịch sử thanh toán & cấn trừ công nợ:</b>
