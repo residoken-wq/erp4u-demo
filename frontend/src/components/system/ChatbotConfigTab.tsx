@@ -52,6 +52,17 @@ const DAY_LABELS: Record<string, string> = {
   sun: 'Chủ Nhật',
 };
 
+// Hotfix 2026-09-28: onFinish(values) chỉ chứa các ô đang được render. Ô trong Collapse chưa mở
+// (limits, retention_days, llm) và các khối không có ô nào (limits.max_message_chars, widget)
+// bị thiếu → backend trả 400. Gửi toàn bộ store của form, trộn lên config vừa tải.
+export const deepMerge = (base: any, over: any): any => {
+  if (Array.isArray(over)) return over;
+  if (!over || typeof over !== 'object') return over === undefined ? base : over;
+  const out: any = { ...(base && typeof base === 'object' && !Array.isArray(base) ? base : {}) };
+  for (const k of Object.keys(over)) out[k] = deepMerge(out[k], over[k]);
+  return out;
+};
+
 export const ChatbotConfigTab: React.FC = () => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(true);
@@ -182,17 +193,6 @@ export const ChatbotConfigTab: React.FC = () => {
       form.setFieldValue(fieldName, initialDefaults[fieldName]);
       message.info(`Đã khôi phục ${fieldName} về mặc định`);
     }
-  };
-
-  // Hotfix 2026-09-28: onFinish(values) chỉ chứa các ô đang được render. Ô trong Collapse chưa mở
-  // (limits, retention_days, llm) và các khối không có ô nào (limits.max_message_chars, widget)
-  // bị thiếu → backend trả 400. Gửi toàn bộ store của form, trộn lên config vừa tải.
-  const deepMerge = (base: any, over: any): any => {
-    if (Array.isArray(over)) return over;
-    if (!over || typeof over !== 'object') return over === undefined ? base : over;
-    const out: any = { ...(base && typeof base === 'object' && !Array.isArray(base) ? base : {}) };
-    for (const k of Object.keys(over)) out[k] = deepMerge(out[k], over[k]);
-    return out;
   };
 
   const onFinish = async (_values: any) => {
@@ -810,31 +810,16 @@ export const ChatbotConfigTab: React.FC = () => {
                       </Row>
 
                       <Divider orientation="left" plain style={{ margin: '12px 0' }}>
-                        Lưu Trữ Dữ Liệu (Retention Days)
+                        Lưu trữ dữ liệu
                       </Divider>
                       <Row gutter={16}>
-                        <Col span={8}>
+                        <Col xs={24} sm={12}>
                           <Form.Item
                             name={['retention_days', 'chat']}
                             label="Lưu tin nhắn (ngày)"
+                            extra="Từ 30 đến 365 ngày. Tin nhắn cũ hơn sẽ bị xoá, không khôi phục được."
                           >
-                            <InputNumber min={30} max={3650} style={{ width: '100%' }} />
-                          </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                          <Form.Item
-                            name={['retention_days', 'attachment']}
-                            label="Lưu file đính kèm (ngày)"
-                          >
-                            <InputNumber min={30} max={3650} style={{ width: '100%' }} />
-                          </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                          <Form.Item
-                            name={['retention_days', 'request']}
-                            label="Lưu yêu cầu (ngày)"
-                          >
-                            <InputNumber min={30} max={3650} style={{ width: '100%' }} />
+                            <InputNumber min={30} max={365} style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                       </Row>
