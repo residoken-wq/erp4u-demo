@@ -43,7 +43,7 @@ import {
 } from '../../utils/stateGuards';
 import CreateSalesReturnModal from './CreateSalesReturnModal';
 import { canOrderCreateReturn } from '../../utils/salesReturnHelper';
-import { geocodeAndQuoteLalamove, initializeLalamoveDropoff } from './lalamoveBooking';
+import { geocodeAndQuoteLalamove, initializeLalamoveDropoff, type LalamovePrecision } from './lalamoveBooking';
 import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { formatInvoiceDate } from '../../utils/dateUtils';
 import {
@@ -250,6 +250,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [lalamoveLoadingQuotation, setLalamoveLoadingQuotation] = useState<boolean>(false);
     const [lalamovePushingOrder, setLalamovePushingOrder] = useState<boolean>(false);
     const [lalamoveGeocoding, setLalamoveGeocoding] = useState<boolean>(false);
+    // '' = toạ độ do người dùng nhập tay
+    const [lalamoveDropPrecision, setLalamoveDropPrecision] = useState<LalamovePrecision | ''>('');
+    const lalamoveDropTooVague = !!lalamoveConfig?.isConfigured && lalamoveDropPrecision === 'approximate';
     const lalamoveBookingSession = useRef(0);
 
     // Lalamove POD & Tip Modals
@@ -672,6 +675,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         try {
             const res = await api.get(`/shipping/delivery/${delivery.id}/tracking`);
             setTrackingData(res.data);
+            if (res.data?.success === false) {
+                message.error(res.data?.message || 'Không lấy được hành trình từ hãng vận chuyển');
+            }
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Không thể tra cứu hành trình vận đơn');
         } finally {
@@ -1008,6 +1014,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         setLalamoveDropAddress(dropoff.address);
         setLalamoveDropLat(dropoff.lat);
         setLalamoveDropLng(dropoff.lng);
+        setLalamoveDropPrecision('');
         setLalamoveQuotation(dropoff.quotation);
         setLalamoveDropName(delivery.contact_name || delivery.sales_order?.contact_person || order.contact_person || 'Người nhận hàng');
         setLalamoveDropPhone(delivery.contact_phone || delivery.sales_order?.phone || order.phone || '');
@@ -1039,11 +1046,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             const found = await geocodeAndQuoteLalamove(
                 address,
                 async address => (await api.post('/shipping/lalamove/geocode', { address })).data,
-                async ({ lat, lng }) => {
+                async ({ lat, lng, precision }) => {
                     if (session !== lalamoveBookingSession.current) return;
                     setLalamoveDropLat(lat);
                     setLalamoveDropLng(lng);
-                    message.success(`Đã định vị thành công: ${lat}, ${lng}`);
+                    setLalamoveDropPrecision(precision ?? 'exact');
+                    if (precision === 'approximate') message.warning('Chỉ xác định được tới cấp tỉnh. Nhập toạ độ chính xác trước khi đặt xe.');
+                    else message.success(`Đã định vị thành công: ${lat}, ${lng}`);
                     await fetchLalamoveQuotation(
                         lalamoveServiceType,
                         lalamovePickupLat, lalamovePickupLng, lalamovePickupAddress,
@@ -1052,6 +1061,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         selectedDeliveryForLalamove?.weight_gram || 500
                     );
                 },
+                !!lalamoveConfig?.isConfigured,
             );
             if (!found && session === lalamoveBookingSession.current) {
                 message.warning('Không tìm thấy tọa độ chính xác, vui lòng nhập tọa độ thủ công');
@@ -3968,6 +3978,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                                     {Number(lalamoveEstimatedFeeInfo.priceBreakdown.vat || 0) > 0 && ` • VAT: ${Number(lalamoveEstimatedFeeInfo.priceBreakdown.vat).toLocaleString()}đ`}
                                                 </div>
                                             )}
+                                            {lalamoveEstimatedFeeInfo.approximate && (
+                                                <div style={{ fontSize: 11, color: '#d46b08', marginTop: 3 }}>
+                                                    Toạ độ điểm giao là ước lượng, kiểm tra trước khi đặt xe
+                                                </div>
+                                            )}
                                             {lalamoveEstimatedFeeInfo.dropCoordinates?.lat && (
                                                 <div style={{ fontSize: 11, color: '#8c8c8c', marginTop: 3 }}>
                                                     GPS điểm giao: <code>{lalamoveEstimatedFeeInfo.dropCoordinates.lat}, {lalamoveEstimatedFeeInfo.dropCoordinates.lng}</code>
@@ -4227,6 +4242,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     </div>
                 ) : (
                     <div>
+                        {trackingData?.success === false && (
+                            <Alert type="error" showIcon style={{ marginBottom: 12 }} message={trackingData?.message || 'Không lấy được hành trình từ hãng vận chuyển'} />
+                        )}
                         <div style={{ background: '#f6ffed', padding: 10, borderRadius: 6, border: '1px solid #b7eb8f', marginBottom: 15 }}>
                             <div style={{ fontWeight: 600, color: '#008444', marginBottom: 4 }}>
                                 Trạng thái: {trackingData?.status_text || trackingDelivery?.shipping_status_text || 'Đang cập nhật'}
@@ -4650,7 +4668,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         style={{ background: '#eb6100', borderColor: '#eb6100' }} 
                         icon={<SendOutlined />} 
                         loading={lalamovePushingOrder} 
-                        disabled={lalamoveGeocoding || lalamovePickupMissing}
+                        disabled={lalamoveGeocoding || lalamovePickupMissing || lalamoveDropTooVague}
                         onClick={handleConfirmPushLalamove}
                     >
                         Xác nhận Đặt Xe Lalamove
@@ -4660,6 +4678,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                     {lalamovePickupMissing && (
                         <Alert type="warning" showIcon message="Chưa cấu hình điểm lấy hàng" />
+                    )}
+                    {lalamoveDropTooVague && (
+                        <Alert type="warning" showIcon message="Toạ độ điểm giao mới chính xác tới cấp tỉnh. Nhập Vĩ độ và Kinh độ nhận trước khi đặt xe." />
                     )}
                     {/* CHỌN LOẠI PHƯƠNG TIỆN */}
                     <div>
@@ -4760,15 +4781,19 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 8, marginBottom: 6 }}>
                                 <div>
                                     <div style={{ fontSize: 11, color: '#64748b' }}>Địa chỉ nhận:</div>
-                                    <Input size="small" value={lalamoveDropAddress} onChange={e => setLalamoveDropAddress(e.target.value)} />
+                                    <Input size="small" value={lalamoveDropAddress} onChange={e => {
+                                        setLalamoveDropAddress(e.target.value);
+                                        // Toạ độ dò theo địa chỉ cũ không còn đúng
+                                        if (lalamoveDropPrecision) { setLalamoveDropLat(''); setLalamoveDropLng(''); setLalamoveDropPrecision(''); }
+                                    }} />
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 11, color: '#64748b' }}>Vĩ độ nhận (Lat):</div>
-                                    <Input size="small" value={lalamoveDropLat} onChange={e => setLalamoveDropLat(e.target.value)} />
+                                    <Input size="small" value={lalamoveDropLat} onChange={e => { setLalamoveDropLat(e.target.value); setLalamoveDropPrecision(''); }} />
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 11, color: '#64748b' }}>Kinh độ nhận (Lng):</div>
-                                    <Input size="small" value={lalamoveDropLng} onChange={e => setLalamoveDropLng(e.target.value)} />
+                                    <Input size="small" value={lalamoveDropLng} onChange={e => { setLalamoveDropLng(e.target.value); setLalamoveDropPrecision(''); }} />
                                 </div>
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

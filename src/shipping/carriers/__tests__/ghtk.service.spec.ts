@@ -202,6 +202,8 @@ describe('GhtkService', () => {
             const res = await service.calculateFee({
                 province: 'Hà Nội',
                 district: 'Quận Cầu Giấy',
+                pick_province: 'Hà Nội',
+                pick_district: 'Quận Ba Đình',
                 weight: 500,
                 length: 60,
                 width: 40,
@@ -223,8 +225,52 @@ describe('GhtkService', () => {
             mockedAxios.post.mockRejectedValueOnce({ response: { data: { message: 'Sai địa chỉ' } }, message: '400' });
 
             await expect(
-                service.calculateFee({ province: 'Hà Nội', district: 'Quận 1', weight: 500 }),
+                service.calculateFee({ province: 'Hà Nội', district: 'Quận 1', pick_province: 'Hà Nội', pick_district: 'Ba Đình', weight: 500 }),
             ).rejects.toThrow(BadRequestException);
+        });
+
+        it('real token + no pick province/district -> takes them from configured pickup point, never HCM Q7', async () => {
+            configureToken(fakeToken, [{ key: 'GHTK_DEFAULT_PICK_ADDRESS_ID', value: 'P9' }]);
+            mockedAxios.get
+                .mockResolvedValueOnce({ data: { success: true, data: [{ pick_address_id: 'P9', address: 'Kho Test', province: 'Hà Nội', district: 'Quận Ba Đình' }] } })
+                .mockResolvedValueOnce({ data: { success: true, fee: { fee: 30000 } } });
+            const res = await service.calculateFee({ province: 'Đà Nẵng', district: 'Hải Châu', weight: 500 });
+            expect(res.is_mock).toBe(false);
+            const feeCall = mockedAxios.get.mock.calls.find(c => String(c[0]).includes('/shipment/fee'))!;
+            expect((feeCall[1] as any).params.pick_province).toBe('Hà Nội');
+            expect((feeCall[1] as any).params.pick_district).toBe('Quận Ba Đình');
+        });
+
+        it('real token + pickup point unknown -> rejects with "Chưa chọn điểm lấy hàng GHTK"', async () => {
+            configureToken();
+            mockedAxios.get.mockResolvedValueOnce({ data: { success: true, data: [] } });
+            await expect(service.calculateFee({ province: 'Đà Nẵng', district: 'Hải Châu', weight: 500 }))
+                .rejects.toThrow('Chưa chọn điểm lấy hàng GHTK');
+        });
+
+        it('no token (simulated) still returns the mock fee without pickup info', async () => {
+            const res = await service.calculateFee({ province: 'Đà Nẵng', district: 'Hải Châu', weight: 500 });
+            expect(res.is_mock).toBe(true);
+        });
+
+        it('real token + tracking API failure -> success:false, no fake timeline', async () => {
+            configureToken();
+            mockDeliveryRepo.findOne.mockResolvedValue({ id: 7, tracking_code: 'S777', sales_order: {} });
+            mockedAxios.get.mockRejectedValue(new Error('network down'));
+            const res: any = await service.getTracking(7);
+            expect(res.success).toBe(false);
+            expect(res.timeline).toEqual([]);
+            expect(res.is_mock).toBeUndefined();
+            expect(res.message).toContain('network down');
+            const sync: any = await service.syncDeliveryStatus(7);
+            expect(sync.success).toBe(false);
+        });
+
+        it('demo tracking code keeps the simulated timeline', async () => {
+            configureToken();
+            mockDeliveryRepo.findOne.mockResolvedValue({ id: 8, tracking_code: 'GHTK-DEMO-123456', sales_order: {} });
+            const res: any = await service.getTracking(8);
+            expect(res.is_mock).toBe(true);
         });
     });
 

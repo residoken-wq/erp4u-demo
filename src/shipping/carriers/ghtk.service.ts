@@ -534,6 +534,28 @@ export class GhtkService {
     }
 
     /**
+     * Chọn điểm lấy hàng: theo pick_address_id truyền vào, hoặc điểm mặc định cấu hình, hoặc điểm đầu tiên.
+     * Dùng chung cho tạo đơn và tính cước.
+     */
+    private async resolvePickInfo(cfg: { defaultPickAddressId?: string }, pickAddressId?: string): Promise<any> {
+        let pickInfo: any = {};
+        try {
+            const pickAddresses = await this.getPickAddresses();
+            const targetPickId = pickAddressId && pickAddressId !== 'DEFAULT'
+                ? pickAddressId
+                : cfg.defaultPickAddressId;
+            if (targetPickId && Array.isArray(pickAddresses)) {
+                pickInfo = pickAddresses.find((p: any) => String(p.pick_address_id) === String(targetPickId) || p.address === targetPickId) || pickAddresses[0] || {};
+            } else if (Array.isArray(pickAddresses) && pickAddresses.length > 0) {
+                pickInfo = pickAddresses[0] || {};
+            }
+        } catch (e) {
+            // bỏ qua lỗi nếu không lấy được pickAddresses
+        }
+        return pickInfo;
+    }
+
+    /**
      * Lấy danh sách điểm lấy hàng (Pick Addresses) của Shop trên GHTK
      */
     async getPickAddresses() {
@@ -606,8 +628,18 @@ export class GhtkService {
         }
 
         try {
-            const safePickProvince = extractAddressString(dto.pick_province, 'Hồ Chí Minh');
-            const safePickDistrict = extractAddressString(dto.pick_district, 'Quận 7');
+            let pickProvince = extractAddressString(dto.pick_province, '');
+            let pickDistrict = extractAddressString(dto.pick_district, '');
+            if (!pickProvince || !pickDistrict) {
+                const pickInfo = await this.resolvePickInfo(cfg, dto.pick_address_id);
+                pickProvince = pickProvince || extractAddressString(pickInfo.province, '');
+                pickDistrict = pickDistrict || extractAddressString(pickInfo.district, '');
+            }
+            if (!pickProvince || !pickDistrict) {
+                throw new BadRequestException('Chưa chọn điểm lấy hàng GHTK. Vào Cài đặt hệ thống > Vận chuyển, chọn điểm lấy hàng GHTK (hoặc nhập tỉnh/huyện lấy hàng) rồi tính cước lại.');
+            }
+            const safePickProvince = pickProvince;
+            const safePickDistrict = pickDistrict;
             const safePickWard = extractAddressString(dto.pick_ward, '');
             const safePickAddress = extractAddressString(dto.pick_address, '');
             const safeProvince = extractAddressString(dto.province);
@@ -683,6 +715,7 @@ export class GhtkService {
 
             throw new BadRequestException('Không thể tính phí vận chuyển GHTK');
         } catch (err: any) {
+            if (err instanceof BadRequestException) throw err;
             this.logger.error(`GHTK Calculate Fee Error: ${err.response?.data?.message || err.message}`);
             throw new BadRequestException(err.response?.data?.message || 'Lỗi khi gọi API tính cước GHTK: ' + err.message);
         }
@@ -911,20 +944,7 @@ export class GhtkService {
         }
 
         // Lấy thông tin kho lấy hàng thực tế từ GHTK
-        let pickInfo: any = {};
-        try {
-            const pickAddresses = await this.getPickAddresses();
-            const targetPickId = options.pick_address_id && options.pick_address_id !== 'DEFAULT'
-                ? options.pick_address_id
-                : cfg.defaultPickAddressId;
-            if (targetPickId && Array.isArray(pickAddresses)) {
-                pickInfo = pickAddresses.find((p: any) => String(p.pick_address_id) === String(targetPickId) || p.address === targetPickId) || pickAddresses[0] || {};
-            } else if (Array.isArray(pickAddresses) && pickAddresses.length > 0) {
-                pickInfo = pickAddresses[0] || {};
-            }
-        } catch (e) {
-            // bỏ qua lỗi nếu không lấy được pickAddresses
-        }
+        const pickInfo: any = await this.resolvePickInfo(cfg, options.pick_address_id);
 
         // Bóc tách & Chuẩn hóa địa chỉ người nhận (đảm bảo đầy đủ cấp 4 và thôn/ấp cho GHTK)
         const rawRecipientAddress = options.address || delivery.delivery_address || '';
@@ -1553,15 +1573,13 @@ export class GhtkService {
 
             return data;
         } catch (err: any) {
+            this.logger.warn(`GHTK tracking failed: ${err?.message}`);
             return {
-                success: true,
+                success: false,
                 tracking_code: delivery.tracking_code,
-                status_text: delivery.shipping_status_text || 'Chờ lấy hàng',
-                timeline: [
-                    { time: new Date().toISOString(), status: delivery.shipping_status_text || 'Đang cập nhật từ GHTK' }
-                ],
-                message: err.response?.data?.message || err.message,
-                is_mock: true
+                status_text: delivery.shipping_status_text || '',
+                timeline: [],
+                message: `Không lấy được hành trình từ GHTK: ${err.response?.data?.message || err.message}`,
             };
         }
     }
@@ -1579,6 +1597,9 @@ export class GhtkService {
         }
 
         const tracking = await this.getTracking(deliveryId);
+        if (tracking && (tracking as any).success === false) {
+            return { success: false, message: (tracking as any).message || 'Không đồng bộ được từ GHTK', tracking };
+        }
         const updated = await this.deliveryRepo.findOne({ where: { id: deliveryId } });
         return {
             success: true,

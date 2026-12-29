@@ -34,3 +34,12 @@ test('a geocode result without coordinates does not request a quote', async () =
     );
     assert.equal(found, false);
 });
+
+test('chế độ thật không dùng toạ độ mặc định, chế độ mô phỏng vẫn chạy', async () => {
+    const vague = { lat: '10.776889', lng: '106.700806', precision: 'default' as const };
+    const real = await geocodeAndQuoteLalamove('Địa chỉ Demo 01', async () => vague, async () => assert.fail('không được báo giá'), true);
+    assert.equal(real, false);
+    let quoted = 0;
+    assert.equal(await geocodeAndQuoteLalamove('Địa chỉ Demo 01', async () => vague, async () => { quoted++; }), true);
+    assert.equal(quoted, 1);
+});
