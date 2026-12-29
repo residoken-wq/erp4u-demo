@@ -62,7 +62,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/settings/PrintBrandingTab.tsx:223",
             "frontend/src/pages/settings/PrintBrandingTab.tsx:276",
             "frontend/src/pages/settings/PrintBrandingTab.tsx:404",
-            "src/upload/upload.controller.ts:152",
+            "src/upload/upload.controller.ts:155",
         ],
         related: ["GS-003","SAL-019"],
         deepLink: { label: "Mở màn hình", path: "/system/settings" },
