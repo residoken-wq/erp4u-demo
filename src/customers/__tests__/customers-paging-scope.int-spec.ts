@@ -5,6 +5,8 @@ import { SalesOrder } from '../../sales/sales-order.entity';
 import { Transaction } from '../../finance/transaction.entity';
 import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 import { Customer, CustomerType } from '../customer.entity';
+import { CustomerCreditVisibilityInterceptor } from '../customer-credit-visibility.interceptor';
+import { lastValueFrom, of } from 'rxjs';
 import { CustomerContact } from '../customer-contact.entity';
 import { CustomersService } from '../customers.service';
 import { CustomersController } from '../customers.controller';
@@ -176,6 +178,31 @@ describe('Customers paging — real owner scope & debt parity (PAGING-PR1-FIX)',
     for (const row of hidden.items) expect(row).not.toHaveProperty('credit_balance');
     const shown: any = await mk(true).findAll(undefined, undefined, undefined, req, undefined, undefined, '1', '10');
     expect(Number(shown.items.find((c: any) => c.code === 'S-MINE-1').credit_balance)).toBe(123);
+  });
+
+  it('credit_balance của công ty mẹ (quan hệ lồng) cũng bị ẩn qua interceptor khi thiếu FINANCE:view', async () => {
+    const parent = await customers.save({ code: 'S-PARENT', name: 'Khách hàng Demo 06', assigned_to_id: me.id } as any) as Customer;
+    await customers.update({ id: parent.id }, { credit_balance: 456 } as any);
+    const kid = await customers.save({ code: 'S-KID', name: 'Khách hàng Demo 07', assigned_to_id: me.id, parent_id: parent.id } as any) as Customer;
+    try {
+      const run = async (allow: boolean) => {
+        const req: any = { method: 'GET', user: { ...me, group_id: 1 } };
+        const ctx: any = { getType: () => 'http', switchToHttp: () => ({ getRequest: () => req }) };
+        const icp = new CustomerCreditVisibilityInterceptor({ hasAny: async () => allow } as any);
+        const page = await scoped.findPage({ page: 1, pageSize: 50, q: 'Demo 07' }, me);
+        const obs = await icp.intercept(ctx, { handle: () => of(page) });
+        return (await lastValueFrom(obs)) as any;
+      };
+      const hidden = await run(false);
+      const row = hidden.items.find((c: any) => c.code === 'S-KID');
+      expect(row?.parent?.id).toBe(parent.id);
+      expect(row.parent).not.toHaveProperty('credit_balance');
+      const shown = await run(true);
+      expect(Number(shown.items.find((c: any) => c.code === 'S-KID').parent.credit_balance)).toBe(456);
+    } finally {
+      await customers.delete({ id: kid.id });
+      await customers.delete({ id: parent.id });
+    }
   });
 
   it('công nợ: nhiều trang cỡ nhỏ, mỗi khách = bản không phân trang', async () => {
