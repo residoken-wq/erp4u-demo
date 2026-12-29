@@ -3,6 +3,7 @@ import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Res, HttpCode, ForbiddenException } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
+import { parseSalesPageQuery } from './sales-page';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
@@ -362,7 +363,10 @@ export class SalesController {
     @Perm('SALES', 'view')
     @Get()
     @RequirePermission('SALES', 'can_view')
-    findAll(@Req() req?: any, @Query('lite') lite?: string, @Query('status') status?: string) {
+    findAll(@Req() req?: any, @Query('lite') lite?: string, @Query('status') status?: string,
+        @Query() query?: Record<string, unknown>) {
+        const paging = parseSalesPageQuery(query ?? {});
+        if (paging) return this.s.findPage(paging, req?.user ?? null);
         const statuses = status ? String(status).split(',').map((x) => x.trim()).filter(Boolean) : undefined;
         const isLite = lite === '1' || lite === 'true';
         if (!isLite && !statuses) {

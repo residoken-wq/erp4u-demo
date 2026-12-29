@@ -32,6 +32,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { TENANT_REGISTRY, TenantRegistry } from '../common/tenancy/tenant-registry.interface';
 import { SalesOrder, SalesOrderStatus, PaymentStatus, VatInvoiceRecord } from './sales-order.entity';
+import { countSalesGroups, filterSalesOrders, SalesPageQuery, searchSalesOrders } from './sales-page';
 import { SalesOrderItem, BookingStatus } from './sales-order-item.entity';
 import { calculateOrderTotals } from './sales-calculation.util';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
@@ -2320,6 +2321,10 @@ export class SalesService {
             }));
         }
 
+        return this.prepareSalesOrders(orders, scope);
+    }
+
+    private async prepareSalesOrders(orders: SalesOrder[], scope: OwnerPredicate) {
         const { receivables, hasReturnFinancialService } = await this.loadOrdersPaymentInfo(orders);
 
         let returnProgressMap = new Map<number, OrderReturnProgress>();
@@ -2354,6 +2359,73 @@ export class SalesService {
                     : {}),
             };
         });
+    }
+
+    async findPage(filter: SalesPageQuery, actor: ScopeActor | null) {
+        const scope = (await this.ownerScope?.predicate(actor, 'owner')) ?? null;
+        const scoped = this.orderRepo.createQueryBuilder('owner');
+        if (scope) scoped.andWhere(scope.sql, scope.parameters);
+        const matches = searchSalesOrders(scoped.clone(), filter);
+        const groups = await countSalesGroups(matches.clone());
+        const filtered = filterSalesOrders(matches, filter);
+        const total = filter.group === 'ALL' && !filter.status.length && filter.source === 'ALL'
+            ? groups.find(g => g.value === 'ALL').count
+            : await filtered.clone().getCount();
+
+        const direction = filter.sort.endsWith(':asc') ? 'ASC' : 'DESC';
+        const page = filtered.clone().select('owner.id', 'id');
+        if (filter.sort.startsWith('order_date:')) page.orderBy('owner.order_date', direction);
+        const ids = total === 0 ? [] : (await page.addOrderBy('owner.id', direction)
+            .offset((filter.page - 1) * filter.pageSize).limit(filter.pageSize)
+            .getRawMany<{ id: number }>()).map(row => Number(row.id));
+
+        // Áp lại scope khi tải quan hệ, kể cả khi đổi người phụ trách giữa hai truy vấn.
+        const orders = ids.length ? await scoped.setFindOptions({
+            relations: ['customer', 'customer.assigned_to', 'assigned_to'],
+        }).andWhere('owner.id IN (:...ids)', { ids }).getMany() : [];
+        const byId = new Map(orders.map(order => [order.id, order]));
+        const sorted = ids.map(id => byId.get(id)).filter(Boolean);
+        const items = sorted.length ? await this.prepareSalesOrders(sorted, scope) : [];
+
+        const processingCount = groups.find(g => g.value === 'PROCESSING').count;
+        const kpi = total ? await this.salesPageKpi(filtered, items, processingCount)
+            : { totalRevenue: 0, totalPaid: 0, totalRemaining: 0, count: 0, processingCount };
+        return { items, total, groups, kpi };
+    }
+
+    private async salesPageKpi(
+        filtered: SelectQueryBuilder<SalesOrder>,
+        items: Array<{ id: number; net_order_amount?: number; paid_amount: number }>,
+        processingCount: number,
+    ) {
+        let totalRevenue = 0, totalPaid = 0, count = 0;
+        const prepared = new Map(items.map(item => [item.id, item]));
+        // Cộng theo thứ tự cố định trên mọi trang. Chỉ đọc 4 cột, không nạp lại công nợ của trang.
+        const batchSize = 1000;
+        const valid = filtered.select(['owner.id', 'owner.order_code', 'owner.total_amount', 'owner.paid_amount'])
+            .andWhere("owner.status NOT IN ('CANCELLED', 'QUOTATION')")
+            .orderBy('owner.id', 'ASC').limit(batchSize);
+        let lastId: number;
+        for (;;) {
+            const batch = valid.clone();
+            if (lastId !== undefined) batch.andWhere('owner.id > :lastId', { lastId });
+            const rows = await batch.getMany();
+            const missing = rows.filter(row => !prepared.has(row.id));
+            const { receivables, hasReturnFinancialService } = await this.loadOrdersPaymentInfo(missing);
+            for (const row of rows) {
+                const item = prepared.get(row.id);
+                const rec = receivables.get(row);
+                const net = item?.net_order_amount ?? (hasReturnFinancialService ? rec?.netAmount : undefined);
+                const revenue = Number(net ?? row.total_amount);
+                const paid = Number(item?.paid_amount ?? rec?.paidAmount);
+                totalRevenue += Number.isFinite(revenue) ? revenue : 0;
+                totalPaid += Number.isFinite(paid) ? paid : 0;
+                count++;
+            }
+            if (rows.length < batchSize) break;
+            lastId = rows[rows.length - 1].id;
+        }
+        return { totalRevenue, totalPaid, totalRemaining: totalRevenue - totalPaid, count, processingCount };
     }
 
     // --- ADVANCED FILTERING FOR AI ---
