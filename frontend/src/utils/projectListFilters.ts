@@ -88,3 +88,23 @@ export function filterProjectList<T extends {
         return true;
     });
 }
+
+const ATTENTION_PARAM: Record<Exclude<ProjectAttentionFilter, 'ALL'>, string> = {
+    OVERDUE: 'overdue',
+    DUE_SOON: 'due_soon',
+};
+
+/** Đọc `?attention=overdue|due_soon`; giá trị lạ hoặc thiếu → 'ALL'. */
+export function parseAttentionParam(raw: string | null | undefined): ProjectAttentionFilter {
+    if (raw === ATTENTION_PARAM.OVERDUE) return 'OVERDUE';
+    if (raw === ATTENTION_PARAM.DUE_SOON) return 'DUE_SOON';
+    return 'ALL';
+}
+
+/** Ghi lựa chọn vào bản sao tham số URL, giữ nguyên các tham số khác. */
+export function withAttentionParam(current: URLSearchParams, filter: ProjectAttentionFilter): URLSearchParams {
+    const next = new URLSearchParams(current);
+    if (filter === 'ALL') next.delete('attention');
+    else next.set('attention', ATTENTION_PARAM[filter]);
+    return next;
+}

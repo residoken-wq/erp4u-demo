@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Card, Table, Button, Tag, Modal, Form, Input, InputNumber, Select, DatePicker, message, Row, Col, Progress, List, Avatar, Tooltip, Space, Radio, Typography, Dropdown, Menu } from 'antd';
 import { PlusOutlined, DeleteOutlined, EditOutlined, FolderOutlined, ProjectOutlined, CheckCircleOutlined, ClockCircleOutlined, AppstoreOutlined, BarsOutlined, UserOutlined, EllipsisOutlined, SearchOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PROJECT_STATUS_COLORS, getApiErrorMessage, projectStatusLabel } from '../utils/projectLabels';
-import { countProjectAttention, filterProjectList, getProjectAttentionKind, ProjectAttentionFilter } from '../utils/projectListFilters';
+import { countProjectAttention, filterProjectList, getProjectAttentionKind, ProjectAttentionFilter, parseAttentionParam, withAttentionParam } from '../utils/projectListFilters';
 import { getProjectProgress } from '../utils/projectProgress';
 import { brandColors, TEXT_MUTED_AA } from '../theme/brand';
 import api from '../utils/api';
@@ -30,7 +30,15 @@ const ProjectsPage: React.FC = () => {
     const [searchText, setSearchText] = useState('');
     const [filterStatus, setFilterStatus] = useState<string>('ALL');
     const [filterType, setFilterType] = useState<string>('ALL'); // Add Type Filter
-    const [attentionFilter, setAttentionFilter] = useState<ProjectAttentionFilter>('ALL');
+    // Lối tắt "cần chú ý" lưu trên URL (?attention=overdue|due_soon) để chia sẻ/quay lại được.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const attentionFilter = parseAttentionParam(searchParams.get('attention'));
+    const setAttentionFilter = (
+        next: ProjectAttentionFilter | ((prev: ProjectAttentionFilter) => ProjectAttentionFilter),
+    ) => {
+        const value = typeof next === 'function' ? next(attentionFilter) : next;
+        setSearchParams(withAttentionParam(searchParams, value), { replace: true });
+    };
 
     // TEXT_MUTED_AA (#64748B) đạt 4.5:1 trên nền trắng.
     const emptyCell = <span style={{ color: TEXT_MUTED_AA }}>—</span>;

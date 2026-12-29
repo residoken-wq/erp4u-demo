@@ -121,7 +121,10 @@ async function loadProjectsPage(api: any) {
         react: React,
         antd,
         '@ant-design/icons': icons,
-        'react-router-dom': { useNavigate: () => () => {} },
+        'react-router-dom': { useNavigate: () => () => {}, useSearchParams: () => {
+            const [params, setParams] = React.useState(() => new URLSearchParams());
+            return [params, (next: URLSearchParams) => setParams(new URLSearchParams(next))];
+        } },
         '../utils/projectLabels': labels,
         '../utils/projectListFilters': listFilters,
         '../utils/projectProgress': projectProgress,
