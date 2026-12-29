@@ -263,7 +263,7 @@ describe('EasyInvoice production no-mock guard', () => {
             EASYINVOICE_TAX_CODE: '0100000001',
         });
         await expect(missingUrlSvc.createDraftInvoice(makeOrder())).rejects.toThrow(
-            new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị'),
+            new BadRequestException('Chưa cấu hình hoá đơn điện tử. Quản trị viên vào Cài đặt hệ thống → Xuất hóa đơn (EasyInvoice) để thiết lập.'),
         );
         expect(request).not.toHaveBeenCalled();
 
@@ -275,10 +275,10 @@ describe('EasyInvoice production no-mock guard', () => {
             EASYINVOICE_TAX_CODE: '',
         });
         await expect(missingCredsSvc.createDraftInvoice(makeOrder())).rejects.toThrow(
-            new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị'),
+            new BadRequestException('Chưa cấu hình hoá đơn điện tử. Quản trị viên vào Cài đặt hệ thống → Xuất hóa đơn (EasyInvoice) để thiết lập.'),
         );
         await expect(missingCredsSvc.removeDraftInvoice('TEST-SO-CFG1')).rejects.toThrow(
-            new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị'),
+            new BadRequestException('Chưa cấu hình hoá đơn điện tử. Quản trị viên vào Cài đặt hệ thống → Xuất hóa đơn (EasyInvoice) để thiết lập.'),
         );
         expect(request).not.toHaveBeenCalled();
     });

@@ -33,11 +33,11 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         title: "Thiết lập hồ sơ doanh nghiệp",
         category: 'ALL',
         categoryName: 'Bắt đầu',
-        tags: ['Bắt đầu', "Cấu hình Email (SMTP)"],
+        tags: ['Bắt đầu', "Cài đặt hệ thống"],
         summary: "Lưu thông tin doanh nghiệp dùng trên hóa đơn và báo giá. Để mở màn hình, nhóm của bạn cần quyền SYSTEM:view.",
         estimatedReadTime: '3 phút',
         updatedAt: '30/11/2026',
-        deepLink: { label: "Cấu hình Email (SMTP)", path: '/system/settings' },
+        deepLink: { label: "Cài đặt hệ thống", path: '/system/settings' },
         steps: [
             {
                 title: "1. Mở “Doanh Nghiệp & Ngân Hàng”",

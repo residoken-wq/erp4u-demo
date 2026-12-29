@@ -5903,7 +5903,7 @@
         "SAL-022"
       ],
       "deepLink": {
-        "label": "Cấu hình Email (SMTP)",
+        "label": "Cài đặt hệ thống",
         "path": "/system/settings"
       },
       "steps": [
@@ -11349,13 +11349,13 @@
       "categoryName": "Bắt đầu",
       "tags": [
         "Bắt đầu",
-        "Cấu hình Email (SMTP)"
+        "Cài đặt hệ thống"
       ],
       "summary": "Lưu thông tin doanh nghiệp dùng trên hóa đơn và báo giá. Để mở màn hình, nhóm của bạn cần quyền SYSTEM:view.",
       "estimatedReadTime": "3 phút",
       "updatedAt": "30/11/2026",
       "deepLink": {
-        "label": "Cấu hình Email (SMTP)",
+        "label": "Cài đặt hệ thống",
         "path": "/system/settings"
       },
       "steps": [
@@ -16598,14 +16598,14 @@
       "category": "ALL",
       "categoryName": "CORE",
       "tags": [
-        "Cấu hình Email (SMTP)",
+        "Cài đặt hệ thống",
         "Mở tab tích hợp"
       ],
       "summary": "Cấp và thu hồi API Key tích hợp.",
       "estimatedReadTime": "3 phút",
       "updatedAt": "07/12/2026",
       "deepLink": {
-        "label": "Cấu hình Email (SMTP)",
+        "label": "Cài đặt hệ thống",
         "path": "/system/settings"
       },
       "steps": [

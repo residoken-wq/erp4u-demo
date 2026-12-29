@@ -85,14 +85,14 @@ export class EasyInvoiceService {
 
         if (isProductionWithoutDemo(this.demoModeService)) {
             if (!rawUrl || !username || !password || !taxCode) {
-                throw new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị');
+                throw new BadRequestException('Chưa cấu hình hoá đơn điện tử. Quản trị viên vào Cài đặt hệ thống → Xuất hóa đơn (EasyInvoice) để thiết lập.');
             }
             return { url: rawUrl, username, password, taxCode, pattern, serial };
         }
 
         const url = rawUrl || 'http://api.softdreams.vn/'; // Default to test (non-production only)
         if (!username || !password || !taxCode) {
-            throw new Error('EasyInvoice configuration is missing. Please configure in settings.');
+            throw new Error('Chưa cấu hình hoá đơn điện tử. Quản trị viên vào Cài đặt hệ thống → Xuất hóa đơn (EasyInvoice) để thiết lập.');
         }
 
         return { url, username, password, taxCode, pattern, serial };

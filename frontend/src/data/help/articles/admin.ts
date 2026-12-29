@@ -618,7 +618,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             'frontend/src/utils/deliveryNoticeHelper.ts:157',
         ],
         related: ['SAL-022'],
-        deepLink: { label: 'Cấu hình Email (SMTP)', path: '/system/settings' },
+        deepLink: { label: 'Cài đặt hệ thống', path: '/system/settings' },
         steps: [
             {
                 title: 'Kiểm tra mẫu đang dùng',

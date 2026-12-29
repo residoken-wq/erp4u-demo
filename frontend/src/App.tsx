@@ -493,7 +493,7 @@ const AppShell: React.FC<AppShellProps> = ({
                 systemChildren.push(getItem(<Link to="/announcements">Thông báo nội bộ</Link>, 'announcements'));
             }
             if (hasPerm('SYSTEM')) {
-                systemChildren.push(getItem(<Link to="/system/settings">Cấu hình Email (SMTP)</Link>, 'sys_smtp'));
+                systemChildren.push(getItem(<Link to="/system/settings">Cài đặt hệ thống</Link>, 'sys_smtp'));
             }
             if (hasPerm('USERS')) {
                 systemChildren.push(getItem(<Link to="/system/logs">Nhật ký hoạt động</Link>, 'sys_logs'));
