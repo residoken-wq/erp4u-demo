@@ -33,7 +33,7 @@ import {
 import {
   DuplicateDetectionResult,
   DuplicateMatch,
-  findDuplicateProductGroups,
+  findDuplicateProductGroupsAsync,
   findSimilarProducts,
 } from './string-similarity.util';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
@@ -126,6 +126,7 @@ export class ProductsService implements OnModuleInit {
     private static readonly DUPLICATE_CACHE_MAX_ENTRIES = 50;
 
     private readonly duplicateCache = new Map<string, { value: DuplicateDetectionResult<any>; expiresAt: number }>();
+    private readonly duplicateInFlight = new Map<string, Promise<DuplicateDetectionResult<any>>>();
     private readonly hierarchyCache = new Map<string, { value: ProductHierarchyResult<HierarchyProductInput>; expiresAt: number }>();
     private readonly writeEpochBySchema = new Map<string, number>();
 
@@ -298,6 +299,23 @@ export class ProductsService implements OnModuleInit {
             this.duplicateCache.delete(key);
         }
 
+        // Gom các lần gọi đồng thời cùng khoá: chỉ tính một lần.
+        const inFlight = this.duplicateInFlight.get(key);
+        if (inFlight) return inFlight;
+        const promise = this.computeDuplicateDetection(key, params, v);
+        this.duplicateInFlight.set(key, promise);
+        try {
+            return await promise;
+        } finally {
+            this.duplicateInFlight.delete(key);
+        }
+    }
+
+    private async computeDuplicateDetection(
+        key: string,
+        params: { activeOnly: boolean; mode: ProductPageMode; threshold: number; sameCategoryOnly: boolean },
+        v: string,
+    ): Promise<DuplicateDetectionResult<any>> {
         let candidates: any[];
         if (params.mode === 'ROOT') {
             const hierarchy = await this.getHierarchyCached(params.activeOnly, v);
@@ -307,7 +325,7 @@ export class ProductsService implements OnModuleInit {
             candidates = this.filterRowsByMode(rows, params.mode);
         }
 
-        const raw = findDuplicateProductGroups(candidates, {
+        const raw = await findDuplicateProductGroupsAsync(candidates, {
             threshold: params.threshold,
             sameCategoryOnly: params.sameCategoryOnly,
         });

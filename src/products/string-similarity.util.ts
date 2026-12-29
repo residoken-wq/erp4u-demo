@@ -166,6 +166,10 @@ interface PreparedName {
   unaccentBigrams: Uint32Array;
   normWordIds: Int32Array;
   unaccentWordIds: Int32Array;
+  normIds: Uint16Array;
+  unaccentIds: Uint16Array;
+  normPeq: Peq | null;
+  unaccentPeq: Peq | null;
 }
 
 function toCharCodes(str: string): Uint16Array {
@@ -204,7 +208,20 @@ function toSortedWordIds(str: string, wordDict: Map<string, number>): Int32Array
   return ids;
 }
 
-function prepareName(name: string, wordDict: Map<string, number>): PreparedName | null {
+function toAlphabetIds(codes: Uint16Array, alphabet: Map<number, number>): Uint16Array {
+  const ids = new Uint16Array(codes.length);
+  for (let i = 0; i < codes.length; i++) {
+    let id = alphabet.get(codes[i]);
+    if (id === undefined) {
+      id = alphabet.size;
+      alphabet.set(codes[i], id);
+    }
+    ids[i] = id;
+  }
+  return ids;
+}
+
+function prepareName(name: string, wordDict: Map<string, number>, alphabet: Map<number, number>): PreparedName | null {
   if (!name) return null;
   const raw = name.trim();
   if (!raw) return null;
@@ -222,6 +239,10 @@ function prepareName(name: string, wordDict: Map<string, number>): PreparedName 
     unaccentBigrams: toSortedBigrams(unaccentCodes),
     normWordIds: toSortedWordIds(norm, wordDict),
     unaccentWordIds: toSortedWordIds(unaccent, wordDict),
+    normIds: toAlphabetIds(normCodes, alphabet),
+    unaccentIds: toAlphabetIds(unaccentCodes, alphabet),
+    normPeq: null,
+    unaccentPeq: null,
   };
 }
 
@@ -267,6 +288,80 @@ function sortedIntersectionCountI32(a: Int32Array, b: Int32Array): number {
     }
   }
   return hits;
+}
+
+/** Bảng bit khớp ký tự cho thuật toán Myers/Hyyrö: table[charId * blocks + block]. */
+export interface Peq {
+  length: number;
+  blocks: number;
+  table: Int32Array;
+}
+
+export function buildPeq(ids: ArrayLike<number>, alphabetSize: number): Peq {
+  const length = ids.length;
+  const blocks = Math.max(1, Math.ceil(length / 32));
+  const table = new Int32Array(alphabetSize * blocks);
+  for (let i = 0; i < length; i++) {
+    table[ids[i] * blocks + (i >>> 5)] |= 1 << (i & 31);
+  }
+  return { length, blocks, table };
+}
+
+/** Khoảng cách Levenshtein chính xác (Myers 1999, Hyyrö nhiều khối) giữa pattern và chuỗi id ký tự. */
+export function levenshteinMyers(pat: Peq, text: ArrayLike<number>, pv: Int32Array, mv: Int32Array): number {
+  const m = pat.length;
+  const n = text.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const blocks = pat.blocks;
+  const table = pat.table;
+  for (let b = 0; b < blocks; b++) {
+    pv[b] = -1;
+    mv[b] = 0;
+  }
+  const lastHigh = (m - 1) & 31;
+  let score = m;
+  for (let j = 0; j < n; j++) {
+    const base = text[j] * blocks;
+    let hin = 1;
+    for (let b = 0; b < blocks; b++) {
+      let eq = table[base + b];
+      const pvb = pv[b];
+      const mvb = mv[b];
+      const xv = eq | mvb;
+      eq |= hin >>> 31;
+      const xh = ((((eq & pvb) + pvb) ^ pvb) | eq) | 0;
+      let ph = mvb | ~(xh | pvb);
+      let mh = pvb & xh;
+      const hb = b === blocks - 1 ? lastHigh : 31;
+      const hout = ((ph >>> hb) & 1) - ((mh >>> hb) & 1);
+      ph <<= 1;
+      mh <<= 1;
+      mh |= hin >>> 31;
+      ph |= (hin + 1) >> 1;
+      pv[b] = mh | ~(xv | ph);
+      mv[b] = ph & xv;
+      hin = hout;
+      if (b === blocks - 1) score += hout;
+    }
+  }
+  return score;
+}
+
+function levenshteinSimMyers(
+  pat: Peq,
+  patCodes: Uint16Array,
+  text: Uint16Array, // id ký tự (cùng độ dài với mã ký tự)
+  pv: Int32Array,
+  mv: Int32Array,
+): number {
+  const lenA = patCodes.length;
+  const lenB = text.length;
+  if (!lenA && !lenB) return 1.0;
+  if (!lenA || !lenB) return 0.0;
+  const maxLen = lenA > lenB ? lenA : lenB;
+  const dist = levenshteinMyers(pat, text, pv, mv);
+  return Math.max(0, 1 - dist / maxLen);
 }
 
 function levenshteinSimCodes(
@@ -317,13 +412,17 @@ function dicePrepared(
   strB: string,
   bigramsA: Uint32Array,
   bigramsB: Uint32Array,
+  precomputedIntersection?: number,
 ): number {
   if (!strA || !strB) return 0;
   if (strA === strB) return 1.0;
   if (strA.length < 2 || strB.length < 2) {
     return strA === strB ? 1.0 : (strA.includes(strB) || strB.includes(strA) ? 0.6 : 0);
   }
-  const intersectionSize = sortedIntersectionCountU32(bigramsA, bigramsB);
+  const intersectionSize =
+    precomputedIntersection !== undefined
+      ? precomputedIntersection
+      : sortedIntersectionCountU32(bigramsA, bigramsB);
   return (2.0 * intersectionSize) / (bigramsA.length + bigramsB.length);
 }
 
@@ -333,11 +432,93 @@ function wordOverlapPrepared(wordsA: Int32Array, wordsB: Int32Array): number {
   return (2.0 * matched) / (wordsA.length + wordsB.length);
 }
 
+/** Cận trên của levenshteinSimilarity dựa trên chênh lệch độ dài và số bigram chung (bổ đề q-gram, q=2). */
+function levSimUpperBound(lenA: number, lenB: number, commonBigrams: number): number {
+  if (lenA === 0 || lenB === 0) return 1.0;
+  const maxLen = lenA > lenB ? lenA : lenB;
+  const diff = lenA > lenB ? lenA - lenB : lenB - lenA;
+  const x = maxLen - 1 - commonBigrams;
+  const byGrams = x > 0 ? (x + 1) >> 1 : 0; // ceil(x / 2)
+  const edLowerBound = byGrams > diff ? byGrams : diff;
+  return edLowerBound <= 0 ? 1.0 : 1 - edLowerBound / maxLen;
+}
+
+/** Sai số làm tròn 2 chữ số của điểm cuối (±0,005) cộng đệm an toàn. */
+const PRUNE_MARGIN = 0.006;
+
+function combineScore(
+  levA: number,
+  levU: number,
+  diceAccented: number,
+  wordAccented: number,
+  subRatio: number,
+  diceUnaccented: number,
+  wordUnaccented: number,
+): number {
+  // Viết bằng so sánh thay cho Math.max (đường nóng) — kết quả giống hệt.
+  let best = levA * 0.45 + diceAccented * 0.35 + wordAccented * 0.2;
+  const sub = subRatio * 0.9;
+  if (sub > best) best = sub;
+  if (wordAccented >= 0.8) {
+    const w = wordAccented * 0.6 + diceAccented * 0.4;
+    if (w > best) best = w;
+  }
+  let un = levU * 0.45 + diceUnaccented * 0.35 + wordUnaccented * 0.2;
+  if (wordUnaccented >= 0.8) {
+    const w = wordUnaccented * 0.6 + diceUnaccented * 0.4;
+    if (w > un) un = w;
+  }
+  un *= 0.95;
+  return un > best ? un : best;
+}
+
+/**
+ * Cận trên điểm của cặp (a, b) chỉ từ độ dài và số bigram/từ chung chính xác (không chạy Levenshtein).
+ * Chỉ dùng khi cả hai tên có >= 2 ký tự (norm và unaccent).
+ */
+function pairScoreUpperBound(
+  a: PreparedName,
+  b: PreparedName,
+  interNormGram: number,
+  interUnGram: number,
+  interNormWord: number,
+  interUnWord: number,
+): number {
+  const gramsNorm = a.normBigrams.length + b.normBigrams.length;
+  const gramsUn = a.unaccentBigrams.length + b.unaccentBigrams.length;
+  const wordsNorm = a.normWordIds.length + b.normWordIds.length;
+  const wordsUn = a.unaccentWordIds.length + b.unaccentWordIds.length;
+  const diceA = gramsNorm > 0 ? (2.0 * interNormGram) / gramsNorm : 0;
+  const diceU = gramsUn > 0 ? (2.0 * interUnGram) / gramsUn : 0;
+  const wordA = wordsNorm > 0 ? (2.0 * interNormWord) / wordsNorm : 0;
+  const wordU = wordsUn > 0 ? (2.0 * interUnWord) / wordsUn : 0;
+  const la = a.normCodes.length;
+  const lb = b.normCodes.length;
+  const minBigramsNorm = a.normBigrams.length < b.normBigrams.length ? a.normBigrams.length : b.normBigrams.length;
+  // Chứa nhau => mọi bigram của chuỗi ngắn đều có mặt trong chuỗi dài.
+  const subUB = interNormGram >= minBigramsNorm ? (la < lb ? la / lb : lb / la) : 0;
+  return combineScore(
+    levSimUpperBound(la, lb, interNormGram),
+    levSimUpperBound(a.unaccentCodes.length, b.unaccentCodes.length, interUnGram),
+    diceA,
+    wordA,
+    subUB,
+    diceU,
+    wordU,
+  );
+}
+
+/**
+ * Điểm tương đồng giữa hai tên đã chuẩn bị. Khi `minScore` > 0, các cặp chắc chắn có điểm < minScore
+ * được loại sớm (trả 0) mà không chạy Levenshtein đầy đủ; cặp đạt ngưỡng cho kết quả y hệt bản đầy đủ.
+ */
 function calculatePreparedSimilarity(
   p1: PreparedName,
   p2: PreparedName,
   v0: Int32Array,
   v1: Int32Array,
+  alphabetSize: number,
+  minScore: number = 0,
 ): number {
   if (p1.rawLower === p2.rawLower) return 1.0;
   if (!p1.norm || !p2.norm) return 0;
@@ -348,27 +529,33 @@ function calculatePreparedSimilarity(
     ? Math.min(p1.norm.length, p2.norm.length) / Math.max(p1.norm.length, p2.norm.length)
     : 0;
 
-  const levAccented = levenshteinSimCodes(p1.normCodes, p2.normCodes, v0, v1);
-  const diceAccented = dicePrepared(p1.norm, p2.norm, p1.normBigrams, p2.normBigrams);
+  const interAccented = sortedIntersectionCountU32(p1.normBigrams, p2.normBigrams);
+  const diceAccented = dicePrepared(p1.norm, p2.norm, p1.normBigrams, p2.normBigrams, interAccented);
   const wordAccented = wordOverlapPrepared(p1.normWordIds, p2.normWordIds);
 
-  const levUnaccented = levenshteinSimCodes(p1.unaccentCodes, p2.unaccentCodes, v0, v1);
-  const diceUnaccented = dicePrepared(p1.unaccent, p2.unaccent, p1.unaccentBigrams, p2.unaccentBigrams);
+  const interUnaccented = sortedIntersectionCountU32(p1.unaccentBigrams, p2.unaccentBigrams);
+  const diceUnaccented = dicePrepared(p1.unaccent, p2.unaccent, p1.unaccentBigrams, p2.unaccentBigrams, interUnaccented);
   const wordUnaccented = wordOverlapPrepared(p1.unaccentWordIds, p2.unaccentWordIds);
 
-  const scoreAccented = Math.max(
-    levAccented * 0.45 + diceAccented * 0.35 + wordAccented * 0.2,
-    subRatio * 0.9,
-    wordAccented >= 0.8 ? wordAccented * 0.6 + diceAccented * 0.4 : 0,
-  );
+  const scoreOf = (levA: number, levU: number): number =>
+    combineScore(levA, levU, diceAccented, wordAccented, subRatio, diceUnaccented, wordUnaccented);
 
-  const scoreUnaccented =
-    Math.max(
-      levUnaccented * 0.45 + diceUnaccented * 0.35 + wordUnaccented * 0.2,
-      wordUnaccented >= 0.8 ? wordUnaccented * 0.6 + diceUnaccented * 0.4 : 0,
-    ) * 0.95;
+  if (minScore > 0) {
+    const ub = scoreOf(
+      levSimUpperBound(p1.normCodes.length, p2.normCodes.length, interAccented),
+      levSimUpperBound(p1.unaccentCodes.length, p2.unaccentCodes.length, interUnaccented),
+    );
+    if (ub < minScore - PRUNE_MARGIN) return 0;
+  }
 
-  const finalScore = Math.max(scoreAccented, scoreUnaccented);
+  if (!p1.normPeq) p1.normPeq = buildPeq(p1.normIds, alphabetSize);
+  const levAccented = levenshteinSimMyers(p1.normPeq, p1.normCodes, p2.normIds, v0, v1);
+  let levUnaccented = levAccented;
+  if (!(p1.unaccent === p1.norm && p2.unaccent === p2.norm)) {
+    if (!p1.unaccentPeq) p1.unaccentPeq = buildPeq(p1.unaccentIds, alphabetSize);
+    levUnaccented = levenshteinSimMyers(p1.unaccentPeq, p1.unaccentCodes, p2.unaccentIds, v0, v1);
+  }
+  const finalScore = scoreOf(levAccented, levUnaccented);
   return Math.min(1.0, Math.max(0, Math.round(finalScore * 100) / 100));
 }
 
@@ -412,10 +599,18 @@ export const calculateNameSimilarity = (name1: string, name2: string): number =>
   return Math.min(1.0, Math.max(0, Math.round(finalScore * 100) / 100));
 };
 
-export const findDuplicateProductGroups = <T extends { id: number; name?: string | null; category_id?: number | null }>(
+/** Thời gian tối đa (ms) một lát tính toán trước khi nhường event loop ở bản async. */
+const DUPLICATE_SLICE_MS = 8;
+
+/**
+ * Lõi gom nhóm dạng generator: `yield` sau mỗi lát ~8ms để bản async nhường event loop.
+ * Chặn ứng viên: (1) sameCategoryOnly chỉ so SP cùng danh mục (hoặc thiếu danh mục);
+ * (2) loại cặp có cận trên điểm < ngưỡng trước khi chạy Levenshtein (xem levSimUpperBound) — kết quả không đổi.
+ */
+function* duplicateGroupsCore<T extends { id: number; name?: string | null; category_id?: number | null }>(
   products: T[],
-  options: DuplicateDetectionOptions = {},
-): DuplicateDetectionResult<T> => {
+  options: DuplicateDetectionOptions,
+): Generator<void, DuplicateDetectionResult<T>, void> {
   const threshold = options.threshold !== undefined ? options.threshold : 0.5;
   const sameCategoryOnly = options.sameCategoryOnly || false;
 
@@ -425,13 +620,14 @@ export const findDuplicateProductGroups = <T extends { id: number; name?: string
 
   const n = products.length;
   const wordDict = new Map<string, number>();
+  const alphabet = new Map<number, number>();
   const matchesMap = new Map<number, DuplicateMatch<T>[]>();
   const prepared: (PreparedName | null)[] = new Array(n);
   let maxStrLen = 0;
 
   for (let i = 0; i < n; i++) {
     matchesMap.set(products[i].id, []);
-    const prep = products[i].name ? prepareName(products[i].name!, wordDict) : null;
+    const prep = products[i].name ? prepareName(products[i].name!, wordDict, alphabet) : null;
     prepared[i] = prep;
     if (prep) {
       if (prep.norm.length > maxStrLen) maxStrLen = prep.norm.length;
@@ -464,26 +660,134 @@ export const findDuplicateProductGroups = <T extends { id: number; name?: string
     }
   };
 
+  // ---- Chặn ứng viên bằng chỉ mục đảo (bigram & từ), tính chính xác số phần tử chung ----
+  // Cặp không chung bigram/từ nào có điểm <= 0,45 (xem pairScoreUpperBound) nên bị loại khi ngưỡng cao hơn.
+  // Tên quá ngắn (<2 ký tự) có nhánh tính riêng => luôn là ứng viên (special).
+  type Posting = { js: number[]; cs: number[] };
+  const makeIndex = () => new Map<number, Posting>();
+  const idxNormGram = makeIndex();
+  const idxUnGram = makeIndex();
+  const idxNormWord = makeIndex();
+  const idxUnWord = makeIndex();
+  const addToIndex = (index: Map<number, Posting>, sorted: ArrayLike<number>, owner: number) => {
+    let k = 0;
+    while (k < sorted.length) {
+      let e = k + 1;
+      while (e < sorted.length && sorted[e] === sorted[k]) e++;
+      let post = index.get(sorted[k]);
+      if (!post) index.set(sorted[k], (post = { js: [], cs: [] }));
+      post.js.push(owner);
+      post.cs.push(e - k);
+      k = e;
+    }
+  };
+  const countShared = (index: Map<number, Posting>, sorted: ArrayLike<number>, counts: Int32Array, mark: (j: number) => void) => {
+    let k = 0;
+    while (k < sorted.length) {
+      let e = k + 1;
+      while (e < sorted.length && sorted[e] === sorted[k]) e++;
+      const post = index.get(sorted[k]);
+      if (post) {
+        const ci = e - k;
+        for (let q = 0; q < post.js.length; q++) {
+          const j = post.js[q];
+          counts[j] += ci < post.cs[q] ? ci : post.cs[q];
+          mark(j);
+        }
+      }
+      k = e;
+    }
+  };
+
+  const isSpecial = (pp: PreparedName) => pp.norm.length < 2 || pp.unaccent.length < 2;
+  const allCandidatesPossible = threshold - PRUNE_MARGIN <= 0.45;
+  const cNormGram = new Int32Array(n);
+  const cUnGram = new Int32Array(n);
+  const cNormWord = new Int32Array(n);
+  const cUnWord = new Int32Array(n);
+  const stamp = new Int32Array(n).fill(-1);
+  const validBefore: number[] = []; // mọi chỉ số hợp lệ đã xử lý (tăng dần)
+  const specialBefore: number[] = [];
+
+  let sliceStart = performance.now();
   for (let i = 0; i < n; i++) {
     const p1 = products[i];
     const prep1 = prepared[i];
     if (!p1.name || !prep1) continue;
+    const special1 = isSpecial(prep1);
 
-    for (let j = i + 1; j < n; j++) {
-      const p2 = products[j];
-      const prep2 = prepared[j];
-      if (!p2.name || !prep2) continue;
+    let candidates: number[];
+    const touched: number[] = [];
+    if (special1) {
+      candidates = validBefore;
+    } else {
+      const mark = (j: number) => {
+        if (stamp[j] !== i) {
+          stamp[j] = i;
+          touched.push(j);
+        }
+      };
+      countShared(idxNormGram, prep1.normBigrams, cNormGram, mark);
+      countShared(idxUnGram, prep1.unaccentBigrams, cUnGram, mark);
+      countShared(idxNormWord, prep1.normWordIds, cNormWord, mark);
+      countShared(idxUnWord, prep1.unaccentWordIds, cUnWord, mark);
+      for (let q = 0; q < specialBefore.length; q++) mark(specialBefore[q]);
+      if (allCandidatesPossible) {
+        candidates = validBefore;
+      } else {
+        touched.sort((a, b) => a - b);
+        candidates = touched;
+      }
+    }
+
+    for (let ci = 0; ci < candidates.length; ci++) {
+      const j = candidates[ci];
+      const p2 = products[j]; // chỉ số nhỏ hơn (thứ tự gốc: (j, i) với j < i)
+      const prep2 = prepared[j]!;
 
       if (sameCategoryOnly && p1.category_id && p2.category_id && p1.category_id !== p2.category_id) {
         continue;
       }
 
-      const sim = calculatePreparedSimilarity(prep1, prep2, v0, v1);
-      if (sim >= threshold) {
-        matchesMap.get(p1.id)!.push({ product: p2, similarity: sim });
-        matchesMap.get(p2.id)!.push({ product: p1, similarity: sim });
-        union(i, j);
+      if (!special1 && !isSpecial(prep2)) {
+        // Cận trên điểm từ các số đếm chính xác; không đủ ngưỡng thì bỏ qua cả Levenshtein.
+        const ub = pairScoreUpperBound(
+          prep2,
+          prep1,
+          cNormGram[j],
+          cUnGram[j],
+          cNormWord[j],
+          cUnWord[j],
+        );
+        if (ub < threshold - PRUNE_MARGIN) continue;
       }
+
+      const sim = calculatePreparedSimilarity(prep2, prep1, v0, v1, alphabet.size, threshold);
+      if (sim >= threshold) {
+        matchesMap.get(p2.id)!.push({ product: p1, similarity: sim });
+        matchesMap.get(p1.id)!.push({ product: p2, similarity: sim });
+        union(j, i);
+      }
+    }
+
+    // reset bộ đếm cho các j đã chạm tới & thêm i vào chỉ mục
+    for (let q = 0; q < touched.length; q++) {
+      const j = touched[q];
+      cNormGram[j] = 0;
+      cUnGram[j] = 0;
+      cNormWord[j] = 0;
+      cUnWord[j] = 0;
+    }
+    addToIndex(idxNormGram, prep1.normBigrams, i);
+    addToIndex(idxUnGram, prep1.unaccentBigrams, i);
+    addToIndex(idxNormWord, prep1.normWordIds, i);
+    addToIndex(idxUnWord, prep1.unaccentWordIds, i);
+    validBefore.push(i);
+    if (special1) specialBefore.push(i);
+
+    if (performance.now() - sliceStart > DUPLICATE_SLICE_MS) {
+      yield;
+      sliceStart = performance.now();
     }
   }
 
@@ -552,6 +856,30 @@ export const findDuplicateProductGroups = <T extends { id: number; name?: string
     totalDuplicates: duplicateProducts.length,
     totalGroups: groups.length,
   };
+}
+
+export const findDuplicateProductGroups = <T extends { id: number; name?: string | null; category_id?: number | null }>(
+  products: T[],
+  options: DuplicateDetectionOptions = {},
+): DuplicateDetectionResult<T> => {
+  const gen = duplicateGroupsCore(products, options);
+  let step = gen.next();
+  while (!step.done) step = gen.next();
+  return step.value;
+};
+
+/** Bản không chặn event loop: nhường (setImmediate) giữa các lát tính toán. Kết quả y hệt bản đồng bộ. */
+export const findDuplicateProductGroupsAsync = async <T extends { id: number; name?: string | null; category_id?: number | null }>(
+  products: T[],
+  options: DuplicateDetectionOptions = {},
+): Promise<DuplicateDetectionResult<T>> => {
+  const gen = duplicateGroupsCore(products, options);
+  let step = gen.next();
+  while (!step.done) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    step = gen.next();
+  }
+  return step.value;
 };
 
 export const findSimilarProducts = <T extends { id?: number; name?: string | null; sku?: string | null; category_id?: number | null }>(
@@ -564,7 +892,8 @@ export const findSimilarProducts = <T extends { id?: number; name?: string | nul
   const sameCategoryOnly = options.sameCategoryOnly || false;
 
   const wordDict = new Map<string, number>();
-  const targetPrep = prepareName(targetProduct.name, wordDict);
+  const alphabet = new Map<number, number>();
+  const targetPrep = prepareName(targetProduct.name, wordDict, alphabet);
   if (!targetPrep) return [];
 
   let maxLen = Math.max(targetPrep.norm.length, targetPrep.unaccent.length);
@@ -577,7 +906,7 @@ export const findSimilarProducts = <T extends { id?: number; name?: string | nul
     if (sameCategoryOnly && targetProduct.category_id && p.category_id && targetProduct.category_id !== p.category_id) {
       continue;
     }
-    const prep = prepareName(p.name, wordDict);
+    const prep = prepareName(p.name, wordDict, alphabet);
     preps[i] = prep;
     if (prep) {
       if (prep.norm.length > maxLen) maxLen = prep.norm.length;
@@ -592,7 +921,7 @@ export const findSimilarProducts = <T extends { id?: number; name?: string | nul
   for (let i = 0; i < allProducts.length; i++) {
     const prep = preps[i];
     if (!prep) continue;
-    const sim = calculatePreparedSimilarity(targetPrep, prep, v0, v1);
+    const sim = calculatePreparedSimilarity(targetPrep, prep, v0, v1, alphabet.size);
     if (sim >= threshold) {
       matches.push({ product: allProducts[i], similarity: sim });
     }

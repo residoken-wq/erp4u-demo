@@ -11,11 +11,83 @@ import {
 import {
   calculateNameSimilarity,
   findDuplicateProductGroups,
+  findDuplicateProductGroupsAsync,
   findSimilarProducts,
+  levenshteinDistance,
+  levenshteinMyers,
+  buildPeq,
 } from '../string-similarity.util';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const feSimilarity = require('../../../frontend/src/utils/stringSimilarity');
+
+describe('Pruned duplicate detection equals full FE algorithm (PAGING-PR6-PERF)', () => {
+  const makeRandomCatalog = (count: number, seed: number) => {
+    let state = seed >>> 0;
+    const rnd = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+    const pick = <T,>(arr: T[]) => arr[Math.floor(rnd() * arr.length)];
+    const nouns = ['Áo Thun', 'Quần Jean', 'Balo', 'Giày', 'Túi Xách', 'Mũ Lưỡi Trai', 'Ví Da', 'Đồng Hồ'];
+    const adjs = ['Cotton', 'Chống Nước', 'Thể Thao', 'Đen', 'Trắng', 'Nam', 'Nữ', 'Cao Cấp', 'Mẫu 1', 'L', 'XL'];
+    return Array.from({ length: count }, (_, i) => {
+      let name = `${pick(nouns)} ${pick(adjs)} ${pick(adjs)}`;
+      const r = rnd();
+      if (r < 0.15) name = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+      else if (r < 0.25) name = name.toUpperCase();
+      else if (r < 0.3) name = `${name} - ${Math.floor(rnd() * 5)}`;
+      else if (r < 0.33) name = pick(['A', 'b', '', 'x1']);
+      return {
+        id: i + 1,
+        sku: `RND-${i + 1}`,
+        name: name || null,
+        category_id: rnd() < 0.2 ? null : Math.floor(rnd() * 4) + 1,
+      };
+    });
+  };
+
+  it.each([0.3, 0.5, 0.8])('matches FE full O(n^2) result on 600 seeded products at threshold %s', async (threshold) => {
+    const catalog = makeRandomCatalog(600, 20261229);
+    for (const sameCategoryOnly of [false, true]) {
+      const fe = feSimilarity.findDuplicateProductGroups(catalog, { threshold, sameCategoryOnly });
+      const be = findDuplicateProductGroups(catalog, { threshold, sameCategoryOnly });
+      const beAsync = await findDuplicateProductGroupsAsync(catalog, { threshold, sameCategoryOnly });
+      expect(fe.totalGroups).toBeGreaterThan(0);
+      expect(JSON.stringify(be)).toBe(JSON.stringify(fe));
+      expect(JSON.stringify(beAsync)).toBe(JSON.stringify(fe));
+    }
+  }, 120000);
+
+  it('Myers bit-parallel Levenshtein equals the classic DP (short and >32 char strings)', () => {
+    let state = 99;
+    const rnd = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+    const rndStr = (len: number) => Array.from({ length: len }, () => 'abcde '[Math.floor(rnd() * 6)]).join('');
+    const pv = new Int32Array(64);
+    const mv = new Int32Array(64);
+    for (let t = 0; t < 400; t++) {
+      const a = rndStr(1 + Math.floor(rnd() * 90));
+      const b = rndStr(1 + Math.floor(rnd() * 90));
+      const alphabet = new Map<string, number>();
+      const ids = (x: string) => Array.from(x).map((c) => { if (!alphabet.has(c)) alphabet.set(c, alphabet.size); return alphabet.get(c)!; });
+      const ia = ids(a);
+      const ib = ids(b);
+      expect(levenshteinMyers(buildPeq(ia, alphabet.size), ib, pv, mv)).toBe(levenshteinDistance(a, b));
+    }
+  });
+
+  it('async version yields to the event loop while computing', async () => {
+    const catalog = makeRandomCatalog(1500, 7);
+    let ticks = 0;
+    const timer = setInterval(() => { ticks++; }, 1);
+    try {
+      await findDuplicateProductGroupsAsync(catalog, { threshold: 0.3 });
+    } finally {
+      clearInterval(timer);
+    }
+    expect(ticks).toBeGreaterThan(0);
+  }, 120000);
+});
 
 describe('String similarity FE/BE parity (PAGING-PR6)', () => {
   const sampleCatalog = [
@@ -419,7 +491,41 @@ describe('ProductsService & ProductsController summary/duplicates/similar + cach
     expect(warmSummary.group_count).toBeGreaterThan(0);
     expect(Number.isFinite(coldMs)).toBe(true);
     expect(Number.isFinite(warmMs)).toBe(true);
-  });
+  }, 120000);
+
+  it('benchmarks 5,000 synthetic products and coalesces concurrent computations', async () => {
+    const families = ['Áo Thun', 'Quần Jean', 'Balo Laptop', 'Giày Chạy', 'Túi Xách'];
+    const synthetic = Array.from({ length: 5000 }, (_, i) => {
+      const group = Math.floor(i / 5);
+      return {
+        id: i + 1,
+        sku: `BENCH5-${String(i + 1).padStart(4, '0')}`,
+        name: `${families[group % families.length]} G${String(group).padStart(4, '0')} Mẫu ${(i % 5) + 1}`,
+        category_id: (group % 10) + 1,
+        product_type: 'SINGLE',
+        is_active: true,
+        is_flagged: false,
+        cost_price: 1000,
+        base_price: 2000,
+        quantity_in_stock: 10,
+      };
+    });
+    const { service, productRepo } = createHarness(synthetic);
+    const pageParams = parseProductPageQuery({ page: '1', page_size: '20', mode: 'MAIN', duplicates: '1', threshold: '80' }, false);
+
+    const t0 = performance.now();
+    const [a, b] = await Promise.all([service.findPage(pageParams), service.findPage(pageParams)]);
+    const coldMs = Math.round(performance.now() - t0);
+    const t1 = performance.now();
+    const warmSummary = await service.getSummary(pageParams);
+    const warmMs = Math.round(performance.now() - t1);
+    console.log(`[PAGING-PR6-PERF BENCHMARK 5000 products] cold(2 concurrent)=${coldMs}ms, warmSummary=${warmMs}ms, total=${a.total}, groups=${warmSummary.group_count}`);
+    expect(b.total).toBe(a.total);
+    expect(a.total).toBe(warmSummary.duplicate_count);
+    // một lần tải ứng viên cho hai request đồng thời
+    const candidateLoads = productRepo.find.mock.calls.filter((c: any[]) => c[0]?.select?.includes('is_flagged') && !c[0].select.includes('cost_price')).length;
+    expect(candidateLoads).toBe(1);
+  }, 120000);
 
   it('places static summary/similar routes before :id and attaches #727 view permissions directly on methods', () => {
     const proto = ProductsController.prototype;
