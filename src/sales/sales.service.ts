@@ -2387,6 +2387,7 @@ export class SalesService {
         const sorted = ids.map(id => byId.get(id)).filter(Boolean);
         const items = sorted.length ? await this.prepareSalesOrders(sorted, scope) : [];
 
+        if (filter.withKpi === false) return { items, total, groups };
         const processingCount = groups.find(g => g.value === 'PROCESSING').count;
         const kpi = total ? await this.salesPageKpi(filtered, items, processingCount)
             : { totalRevenue: 0, totalPaid: 0, totalRemaining: 0, count: 0, processingCount };

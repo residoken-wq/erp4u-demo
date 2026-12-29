@@ -26,7 +26,7 @@ describe('GET /sales paging', () => {
         const controller = new SalesController(service as any);
         controller.findAll({ user }, undefined, undefined, { page: '2', q: ' A ' });
         expect(service.findPage).toHaveBeenCalledWith({
-            page: 2, pageSize: 20, q: ' A ', group: 'ALL', status: [], source: 'ALL', sort: 'order_date:desc',
+            page: 2, pageSize: 20, q: ' A ', group: 'ALL', status: [], source: 'ALL', sort: 'order_date:desc', withKpi: true,
         }, user);
         expect(parseSalesPageQuery({ page: '1', page_size: '100', sort: 'id:asc',
             status: 'MANUFACTURING_COMPLETED, PLANNED' })).toMatchObject({
@@ -40,7 +40,7 @@ describe('GET /sales paging', () => {
         { q: ['abc'] }, { q: 'a'.repeat(201) }, { from: '2026-02-29' }, { to: '2026-01-01T10:00' },
         { from: '2026-02-02', to: '2026-02-01' }, { group: 'CANCELLED' }, { source: 'ERP' },
         { status: 'LEAD' }, { status: 'QUOTATION,' }, { status: ['SO_PENDING'] }, { lite: '1' },
-        { sort: 'id' }, { sort: 'order_date:asc,other' },
+        { sort: 'id' }, { sort: 'order_date:asc,other' }, { with_kpi: 'false' }, { with_kpi: ['0'] },
     ])('rejects %j with HTTP 400', raw => {
         expect(() => parseSalesPageQuery({ page: '1', ...raw })).toThrow(BadRequestException);
     });
@@ -146,6 +146,19 @@ describe('SalesService.findPage vs SalesPage', () => {
                 expect(item.customer_id).toBeUndefined();
             }
         }
+    });
+
+    it('skips the KPI scan only for with_kpi=0 and preserves page data and group counts', async () => {
+        const { service } = make();
+        const scan = jest.spyOn(service as any, 'salesPageKpi');
+        const query = { page: '2', page_size: '2', sort: 'id:desc' };
+        const result = await service.findPage(parseSalesPageQuery({ ...query, with_kpi: '0' }), actor);
+        expect(scan).not.toHaveBeenCalled();
+        expect(result).not.toHaveProperty('kpi');
+        const { kpi, ...page } = await service.findPage(parseSalesPageQuery({ ...query, with_kpi: '1' }), actor);
+        expect(scan).toHaveBeenCalledTimes(1);
+        expect(kpi).toBeDefined();
+        expect(result).toEqual(page);
     });
 
     it('denies every aggregate when the actor has no scope', async () => {

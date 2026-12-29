@@ -142,6 +142,7 @@
     "src/utils/__tests__/manufacturerPriceHelper.test.ts",
     "src/utils/__tests__/salesOrderFilters.test.ts",
     "src/utils/__tests__/salesListState.test.ts",
+    "src/utils/__tests__/salesPage.test.ts",
     "src/utils/__tests__/columnVisibility.test.ts",
     "src/utils/__tests__/pricingPromo.test.ts",
     "src/utils/__tests__/salesImportPreview.test.ts",
