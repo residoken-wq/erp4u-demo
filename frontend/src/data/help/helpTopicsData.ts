@@ -611,7 +611,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/utils/salesOrderStatus.ts:5',
             'frontend/src/utils/salesOrderStatus.ts:13',
             'frontend/src/components/SalesOrderDetail.tsx:1910',
-            'frontend/src/components/sales/SalesDeliveries.tsx:105',
+            'frontend/src/components/sales/SalesDeliveries.tsx:106',
             'src/sales/sales.controller.ts:13',
             'src/sales/sales.controller.ts:14',
             'src/sales/sales.controller.ts:303',
