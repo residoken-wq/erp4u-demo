@@ -32,7 +32,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
     canSelectTopic
 }) => {
     const navigate = useNavigate();
-    const { videos: hookVideos } = useHelpContent();
+    const { videos: hookVideos, loading } = useHelpContent(videosProp === undefined);
     const mediaList = videosProp ?? hookVideos;
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
     const [selectedVideo, setActiveVideo] = useState<KnowledgeVideoItem | null>(null);
@@ -46,6 +46,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
         setIsVideoOpen(true);
     };
 
+    if (loading) return <span role="status">Đang tải video hướng dẫn…</span>;
     const filteredList = searchKnowledgeMedia(mediaList, searchTerm, selectedCategory, canSelectTopic);
 
     return (

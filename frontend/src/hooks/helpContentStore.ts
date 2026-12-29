@@ -30,6 +30,12 @@ export type HelpContentFetcher = () => Promise<{ data: HelpContentApiResponse }>
 let cachedSnapshot: HelpContentSnapshot | null = null;
 let inFlightPromise: Promise<HelpContentSnapshot> | null = null;
 let hasWarnedFallback = false;
+const listeners = new Set<() => void>();
+
+export function subscribeHelpContent(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 export function getCachedHelpContent(): HelpContentSnapshot | null {
   return cachedSnapshot;
@@ -39,6 +45,7 @@ export function resetHelpContentCache(): void {
   cachedSnapshot = null;
   inFlightPromise = null;
   hasWarnedFallback = false;
+  listeners.forEach(listener => listener());
 }
 
 function warnFallbackOnce(reason: string): void {
@@ -67,7 +74,7 @@ export async function loadHelpContentOnce(
     return inFlightPromise;
   }
 
-  inFlightPromise = (async () => {
+  const request = (async () => {
     try {
       const res = await fetcher();
       const payload = res?.data;
@@ -88,7 +95,6 @@ export async function loadHelpContentOnce(
             topics: payload.articles,
             videos: payload.videos,
           };
-          cachedSnapshot = snapshot;
           return snapshot;
         }
       } else if (payload && payload.source === 'bundle') {
@@ -103,7 +109,6 @@ export async function loadHelpContentOnce(
         topics: fallbackTopics,
         videos: fallbackVideos,
       };
-      cachedSnapshot = bundleSnapshot;
       return bundleSnapshot;
     } catch (err: any) {
       warnFallbackOnce(err?.message || 'network-error');
@@ -113,12 +118,18 @@ export async function loadHelpContentOnce(
         topics: fallbackTopics,
         videos: fallbackVideos,
       };
-      cachedSnapshot = fallbackSnapshot;
       return fallbackSnapshot;
-    } finally {
-      inFlightPromise = null;
     }
-  })();
+  })().then(snapshot => {
+    // A response from before logout must not replace the next session's cache.
+    if (inFlightPromise === request) {
+      inFlightPromise = null;
+      cachedSnapshot = snapshot;
+      listeners.forEach(listener => listener());
+    }
+    return snapshot;
+  });
 
-  return inFlightPromise;
+  inFlightPromise = request;
+  return request;
 }
