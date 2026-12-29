@@ -242,7 +242,7 @@
         "frontend/src/pages/PurchasingPage.tsx:1791",
         "frontend/src/components/purchasing/PurchaseReturnListPanel.tsx:208",
         "frontend/src/components/purchasing/PurchaseReturnListPanel.tsx:574",
-        "src/purchasing/purchasing.controller.ts:98",
+        "src/purchasing/purchasing.controller.ts:129",
         "src/inventory/inventory.controller.ts:130",
         "src/inventory/inventory.controller.ts:145",
         "src/inventory/purchase-returns.service.ts:2846",
@@ -731,11 +731,11 @@
         "frontend/src/components/purchasing/POPayments.tsx:428",
         "frontend/src/components/purchasing/POPayments.tsx:442",
         "frontend/src/components/purchasing/POPayments.tsx:565",
-        "src/purchasing/purchasing.controller.ts:47",
+        "src/purchasing/purchasing.controller.ts:78",
         "frontend/src/components/purchasing/POPayments.tsx:48",
         "frontend/src/components/purchasing/POPayments.tsx:531",
         "frontend/src/components/purchasing/POPayments.tsx:543",
-        "src/purchasing/purchasing.controller.ts:53",
+        "src/purchasing/purchasing.controller.ts:84",
         "src/finance/finance.service.ts:477"
       ],
       "related": [
@@ -953,7 +953,7 @@
         "frontend/src/pages/InventoryPage.tsx:684",
         "src/planning/planning.controller.ts:162",
         "src/planning/planning.service.ts:533",
-        "src/purchasing/purchasing.controller.ts:41",
+        "src/purchasing/purchasing.controller.ts:72",
         "src/qc/qc.controller.ts:15",
         "src/inventory/inventory.controller.ts:145"
       ],
@@ -2913,9 +2913,9 @@
         "frontend/src/App.tsx:632",
         "frontend/src/App.tsx:640",
         "frontend/src/pages/PurchasingPage.tsx:588",
-        "src/purchasing/purchasing.controller.ts:47",
-        "src/purchasing/purchasing.controller.ts:48",
-        "src/purchasing/purchasing.service.ts:283"
+        "src/purchasing/purchasing.controller.ts:78",
+        "src/purchasing/purchasing.controller.ts:79",
+        "src/purchasing/purchasing.service.ts:384"
       ],
       "related": [
         "BP-002",
@@ -2984,8 +2984,8 @@
         "frontend/src/components/purchasing/POPayments.tsx:226",
         "frontend/src/components/purchasing/POPayments.tsx:566",
         "frontend/src/components/purchasing/POPayments.tsx:588",
-        "src/purchasing/purchasing.controller.ts:50",
-        "src/purchasing/purchasing.controller.ts:68"
+        "src/purchasing/purchasing.controller.ts:81",
+        "src/purchasing/purchasing.controller.ts:99"
       ],
       "related": [
         "FIN-013",
@@ -6729,7 +6729,7 @@
         "frontend/src/App.tsx:352",
         "frontend/src/pages/PurchasingPage.tsx:129",
         "frontend/src/pages/PurchasingPage.tsx:577",
-        "src/purchasing/purchasing.controller.ts:28",
+        "src/purchasing/purchasing.controller.ts:31",
         "src/inventory/inventory.controller.ts:141"
       ],
       "related": [
@@ -7522,9 +7522,9 @@
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:751",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:755",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:763",
-        "src/purchasing/purchasing.controller.ts:15",
-        "src/purchasing/purchasing.controller.ts:47",
-        "src/purchasing/purchasing.controller.ts:86",
+        "src/purchasing/purchasing.controller.ts:18",
+        "src/purchasing/purchasing.controller.ts:78",
+        "src/purchasing/purchasing.controller.ts:117",
         "src/planning/planning.controller.ts:13",
         "src/planning/planning.controller.ts:142",
         "src/planning/planning.service.ts:259"
@@ -7629,11 +7629,11 @@
         "frontend/src/pages/PurchasingPage.tsx:1082",
         "frontend/src/pages/PurchasingPage.tsx:1083",
         "frontend/src/pages/PurchasingPage.tsx:1207",
-        "src/purchasing/purchasing.controller.ts:15",
-        "src/purchasing/purchasing.controller.ts:28",
-        "src/purchasing/purchasing.controller.ts:37",
-        "src/purchasing/purchasing.controller.ts:41",
-        "src/purchasing/purchasing.service.ts:1415"
+        "src/purchasing/purchasing.controller.ts:18",
+        "src/purchasing/purchasing.controller.ts:31",
+        "src/purchasing/purchasing.controller.ts:68",
+        "src/purchasing/purchasing.controller.ts:72",
+        "src/purchasing/purchasing.service.ts:1516"
       ],
       "related": [
         "INV-009",
@@ -7719,14 +7719,14 @@
         "frontend/src/pages/PortalPurchasePage.tsx:271",
         "frontend/src/pages/PortalPurchasePage.tsx:504",
         "frontend/src/pages/PortalPurchasePage.tsx:509",
-        "src/purchasing/purchasing.controller.ts:15",
-        "src/purchasing/purchasing.controller.ts:47",
-        "src/purchasing/purchasing.controller.ts:106",
-        "src/purchasing/purchasing.controller.ts:111",
-        "src/purchasing/purchasing.service.ts:1094",
-        "src/purchasing/purchasing.service.ts:1139",
-        "src/purchasing/purchasing.service.ts:1145",
-        "src/purchasing/purchasing.service.ts:1149"
+        "src/purchasing/purchasing.controller.ts:18",
+        "src/purchasing/purchasing.controller.ts:78",
+        "src/purchasing/purchasing.controller.ts:137",
+        "src/purchasing/purchasing.controller.ts:142",
+        "src/purchasing/purchasing.service.ts:1195",
+        "src/purchasing/purchasing.service.ts:1240",
+        "src/purchasing/purchasing.service.ts:1246",
+        "src/purchasing/purchasing.service.ts:1250"
       ],
       "related": [
         "INV-010",
@@ -7805,19 +7805,19 @@
         "frontend/src/pages/PurchasingPage.tsx:1346",
         "frontend/src/pages/PurchasingPage.tsx:1378",
         "frontend/src/pages/PurchasingPage.tsx:1865",
-        "src/purchasing/purchasing.controller.ts:15",
-        "src/purchasing/purchasing.controller.ts:28",
-        "src/purchasing/purchasing.controller.ts:47",
+        "src/purchasing/purchasing.controller.ts:18",
+        "src/purchasing/purchasing.controller.ts:31",
+        "src/purchasing/purchasing.controller.ts:78",
         "src/inventory/inventory.controller.ts:158",
         "src/purchasing/purchasing.controller.ts:12",
-        "src/purchasing/purchasing.controller.ts:25",
-        "src/purchasing/purchasing.controller.ts:44",
+        "src/purchasing/purchasing.controller.ts:28",
+        "src/purchasing/purchasing.controller.ts:75",
         "src/inventory/inventory.controller.ts:142",
         "frontend/src/pages/PurchasingPage.tsx:712",
         "frontend/src/pages/PurchasingPage.tsx:1318",
         "frontend/src/pages/PurchasingPage.tsx:1356",
-        "src/purchasing/purchasing.service.ts:484",
-        "src/purchasing/purchasing.service.ts:502"
+        "src/purchasing/purchasing.service.ts:585",
+        "src/purchasing/purchasing.service.ts:603"
       ],
       "related": [
         "INV-010",
@@ -7983,8 +7983,8 @@
         "src/inventory/inventory.controller.ts:146",
         "src/inventory/inventory.controller.ts:152",
         "src/inventory/inventory.controller.ts:161",
-        "src/purchasing/purchasing.controller.ts:15",
-        "src/purchasing/purchasing.controller.ts:47",
+        "src/purchasing/purchasing.controller.ts:18",
+        "src/purchasing/purchasing.controller.ts:78",
         "frontend/src/pages/PurchasingPage.tsx:702",
         "frontend/src/pages/PurchasingPage.tsx:859",
         "frontend/src/pages/PurchasingPage.tsx:942",
@@ -8006,7 +8006,7 @@
         "src/inventory/inventory.controller.ts:136",
         "src/inventory/inventory.controller.ts:145",
         "src/purchasing/purchasing.controller.ts:12",
-        "src/purchasing/purchasing.controller.ts:44",
+        "src/purchasing/purchasing.controller.ts:75",
         "frontend/src/pages/PurchasingPage.tsx:1247",
         "frontend/src/pages/PurchasingPage.tsx:619",
         "frontend/src/pages/PurchasingPage.tsx:624"
@@ -8108,8 +8108,8 @@
         "src/inventory/inventory.controller.ts:162",
         "src/inventory/inventory.controller.ts:168",
         "src/inventory/inventory.controller.ts:177",
-        "src/purchasing/purchasing.controller.ts:18",
-        "src/purchasing/purchasing.controller.ts:50",
+        "src/purchasing/purchasing.controller.ts:21",
+        "src/purchasing/purchasing.controller.ts:81",
         "frontend/src/pages/PurchasingPage.tsx:619"
       ],
       "related": [
@@ -9938,8 +9938,8 @@
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:568",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:751",
         "src/inventory/inventory.controller.ts:266",
-        "src/purchasing/purchasing.controller.ts:28",
-        "src/purchasing/purchasing.controller.ts:86",
+        "src/purchasing/purchasing.controller.ts:31",
+        "src/purchasing/purchasing.controller.ts:117",
         "src/planning/planning.controller.ts:13",
         "src/planning/planning.controller.ts:142",
         "src/planning/planning.controller.ts:143",
@@ -10088,8 +10088,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/purchasing/purchasing.service.ts:570",
-        "src/purchasing/purchasing.service.ts:584",
+        "src/purchasing/purchasing.service.ts:671",
+        "src/purchasing/purchasing.service.ts:685",
         "src/inventory/inventory.service.ts:2384",
         "src/inventory/inventory.service.ts:2392",
         "src/inventory/inventory.service.ts:1955",
@@ -10103,8 +10103,8 @@
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:376",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:424",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:704",
-        "src/purchasing/purchasing.controller.ts:67",
-        "src/purchasing/purchasing.controller.ts:86",
+        "src/purchasing/purchasing.controller.ts:98",
+        "src/purchasing/purchasing.controller.ts:117",
         "src/inventory/inventory.controller.ts:225",
         "src/inventory/inventory.controller.ts:266",
         "src/inventory/inventory.controller.ts:281",
@@ -10294,19 +10294,19 @@
         "frontend/src/pages/InventoryPage.tsx:1685",
         "frontend/src/pages/InventoryPage.tsx:2056",
         "frontend/src/pages/InventoryPage.tsx:2326",
-        "src/purchasing/purchasing.controller.ts:28",
-        "src/purchasing/purchasing.controller.ts:47",
+        "src/purchasing/purchasing.controller.ts:31",
+        "src/purchasing/purchasing.controller.ts:78",
         "src/inventory/inventory.controller.ts:146",
         "src/inventory/inventory.controller.ts:152",
         "src/inventory/inventory.controller.ts:161",
         "src/inventory/inventory.controller.ts:130",
         "src/inventory/inventory.controller.ts:136",
         "src/inventory/inventory.controller.ts:145",
-        "src/purchasing/purchasing.controller.ts:25",
-        "src/purchasing/purchasing.controller.ts:44",
+        "src/purchasing/purchasing.controller.ts:28",
+        "src/purchasing/purchasing.controller.ts:75",
         "frontend/src/pages/PurchasingPage.tsx:1247",
         "frontend/src/pages/PurchasingPage.tsx:1318",
-        "src/purchasing/purchasing.service.ts:484",
+        "src/purchasing/purchasing.service.ts:585",
         "frontend/src/pages/PurchasingPage.tsx:619"
       ],
       "related": [
@@ -10390,7 +10390,7 @@
         "src/qc/qc.controller.ts:21",
         "src/qc/qc.controller.ts:51",
         "src/qc/qc.controller.ts:71",
-        "src/purchasing/purchasing.controller.ts:28",
+        "src/purchasing/purchasing.controller.ts:31",
         "src/qc/qc.service.ts:92"
       ],
       "related": [
@@ -12372,7 +12372,7 @@
         "src/qc/qc.controller.ts:51",
         "src/qc/qc.controller.ts:58",
         "src/qc/qc.controller.ts:64",
-        "src/purchasing/purchasing.controller.ts:28",
+        "src/purchasing/purchasing.controller.ts:31",
         "src/qc/qc.service.ts:132"
       ],
       "related": [
@@ -13315,8 +13315,8 @@
         "frontend/src/components/purchasing/POPayments.tsx:557",
         "frontend/src/components/purchasing/POPayments.tsx:594",
         "frontend/src/components/purchasing/POPayments.tsx:600",
-        "src/purchasing/purchasing.controller.ts:15",
-        "src/purchasing/purchasing.controller.ts:47",
+        "src/purchasing/purchasing.controller.ts:18",
+        "src/purchasing/purchasing.controller.ts:78",
         "src/finance/finance.service.ts:476",
         "frontend/src/pages/SuppliersPage.tsx:423",
         "frontend/src/pages/SuppliersPage.tsx:540",
@@ -13539,9 +13539,9 @@
         "src/inventory/inventory.controller.ts:266",
         "src/inventory/inventory.controller.ts:281",
         "src/inventory/inventory.controller.ts:287",
-        "src/purchasing/purchasing.controller.ts:15",
-        "src/purchasing/purchasing.controller.ts:28",
-        "src/purchasing/purchasing.controller.ts:86",
+        "src/purchasing/purchasing.controller.ts:18",
+        "src/purchasing/purchasing.controller.ts:31",
+        "src/purchasing/purchasing.controller.ts:117",
         "src/common/utils/production-bom.ts:8",
         "src/common/utils/production-order-status.util.ts:134",
         "src/production/production.service.ts:528",
@@ -24615,7 +24615,7 @@
         "src/auth/permission-catalog.ts:27",
         "src/auth/default-group-templates.ts:61",
         "frontend/src/pages/PurchasingPage.tsx:1252",
-        "src/purchasing/purchasing.service.ts:294"
+        "src/purchasing/purchasing.service.ts:395"
       ],
       "related": [
         "INV-012",

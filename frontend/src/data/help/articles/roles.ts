@@ -203,7 +203,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'src/auth/permission-catalog.ts:27',
             'src/auth/default-group-templates.ts:61',
             'frontend/src/pages/PurchasingPage.tsx:1252',
-            'src/purchasing/purchasing.service.ts:294',
+            'src/purchasing/purchasing.service.ts:395',
         ],
         related: ['INV-012', 'COR-015', 'INV-010', 'INV-011', 'INV-013', 'BP-002', 'GLO-007', 'GLO-013'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/purchasing' },
