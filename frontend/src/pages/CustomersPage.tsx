@@ -24,7 +24,8 @@ const CustomersPage: React.FC = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(CUSTOMER_PAGE_SIZE);
     const [sortOrder, setSortOrder] = useState<'ascend' | 'descend'>('descend');
-    const [debouncedQ, setDebouncedQ] = useState('');
+    const [searchPending, setSearchPending] = useState(false);
+    const [refresh, setRefresh] = useState(0);
     const [parentOptions, setParentOptions] = useState<{ label: string; value: number }[]>([]);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
@@ -67,38 +68,50 @@ const CustomersPage: React.FC = () => {
 
     // Fetch Data (trang hiện tại, phân trang phía máy chủ)
     const gate = useRef(createLatestGate()).current;
-    const stateRef = useRef({ page, pageSize, q: debouncedQ, sortOrder, showInactive });
-    stateRef.current = { page, pageSize, q: debouncedQ, sortOrder, showInactive };
-    const fetchData = async () => {
-        const st = stateRef.current;
+    const fetchData = () => setRefresh(n => n + 1);
+    const changeSearch = (value: string) => {
+        gate.cancel();
+        setSearchPending(true);
+        setSearchText(value);
+    };
+    const changeShowInactive = (checked: boolean) => {
+        setShowInactive(checked);
+        setPage(1);
+    };
+
+    useEffect(() => {
+        if (!searchPending) return;
+        const timer = setTimeout(() => {
+            setPage(1);
+            setSearchPending(false);
+        }, CUSTOMER_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [searchText, searchPending]);
+
+    useEffect(() => {
+        if (searchPending) return;
+        const state = { page, pageSize, q: searchText, sortOrder, showInactive };
         setLoading(true);
-        try {
-            const res = await loadCustomerPage(
-                async (params, signal) => (await api.get('/customers', { params, signal })).data,
-                st, gate,
-            );
-            if (!res) return; // phản hồi cũ
+        loadCustomerPage(
+            async (params, signal) => (await api.get('/customers', { params, signal })).data,
+            state, gate,
+        ).then(res => {
+            if (!res) return;
+            if (res.page !== page) {
+                setPage(res.page);
+                return;
+            }
             setCustomers(res.items);
             setTotal(res.total);
-            if (res.page !== st.page) setPage(res.page);
             setLoading(false);
-        } catch (e: any) {
+        }).catch((e: any) => {
             if (e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') return;
             message.error('Lỗi tải dữ liệu');
             setLoading(false);
-        }
-    };
+        });
+        return () => gate.cancel();
+    }, [page, pageSize, sortOrder, searchText, searchPending, showInactive, refresh, gate]);
 
-    // Debounce q; đổi điều kiện thì về trang 1
-    useEffect(() => {
-        const t = setTimeout(() => {
-            if (searchText !== stateRef.current.q) { setDebouncedQ(searchText); setPage(1); }
-        }, CUSTOMER_SEARCH_DEBOUNCE_MS);
-        return () => clearTimeout(t);
-    }, [searchText]);
-
-    useEffect(() => { setPage(1); }, [showInactive]);
-    useEffect(() => { fetchData(); }, [page, pageSize, sortOrder, debouncedQ, showInactive]);
     useEffect(() => {
         api.get('/lookups/users').then(r => setUsers(r.data)).catch(() => setUsers([]));
     }, []);
@@ -204,7 +217,7 @@ const CustomersPage: React.FC = () => {
     };
 
     const columns = [
-        { title: 'Mã KH', dataIndex: 'code', width: 100, sorter: true, sortOrder, sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[], render: (t: any) => <b>{t}</b> },
+        { title: 'Mã KH', dataIndex: 'code', width: 100, sorter: true, sortOrder, showSorterTooltip: { title: 'Sắp theo thứ tự tạo (ID)' }, sortDirections: ['descend', 'ascend', 'descend'] as ('ascend' | 'descend')[], render: (t: any) => <b>{t}</b> },
         {
             title: 'Tên Khách Hàng', dataIndex: 'name',
             render: (t: any, r: any) => (
@@ -305,13 +318,13 @@ const CustomersPage: React.FC = () => {
                 extra={
                     isMobile ? (
                         <Space size={4}>
-                            <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
+                            <ShowInactiveSwitch checked={showInactive} onChange={changeShowInactive} />
                             {canCreate && <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setActiveTabKey('1'); setIsModalOpen(true); setHistoryOrders([]); }} />}
                             <Button icon={<ReloadOutlined />} onClick={fetchData} />
                         </Space>
                     ) : (
                         <Space>
-                            <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
+                            <ShowInactiveSwitch checked={showInactive} onChange={changeShowInactive} />
                             {canCreate && <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setActiveTabKey('1'); setIsModalOpen(true); setHistoryOrders([]); }}>Thêm Mới</Button>}
                             <Button icon={<ReloadOutlined />} onClick={fetchData}>Tải lại</Button>
                         </Space>
@@ -319,7 +332,7 @@ const CustomersPage: React.FC = () => {
                 }
             >
                 <div style={{ marginBottom: 16 }}>
-                    <Input placeholder="Tìm kiếm..." prefix={<SearchOutlined style={{ color: '#ccc' }} />} style={{ width: isMobile ? '100%' : 300 }} value={searchText} onChange={e => setSearchText(e.target.value)} allowClear />
+                    <Input placeholder="Tìm kiếm..." prefix={<SearchOutlined style={{ color: '#ccc' }} />} style={{ width: isMobile ? '100%' : 300 }} value={searchText} onChange={e => changeSearch(e.target.value)} allowClear />
                 </div>
                 <Table
                     columns={columns}

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Modal, Form, Input, Select, Alert, message, Button, Typography, Space } from 'antd';
 import { MailOutlined, RobotOutlined, SendOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { loadEmailCustomer } from './loadEmailCustomer';
 import usePermission from '../../hooks/usePermission';
 import { confirmDraft } from '../copilot/draftApi';
 import { mapDraftValidationErrors } from '../copilot/draftRoutes';
@@ -37,24 +38,20 @@ export const CustomerEmailModal: React.FC<CustomerEmailModalProps> = ({
   const canCreateSales = usePermission('SALES', 'create');
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
-  const [customer, setCustomer] = useState<any>(propCustomer || null);
+  const [loaded, setLoaded] = useState<any>(null);
+  const provided = propCustomer?.id === customerId ? propCustomer : null;
+  const customer = open ? provided ?? (loaded?.id === customerId ? loaded : null) : null;
 
-  // Tải chi tiết khách hàng nếu chưa có để lấy danh sách liên hệ & email
   useEffect(() => {
-    if (!open || !customerId) return;
-    if (propCustomer && propCustomer.id === customerId) {
-      setCustomer(propCustomer);
-      return;
-    }
-
-    api.get(`/customers/${customerId}`)
-      .then((res) => {
-        setCustomer(res.data);
-      })
-      .catch(() => {
-        message.error('Không thể tải thông tin khách hàng');
-      });
-  }, [open, customerId, propCustomer]);
+    setLoaded(null);
+    if (!open || !customerId || provided) return;
+    return loadEmailCustomer(
+      customerId,
+      async (id, signal) => (await api.get(`/customers/${id}`, { signal })).data,
+      setLoaded,
+      () => message.error('Không thể tải thông tin khách hàng'),
+    );
+  }, [open, customerId, provided]);
 
   // Danh sách các địa chỉ email hợp lệ của khách hàng và liên hệ đã lưu (không cho gõ tự do)
   const recipientOptions = useMemo(() => {
@@ -104,7 +101,7 @@ export const CustomerEmailModal: React.FC<CustomerEmailModalProps> = ({
     } else {
       form.resetFields();
     }
-  }, [open, initialPayload, form]);
+  }, [open, customerId, initialPayload, form]);
 
   const handleSubmit = async (values: any) => {
     if (!canCreateSales) return;

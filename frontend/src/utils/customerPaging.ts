@@ -27,9 +27,9 @@ export function lastValidPage(total: number, pageSize: number): number {
     return Math.max(1, Math.ceil(Math.max(0, total) / Math.max(1, pageSize)));
 }
 
-/** Trang rỗng nhưng total > 0 (vd. xoá dòng cuối): trả trang cần lùi về, ngược lại null. */
+/** Trang rỗng vượt quá trang cuối (kể cả total = 0): trả trang cần lùi về, ngược lại null. */
 export function pageToRetreatTo(page: number, total: number, itemCount: number, pageSize: number): number | null {
-    if (itemCount > 0 || total <= 0) return null;
+    if (itemCount > 0) return null;
     const last = lastValidPage(total, pageSize);
     return page > last ? last : null;
 }
@@ -39,6 +39,11 @@ export function createLatestGate() {
     let turn = 0;
     let ctrl: AbortController | null = null;
     return {
+        cancel() {
+            ++turn;
+            ctrl?.abort();
+            ctrl = null;
+        },
         begin() {
             ctrl?.abort();
             ctrl = new AbortController();
@@ -50,23 +55,17 @@ export function createLatestGate() {
 
 export type CustomerPageResult = { items: any[]; total: number };
 
-/** Tải một trang; tự lùi về trang cuối hợp lệ khi trang rỗng. Trả null nếu phản hồi đã cũ. */
+/** Tải một trang; báo trang cần lùi để effect tải đúng một lần. Trả null nếu phản hồi đã cũ. */
 export async function loadCustomerPage(
     get: (params: Record<string, string>, signal: AbortSignal) => Promise<CustomerPageResult>,
     state: CustomerPageState,
     gate: ReturnType<typeof createLatestGate>,
 ): Promise<{ items: any[]; total: number; page: number } | null> {
     const t = gate.begin();
-    let cur = state.page;
-    let res = await get(customerPageParams({ ...state, page: cur }), t.signal);
+    const res = await get(customerPageParams(state), t.signal);
     if (!t.isCurrent()) return null;
-    const back = pageToRetreatTo(cur, res.total, res.items.length, state.pageSize);
-    if (back !== null) {
-        cur = back;
-        res = await get(customerPageParams({ ...state, page: cur }), t.signal);
-        if (!t.isCurrent()) return null;
-    }
-    return { items: res.items, total: res.total, page: cur };
+    const back = pageToRetreatTo(state.page, res.total, res.items.length, state.pageSize);
+    return { ...res, page: back ?? state.page };
 }
 
 /** Tham số lookup công ty mẹ theo q, tách khỏi trạng thái bảng. */
