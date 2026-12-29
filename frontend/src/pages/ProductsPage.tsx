@@ -1,6 +1,8 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Popconfirm, Row, Col, Divider, Tabs, InputNumber, Tooltip, Space, Badge, Checkbox, DatePicker, Dropdown, Slider, Popover, Alert } from 'antd';
+import React, { useEffect, useLayoutEffect, useState, useMemo, useRef, useCallback } from 'react';
+import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Popconfirm, Row, Col, Divider, Tabs, InputNumber, Tooltip, Space, Badge, Checkbox, DatePicker, Dropdown, Slider, Popover, Alert, Spin } from 'antd';
 import type { MenuProps } from 'antd';
+import type { TablePaginationConfig } from 'antd/es/table';
+import type { FilterValue, SorterResult } from 'antd/es/table/interface';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, BuildOutlined, SettingOutlined, SyncOutlined, LinkOutlined, TagOutlined, FileTextOutlined, SendOutlined, ForkOutlined, ScissorOutlined, FolderOpenOutlined, EyeOutlined, PrinterOutlined, StarOutlined, StarFilled, BranchesOutlined, WarningOutlined, CloseCircleOutlined, ApartmentOutlined, HistoryOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
@@ -12,16 +14,44 @@ import { productsPackageFlags } from '../utils/productsPackageFlags';
 import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
 import { catalogListParams } from '../utils/catalogLifecycle';
 import {
-    findDuplicateProductGroups,
-    findSimilarProducts,
-    calculateNameSimilarity
-} from '../utils/stringSimilarity';
-import { buildProductHierarchy, matchesHierarchySearch } from '../utils/productHierarchy';
+    PRODUCTS_API_CAPABILITIES,
+    MAX_PRODUCT_CATEGORY_FILTER_IDS,
+    ProductsQueryState,
+    ProductViewMode,
+    ProductKindFilter,
+    ProductSortField,
+    ProductSortOrder,
+    buildProductsListParams,
+    buildProductsSummaryParams,
+    buildProductPrintParams,
+    buildProductSimilarParams,
+    buildDescendantsCacheKey,
+    normalizeCategoryIdsFilter,
+    sanitizeProductSortField,
+    resolveProductPrintPriceMode,
+    mergeSimilarModalItems,
+    MAX_SIMILAR_PAGE,
+    parseProductExportRows,
+    resolveValidPageAfterLoad,
+    resolveRefreshQueryState,
+    areProductsQueriesEqual,
+    areProductsSummaryQueriesEqual,
+    shouldRefetchProductsList,
+    productsQueryKey,
+    resolveProductsListView,
+    pickUntouchedFields,
+    shouldRefetchProductsSummary,
+    shouldShowBookingColumns,
+    isRequestAbortedError,
+    LatestRequestTracker,
+    exceedsProductCategoryLimit,
+    availableProductStock,
+    isRestrictedProductMode,
+} from '../utils/productsPaging';
 import { prepareProductSavePayload } from '../utils/comboCostHelper';
 import { buildVariantNaming } from '../utils/variantNaming';
 import { escapeHtml } from '../utils/sanitizeHtml';
 import { sanitizePrintImageUrl } from '../utils/portalPrintHtml';
-import { calculateAvailableStock } from '../utils/salesPayStockHelpers';
 
 // --- IMPORTS CÁC COMPONENT ĐÃ TÁCH ---
 import ProductBOMTab from '../components/products/ProductBOMTab';
@@ -41,18 +71,50 @@ const { Option } = Select;
 const SimilarNameWarning: React.FC<{
     form: any;
     editingItem: any;
-    data: any[];
-}> = ({ form, editingItem, data }) => {
+    showInactive: boolean;
+}> = ({ form, editingItem, showInactive }) => {
     const productName = Form.useWatch('name', form);
+    const [similarList, setSimilarList] = useState<any[]>([]);
+    const trackerRef = useRef(new LatestRequestTracker());
 
-    const similarList = useMemo(() => {
-        if (!productName || typeof productName !== 'string' || productName.trim().length < 3) return [];
-        return findSimilarProducts(
-            { id: editingItem?.id, sku: editingItem?.sku, name: productName },
-            data,
-            { threshold: 0.5 }
-        ).slice(0, 5);
-    }, [productName, editingItem, data]);
+    useEffect(() => {
+        trackerRef.current.abort();
+        setSimilarList([]);
+        if (!productName || typeof productName !== 'string' || productName.trim().length < 3) {
+            return;
+        }
+        const timer = setTimeout(async () => {
+            const { seq, signal } = trackerRef.current.next();
+            try {
+                const res = await api.get('/products/similar', {
+                    params: buildProductSimilarParams({
+                        name: productName,
+                        excludeId: editingItem?.id,
+                        threshold: 50,
+                        limit: 5,
+                        includeInactive: showInactive,
+                    }),
+                    signal,
+                });
+                if (!trackerRef.current.isCurrent(seq)) return;
+                setSimilarList(Array.isArray(res.data?.items) ? res.data.items : []);
+            } catch (err) {
+                if (isRequestAbortedError(err) || !trackerRef.current.isCurrent(seq)) return;
+                setSimilarList([]);
+            }
+        }, 300);
+
+        return () => {
+            clearTimeout(timer);
+            trackerRef.current.abort();
+        };
+    }, [productName, editingItem?.id, showInactive]);
+
+    useEffect(() => {
+        return () => {
+            trackerRef.current.abort();
+        };
+    }, []);
 
     if (similarList.length === 0) return null;
 
@@ -80,9 +142,20 @@ const SimilarNameWarning: React.FC<{
 
 const ProductsPage: React.FC = () => {
     const [data, setData] = useState<any[]>([]);
+    const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
+    const [total, setTotal] = useState<number>(0);
+    const [page, setPage] = useState<number>(1);
+    const [pageSize, setPageSize] = useState<number>(20);
+    const [sortField, setSortField] = useState<ProductSortField | null>(null);
+    const [sortOrder, setSortOrder] = useState<ProductSortOrder>(null);
+    const [columnCategoryIds, setColumnCategoryIds] = useState<number[]>([]);
     const [showInactive, setShowInactive] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
+    const [listErrorKey, setListErrorKey] = useState<string | null>(null);
+    const [detailLoadFailed, setDetailLoadFailed] = useState(false);
     const [searchText, setSearchText] = useState('');
+    const [debouncedQ, setDebouncedQ] = useState('');
     const isMobile = useMobile();
     const productModalWidth = useResponsiveModalWidth(1400);
     const variantAndBookingModalWidth = useResponsiveModalWidth(800);
@@ -90,17 +163,42 @@ const ProductsPage: React.FC = () => {
 
     // Advanced Filters
     const [filterCategory, setFilterCategory] = useState<number | null>(null);
-    const [filterType, setFilterType] = useState<string>('ALL'); // 'ALL', 'STANDARD', 'COMBO'
+    const [filterType, setFilterType] = useState<ProductKindFilter>('ALL'); // 'ALL', 'STANDARD', 'COMBO'
     const [filterMonth, setFilterMonth] = useState<string | null>(null); // YYYY-MM
-    const [bookingStats, setBookingStats] = useState<any>({});
-    const [statsLoading, setStatsLoading] = useState(false);
 
     // Duplicate Filter State
     const [duplicateFilterActive, setDuplicateFilterActive] = useState<boolean>(false);
+    const [duplicateThresholdInput, setDuplicateThresholdInput] = useState<number>(50); // % (30 -> 100)
     const [duplicateThreshold, setDuplicateThreshold] = useState<number>(50); // % (30 -> 100)
     const [duplicateSameCategoryOnly, setDuplicateSameCategoryOnly] = useState<boolean>(false);
     const [similarModalTarget, setSimilarModalTarget] = useState<any | null>(null);
+    const [similarModalThresholdInput, setSimilarModalThresholdInput] = useState<number>(50);
     const [similarModalThreshold, setSimilarModalThreshold] = useState<number>(50);
+    const [similarModalResults, setSimilarModalResults] = useState<any[]>([]);
+    const [similarModalTotal, setSimilarModalTotal] = useState<number>(0);
+    const [similarModalPage, setSimilarModalPage] = useState<number>(1);
+    const [similarModalHasMore, setSimilarModalHasMore] = useState<boolean>(false);
+    const [similarModalLoading, setSimilarModalLoading] = useState<boolean>(false);
+    const [similarModalLoadingMore, setSimilarModalLoadingMore] = useState<boolean>(false);
+
+    // Summary & Hierarchy Expansion State
+    const [summary, setSummary] = useState<{ root_count: number; duplicate_count: number; group_count: number }>({
+        root_count: 0,
+        duplicate_count: 0,
+        group_count: 0,
+    });
+    const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>([]);
+    const [descendantsCache, setDescendantsCache] = useState<Record<string, any[]>>({});
+    const [descendantsLoading, setDescendantsLoading] = useState<Record<string, boolean>>({});
+    const [variantsData, setVariantsData] = useState<any[]>([]);
+
+    const listTrackerRef = useRef(new LatestRequestTracker());
+    const summaryTrackerRef = useRef(new LatestRequestTracker());
+    const detailTrackerRef = useRef(new LatestRequestTracker());
+    const similarModalTrackerRef = useRef(new LatestRequestTracker());
+    const lastListQueryRef = useRef<ProductsQueryState | null>(null);
+    const lastSummaryQueryRef = useRef<ProductsQueryState | null>(null);
+    const descendantsTrackersRef = useRef<Map<string, LatestRequestTracker>>(new Map());
 
     // UI State
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -130,6 +228,7 @@ const ProductsPage: React.FC = () => {
     const { canView: canViewProduction, canCreate: canSyncBooking } = usePermission('PRODUCTION');
     const { isEnabled, loading: entLoading } = useEntitlements();
     const { hasProduction, canViewBooking } = productsPackageFlags({ entLoading, isEnabled, canViewProduction });
+    const showBookingColumns = shouldShowBookingColumns({ hasProduction, canViewProduction });
     const [processError, setProcessError] = useState('');
 
     // Booking Detail State
@@ -139,20 +238,44 @@ const ProductsPage: React.FC = () => {
     const [bookingDetailLoading, setBookingDetailLoading] = useState(false);
     const [bookingDetailFilter, setBookingDetailFilter] = useState<'ALL' | 'CONFIRMED'>('ALL');
 
+    const bookingDetailTracker = useRef(new LatestRequestTracker());
+    const activeBookingSku = useRef<string | null>(null);
+    const closeBookingDetail = useCallback(() => {
+        bookingDetailTracker.current.abort();
+        activeBookingSku.current = null;
+        setBookingDetailModalOpen(false);
+        setBookingDetailSku('');
+        setBookingDetailData([]);
+        setBookingDetailLoading(false);
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!canViewBooking) closeBookingDetail();
+        return () => bookingDetailTracker.current.abort();
+    }, [canViewBooking, closeBookingDetail]);
+
     const fetchBookingsBySku = async (sku: string, filter: 'ALL' | 'CONFIRMED' = 'ALL') => {
         if (!canViewBooking) return;
+        const { seq, signal } = bookingDetailTracker.current.next();
+        activeBookingSku.current = sku;
+        const isCurrent = () => activeBookingSku.current === sku && bookingDetailTracker.current.isCurrent(seq);
+        setBookingDetailSku(sku);
+        setBookingDetailModalOpen(true);
+        setBookingDetailData([]);
         setBookingDetailLoading(true);
         setBookingDetailFilter(filter);
         try {
-            const res = await api.get(`/planning/bookings/${encodeURIComponent(sku)}`);
+            const res = await api.get(`/planning/bookings/${encodeURIComponent(sku)}`, { signal });
+            if (!isCurrent()) return;
             const all = Array.isArray(res.data) ? res.data : [];
             setBookingDetailData(filter === 'CONFIRMED' ? all.filter((d: any) => d.booking_status === 'CONFIRMED') : all);
         } catch (e) {
-            setBookingDetailData([]);
-            setBookingDetailModalOpen(false);
+            if (!isCurrent() || isRequestAbortedError(e)) return;
+            closeBookingDetail();
             message.error((e as { response?: { status?: number } }).response?.status === 403 ? 'Cần quyền PRODUCTION:view để xem danh sách booking.' : 'Lỗi tải danh sách booking');
         } finally {
-            setBookingDetailLoading(false);
+            if (isCurrent()) setBookingDetailLoading(false);
+            bookingDetailTracker.current.complete(seq);
         }
     };
 
@@ -163,17 +286,8 @@ const ProductsPage: React.FC = () => {
         return categories.find(c => c.id === id)?.name || 'N/A';
     }
 
-    // 1. Fetch Master Data
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            const res = await api.get(`/products`, { params: catalogListParams(showInactive) });
-            setData(Array.isArray(res.data) ? res.data : []);
-        } catch {
-            message.error('Lỗi tải dữ liệu');
-        } finally {
-            setLoading(false);
-        }
+    // 1. Fetch Master Data (chỉ tải một lần khi mở trang)
+    const fetchMasterData = useCallback(async () => {
         try {
             const resCat = await api.get('/lookups/categories');
             const sortedCategories = Array.isArray(resCat.data)
@@ -195,9 +309,21 @@ const ProductsPage: React.FC = () => {
             const resSup = await api.get('/lookups/suppliers');
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
         } catch { message.error('Lỗi tải nhà cung cấp'); }
-    };
+    }, []);
 
-    useEffect(() => { fetchData(); }, [showInactive]);
+    useEffect(() => {
+        fetchMasterData();
+    }, [fetchMasterData]);
+
+    // Debounce q 300ms và về trang 1 khi đổi từ khóa
+    useEffect(() => {
+        if (searchText === debouncedQ) return;
+        const timer = setTimeout(() => {
+            setDebouncedQ(searchText);
+            setPage(1);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchText, debouncedQ]);
 
     useEffect(() => {
         setProcesses([]);
@@ -215,73 +341,446 @@ const ProductsPage: React.FC = () => {
         return () => { active = false; };
     }, [hasProduction, canViewProduction, processSearch]);
 
+    // Debounce ngưỡng trùng 300ms để tránh gửi request liên tục khi kéo slider
     useEffect(() => {
-        fetchBookingStats(filterMonth);
-    }, [filterMonth, canViewBooking]);
+        if (duplicateThresholdInput === duplicateThreshold) return;
+        const timer = setTimeout(() => {
+            setDuplicateThreshold(duplicateThresholdInput);
+            setPage(1);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [duplicateThresholdInput, duplicateThreshold]);
 
-    const fetchBookingStats = async (monthStr: string | null) => {
-        if (!canViewBooking) {
-            setBookingStats({});
-            return;
+    // Debounce ngưỡng trong modal sản phẩm tương tự 300ms
+    useEffect(() => {
+        if (similarModalThresholdInput === similarModalThreshold) return;
+        const timer = setTimeout(() => {
+            setSimilarModalThreshold(similarModalThresholdInput);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [similarModalThresholdInput, similarModalThreshold]);
+
+    // Nếu mất quyền giá vốn thì bỏ sort theo cost_price ngay để tránh 400
+    useEffect(() => {
+        if (!canViewCost && sortField === 'cost_price') {
+            setSortField(null);
+            setSortOrder(null);
         }
-        setStatsLoading(true);
-        try {
-            let url = `/planning/booking-stats`;
-            if (monthStr) {
-                const [year, month] = monthStr.split('-');
-                url += `?month=${month}&year=${year}`;
-            }
-            const res = await api.get(url);
-            setBookingStats(res.data || {});
-        } catch (e) {
-            setBookingStats({});
-            const status = (e as { response?: { status?: number } }).response?.status;
-            if (status !== 402) {
-                message.error(status === 403 ? 'Cần quyền PRODUCTION:view để tải thống kê booking.' : 'Lỗi tải thống kê booking');
-            }
-        } finally {
-            setStatsLoading(false);
-        }
-    };
+    }, [canViewCost, sortField]);
+
 
     // 2. Detail Data Fetcher
     const fetchDetailData = async (id: number) => {
         if (!id) return;
+        const { seq, signal } = detailTrackerRef.current.next();
         try {
-            const res = await api.get(`/products/${id}`);
+            const res = await api.get(`/products/${id}`, { signal });
+            if (!detailTrackerRef.current.isCurrent(seq)) return;
             const product = res.data;
 
             // Cập nhật lại form với đầy đủ dữ liệu (vì danh sách chỉ load vắn tắt)
-            if (editingItem && editingItem.id === id) {
-                setEditingItem(product);
-                form.setFieldsValue(product);
-            }
+            setEditingItem((prev: any) => (prev && prev.id === id ? product : prev));
+            // Không đè giá trị người dùng đã gõ trong lúc chờ chi tiết về
+            form.setFieldsValue(pickUntouchedFields(product ?? {}, (name) => form.isFieldTouched(name)));
+            setDetailLoadFailed(false);
+
+            const [bomsResult, routingsResult, logisticsResult, componentsResult, variantsResult] = await Promise.allSettled([
+                hasProduction
+                    ? api.get(`/products/${encodeURIComponent(product.sku)}/boms`, { signal })
+                    : Promise.resolve(null),
+                hasProduction
+                    ? api.get(`/products/${id}/routings`, { signal })
+                    : Promise.resolve(null),
+                api.get(`/products/${id}/logistics`, { signal }),
+                api.get(`/products/combo/${encodeURIComponent(product.sku)}`, { signal }),
+                api.get(`/products/${id}/variants`, { params: catalogListParams(showInactive), signal }),
+            ]);
+            if (!detailTrackerRef.current.isCurrent(seq)) return;
+
+            let hasNonAbortDetailError = false;
 
             if (hasProduction) {
-                const resBOM = await api.get(`/products/${encodeURIComponent(product.sku)}/boms`);
-                setBoms(resBOM.data || []);
+                if (bomsResult.status === 'fulfilled') {
+                    setBoms(bomsResult.value?.data || []);
+                } else if (!isRequestAbortedError(bomsResult.reason)) {
+                    setBoms([]);
+                    hasNonAbortDetailError = true;
+                }
 
-                const resRouting = await api.get(`/products/${id}/routings`);
-                setRoutings(resRouting.data || []);
+                if (routingsResult.status === 'fulfilled') {
+                    setRoutings(routingsResult.value?.data || []);
+                } else if (!isRequestAbortedError(routingsResult.reason)) {
+                    setRoutings([]);
+                    hasNonAbortDetailError = true;
+                }
             }
 
-            // Fetch Logistics
-            const resLogistics = await api.get(`/products/${id}/logistics`);
-            setLogistics(resLogistics.data || []);
+            if (logisticsResult.status === 'fulfilled') {
+                setLogistics(logisticsResult.value?.data || []);
+            } else if (!isRequestAbortedError(logisticsResult.reason)) {
+                setLogistics([]);
+                hasNonAbortDetailError = true;
+            }
 
-            const resComp = await api.get(`/products/combo/${encodeURIComponent(product.sku)}`);
-            setComponents(resComp.data || []);
+            if (componentsResult.status === 'fulfilled') {
+                setComponents(componentsResult.value?.data || []);
+            } else if (!isRequestAbortedError(componentsResult.reason)) {
+                setComponents([]);
+                hasNonAbortDetailError = true;
+            }
 
-        } catch (e) { message.error('Lỗi tải chi tiết'); }
+            if (variantsResult.status === 'fulfilled') {
+                const rawVariants = variantsResult.value?.data;
+                setVariantsData(
+                    Array.isArray(rawVariants)
+                        ? rawVariants
+                        : (Array.isArray(rawVariants?.items) ? rawVariants.items : []),
+                );
+            } else if (!isRequestAbortedError(variantsResult.reason)) {
+                setVariantsData([]);
+            }
+
+            if (hasNonAbortDetailError) {
+                message.error('Lỗi tải chi tiết');
+            }
+        } catch (e) {
+            if (isRequestAbortedError(e) || !detailTrackerRef.current.isCurrent(seq)) return;
+            setBoms([]);
+            setRoutings([]);
+            setComponents([]);
+            setLogistics([]);
+            setDetailLoadFailed(true);
+            message.error('Lỗi tải chi tiết sản phẩm. Không thể lưu cho đến khi tải lại được chi tiết (đóng và mở lại form).');
+        }
     };
+
+    useLayoutEffect(() => {
+        setBoms([]);
+        setRoutings([]);
+        setComponents([]);
+        setLogistics([]);
+        return () => detailTrackerRef.current.abort();
+    }, [editingItem?.id, isModalOpen, hasProduction]);
 
     useEffect(() => {
         if (isModalOpen && editingItem?.id && !entLoading) fetchDetailData(editingItem.id);
-    }, [isModalOpen, editingItem?.id, entLoading, hasProduction]);
+    }, [isModalOpen, editingItem?.id, entLoading, hasProduction, showInactive]);
+
+    useEffect(() => {
+        if (!similarModalTarget?.id) {
+            similarModalTrackerRef.current.abort();
+            setSimilarModalResults([]);
+            setSimilarModalTotal(0);
+            setSimilarModalPage(1);
+            setSimilarModalHasMore(false);
+            setSimilarModalLoading(false);
+            setSimilarModalLoadingMore(false);
+            return;
+        }
+        const { seq, signal } = similarModalTrackerRef.current.next();
+        setSimilarModalPage(1);
+        setSimilarModalHasMore(false);
+        setSimilarModalLoadingMore(false);
+        setSimilarModalLoading(true);
+        api.get('/products/similar', {
+            params: buildProductSimilarParams({
+                name: similarModalTarget.name || '',
+                excludeId: similarModalTarget.id,
+                threshold: similarModalThreshold,
+                limit: 20,
+                page: 1,
+                includeInactive: showInactive,
+            }),
+            signal,
+        }).then((res) => {
+            if (!similarModalTrackerRef.current.isCurrent(seq)) return;
+            const items = Array.isArray(res.data?.items) ? res.data.items : [];
+            const nextTotal = Number(res.data?.total ?? items.length);
+            setSimilarModalResults(items);
+            setSimilarModalTotal(nextTotal);
+            setSimilarModalPage(1);
+            setSimilarModalHasMore(items.length > 0 && items.length < nextTotal);
+        }).catch((err) => {
+            if (isRequestAbortedError(err) || !similarModalTrackerRef.current.isCurrent(seq)) return;
+            setSimilarModalResults([]);
+            setSimilarModalTotal(0);
+            setSimilarModalHasMore(false);
+            message.error('Lỗi tìm sản phẩm tương tự');
+        }).finally(() => {
+            similarModalTrackerRef.current.complete(seq);
+            if (similarModalTrackerRef.current.isCurrent(seq) || !similarModalTrackerRef.current.isActive()) {
+                setSimilarModalLoading(false);
+            }
+        });
+    }, [similarModalTarget, similarModalThreshold, showInactive]);
+
+    const handleLoadMoreSimilar = useCallback(async () => {
+        if (!similarModalTarget?.id || similarModalLoading || similarModalLoadingMore || !similarModalHasMore || similarModalPage >= MAX_SIMILAR_PAGE) {
+            return;
+        }
+        const nextPage = similarModalPage + 1;
+        const { seq, signal } = similarModalTrackerRef.current.next();
+        setSimilarModalLoadingMore(true);
+        try {
+            const res = await api.get('/products/similar', {
+                params: buildProductSimilarParams({
+                    name: similarModalTarget.name || '',
+                    excludeId: similarModalTarget.id,
+                    threshold: similarModalThreshold,
+                    limit: 20,
+                    page: nextPage,
+                    includeInactive: showInactive,
+                }),
+                signal,
+            });
+            if (!similarModalTrackerRef.current.isCurrent(seq)) return;
+            const incoming = Array.isArray(res.data?.items) ? res.data.items : [];
+            const { items: merged, addedCount } = mergeSimilarModalItems(similarModalResults, incoming);
+            const nextTotal = Number(res.data?.total ?? merged.length);
+            setSimilarModalResults(merged);
+            setSimilarModalTotal(nextTotal);
+            setSimilarModalPage(nextPage);
+            setSimilarModalHasMore(addedCount > 0 && merged.length < nextTotal);
+        } catch (err) {
+            if (isRequestAbortedError(err) || !similarModalTrackerRef.current.isCurrent(seq)) return;
+            if ((err as { response?: { status?: number } })?.response?.status === 400) {
+                setSimilarModalHasMore(false);
+                message.error('Không thể tải thêm. Vui lòng thu hẹp tìm kiếm.');
+            } else {
+                message.error('Lỗi tải thêm sản phẩm tương tự');
+            }
+        } finally {
+            similarModalTrackerRef.current.complete(seq);
+            if (similarModalTrackerRef.current.isCurrent(seq) || !similarModalTrackerRef.current.isActive()) {
+                setSimilarModalLoadingMore(false);
+            }
+        }
+    }, [
+        similarModalTarget,
+        similarModalLoading,
+        similarModalLoadingMore,
+        similarModalHasMore,
+        similarModalPage,
+        similarModalThreshold,
+        showInactive,
+        similarModalResults,
+    ]);
+
+    // --- FILTER VARIANT VS BASE ---
+    const [viewMode, setViewMode] = useState<ProductViewMode>('MAIN'); // 'MAIN' | 'SEMI' | 'FLAGGED' | 'ROOT'
+
+    const queryState: ProductsQueryState = useMemo(() => ({
+        page,
+        pageSize,
+        viewMode,
+        categoryId: filterCategory,
+        columnCategoryIds,
+        month: canViewBooking ? filterMonth : null,
+        kind: filterType,
+        duplicates: duplicateFilterActive,
+        threshold: duplicateThreshold,
+        sameCategoryOnly: duplicateSameCategoryOnly,
+        includeInactive: showInactive,
+        q: debouncedQ,
+        sortField,
+        sortOrder,
+    }), [
+        page,
+        pageSize,
+        viewMode,
+        filterCategory,
+        columnCategoryIds,
+        filterMonth,
+        canViewBooking,
+        filterType,
+        duplicateFilterActive,
+        duplicateThreshold,
+        duplicateSameCategoryOnly,
+        showInactive,
+        debouncedQ,
+        sortField,
+        sortOrder,
+    ]);
+
+    const latestQueryStateRef = useRef<ProductsQueryState>(queryState);
+    latestQueryStateRef.current = queryState;
+
+    const invalidateDescendantsCache = useCallback(() => {
+        descendantsTrackersRef.current.forEach((tracker) => tracker.abort());
+        descendantsTrackersRef.current.clear();
+        setDescendantsCache({});
+        setDescendantsLoading({});
+        setExpandedRowKeys([]);
+    }, []);
+
+    const fetchProductsList = useCallback(async (targetState: ProductsQueryState) => {
+        const { seq, signal } = listTrackerRef.current.next();
+        setLoading(true);
+        try {
+            const res = await api.get('/products', {
+                params: buildProductsListParams(targetState, PRODUCTS_API_CAPABILITIES, { canViewCost }),
+                signal,
+            });
+            if (
+                !listTrackerRef.current.isCurrent(seq) ||
+                !areProductsQueriesEqual(targetState, latestQueryStateRef.current)
+            ) {
+                return;
+            }
+            const items = Array.isArray(res.data?.items)
+                ? res.data.items
+                : (Array.isArray(res.data) ? res.data : []);
+            const nextTotal = Number(res.data?.total ?? items.length);
+            const nextValidPage = resolveValidPageAfterLoad(
+                targetState.page,
+                targetState.pageSize,
+                items.length,
+                nextTotal,
+            );
+            if (nextValidPage !== null) {
+                setTotal(nextTotal);
+                setData([]);
+                setPage(nextValidPage);
+                return;
+            }
+            setData(items);
+            setLoadedMonth(targetState.month ?? null);
+            setTotal(nextTotal);
+            setLoadedListKey(productsQueryKey(targetState));
+            setListErrorKey(null);
+        } catch (err) {
+            if (isRequestAbortedError(err) || !listTrackerRef.current.isCurrent(seq)) return;
+            setListErrorKey(productsQueryKey(targetState));
+            message.error('Lỗi tải dữ liệu');
+        } finally {
+            listTrackerRef.current.complete(seq);
+            if (listTrackerRef.current.isCurrent(seq) || !listTrackerRef.current.isActive()) {
+                setLoading(false);
+            }
+        }
+    }, [canViewCost]);
+
+    const fetchProductsSummary = useCallback(async (targetState: ProductsQueryState) => {
+        const { seq, signal } = summaryTrackerRef.current.next();
+        try {
+            const res = await api.get('/products/summary', {
+                params: buildProductsSummaryParams(targetState),
+                signal,
+            });
+            if (
+                !summaryTrackerRef.current.isCurrent(seq) ||
+                !areProductsSummaryQueriesEqual(targetState, latestQueryStateRef.current)
+            ) {
+                return;
+            }
+            setSummary({
+                root_count: Number(res.data?.root_count ?? 0),
+                duplicate_count: Number(res.data?.duplicate_count ?? 0),
+                group_count: Number(res.data?.group_count ?? 0),
+            });
+        } catch (err) {
+            if (isRequestAbortedError(err) || !summaryTrackerRef.current.isCurrent(seq)) return;
+        }
+    }, []);
+
+    const refreshProducts = useCallback(() => {
+        const currentQuery = resolveRefreshQueryState(latestQueryStateRef.current);
+        invalidateDescendantsCache();
+        lastListQueryRef.current = currentQuery;
+        lastSummaryQueryRef.current = currentQuery;
+        fetchProductsList(currentQuery);
+        fetchProductsSummary(currentQuery);
+    }, [invalidateDescendantsCache, fetchProductsList, fetchProductsSummary]);
+
+    useEffect(() => {
+        if (!shouldRefetchProductsList(lastListQueryRef.current, queryState)) {
+            return;
+        }
+        lastListQueryRef.current = queryState;
+        fetchProductsList(queryState);
+    }, [fetchProductsList, queryState]);
+
+    useEffect(() => {
+        if (!shouldRefetchProductsSummary(lastSummaryQueryRef.current, queryState)) {
+            return;
+        }
+        lastSummaryQueryRef.current = queryState;
+        fetchProductsSummary(queryState);
+    }, [fetchProductsSummary, queryState]);
+
+    useEffect(() => {
+        if (viewMode !== 'ROOT') {
+            invalidateDescendantsCache();
+        }
+    }, [viewMode, invalidateDescendantsCache]);
+
+    useEffect(() => {
+        invalidateDescendantsCache();
+    }, [showInactive, invalidateDescendantsCache]);
+
+    useEffect(() => {
+        return () => {
+            lastListQueryRef.current = null;
+            lastSummaryQueryRef.current = null;
+            listTrackerRef.current.abort();
+            summaryTrackerRef.current.abort();
+            detailTrackerRef.current.abort();
+            similarModalTrackerRef.current.abort();
+            descendantsTrackersRef.current.forEach((tracker) => tracker.abort());
+            descendantsTrackersRef.current.clear();
+        };
+    }, []);
+
+    const loadDescendantsForRoot = useCallback(async (rootId: number) => {
+        const cacheKey = buildDescendantsCacheKey(rootId, showInactive);
+        let tracker = descendantsTrackersRef.current.get(cacheKey);
+        if (!tracker) {
+            tracker = new LatestRequestTracker();
+            descendantsTrackersRef.current.set(cacheKey, tracker);
+        }
+        const { seq, signal } = tracker.next();
+        setDescendantsLoading((prev) => ({ ...prev, [cacheKey]: true }));
+        try {
+            const res = await api.get(`/products/${rootId}/descendants`, {
+                params: catalogListParams(showInactive),
+                signal,
+            });
+            if (!tracker.isCurrent(seq)) return;
+            const rows = Array.isArray(res.data)
+                ? res.data
+                : (Array.isArray(res.data?.items) ? res.data.items : []);
+            setDescendantsCache((prev) => ({ ...prev, [cacheKey]: rows }));
+        } catch (err) {
+            if (isRequestAbortedError(err) || !tracker.isCurrent(seq)) return;
+            message.error('Lỗi tải danh sách sản phẩm con');
+        } finally {
+            tracker.complete(seq);
+            if (tracker.isCurrent(seq) || !tracker.isActive()) {
+                setDescendantsLoading((prev) => ({ ...prev, [cacheKey]: false }));
+            }
+        }
+    }, [showInactive]);
+
+    const handleExpandRootRow = useCallback((expanded: boolean, record: any) => {
+        const rootId = Number(record.id);
+        const cacheKey = buildDescendantsCacheKey(rootId, showInactive);
+        setExpandedRowKeys((prev) =>
+            expanded
+                ? (prev.includes(rootId) ? prev : [...prev, rootId])
+                : prev.filter((k) => k !== rootId),
+        );
+        if (expanded && !descendantsCache[cacheKey]) {
+            loadDescendantsForRoot(rootId);
+        }
+    }, [descendantsCache, loadDescendantsForRoot, showInactive]);
 
     // 3. Main CRUD
     const handleSave = async (values: any) => {
         if (!(editingItem ? canUpdate : canCreate)) return;
+        if (editingItem && detailLoadFailed) {
+            message.error('Chưa tải được chi tiết sản phẩm nên không thể lưu. Hãy đóng và mở lại form.');
+            return;
+        }
         try {
             const payload = prepareProductSavePayload(values, {
                 canViewCost,
@@ -298,7 +797,7 @@ const ProductsPage: React.FC = () => {
                 }
                 message.success('Đã lưu thành công');
                 setIsModalOpen(false);
-                fetchData();
+                refreshProducts();
             } else {
                 const res = await api.post(`/products`, payload);
                 savedProduct = res.data;
@@ -306,14 +805,14 @@ const ProductsPage: React.FC = () => {
                 setEditingItem(savedProduct);
                 form.setFieldsValue(savedProduct);
                 setActiveTab(hasProduction ? '2' : '1');
-                fetchData();
+                refreshProducts();
             }
         } catch (e) { message.error('Lỗi lưu'); }
     };
 
     const handleDelete = async (id: number) => {
-        try { await api.delete(`/products/${id}`); message.success('Đã xóa'); fetchData(); }
-        catch (e: any) { handleCatalogDeleteError(e, { resource: 'products', id, canUpdate, onChanged: fetchData }); }
+        try { await api.delete(`/products/${id}`); message.success('Đã xóa'); refreshProducts(); }
+        catch (e: any) { handleCatalogDeleteError(e, { resource: 'products', id, canUpdate, onChanged: refreshProducts }); }
     };
 
     const handleToggleFlag = async (record: any) => {
@@ -321,7 +820,7 @@ const ProductsPage: React.FC = () => {
         try {
             await api.put(`/products/${record.id}`, { is_flagged: !record.is_flagged });
             message.success(record.is_flagged ? 'Đã bỏ đánh dấu ưu tiên' : 'Đã đánh dấu ưu tiên');
-            fetchData();
+            refreshProducts();
         } catch (e) {
             message.error('Lỗi cập nhật trạng thái');
         }
@@ -329,6 +828,8 @@ const ProductsPage: React.FC = () => {
 
     const openEdit = (item: any) => {
         form.resetFields();
+        setVariantsData([]);
+        setDetailLoadFailed(false);
         setEditingItem(item);
 
         let initialProfitMargin = 30;
@@ -375,7 +876,7 @@ const ProductsPage: React.FC = () => {
             await api.post(`/products/create-variant`, payload);
             message.success(`Đã tạo biến thể mới: ${newSku}`);
             setIsVariantModalOpen(false);
-            fetchData();
+            refreshProducts();
         } catch (e: any) {
             const errorMessage = e?.response?.data?.message || e?.message || "Đã xảy ra lỗi không xác định.";
             message.error(`Lỗi tạo biến thể: ${errorMessage}`);
@@ -389,7 +890,7 @@ const ProductsPage: React.FC = () => {
             const res = canUpdate ? await api.post(url) : await api.get(url);
             message.success(`${canUpdate ? 'Giá vốn mới' : 'Giá vốn dự tính'}: ${Number(res.data.new_cost_price).toLocaleString()} ₫`);
             if (!canUpdate) return;
-            fetchData();
+            refreshProducts();
             if (editingItem) {
                 const updatedItem = await api.get(`/products/${editingItem.id}`);
                 setEditingItem(updatedItem.data);
@@ -431,123 +932,91 @@ const ProductsPage: React.FC = () => {
         };
     }, [editingItem, boms, routings, logistics, components]);
 
-    // --- FILTER VARIANT VS BASE ---
-    const [viewMode, setViewMode] = useState<string>('MAIN'); // 'MAIN' | 'SEMI' | 'FLAGGED' | 'ROOT'
+    const currentListKey = productsQueryKey(queryState);
+    const listView = resolveProductsListView({
+        currentKey: currentListKey,
+        loadedKey: loadedListKey,
+        errorKey: listErrorKey,
+        loading,
+    });
+    const filteredData = useMemo(
+        () => (listView.showRows && loadedMonth === queryState.month ? data : []),
+        [listView.showRows, loadedMonth, queryState.month, data],
+    );
+    const restricted = isRestrictedProductMode(queryState);
+    const allowColumnCategories = PRODUCTS_API_CAPABILITIES.columnCategoryIds && !restricted;
+    const printReason = restricted
+        ? 'API in toàn bộ danh sách chưa hỗ trợ sản phẩm gốc hoặc lọc trùng. Hãy chọn tab khác và tắt lọc trùng.'
+        : undefined;
 
-    // Phân tích cây phả hệ sản phẩm (Gốc Level 0 và các biến thể con)
-    const hierarchyResult = useMemo(() => {
-        return buildProductHierarchy(data);
-    }, [data]);
-
-    // Kết quả phát hiện sản phẩm trùng lặp
-    const duplicateDetectionResult = useMemo(() => {
-        if (!duplicateFilterActive) {
-            return { duplicateProducts: [], totalDuplicates: 0, totalGroups: 0 };
-        }
-        
-        let candidates = data;
-        if (viewMode === 'MAIN') {
-            candidates = candidates.filter(d => d.product_type !== 'SEMI_FINISHED');
-        } else if (viewMode === 'SEMI') {
-            candidates = candidates.filter(d => d.product_type === 'SEMI_FINISHED');
-        } else if (viewMode === 'FLAGGED') {
-            candidates = candidates.filter(d => d.is_flagged === true);
-        } else if (viewMode === 'ROOT') {
-            candidates = hierarchyResult.rootProducts;
-        }
-
-        return findDuplicateProductGroups(candidates, {
-            threshold: duplicateThreshold / 100,
-            sameCategoryOnly: duplicateSameCategoryOnly
-        });
-    }, [data, viewMode, duplicateThreshold, duplicateSameCategoryOnly, duplicateFilterActive, hierarchyResult]);
-
-    // Map tra cứu nhanh thông tin trùng cho từng sản phẩm
-    const duplicateInfoMap = useMemo(() => {
-        const map = new Map<number, any>();
-        duplicateDetectionResult.duplicateProducts.forEach(p => {
-            map.set(p.id, p);
-        });
-        return map;
-    }, [duplicateDetectionResult]);
-
-    const filteredData = useMemo(() => {
-        let list = data;
-
-        // 1. Filter by Mode
-        if (viewMode === 'MAIN') {
-            list = list.filter(d => d.product_type !== 'SEMI_FINISHED');
-        } else if (viewMode === 'SEMI') {
-            list = list.filter(d => d.product_type === 'SEMI_FINISHED');
-        } else if (viewMode === 'FLAGGED') {
-            list = list.filter(d => d.is_flagged === true);
-        } else if (viewMode === 'ROOT') {
-            list = hierarchyResult.rootProducts;
-        }
-
-        // 2. Filter by Duplicate Detection Mode
-        if (duplicateFilterActive) {
-            list = duplicateDetectionResult.duplicateProducts;
-        } else {
-            // Gắn thông tin trùng lặp nếu có để hiển thị hover popover
-            list = list.map(item => {
-                const dup = duplicateInfoMap.get(item.id);
-                if (dup) {
-                    return {
-                        ...item,
-                        duplicateGroupId: dup.duplicateGroupId,
-                        duplicateGroupLabel: dup.duplicateGroupLabel,
-                        duplicateGroupColor: dup.duplicateGroupColor,
-                        duplicateMatches: dup.duplicateMatches,
-                        maxSimilarity: dup.maxSimilarity
-                    };
-                }
-                return item;
-            });
-        }
-
-        // 3. Filter by Category
-        if (filterCategory) {
-            list = list.filter(d => d.category_id === filterCategory);
-        }
-
-        // 4. Filter by Type
-        if (filterType === 'STANDARD') {
-            list = list.filter(d => d.product_type !== 'COMBO');
-        } else if (filterType === 'COMBO') {
-            list = list.filter(d => d.product_type === 'COMBO');
-        }
-
-        // 5. Filter by Search (Nếu ở Tab ROOT: tìm kiếm cả sản phẩm gốc lẫn sản phẩm con)
-        if (searchText) {
-            const lower = searchText.toLowerCase();
-            if (viewMode === 'ROOT') {
-                list = list.filter(d => matchesHierarchySearch(d, d.descendants || d.children, searchText));
-            } else {
-                list = list.filter(d =>
-                    (d.name && d.name.toLowerCase().includes(lower)) ||
-                    (d.sku && d.sku.toLowerCase().includes(lower))
-                );
+    const changeMode = (mode: ProductViewMode, duplicates: boolean) => {
+        if (isRestrictedProductMode({ viewMode: mode, duplicates })) {
+            setColumnCategoryIds([]);
+            if (!sanitizeProductSortField(sortField, canViewCost, true)) {
+                setSortField(null);
+                setSortOrder(null);
             }
         }
+        setViewMode(mode);
+        setDuplicateFilterActive(duplicates);
+        setPage(1);
+    };
 
-        // Map Booking Stats if available
-        if (Object.keys(bookingStats).length > 0) {
-            list = list.map(d => ({
-                ...d,
-                display_booking_stock: bookingStats[d.sku]?.booking_stock || 0,
-                display_approved_booking_stock: bookingStats[d.sku]?.approved_booking_stock || 0
-            }));
-        } else {
-            list = list.map(d => ({
-                ...d,
-                display_booking_stock: d.display_booking_stock ?? d.booking_stock,
-                display_approved_booking_stock: d.display_approved_booking_stock ?? d.approved_booking_stock,
-            }));
+    const validCategories = (category: number | null, ids: unknown[]) => {
+        if (!exceedsProductCategoryLimit(category, ids)) return true;
+        message.warning(`Ô Danh mục và bộ lọc cột được gộp theo điều kiện HOẶC, tối đa ${MAX_PRODUCT_CATEGORY_FILTER_IDS} danh mục khác nhau.`);
+        return false;
+    };
+
+    const variantTabData = useMemo(() => {
+        const seen = new Set<number>();
+        const merged: any[] = [];
+        for (const item of [...variantsData, ...filteredData]) {
+            const id = Number(item?.id);
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            merged.push(item);
         }
+        return merged;
+    }, [variantsData, filteredData]);
 
-        return list;
-    }, [data, searchText, viewMode, filterCategory, filterType, filterMonth, bookingStats, duplicateFilterActive, duplicateDetectionResult, duplicateInfoMap, hierarchyResult]);
+    const handleTableChange = (
+        pagination: TablePaginationConfig,
+        filters: Record<string, FilterValue | null>,
+        sorter: SorterResult<any> | SorterResult<any>[],
+    ) => {
+        const nextPageSize = pagination.pageSize || 20;
+        const singleSorter = Array.isArray(sorter) ? sorter[0] : sorter;
+        const rawField = singleSorter?.order ? String(singleSorter.field || singleSorter.columnKey || '') : '';
+        const nextSortField = sanitizeProductSortField(rawField, canViewCost, restricted);
+        const nextSortOrder: ProductSortOrder =
+            nextSortField && (singleSorter?.order === 'ascend' || singleSorter?.order === 'descend')
+                ? singleSorter.order
+                : null;
+        const rawCatFilter = Array.isArray(filters?.category_id) ? filters.category_id : [];
+        if (allowColumnCategories && !validCategories(filterCategory, rawCatFilter)) return;
+        const nextColumnCatIds = allowColumnCategories
+            ? normalizeCategoryIdsFilter(rawCatFilter)
+            : [];
+
+        const sameColumnCats =
+            nextColumnCatIds.length === columnCategoryIds.length &&
+            nextColumnCatIds.every((id, idx) => id === columnCategoryIds[idx]);
+
+        const conditionsChanged =
+            nextPageSize !== pageSize ||
+            nextSortField !== sortField ||
+            nextSortOrder !== sortOrder ||
+            !sameColumnCats;
+
+        setPageSize(nextPageSize);
+        setSortField(nextSortField);
+        setSortOrder(nextSortOrder);
+        if (allowColumnCategories) {
+            setColumnCategoryIds(nextColumnCatIds);
+        }
+        setPage(conditionsChanged ? 1 : (pagination.current || 1));
+    };
 
 
     // Helper to extract ID from Drive Link and return thumbnail URL
@@ -589,7 +1058,7 @@ const ProductsPage: React.FC = () => {
             }
         },
         {
-            title: 'Mã (SKU)', dataIndex: 'sku', width: 160, render: (t: any, r: any) => (
+            title: 'Mã (SKU)', key: 'sku', dataIndex: 'sku', width: 160, render: (t: any, r: any) => (
                 <Space>
                     <Tooltip title={r.is_flagged ? "Bỏ ưu tiên" : "Đánh dấu ưu tiên hiển thị tồn kho"}>
                         {r.is_flagged ? 
@@ -599,10 +1068,11 @@ const ProductsPage: React.FC = () => {
                     <b>{t}</b>
                 </Space>
             ),
-            sorter: (a: any, b: any) => (a.sku || '').localeCompare(b.sku || '')
+            sorter: true,
+            sortOrder: sortField === 'sku' ? sortOrder : null,
         },
         {
-            title: 'Tên Sản Phẩm', dataIndex: 'name',
+            title: 'Tên Sản Phẩm', key: 'name', dataIndex: 'name',
             render: (t: any, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <Space size={4}>
@@ -660,13 +1130,16 @@ const ProductsPage: React.FC = () => {
                     )}
                 </div>
             ),
-            sorter: (a: any, b: any) => (a.name || '').localeCompare(b.name || '')
+            sorter: true,
+            sortOrder: sortField === 'name' ? sortOrder : null,
         },
         {
-            title: 'Phân loại', dataIndex: 'category_id', width: 150,
+            title: 'Phân loại', key: 'category_id', dataIndex: 'category_id', width: 150,
             render: (id: number) => <Tag color="blue">{getCategoryName(id)}</Tag>,
-            filters: categories.map(c => ({ text: c.name, value: c.id })),
-            onFilter: (value: any, record: any) => record.category_id === value,
+            ...(allowColumnCategories ? {
+                filters: categories.map(c => ({ text: c.name, value: c.id })),
+                filteredValue: columnCategoryIds.length > 0 ? columnCategoryIds : null,
+            } : {}),
         },
         {
             title: 'SP Con (Biến thể)',
@@ -682,23 +1155,25 @@ const ProductsPage: React.FC = () => {
                     </Tag>
                 );
             },
-            sorter: (a: any, b: any) => Number(a.childCount || 0) - Number(b.childCount || 0)
         },
         {
-            title: 'Giá vốn', dataIndex: 'cost_price', width: 100, align: 'right' as const,
+            title: 'Giá vốn', key: 'cost_price', dataIndex: 'cost_price', width: 100, align: 'right' as const,
             render: (v: any) => v != null && !isNaN(Number(v)) ? <span style={{ fontWeight: 'bold', color: 'red' }}>{Number(v).toLocaleString()}</span> : '—',
-            sorter: (a: any, b: any) => Number(a.cost_price || 0) - Number(b.cost_price || 0),
+            sorter: canViewCost && !restricted,
+            sortOrder: canViewCost && sortField === 'cost_price' ? sortOrder : null,
             hidden: !canViewCost // Ẩn cột nếu không có quyền
         },
         {
-            title: 'Giá bán', dataIndex: 'base_price', width: 100, align: 'right' as const,
+            title: 'Giá bán', key: 'base_price', dataIndex: 'base_price', width: 100, align: 'right' as const,
             render: (v: number) => <span style={{ fontWeight: 'bold', color: 'green' }}>{Number(v).toLocaleString()}</span>,
-            sorter: (a: any, b: any) => Number(a.base_price) - Number(b.base_price)
+            sorter: !restricted,
+            sortOrder: sortField === 'base_price' ? sortOrder : null,
         },
         {
-            title: 'Tồn kho thật', dataIndex: 'quantity_in_stock', width: 90, align: 'right' as const,
+            title: 'Tồn kho thật', key: 'quantity_in_stock', dataIndex: 'quantity_in_stock', width: 90, align: 'right' as const,
             render: (v: number) => <span style={{ color: '#595959' }}>{Number(v || 0).toLocaleString()}</span>,
-            sorter: (a: any, b: any) => Number(a.quantity_in_stock || 0) - Number(b.quantity_in_stock || 0)
+            sorter: !restricted,
+            sortOrder: sortField === 'quantity_in_stock' ? sortOrder : null,
         },
         {
             title: 'Giá trị tồn', key: 'inventory_value', width: 100, align: 'right' as const,
@@ -709,7 +1184,6 @@ const ProductsPage: React.FC = () => {
                 const val = Number(r.quantity_in_stock || 0) * cost;
                 return <span style={{ color: '#272F72' }}>{val.toLocaleString()}</span>;
             },
-            sorter: (a: any, b: any) => (Number(a.quantity_in_stock || 0) * Number(a.cost_price || 0)) - (Number(b.quantity_in_stock || 0) * Number(b.cost_price || 0)),
             hidden: !canViewCost
         },
         {
@@ -726,8 +1200,6 @@ const ProductsPage: React.FC = () => {
                                     style={{ marginLeft: 6, cursor: 'pointer', color: '#272F72' }}
                                     onClick={(e) => {
                                         e.stopPropagation();
-                                        setBookingDetailSku(record.sku);
-                                        setBookingDetailModalOpen(true);
                                         fetchBookingsBySku(record.sku);
                                     }}
                                 />
@@ -736,7 +1208,6 @@ const ProductsPage: React.FC = () => {
                     </span>
                 );
             },
-            sorter: (a: any, b: any) => Number(a.display_booking_stock || 0) - Number(b.display_booking_stock || 0)
         },
         {
             hidden: !canViewBooking,
@@ -752,8 +1223,6 @@ const ProductsPage: React.FC = () => {
                                     style={{ marginLeft: 6, cursor: 'pointer', color: '#52c41a' }}
                                     onClick={(e) => {
                                         e.stopPropagation();
-                                        setBookingDetailSku(record.sku);
-                                        setBookingDetailModalOpen(true);
                                         fetchBookingsBySku(record.sku, 'CONFIRMED');
                                     }}
                                 />
@@ -762,29 +1231,14 @@ const ProductsPage: React.FC = () => {
                     </span>
                 );
             },
-            sorter: (a: any, b: any) => Number(a.display_approved_booking_stock || 0) - Number(b.display_approved_booking_stock || 0)
         },
         {
             hidden: !hasProduction,
             title: 'Khả dụng', key: 'available_stock', width: 90, align: 'right' as const,
             render: (r: any) => {
-                const available = calculateAvailableStock({
-                    availableStock: r.available_stock,
-                    totalStock: r.quantity_in_stock,
-                    bookingStock: r.display_booking_stock ?? r.booking_stock,
-                    approvedBookingStock: r.display_approved_booking_stock ?? r.approved_booking_stock,
-                });
+                const available = availableProductStock(r);
                 return <Badge count={available} showZero overflowCount={999} style={{ backgroundColor: available > 0 ? '#52c41a' : '#faad14' }} />
             },
-            sorter: (a: any, b: any) => {
-                const avail = (r: any) => calculateAvailableStock({
-                    availableStock: r.available_stock,
-                    totalStock: r.quantity_in_stock,
-                    bookingStock: r.display_booking_stock ?? r.booking_stock,
-                    approvedBookingStock: r.display_approved_booking_stock ?? r.approved_booking_stock,
-                });
-                return avail(a) - avail(b);
-            }
         },
         {
             title: '', key: 'action', width: 210, fixed: 'right' as const, align: 'center' as const,
@@ -795,7 +1249,11 @@ const ProductsPage: React.FC = () => {
                             icon={<BranchesOutlined />} 
                             size="small" 
                             style={{ color: '#fa8c16' }}
-                            onClick={() => { setSimilarModalTarget(r); setSimilarModalThreshold(50); }} 
+                            onClick={() => {
+                                setSimilarModalTarget(r);
+                                setSimilarModalThresholdInput(50);
+                                setSimilarModalThreshold(50);
+                            }} 
                         />
                     </Tooltip>
                     {canCreate && (
@@ -807,7 +1265,7 @@ const ProductsPage: React.FC = () => {
                         <Tooltip title="Tính Giá Vốn"><Button icon={<DollarOutlined />} size="small" onClick={() => handleCalculateCost(r.sku)} type="primary" ghost /></Tooltip>
                     )}
                     {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openEdit(r)} />}
-                    <CatalogActiveButton resource="products" row={r} canUpdate={canUpdate} onChanged={fetchData} stockQty={r.quantity_in_stock} />
+                    <CatalogActiveButton resource="products" row={r} canUpdate={canUpdate} onChanged={refreshProducts} stockQty={r.quantity_in_stock} />
                     {canDelete && <Popconfirm title={`Xóa sản phẩm ${r.sku} — ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
                 </Space>
             )
@@ -863,7 +1321,7 @@ const ProductsPage: React.FC = () => {
                     const res = await api.post(`/products/calculate-all-costs`);
                     hide();
                     message.success(`Cập nhật thành công! Đã xử lý ${res.data.count} sản phẩm.`);
-                    fetchData();
+                    refreshProducts();
                 } catch (e) {
                     hide();
                     message.error('Lỗi khi cập nhật giá hàng loạt.');
@@ -885,8 +1343,7 @@ const ProductsPage: React.FC = () => {
                     const res = await api.post(`/planning/sync-booking-stock`);
                     hide();
                     message.success(res.data?.message || 'Đồng bộ thành công!');
-                    fetchBookingStats(filterMonth);
-                    fetchData();
+                    refreshProducts();
                 } catch (e) {
                     hide();
                     message.error('Lỗi khi đồng bộ booking stock.');
@@ -895,14 +1352,23 @@ const ProductsPage: React.FC = () => {
         });
     };
 
-    const handlePrint = (option: 1 | 2) => {
-        const printWindow = window.open('', '_blank');
-        if (!printWindow) {
-            message.error('Trình duyệt đã chặn popup. Vui lòng cho phép popup để in.');
-            return;
-        }
+    const printAccessRef = useRef({ canViewCost, showBookingColumns });
+    const printControllerRef = useRef<AbortController | null>(null);
+    useLayoutEffect(() => {
+        printAccessRef.current = { canViewCost, showBookingColumns };
+    }, [canViewCost, showBookingColumns]);
 
-        const tableHTML = `
+    useLayoutEffect(() => {
+        const controller = new AbortController();
+        printControllerRef.current = controller;
+        return () => controller.abort();
+    }, [canViewCost, canViewProduction, hasProduction, entLoading]);
+
+    const buildPrintHtml = (
+        rows: any[], option: 1 | 2,
+        { canViewCost, showBookingColumns }: typeof printAccessRef.current,
+    ) => {
+        return `
             <!DOCTYPE html>
             <html>
             <head>
@@ -945,19 +1411,14 @@ const ProductsPage: React.FC = () => {
                             ${option === 1 ? '<th>Giá bán</th>' : ''}
                             <th>Tồn kho thật</th>
                             ${option === 1 && canViewCost ? '<th>Giá trị tồn</th>' : ''}
-                            ${canViewBooking ? '<th>Đã Booking</th>\n                            <th>Approved</th>' : ''}
+                            ${showBookingColumns ? '<th>Đã Booking</th>\n                            <th>Approved</th>' : ''}
                             ${hasProduction ? '<th>Khả dụng</th>' : ''}
                             <th class="empty-note">Ghi chú</th>
                         </tr>
                     </thead>
                     <tbody>
-                        ${filteredData.map((item, index) => {
-                            const available = calculateAvailableStock({
-                                availableStock: item.available_stock,
-                                totalStock: item.quantity_in_stock,
-                                bookingStock: item.display_booking_stock ?? item.booking_stock,
-                                approvedBookingStock: item.display_approved_booking_stock ?? item.approved_booking_stock,
-                            });
+                        ${rows.map((item, index) => {
+                            const available = availableProductStock(item);
                             const inventoryValue = item.cost_price != null ? Number(item.quantity_in_stock || 0) * Number(item.cost_price) : 0;
                             const rawSrc = getGoogleDriveImageUrl(item.image_url);
                             const src = sanitizePrintImageUrl(rawSrc);
@@ -970,10 +1431,10 @@ const ProductsPage: React.FC = () => {
                                 <td><b>${escapeHtml(item.sku || '')}</b></td>
                                 <td>${escapeHtml(item.name || '')}</td>
                                 ${option === 1 && canViewCost ? `<td class="text-right">${item.cost_price != null ? Number(item.cost_price).toLocaleString() : '—'}</td>` : ''}
-                                ${option === 1 ? `<td class="text-right">${Number(item.base_price || 0).toLocaleString()}</td>` : ''}
+                                ${option === 1 ? `<td class="text-right">${item.base_price != null ? Number(item.base_price).toLocaleString() : '—'}</td>` : ''}
                                 <td class="text-right">${Number(item.quantity_in_stock || 0).toLocaleString()}</td>
                                 ${option === 1 && canViewCost ? `<td class="text-right">${item.cost_price != null ? inventoryValue.toLocaleString() : '—'}</td>` : ''}
-                                ${canViewBooking ? `<td class="text-right">${Number(item.display_booking_stock || 0).toLocaleString()}</td>
+                                ${showBookingColumns ? `<td class="text-right">${Number(item.display_booking_stock || 0).toLocaleString()}</td>
                                 <td class="text-right">${Number(item.display_approved_booking_stock || 0).toLocaleString()}</td>` : ''}
                                 ${hasProduction ? `<td class="text-right">${available.toLocaleString()}</td>` : ''}
                                 <td></td>
@@ -985,13 +1446,65 @@ const ProductsPage: React.FC = () => {
             </body>
             </html>
         `;
+    };
 
+    const handlePrint = async (option: 1 | 2) => {
+        if (restricted) return;
+        const signal = printControllerRef.current?.signal;
+        if (!signal || signal.aborted) return;
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+            message.error('Trình duyệt đã chặn popup. Vui lòng cho phép popup để in.');
+            return;
+        }
+
+        const cancelPrint = () => printWindow.close();
+        signal.addEventListener('abort', cancelPrint, { once: true });
+        let rawRows: any[] = filteredData;
+        if (PRODUCTS_API_CAPABILITIES.printExportApi) {
+            printWindow.document.write('<p style="font-family:sans-serif;padding:16px">Đang tải dữ liệu in...</p>');
+            try {
+                const priceMode = resolveProductPrintPriceMode(option, canViewCost);
+                const res = await api.get('/products/export', {
+                    params: buildProductPrintParams(queryState, priceMode, PRODUCTS_API_CAPABILITIES, { canViewCost }),
+                    signal,
+                });
+                if (signal.aborted) return;
+                const parsed = parseProductExportRows(res.data);
+                if (!parsed) {
+                    signal.removeEventListener('abort', cancelPrint);
+                    printWindow.close();
+                    message.error('Dữ liệu in không hợp lệ. Cần danh sách sản phẩm dạng mảng hoặc trường items dạng mảng.');
+                    return;
+                }
+                rawRows = parsed;
+            } catch (e: any) {
+                signal.removeEventListener('abort', cancelPrint);
+                if (signal.aborted) return;
+                printWindow.close();
+                message.error(e?.response?.data?.message || 'Lỗi tải dữ liệu in danh sách sản phẩm.');
+                return;
+            }
+        } else if (total > filteredData.length) {
+            message.info('API in toàn tập (/products/export) chưa bật trên nhánh hiện tại; đang in trang hiện tại.');
+        }
+
+        const access = printAccessRef.current;
+        if (signal.aborted || printWindow.closed || access.canViewCost !== canViewCost || access.showBookingColumns !== showBookingColumns) {
+            signal.removeEventListener('abort', cancelPrint);
+            printWindow.close();
+            return;
+        }
+        const rowsToPrint = rawRows;
+        const tableHTML = buildPrintHtml(rowsToPrint, option, access);
+        printWindow.document.open();
         printWindow.document.write(tableHTML);
         printWindow.document.close();
         printWindow.focus();
         
         setTimeout(() => {
-            printWindow.print();
+            signal.removeEventListener('abort', cancelPrint);
+            if (!signal.aborted && !printWindow.closed) printWindow.print();
         }, 1000);
     };
 
@@ -1015,13 +1528,17 @@ const ProductsPage: React.FC = () => {
                                 type={duplicateFilterActive ? 'primary' : 'default'} 
                                 danger={duplicateFilterActive} 
                                 icon={<BranchesOutlined />} 
-                                onClick={() => setDuplicateFilterActive(!duplicateFilterActive)} 
+                                onClick={() => changeMode(viewMode, !duplicateFilterActive)}
                             />
                         </Tooltip>
-                        <Dropdown menu={printMenuProps} placement="bottomRight" trigger={['click']}>
-                            <Button icon={<PrinterOutlined />} />
-                        </Dropdown>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true); setActiveTab('1') }} />
+                        <Tooltip title={printReason}>
+                            <span>
+                                <Dropdown disabled={restricted} menu={printMenuProps} placement="bottomRight" trigger={['click']}>
+                                    <Button disabled={restricted} icon={<PrinterOutlined />} />
+                                </Dropdown>
+                            </span>
+                        </Tooltip>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingItem(null); setVariantsData([]); form.resetFields(); setIsModalOpen(true); setActiveTab('1') }} />
                     </Space>
                 ) : (
                     <Space wrap style={{ rowGap: 10 }}>
@@ -1029,13 +1546,13 @@ const ProductsPage: React.FC = () => {
                             type={duplicateFilterActive ? 'primary' : 'default'}
                             danger={duplicateFilterActive}
                             icon={<BranchesOutlined />}
-                            onClick={() => setDuplicateFilterActive(!duplicateFilterActive)}
+                            onClick={() => changeMode(viewMode, !duplicateFilterActive)}
                             style={{ fontWeight: duplicateFilterActive ? 'bold' : 'normal' }}
                         >
                             {duplicateFilterActive ? 'Đang lọc trùng' : 'Lọc trùng tên SP'}
-                            {duplicateDetectionResult.totalDuplicates > 0 && (
+                            {summary.duplicate_count > 0 && (
                                 <Badge
-                                    count={duplicateDetectionResult.totalDuplicates}
+                                    count={summary.duplicate_count}
                                     overflowCount={999}
                                     style={{
                                         backgroundColor: duplicateFilterActive ? '#fff' : '#f5222d',
@@ -1050,7 +1567,11 @@ const ProductsPage: React.FC = () => {
                             placeholder="Danh mục"
                             allowClear
                             value={filterCategory}
-                            onChange={setFilterCategory}
+                            onChange={(val) => {
+                                if (!validCategories(val ?? null, columnCategoryIds)) return;
+                                setFilterCategory(val ?? null);
+                                setPage(1);
+                            }}
                             style={{ width: 250 }}
                             options={categories.map(c => ({ label: c.name, value: c.id }))}
                             showSearch
@@ -1058,7 +1579,7 @@ const ProductsPage: React.FC = () => {
                         />
                         <Select
                             value={filterType}
-                            onChange={setFilterType}
+                            onChange={(val) => { setFilterType(val); setPage(1); }}
                             style={{ width: 150 }}
                             options={[
                                 { label: 'Tất cả loại SP', value: 'ALL' },
@@ -1068,21 +1589,29 @@ const ProductsPage: React.FC = () => {
                         />
                         {hasProduction && <DatePicker
                             picker="month"
+                            format="YYYY-MM"
                             placeholder="Lọc Booking (Tháng/Năm)"
                             disabled={!canViewBooking}
                             title={!canViewBooking ? 'Cần quyền PRODUCTION:view để lọc booking.' : undefined}
-                            onChange={(date, dateString) => setFilterMonth(Array.isArray(dateString) ? dateString[0] : dateString)}
+                            onChange={date => {
+                                setFilterMonth(date?.format('YYYY-MM') ?? null);
+                                setPage(1);
+                            }}
                             allowClear
                             style={{ width: 220 }}
                         />}
                         <Input placeholder="Tìm kiếm SKU/Tên..." prefix={<SearchOutlined />} value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: 250 }} allowClear />
                         {canUpdate && canViewBulkCost && <Button icon={<SyncOutlined />} onClick={handleCalculateAllCosts}>Cập nhật tất cả giá</Button>}
                         {canViewBooking && canViewCost && canSyncBooking && <Button icon={<SyncOutlined />} onClick={handleSyncBookingStocks}>Đồng bộ Booking Stock</Button>}
-                        <Dropdown menu={printMenuProps} placement="bottomRight">
-                            <Button icon={<PrinterOutlined />}>In DS</Button>
-                        </Dropdown>
-                        <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
-                        {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true); setActiveTab('1') }}>Thêm Mới</Button>}
+                        <Tooltip title={printReason}>
+                            <span>
+                                <Dropdown disabled={restricted} menu={printMenuProps} placement="bottomRight">
+                                    <Button disabled={restricted} icon={<PrinterOutlined />}>In DS</Button>
+                                </Dropdown>
+                            </span>
+                        </Tooltip>
+                        <ShowInactiveSwitch checked={showInactive} onChange={(checked) => { setShowInactive(checked); setPage(1); }} />
+                        {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingItem(null); setVariantsData([]); form.resetFields(); setIsModalOpen(true); setActiveTab('1') }}>Thêm Mới</Button>}
                     </Space>
                 )
             }
@@ -1109,16 +1638,16 @@ const ProductsPage: React.FC = () => {
                                     min={30}
                                     max={100}
                                     step={5}
-                                    value={duplicateThreshold}
-                                    onChange={setDuplicateThreshold}
+                                    value={duplicateThresholdInput}
+                                    onChange={(v) => { setDuplicateThresholdInput(v); }}
                                     style={{ width: 140, display: 'inline-block', margin: '0 8px' }}
                                 />
                                 <InputNumber
                                     min={30}
                                     max={100}
                                     step={5}
-                                    value={duplicateThreshold}
-                                    onChange={v => setDuplicateThreshold(v || 50)}
+                                    value={duplicateThresholdInput}
+                                    onChange={v => { setDuplicateThresholdInput(v || 50); }}
                                     formatter={v => `${v}%`}
                                     parser={v => Number(v?.replace('%', '') || 50)}
                                     style={{ width: 75 }}
@@ -1132,12 +1661,12 @@ const ProductsPage: React.FC = () => {
                                 {[50, 60, 70, 80, 90, 100].map(val => (
                                     <Tag.CheckableTag
                                         key={val}
-                                        checked={duplicateThreshold === val}
-                                        onChange={() => setDuplicateThreshold(val)}
+                                        checked={duplicateThresholdInput === val}
+                                        onChange={() => { setDuplicateThresholdInput(val); setDuplicateThreshold(val); setPage(1); }}
                                         style={{ 
-                                            border: duplicateThreshold === val ? '1px solid #fa8c16' : '1px solid #d9d9d9',
-                                            background: duplicateThreshold === val ? '#fa8c16' : '#fff',
-                                            color: duplicateThreshold === val ? '#fff' : '#595959',
+                                            border: duplicateThresholdInput === val ? '1px solid #fa8c16' : '1px solid #d9d9d9',
+                                            background: duplicateThresholdInput === val ? '#fa8c16' : '#fff',
+                                            color: duplicateThresholdInput === val ? '#fff' : '#595959',
                                             cursor: 'pointer'
                                         }}
                                     >
@@ -1150,14 +1679,14 @@ const ProductsPage: React.FC = () => {
                             <Space>
                                 <Checkbox
                                     checked={duplicateSameCategoryOnly}
-                                    onChange={e => setDuplicateSameCategoryOnly(e.target.checked)}
+                                    onChange={e => { setDuplicateSameCategoryOnly(e.target.checked); setPage(1); }}
                                 >
                                     Cùng danh mục
                                 </Checkbox>
                                 <Button 
                                     size="small" 
                                     icon={<CloseCircleOutlined />} 
-                                    onClick={() => setDuplicateFilterActive(false)}
+                                    onClick={() => { setDuplicateFilterActive(false); setPage(1); }}
                                 >
                                     Tắt lọc
                                 </Button>
@@ -1165,12 +1694,12 @@ const ProductsPage: React.FC = () => {
                         </Col>
                         <Col span={24}>
                             <Alert
-                                type={duplicateDetectionResult.totalDuplicates > 0 ? "warning" : "info"}
+                                type={summary.duplicate_count > 0 ? "warning" : "info"}
                                 showIcon
                                 message={
                                     <span>
-                                        Phát hiện <b>{duplicateDetectionResult.totalDuplicates}</b> sản phẩm thuộc <b>{duplicateDetectionResult.totalGroups}</b> nhóm có tên tương tự nhau (Độ tương đồng ≥ <b>{duplicateThreshold}%</b>).
-                                        {duplicateDetectionResult.totalDuplicates > 0 && " Các sản phẩm cùng nhóm được tự động gom cạnh nhau để tiện đối chiếu."}
+                                        Phát hiện <b>{summary.duplicate_count}</b> sản phẩm thuộc <b>{summary.group_count}</b> nhóm có tên tương tự nhau (Độ tương đồng ≥ <b>{duplicateThreshold}%</b>).
+                                        {summary.duplicate_count > 0 && " Các sản phẩm cùng nhóm được tự động gom cạnh nhau để tiện đối chiếu."}
                                     </span>
                                 }
                                 style={{ padding: '6px 12px' }}
@@ -1182,7 +1711,7 @@ const ProductsPage: React.FC = () => {
 
             <Tabs
                 activeKey={viewMode}
-                onChange={setViewMode}
+                onChange={key => changeMode(key as ProductViewMode, duplicateFilterActive)}
                 size={isMobile ? 'small' : 'middle'}
                 items={[
                     { key: 'MAIN', label: <span><AppstoreOutlined /> {isMobile ? 'SP' : 'Danh Sách Sản Phẩm'}</span> },
@@ -1194,7 +1723,7 @@ const ProductsPage: React.FC = () => {
                             <span>
                                 <ApartmentOutlined /> {isMobile ? 'Gốc' : 'Sản Phẩm Gốc'}
                                 <Badge 
-                                    count={hierarchyResult.rootProducts.length} 
+                                    count={summary.root_count} 
                                     overflowCount={999} 
                                     style={{ marginLeft: 6, backgroundColor: '#108ee9' }} 
                                 />
@@ -1204,37 +1733,63 @@ const ProductsPage: React.FC = () => {
                 ]}
                 style={{ marginBottom: 16 }}
             />
-            <Table 
-                dataSource={filteredData} 
+            {listView.showError && (
+                <Alert
+                    type="error"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message="Không tải được danh sách sản phẩm cho bộ lọc/trang này."
+                    action={<Button size="small" loading={loading} onClick={refreshProducts}>Thử lại</Button>}
+                />
+            )}
+            <Table
+                dataSource={filteredData}
                 columns={columns.filter(c => !c.hidden)} 
                 rowKey="id" 
-                loading={loading || statsLoading} 
+                loading={loading}
                 size="middle" 
                 bordered
                 scroll={{ x: 'max-content', y: 'calc(100vh - 300px)' }} 
+                onChange={handleTableChange}
                 expandable={viewMode === 'ROOT' ? {
-                    expandedRowRender: (record: any) => (
-                        <RootProductChildrenTable 
-                            rootProduct={record} 
-                            onEditChild={openEdit} 
-                            canViewCost={canViewCost}
-                        />
-                    ),
-                    rowExpandable: (record: any) => (record.childCount || 0) > 0 || (record.children && record.children.length > 0)
+                    expandedRowKeys,
+                    onExpand: handleExpandRootRow,
+                    expandedRowRender: (record: any) => {
+                        const rootId = Number(record.id);
+                        const cacheKey = buildDescendantsCacheKey(rootId, showInactive);
+                        const cachedDescendants = descendantsCache[cacheKey];
+                        if (descendantsLoading[cacheKey] && !cachedDescendants) {
+                            return (
+                                <div style={{ margin: '6px 0 10px 48px', padding: '12px 16px', background: '#fafafa', borderRadius: 8 }}>
+                                    <Spin size="small" /> Đang tải danh sách sản phẩm con...
+                                </div>
+                            );
+                        }
+                        return (
+                            <RootProductChildrenTable 
+                                rootProduct={{ ...record, descendants: cachedDescendants || [] }} 
+                                onEditChild={openEdit} 
+                                canViewCost={canViewCost}
+                            />
+                        );
+                    },
+                    rowExpandable: (record: any) => (record.childCount || 0) > 0 || (record.totalDescendantCount || 0) > 0
                 } : undefined}
                 pagination={{
+                    current: page,
+                    pageSize,
+                    total,
                     showSizeChanger: true,
                     pageSizeOptions: ['20', '50', '100'],
-                    defaultPageSize: 20,
-                    showTotal: (total) => `Tổng số ${total} sản phẩm`
+                    showTotal: (t) => `Tổng số ${t} sản phẩm`
                 }}
             />
 
             <Modal title={editingItem ? `Cập nhật: ${editingItem.sku}` : "Thêm Sản Phẩm Mới"}
                 open={isModalOpen}
-                onCancel={() => setIsModalOpen(false)}
+                onCancel={() => { detailTrackerRef.current.abort(); setVariantsData([]); setIsModalOpen(false); }}
                 onOk={() => {
-                    if (activeTab === '1') { form.submit(); } else { setIsModalOpen(false); }
+                    if (activeTab === '1') { form.submit(); } else { detailTrackerRef.current.abort(); setVariantsData([]); setIsModalOpen(false); }
                 }}
                 width={productModalWidth}
                 okText={editingItem ? "Lưu Thông Tin Chung" : "Tạo Sản Phẩm & Tiếp tục"}
@@ -1248,7 +1803,7 @@ const ProductsPage: React.FC = () => {
                                     <Col span={8}>
                                         <Form.Item name="sku" label="Mã Sản Phẩm (SKU)" rules={[{ required: true }]}><Input /></Form.Item>
                                         <Form.Item name="name" label="Tên Sản Phẩm" rules={[{ required: true }]}><Input /></Form.Item>
-                                        <SimilarNameWarning form={form} editingItem={editingItem} data={data} />
+                                        <SimilarNameWarning form={form} editingItem={editingItem} showInactive={showInactive} />
                                         <Row gutter={16}>
                                             <Col span={12}><Form.Item name="unit" label="ĐVT"><Input /></Form.Item></Col>
                                             <Col span={12}><Form.Item name="is_active" label="Trạng thái"><Select><Option value={true}>Hoạt động</Option><Option value={false}>Ngừng bán</Option></Select></Form.Item></Col>
@@ -1458,8 +2013,8 @@ const ProductsPage: React.FC = () => {
                         children: (
                             <ProductVariantsTab
                                 editingItem={editingItem}
-                                data={data}
-                                fetchData={fetchData}
+                                data={variantTabData}
+                                fetchData={refreshProducts}
                                 fetchDetailData={fetchDetailData}
                             />
                         )
@@ -1509,8 +2064,8 @@ const ProductsPage: React.FC = () => {
             {/* Booking Detail Modal */}
             <Modal
                 title={`Danh sách đơn hàng ${bookingDetailFilter === 'CONFIRMED' ? 'đã duyệt (Approved)' : 'đã book'} - ${bookingDetailSku}`}
-                open={bookingDetailModalOpen}
-                onCancel={() => setBookingDetailModalOpen(false)}
+                open={canViewBooking && bookingDetailModalOpen}
+                onCancel={closeBookingDetail}
                 footer={null}
                 width={variantAndBookingModalWidth}
             >
@@ -1566,11 +2121,11 @@ const ProductsPage: React.FC = () => {
                                         min={30}
                                         max={100}
                                         step={5}
-                                        value={similarModalThreshold}
-                                        onChange={setSimilarModalThreshold}
+                                        value={similarModalThresholdInput}
+                                        onChange={setSimilarModalThresholdInput}
                                         style={{ width: 140, display: 'inline-block', margin: '0 8px' }}
                                     />
-                                    <Tag color="blue">{similarModalThreshold}%</Tag>
+                                    <Tag color="blue">{similarModalThresholdInput}%</Tag>
                                 </Space>
                             </Col>
                             <Col xs={24} md={12} style={{ textAlign: isMobile ? 'left' : 'right' }}>
@@ -1578,8 +2133,11 @@ const ProductsPage: React.FC = () => {
                                     {[50, 60, 70, 80, 90, 100].map(val => (
                                         <Tag.CheckableTag
                                             key={val}
-                                            checked={similarModalThreshold === val}
-                                            onChange={() => setSimilarModalThreshold(val)}
+                                            checked={similarModalThresholdInput === val}
+                                            onChange={() => {
+                                                setSimilarModalThresholdInput(val);
+                                                setSimilarModalThreshold(val);
+                                            }}
                                         >
                                             {val === 100 ? '100%' : `${val}%`}
                                         </Tag.CheckableTag>
@@ -1588,79 +2146,88 @@ const ProductsPage: React.FC = () => {
                             </Col>
                         </Row>
 
-                        {(() => {
-                            const matches = findSimilarProducts(
-                                similarModalTarget,
-                                data,
-                                { threshold: similarModalThreshold / 100 }
-                            );
-
-                            return (
-                                <>
-                                    <div style={{ marginBottom: 8, color: '#595959', fontSize: 13 }}>
-                                        Tìm thấy <b>{matches.length}</b> sản phẩm có tên tương đồng (≥ {similarModalThreshold}%):
-                                    </div>
-                                    <Table
-                                        scroll={{ x: 'max-content' }}
-                                        dataSource={matches}
-                                        rowKey={(m: any) => m.product?.id || m.product?.sku}
-                                        size="small"
-                                        pagination={{ pageSize: 10 }}
-                                        columns={[
-                                            {
-                                                title: 'Ảnh', dataIndex: ['product', 'image_url'], width: 60, align: 'center' as const,
-                                                render: (link: string) => {
-                                                    const src = getGoogleDriveImageUrl(link);
-                                                    return src ? <img src={src} alt="sp" style={{ width: 36, height: 36, objectFit: 'cover', borderRadius: 4 }} /> : <FileTextOutlined style={{ color: '#ccc' }} />;
-                                                }
-                                            },
-                                            {
-                                                title: 'Mã (SKU)', dataIndex: ['product', 'sku'], width: 130,
-                                                render: (sku: string) => <b>{sku}</b>
-                                            },
-                                            {
-                                                title: 'Tên Sản Phẩm', dataIndex: ['product', 'name']
-                                            },
-                                            {
-                                                title: 'Phân loại', dataIndex: ['product', 'category_id'], width: 140,
-                                                render: (catId: number) => <Tag color="blue">{getCategoryName(catId)}</Tag>
-                                            },
-                                            {
-                                                title: 'Giá bán', dataIndex: ['product', 'base_price'], width: 105, align: 'right' as const,
-                                                render: (v: number) => <span style={{ color: 'green', fontWeight: 'bold' }}>{Number(v || 0).toLocaleString()} ₫</span>
-                                            },
-                                            {
-                                                title: 'Tồn kho', dataIndex: ['product', 'quantity_in_stock'], width: 85, align: 'right' as const,
-                                                render: (v: number) => Number(v || 0).toLocaleString()
-                                            },
-                                            {
-                                                title: 'Độ giống', dataIndex: 'similarity', width: 95, align: 'center' as const,
-                                                render: (sim: number) => (
-                                                    <Tag color={sim >= 0.8 ? 'red' : sim >= 0.6 ? 'orange' : 'cyan'} style={{ fontWeight: 'bold' }}>
-                                                        {(sim * 100).toFixed(0)}%
-                                                    </Tag>
-                                                )
-                                            },
-                                            {
-                                                title: 'Thao tác', key: 'action', width: 85, align: 'center' as const,
-                                                render: (_: any, m: any) => (
-                                                    <Button
-                                                        size="small"
-                                                        icon={<EditOutlined />}
-                                                        onClick={() => {
-                                                            setSimilarModalTarget(null);
-                                                            openEdit(m.product);
-                                                        }}
-                                                    >
-                                                        Sửa
-                                                    </Button>
-                                                )
-                                            }
-                                        ]}
-                                    />
-                                </>
-                            );
-                        })()}
+                        <>
+                            <div style={{ marginBottom: 8, color: '#595959', fontSize: 13 }}>
+                                Tìm thấy <b>{similarModalTotal}</b> sản phẩm có tên tương đồng (≥ {similarModalThreshold}%):
+                                {similarModalTotal > similarModalResults.length && (
+                                    <span style={{ color: '#8c8c8c', marginLeft: 6 }}>
+                                        (hiển thị {similarModalResults.length}/{similarModalTotal} kết quả khớp nhất)
+                                    </span>
+                                )}
+                            </div>
+                            <Table
+                                scroll={{ x: 'max-content' }}
+                                dataSource={similarModalResults}
+                                loading={similarModalLoading}
+                                rowKey={(m: any) => m.product?.id || m.product?.sku}
+                                size="small"
+                                pagination={{ pageSize: 10 }}
+                                columns={[
+                                    {
+                                        title: 'Ảnh', dataIndex: ['product', 'image_url'], width: 60, align: 'center' as const,
+                                        render: (link: string) => {
+                                            const src = getGoogleDriveImageUrl(link);
+                                            return src ? <img src={src} alt="sp" style={{ width: 36, height: 36, objectFit: 'cover', borderRadius: 4 }} /> : <FileTextOutlined style={{ color: '#ccc' }} />;
+                                        }
+                                    },
+                                    {
+                                        title: 'Mã (SKU)', dataIndex: ['product', 'sku'], width: 130,
+                                        render: (sku: string) => <b>{sku}</b>
+                                    },
+                                    {
+                                        title: 'Tên Sản Phẩm', dataIndex: ['product', 'name']
+                                    },
+                                    {
+                                        title: 'Phân loại', dataIndex: ['product', 'category_id'], width: 140,
+                                        render: (catId: number) => <Tag color="blue">{getCategoryName(catId)}</Tag>
+                                    },
+                                    {
+                                        title: 'Giá bán', dataIndex: ['product', 'base_price'], width: 105, align: 'right' as const,
+                                        render: (v: number) => <span style={{ color: 'green', fontWeight: 'bold' }}>{Number(v || 0).toLocaleString()} ₫</span>
+                                    },
+                                    {
+                                        title: 'Tồn kho', dataIndex: ['product', 'quantity_in_stock'], width: 85, align: 'right' as const,
+                                        render: (v: number) => Number(v || 0).toLocaleString()
+                                    },
+                                    {
+                                        title: 'Độ giống', dataIndex: 'similarity', width: 95, align: 'center' as const,
+                                        render: (sim: number) => (
+                                            <Tag color={sim >= 0.8 ? 'red' : sim >= 0.6 ? 'orange' : 'cyan'} style={{ fontWeight: 'bold' }}>
+                                                {(sim * 100).toFixed(0)}%
+                                            </Tag>
+                                        )
+                                    },
+                                    {
+                                        title: 'Thao tác', key: 'action', width: 85, align: 'center' as const,
+                                        render: (_: any, m: any) => (
+                                            <Button
+                                                size="small"
+                                                icon={<EditOutlined />}
+                                                onClick={() => {
+                                                    setSimilarModalTarget(null);
+                                                    openEdit(m.product);
+                                                }}
+                                            >
+                                                Sửa
+                                            </Button>
+                                        )
+                                    }
+                                ]}
+                            />
+                            {similarModalPage >= MAX_SIMILAR_PAGE && similarModalResults.length < similarModalTotal && (
+                                <p>Đã đến giới hạn 500 trang. Vui lòng thu hẹp tìm kiếm.</p>
+                            )}
+                            {similarModalPage < MAX_SIMILAR_PAGE && similarModalHasMore && similarModalResults.length < similarModalTotal && (
+                                <div style={{ textAlign: 'center', marginTop: 12 }}>
+                                    <Button
+                                        onClick={handleLoadMoreSimilar}
+                                        loading={similarModalLoadingMore}
+                                    >
+                                        Tải thêm ({similarModalResults.length}/{similarModalTotal})
+                                    </Button>
+                                </div>
+                            )}
+                        </>
                     </div>
                 )}
             </Modal>
