@@ -1,5 +1,7 @@
 import { FinanceService } from './finance.service';
 import { Transaction } from './transaction.entity';
+import { paymentStatus } from './order-payment';
+import { computeOrderReceivableFromPayments } from './order-receivable';
 
 describe('finance transaction state guards', () => {
     const transaction = { id: 1, type: 'EXPENSE', allocations: [{ po_id: 10, amount: 5000 }] };
@@ -90,17 +92,50 @@ describe('finance transaction state guards', () => {
             allocations: [{ refCode: 'SO-DELIVERED', amount: 40 }, { refCode: 'SO-COMPLETED', amount: 60 }],
         })).rejects.toMatchObject({
             status: 400,
-            message: 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).',
+            message: 'Tổng số tiền phân bổ (100.00 đ) phải bằng số tiền phiếu thu (101.00 đ).',
         });
         expectNoWrites();
     });
 
-    it('allows a multi-order receipt when the allocation total matches after rounding to whole đồng', async () => {
+    it.each([
+        ['INCOME', 'SALES', 'phiếu thu'],
+        ['EXPENSE', 'SALES_REFUND', 'phiếu hoàn tiền'],
+    ])('rejects a 40-cent shortfall on %s', async (type, reference_type, label) => {
+        await expect(service.createTransaction({
+            type, reference_type, status: 'DRAFT', amount: 100000,
+            allocations: [{ refCode: 'SO-DELIVERED', amount: 50000 }, { refCode: 'SO-COMPLETED', amount: '49999.60' }],
+        })).rejects.toMatchObject({
+            status: 400,
+            message: `Tổng số tiền phân bổ (99999.60 đ) phải bằng số tiền ${label} (100000.00 đ).`,
+        });
+        expectNoWrites();
+    });
+
+    it('settles the exact remaining cents after a partial return with a legacy string amount', () => {
+        const rec = computeOrderReceivableFromPayments(
+            { id: 1, order_code: 'SO-TEST', total_amount: 33010 },
+            [{ type: 'INCOME', status: 'COMPLETED', allocations: [{ refCode: 'SO-TEST', amount: '11003.40' }] }],
+            { returned_amount: 22006.60, refunded_amount: 0, credited_amount: 0 },
+        );
+        expect(rec.remaining).toBe(0);
+        expect(paymentStatus(rec.paidAmount, rec.netAmount)).toBe('PAID');
+        expect(paymentStatus(11003.39, rec.netAmount)).toBe('PARTIAL_PAID');
+    });
+
+    it('keeps zero-value, overpaid and fully returned orders out of partial payment', () => {
+        expect(paymentStatus(0, 0)).toBe('UNPAID');
+        expect(paymentStatus(0, 1)).toBe('UNPAID');
+        expect(paymentStatus(1.01, 1)).toBe('PAID');
+        expect(paymentStatus(1, 0)).toBe('PAID');
+        expect(paymentStatus(0, 0, 100)).toBe('PAID');
+    });
+
+    it('allows a multi-order receipt when the allocation total matches in cents', async () => {
         await expect(service.createTransaction({
             type: 'INCOME',
             status: 'DRAFT',
             amount: 100.49,
-            allocations: [{ refCode: 'SO-DELIVERED', amount: '40.20' }, { refCode: 'SO-COMPLETED', amount: 59.9 }],
+            allocations: [{ refCode: 'SO-DELIVERED', amount: '40.20' }, { refCode: 'SO-COMPLETED', amount: 60.29 }],
         })).resolves.toMatchObject({ amount: 100.49 });
         expect(repo.save).toHaveBeenCalledTimes(1);
     });
@@ -113,7 +148,7 @@ describe('finance transaction state guards', () => {
         });
         await expect(service.updateTransaction(1, { amount: 101 })).rejects.toMatchObject({
             status: 400,
-            message: 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).',
+            message: 'Tổng số tiền phân bổ (100.00 đ) phải bằng số tiền phiếu thu (101.00 đ).',
         });
         expectNoWrites();
     });
