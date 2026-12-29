@@ -4,7 +4,7 @@
 
 - **Unit test backend** dùng Jest và có tên `*.spec.ts`. Chạy `npm test -- --forceExit` ở thư mục gốc hoặc thêm đường dẫn đến file để chạy riêng.
 - **Kiểm thử tích hợp backend** có tên `*.int-spec.ts` và cần PostgreSQL. Job `migrations` trong [CI](../.github/workflows/ci.yml) chạy `npm run test:int` với PostgreSQL 15 riêng. Để CI chạy kiểm thử tích hợp vì PostgreSQL trên máy local có thể chứa dữ liệu thật.
-- **Kiểm thử frontend** chạy bằng `node --test` với Node.js 24 trong CI. Chạy `npm test` trong `frontend/`. Khi thêm file kiểm thử, phải thêm đường dẫn file vào danh sách trong script `test` của [frontend/package.json](../frontend/package.json).
+- **Kiểm thử frontend** chạy bằng `node --test` với Node.js 24 trong CI. Chạy `npm test` trong `frontend/`. Khi thêm file kiểm thử, phải thêm đường dẫn file vào mảng `nodeTestFiles` của [frontend/package.json](../frontend/package.json).
 
 Trong int-spec khởi tạo ứng dụng NestJS, gọi `stopBackgroundJobs(app)` ngay sau `await app.init()` để dừng cron, interval và timeout đã đăng ký. Trong `afterAll`, đóng ứng dụng và hủy các kết nối DB do bộ kiểm thử tự mở. [Hàm stopBackgroundJobs](../src/test-utils/stop-background-jobs.ts)
 
