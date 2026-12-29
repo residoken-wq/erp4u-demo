@@ -43,7 +43,10 @@ export function parseCustomerPageQuery(raw: {
     sort = raw.sort;
   }
   let q = '';
-  if (raw.q !== undefined) q = str(raw.q, 'q').slice(0, 100);
+  if (raw.q !== undefined) {
+    q = str(raw.q, 'q');
+    if (q.length > 200) throw new BadRequestException('q tối đa 200 ký tự');
+  }
   return { page: Number(pageStr), pageSize, q, sort };
 }
 

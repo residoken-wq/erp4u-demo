@@ -300,18 +300,21 @@ export class CustomersService {
         if (filter.type) base.andWhere('customer.type = :ctype', { ctype: filter.type });
         if (!filter.includeInactive) base.andWhere('customer.is_active = :cactive', { cactive: true });
         if (scope) base.andWhere(scope.sql, scope.parameters);
-        const q = (filter.q ?? '').trim();
-        if (q) {
+        // Không trim: khoảng trắng đầu/cuối là một phần của chuỗi tìm tên/mã; q chỉ toàn khoảng trắng = không lọc.
+        const q = filter.q ?? '';
+        if (q.trim()) {
             const like = `%${CustomersService.escapeLike(q)}%`;
             const conds = [
                 "LOWER(customer.name) LIKE LOWER(:pq) ESCAPE '\\'",
                 "LOWER(customer.code) LIKE LOWER(:pq) ESCAPE '\\'",
             ];
             const params: Record<string, any> = { pq: like };
-            const normalizedPhone = normalizeCustomerPhone(q);
+            // SĐT chuẩn hoá riêng (bỏ khoảng trắng/dấu), không ảnh hưởng chuỗi LIKE ở trên.
+            const phoneInput = q.trim();
+            const normalizedPhone = normalizeCustomerPhone(phoneInput);
             if (normalizedPhone && /^\+?\d+$/.test(normalizedPhone)) {
                 conds.push('customer.phone_hash = :pph');
-                params.pph = customerPhoneHash(q);
+                params.pph = customerPhoneHash(phoneInput);
             }
             base.andWhere(`(${conds.join(' OR ')})`, params);
         }
@@ -330,8 +333,10 @@ export class CustomersService {
             .leftJoinAndSelect('customer.assigned_to', 'assigned_to');
         const orderScope = scope ? await this.ownerScope!.predicate(actor, 'orders') : null;
         qb.leftJoinAndSelect('customer.orders', 'orders', orderScope?.sql, orderScope?.parameters)
-            .where('customer.id IN (:...pids)', { pids: ids })
-            .orderBy('customer.id', dir);
+            .where('customer.id IN (:...pids)', { pids: ids });
+        // Áp lại scope ở bước nạp chi tiết: người phụ trách có thể đổi giữa hai bước.
+        if (scope) qb.andWhere(scope.sql, scope.parameters);
+        qb.orderBy('customer.id', dir);
         const rows = await qb.getMany();
         const prepared = scope ? rows.map(c => this.filterRelatedCustomers(c, scope)) : rows;
         return { items: await this.summarizeCustomers(prepared), total };

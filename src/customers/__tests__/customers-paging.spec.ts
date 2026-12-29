@@ -57,3 +57,11 @@ describe('CustomersController paging', () => {
     await expect(c.findAll(undefined, undefined, undefined, req, undefined, '1', '1')).rejects.toThrow(BadRequestException);
   });
 });
+
+describe('parseCustomerPageQuery q (PAGING-PR1-FIX)', () => {
+  it('keeps q untrimmed, accepts 200 chars, rejects > 200 with 400', () => {
+    expect(parseCustomerPageQuery({ page: '1', q: '  a  ' }).q).toBe('  a  ');
+    expect(parseCustomerPageQuery({ page: '1', q: 'x'.repeat(200) }).q).toHaveLength(200);
+    expect(() => parseCustomerPageQuery({ page: '1', q: 'x'.repeat(201) })).toThrow('q tối đa 200');
+  });
+});
