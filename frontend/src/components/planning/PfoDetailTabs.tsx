@@ -825,7 +825,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
             <Modal
                 title="Tạo PXK xuất kho (Dùng tồn kho)"
                 open={isPxkModalVisible && canCreateDelivery}
-                onCancel={() => setIsPxkModalVisible(false)}
+                onCancel={() => { if (!savingPxk.current) setIsPxkModalVisible(false); }}
                 onOk={handlePxkSubmit}
                 confirmLoading={isSavingPxk}
                 okText="Tạo phiếu"

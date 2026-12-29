@@ -59,9 +59,13 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
     );
   }, [scan]);
 
+  const scanId = scan?.id;
+  useEffect(() => {
+    voucherAttempt.current = null;
+  }, [open, scanId]);
+
   useEffect(() => {
     if (open && scan) {
-      voucherAttempt.current = null;
       const init = transformed.initialValues;
       form.setFieldsValue({
         type: 'EXPENSE',
