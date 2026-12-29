@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-29T03:00:02.459Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-29T03:20:57.808Z
 
 ## Tổng quan theo tầng
 
@@ -55,25 +55,25 @@
 | `GET` | `/customer-debts/opening-balances` | `PERM` | FINANCE:view | `CORE` | [src/customers/customer-opening-balances.controller.ts:36](../src/customers/customer-opening-balances.controller.ts:36) |
 | `DELETE` | `/customer-debts/opening-balances/:customerId` | `PERM` | FINANCE:delete | `CORE` | [src/customers/customer-opening-balances.controller.ts:63](../src/customers/customer-opening-balances.controller.ts:63) |
 | `PUT` | `/customer-debts/opening-balances/:customerId` | `PERM` | FINANCE:create | FINANCE:update | `CORE` | [src/customers/customer-opening-balances.controller.ts:43](../src/customers/customer-opening-balances.controller.ts:43) |
-| `GET` | `/customers` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:40](../src/customers/customers.controller.ts:40) |
-| `POST` | `/customers` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:35](../src/customers/customers.controller.ts:35) |
-| `DELETE` | `/customers/:id` | `PERM` | SALES:delete | `CORE` | [src/customers/customers.controller.ts:88](../src/customers/customers.controller.ts:88) |
-| `GET` | `/customers/:id` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:70](../src/customers/customers.controller.ts:70) |
-| `PUT` | `/customers/:id` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:79](../src/customers/customers.controller.ts:79) |
-| `PUT` | `/customers/:id/bod-follow-up` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:145](../src/customers/customers.controller.ts:145) |
-| `POST` | `/customers/:id/comment` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:160](../src/customers/customers.controller.ts:160) |
-| `GET` | `/customers/:id/comments` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:153](../src/customers/customers.controller.ts:153) |
-| `POST` | `/customers/:id/convert-to-customer` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:112](../src/customers/customers.controller.ts:112) |
-| `GET` | `/customers/:id/credits` | `PERM` | FINANCE:view | `CORE` | [src/customers/customers.controller.ts:168](../src/customers/customers.controller.ts:168) |
-| `POST` | `/customers/:id/credits` | `PERM` | FINANCE:create | `CORE` | [src/customers/customers.controller.ts:176](../src/customers/customers.controller.ts:176) |
-| `POST` | `/customers/:id/deactivate` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:96](../src/customers/customers.controller.ts:96) |
-| `POST` | `/customers/:id/follow` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:131](../src/customers/customers.controller.ts:131) |
-| `POST` | `/customers/:id/impersonate` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:122](../src/customers/customers.controller.ts:122) |
-| `GET` | `/customers/:id/orders` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:138](../src/customers/customers.controller.ts:138) |
-| `GET` | `/customers/:id/portrait-360` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:194](../src/customers/customers.controller.ts:194) |
-| `PUT` | `/customers/:id/portrait-notes` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:209](../src/customers/customers.controller.ts:209) |
-| `POST` | `/customers/:id/reactivate` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:104](../src/customers/customers.controller.ts:104) |
-| `GET` | `/customers/check-duplicate` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:63](../src/customers/customers.controller.ts:63) |
+| `GET` | `/customers` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:80](../src/customers/customers.controller.ts:80) |
+| `POST` | `/customers` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:75](../src/customers/customers.controller.ts:75) |
+| `DELETE` | `/customers/:id` | `PERM` | SALES:delete | `CORE` | [src/customers/customers.controller.ts:141](../src/customers/customers.controller.ts:141) |
+| `GET` | `/customers/:id` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:123](../src/customers/customers.controller.ts:123) |
+| `PUT` | `/customers/:id` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:132](../src/customers/customers.controller.ts:132) |
+| `PUT` | `/customers/:id/bod-follow-up` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:198](../src/customers/customers.controller.ts:198) |
+| `POST` | `/customers/:id/comment` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:213](../src/customers/customers.controller.ts:213) |
+| `GET` | `/customers/:id/comments` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:206](../src/customers/customers.controller.ts:206) |
+| `POST` | `/customers/:id/convert-to-customer` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:165](../src/customers/customers.controller.ts:165) |
+| `GET` | `/customers/:id/credits` | `PERM` | FINANCE:view | `CORE` | [src/customers/customers.controller.ts:221](../src/customers/customers.controller.ts:221) |
+| `POST` | `/customers/:id/credits` | `PERM` | FINANCE:create | `CORE` | [src/customers/customers.controller.ts:229](../src/customers/customers.controller.ts:229) |
+| `POST` | `/customers/:id/deactivate` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:149](../src/customers/customers.controller.ts:149) |
+| `POST` | `/customers/:id/follow` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:184](../src/customers/customers.controller.ts:184) |
+| `POST` | `/customers/:id/impersonate` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:175](../src/customers/customers.controller.ts:175) |
+| `GET` | `/customers/:id/orders` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:191](../src/customers/customers.controller.ts:191) |
+| `GET` | `/customers/:id/portrait-360` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:247](../src/customers/customers.controller.ts:247) |
+| `PUT` | `/customers/:id/portrait-notes` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:262](../src/customers/customers.controller.ts:262) |
+| `POST` | `/customers/:id/reactivate` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:157](../src/customers/customers.controller.ts:157) |
+| `GET` | `/customers/check-duplicate` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:116](../src/customers/customers.controller.ts:116) |
 | `GET` | `/discussions` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:33](../src/discussions/discussions.controller.ts:33) |
 | `POST` | `/discussions` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:56](../src/discussions/discussions.controller.ts:56) |
 | `DELETE` | `/discussions/:id` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:68](../src/discussions/discussions.controller.ts:68) |

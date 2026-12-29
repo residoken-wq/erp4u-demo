@@ -282,6 +282,66 @@ export class CustomersService {
         return this.summarizeCustomers(await this.customerRepo.find(findOptions));
     }
 
+    /** Escape `\`, `%`, `_` để dùng trong LIKE ... ESCAPE '\'. */
+    static escapeLike(value: string): string {
+        return value.replace(/[\\%_]/g, ch => `\\${ch}`);
+    }
+
+    /**
+     * Danh sách phân trang: {items,total}. Công nợ chỉ tính cho đúng các id của trang.
+     * Scope người phụ trách áp cho cả total và items.
+     */
+    async findPage(
+        filter: { page: number; pageSize: number; q?: string; sort?: 'id:asc' | 'id:desc'; type?: CustomerType; includeInactive?: boolean },
+        actor: ScopeActor | null,
+    ) {
+        const scope = await this.customerScope(actor);
+        const base = this.customerRepo.createQueryBuilder('customer');
+        if (filter.type) base.andWhere('customer.type = :ctype', { ctype: filter.type });
+        if (!filter.includeInactive) base.andWhere('customer.is_active = :cactive', { cactive: true });
+        if (scope) base.andWhere(scope.sql, scope.parameters);
+        // Không trim: khoảng trắng đầu/cuối là một phần của chuỗi tìm tên/mã; q chỉ toàn khoảng trắng = không lọc.
+        const q = filter.q ?? '';
+        if (q.trim()) {
+            const like = `%${CustomersService.escapeLike(q)}%`;
+            const conds = [
+                "LOWER(customer.name) LIKE LOWER(:pq) ESCAPE '\\'",
+                "LOWER(customer.code) LIKE LOWER(:pq) ESCAPE '\\'",
+            ];
+            const params: Record<string, any> = { pq: like };
+            // SĐT chuẩn hoá riêng (bỏ khoảng trắng/dấu), không ảnh hưởng chuỗi LIKE ở trên.
+            const phoneInput = q.trim();
+            const normalizedPhone = normalizeCustomerPhone(phoneInput);
+            if (normalizedPhone && /^\+?\d+$/.test(normalizedPhone)) {
+                conds.push('customer.phone_hash = :pph');
+                params.pph = customerPhoneHash(phoneInput);
+            }
+            base.andWhere(`(${conds.join(' OR ')})`, params);
+        }
+        const total = await base.clone().getCount();
+        const dir = filter.sort === 'id:asc' ? 'ASC' : 'DESC';
+        const idRows = await base.clone().select('customer.id', 'id')
+            .orderBy('customer.id', dir)
+            .offset((filter.page - 1) * filter.pageSize).limit(filter.pageSize)
+            .getRawMany<{ id: number | string }>();
+        const ids = idRows.map(r => Number(r.id));
+        if (!ids.length) return { items: [], total };
+
+        const qb = this.customerRepo.createQueryBuilder('customer')
+            .leftJoinAndSelect('customer.parent', 'parent')
+            .leftJoinAndSelect('customer.contacts', 'contacts')
+            .leftJoinAndSelect('customer.assigned_to', 'assigned_to');
+        const orderScope = scope ? await this.ownerScope!.predicate(actor, 'orders') : null;
+        qb.leftJoinAndSelect('customer.orders', 'orders', orderScope?.sql, orderScope?.parameters)
+            .where('customer.id IN (:...pids)', { pids: ids });
+        // Áp lại scope ở bước nạp chi tiết: người phụ trách có thể đổi giữa hai bước.
+        if (scope) qb.andWhere(scope.sql, scope.parameters);
+        qb.orderBy('customer.id', dir);
+        const rows = await qb.getMany();
+        const prepared = scope ? rows.map(c => this.filterRelatedCustomers(c, scope)) : rows;
+        return { items: await this.summarizeCustomers(prepared), total };
+    }
+
     private async summarizeCustomers(customers: Customer[]) {
         const orders = customers.flatMap(customer => (customer.orders ?? [])
             .filter(order => order.status !== 'CANCELLED' && order.status !== 'QUOTATION'));

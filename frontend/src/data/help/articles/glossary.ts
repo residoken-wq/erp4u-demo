@@ -169,7 +169,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "frontend/src/App.tsx:343",
             "frontend/src/App.tsx:638",
             "frontend/src/App.tsx:344",
-            "src/customers/customers.controller.ts:79",
+            "src/customers/customers.controller.ts:132",
         ],
         related: ["COR-010","COR-011","COR-012","BP-010"],
         deepLink: { label: "Mở màn hình", path: "/sales" },
