@@ -111,7 +111,7 @@ export function buildPortalQuotePrintHtml({
 
   const bannerUrl = data.print_header_banner
     ? sanitizePrintImageUrl(data.print_header_banner, { apiUrl, uploadsMode: 'api' })
-    : `${origin}/b2b_header_banner.png`;
+    : '';
 
   const stampImage = data.company_stamp_image
     ? sanitizePrintImageUrl(data.company_stamp_image, { apiUrl, uploadsMode: 'api' })
@@ -340,7 +340,7 @@ export function buildPortalQuotePrintHtml({
         <!-- HEADER -->
         <div class="header">
             <div class="header-left">
-                ${bannerUrl ? `<img src="${escapeHtml(bannerUrl)}" alt="${escapeHtml(sellerName)}" style="width: 100%; max-height: 90px; object-fit: contain; object-position: left center;" onerror="this.src='${escapeHtml(origin)}/company_header.png';" />` : ''}
+                ${bannerUrl ? `<img src="${escapeHtml(bannerUrl)}" alt="${escapeHtml(sellerName)}" style="width: 100%; max-height: 90px; object-fit: contain; object-position: left center;" onerror="this.style.display='none';" />` : `<strong style="font-size: 18px;">${escapeHtml(sellerName)}</strong>`}
             </div>
             <div class="header-right">
                 <div class="doc-title">${escapeHtml(docTitle)}</div>

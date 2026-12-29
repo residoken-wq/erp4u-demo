@@ -17,7 +17,6 @@ export const handlePrintPaymentRequest = (options: PrintPaymentRequestOptions) =
     const html = buildPaymentRequestHtml({
         ...options,
         apiUrl: API_URL,
-        origin: window.location.origin,
     });
 
     w.document.write(html);

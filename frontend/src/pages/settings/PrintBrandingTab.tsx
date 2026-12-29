@@ -206,12 +206,13 @@ export const PrintBrandingTab: React.FC<{ canUpdateSystem: boolean }> = ({ canUp
                             justifyContent: 'center',
                             marginBottom: 12
                         }}>
-                            <img 
-                                src={bannerUrl ? getFullImageUrl(bannerUrl) : `${window.location.origin}/b2b_header_banner.png`} 
-                                alt="Header Banner" 
-                                style={{ maxWidth: '100%', maxHeight: 90, objectFit: 'contain' }}
-                                onError={(e: any) => { e.target.src = `${window.location.origin}/company_header.png`; }}
-                            />
+                            {bannerUrl ? (
+                                <img
+                                    src={getFullImageUrl(bannerUrl)}
+                                    alt="Header Banner"
+                                    style={{ maxWidth: '100%', maxHeight: 90, objectFit: 'contain' }}
+                                />
+                            ) : <span>Chưa có banner. Chứng từ in tên công ty dạng chữ.</span>}
                         </div>
 
                         <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between', alignItems: 'center' }}>
@@ -223,8 +224,8 @@ export const PrintBrandingTab: React.FC<{ canUpdateSystem: boolean }> = ({ canUp
                                 <Button icon={<UploadOutlined />} type="primary">Tải Banner Mới Lên</Button>
                             </Upload>
                             {bannerUrl && (
-                                <Popconfirm title="Khôi phục về banner mặc định?" onConfirm={() => handleResetImage('PRINT_HEADER_BANNER', setBannerUrl)}>
-                                    <Button danger type="text" icon={<ReloadOutlined />}>Dùng Mặc Định</Button>
+                                <Popconfirm title="Gỡ banner? Chứng từ sẽ in tên công ty dạng chữ." onConfirm={() => handleResetImage('PRINT_HEADER_BANNER', setBannerUrl)}>
+                                    <Button danger type="text" icon={<ReloadOutlined />}>Gỡ banner</Button>
                                 </Popconfirm>
                             )}
                         </div>

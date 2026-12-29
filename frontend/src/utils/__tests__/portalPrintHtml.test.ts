@@ -226,7 +226,6 @@ describe('portalPrintHtml & print template escaping', () => {
       paymentNote: `Đặt cọc ${XSS_SCRIPT}`,
       mode: 'pdf',
       apiUrl: 'https://api.example.com',
-      origin: 'https://app.example.com',
       companyConfig: {
         COMPANY_NAME: `Công ty Demo ${XSS_SCRIPT}`,
         COMPANY_ADDRESS: `ĐC ${XSS_IMG}`,

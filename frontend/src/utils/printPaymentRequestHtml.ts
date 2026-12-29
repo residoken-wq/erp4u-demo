@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import { escapeHtml } from './sanitizeHtml.ts';
 import { sanitizePrintImageUrl } from './portalPrintHtml.ts';
+import { getCompanyBankInfo } from './companyBankHelper.ts';
 
 export function formatVNDAmountWords(num: number): string {
     if (!num || num === 0) return 'Không đồng./';
@@ -71,7 +72,7 @@ export interface PrintPaymentRequestOptions {
 
 /** Dựng HTML Giấy đề nghị thanh toán (đã escape dữ liệu và kiểm tra URL ảnh con dấu). */
 export function buildPaymentRequestHtml(
-    options: PrintPaymentRequestOptions & { apiUrl: string; origin: string },
+    options: PrintPaymentRequestOptions & { apiUrl: string },
 ): string {
     const {
         order,
@@ -84,7 +85,6 @@ export function buildPaymentRequestHtml(
         companyConfig,
         mode,
         apiUrl,
-        origin,
     } = options;
 
     // 1. Company Info
@@ -93,9 +93,10 @@ export function buildPaymentRequestHtml(
     const directorName = companyConfig?.COMPANY_REPRESENTATIVE || 'ĐẠI DIỆN GIÁM ĐỐC';
 
     // 2. Bank Info
-    const bankHolder = companyConfig?.COMPANY_BANK_HOLDER || '';
-    const bankAccount = companyConfig?.COMPANY_BANK_ACCOUNT || '';
-    const bankName = companyConfig?.COMPANY_BANK_NAME || '';
+    const bankInfo = getCompanyBankInfo(companyConfig);
+    const bankHolder = bankInfo.bankHolder || '';
+    const bankAccount = bankInfo.bankAccount || '';
+    const bankName = bankInfo.bankName || '';
 
     // 3. Customer Name
     const customerDisplayName = order?.vat_company_name
@@ -103,7 +104,7 @@ export function buildPaymentRequestHtml(
         || order?.customer?.name
         || order?.customer_name
         || initialCustomerName
-        || 'CÔNG TY KHÁCH HÀNG MẪU A';
+        || '';
 
     // 4. Sales / Requester Name
     const requesterDisplayName = order?.assigned_to?.full_name
@@ -111,7 +112,7 @@ export function buildPaymentRequestHtml(
         || order?.created_by?.full_name
         || order?.created_by?.name
         || initialRequesterName
-        || 'ĐẶNG HOÀNG DIỆU ÁI';
+        || '';
 
     // 5. Payment Date
     const d = paymentDate ? dayjs(paymentDate) : dayjs();
@@ -134,14 +135,10 @@ export function buildPaymentRequestHtml(
     const amountWords = formatVNDAmountWords(amountNum);
 
     // 8. Seal & Signature Image
-    let stampImageSrc = '';
-    if (mode === 'pdf') {
-        if (companyConfig?.COMPANY_STAMP_IMAGE) {
-            stampImageSrc = sanitizePrintImageUrl(companyConfig.COMPANY_STAMP_IMAGE, { apiUrl, uploadsMode: 'api' });
-        } else {
-            stampImageSrc = `${origin}/director_seal_signature.png`;
-        }
-    }
+    // Chưa tải con dấu thì để trống chỗ ký, không chèn ảnh dấu mẫu.
+    const stampImageSrc = mode === 'pdf'
+        ? sanitizePrintImageUrl(companyConfig?.COMPANY_STAMP_IMAGE, { apiUrl, uploadsMode: 'api' })
+        : '';
 
     const docTitle = mode === 'pdf'
         ? `Giấy đề nghị thanh toán (PDF) - ${orderCode}`

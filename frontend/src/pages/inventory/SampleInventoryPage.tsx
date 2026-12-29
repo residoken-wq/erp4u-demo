@@ -6,6 +6,8 @@ import { fetchLookup } from '../../utils/lookups';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import { escapeHtml } from '../../utils/sanitizeHtml';
+import { companyHeaderHtml } from '../../utils/print/companyHeaderHtml';
+import { API_URL } from '../../config';
 import { runLatestSampleTransactionsRequest } from './sampleTransactionsRequest';
 
 const { Title } = Typography;
@@ -28,6 +30,10 @@ const SampleInventoryPage: React.FC = () => {
     const [salesError, setSalesError] = useState('');
     const [customerError, setCustomerError] = useState(false);
     const [activeTab, setActiveTab] = useState('stocks');
+    const [companyConfig, setCompanyConfig] = useState<any>(null);
+    useEffect(() => {
+        api.get('/system/company/internal').then(res => setCompanyConfig(res.data)).catch(() => { });
+    }, []);
     const [stocks, setStocks] = useState<any[]>([]);
     const [transactions, setTransactions] = useState<any[]>([]);
     const [transactionsTruncated, setTransactionsTruncated] = useState(false);
@@ -257,7 +263,7 @@ const SampleInventoryPage: React.FC = () => {
             <body>
                 <div class="header">
                     <div class="header-logo">
-                        <img src="${escapeHtml(window.location.origin)}/company_header.png" alt="Company Header" style="max-height: 80px; max-width: 100%;" />
+                        ${companyHeaderHtml(companyConfig, API_URL)}
                     </div>
                     <div class="title-section">
                         <h2>PHIẾU XUẤT KHO<br>HÀNG MẪU</h2>

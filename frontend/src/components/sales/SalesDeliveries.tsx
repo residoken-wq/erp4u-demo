@@ -21,6 +21,7 @@ import { getDeliveryZnsActionState } from '../../utils/premiumGuards';
 import { API_URL } from '../../config';
 import dayjs from 'dayjs';
 import { escapeHtml } from '../../utils/sanitizeHtml';
+import { companyHeaderHtml } from '../../utils/print/companyHeaderHtml';
 import AttachmentUpload from '../common/AttachmentUpload';
 import PrivateImage from '../common/PrivateImage';
 import { openFileUrl } from '../../utils/privateFile';
@@ -2303,7 +2304,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             <body>
                 <div class="header">
                     <div class="header-logo">
-                        <img src="${escapeHtml(window.location.origin)}/company_header.png" alt="Company Header" style="max-height: 80px; max-width: 100%;" />
+                        ${companyHeaderHtml(companyConfig, API_URL)}
                     </div>
                     <div class="title-section">
                         <h2>PHIẾU XUẤT KHO</h2>
