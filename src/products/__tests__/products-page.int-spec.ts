@@ -199,11 +199,11 @@ describe('Products page SQL (PAGING-PR3)', () => {
           total_price: q, booked_quantity: q, booking_status: st,
         })) as any);
       };
-      await mk('DEMO-BK-1', '2026-11-15', 'CONFIRMED', [[saved[0], 5, 'TEMPORARY'], [saved[2], 4, 'CONFIRMED'], [combos[0], 3, 'CONFIRMED']]);
-      await mk('DEMO-BK-2', '2026-11-30', 'CONFIRMED', [[saved[0], 7, 'CONFIRMED']]);
-      await mk('DEMO-BK-3', '2026-12-01', 'CONFIRMED', [[saved[0], 100, 'CONFIRMED']]);
+      await mk('DEMO-BK-1', '2026-11-15', 'SO_CONFIRMED', [[saved[0], 5, 'TEMPORARY'], [saved[2], 4, 'CONFIRMED'], [combos[0], 3, 'CONFIRMED']]);
+      await mk('DEMO-BK-2', '2026-11-30', 'SO_CONFIRMED', [[saved[0], 7, 'CONFIRMED']]);
+      await mk('DEMO-BK-3', '2026-12-01', 'SO_CONFIRMED', [[saved[0], 100, 'CONFIRMED']]);
       await mk('DEMO-BK-4', '2026-11-10', 'CANCELLED', [[saved[2], 50, 'CONFIRMED']]);
-      await mk('DEMO-BK-5', '2026-11-20', 'CONFIRMED', [[saved[3], 9, 'EXPIRED'], [saved[4], 1, 'NONE']]);
+      await mk('DEMO-BK-5', '2026-11-20', 'SO_CONFIRMED', [[saved[3], 9, 'EXPIRED'], [saved[4], 1, 'NONE']]);
     });
 
     it('matches the legacy booking-stats formula for the page ids (combo expands to components)', async () => {
