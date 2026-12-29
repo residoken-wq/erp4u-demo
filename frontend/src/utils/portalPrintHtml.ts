@@ -527,7 +527,7 @@ export function buildPortalQuotePrintHtml({
         `}
         
         <div class="page-footer">
-            ${footerNote ? `${escapeHtml(footerNote)} &bull; ` : ''}Xác nhận đơn đặt hàng được tạo tự động bởi ERP4U &bull; ${escapeHtml(origin)}/portal/${escapeHtml(data.uuid)}
+            ${footerNote ? `${escapeHtml(footerNote)} &bull; ` : ''}Xác nhận đơn đặt hàng được tạo tự động bởi ERP4U${data.uuid ? ` &bull; ${escapeHtml(origin)}/portal/quote/${escapeHtml(data.uuid)}` : ''}
         </div>
     </div>
     <script>window.onload = function() { window.print(); }</script>

@@ -24,6 +24,7 @@
     "src/utils/__tests__/salesKpiDefinitions.test.ts",
     "src/utils/__tests__/portalPrintHtml.test.ts",
     "src/utils/__tests__/portalOrder.test.ts",
+    "src/components/designs/__tests__/designPortal.test.ts",
     "src/utils/__tests__/renderPrintHtml.test.ts",
     "src/utils/__tests__/printStudio.test.ts",
     "src/utils/__tests__/projectLabels.test.ts",

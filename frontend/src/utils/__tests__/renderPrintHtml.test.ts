@@ -90,7 +90,7 @@ test('prints a deposit QR, hides it after payment and preserves the branded foot
   assert.ok(html.includes('data:image/svg+xml'));
   assert.ok(html.includes('Quét VietQR: 25.000'));
   assert.ok(html.includes('Demo &lt;footer&gt;'));
-  assert.ok(html.includes('https://example.com/portal/demo'));
+  assert.ok(html.includes('https://example.com/portal/quote/demo'));
   assert.ok(html.includes('/uploads/demo.png'));
   assert.ok(!renderPrintHtml(base, { ...order, paid_amount: 123000 }).includes('data:image/svg+xml'));
 });

@@ -5,6 +5,7 @@ import api from '../../utils/api';
 import { openFileUrl } from '../../utils/privateFile';
 import usePermission from '../../hooks/usePermission';
 import PrintSheetManager from './PrintSheetManager';
+import { buildDesignPortalLink, designLinkWarning } from './designPortal';
 
 const { Step } = Steps;
 const { Title, Text } = Typography;
@@ -61,18 +62,20 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
         setLoading(false);
     };
 
-    const updateStatus = async (newStatus: string) => {
+    const updateStatus = async (newStatus: string): Promise<boolean> => {
         if (!canUpdate) {
             message.warning('Cần quyền PRODUCT:update hoặc PRODUCTION:update để cập nhật trạng thái.');
-            return;
+            return false;
         }
         try {
             await api.put(`/designs/orders/${orderId}/status`, { status: newStatus });
             message.success('Đã cập nhật trạng thái');
             fetchOrderDetail();
             onStatusChange();
+            return true;
         } catch (error) {
             message.error('Lỗi cập nhật trạng thái');
+            return false;
         }
     };
 
@@ -112,6 +115,8 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
     }
 
     if (!order) return <div>Loading...</div>;
+
+    const demoLink = buildDesignPortalLink(window.location.origin, order.uuid);
 
     return (
         <div>
@@ -180,9 +185,8 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                 <Button disabled={currentStepIndex >= 1} onClick={() => updateStatus('DESIGN_ASSIGNED')}>Giao cho Thiết kế</Button>
                                 <Button disabled={currentStepIndex >= 2} onClick={() => updateStatus('DESIGNING')}>Bắt đầu Thiết kế</Button>
-                                <Button disabled={currentStepIndex >= 3} onClick={() => {
-                                    updateStatus('DEMO_SENT');
-                                    setIsDemoModalVisible(true);
+                                <Button disabled={currentStepIndex >= 3} onClick={async () => {
+                                    if (await updateStatus('DEMO_SENT')) setIsDemoModalVisible(true);
                                 }} type={currentStepIndex === 2 ? 'primary' : 'default'}>
                                     Gửi Demo cho Khách
                                 </Button>
@@ -205,11 +209,18 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
             </Row>
 
             <Modal title="Tạo Link Gửi Khách Duyệt Mẫu" open={isDemoModalVisible} onCancel={() => setIsDemoModalVisible(false)} onOk={() => setIsDemoModalVisible(false)}>
-                <p>Hệ thống hỗ trợ gửi link duyệt mẫu qua Portal.</p>
-                <div style={{ padding: 16, background: '#f0f2f5', borderRadius: 4, wordBreak: 'break-all' }}>
-                    <Text copyable>{`${window.location.origin}/portal/quotes/${order.sales_order_id || 'preview'}`}</Text>
-                </div>
-                <p style={{ marginTop: 16 }}>Gửi link này cho khách hàng qua Zalo hoặc Email để họ xem và phản hồi trực tiếp trên hệ thống.</p>
+                {designLinkWarning(order) && <Alert type="warning" showIcon message={designLinkWarning(order)} style={{ marginBottom: 12 }} />}
+                {demoLink ? (
+                    <>
+                        <p>Hệ thống hỗ trợ gửi link duyệt mẫu qua Portal.</p>
+                        <div style={{ padding: 16, background: '#f0f2f5', borderRadius: 4, wordBreak: 'break-all' }}>
+                            <Text copyable>{demoLink}</Text>
+                        </div>
+                        <p style={{ marginTop: 16 }}>Gửi link này cho khách hàng qua Zalo hoặc Email để họ xem và phản hồi trực tiếp trên hệ thống.</p>
+                    </>
+                ) : (
+                    <Alert type="error" showIcon message="Chưa lấy được mã link của đơn thiết kế. Vui lòng tải lại trang." />
+                )}
             </Modal>
         </div>
     );
