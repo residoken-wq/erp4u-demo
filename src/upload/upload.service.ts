@@ -1221,7 +1221,7 @@ export class UploadService {
   }
 
   /**
-   * Số tiền đầu kỳ dạng chữ. Dấu trừ = khách trả trước. Khoảng trắng giữa các nhóm số được bỏ qua.
+   * Số tiền đầu kỳ dạng chữ. Dấu trừ = khách trả trước. Khoảng trắng chỉ được tách nhóm nghìn.
    * Nhận cả hai kiểu, phân biệt theo số chữ số sau dấu tách (số tiền tối đa 2 chữ số thập phân):
    * - kiểu Việt: 15.000.000 / 15.000.000,5 / 1,5
    * - kiểu Mỹ:   15,000,000 / 15,000,000.50 / 1.5
@@ -1231,7 +1231,10 @@ export class UploadService {
   private parseOpeningBalanceAmount(value: unknown): number {
     if (typeof value === 'number') return value;
     if (typeof value !== 'string') return NaN;
-    const text = value.replace(/[\s\u00a0]/g, '');
+    const trimmed = value.trim();
+    // Khoảng trắng chỉ được dùng để tách nhóm nghìn (15 000 000); "1 5" là gõ nhầm -> báo lỗi dòng.
+    if (/\s/.test(trimmed) && !/^-?[1-9]\d{0,2}(?:\s\d{3})+(?:[.,]\d{1,2})?$/.test(trimmed)) return NaN;
+    const text = trimmed.replace(/\s/g, '');
     if (/^-?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)) {
       return Number(text.replace(/\./g, '').replace(',', '.'));
     }
