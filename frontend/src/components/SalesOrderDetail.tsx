@@ -1063,6 +1063,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             quoteDirty.current = false;
             setHistorySegment('quotation');
             setActivityLogsMounted(false);
+        } else {
+            // Đóng: lần mở sau coi như mở mới (về tab 1).
+            prevDetailKey.current = null;
         }
         return () => { ++configTurn.current; };
     }, [open, initialData, isQuotation]);
