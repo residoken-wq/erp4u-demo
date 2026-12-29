@@ -115,6 +115,7 @@ function createService(mode: 'legacy' | 'new') {
     targetRepo: { find: jest.fn(async () => [{ user_id: 4, target_revenue: '1000', target_leads: 2, target_activities: 3 }]) },
   });
   jest.spyOn(service, 'getNetSalesRevenue').mockResolvedValue(1234567.5);
+  jest.spyOn(service, 'getNetSalesRevenueByMonth').mockResolvedValue(new Map());
   return { service, calls };
 }
 

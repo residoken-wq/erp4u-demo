@@ -54,6 +54,21 @@ describe('BOD Dashboard audit fixes', () => {
             (c) => (keepsConverted || c.type === 'LEAD') && allowed.includes(c.lead_status),
           ).length;
         });
+        // Funnel giờ là 1 câu COUNT(*) FILTER: mô phỏng từng cột FILTER trên cùng dữ liệu.
+        const defaultRaw = qb.getRawOne.getMockImplementation();
+        qb.getRawOne = jest.fn(async () => {
+          const filters = qb.addSelect.mock.calls.filter(([e]: [string]) => e.includes('FILTER'));
+          if (!filters.length) return defaultRaw ? defaultRaw() : { total: '0', won: '0' };
+          const keepsConverted = qb.state.whereSql.some((w: string) => w.includes('c.lead_status IS NOT NULL'));
+          const row: any = {};
+          for (const [expr, alias] of filters) {
+            const allowed = [...expr.matchAll(/'([A-Z_]+)'/g)].map((m: any) => m[1]);
+            row[alias] = String(customers.filter(
+              (c) => (keepsConverted || c.type === 'LEAD') && allowed.includes(c.lead_status),
+            ).length);
+          }
+          return row;
+        });
         qbs.push(qb);
         return qb;
       }),

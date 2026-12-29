@@ -240,6 +240,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
           return qb;
         }),
         groupBy: jest.fn().mockReturnThis(),
+        setParameters: jest.fn().mockReturnThis(),
         addGroupBy: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         limit: jest.fn().mockReturnThis(),
@@ -299,6 +300,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       {} as any,
     );
 
+    jest.spyOn(service as any, 'getNetSalesRevenueByMonth').mockResolvedValue(new Map());
     return { service, capturedBetween, orderRepo, transRepo };
   }
 
