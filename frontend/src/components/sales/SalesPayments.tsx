@@ -240,6 +240,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
         const overpayment = amount - remainingAmount;
         const isOverpaying = overpayment > 0;
+        if (isOverpaying && targetStatus === 'COMPLETED' && overpaymentAction === 'CREDIT' && !customerId) {
+            return message.warning('Đơn chưa gắn khách hàng nên không tạo được Credit. Chọn "Hoàn tiền mặt" hoặc gắn khách hàng cho đơn.');
+        }
+
         if (isOverpaying && targetStatus === 'COMPLETED' && !canCreateCredit && (editingPayment || overpaymentAction === 'CREDIT')) {
             return message.warning('Số tiền vượt phần còn phải thu. Cần quyền tạo phiếu Tài chính để tạo Credit hoặc hoàn tiền dư.');
         }

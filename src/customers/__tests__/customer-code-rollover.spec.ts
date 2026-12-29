@@ -56,4 +56,20 @@ describe('CustomersService — KH-YYMM-XXXX year rollover & >9999 sequence', () 
     const saved = await service.create({ name: 'Khách hàng Demo 04' });
     expect(saved.code).toBe('KH-2701-0001');
   });
+
+  it('lấy mã kế tiếp khi hai người tạo khách cùng lúc trùng mã tự sinh', async () => {
+    const { service, customerRepo } = createService(['KH-2701-0001']);
+    customerRepo.save.mockRejectedValueOnce({ driverError: { code: '23505', detail: 'Key (code)=(KH-2701-0002) already exists.' } });
+    customerRepo.find.mockResolvedValueOnce([{ code: 'KH-2701-0001' }]).mockResolvedValueOnce([{ code: 'KH-2701-0002' }]);
+    const saved = await service.create({ name: 'Khách hàng Demo 05' });
+    expect(saved.code).toBe('KH-2701-0003');
+  });
+
+  it('không nuốt lỗi trùng khi mã do người dùng nhập', async () => {
+    const { service, customerRepo } = createService([]);
+    const dup = { driverError: { code: '23505', detail: 'Key (code)=(KH-X) already exists.' } };
+    customerRepo.save.mockRejectedValue(dup);
+    await expect(service.create({ name: 'Khách hàng Demo 06', code: 'KH-X' })).rejects.toBe(dup);
+    expect(customerRepo.save).toHaveBeenCalledTimes(1);
+  });
 });

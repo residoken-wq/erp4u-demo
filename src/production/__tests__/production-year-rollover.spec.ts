@@ -136,4 +136,12 @@ describe('ProductionService — Vietnam time at year rollover (2026-12-31T18:00:
     expect(voucher.code).toMatch(/^TH-LSX-270101-DEMO01-270101010000-\d{3}$/);
     expect(voucher.consumption_date).toBe('2027-01-01');
   });
+
+  it('chuỗi giờ không kèm múi giờ giữ nguyên phần ngày', () => {
+    const norm = (v: any) => (ProductionService.prototype as any).normalizeDateOnly.call({}, v);
+    expect(norm('2026-12-31 23:30:00')).toBe('2026-12-31');
+    expect(norm('2026-12-31T23:30:00')).toBe('2026-12-31');
+    expect(norm('2026-12-31T18:00:00Z')).toBe('2027-01-01');
+    expect(norm('2026-12-31')).toBe('2026-12-31');
+  });
 });
