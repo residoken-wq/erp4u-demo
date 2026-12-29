@@ -4,7 +4,7 @@ import { buildDataSourceOptions } from '../../database/data-source';
 import { SalesOrder } from '../../sales/sales-order.entity';
 import { Transaction } from '../../finance/transaction.entity';
 import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
-import { Customer } from '../customer.entity';
+import { Customer, CustomerType } from '../customer.entity';
 import { CustomerContact } from '../customer-contact.entity';
 import { CustomersService } from '../customers.service';
 import { CustomersController } from '../customers.controller';
@@ -59,7 +59,7 @@ describe('Customers paging — real owner scope & debt parity (PAGING-PR1-FIX)',
 
     const defs: Partial<Customer>[] = [
       { code: 'S-MINE-1', name: 'Khách hàng Demo 01', assigned_to_id: me.id, phone_hash: customerPhoneHash('0900000001') },
-      { code: 'S-MINE-2', name: 'Khách hàng Demo 02', assigned_to_id: me.id, type: 'COMPANY' as any },
+      { code: 'S-MINE-2', name: 'Khách hàng Demo 02', assigned_to_id: me.id, type: CustomerType.CUSTOMER },
       { code: 'S-OTHER-1', name: 'Khách hàng Demo 03', assigned_to_id: other },
       { code: 'S-NONE-1', name: 'Khách hàng Demo 04' },
       { code: 'S-BS', name: 'Gạch \\ Demo', assigned_to_id: me.id },
@@ -147,7 +147,7 @@ describe('Customers paging — real owner scope & debt parity (PAGING-PR1-FIX)',
   });
 
   it('type, phone_hash (+84 / 0), dấu \\ trong q', async () => {
-    expect((await scoped.findPage({ page: 1, pageSize: 10, type: 'COMPANY' as any }, me)).total).toBe(1);
+    expect((await scoped.findPage({ page: 1, pageSize: 10, type: CustomerType.CUSTOMER }, me)).total).toBe(1);
     expect(codes((await scoped.findPage({ page: 1, pageSize: 10, q: '0900000001' }, me)).items)).toEqual(['S-MINE-1']);
     expect(codes((await scoped.findPage({ page: 1, pageSize: 10, q: '+84900000001' }, me)).items)).toEqual(['S-MINE-1']);
     expect(codes((await scoped.findPage({ page: 1, pageSize: 10, q: '\\' }, me)).items)).toEqual(['S-BS']);
@@ -175,7 +175,7 @@ describe('Customers paging — real owner scope & debt parity (PAGING-PR1-FIX)',
     expect(hidden.items.length).toBeGreaterThan(0);
     for (const row of hidden.items) expect(row).not.toHaveProperty('credit_balance');
     const shown: any = await mk(true).findAll(undefined, undefined, undefined, req, undefined, undefined, '1', '10');
-    expect(shown.items.find((c: any) => c.code === 'S-MINE-1').credit_balance).toBe(123);
+    expect(Number(shown.items.find((c: any) => c.code === 'S-MINE-1').credit_balance)).toBe(123);
   });
 
   it('công nợ: nhiều trang cỡ nhỏ, mỗi khách = bản không phân trang', async () => {
