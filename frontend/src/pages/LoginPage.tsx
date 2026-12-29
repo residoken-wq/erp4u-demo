@@ -202,7 +202,7 @@ const LoginPage: React.FC = () => {
             )}
 
             <div style={{ textAlign: 'center', fontSize: 12, color: '#888' }}>
-              &copy; 2025 ERP4U System
+              &copy; {new Date().getFullYear()} ERP4U
             </div>
           </Form>
         </Card>

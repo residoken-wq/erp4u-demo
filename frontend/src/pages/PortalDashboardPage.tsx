@@ -1065,7 +1065,7 @@ const PortalDashboardPage: React.FC = () => {
 
             {/* ===== FOOTER ===== */}
             <footer style={S.footer}>
-                <p>© 2026 ERP4U — Công ty TNHH Sản xuất Mẫu | Cổng Đối Tác B2B</p>
+                <p>© {new Date().getFullYear()} ERP4U</p>
             </footer>
 
             {/* Image Preview Modal */}

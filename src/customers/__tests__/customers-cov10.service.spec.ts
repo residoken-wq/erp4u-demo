@@ -230,10 +230,7 @@ describe('CustomersService (TEST-COV10)', () => {
 
   describe('create & update validation', () => {
     it('falls back to 0001 when latest auto-code suffix is non-numeric and combines phone+email warnings', async () => {
-      const qb = makeQueryBuilder({
-        getOne: jest.fn().mockResolvedValueOnce({ code: 'KH-2612-ABCD' }),
-      });
-      mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(qb);
+      mockCustomerRepo.find.mockResolvedValueOnce([{ code: 'KH-2612-ABCD' }]);
       mockCustomerRepo.findOne
         .mockResolvedValueOnce(null) // generated code check
         .mockResolvedValueOnce({ id: 5, code: 'KH-DUP-P' }) // phone check

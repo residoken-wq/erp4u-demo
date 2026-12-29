@@ -477,7 +477,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
 
     describe('CRUD, search, comments & impersonation', () => {
         it('create auto-generates next code and rejects duplicate customer code', async () => {
-            mockQb.getOne.mockResolvedValueOnce({ code: 'KH-2612-0009' });
+            mockCustomerRepo.find.mockResolvedValueOnce([{ code: 'KH-2612-0009' }]);
             mockCustomerRepo.findOne.mockResolvedValue(null);
 
             const created = await service.create({ name: 'Khách hàng Test 01' });

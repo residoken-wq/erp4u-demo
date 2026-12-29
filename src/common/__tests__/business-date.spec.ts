@@ -5,6 +5,7 @@ import {
   dayBoundsVN,
   monthBoundsVN,
   monthRangeVN,
+  timestampVN,
   toBusinessDate,
   todayVN,
   yearBoundsVN,
@@ -168,6 +169,11 @@ describe('dayBoundsVN, monthBoundsVN & yearBoundsVN (TZ-independent)', () => {
       expect(at0030Vn.getTime()).toBeGreaterThanOrEqual(dec01Bounds.start.getTime());
       expect(at0030Vn.getTime()).toBeLessThanOrEqual(dec01Bounds.end.getTime());
       expect(at0030Vn.getTime()).toBeGreaterThan(nov30Bounds.end.getTime());
+    });
+
+    it('formats timestampVN in Vietnam UTC+7 across year rollover boundary', () => {
+      expect(timestampVN(new Date('2026-12-31T16:59:59.000Z'))).toBe('20261231235959');
+      expect(timestampVN(new Date('2026-12-31T18:00:00.000Z'))).toBe('20270101010000');
     });
 
     it('supports dateBoundsVN and rejects invalid inputs', () => {
