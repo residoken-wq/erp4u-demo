@@ -400,17 +400,13 @@ const ProjectDetailPage: React.FC = () => {
     const reloadOnTaskConflict = async (err: any, taskId?: number): Promise<boolean> => {
         if (!isTaskVersionConflict(err)) return false;
         const pid = id;
-        message.warning(getApiErrorMessage(err, TASK_VERSION_CONFLICT_MESSAGE));
+        if (taskId == null) message.warning(TASK_VERSION_CONFLICT_MESSAGE);
         const reloaded = await fetchProject();
         if (pid !== currentIdRef.current || taskId == null || !reloaded) return true;
         const latest = (reloaded.tasks || []).find((t: any) => t.id === taskId);
         if (latest) {
-            setEditingTask(latest);
-            taskForm.setFieldsValue({
-                ...latest,
-                start_date: latest.start_date ? dayjs(latest.start_date) : null,
-                due_date: latest.due_date ? dayjs(latest.due_date) : null,
-            });
+            setEditingTask((current: any) => current?.id === taskId ? latest : current);
+            message.warning('Việc này vừa được người khác sửa. Đã tải bản mới nhất; nội dung bạn đang nhập vẫn giữ, kiểm tra rồi lưu lại.');
         } else if (isTaskModalOpen && editingTask?.id === taskId) {
             closeTaskDrawer();
             taskForm.resetFields();

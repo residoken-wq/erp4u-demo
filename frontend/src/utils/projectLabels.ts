@@ -122,5 +122,5 @@ export function withTaskVersion<T extends Record<string, any>>(
 }
 
 export function isTaskVersionConflict(err: any): boolean {
-    return err?.response?.status === 409;
+    return err?.response?.status === 409 && err.response.data?.message === TASK_VERSION_CONFLICT_MESSAGE;
 }

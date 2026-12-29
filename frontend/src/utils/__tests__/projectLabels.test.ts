@@ -133,8 +133,11 @@ test('Đóng gói version khi sửa việc và nhận diện lỗi 409', () => {
     deepStrictEqual(withTaskVersion({ status: 'DONE' }, { version: 3 }), { status: 'DONE', version: 3 });
     deepStrictEqual(withTaskVersion({ status: 'DONE' }, {}), { status: 'DONE' });
     deepStrictEqual(withTaskVersion({ status: 'DONE' }, null), { status: 'DONE' });
-    strictEqual(isTaskVersionConflict({ response: { status: 409 } }), true);
-    strictEqual(isTaskVersionConflict({ response: { status: 400 } }), false);
+    const data = { message: TASK_VERSION_CONFLICT_MESSAGE };
+    strictEqual(isTaskVersionConflict({ response: { status: 409, data } }), true);
+    strictEqual(isTaskVersionConflict({ response: { status: 409, data: { message: 'Trùng tên việc' } } }), false);
+    strictEqual(isTaskVersionConflict({ response: { status: 409 } }), false);
+    strictEqual(isTaskVersionConflict({ response: { status: 400, data } }), false);
     strictEqual(isTaskVersionConflict(new Error('network')), false);
     strictEqual(
         TASK_VERSION_CONFLICT_MESSAGE,

@@ -424,10 +424,12 @@ test('quick edit and task drawer send version and warn + reload on 409 conflict'
     assert.equal(loaded.calls.error.length, 0);
     assert.equal(loaded.calls.getProject, getCountBefore + 1);
 
-    // Mở drawer ở version 2, gặp 409 -> cảnh báo + tải lại lên version 3 ngay trong drawer, bấm Lưu lại gửi version 3.
+    // Giữ bản nháp khi gặp 409, dùng version mới khi lưu lại.
     mode = 'conflict_drawer';
     await act(async () => { (doc.querySelector('[data-task-edit="1"]') as HTMLElement).click(); });
     assert.ok(doc.querySelector('[data-drawer="task"]'));
+    const draft = 'Tiêu đề đang nhập';
+    loaded.calls.formValues.title = draft;
 
     const saveBtn = Array.from(doc.querySelectorAll('[data-drawer="task"] button')).find((b) => b.textContent === 'Lưu') as HTMLElement;
     await act(async () => { saveBtn.click(); });
@@ -436,13 +438,14 @@ test('quick edit and task drawer send version and warn + reload on 409 conflict'
     assert.equal(loaded.calls.warning.length, 2);
     assert.equal(loaded.calls.error.length, 0);
     assert.ok(doc.querySelector('[data-drawer="task"]'), 'drawer remains open with latest task version');
-    assert.equal(loaded.calls.formValues.version, 3);
-    assert.equal(loaded.calls.formValues.title, 'Việc 1 (bản mới)');
+    assert.equal(loaded.calls.warning[1], 'Việc này vừa được người khác sửa. Đã tải bản mới nhất; nội dung bạn đang nhập vẫn giữ, kiểm tra rồi lưu lại.');
+    assert.equal(loaded.calls.formValues.title, draft);
 
     mode = 'ok';
     await act(async () => { saveBtn.click(); });
     assert.equal(loaded.calls.put[2].url, '/tasks/1');
     assert.equal(loaded.calls.put[2].body.version, 3);
+    assert.equal(loaded.calls.put[2].body.title, draft);
     assert.equal(doc.querySelector('[data-drawer="task"]'), null);
     await unmount();
   });
