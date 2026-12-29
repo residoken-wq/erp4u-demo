@@ -80,33 +80,51 @@ export function attachAvailableStockToProducts(
   }
 }
 
-/** Đệ quy gỡ toàn bộ trường booking (`booking_stock`, `approved_booking_stock`, `display_*`). */
-export function stripBookingFields<T>(data: T, seen = new WeakSet<object>()): T {
+const BOOKING_FIELD_SET = new Set<string>(BOOKING_FIELDS);
+
+/**
+ * Đệ quy gỡ toàn bộ trường booking (`booking_stock`, `approved_booking_stock`, `display_*`).
+ * Luôn clone nông đối tượng/mảng để không làm hỏng dữ liệu trong cache hoặc tham chiếu dùng chung.
+ */
+export function stripBookingFields<T>(data: T, seen = new WeakMap<object, unknown>()): T {
   if (data === null || data === undefined || typeof data !== 'object') {
     return data;
   }
-  if (data instanceof Date || (typeof Buffer !== 'undefined' && Buffer.isBuffer(data))) {
+  if (data instanceof Date || data instanceof RegExp || (typeof Buffer !== 'undefined' && Buffer.isBuffer(data))) {
     return data;
   }
   if (seen.has(data as object)) {
-    return data;
+    return seen.get(data as object) as T;
   }
-  seen.add(data as object);
 
   if (Array.isArray(data)) {
+    const cloned: unknown[] = new Array(data.length);
+    seen.set(data as object, cloned);
     for (let i = 0; i < data.length; i++) {
-      stripBookingFields(data[i], seen);
+      cloned[i] = stripBookingFields(data[i], seen);
     }
-    return data;
+    return cloned as unknown as T;
   }
 
-  for (const field of BOOKING_FIELDS) {
-    Reflect.deleteProperty(data as object, field);
+  const proto = Object.getPrototypeOf(data);
+  const cloned: Record<string, unknown> = proto && proto !== Object.prototype ? Object.create(proto) : {};
+  seen.set(data as object, cloned);
+  for (const [key, val] of Object.entries(data as Record<string, unknown>)) {
+    if (BOOKING_FIELD_SET.has(key)) continue;
+    cloned[key] = val && typeof val === 'object' ? stripBookingFields(val, seen) : val;
   }
-  for (const val of Object.values(data as Record<string, unknown>)) {
-    if (val && typeof val === 'object') {
-      stripBookingFields(val, seen);
-    }
-  }
-  return data;
+  return cloned as T;
+}
+
+/** Ẩn trường booking nếu user thiếu gói Sản xuất hoặc quyền PRODUCTION:view. */
+export async function sanitizeBookingForUser<T>(
+  user: any,
+  data: T,
+  entitlements?: EntitlementProvider,
+  permCacheService?: PermissionCacheService,
+): Promise<T> {
+  if (!data) return data;
+  return (await canSeeBooking(user, entitlements, permCacheService))
+    ? data
+    : stripBookingFields(data);
 }

@@ -1,5 +1,5 @@
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
-import { BadRequestException, Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards, Optional } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards, Optional, Inject } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { CustomerType } from './customer.entity';
 import { CUSTOMER_FINANCE_VIEW } from './customer-credit-visibility.interceptor';
@@ -8,6 +8,8 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm } from '../auth/permissions.decorator';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CorePackage } from '../common/packages/requires-package.decorator';
+import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
+import { sanitizeBookingForUser } from '../products/booking-visibility.helper';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
 
 const INT_RE = /^\d+$/;
@@ -57,6 +59,7 @@ export class CustomersController {
   constructor(
     private readonly s: CustomersService,
     @Optional() private readonly permCache?: PermissionCacheService,
+    @Optional() @Inject(ENTITLEMENT_PROVIDER) private readonly entitlements?: EntitlementProvider,
   ) { }
 
   private async canViewFinance(req?: any): Promise<boolean> {
@@ -191,8 +194,9 @@ export class CustomersController {
   @Perm('SALES', 'view')
   @Get(':id/orders')
   @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
-  getOrders(@Param('id') id: number, @Req() req?: any) {
-    return this.s.getOrders(id, req?.user ?? null);
+  async getOrders(@Param('id') id: number, @Req() req?: any) {
+    const orders = await this.s.getOrders(id, req?.user ?? null);
+    return sanitizeBookingForUser(req?.user, orders, this.entitlements, this.permCache);
   }
 
   @Perm('SALES', 'update')
@@ -250,13 +254,13 @@ export class CustomersController {
   async getPortrait360(@Param('id') id: number, @Req() req?: any) {
     const data = await this.s.getPortrait360Data(id, req?.user ?? null);
     const allowFinance = await this.canViewFinance(req);
-    if (!allowFinance && data?.customer) {
-      return {
+    const scopedData = !allowFinance && data?.customer
+      ? {
         ...data,
         customer: this.stripCreditBalance(data.customer, false),
-      };
-    }
-    return data;
+      }
+      : data;
+    return sanitizeBookingForUser(req?.user, scopedData, this.entitlements, this.permCache);
   }
 
   @Perm('SALES', 'update')

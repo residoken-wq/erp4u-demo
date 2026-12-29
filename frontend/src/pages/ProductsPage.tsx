@@ -21,6 +21,7 @@ import { prepareProductSavePayload } from '../utils/comboCostHelper';
 import { buildVariantNaming } from '../utils/variantNaming';
 import { escapeHtml } from '../utils/sanitizeHtml';
 import { sanitizePrintImageUrl } from '../utils/portalPrintHtml';
+import { calculateAvailableStock } from '../utils/salesPayStockHelpers';
 
 // --- IMPORTS CÁC COMPONENT ĐÃ TÁCH ---
 import ProductBOMTab from '../components/products/ProductBOMTab';
@@ -767,18 +768,21 @@ const ProductsPage: React.FC = () => {
             hidden: !hasProduction,
             title: 'Khả dụng', key: 'available_stock', width: 90, align: 'right' as const,
             render: (r: any) => {
-                const available = (r.display_approved_booking_stock != null || r.approved_booking_stock != null || r.booking_stock != null)
-                    // Có số booking (người có quyền): giữ công thức cũ của trang; thiếu quyền: số khả dụng BE tính.
-                    ? Number(r.quantity_in_stock || 0) - Number(r.display_approved_booking_stock ?? r.approved_booking_stock ?? 0)
-                    : (r.available_stock != null ? Number(r.available_stock) : null);
-                if (available === null) return <span>—</span>;
+                const available = calculateAvailableStock({
+                    availableStock: r.available_stock,
+                    totalStock: r.quantity_in_stock,
+                    bookingStock: r.display_booking_stock ?? r.booking_stock,
+                    approvedBookingStock: r.display_approved_booking_stock ?? r.approved_booking_stock,
+                });
                 return <Badge count={available} showZero overflowCount={999} style={{ backgroundColor: available > 0 ? '#52c41a' : '#faad14' }} />
             },
             sorter: (a: any, b: any) => {
-                const avail = (r: any) => (r.display_approved_booking_stock != null || r.approved_booking_stock != null || r.booking_stock != null)
-                    // Có số booking (người có quyền): giữ công thức cũ của trang; thiếu quyền: số khả dụng BE tính.
-                    ? Number(r.quantity_in_stock || 0) - Number(r.display_approved_booking_stock ?? r.approved_booking_stock ?? 0)
-                    : (r.available_stock != null ? Number(r.available_stock) : 0);
+                const avail = (r: any) => calculateAvailableStock({
+                    availableStock: r.available_stock,
+                    totalStock: r.quantity_in_stock,
+                    bookingStock: r.display_booking_stock ?? r.booking_stock,
+                    approvedBookingStock: r.display_approved_booking_stock ?? r.approved_booking_stock,
+                });
                 return avail(a) - avail(b);
             }
         },
@@ -948,10 +952,12 @@ const ProductsPage: React.FC = () => {
                     </thead>
                     <tbody>
                         ${filteredData.map((item, index) => {
-                            const available = (item.display_approved_booking_stock != null || item.approved_booking_stock != null || item.booking_stock != null)
-                                // Có số booking (người có quyền): giữ công thức cũ của trang; thiếu quyền: số khả dụng BE tính.
-                                ? Number(item.quantity_in_stock || 0) - Number(item.display_approved_booking_stock ?? item.approved_booking_stock ?? 0)
-                                : (item.available_stock != null ? Number(item.available_stock) : null);
+                            const available = calculateAvailableStock({
+                                availableStock: item.available_stock,
+                                totalStock: item.quantity_in_stock,
+                                bookingStock: item.display_booking_stock ?? item.booking_stock,
+                                approvedBookingStock: item.display_approved_booking_stock ?? item.approved_booking_stock,
+                            });
                             const inventoryValue = item.cost_price != null ? Number(item.quantity_in_stock || 0) * Number(item.cost_price) : 0;
                             const rawSrc = getGoogleDriveImageUrl(item.image_url);
                             const src = sanitizePrintImageUrl(rawSrc);
@@ -969,7 +975,7 @@ const ProductsPage: React.FC = () => {
                                 ${option === 1 && canViewCost ? `<td class="text-right">${item.cost_price != null ? inventoryValue.toLocaleString() : '—'}</td>` : ''}
                                 ${canViewBooking ? `<td class="text-right">${Number(item.display_booking_stock || 0).toLocaleString()}</td>
                                 <td class="text-right">${Number(item.display_approved_booking_stock || 0).toLocaleString()}</td>` : ''}
-                                ${hasProduction ? `<td class="text-right">${available !== null ? available.toLocaleString() : '—'}</td>` : ''}
+                                ${hasProduction ? `<td class="text-right">${available.toLocaleString()}</td>` : ''}
                                 <td></td>
                             </tr>
                             `;

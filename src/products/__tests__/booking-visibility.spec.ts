@@ -262,4 +262,59 @@ describe('BOOKING-HIDE: hide raw booking fields without permission, return avail
       }
     }
   });
+
+  it('stripBookingFields clones without mutating cached objects so subsequent privileged calls retain booking numbers', async () => {
+    const { service, makeController } = buildProductsHarness();
+    const unpriv = makeController(false, false);
+    const priv = makeController(true, true);
+    const req = { user: { id: 1, groupId: 2 } };
+
+    // Populate hierarchyCache and duplicateCache first
+    const rootsHidden: any = await unpriv.findAll(req, undefined, undefined, '1', '10', undefined, undefined, undefined, undefined, undefined, undefined, undefined, '1');
+    const dupsHidden: any = await unpriv.findAll(req, undefined, undefined, '1', '10', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 'MAIN', '1', '50');
+    const descHidden: any = await unpriv.getDescendants('1', req);
+
+    expect(JSON.stringify(rootsHidden)).not.toContain('booking_stock');
+    expect(JSON.stringify(dupsHidden)).not.toContain('booking_stock');
+    expect(JSON.stringify(descHidden)).not.toContain('booking_stock');
+    expect(rootsHidden.items.find((x: any) => x.id === 1).available_stock).toBe(4);
+
+    // Subsequent privileged calls still receive full booking numbers
+    const rootsPriv: any = await priv.findAll(req, undefined, undefined, '1', '10', undefined, undefined, undefined, undefined, undefined, undefined, undefined, '1');
+    const dupsPriv: any = await priv.findAll(req, undefined, undefined, '1', '10', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 'MAIN', '1', '50');
+    const descPriv: any = await priv.getDescendants('1', req);
+
+    expect(rootsPriv.items.find((x: any) => x.id === 1)).toMatchObject({
+      booking_stock: 6,
+      approved_booking_stock: 4,
+      display_booking_stock: 6,
+      display_approved_booking_stock: 4,
+    });
+    expect(dupsPriv.items).toBeDefined();
+    expect(descPriv[0]).toHaveProperty('booking_stock');
+
+    // Direct cache object passed through stripBookingFields via service cache simulation
+    const cachedHierarchy = await (service as any).getHierarchyCached(true);
+    const cachedRoot = cachedHierarchy.rootProducts[0];
+    cachedRoot.booking_stock = 9;
+    cachedRoot.approved_booking_stock = 5;
+    const strippedCopy = await unpriv.findOne(1, req);
+    expect(strippedCopy).not.toHaveProperty('booking_stock');
+    expect(cachedRoot.booking_stock).toBe(9);
+    expect(cachedRoot.approved_booking_stock).toBe(5);
+  });
+
+  it('applyBookingVisibility attaches available_stock when stripping items missing it (including findPrintSet)', async () => {
+    const { service } = buildProductsHarness();
+    const rawItems: any[] = [
+      { id: 1, sku: 'SP-ROOT', product_type: 'SINGLE', quantity_in_stock: 10, booking_stock: 6, approved_booking_stock: 4 },
+      { id: 4, sku: 'CB-DEMO', product_type: 'COMBO', quantity_in_stock: 0, booking_stock: 0, approved_booking_stock: 0 },
+    ];
+    await (service as any).applyBookingVisibility(rawItems, false);
+    expect(rawItems[0].available_stock).toBe(4);
+    expect(rawItems[0]).not.toHaveProperty('booking_stock');
+    expect(rawItems[0]).not.toHaveProperty('approved_booking_stock');
+    expect(rawItems[1].available_stock).toBe(0);
+    expect(rawItems[1]).not.toHaveProperty('booking_stock');
+  });
 });

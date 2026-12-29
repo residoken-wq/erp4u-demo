@@ -306,25 +306,17 @@ export function calculateAvailableStock(input: AvailableStockInput): number {
 }
 
 /**
- * Resolve available stock from a product row (`available_stock` first; only falls back
- * to `quantity_in_stock - max(booking_stock, approved_booking_stock)` when booking fields are present).
- * Returns `null` when neither `available_stock` nor booking fields are present.
+ * Resolve available stock from a product row (`available_stock` first; otherwise
+ * `max(0, quantity_in_stock - max(booking_stock, approved_booking_stock))`, falling back
+ * to `quantity_in_stock` when booking fields are absent).
+ * Only returns `null` when `product` itself is null/undefined.
  */
 export function resolveProductAvailableStock(
   product: ProductStockFields | null | undefined,
 ): number | null {
   if (!product) return null;
-  const precomputed = toFiniteNumber(product.available_stock);
-  if (precomputed !== null) {
-    return Math.max(0, precomputed);
-  }
-  const hasBooking =
-    toFiniteNumber(product.booking_stock) !== null ||
-    toFiniteNumber(product.approved_booking_stock) !== null;
-  if (!hasBooking) {
-    return null;
-  }
   return calculateAvailableStock({
+    availableStock: product.available_stock,
     totalStock: product.quantity_in_stock,
     bookingStock: product.booking_stock,
     approvedBookingStock: product.approved_booking_stock,

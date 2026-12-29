@@ -27,7 +27,7 @@ describe('BOOKING-HIDE FE stock helpers prefer available_stock when booking is h
     );
   });
 
-  it('resolveProductAvailableStock falls back to booking formula only when booking fields are present', () => {
+  it('resolveProductAvailableStock falls back to booking formula when booking fields are present, and quantity_in_stock when both are absent', () => {
     assert.equal(
       resolveProductAvailableStock({
         quantity_in_stock: 10,
@@ -40,11 +40,13 @@ describe('BOOKING-HIDE FE stock helpers prefer available_stock when booking is h
       resolveProductAvailableStock({
         quantity_in_stock: 10,
       }),
-      null,
+      10,
     );
+    assert.equal(resolveProductAvailableStock(null), null);
+    assert.equal(resolveProductAvailableStock(undefined), null);
   });
 
-  it('calculateAvailableStock uses availableStock when provided', () => {
+  it('calculateAvailableStock uses availableStock first, then unified max(booking, approved) for both privileged and non-privileged users', () => {
     assert.equal(
       calculateAvailableStock({
         availableStock: 12,
@@ -53,6 +55,22 @@ describe('BOOKING-HIDE FE stock helpers prefer available_stock when booking is h
         approvedBookingStock: 99,
       }),
       12,
+    );
+    // Privileged user with booking > approved uses max(booking, approved), not just approved
+    assert.equal(
+      calculateAvailableStock({
+        totalStock: 10,
+        bookingStock: 6,
+        approvedBookingStock: 4,
+      }),
+      4,
+    );
+    // Fallback to totalStock when neither availableStock nor booking fields are present
+    assert.equal(
+      calculateAvailableStock({
+        totalStock: 15,
+      }),
+      15,
     );
   });
 

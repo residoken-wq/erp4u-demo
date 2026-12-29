@@ -1,5 +1,6 @@
 import { inventoryStockValue } from '../utils/inventoryStockValue';
 import { normalizeReceiptQuantity } from '../utils/receiptQuantity';
+import { calculateAvailableStock } from '../utils/salesPayStockHelpers';
 import usePendingActions from '../hooks/usePendingActions';
 import { createPaymentRequestId, resolveStableRequestId } from '../utils/paymentRequestId';
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
@@ -1483,16 +1484,13 @@ const InventoryPage: React.FC = () => {
                                                 render: (_: any, item: any) => {
                                                     const prod = products.find(p => p.sku === item.sku);
                                                     if (!prod) return <b>-</b>;
-                                                    // Có số booking (người có quyền): giữ công thức cũ; thiếu quyền: số khả dụng BE tính.
-                                                    if (prod.approved_booking_stock != null || prod.booking_stock != null) {
-                                                        const qty = Number(prod.quantity_in_stock || 0);
-                                                        const approved = Number(prod.approved_booking_stock || 0);
-                                                        return <b>{(qty - approved).toLocaleString()}</b>;
-                                                    }
-                                                    if (prod.available_stock != null) {
-                                                        return <b>{Number(prod.available_stock).toLocaleString()}</b>;
-                                                    }
-                                                    return <b>-</b>;
+                                                    const available = calculateAvailableStock({
+                                                        availableStock: prod.available_stock,
+                                                        totalStock: prod.quantity_in_stock,
+                                                        bookingStock: prod.booking_stock,
+                                                        approvedBookingStock: prod.approved_booking_stock,
+                                                    });
+                                                    return <b>{available.toLocaleString()}</b>;
                                                 }
                                             },
                                             ...(canViewBooking ? [

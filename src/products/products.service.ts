@@ -524,8 +524,8 @@ export class ProductsService implements OnModuleInit {
                 });
                 const byId = new Map(rows.map(r => [Number(r.id), r]));
                 const ordered = chunk.map(id => byId.get(id)).filter((r): r is Product => !!r);
-                await this.populateComboDescriptions(ordered, components);
-                await this.applyBookingVisibility(ordered, withBooking, params.month, products);
+                const componentsByProduct = await this.populateComboDescriptionsInternal(ordered, components);
+                await this.applyBookingVisibility(ordered, withBooking, params.month, products, componentsByProduct, components);
                 items.push(...ordered.map(toPrintRow));
             }
             return { items, total: items.length };
@@ -572,20 +572,26 @@ export class ProductsService implements OnModuleInit {
         return { items, total };
     }
 
-    /** Có quyền: gắn số booking hiển thị; thiếu quyền: bỏ mọi trường booking. */
+    /** Có quyền: gắn số booking hiển thị; thiếu quyền: gắn available_stock (nếu chưa có) rồi bỏ mọi trường booking. */
     private async applyBookingVisibility(
         items: any[],
         withBooking: boolean,
         month?: string,
         repo: Repository<Product> = this.productRepo,
+        componentsByProduct?: Map<number, ProductComponent[]>,
+        componentRepo: Repository<ProductComponent> = this.componentRepo,
     ) {
         if (items.length === 0) return;
         if (withBooking) {
             await this.attachDisplayBooking(items, items.map(it => Number(it.id)), month, repo);
             return;
         }
-        for (const item of items) {
-            stripBookingFields(item);
+        const missingAvail = items.filter((item) => item && item.available_stock === undefined);
+        if (missingAvail.length > 0) {
+            await this.attachAvailableStock(missingAvail, componentsByProduct, componentRepo);
+        }
+        for (let i = 0; i < items.length; i++) {
+            items[i] = stripBookingFields(items[i]);
         }
     }
 

@@ -11,6 +11,7 @@ import * as stateGuards from '../../../utils/stateGuards.ts';
 import * as lookups from '../../../utils/lookups.ts';
 import * as receiptQuantity from '../../../utils/receiptQuantity.ts';
 import * as inventoryStockValue from '../../../utils/inventoryStockValue.ts';
+import * as salesPayStockHelpers from '../../../utils/salesPayStockHelpers.ts';
 import * as paymentRequestId from '../../../utils/paymentRequestId.ts';
 import usePendingActions from '../../../hooks/usePendingActions.ts';
 import * as salesReturnHelper from '../../../utils/salesReturnHelper.ts';
@@ -248,6 +249,7 @@ async function loadInventoryPage(opts: {
         },
         '../utils/inventoryStockValue': inventoryStockValue,
         '../utils/receiptQuantity': receiptQuantity,
+        '../utils/salesPayStockHelpers': salesPayStockHelpers,
         '../hooks/usePendingActions': {
             default: usePendingActions,
             __esModule: true,

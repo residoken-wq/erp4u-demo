@@ -2,13 +2,16 @@ import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/
 import { Public } from '../auth/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { BadRequestException, Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards, Req, HttpCode } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards, Req, HttpCode, Optional, Inject } from '@nestjs/common';
 import { POStatus } from './entities/purchase-order.entity';
 import { PurchasingService } from './purchasing.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
 import { extractClientRequestId } from '../common/utils/client-request-id.util';
+import { PermissionCacheService } from '../auth/permission-cache.service';
+import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
+import { sanitizeBookingForUser } from '../products/booking-visibility.helper';
 
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { parseSupplierAction } from './supplier-action.dto';
@@ -21,7 +24,15 @@ import { parseSupplierAction } from './supplier-action.dto';
   purchaseKeys: ['cost_per_unit', 'cost_price', 'unit_price', 'price'],
 })
 export class PurchasingController {
-  constructor(private readonly s: PurchasingService) { }
+  constructor(
+    private readonly s: PurchasingService,
+    @Optional() private readonly permCacheService?: PermissionCacheService,
+    @Optional() @Inject(ENTITLEMENT_PROVIDER) private readonly entitlements?: EntitlementProvider,
+  ) { }
+
+  private sanitizeBooking<T>(req: any, data: T): Promise<T> {
+    return sanitizeBookingForUser(req?.user, data, this.entitlements, this.permCacheService);
+  }
 
   @Perm('PURCHASE', 'create')
   @Post()
@@ -29,14 +40,16 @@ export class PurchasingController {
 
   @Perm('PURCHASE', 'view')
   @Get()
-  findAll(@Query('lite') lite?: string, @Query('status') status?: string, @Query('supplier_id') supplierId?: string) {
+  async findAll(@Query('lite') lite?: string, @Query('status') status?: string, @Query('supplier_id') supplierId?: string, @Req() req?: any) {
     const statuses = status ? String(status).split(',').map((x) => x.trim()).filter(Boolean) : undefined;
     let sid: number | undefined;
     if (supplierId !== undefined && supplierId !== '') {
       if (!/^\d+$/.test(String(supplierId))) throw new BadRequestException('supplier_id không hợp lệ');
       sid = parseInt(String(supplierId), 10);
     }
-    return this.s.getAllPOs({ lite: lite === '1' || lite === 'true', status: statuses, supplier_id: sid });
+    const isLite = lite === '1' || lite === 'true';
+    const data = await this.s.getAllPOs({ lite: isLite, status: statuses, supplier_id: sid });
+    return isLite ? data : this.sanitizeBooking(req, data);
   }
 
   @Perm('PURCHASE', 'view')
@@ -51,12 +64,16 @@ export class PurchasingController {
   @Perm('PURCHASE', 'create')
   @Post('create-pooled') createPooled(@Body() b: any) { return this.s.createPooledPO(b); }
   @Perm('PURCHASE', 'view')
-  @Get('pooled/:id/aggregate') getPooledAggregate(@Param('id') id: number) { return this.s.getPooledAggregate(id); }
+  @Get('pooled/:id/aggregate') async getPooledAggregate(@Param('id') id: number, @Req() req?: any) {
+    return this.sanitizeBooking(req, await this.s.getPooledAggregate(id));
+  }
   // ----------------------------
 
   @Perm('PURCHASE', 'view')
   @Get(':id')
-  findOne(@Param('id') id: number) { return this.s.getPODetail(id); }
+  async findOne(@Param('id') id: number, @Req() req?: any) {
+    return this.sanitizeBooking(req, await this.s.getPODetail(id));
+  }
 
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')

@@ -48,7 +48,7 @@ describe('Inventory badge counts', () => {
     expect(repository.countBy).toHaveBeenCalledWith({ status });
     expect(repository.find).not.toHaveBeenCalled();
 
-    await expect(controller[method]()).resolves.toBe(rows);
+    await expect(controller[method]()).resolves.toEqual(rows);
     expect(repository.find).toHaveBeenCalledWith({
       where: { status }, relations: expect.arrayContaining(['items']), order: { created_at: 'DESC' },
     });

@@ -10,6 +10,9 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
+import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
+import { PermissionCacheService } from '../auth/permission-cache.service';
+import { sanitizeBookingForUser } from '../products/booking-visibility.helper';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService, SALES_RETURN_ALL_STATUSES } from '../sales/sales-return.service';
 import { ReceiveSalesReturnDto } from '../sales/dto/sales-return.dto';
@@ -47,6 +50,8 @@ export class InventoryController {
     private readonly salesReturnService?: SalesReturnService,
     @Optional() private readonly warehousesService?: WarehousesService,
     @Optional() private readonly adjustmentRequests?: InventoryAdjustmentRequestsService,
+    @Optional() private readonly permCacheService?: PermissionCacheService,
+    @Optional() @Inject(ENTITLEMENT_PROVIDER) private readonly entitlements?: EntitlementProvider,
   ) { }
 
   @Perm('INVENTORY', 'view')
@@ -242,8 +247,10 @@ export class InventoryController {
   @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @Perm('INVENTORY', 'view')
   @Get('goods-receipt/pending')
-  getPendingGoodsReceipts(@Query('count_only') countOnly?: string) {
-    return countOnly === '1' ? this.inventoryService.countPendingReceipts() : this.inventoryService.getPendingReceipts();
+  async getPendingGoodsReceipts(@Query('count_only') countOnly?: string, @Req() req?: any) {
+    if (countOnly === '1') return this.inventoryService.countPendingReceipts();
+    const receipts = await this.inventoryService.getPendingReceipts();
+    return sanitizeBookingForUser(req?.user, receipts, this.entitlements, this.permCacheService);
   }
   @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @RequireAnyPermission(['INVENTORY', 'can_view'], ['PURCHASE', 'can_view'])
