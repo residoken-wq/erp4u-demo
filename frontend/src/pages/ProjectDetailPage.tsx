@@ -591,7 +591,8 @@ const ProjectDetailPage: React.FC = () => {
                             showSearch
                             optionFilterProp="label"
                             aria-label="Gán người phụ trách"
-                            placeholder="+ Gán"
+                            allowClear
+                            placeholder="Chưa giao"
                             value={r.assignee_id ?? u?.id ?? undefined}
                             loading={updatingTaskId === r.id}
                             disabled={updatingTaskId === r.id}
@@ -604,7 +605,7 @@ const ProjectDetailPage: React.FC = () => {
                 }
                 return u?.full_name
                     ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
-                    : <span style={{ color: TEXT_MUTED_AA }}>Chưa gán</span>;
+                    : <span style={{ color: TEXT_MUTED_AA }}>Chưa giao</span>;
             }
         },
         {

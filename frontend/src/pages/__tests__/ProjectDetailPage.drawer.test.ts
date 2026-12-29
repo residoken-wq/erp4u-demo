@@ -69,7 +69,7 @@ async function loadPage(opts: Opts) {
   const Input: any = () => null;
   Input.TextArea = () => null;
 
-  const Select: any = ({ value, onChange, 'aria-label': ariaLabel, options, placeholder, children }: any) =>
+  const Select: any = ({ value, onChange, allowClear, 'aria-label': ariaLabel, options, placeholder, children }: any) =>
     h(
       'select',
       {
@@ -81,7 +81,7 @@ async function loadPage(opts: Opts) {
           onChange?.(raw === '' ? undefined : raw);
         },
       },
-      h('option', { value: '' }, '--'),
+      h('option', { value: '', disabled: !allowClear }, placeholder ?? '--'),
       options ? options.map((o: any) => h('option', { key: String(o.value), value: String(o.value) }, o.label)) : children,
     );
   Select.Option = ({ value }: any) => h('option', { value: String(value) }, String(value));
@@ -306,6 +306,30 @@ test('deep link with unknown id or without permission warns and removes ?task=',
   });
 });
 
+test('clearing the assignee sends null and displays Chưa giao after refresh', async () => {
+  await withDom(5, async ({ doc, dom, mount }) => {
+    const project = baseProject();
+    const loaded = await loadPage({
+      project, users, canUpdate: true,
+      putImpl: async (_, body) => {
+        Object.assign(project.tasks[1], body, { assignee: null });
+        return { data: project.tasks[1] };
+      },
+    });
+    const unmount = await mount(loaded.Page);
+    const select = () => doc.querySelector<HTMLSelectElement>('tr[data-task-id="2"] select[aria-label="Gán người phụ trách"]')!;
+    assert.equal(select().value, '8');
+    assert.equal(select().options[0].disabled, false);
+    await act(async () => {
+      select().value = '';
+      select().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    });
+    assert.deepEqual(loaded.calls.put, [{ url: '/tasks/2', body: { assignee_id: null } }]);
+    assert.equal(select().selectedOptions[0].textContent, 'Chưa giao');
+    await unmount();
+  });
+});
+
 test('quick edit assignee and due date call PUT /tasks/:id and revert with a message on failure', async () => {
   await withDom(5, async ({ doc, dom, mount }) => {
     const loaded = await loadPage({ project: baseProject(), users, canUpdate: true });
@@ -314,7 +338,7 @@ test('quick edit assignee and due date call PUT /tasks/:id and revert with a mes
     const row1 = doc.querySelector('tr[data-task-id="1"]')!;
     const assignee = row1.querySelector('select[aria-label="Gán người phụ trách"]') as HTMLSelectElement;
     const due = row1.querySelector('input[aria-label="Đặt hạn công việc"]') as HTMLInputElement;
-    assert.equal(assignee.getAttribute('data-placeholder'), '+ Gán');
+    assert.equal(assignee.getAttribute('data-placeholder'), 'Chưa giao');
     assert.equal(due.getAttribute('placeholder'), '+ Đặt hạn');
 
     await act(async () => {
@@ -362,14 +386,14 @@ test('quick edit assignee and due date call PUT /tasks/:id and revert with a mes
   });
 });
 
-test('read-only viewer sees "Chưa gán" text and no quick-edit controls', async () => {
+test('read-only viewer sees "Chưa giao" text and no quick-edit controls', async () => {
   await withDom(99, async ({ doc, mount }) => {
     const loaded = await loadPage({ project: baseProject(), users, canUpdate: false });
     const unmount = await mount(loaded.Page);
     assert.equal(doc.querySelector('select[aria-label="Gán người phụ trách"]'), null);
     assert.equal(doc.querySelector('input[aria-label="Đặt hạn công việc"]'), null);
     assert.equal(doc.querySelector('[data-task-edit]'), null);
-    assert.match(doc.querySelector('tr[data-task-id="1"]')?.textContent || '', /Chưa gán/);
+    assert.match(doc.querySelector('tr[data-task-id="1"]')?.textContent || '', /Chưa giao/);
     await unmount();
   });
 });
