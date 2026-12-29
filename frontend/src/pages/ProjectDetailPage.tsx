@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented, Grid } from 'antd';
+import { Card, Table, Button, Tag, Tabs, Descriptions, Modal, Drawer, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented, Grid } from 'antd';
 import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined, SearchOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -75,7 +75,7 @@ const ProjectDetailPage: React.FC = () => {
     const [groupPages, setGroupPages] = useState<Record<string, number>>({});
     const [listPage, setListPage] = useState<number>(1);
     const [activeTab, setActiveTab] = useState<string>(() =>
-        hasProjectTaskUrlParams(searchParams) ? 'tasks' : 'overview'
+        (hasProjectTaskUrlParams(searchParams) || searchParams.has('task')) ? 'tasks' : 'overview'
     );
 
     // Task Modal
@@ -97,6 +97,8 @@ const ProjectDetailPage: React.FC = () => {
     const fetchSeq = React.useRef(0);
     const timerFetchSeq = React.useRef(0);
     const currentIdRef = React.useRef(id);
+    // Một dòng chỉ có một lần sửa nhanh đang lưu: tránh rollback/fetch của lượt cũ đè lượt mới.
+    const quickPatchBusy = React.useRef(new Set<number>());
     currentIdRef.current = id;
     const prevProjectIdRef = React.useRef(id);
     const searchParamsKey = searchParams.toString();
@@ -144,6 +146,45 @@ const ProjectDetailPage: React.FC = () => {
             setListPage(1);
         }
         setSearchParams(applyProjectTaskFiltersToSearchParams(searchParams, nextState), { replace: true });
+    };
+
+    // Drawer chi tiết việc: URL `?task=<id>` là deep link; giữ nguyên các query bộ lọc.
+    const taskParam = searchParams.get('task');
+    const taskTriggerRef = React.useRef<HTMLElement | null>(null);
+    const setTaskParam = (taskId: number | null, replace: boolean) => {
+        setSearchParams((prev) => {
+            const next = new URLSearchParams(prev);
+            if (taskId == null) next.delete('task');
+            else next.set('task', String(taskId));
+            return next;
+        }, { replace });
+    };
+    const openTaskModal = (r: any, syncUrl = true) => {
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        taskTriggerRef.current = active && active !== document.body ? (active as HTMLElement) : null;
+        setEditingTask(r);
+        taskForm.setFieldsValue({
+            ...r,
+            start_date: r.start_date ? dayjs(r.start_date) : null,
+            due_date: r.due_date ? dayjs(r.due_date) : null
+        });
+        setIsTaskModalOpen(true);
+        if (syncUrl) setTaskParam(r.id, false);
+    };
+    const closeTaskDrawer = () => {
+        const closedId = editingTask?.id;
+        setIsTaskModalOpen(false);
+        if (searchParams.has('task')) setTaskParam(null, true);
+        // Trả focus về nút/dòng đã mở drawer.
+        setTimeout(() => {
+            const trigger = taskTriggerRef.current;
+            taskTriggerRef.current = null;
+            if (trigger && trigger.isConnected) { trigger.focus(); return; }
+            if (closedId != null) {
+                const el = document.querySelector<HTMLElement>(`[data-task-edit="${closedId}"]`);
+                el?.focus();
+            }
+        }, 0);
     };
 
     const handleTaskTableChange = (_pagination: any, _filters: any, sorter: any, extra?: { action?: string }) => {
@@ -262,8 +303,10 @@ const ProjectDetailPage: React.FC = () => {
             setListPage(1);
             setTaskView(localStorage.getItem('project_tasks_view_mode') === 'kanban' ? 'kanban' : 'list');
             setActiveTab('overview');
-            if (hasProjectTaskUrlParams(searchParams)) {
-                setSearchParams(clearProjectTaskFilterSearchParams(searchParams), { replace: true });
+            if (hasProjectTaskUrlParams(searchParams) || searchParams.has('task')) {
+                const cleared = clearProjectTaskFilterSearchParams(searchParams);
+                cleared.delete('task');
+                setSearchParams(cleared, { replace: true });
             }
         }
         fetchProject();
@@ -299,6 +342,22 @@ const ProjectDetailPage: React.FC = () => {
             setTaskView(parsed.view);
         }
     }, [searchParamsKey]);
+
+    useEffect(() => {
+        if (!project || prevProjectIdRef.current !== id) return;
+        if (!taskParam) {
+            if (isTaskModalOpen && editingTask) setIsTaskModalOpen(false);
+            return;
+        }
+        if (isTaskModalOpen && editingTask && String(editingTask.id) === taskParam) return;
+        const found = (project.tasks || []).find((t: any) => String(t.id) === taskParam);
+        if (found && getTaskEditAccess(found, currentUser?.id, canUpdate).canChangeStatus) {
+            openTaskModal(found, false);
+            return;
+        }
+        message.warning('Không tìm thấy công việc hoặc bạn không có quyền xem công việc này.');
+        setTaskParam(null, true);
+    }, [project, taskParam]);
 
     const handleSaveMilestone = async (values: any) => {
         if (editingMilestone ? !canUpdate : !canCreate) return;
@@ -345,6 +404,37 @@ const ProjectDetailPage: React.FC = () => {
         }
     };
 
+    const handleQuickTaskPatch = async (task: any, field: 'assignee_id' | 'due_date', value: number | string | null) => {
+        if (!getTaskEditAccess(task, currentUser?.id, canUpdate).canFullEdit) return;
+        if (quickPatchBusy.current.has(task.id)) return;
+        quickPatchBusy.current.add(task.id);
+        const pid = id;
+        const before = { assignee_id: task.assignee_id ?? null, assignee: task.assignee ?? null, due_date: task.due_date ?? null };
+        const patchLocal = (patch: any) => setProject((p: any) => p
+            ? { ...p, tasks: (p.tasks || []).map((t: any) => (t.id === task.id ? { ...t, ...patch } : t)) }
+            : p);
+        patchLocal(field === 'assignee_id'
+            ? { assignee_id: value, assignee: users.find((u: any) => u.id === value) ?? null }
+            : { due_date: value });
+        setUpdatingTaskId(task.id);
+        try {
+            await api.put(`/tasks/${task.id}`, { [field]: value });
+            if (pid !== currentIdRef.current) return;
+            message.success(field === 'assignee_id' ? 'Đã cập nhật người phụ trách' : 'Đã cập nhật hạn');
+            fetchProject();
+        } catch (e) {
+            if (pid === currentIdRef.current) {
+                patchLocal(field === 'assignee_id'
+                    ? { assignee_id: before.assignee_id, assignee: before.assignee }
+                    : { due_date: before.due_date });
+            }
+            message.error(getApiErrorMessage(e, 'Không thể lưu thay đổi'));
+        } finally {
+            quickPatchBusy.current.delete(task.id);
+            setUpdatingTaskId((cur) => (cur === task.id ? null : cur));
+        }
+    };
+
     const handleSaveTask = async (values: any) => {
         const pid = id;
         try {
@@ -355,7 +445,7 @@ const ProjectDetailPage: React.FC = () => {
                 });
                 message.success('Đã cập nhật công việc');
                 if (pid !== currentIdRef.current) return;
-                setIsTaskModalOpen(false);
+                closeTaskDrawer();
                 taskForm.resetFields();
                 fetchProject();
                 return;
@@ -379,7 +469,7 @@ const ProjectDetailPage: React.FC = () => {
             }
             
             if (pid !== currentIdRef.current) return;
-            setIsTaskModalOpen(false);
+            closeTaskDrawer();
             taskForm.resetFields();
             fetchProject(); // Reload to see new task
         } catch (e) { message.error(getApiErrorMessage(e, 'Không thể lưu công việc')); }
@@ -420,16 +510,6 @@ const ProjectDetailPage: React.FC = () => {
     const taskProgress = projectProgress.percent;
     // TEXT_MUTED_AA (#64748B) đạt 4.5:1 trên nền trắng (màu secondary mặc định của antd thì không).
     const emptyCell = <span style={{ color: TEXT_MUTED_AA }}>—</span>;
-    const openTaskModal = (r: any) => {
-        setEditingTask(r);
-        taskForm.setFieldsValue({
-            ...r,
-            start_date: r.start_date ? dayjs(r.start_date) : null,
-            due_date: r.due_date ? dayjs(r.due_date) : null
-        });
-        setIsTaskModalOpen(true);
-    };
-
     const taskColumns = [
         {
             title: 'Công việc', dataIndex: 'title', key: 'title', width: isBelowMd ? 160 : 220, ...(isBelowMd ? {} : { fixed: 'left' as const }), ellipsis: { showTitle: false },
@@ -466,9 +546,30 @@ const ProjectDetailPage: React.FC = () => {
         },
         {
             title: 'Người phụ trách', dataIndex: 'assignee', width: 150, ellipsis: { showTitle: false },
-            render: (u: any) => u?.full_name
-                ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
-                : <span style={{ color: TEXT_MUTED_AA }}>Chưa giao</span>
+            render: (u: any, r: any) => {
+                if (getTaskEditAccess(r, currentUser?.id, canUpdate).canFullEdit) {
+                    return (
+                        <Select
+                            size="small"
+                            variant="borderless"
+                            showSearch
+                            optionFilterProp="label"
+                            aria-label="Gán người phụ trách"
+                            placeholder="+ Gán"
+                            value={r.assignee_id ?? u?.id ?? undefined}
+                            loading={updatingTaskId === r.id}
+                            disabled={updatingTaskId === r.id}
+                            style={{ width: 138, marginLeft: -7 }}
+                            popupMatchSelectWidth={false}
+                            options={users.map((x: any) => ({ value: x.id, label: x.full_name }))}
+                            onChange={(val) => handleQuickTaskPatch(r, 'assignee_id', val == null || String(val) === '' ? null : Number(val))}
+                        />
+                    );
+                }
+                return u?.full_name
+                    ? <Tooltip title={u.full_name} placement="topLeft"><Space size={6}><Avatar size={22} icon={<UserOutlined />} />{u.full_name}</Space></Tooltip>
+                    : <span style={{ color: TEXT_MUTED_AA }}>Chưa gán</span>;
+            }
         },
         {
             title: 'Chi phí', key: 'cost', width: 140, align: 'right' as const,
@@ -485,10 +586,30 @@ const ProjectDetailPage: React.FC = () => {
             }
         },
         {
-            title: 'Thời hạn', key: 'due', width: 130,
+            title: 'Thời hạn', key: 'due', width: 170,
             sorter: true,
             sortOrder: sortField === 'due' ? (sortOrder ?? null) : null,
             render: (r: any) => {
+                if (getTaskEditAccess(r, currentUser?.id, canUpdate).canFullEdit) {
+                    return (
+                        <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                            {r.start_date && <Text style={{ color: TEXT_MUTED_AA }}>{dayjs(r.start_date).format('DD/MM')} → </Text>}
+                            <DatePicker
+                                size="small"
+                                variant="borderless"
+                                aria-label="Đặt hạn công việc"
+                                placeholder="+ Đặt hạn"
+                                format="DD/MM/YY"
+                                allowClear
+                                disabled={updatingTaskId === r.id}
+                                style={{ width: 96, padding: '0 4px' }}
+                                value={r.due_date ? dayjs(r.due_date) : null}
+                                status={r.due_date && isTaskOverdue(r.due_date, r.status) ? 'error' : undefined}
+                                onChange={(d: any) => handleQuickTaskPatch(r, 'due_date', d ? d.toISOString() : null)}
+                            />
+                        </span>
+                    );
+                }
                 if (!r.start_date && !r.due_date) return emptyCell;
                 const overdue = r.due_date && isTaskOverdue(r.due_date, r.status);
                 return (
@@ -518,7 +639,7 @@ const ProjectDetailPage: React.FC = () => {
                         />
                         {access.canChangeStatus && (
                             <Tooltip title="Sửa công việc">
-                                <Button type="text" size="small" aria-label="Sửa công việc" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => openTaskModal(r)} />
+                                <Button type="text" size="small" aria-label="Sửa công việc" data-task-edit={r.id} icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => openTaskModal(r)} />
                             </Tooltip>
                         )}
                     </div>
@@ -970,15 +1091,17 @@ const ProjectDetailPage: React.FC = () => {
                 </Form>
             </Modal>
 
-            <Modal
-                okText="Lưu"
-                cancelText="Huỷ"
-                title={editingTask ? "Chỉnh sửa công việc" : "Thêm công việc"}
+            <Drawer
+                title={editingTask ? "Chi tiết công việc" : "Thêm công việc"}
                 open={isTaskModalOpen && (editingTask ? taskEditingAccess.canChangeStatus : canCreate)}
-                onCancel={() => setIsTaskModalOpen(false)}
-                onOk={() => taskForm.submit()}
-                width={600}
-                centered
+                onClose={closeTaskDrawer}
+                width={isBelowMd ? '100%' : 560}
+                footer={(
+                    <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <Button onClick={closeTaskDrawer}>Huỷ</Button>
+                        <Button type="primary" onClick={() => taskForm.submit()}>Lưu</Button>
+                    </Space>
+                )}
             >
                 <Form form={taskForm} layout="vertical" onFinish={handleSaveTask} initialValues={{ status: 'TODO', priority: 'MEDIUM' }}>
                     {editingTask && taskEditingAccess.isLimitedAssigneeEdit ? (
@@ -1054,7 +1177,7 @@ const ProjectDetailPage: React.FC = () => {
                         </>
                     )}
                 </Form>
-            </Modal>
+            </Drawer>
 
             <Modal
                 okText="Lưu"
