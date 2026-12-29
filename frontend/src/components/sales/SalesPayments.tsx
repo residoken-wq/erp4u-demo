@@ -18,6 +18,7 @@ import { CashAccountOption, pickDefaultCashAccountId, isCashFlowReferenceType } 
 import { isOrderRefundItem, summarizeOrderPaymentHistory } from '../../utils/orderPayment.ts';
 import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId.ts';
 import { formatCurrencyVND } from '../../utils/alertsHelper';
+import { parseOverpaymentNote, buildOverpaymentNote } from '../../utils/overpaymentNote';
 import { formatInvoiceDate } from '../../utils/dateUtils';
 import {
     computePaymentTransactionPreview,
@@ -249,11 +250,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         }
 
         const prefix = type === 'DEPOSIT' ? '[ĐẶT CỌC]' : type === 'FINAL' ? '[TẤT TOÁN]' : '[THANH TOÁN]';
-        let finalNote = `${prefix} ${note}`.trim();
-
-        if (isOverpaying && targetStatus === 'COMPLETED') {
-            finalNote += ` | Số dư: ${formatCurrencyVND(overpayment)} - ${overpaymentAction === 'REFUND' ? 'Hoàn tiền' : 'Tạo Credit cho KH'}`;
-        }
+        const finalNote = buildOverpaymentNote(`${prefix} ${note}`, overpayment, overpaymentAction);
 
         // Phần khách trả dư: tạo Credit hoặc phiếu hoàn. Mã cố định theo lần thu nên gửi lại không tạo đôi.
         const settleOverpayment = async (baseRequestId: string, excess: number) => {
@@ -479,12 +476,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             else if (match[1].includes('THANH TOÁN')) parsedType = 'PAYMENT';
             parsedNote = desc.replace(match[0], '').trim();
         }
-        // Nháp trả dư đã ghi cách xử lý vào diễn giải: đọc lại lựa chọn, bỏ khỏi ghi chú để không lặp khi lưu.
-        const excessNote = parsedNote.match(/(?:\s*\|\s*Số dư: [\d.,\s₫đ]+ - (Hoàn tiền|Tạo Credit cho KH))+\s*$/);
-        setOverpaymentAction(excessNote?.[1] === 'Hoàn tiền' ? 'REFUND' : 'CREDIT');
-        if (excessNote) parsedNote = parsedNote.slice(0, excessNote.index).trim();
+        const parsed = parseOverpaymentNote(parsedNote);
+        setOverpaymentAction(parsed.action);
         setType(parsedType);
-        setNote(parsedNote);
+        setNote(parsed.note);
         const isUnclassified = !item.cash_account_id || item.cash_account?.type === 'UNCLASSIFIED' || item.cash_account?.is_system;
         setCashAccountId(isUnclassified ? pickDefaultCashAccountId(cashAccounts) : item.cash_account_id);
         setIsModalOpen(true);

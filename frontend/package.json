@@ -169,6 +169,7 @@
     "src/utils/__tests__/salesDeposit.test.ts",
     "src/utils/__tests__/paymentSummaryGuard.test.ts",
     "src/utils/__tests__/paymentCreditGuard.test.ts",
+    "src/utils/__tests__/overpaymentNote.test.ts",
     "src/utils/__tests__/quoteRevisionCompare.test.ts",
     "src/pages/sales/QuoteComposerPage.test.mjs",
     "src/utils/__tests__/contractPortalConfirm.test.ts",
