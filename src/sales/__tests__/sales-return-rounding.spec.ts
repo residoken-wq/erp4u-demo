@@ -514,6 +514,30 @@ describe('SalesReturn rounding (Mục 3 — Phương án A)', () => {
     expect(Math.round((line1.line_total + line2.line_total) * 100) / 100).toBe(22006);
   });
 
+  describe('targets always add up to the stored order total', () => {
+    const sum = (order: any, items: any[]) => {
+      const targets = [...buildOrderItemPricingTargets(order, items).values()];
+      expect(targets.every((t) => t.target_vat >= 0 && t.target_pre_tax >= 0)).toBe(true);
+      return Math.round(targets.reduce((s, t) => s + t.target_line_total, 0) * 100) / 100;
+    };
+    const items = (...prices: number[]) =>
+      prices.map((unit_price, i) => ({ id: i + 1, sku: `SKU-${i + 1}`, quantity: 1, unit_price }));
+
+    it('old order stored in cents keeps the old amount', () => {
+      expect(sum({ vat_rate: 10, total_amount: '11005.50' }, items(10005))).toBe(11005.5);
+      expect(sum({ vat_rate: 10, total_amount: '11006.00' }, items(10005))).toBe(11006);
+      expect(sum({ vat_rate: 10, total_amount: '31006.00', shipping_fee: 20000 }, items(10005))).toBe(11006);
+    });
+
+    it('does not exceed the order when many equal lines end with a free line', () => {
+      expect(sum({ vat_rate: 10, total_amount: 6607 }, items(1001, 1001, 1001, 1001, 1001, 1001, 0))).toBe(6607);
+    });
+
+    it('spreads the discount exactly', () => {
+      expect(sum({ vat_rate: 8, discount_amount: 100, total_amount: 7460 }, items(1001, 1001, 1001, 1001, 1001, 1001, 1001, 0))).toBe(7460);
+    });
+  });
+
   it('even-number case stays unchanged (2 × 50.000 đ, VAT 10% -> 55.000 + 55.000 = 110.000 đ)', () => {
     const order = { discount_amount: 0, discount_rate: 0, vat_rate: 10 };
     const orderItems = [{ id: 1, sku: 'SKU-EVEN', quantity: 2, unit_price: 50000 }];

@@ -43,11 +43,24 @@ export function extractTransactionPaymentMethod(tx: {
   return 'ORIGINAL';
 }
 
+/** Chia theo tỷ trọng; phần dư do làm tròn đến xu đưa vào dòng lớn nhất để tổng các dòng luôn bằng `total`. */
+function allocateExactly(total: number, weights: number[]): number[] {
+  const parts = allocateCostProportionally(total, weights);
+  const diff = round2(total - parts.reduce((sum, v) => sum + v, 0));
+  if (diff !== 0 && parts.length > 0) {
+    const largest = parts.reduce((best, v, i) => (v > parts[best] ? i : best), 0);
+    parts[largest] = round2(parts[largest] + diff);
+  }
+  return parts;
+}
+
 export function buildOrderItemPricingTargets(
   order: {
     discount_amount?: number;
     discount_rate?: number;
     vat_rate?: number;
+    shipping_fee?: number;
+    total_amount?: number;
   },
   orderItems: Array<{
     id: number;
@@ -65,36 +78,37 @@ export function buildOrderItemPricingTargets(
   const rawSubtotal = round2(
     grossWeights.reduce((sum, g) => sum + g, 0),
   );
-  // Đồng bộ quy tắc làm tròn đồng nguyên với calculateOrderTotals để đợt trả cuối khớp đủ đơn gốc.
-  const orderItemsSubtotal = Math.round(rawSubtotal);
-
-  let orderDiscountAmount = Number(order.discount_amount || 0);
-  if (orderDiscountAmount <= 0 && Number(order.discount_rate || 0) > 0) {
-    orderDiscountAmount = Math.round(
-      (orderItemsSubtotal * Number(order.discount_rate || 0)) / 100,
-    );
-  } else {
-    orderDiscountAmount = Math.round(orderDiscountAmount);
+  const vatRate = Math.max(0, Number(order.vat_rate || 0));
+  const totalsWith = (round: (n: number) => number) => {
+    const subtotal = round(rawSubtotal);
+    let discount = Number(order.discount_amount || 0);
+    if (discount <= 0 && Number(order.discount_rate || 0) > 0) {
+      discount = (subtotal * Number(order.discount_rate || 0)) / 100;
+    }
+    discount = Math.min(subtotal, Math.max(0, round(discount)));
+    const taxable = round2(subtotal - discount);
+    const vat = round((taxable * vatRate) / 100);
+    return { subtotal, discount, taxable, vat, total: round2(taxable + vat + round(Number(order.shipping_fee || 0))) };
+  };
+  // Làm tròn đồng nguyên như calculateOrderTotals để trả hết thì khớp đủ đơn gốc.
+  // Đơn cũ lưu tổng lẻ xu thì giữ cách tính đến xu, để tổng trả không vượt tổng đơn đã lưu.
+  let totals = totalsWith(Math.round);
+  if (order.total_amount !== undefined && order.total_amount !== null) {
+    const stored = Number(order.total_amount);
+    const inCents = totalsWith(round2);
+    if (Math.abs(totals.total - stored) >= 0.005 && Math.abs(inCents.total - stored) < 0.005) {
+      totals = inCents;
+    }
   }
-  orderDiscountAmount = Math.min(
-    orderItemsSubtotal,
-    Math.max(0, orderDiscountAmount),
-  );
 
-  const itemDiscounts = allocateCostProportionally(
-    orderDiscountAmount,
-    grossWeights,
-  );
-  const totalTaxable = Math.max(0, orderItemsSubtotal - orderDiscountAmount);
+  const itemDiscounts = allocateExactly(totals.discount, grossWeights);
   const preTaxTargets =
-    orderItemsSubtotal === rawSubtotal
+    totals.subtotal === rawSubtotal
       ? grossWeights.map((g, idx) =>
           round2(Math.max(0, g - (itemDiscounts[idx] || 0))),
         )
-      : allocateCostProportionally(totalTaxable, grossWeights);
-  const vatRate = Math.max(0, Number(order.vat_rate || 0));
-  const totalOrderVat = Math.round((totalTaxable * vatRate) / 100);
-  const itemVats = allocateCostProportionally(totalOrderVat, preTaxTargets);
+      : allocateExactly(totals.taxable, grossWeights);
+  const itemVats = allocateExactly(totals.vat, preTaxTargets);
 
   orderItems.forEach((oi, idx) => {
     const preTax = preTaxTargets[idx] || 0;

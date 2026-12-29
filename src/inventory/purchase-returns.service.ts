@@ -3303,7 +3303,12 @@ export class PurchaseReturnsService {
     const goodsTotal = ret.total_amount == null
       ? Number(ret.total_goods_amount ?? valuation.total_goods_amount)
       : Math.max(0, round2(Number(ret.total_amount) - shipping));
-    const goodsByPo = this.distributeAmountProportionally(
+    // Phiếu trả hết đã được bù làm tròn theo từng PO: nếu tổng đã chốt đúng bằng các PO làm tròn đồng
+    // thì lấy lại đúng số từng PO, không chia đều phần bù sang PO khác.
+    const roundedByPo = new Map(Array.from(valuation.by_po, ([key, value]) => [key, Math.round(value.total_with_vat)]));
+    const roundedTotal = Array.from(roundedByPo.values()).reduce((sum, value) => sum + value, 0);
+    const wasRounded = goodsTotal !== valuation.total_goods_amount && goodsTotal === roundedTotal;
+    const goodsByPo = wasRounded ? roundedByPo : this.distributeAmountProportionally(
       goodsTotal,
       weights.map(({ key, weight }) => ({ key, weight: valuation.by_po.get(key)?.total_with_vat ?? weight })),
     );
@@ -3517,7 +3522,7 @@ export class PurchaseReturnsService {
       true,
     );
 
-    let adjusted = false;
+    const targets = new Map<number, { goods: number; tolerance: number }>();
     for (const pid of involvedPoIds) {
       const receivedQty = receivedQtyByPo.get(pid) || 0;
       const priorQty = priorQtyByPo.get(pid) || 0;
@@ -3543,37 +3548,35 @@ export class PurchaseReturnsService {
       const priorGoods = priorGoodsByPo.get(pid) || 0;
       const remainingGoods = round2(Math.max(0, poGoodsCap - priorGoods));
 
-      const entry = valuation.by_po.get(pid)!;
-      const diff = round2(remainingGoods - entry.total_with_vat);
-      // Chỉ bù lệch làm tròn (tối đa 1 đồng mỗi phiếu nhập, cộng 1). Lệch lớn hơn có lý do khác
-      // (nhập bù sau khi trả, phí hoặc chiết khấu của PO) nên giữ giá trị của chính hàng trả.
-      const tolerance = 1 + (receiptCountByPo.get(pid)?.size || 0);
-      if (Math.abs(diff) > EPSILON && Math.abs(diff) <= tolerance) {
-        // Có thuế thì bù vào tiền thuế, giữ nguyên thuế suất; không thuế thì bù vào tiền hàng.
-        if (entry.vat_amount > 0 && entry.vat_amount + diff >= 0) {
-          entry.vat_amount = round2(entry.vat_amount + diff);
-        } else {
-          entry.pre_vat = round2(entry.pre_vat + diff);
-        }
-        entry.total_with_vat = remainingGoods;
-        adjusted = true;
-      }
+      targets.set(pid, { goods: remainingGoods, tolerance: 1 + (receiptCountByPo.get(pid)?.size || 0) });
     }
+    return this.settleGoodsRounding(valuation, targets);
+  }
 
-    if (adjusted) {
-      let totalPreVat = 0;
-      let totalVat = 0;
-      let totalWithVat = 0;
-      for (const entry of valuation.by_po.values()) {
-        totalPreVat = round2(totalPreVat + entry.pre_vat);
-        totalVat = round2(totalVat + entry.vat_amount);
-        totalWithVat = round2(totalWithVat + entry.total_with_vat);
+  /**
+   * Đưa tiền hàng (+ VAT) từng PO về đúng số đích, chỉ khi lệch trong mức làm tròn cho phép. Lệch lớn hơn
+   * có lý do khác (nhập bù sau khi trả, phí hoặc chiết khấu của PO) nên giữ giá trị của chính hàng trả.
+   */
+  private settleGoodsRounding(
+    valuation: ReturnType<PurchaseReturnsService['computeGoodsValuationWithVat']>,
+    targets: Map<number, { goods: number; tolerance: number }>,
+  ) {
+    for (const [pid, { goods, tolerance }] of targets) {
+      const entry = valuation.by_po.get(pid);
+      if (!entry) continue;
+      const diff = round2(goods - entry.total_with_vat);
+      if (Math.abs(diff) <= EPSILON || Math.abs(diff) > tolerance) continue;
+      // Có thuế thì bù vào tiền thuế, giữ nguyên thuế suất; không thuế thì bù vào tiền hàng.
+      if (entry.vat_amount > 0 && entry.vat_amount + diff >= 0) {
+        entry.vat_amount = round2(entry.vat_amount + diff);
+        valuation.vat_amount = round2(valuation.vat_amount + diff);
+      } else {
+        entry.pre_vat = round2(entry.pre_vat + diff);
+        valuation.pre_vat_goods_amount = round2(valuation.pre_vat_goods_amount + diff);
       }
-      valuation.pre_vat_goods_amount = totalPreVat;
-      valuation.vat_amount = totalVat;
-      valuation.total_goods_amount = totalWithVat;
+      entry.total_with_vat = goods;
+      valuation.total_goods_amount = round2(valuation.total_goods_amount + diff);
     }
-
     return valuation;
   }
 
@@ -3841,17 +3844,23 @@ export class PurchaseReturnsService {
     }
     const priorReturns = Array.from(priorReturnMap.values());
 
-    const valuation = await this.reconcileFinalReturnValuationByPo({
-      valuation: rawValuation,
-      items,
-      po,
-      poById,
-      vatBasis,
-      excludeReturnId: ret.id,
-      manager,
-      completedReceipts,
-      priorCompletedReturns: priorReturns,
-    });
+    // Phiếu đã hoàn tất: dùng số đã chốt trên phiếu, không tính lại theo quy tắc mới.
+    const valuation = ret.status === 'COMPLETED'
+      ? this.settleGoodsRounding(rawValuation, new Map(
+          Array.from(this.getSettledReturnBreakdownByPo({ ...ret, items }).goodsByPo, ([pid, goods]) =>
+            [pid, { goods, tolerance: 1 + completedReceipts.length }]),
+        ))
+      : await this.reconcileFinalReturnValuationByPo({
+          valuation: rawValuation,
+          items,
+          po,
+          poById,
+          vatBasis,
+          excludeReturnId: ret.id,
+          manager,
+          completedReceipts,
+          priorCompletedReturns: priorReturns,
+        });
     const totalGoodsAmount = valuation.total_goods_amount;
     const totalAmount = round2(totalGoodsAmount + round2(shippingFeeRefund));
     const shippingWeights = involvedPoIds.map((pid) => ({

@@ -649,5 +649,22 @@ describe('PurchaseReturns rounding (Mục 3 — Phương án A)', () => {
     const balance = await purchaseReturnsService.getPurchaseReversalBalance(1);
     expect(balance.returned_payable_amount).toBe(11005.5);
     await expect(purchasingService.getPoNetPayable(store.pos[0])).resolves.toBe(0.5);
+    // Xem lại phiếu cũ vẫn đúng số đã chốt
+    const summary = await purchaseReturnsService.getSettlementSummary(500);
+    expect(summary.total_goods_amount).toBe(11005.5);
+    expect(summary.vat_amount).toBe(1000.5);
+  });
+
+  it('a completed pooled return reads back the settled amount of each child PO', () => {
+    const { purchaseReturnsService } = createHarness('POST_VAT');
+    const breakdown = (total_amount: number) => (purchaseReturnsService as any).getSettledReturnBreakdownByPo({
+      po_id: 1, vat_basis: 'POST_VAT', total_goods_amount: total_amount, total_amount, shipping_fee_refund: 0,
+      items: [
+        { child_po_id: 11, quantity: 1, unit_price: 10005, subtotal: 10005, source_vat_rate: 10 },
+        { child_po_id: 12, quantity: 1, unit_price: 10000, subtotal: 10000, source_vat_rate: 10 },
+      ],
+    }).goodsByPo;
+    expect([...breakdown(22006)]).toEqual([[11, 11006], [12, 11000]]);
+    expect([...breakdown(22005.5)]).toEqual([[11, 11005.5], [12, 11000]]);
   });
 });

@@ -94,6 +94,13 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
     // remove: xem suppliers-delete.spec.ts (DEL-SOFT)
   });
 
+  it('update ignores debt and credit balance sent back by the edit form', async () => {
+    const { service, supplierRepo } = createHarness();
+    supplierRepo.findOne.mockResolvedValue({ id: 1, name: 'NCC Test 01', debt: 5 });
+    await service.update(1, { phone: '0900000002', debt: 1250.5, credit_balance: 99 });
+    expect(supplierRepo.update).toHaveBeenLastCalledWith(1, { phone: '0900000002' });
+  });
+
   it('findOne throws NotFoundException when supplier does not exist', async () => {
     const { service, supplierRepo } = createHarness();
     supplierRepo.findOne.mockResolvedValueOnce(null);
