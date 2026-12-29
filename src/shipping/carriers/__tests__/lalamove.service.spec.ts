@@ -49,14 +49,23 @@ describe('LalamoveService', () => {
         );
     });
 
-    const configureKeys = (apiKey = fakeTestKey, apiSecret = fakeSecret, sandbox?: string) => {
-        const rows = [
+    const pickupRows = [
+        { key: 'LALAMOVE_DEFAULT_PICK_ADDRESS', value: 'Kho Test 01, Quận 7' },
+        { key: 'LALAMOVE_DEFAULT_PICK_LAT', value: '10.73' },
+        { key: 'LALAMOVE_DEFAULT_PICK_LNG', value: '106.72' },
+        { key: 'LALAMOVE_DEFAULT_SENDER_NAME', value: 'Thủ kho Test' },
+        { key: 'LALAMOVE_DEFAULT_SENDER_PHONE', value: '0900000001' },
+    ];
+
+    const configureKeys = (apiKey = fakeTestKey, apiSecret = fakeSecret, sandbox?: string, withPickup = true) => {
+        const rows: Array<{ key: string; value: string }> = [
             { key: 'LALAMOVE_API_KEY', value: apiKey },
             { key: 'LALAMOVE_API_SECRET', value: apiSecret },
         ];
         if (sandbox !== undefined) {
             rows.push({ key: 'LALAMOVE_SANDBOX', value: sandbox });
         }
+        if (withPickup) rows.push(...pickupRows);
         mockConfigRepo.find.mockResolvedValue(rows);
     };
 
@@ -616,6 +625,82 @@ describe('LalamoveService', () => {
             });
             const cancelRes = await devService.cancelOrder(207);
             expect(cancelRes.success).toBe(true);
+        });
+    });
+
+    describe('pickup point must be configured (no sample warehouse)', () => {
+        const drop = { dropoffAddress: '10 Lê Lợi, Quận 1', dropoffLat: '10.77', dropoffLng: '106.70' };
+        const quoteOk = () => mockedAxios.post.mockResolvedValue({
+            data: { data: { quotationId: 'Q-1', priceBreakdown: { total: '100000' }, distance: { value: '5000' }, stops: [{ stopId: 'S1' }, { stopId: 'S2' }] } },
+        });
+        const withRows = (extra: Array<{ key: string; value: string }>) => mockConfigRepo.find.mockResolvedValue([
+            { key: 'LALAMOVE_API_KEY', value: fakeTestKey },
+            { key: 'LALAMOVE_API_SECRET', value: fakeSecret },
+            ...extra,
+        ]);
+
+        it('getConfig leaves pickup empty/undefined when missing (0 counts as missing)', async () => {
+            mockConfigRepo.find.mockResolvedValue([{ key: 'LALAMOVE_DEFAULT_PICK_LAT', value: '0' }]);
+            const cfg = await service.getConfig();
+            expect(cfg.defaultPickAddress).toBe('');
+            expect(cfg.defaultPickLat).toBeUndefined();
+            expect(cfg.defaultPickLng).toBeUndefined();
+            expect(cfg.defaultSenderName).toBe('');
+            expect(cfg.defaultSenderPhone).toBe('');
+        });
+
+        it('real mode + missing address -> estimateFee rejects', async () => {
+            withRows([{ key: 'LALAMOVE_DEFAULT_PICK_LAT', value: '10.7' }, { key: 'LALAMOVE_DEFAULT_PICK_LNG', value: '106.7' }]);
+            await expect(service.estimateFee(drop)).rejects.toThrow('Chưa cấu hình điểm lấy hàng Lalamove');
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('real mode + missing coordinates -> estimateFee rejects', async () => {
+            withRows([{ key: 'LALAMOVE_DEFAULT_PICK_ADDRESS', value: 'Kho Test 01' }]);
+            await expect(service.estimateFee(drop)).rejects.toThrow(BadRequestException);
+        });
+
+        it('real mode + full config -> estimateFee uses configured pickup', async () => {
+            configureKeys();
+            quoteOk();
+            const est = await service.estimateFee(drop);
+            expect(est.success).toBe(true);
+            const sent = JSON.stringify(mockedAxios.post.mock.calls[0][1]);
+            expect(sent).toContain('Kho Test 01, Quận 7');
+            expect(sent).not.toContain('ERP4U');
+        });
+
+        it('real mode + request supplies pickup -> no config needed', async () => {
+            configureKeys(fakeTestKey, fakeSecret, undefined, false);
+            quoteOk();
+            const est = await service.estimateFee({ ...drop, pickupAddress: 'Kho Test 02', pickupLat: 10.8, pickupLng: 106.6 });
+            expect(est.success).toBe(true);
+        });
+
+        it('simulated mode + missing pickup -> still quotes', async () => {
+            mockConfigRepo.find.mockResolvedValue([]);
+            const est = await service.estimateFee(drop);
+            expect(est.success).toBe(true);
+            expect(est.is_mock).toBe(true);
+        });
+
+        it('real mode createOrder rejects missing pickup and missing sender phone', async () => {
+            const delivery = { id: 20, code: 'PXK-20', delivery_address: 'Số 5, Quận 1', contact_phone: '0900000001', sales_order: { status: SalesOrderStatus.IN_PRODUCTION } };
+            configureKeys(fakeTestKey, fakeSecret, undefined, false);
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ ...delivery });
+            await expect(service.pushDeliveryToLalamove(20, {})).rejects.toThrow('điểm lấy hàng Lalamove');
+
+            withRows(pickupRows.filter(r => r.key !== 'LALAMOVE_DEFAULT_SENDER_PHONE'));
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ ...delivery });
+            await expect(service.pushDeliveryToLalamove(20, {})).rejects.toThrow('số điện thoại');
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('simulated createOrder with missing pickup still creates a mock order', async () => {
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ id: 21, code: 'PXK-21', delivery_address: 'Số 5, Quận 1', contact_phone: '0900000001', sales_order: { status: SalesOrderStatus.IN_PRODUCTION } });
+            mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.77', lng: '106.70' }] });
+            const res = await service.pushDeliveryToLalamove(21, {});
+            expect(res.is_mock).toBe(true);
         });
     });
 });

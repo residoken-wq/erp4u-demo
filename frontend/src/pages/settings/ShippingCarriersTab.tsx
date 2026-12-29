@@ -315,11 +315,11 @@ export const LalamoveConfigTab: React.FC = () => {
             form.setFieldsValue({
                 LALAMOVE_SANDBOX: res.data.isSandbox !== undefined ? res.data.isSandbox : false,
                 LALAMOVE_MARKET: res.data.market || 'VN',
-                LALAMOVE_DEFAULT_SENDER_NAME: res.data.defaultSenderName || 'Kho ERP4U',
-                LALAMOVE_DEFAULT_SENDER_PHONE: res.data.defaultSenderPhone || '+84901234567',
-                LALAMOVE_DEFAULT_PICK_ADDRESS: res.data.defaultPickAddress || 'Kho ERP4U, Tân Thới Nhất, Quận 12, TP. Hồ Chí Minh',
-                LALAMOVE_DEFAULT_PICK_LAT: res.data.defaultPickLat || 10.8230989,
-                LALAMOVE_DEFAULT_PICK_LNG: res.data.defaultPickLng || 106.6296638,
+                LALAMOVE_DEFAULT_SENDER_NAME: res.data.defaultSenderName || '',
+                LALAMOVE_DEFAULT_SENDER_PHONE: res.data.defaultSenderPhone || '',
+                LALAMOVE_DEFAULT_PICK_ADDRESS: res.data.defaultPickAddress || '',
+                LALAMOVE_DEFAULT_PICK_LAT: res.data.defaultPickLat ?? null,
+                LALAMOVE_DEFAULT_PICK_LNG: res.data.defaultPickLng ?? null,
             });
         } catch (e: any) {
             message.error('Không thể tải cấu hình Lalamove');
@@ -370,11 +370,11 @@ export const LalamoveConfigTab: React.FC = () => {
                 isSandbox,
                 apiUrl: isSandbox ? 'https://rest.sandbox.lalamove.com' : 'https://rest.lalamove.com',
                 market: values.LALAMOVE_MARKET || 'VN',
-                defaultSenderName: values.LALAMOVE_DEFAULT_SENDER_NAME,
-                defaultSenderPhone: values.LALAMOVE_DEFAULT_SENDER_PHONE,
-                defaultPickAddress: values.LALAMOVE_DEFAULT_PICK_ADDRESS,
-                defaultPickLat: values.LALAMOVE_DEFAULT_PICK_LAT,
-                defaultPickLng: values.LALAMOVE_DEFAULT_PICK_LNG,
+                defaultSenderName: values.LALAMOVE_DEFAULT_SENDER_NAME ?? '',
+                defaultSenderPhone: values.LALAMOVE_DEFAULT_SENDER_PHONE ?? '',
+                defaultPickAddress: values.LALAMOVE_DEFAULT_PICK_ADDRESS ?? '',
+                defaultPickLat: values.LALAMOVE_DEFAULT_PICK_LAT ?? null,
+                defaultPickLng: values.LALAMOVE_DEFAULT_PICK_LNG ?? null,
             };
             if (values.LALAMOVE_API_KEY && values.LALAMOVE_API_KEY.trim()) {
                 payload.apiKey = values.LALAMOVE_API_KEY.trim();
@@ -471,13 +471,13 @@ export const LalamoveConfigTab: React.FC = () => {
                     </Row>
 
                     <Divider orientation="left" style={{ margin: '12px 0 20px 0' }}>
-                        <span style={{ fontSize: 13, color: '#666' }}>Điểm Bốc Hàng Mặc Định (Kho ERP4U)</span>
+                        <span style={{ fontSize: 13, color: '#666' }}>Điểm Bốc Hàng Mặc Định (Kho)</span>
                     </Divider>
 
                     <Row gutter={16}>
                         <Col span={8}>
                             <Form.Item name="LALAMOVE_DEFAULT_SENDER_NAME" label="Tên người gửi / Thủ kho">
-                                <Input placeholder="VD: Kho ERP4U" />
+                                <Input placeholder="VD: Thủ kho" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
@@ -487,7 +487,7 @@ export const LalamoveConfigTab: React.FC = () => {
                         </Col>
                         <Col span={8}>
                             <Form.Item name="LALAMOVE_DEFAULT_PICK_ADDRESS" label="Địa chỉ xuất hàng">
-                                <Input placeholder="Địa chỉ kho ERP4U" />
+                                <Input placeholder="Số nhà, đường, phường, quận, tỉnh/thành" />
                             </Form.Item>
                         </Col>
                     </Row>
@@ -499,7 +499,7 @@ export const LalamoveConfigTab: React.FC = () => {
                                 label="Vĩ độ kho (Latitude)" 
                                 extra="Bắt buộc để định vị điểm lấy hàng trên bản đồ GPS"
                             >
-                                <InputNumber style={{ width: '100%' }} step={0.000001} placeholder="VD: 10.8230989" />
+                                <InputNumber style={{ width: '100%' }} step={0.000001} placeholder="Nhập vĩ độ kho" />
                             </Form.Item>
                         </Col>
                         <Col span={12}>
@@ -508,7 +508,7 @@ export const LalamoveConfigTab: React.FC = () => {
                                 label="Kinh độ kho (Longitude)"
                                 extra="Bắt buộc để định vị điểm lấy hàng trên bản đồ GPS"
                             >
-                                <InputNumber style={{ width: '100%' }} step={0.000001} placeholder="VD: 106.6296638" />
+                                <InputNumber style={{ width: '100%' }} step={0.000001} placeholder="Nhập kinh độ kho" />
                             </Form.Item>
                         </Col>
                     </Row>

@@ -539,12 +539,12 @@ export class GhtkService {
     async getPickAddresses() {
         const { headers, cfg } = await this.getHeaders();
         if (!cfg.token) {
-            // Trả về kho mặc định của ERP4U nếu chưa cấu hình Token GHTK
+            // Chưa cấu hình Token GHTK: trả về điểm lấy hàng mẫu (mô phỏng)
             return [
                 {
                     pick_address_id: 'DEFAULT',
-                    address: 'Kho Thành Phẩm ERP4U',
-                    pick_name: 'ERP4U Warehouse',
+                    address: 'Kho mẫu (mô phỏng)',
+                    pick_name: 'Kho mẫu (mô phỏng)',
                     pick_tel: '0901234567',
                     province: 'Hồ Chí Minh',
                     district: 'Quận 7',
@@ -997,13 +997,13 @@ export class GhtkService {
             products,
             order: {
                 id: delivery.code, // Mã phiếu xuất kho làm partner_id
-                pick_name: options.pick_name || pickInfo.pick_name || 'KHO ERP4U',
+                pick_name: options.pick_name || pickInfo.pick_name || (cfg.token ? '' : 'Kho mẫu (mô phỏng)'),
                 pick_money: pickMoney,
-                pick_address: options.pick_address || pickInfo.address || 'Kho ERP4U',
-                pick_province: options.pick_province || pickInfo.province || 'TP Hồ Chí Minh',
-                pick_district: options.pick_district || pickInfo.district || 'Quận 1',
-                pick_ward: options.pick_ward || pickInfo.ward || 'Phường Bến Nghé',
-                pick_tel: options.pick_tel || pickInfo.pick_tel || '0900000001',
+                pick_address: options.pick_address || pickInfo.address || (cfg.token ? '' : 'Kho mẫu (mô phỏng)'),
+                pick_province: options.pick_province || pickInfo.province || '',
+                pick_district: options.pick_district || pickInfo.district || '',
+                pick_ward: options.pick_ward || pickInfo.ward || '',
+                pick_tel: options.pick_tel || pickInfo.pick_tel || '',
                 name: delivery.contact_name || delivery.sales_order?.receiver_name || 'Khách hàng',
                 address: receiverStreet,
                 province: receiverProvince,
@@ -1046,6 +1046,11 @@ export class GhtkService {
             payload.order.pick_address_id = options.pick_address_id;
         } else if (cfg.defaultPickAddressId && cfg.defaultPickAddressId !== 'admin') {
             payload.order.pick_address_id = cfg.defaultPickAddressId;
+        }
+
+        // Có token thật nhưng không xác định được điểm lấy hàng: không gửi kho mẫu
+        if (cfg.token && !payload.order.pick_address_id && (!payload.order.pick_address || !payload.order.pick_tel)) {
+            throw new BadRequestException('Chưa chọn điểm lấy hàng GHTK. Vào Cài đặt hệ thống > Vận chuyển, chọn điểm lấy hàng GHTK (hoặc nhập địa chỉ và số điện thoại lấy hàng) rồi thử lại.');
         }
 
         // Nếu chưa cấu hình Token: Chế độ Sandbox Simulation
