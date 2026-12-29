@@ -246,7 +246,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             "frontend/src/App.tsx:298",
             "frontend/src/App.tsx:610",
             "src/products/products.controller.ts:103",
-            "src/products/products.controller.ts:421",
+            "src/products/products.controller.ts:426",
             "frontend/src/pages/WebsiteProductsPage.tsx:42",
             "frontend/src/pages/WebsiteProductsPage.tsx:67",
             "frontend/src/pages/WebsiteProductsPage.tsx:240",
@@ -290,7 +290,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:589",
-            "src/products/products.controller.ts:410",
+            "src/products/products.controller.ts:415",
             "frontend/src/pages/WebsiteProductsPage.tsx:80",
             "frontend/src/pages/WebsiteProductsPage.tsx:97",
             "frontend/src/pages/WebsiteProductsPage.tsx:161",

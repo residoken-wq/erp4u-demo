@@ -7,7 +7,7 @@ import { ProductsController } from '../products.controller';
 import { escapeLike, parseProductPageQuery } from '../products-page.util';
 
 describe('GET /products?page= (PAGING-PR3) validate', () => {
-  const parse = (raw: any, inactive = false) => parseProductPageQuery(raw, inactive);
+  const parse = (raw: any, inactive = false, cost = false) => parseProductPageQuery(raw, inactive, cost);
 
   it('defaults and parses valid input', () => {
     expect(parse({ page: '1' })).toMatchObject({
@@ -29,12 +29,27 @@ describe('GET /products?page= (PAGING-PR3) validate', () => {
     [{ page: '1', page_size: '2147483648' }],
     [{ page: '0' }], [{ page: '-1' }], [{ page: '1.5' }], [{ page: 'abc' }], [{ page: '' }],
     [{ page: '1', page_size: '0' }], [{ page: '1', page_size: '101' }], [{ page: '1', page_size: 'x' }],
-    [{ page: '1', sort: 'cost_price:asc' }], [{ page: '1', sort: 'quantity_in_stock:desc' }],
+    [{ page: '1', sort: 'cost_price:asc' }], [{ page: '1', sort: 'booking_stock:desc' }],
+    [{ page: '1', category_ids: '1,x' }], [{ page: '1', category_ids: '1,,2' }], [{ page: '1', category_ids: '0' }],
+    [{ page: '1', category_ids: Array.from({ length: 51 }, (_, i) => i + 1).join(',') }],
     [{ page: '1', sort: 'name:up' }], [{ page: '1', sort: 'name:asc:x' }],
     [{ page: '1', kind: 'BOGUS' }], [{ page: '1', category_id: 'a' }],
     [{ page: '1', lite: '1' }], [{ page: '1', compact: 'true' }], [{ page: '1', limit: '5' }],
   ])('rejects %j with 400', (raw) => {
     expect(() => parse(raw)).toThrow(BadRequestException);
+  });
+
+  it('accepts numeric sorts; cost sort needs permission', () => {
+    expect(parse({ page: '1', sort: 'base_price:desc' })).toMatchObject({ sortField: 'base_price', sortDir: 'DESC' });
+    expect(parse({ page: '1', sort: 'quantity_in_stock' })).toMatchObject({ sortField: 'quantity_in_stock', sortDir: 'ASC' });
+  });
+
+  it('merges category_ids and category_id without duplicates', () => {
+    expect(parse({ page: '1', category_ids: '3,1,3' }).categoryIds).toEqual([3, 1]);
+    expect(parse({ page: '1', category_ids: '3,1', category_id: '1' }).categoryIds).toEqual([3, 1]);
+    expect(parse({ page: '1', category_ids: '3', category_id: '9' }).categoryIds).toEqual([3, 9]);
+    expect(parse({ page: '1', category_id: '9' }).categoryIds).toBeUndefined();
+    expect(parse({ page: '1', category_ids: Array.from({ length: 50 }, (_, i) => i + 1).join(',') }).categoryIds).toHaveLength(50);
   });
 
   it('escapes LIKE metacharacters', () => {
@@ -75,6 +90,16 @@ describe('ProductsController.findAll with page', () => {
     expect(service.findAll).not.toHaveBeenCalled();
     expect(res.total).toBe(41);
     expect(JSON.stringify(res)).not.toMatch(/cost_price|profit_margin/);
+  });
+
+  it.each(['cost_price', 'quantity_in_stock'])('forwards both directions for %s', async field => {
+    const { controller, service } = make(field === 'cost_price');
+    for (const direction of ['asc', 'desc']) {
+      await controller.findAll({ user: { id: 1 } }, 'true', undefined, '2', '6', undefined, `${field}:${direction}`);
+      expect(service.findPage.mock.calls[service.findPage.mock.calls.length - 1][0]).toEqual(expect.objectContaining({
+        sortField: field, sortDir: direction.toUpperCase(), page: 2, pageSize: 6,
+      }));
+    }
   });
 
   it('keeps cost fields with permission', async () => {
