@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Form, Input, InputNumber, Button, Table, Row, Col, Card, Upload, message, Divider, Space, Typography, Modal, List, Alert } from 'antd';
 import { UploadOutlined, PlusOutlined, DeleteOutlined, CalculatorOutlined, SaveOutlined, CopyOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { loadPatternSources } from '../../utils/productsPaging';
 import usePermission from '../../hooks/usePermission';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
@@ -157,9 +158,10 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
             return;
         }
         try {
-            const res = await api.get(`/products?category_id=${editingItem.category_id}&limit=100`);
-            const products = res.data.items || res.data || [];
-            const filtered = products.filter((p: any) => p.id !== editingItem.id);
+            const filtered = await loadPatternSources(editingItem.category_id, editingItem.id, async params => {
+                const res = await api.get('/products', { params });
+                return res.data;
+            });
             setCategoryProductsWithPattern(filtered);
             setIsCopyPatternModalVisible(true);
         } catch (e) {

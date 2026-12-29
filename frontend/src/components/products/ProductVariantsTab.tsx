@@ -1,10 +1,11 @@
 import usePermission from '../../hooks/usePermission';
 // src/components/products/ProductVariantsTab.tsx
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, message, Card, Form, Select, Input, Popconfirm, Row, Col, Space, Tooltip, Divider, Tag } from 'antd';
 import { PlusOutlined, DeleteOutlined, CopyOutlined, SyncOutlined, ExperimentOutlined, SendOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { LatestRequestTracker, isRequestAbortedError } from '../../utils/productsPaging';
 
 interface ProductVariantsTabProps {
     editingItem: any;
@@ -25,6 +26,59 @@ const ProductVariantsTab: React.FC<ProductVariantsTabProps> = ({ editingItem, da
     );
     
     const [selectedVariant, setSelectedVariant] = useState<string | null>(null);
+    const [selectedSourceOption, setSelectedSourceOption] = useState<{ label: string; value: string } | null>(null);
+    const [sourceSearch, setSourceSearch] = useState<string>('');
+    const [sourceOptions, setSourceOptions] = useState<Array<{ label: string; value: string }>>([]);
+    const [sourceLoading, setSourceLoading] = useState<boolean>(false);
+    const sourceTrackerRef = useRef(new LatestRequestTracker());
+
+    useEffect(() => {
+        setSelectedVariant(null);
+        setSelectedSourceOption(null);
+        setSourceSearch('');
+    }, [editingItem?.id]);
+
+    useEffect(() => {
+        const currentSku = editingItem?.sku;
+        const timer = setTimeout(async () => {
+            const { seq, signal } = sourceTrackerRef.current.next();
+            setSourceLoading(true);
+            try {
+                const res = await api.get('/products', {
+                    params: { page: 1, page_size: 20, q: sourceSearch },
+                    signal,
+                });
+                if (!sourceTrackerRef.current.isCurrent(seq)) return;
+                const rows = Array.isArray(res.data?.items)
+                    ? res.data.items
+                    : (Array.isArray(res.data) ? res.data : []);
+                setSourceOptions(
+                    rows
+                        .filter((p: any) => p?.sku && p.sku !== currentSku)
+                        .map((p: any) => ({ label: `${p.sku} - ${p.name}`, value: p.sku })),
+                );
+            } catch (err) {
+                if (isRequestAbortedError(err) || !sourceTrackerRef.current.isCurrent(seq)) return;
+                setSourceOptions([]);
+            } finally {
+                sourceTrackerRef.current.complete(seq);
+                if (sourceTrackerRef.current.isCurrent(seq) || !sourceTrackerRef.current.isActive()) {
+                    setSourceLoading(false);
+                }
+            }
+        }, 300);
+
+        return () => {
+            clearTimeout(timer);
+            sourceTrackerRef.current.abort();
+        };
+    }, [sourceSearch, editingItem?.id, editingItem?.sku]);
+
+    useEffect(() => {
+        return () => {
+            sourceTrackerRef.current.abort();
+        };
+    }, []);
 
     // --- COPY HANDLERS ---
     const handleCopy = async (type: 'bom' | 'routings' | 'logistics' | 'semi-finished', targetSku: string, sourceSku: string) => {
@@ -142,10 +196,25 @@ const ProductVariantsTab: React.FC<ProductVariantsTabProps> = ({ editingItem, da
                         <Form.Item label="Chọn SP Nguồn">
                              <Select 
                                 showSearch
+                                allowClear
+                                filterOption={false}
                                 placeholder="Tìm kiếm SKU hoặc Tên"
-                                optionFilterProp="label"
-                                options={data.map(p => ({ label: `${p.sku} - ${p.name}`, value: p.sku }))}
-                                onChange={setSelectedVariant}
+                                loading={sourceLoading}
+                                value={selectedVariant}
+                                options={
+                                    selectedSourceOption && !sourceOptions.some((o) => o.value === selectedSourceOption.value)
+                                        ? [selectedSourceOption, ...sourceOptions]
+                                        : sourceOptions
+                                }
+                                onSearch={setSourceSearch}
+                                onChange={(val, opt) => {
+                                    setSelectedVariant(val ?? null);
+                                    if (!val) {
+                                        setSelectedSourceOption(null);
+                                    } else if (opt && !Array.isArray(opt)) {
+                                        setSelectedSourceOption(opt as { label: string; value: string });
+                                    }
+                                }}
                             />
                         </Form.Item>
                         <Space direction="vertical" style={{ width: '100%' }}>
