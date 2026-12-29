@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Req, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Req, ForbiddenException, Inject, Optional } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -6,6 +6,7 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, AuthOnly, Perm, AnyPerm } from '../auth/permissions.decorator';
 import { CorePackage, RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
+import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { stripCostPrice } from './cost-filter.helper';
 import { parseProductPageQuery } from './products-page.util';
@@ -23,6 +24,7 @@ export class ProductsController {
   constructor(
     private readonly service: ProductsService,
     private readonly permCacheService: PermissionCacheService,
+    @Optional() @Inject(ENTITLEMENT_PROVIDER) private readonly entitlements?: EntitlementProvider,
   ) { }
 
   // --- API PACKING SPECS (QUY CÁCH ĐÓNG GÓI) ---
@@ -73,6 +75,15 @@ export class ProductsController {
     ['SALES', 'view'],
     ['INVENTORY', 'view'],
   )
+  /** Booking động: cần gói Sản xuất và PRODUCTION:view; thiếu thì bỏ trường (không lỗi). */
+  private async canSeeBooking(user: any): Promise<boolean> {
+    if (!user || !this.entitlements) return false;
+    const groupId = user.groupId || user.group_id;
+    if (!groupId) return false;
+    if (!(await this.entitlements.isEnabled(PackageKey.PRODUCTION))) return false;
+    return this.permCacheService.hasAny(groupId, [{ module: 'PRODUCTION', action: 'view' }]);
+  }
+
   @Get()
   async findAll(
     @Req() req?: any,
@@ -84,15 +95,17 @@ export class ProductsController {
     @Query('sort') sort?: string,
     @Query('category_id') categoryId?: string,
     @Query('kind') kind?: string,
+    @Query('month') month?: string,
     @Query('compact') compact?: string,
     @Query('limit') limit?: string,
   ) {
     if (page !== undefined) {
       const params = parseProductPageQuery(
-        { page, page_size: pageSize, q, sort, category_id: categoryId, kind, lite, compact, limit },
+        { page, page_size: pageSize, q, sort, category_id: categoryId, kind, month, lite, compact, limit },
         parseIncludeInactive(includeInactive),
       );
-      const result = await this.service.findPage(params);
+      const withBooking = await this.canSeeBooking(req?.user);
+      const result = await this.service.findPage(params, { withBooking });
       const canViewCostPage = await this.permCacheService.canViewCostPrice(req?.user, [
         'PRODUCT',
         'PURCHASE',

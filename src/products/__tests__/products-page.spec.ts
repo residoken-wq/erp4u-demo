@@ -66,3 +66,32 @@ describe('ProductsController.findAll with page', () => {
     expect(service.findPage).not.toHaveBeenCalled();
   });
 });
+
+describe('PAGING-PR4 month/booking params and gating', () => {
+  const parse = (raw: any) => parseProductPageQuery({ page: '1', ...raw }, false);
+  it('parses month and booking sorts', () => {
+    expect(parse({ month: '2026-11', sort: 'booking:desc' })).toMatchObject({ month: '2026-11', sortField: 'booking', sortDir: 'DESC' });
+    expect(parse({}).month).toBeUndefined();
+  });
+  it.each(['2026-13', '2026-1', '202611', '2026-11-01', 'x'])('rejects month %s', (m) => {
+    expect(() => parse({ month: m })).toThrow(BadRequestException);
+  });
+  const make = (pkg: boolean, perm: boolean) => {
+    const service: any = { findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }) };
+    const permCache: any = { canViewCostPrice: jest.fn().mockResolvedValue(true), hasAny: jest.fn().mockResolvedValue(perm) };
+    const ent: any = { isEnabled: jest.fn().mockResolvedValue(pkg) };
+    return { service, permCache, ctrl: new ProductsController(service, permCache, ent) };
+  };
+  it.each([[true, true, true], [false, true, false], [true, false, false]])('pkg=%s perm=%s -> withBooking=%s', async (pkg, perm, want) => {
+    const { ctrl, service } = make(pkg, perm);
+    await ctrl.findAll({ user: { id: 1, groupId: 3 } }, undefined, undefined, '1', undefined, undefined, undefined, undefined, undefined, '2026-11');
+    expect(service.findPage.mock.calls[0][1]).toEqual({ withBooking: want });
+    expect(service.findPage.mock.calls[0][0].month).toBe('2026-11');
+  });
+  it('no entitlement provider or no user -> no booking', async () => {
+    const service: any = { findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }) };
+    const permCache: any = { canViewCostPrice: jest.fn().mockResolvedValue(true), hasAny: jest.fn().mockResolvedValue(true) };
+    await new ProductsController(service, permCache).findAll({ user: { groupId: 3 } }, undefined, undefined, '1');
+    expect(service.findPage.mock.calls[0][1]).toEqual({ withBooking: false });
+  });
+});

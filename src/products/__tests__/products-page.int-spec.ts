@@ -5,6 +5,8 @@ import { ProductComponent } from '../product-component.entity';
 import { Product } from '../product.entity';
 import { ProductsService } from '../products.service';
 import { ProductsController } from '../products.controller';
+import { SalesOrder } from '../../sales/sales-order.entity';
+import { SalesOrderItem } from '../../sales/sales-order-item.entity';
 import { parseProductPageQuery } from '../products-page.util';
 
 describe('Products page SQL (PAGING-PR3)', () => {
@@ -181,5 +183,69 @@ describe('Products page SQL (PAGING-PR3)', () => {
       expect(hidden.items.find(x => x.id === combo.id).attributes.variants).toEqual([{ name: 'Demo' }]);
     }
     expect(JSON.stringify(hidden)).not.toMatch(/cost_price|profit_margin/);
+  });
+  describe('booking theo lô (PAGING-PR4)', () => {
+    const book = (raw: any, withBooking = true) =>
+      service.findPage(parseProductPageQuery({ page: '1', page_size: '100', ...raw }, true), { withBooking });
+    const byId = (r: { items: any[] }, id: number) => r.items.find(x => x.id === id);
+
+    beforeAll(async () => {
+      const orders = ds.getRepository(SalesOrder);
+      const items = ds.getRepository(SalesOrderItem);
+      const mk = async (code: string, date: string, status: string, rows: [Product, number, string][]) => {
+        const o: any = await orders.save({ order_code: code, delivery_date: date, status } as any);
+        await items.save(rows.map(([p, q, st], i) => ({
+          order_id: o.id, position: i, sku: p.sku, product_id: p.id, quantity: q, unit_price: 1, subtotal: q,
+          total_price: q, booked_quantity: q, booking_status: st,
+        })) as any);
+      };
+      await mk('DEMO-BK-1', '2026-11-15', 'CONFIRMED', [[saved[0], 5, 'TEMPORARY'], [saved[2], 4, 'CONFIRMED'], [combos[0], 3, 'CONFIRMED']]);
+      await mk('DEMO-BK-2', '2026-11-30', 'CONFIRMED', [[saved[0], 7, 'CONFIRMED']]);
+      await mk('DEMO-BK-3', '2026-12-01', 'CONFIRMED', [[saved[0], 100, 'CONFIRMED']]);
+      await mk('DEMO-BK-4', '2026-11-10', 'CANCELLED', [[saved[2], 50, 'CONFIRMED']]);
+      await mk('DEMO-BK-5', '2026-11-20', 'CONFIRMED', [[saved[3], 9, 'EXPIRED'], [saved[4], 1, 'NONE']]);
+    });
+
+    it('matches the legacy booking-stats formula for the page ids (combo expands to components)', async () => {
+      const r = await book({ month: '2026-11' });
+      expect(r.items).toHaveLength(17);
+      expect(byId(r, saved[0].id)).toMatchObject({ display_booking_stock: 18, display_approved_booking_stock: 13 });
+      expect(byId(r, saved[1].id)).toMatchObject({ display_booking_stock: 0, display_approved_booking_stock: 0 });
+      expect(byId(r, saved[2].id)).toMatchObject({ display_booking_stock: 4, display_approved_booking_stock: 4 });
+      expect(byId(r, combos[0].id)).toMatchObject({ display_booking_stock: 0, display_approved_booking_stock: 0 });
+      expect(byId(r, saved[3].id)).toMatchObject({ display_booking_stock: 0 });
+    });
+
+    it('only batches the ids of the requested page', async () => {
+      const r = await book({ month: '2026-11', page_size: '1', sort: 'sku:asc', q: 'TEST-001' });
+      expect(r.items.map(x => x.id)).toEqual([saved[0].id]);
+      expect(r.items[0].display_booking_stock).toBe(18);
+    });
+
+    it('month without bookings gives 0 with fields present', async () => {
+      const r = await book({ month: '2027-03' });
+      expect(r.items.every(x => x.display_booking_stock === 0 && x.display_approved_booking_stock === 0)).toBe(true);
+    });
+
+    it('without a month falls back to stored values', async () => {
+      const r = await book({});
+      expect(r.items.every(x => x.display_booking_stock === (Number(x.booking_stock) || 0))).toBe(true);
+    });
+
+    it('omits booking fields without permission/package', async () => {
+      const r = await book({ month: '2026-11' }, false);
+      expect(r.items.some(x => 'display_booking_stock' in x || 'display_approved_booking_stock' in x)).toBe(false);
+      await expect(book({ month: '2026-11', sort: 'booking:desc' }, false)).rejects.toThrow(/PRODUCTION:view/);
+    });
+
+    it('sorts by monthly booking with id tie-break, paged in SQL', async () => {
+      const r = await book({ month: '2026-11', sort: 'booking:desc', page_size: '3' });
+      expect(r.total).toBe(17);
+      const rest = saved.concat(combos).map(x => x.id).filter(id => id !== saved[0].id && id !== saved[2].id);
+      expect(r.items.map(x => x.id)).toEqual([saved[0].id, saved[2].id, Math.max(...rest)]);
+      const asc = await book({ month: '2026-11', sort: 'approved_booking:asc', page_size: '100' });
+      expect(asc.items.map(x => x.display_approved_booking_stock)).toEqual(
+        [...asc.items.map(x => x.display_approved_booking_stock)].sort((a, b) => a - b));
+    });
   });
 });

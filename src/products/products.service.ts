@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Inject, Optional, forwardRef, BadRequestException, ConflictException, OnModuleInit } from '@nestjs/common';
+import { Injectable, ForbiddenException, NotFoundException, Inject, Optional, forwardRef, BadRequestException, ConflictException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DeepPartial, In } from 'typeorm';
 import { Product } from './product.entity';
@@ -128,7 +128,38 @@ export class ProductsService implements OnModuleInit {
      * Phân trang tuỳ chọn (PAGING-PR3): chọn ID đã lọc+sắp xếp+LIMIT, rồi nạp đúng bản đủ
      * như findAll() cho các ID đó và tính combo theo lô. total tính trước LIMIT.
      */
-    async findPage(params: ProductPageParams): Promise<{ items: any[]; total: number }> {
+    /**
+     * Booking theo tháng cho TOÀN BỘ SP có booking, cùng công thức PlanningService.getBookingStats:
+     * TEMPORARY+CONFIRMED, bỏ đơn huỷ, lọc delivery_date theo tháng; combo cộng dồn xuống thành phần
+     * (qty * quantity), bản thân combo không có số. Dùng làm subquery để vừa sort vừa lấy giá trị theo lô.
+     */
+    private static readonly BOOKING_MONTH_SQL = `(
+        SELECT x.pid, SUM(x.q) AS booked, SUM(CASE WHEN x.st = 'CONFIRMED' THEN x.q ELSE 0 END) AS approved
+        FROM (
+            SELECT i.product_id AS pid, i.booked_quantity AS q, i.booking_status AS st
+            FROM sales_order_items i
+            JOIN sales_orders o ON o.id = i.order_id
+            JOIN products p ON p.id = i.product_id
+            WHERE i.booking_status IN ('TEMPORARY', 'CONFIRMED') AND o.status IS DISTINCT FROM 'CANCELLED'
+              AND o.delivery_date >= (:bkMonth || '-01')::date AND o.delivery_date < ((:bkMonth || '-01')::date + interval '1 month')
+              AND p.product_type IS DISTINCT FROM 'COMBO'
+            UNION ALL
+            SELECT c.child_product_id AS pid, i.booked_quantity * c.quantity AS q, i.booking_status AS st
+            FROM sales_order_items i
+            JOIN sales_orders o ON o.id = i.order_id
+            JOIN products p ON p.id = i.product_id AND p.product_type = 'COMBO'
+            JOIN product_components c ON c.parent_product_id = i.product_id
+            WHERE i.booking_status IN ('TEMPORARY', 'CONFIRMED') AND o.status IS DISTINCT FROM 'CANCELLED'
+              AND o.delivery_date >= (:bkMonth || '-01')::date AND o.delivery_date < ((:bkMonth || '-01')::date + interval '1 month')
+        ) x GROUP BY x.pid
+    )`;
+
+    async findPage(params: ProductPageParams, opts: { withBooking?: boolean } = {}): Promise<{ items: any[]; total: number }> {
+        const withBooking = !!opts.withBooking;
+        const computedSort = params.sortField === 'booking' || params.sortField === 'approved_booking';
+        if (computedSort && !withBooking) {
+            throw new ForbiddenException('Cần gói Sản xuất và quyền PRODUCTION:view để sắp xếp theo booking.');
+        }
         const qb = this.productRepo.createQueryBuilder('p');
         if (params.activeOnly) qb.andWhere('p.is_active = true');
         if (params.categoryId !== undefined) qb.andWhere('p.category_id = :categoryId', { categoryId: params.categoryId });
@@ -140,8 +171,21 @@ export class ProductsService implements OnModuleInit {
         }
         const total = await qb.getCount();
 
-        qb.select('p.id', 'id').orderBy(`p.${params.sortField}`, params.sortDir);
-        if (params.sortField !== 'id') qb.addOrderBy('p.id', 'DESC');
+        qb.select('p.id', 'id');
+        if (computedSort) {
+            // Sort theo booking buộc join subquery gộp theo SP-có-booking trong tháng (không tải toàn bảng SP về app,
+            // không truy vấn từng SKU); phân trang vẫn ở SQL. Không chọn tháng thì dùng cột lưu sẵn.
+            const col = params.sortField === 'booking' ? 'booking_stock' : 'approved_booking_stock';
+            let expr = `p.${col}`;
+            if (params.month) {
+                qb.leftJoin(ProductsService.BOOKING_MONTH_SQL, 'bk', 'bk.pid = p.id').setParameter('bkMonth', params.month);
+                expr = `COALESCE(bk.${params.sortField === 'booking' ? 'booked' : 'approved'}, 0)`;
+            }
+            qb.orderBy(expr, params.sortDir).addOrderBy('p.id', 'DESC');
+        } else {
+            qb.orderBy(`p.${params.sortField}`, params.sortDir);
+            if (params.sortField !== 'id') qb.addOrderBy('p.id', 'DESC');
+        }
         const idRows = await qb
             .offset((params.page - 1) * params.pageSize)
             .limit(params.pageSize)
@@ -157,7 +201,33 @@ export class ProductsService implements OnModuleInit {
         const byId = new Map(rows.map(r => [Number(r.id), r]));
         const items = ids.map(id => byId.get(id)).filter((r): r is Product => !!r);
         await this.populateComboDescriptions(items);
+        if (withBooking) await this.attachDisplayBooking(items, ids, params.month);
         return { items, total };
+    }
+
+    /** Không chọn tháng: số lưu sẵn (như FE cũ). Chọn tháng: số theo lô cho đúng id trang; SP không có booking = 0. */
+    private async attachDisplayBooking(items: any[], ids: number[], month?: string) {
+        if (!month) {
+            for (const it of items) {
+                it.display_booking_stock = Number(it.booking_stock) || 0;
+                it.display_approved_booking_stock = Number(it.approved_booking_stock) || 0;
+            }
+            return;
+        }
+        const rows = await this.productRepo.createQueryBuilder('p')
+            .select('p.id', 'id')
+            .addSelect('bk.booked', 'booked')
+            .addSelect('bk.approved', 'approved')
+            .innerJoin(ProductsService.BOOKING_MONTH_SQL, 'bk', 'bk.pid = p.id')
+            .where('p.id IN (:...ids)', { ids })
+            .setParameter('bkMonth', month)
+            .getRawMany<{ id: number; booked: string; approved: string }>();
+        const byId = new Map(rows.map(r => [Number(r.id), r]));
+        for (const it of items) {
+            const r = byId.get(Number(it.id));
+            it.display_booking_stock = Number(r?.booked) || 0;
+            it.display_approved_booking_stock = Number(r?.approved) || 0;
+        }
     }
 
     async populateComboDescriptions(products: any[]) {
