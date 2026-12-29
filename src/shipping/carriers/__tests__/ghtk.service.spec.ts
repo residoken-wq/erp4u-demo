@@ -266,6 +266,16 @@ describe('GhtkService', () => {
             expect(sync.success).toBe(false);
         });
 
+        it('does not save a status from a failed tracking response with HTTP 200', async () => {
+            configureToken();
+            mockDeliveryRepo.findOne.mockResolvedValue({ id: 7, tracking_code: 'S777' });
+            mockedAxios.get.mockResolvedValueOnce({ data: { success: false, data: { status: 5 } } });
+            await expect(service.getTracking(7)).resolves.toMatchObject({
+                success: false, timeline: [], message: expect.stringContaining('GHTK'),
+            });
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+        });
+
         it('demo tracking code keeps the simulated timeline', async () => {
             configureToken();
             mockDeliveryRepo.findOne.mockResolvedValue({ id: 8, tracking_code: 'GHTK-DEMO-123456', sales_order: {} });
@@ -606,19 +616,27 @@ describe('GhtkService', () => {
             expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
             expect(mockedAxios.post).not.toHaveBeenCalled();
 
-            // Fee estimation keeps mock with is_mock: true
-            const feeRes = await prodService.calculateFee({
+        });
+
+        it('rejects pickup addresses and fees without a production token', async () => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'false';
+            const prodService = createGhtkWithRealDemo();
+            await expect(prodService.getPickAddresses()).rejects.toThrow('Chưa cấu hình GHTK');
+            await expect(prodService.calculateFee({
                 province: 'Hồ Chí Minh',
                 district: 'Quận 1',
                 weight: 500,
-            });
-            expect(feeRes.is_mock).toBe(true);
+            })).rejects.toThrow('Chưa cấu hình GHTK');
         });
 
         it('allows mock create and cancel in production when DEMO_MODE=true', async () => {
             process.env.NODE_ENV = 'production';
             process.env.DEMO_MODE = 'true';
             const prodDemoService = createGhtkWithRealDemo();
+            await expect(prodDemoService.getPickAddresses()).resolves.toMatchObject([{ pick_address_id: 'DEFAULT' }]);
+            await expect(prodDemoService.calculateFee({ province: 'Hà Nội', district: 'Ba Đình', weight: 500 }))
+                .resolves.toMatchObject({ is_mock: true });
 
             mockDeliveryRepo.findOne.mockResolvedValueOnce({
                 id: 103,

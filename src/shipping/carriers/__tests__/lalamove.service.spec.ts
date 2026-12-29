@@ -557,21 +557,36 @@ describe('LalamoveService', () => {
             expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
             expect(mockedAxios.delete).not.toHaveBeenCalled();
 
-            // Quotation keeps mock with is_mock: true
-            const quo = await prodService.getQuotation({
+        });
+
+        it('rejects quotations and order details before any external lookup without production credentials', async () => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'false';
+            const prodService = createLalamoveWithRealDemo();
+            const error = new BadRequestException('Chưa cấu hình Lalamove. Vào Cài đặt hệ thống > Vận chuyển để nhập khoá.');
+            await expect(prodService.getQuotation({
                 serviceType: 'VAN_500KG',
                 stops: [
                     { coordinates: { lat: '10.8', lng: '106.6' }, address: 'Kho Demo' },
                     { coordinates: { lat: '10.7', lng: '106.7' }, address: 'Khách Demo' },
                 ],
-            });
-            expect((quo as any).is_mock).toBe(true);
+            })).rejects.toThrow(error);
+            await expect(prodService.estimateFee({ dropoffAddress: 'Kho Demo' })).rejects.toThrow(error);
+            await expect(prodService.getOrderDetails('REAL123')).rejects.toThrow(error);
+            await expect(prodService.getOrderDetails('LLM_123')).rejects.toThrow(error);
+            configureKeys();
+            await expect(prodService.getOrderDetails('LLM_123')).rejects.toThrow('mô phỏng');
+            expect(mockedAxios.get).not.toHaveBeenCalled();
+            expect(mockedAxios.post).not.toHaveBeenCalled();
         });
 
         it('allows mock order placement and cancel in production when DEMO_MODE=true', async () => {
             process.env.NODE_ENV = 'production';
             process.env.DEMO_MODE = 'true';
             const prodDemoService = createLalamoveWithRealDemo();
+            await expect(prodDemoService.getOrderDetails('LLM_123')).resolves.toMatchObject({ is_mock: true });
+            await expect(prodDemoService.getQuotation({ serviceType: 'VAN_500KG', stops: [] }))
+                .resolves.toMatchObject({ is_mock: true });
 
             mockDeliveryRepo.findOne.mockResolvedValueOnce({
                 id: 204,

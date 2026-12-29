@@ -240,6 +240,12 @@ export function extractAddressString(val: any, fallback = ''): string {
 
 @Injectable()
 export class GhtkService {
+    private requireProductionToken(cfg: GhtkConfig) {
+        if (!cfg.token && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình GHTK. Vào Cài đặt hệ thống > Vận chuyển để nhập khoá.');
+        }
+    }
+
     private readonly logger = new Logger(GhtkService.name);
 
     private getExportProgress(statusId?: number) {
@@ -560,6 +566,7 @@ export class GhtkService {
      */
     async getPickAddresses() {
         const { headers, cfg } = await this.getHeaders();
+        this.requireProductionToken(cfg);
         if (!cfg.token) {
             // Chưa cấu hình Token GHTK: trả về điểm lấy hàng mẫu (mô phỏng)
             return [
@@ -601,6 +608,7 @@ export class GhtkService {
      */
     async calculateFee(dto: GhtkFeeDto) {
         const { headers, cfg } = await this.getHeaders();
+        this.requireProductionToken(cfg);
 
         // Tự động bóc tách nếu thiếu province hoặc district nhưng có address
         if ((!dto.province || !dto.district) && dto.address) {
@@ -1555,6 +1563,15 @@ export class GhtkService {
             }
 
             const data = res.data;
+            if (!data || data.success === false) {
+                return {
+                    success: false,
+                    tracking_code: delivery.tracking_code,
+                    status_text: delivery.shipping_status_text || '',
+                    timeline: [],
+                    message: data?.message || 'Không lấy được hành trình từ GHTK.',
+                };
+            }
             const orderInfo = data?.order || data?.data;
             if (orderInfo) {
                 const statusId = orderInfo.status !== undefined ? Number(orderInfo.status) : undefined;
