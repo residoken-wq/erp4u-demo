@@ -8,18 +8,11 @@ export interface HierarchyProductInput {
   is_active?: boolean;
 }
 
-export interface DescendantHierarchyEntry<T extends HierarchyProductInput = HierarchyProductInput> {
-  product: T;
-  hierarchyLevel: number;
-}
-
 export interface ProductHierarchyNode<T extends HierarchyProductInput = HierarchyProductInput> {
   product: T;
   level: number;
   parent: T | null;
   children: T[];
-  descendants: T[];
-  descendantEntries: DescendantHierarchyEntry<T>[];
   childCount: number;
   totalDescendantCount: number;
 }
@@ -62,127 +55,108 @@ export function buildProductHierarchy<T extends HierarchyProductInput>(products:
     };
   }
 
-  const skuMap = new Map<string, T>();
-  const idMap = new Map<number, T>();
-  for (const p of products) {
-    if (p.sku) skuMap.set(p.sku, p);
-    if (p.id) idMap.set(Number(p.id), p);
-  }
-
-  const candidates = products.filter(isHierarchyCandidate);
-  const sortedBySkuLenDesc = [...candidates].sort((a, b) => (b.sku || '').length - (a.sku || '').length);
-
-  const parentOf = new Map<number, number>();
-  for (const p of candidates) {
-    const pId = Number(p.id);
-    if (p.product_type && skuMap.has(p.product_type) && p.product_type !== p.sku) {
-      const parent = skuMap.get(p.product_type)!;
-      if (isHierarchyCandidate(parent)) {
-        parentOf.set(pId, Number(parent.id));
-        continue;
-      }
-    }
-
-    for (const potentialParent of sortedBySkuLenDesc) {
-      const parentId = Number(potentialParent.id);
-      if (parentId !== pId && p.sku!.startsWith(`${potentialParent.sku}_`)) {
-        parentOf.set(pId, parentId);
-        break;
-      }
-    }
-  }
-
-  const childrenOf = new Map<number, number[]>();
-  parentOf.forEach((parentId, childId) => {
-    const list = childrenOf.get(parentId);
-    if (list) list.push(childId);
-    else childrenOf.set(parentId, [childId]);
-  });
-
-  const levelMap = new Map<number, number>();
-  const getLevel = (id: number, visited = new Set<number>()): number => {
-    if (levelMap.has(id)) return levelMap.get(id)!;
-    if (visited.has(id)) return 0;
-    visited.add(id);
-
-    const pId = parentOf.get(id);
-    if (!pId) {
-      levelMap.set(id, 0);
-      return 0;
-    }
-
-    const lvl = 1 + getLevel(pId, visited);
-    levelMap.set(id, lvl);
-    return lvl;
-  };
-
-  for (const p of candidates) getLevel(Number(p.id));
-
-  const getDescendants = (id: number, visited = new Set<number>()): DescendantHierarchyEntry<T>[] => {
-    if (visited.has(id)) return [];
-    visited.add(id);
-
-    const directChildIds = childrenOf.get(id) || [];
-    let all: DescendantHierarchyEntry<T>[] = [];
-    for (const cid of directChildIds) {
-      const childProd = idMap.get(cid);
-      if (childProd) {
-        all.push({ product: childProd, hierarchyLevel: levelMap.get(cid) || 0 });
-        all = all.concat(getDescendants(cid, visited));
-      }
-    }
-    return all;
-  };
-
   const hierarchyMap = new Map<number, ProductHierarchyNode<T>>();
   const skuToNodeMap = new Map<string, ProductHierarchyNode<T>>();
-
-  for (const p of candidates) {
-    const pId = Number(p.id);
-    const directChildIds = childrenOf.get(pId) || [];
-    const directChildren = directChildIds.map((cid) => idMap.get(cid)).filter((x): x is T => Boolean(x));
-    const descendantEntries = getDescendants(pId);
-    const descendants = descendantEntries.map((entry) => entry.product);
-    const parentProd = parentOf.has(pId) ? idMap.get(parentOf.get(pId)!) || null : null;
-
+  for (const product of products) {
+    if (!isHierarchyCandidate(product)) continue;
     const node: ProductHierarchyNode<T> = {
-      product: p,
-      level: levelMap.get(pId) || 0,
-      parent: parentProd,
-      children: directChildren,
-      descendants,
-      descendantEntries,
-      childCount: directChildren.length,
-      totalDescendantCount: descendants.length,
+      product, level: -1, parent: null, children: [], childCount: 0, totalDescendantCount: 0,
     };
-
-    hierarchyMap.set(pId, node);
-    skuToNodeMap.set(p.sku!, node);
+    hierarchyMap.set(Number(product.id), node);
+    skuToNodeMap.set(product.sku!, node);
   }
 
-  const rootProducts = candidates
-    .filter((p) => {
-      const pId = Number(p.id);
-      const lvl = levelMap.get(pId) || 0;
-      const children = childrenOf.get(pId) || [];
-      return lvl === 0 && children.length > 0;
-    })
-    .map((p) => {
-      const node = hierarchyMap.get(Number(p.id))!;
-      return {
-        ...p,
-        hierarchyLevel: node.level,
-        childCount: node.childCount,
-        totalDescendantCount: node.totalDescendantCount,
-      };
-    })
-    .sort((a, b) => (a.sku || '').localeCompare(b.sku || ''));
+  for (const node of hierarchyMap.values()) {
+    const { sku, product_type } = node.product;
+    let parent = product_type && product_type !== sku ? skuToNodeMap.get(product_type) : undefined;
+    for (let i = sku.lastIndexOf('_'); !parent && i > 0; i = sku.lastIndexOf('_', i - 1)) {
+      parent = skuToNodeMap.get(sku.slice(0, i));
+    }
+    if (parent) {
+      node.parent = parent.product;
+      parent.children.push(node.product);
+      parent.childCount++;
+    }
+  }
 
-  return {
-    rootProducts,
-    hierarchyMap,
-    skuToNodeMap,
-  };
+  // Unwind each parent path once. As on the FE, revisiting the current path
+  // starts at level zero, so no member of a cycle becomes a root.
+  const parentOf = (node: ProductHierarchyNode<T>) =>
+    node.parent ? hierarchyMap.get(Number(node.parent.id)) : undefined;
+  const pending = new Map<ProductHierarchyNode<T>, number>();
+  const leaves: ProductHierarchyNode<T>[] = [];
+  for (const node of hierarchyMap.values()) {
+    if (node.childCount) pending.set(node, node.childCount);
+    else leaves.push(node);
+    if (node.level >= 0) continue;
+    const path: ProductHierarchyNode<T>[] = [];
+    let current = node;
+    while (current && current.level === -1) {
+      current.level = -2;
+      path.push(current);
+      current = parentOf(current);
+    }
+    let level = current ? Math.max(0, current.level) : -1;
+    while (path.length) path.pop()!.level = ++level;
+  }
+
+  while (leaves.length) {
+    const child = leaves.pop()!;
+    const parent = parentOf(child);
+    if (!parent) continue;
+    parent.totalDescendantCount += 1 + child.totalDescendantCount;
+    const remaining = pending.get(parent)! - 1;
+    if (remaining) pending.set(parent, remaining);
+    else {
+      pending.delete(parent);
+      leaves.push(parent);
+    }
+  }
+
+  // Only cycles remain. Each member reaches the whole component except itself.
+  for (const start of pending.keys()) {
+    const cycle: ProductHierarchyNode<T>[] = [];
+    let size = 0;
+    let current = start;
+    do {
+      pending.delete(current);
+      cycle.push(current);
+      size += 1 + current.totalDescendantCount;
+      current = parentOf(current)!;
+    } while (current !== start);
+    for (const member of cycle) member.totalDescendantCount = size - 1;
+  }
+
+  const rootProducts = Array.from(hierarchyMap.values())
+    .filter(node => node.level === 0 && node.childCount > 0)
+    .map(node => ({
+      ...node.product,
+      hierarchyLevel: node.level,
+      childCount: node.childCount,
+      totalDescendantCount: node.totalDescendantCount,
+    }))
+    .sort((a, b) => a.sku.localeCompare(b.sku));
+
+  return { rootProducts, hierarchyMap, skuToNodeMap };
+}
+
+// Reverse pushes preserve FE preorder without materializing every subtree.
+export function* iterateDescendants<T extends HierarchyProductInput>(
+  hierarchy: ProductHierarchyResult<T>, id: number,
+): Generator<T> {
+  const root = hierarchy.hierarchyMap.get(id);
+  if (!root) return;
+  const visited = new Set([id]);
+  const stack = [...root.children].reverse();
+  while (stack.length) {
+    const product = stack.pop()!;
+    const childId = Number(product.id);
+    if (visited.has(childId)) continue;
+    visited.add(childId);
+    yield product;
+    const children = hierarchy.hierarchyMap.get(childId)!.children;
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+  }
 }
 
 function collectSafeAttributeValues(attributes: Record<string, any>, stripCost: boolean): string {
@@ -216,7 +190,7 @@ export function matchesProductSearchText(
  */
 export function matchesHierarchySearch(
   rootProduct: Pick<HierarchyProductInput, 'name' | 'sku'>,
-  descendants: Pick<HierarchyProductInput, 'name' | 'sku' | 'attributes'>[],
+  descendants: Iterable<Pick<HierarchyProductInput, 'name' | 'sku' | 'attributes'>>,
   searchText: string,
   options?: { stripCostFromAttributes?: boolean },
 ): boolean {
@@ -227,7 +201,7 @@ export function matchesHierarchySearch(
     return true;
   }
 
-  if (descendants && Array.isArray(descendants)) {
+  if (descendants) {
     for (const child of descendants) {
       if (matchesProductSearchText(child, lower, {
         includeAttributes: true,

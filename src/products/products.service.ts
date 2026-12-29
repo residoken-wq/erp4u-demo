@@ -17,6 +17,7 @@ import { ProductChildQueryParams, ProductPageParams, escapeLike } from './produc
 import {
   HierarchyProductInput,
   buildProductHierarchy,
+  iterateDescendants,
   getVariantBaseSku,
   matchesHierarchySearch,
   matchesProductSearchText,
@@ -148,10 +149,15 @@ export class ProductsService implements OnModuleInit {
         return cmp !== 0 ? cmp : Number(b.id) - Number(a.id);
     }
 
-    private async loadHierarchyRows(activeOnly: boolean): Promise<HierarchyProductInput[]> {
+    private async loadHierarchyRows(params: ProductPageParams | ProductChildQueryParams): Promise<HierarchyProductInput[]> {
+        const { activeOnly, q, sortField } = params;
+        const select: (keyof Product)[] = ['id', 'sku', 'product_type', 'is_active'];
+        if (q.trim() || sortField === 'name') select.push('name');
+        if (q.trim()) select.push('attributes');
+        if ('categoryId' in params && params.categoryId !== undefined) select.push('category_id');
         return this.productRepo.find({
             ...(activeOnly ? { where: { is_active: true } } : {}),
-            select: ['id', 'sku', 'name', 'category_id', 'product_type', 'attributes', 'is_active'],
+            select,
             order: { id: 'DESC' },
         });
     }
@@ -317,7 +323,7 @@ export class ProductsService implements OnModuleInit {
         params: ProductPageParams,
         options?: { canViewCost?: boolean },
     ): Promise<{ items: any[]; total: number }> {
-        const rows = await this.loadHierarchyRows(params.activeOnly);
+        const rows = await this.loadHierarchyRows(params);
         const hierarchy = buildProductHierarchy(rows);
         const stripCostFromAttributes = options?.canViewCost === false;
 
@@ -329,8 +335,7 @@ export class ProductsService implements OnModuleInit {
                 return false;
             }
             if (params.q !== '') {
-                const node = hierarchy.hierarchyMap.get(Number(root.id));
-                return matchesHierarchySearch(root, node?.descendants || [], params.q, { stripCostFromAttributes });
+                return matchesHierarchySearch(root, iterateDescendants(hierarchy, Number(root.id)), params.q, { stripCostFromAttributes });
             }
             return true;
         });
@@ -423,15 +428,14 @@ export class ProductsService implements OnModuleInit {
             throw new NotFoundException('Sản phẩm không tồn tại');
         }
 
-        const rows = await this.loadHierarchyRows(params.activeOnly);
+        const rows = await this.loadHierarchyRows(params);
         const hierarchy = buildProductHierarchy(rows);
-        const node = hierarchy.hierarchyMap.get(Number(product.id));
-        let entries = node?.descendantEntries ?? [];
+        let entries = Array.from(iterateDescendants(hierarchy, Number(product.id)));
 
         const trimmedQ = params.q.trim().toLowerCase();
         if (trimmedQ !== '') {
             const stripCostFromAttributes = options?.canViewCost === false;
-            entries = entries.filter(({ product: child }) =>
+            entries = entries.filter(child =>
                 matchesProductSearchText(child, trimmedQ, {
                     includeAttributes: true,
                     stripCostFromAttributes,
@@ -441,8 +445,8 @@ export class ProductsService implements OnModuleInit {
 
         if (params.sortField && params.sortDir) {
             const { sortField, sortDir } = params;
-            entries = [...entries].sort((a, b) =>
-                this.compareHierarchyField(a.product, b.product, sortField, sortDir),
+            entries.sort((a, b) =>
+                this.compareHierarchyField(a, b, sortField, sortDir),
             );
         }
 
@@ -451,11 +455,10 @@ export class ProductsService implements OnModuleInit {
             ? entries.slice((params.page - 1) * (params.pageSize ?? 20), (params.page - 1) * (params.pageSize ?? 20) + (params.pageSize ?? 20))
             : entries;
 
-        const fullItems = await this.loadFullProductsByIds(pagedEntries.map(e => Number(e.product.id)));
-        const levelById = new Map(pagedEntries.map(e => [Number(e.product.id), e.hierarchyLevel]));
+        const fullItems = await this.loadFullProductsByIds(pagedEntries.map(e => Number(e.id)));
         const items = fullItems.map(item => ({
             ...item,
-            hierarchyLevel: levelById.get(Number(item.id)) ?? 1,
+            hierarchyLevel: hierarchy.hierarchyMap.get(Number(item.id))?.level ?? 1,
         }));
 
         return params.page !== undefined ? { items, total } : items;

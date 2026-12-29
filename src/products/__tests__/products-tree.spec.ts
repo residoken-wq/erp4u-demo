@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { buildProductHierarchy, getVariantBaseSku, matchesHierarchySearch } from '../product-hierarchy.util';
+import { buildProductHierarchy, iterateDescendants, getVariantBaseSku, matchesHierarchySearch } from '../product-hierarchy.util';
 import { parseProductChildQuery, parseProductPageQuery } from '../products-page.util';
 import { ProductsService } from '../products.service';
 import { ProductsController } from '../products.controller';
@@ -35,13 +35,13 @@ describe('Product hierarchy & variants rules (PAGING-PR5)', () => {
       expect(beRoot.childCount).toBe(feRoot.childCount);
       expect(beRoot.totalDescendantCount).toBe(feRoot.totalDescendantCount);
 
-      const beNode = beResult.hierarchyMap.get(beRoot.id)!;
       const feNode = feResult.hierarchyMap.get(feRoot.id)!;
-      expect(beNode.descendants.map((d) => d.id)).toEqual(feNode.descendants.map((d: any) => d.id));
+      expect(Array.from(iterateDescendants(beResult, beRoot.id), d => d.id)).toEqual(feNode.descendants.map((d: any) => d.id));
     }
 
-    const aoNode = beResult.hierarchyMap.get(10)!;
-    expect(aoNode.descendantEntries.map((e) => ({ id: e.product.id, level: e.hierarchyLevel }))).toEqual([
+    expect(Array.from(iterateDescendants(beResult, 10), e => ({
+      id: e.id, level: beResult.hierarchyMap.get(e.id)!.level,
+    }))).toEqual([
       { id: 11, level: 1 },
       { id: 12, level: 2 },
       { id: 13, level: 2 },
@@ -51,7 +51,7 @@ describe('Product hierarchy & variants rules (PAGING-PR5)', () => {
   it('matches descendants by name, sku and attributes in matchesHierarchySearch', () => {
     const beResult = buildProductHierarchy(sampleCatalog);
     const aoRoot = beResult.rootProducts.find((r) => r.id === 10)!;
-    const aoDescendants = beResult.hierarchyMap.get(10)!.descendants;
+    const aoDescendants = Array.from(iterateDescendants(beResult, 10));
 
     expect(matchesHierarchySearch(aoRoot, aoDescendants, '  xxl  ')).toBe(true);
     expect(matchesHierarchySearch(aoRoot, aoDescendants, 'lụa tơ tằm')).toBe(true);
@@ -65,6 +65,34 @@ describe('Product hierarchy & variants rules (PAGING-PR5)', () => {
     const descendants = [{ id: 2, sku: 'ROOT_1', name: 'Con', attributes: { size: 'M', cost_price: 998877 } }];
     expect(matchesHierarchySearch(root, descendants, '998877', { stripCostFromAttributes: true })).toBe(false);
     expect(matchesHierarchySearch(root, descendants, '998877', { stripCostFromAttributes: false })).toBe(true);
+  });
+
+  it('matches FE on a seeded catalog including a chain, star and competing parents', () => {
+    let seed = 5105;
+    const random = (n: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor(seed / 4294967296 * n);
+    };
+    const catalog = Array.from({ length: 1500 }, (_, i) => {
+      const id = i + 1;
+      if (id <= 120) return { id, sku: 'D' + id, product_type: id > 1 ? 'D' + i : null };
+      if (id <= 400) return { id, sku: id === 121 ? 'STAR' : 'STAR_' + id, product_type: null };
+      const base = 'R' + random(40);
+      const sku = id <= 440 ? 'R' + (id - 401) : id <= 480 ? 'R' + (id - 441) + '_M' : base + '_M_' + id;
+      const types = [null, null, null, 'R' + random(40), sku, 'COMBO', 'SEMI_FINISHED', 'MISSING'];
+      return { id, sku, product_type: id <= 480 ? null : types[random(types.length)] };
+    }).reverse();
+    const be = buildProductHierarchy(catalog);
+    const fe = feProductHierarchy.buildProductHierarchy(catalog);
+    expect(be.rootProducts.map(p => p.id)).toEqual(fe.rootProducts.map(p => p.id));
+    expect(be.hierarchyMap.size).toBe(fe.hierarchyMap.size);
+    for (const [id, node] of be.hierarchyMap) {
+      const ref = fe.hierarchyMap.get(id);
+      expect([node.parent?.id, node.level, node.childCount, node.totalDescendantCount,
+        Array.from(iterateDescendants(be, id), p => p.id)]).toEqual([
+        ref.parent?.id, ref.level, ref.childCount, ref.totalDescendantCount, ref.descendants.map(p => p.id),
+      ]);
+    }
   });
 
   it('computes baseSku for variants tab rule', () => {
@@ -198,7 +226,7 @@ describe('ProductsService & ProductsController tree/variants unit tests (PAGING-
     const makeController = (canViewCost: boolean) => new ProductsController(service, {
       canViewCostPrice: jest.fn().mockResolvedValue(canViewCost),
     } as any);
-    return { service, makeController };
+    return { service, makeController, productRepo };
   }
 
   const rows = [
@@ -209,6 +237,51 @@ describe('ProductsService & ProductsController tree/variants unit tests (PAGING-
     { id: 5, sku: 'INACT', name: 'Gốc Ngừng', product_type: 'SINGLE', category_id: 1, is_active: false, cost_price: 140, profit_margin: 20, attributes: null },
     { id: 6, sku: 'INACT_1', name: 'Con Ngừng', product_type: 'SINGLE', category_id: 1, is_active: false, cost_price: 150, profit_margin: 20, attributes: null },
   ];
+
+  it('excludes the requested node from both cycle counts and paged descendants', async () => {
+    const cycle = [
+      { id: 1, sku: 'A', product_type: 'B', is_active: true },
+      { id: 2, sku: 'B', product_type: 'A', is_active: true },
+    ];
+    const { service } = createHarness(cycle);
+    const result = await service.findDescendants(parseProductChildQuery('1', { page: '1' }, false));
+    expect(result).toMatchObject({ total: 1, items: [{ id: 2 }] });
+    const tree = buildProductHierarchy([...cycle, { id: 3, sku: 'B_C', product_type: null, is_active: true }]);
+    expect(tree.rootProducts).toEqual([]);
+    for (const id of [1, 2]) {
+      expect(tree.hierarchyMap.get(id).totalDescendantCount).toBe(2);
+      expect(Array.from(iterateDescendants(tree, id), p => p.id)).toEqual([3 - id, 3]);
+    }
+  });
+
+  it('selects extra hierarchy columns only for search, name sorting or category filters', async () => {
+    const { service, productRepo } = createHarness(rows);
+    const base = ['id', 'sku', 'product_type', 'is_active'];
+    const selected = () => productRepo.find.mock.calls.filter(([opts]) => !opts.relations).map(([opts]) => opts.select);
+    await service.findPage(parseProductPageQuery({ page: '1', roots_only: '1' }, false));
+    await service.findDescendants(parseProductChildQuery('1', { q: '  ' }, false));
+    await service.findPage(parseProductPageQuery({ page: '1', roots_only: '1', category_id: '1', sort: 'name:asc' }, false));
+    await service.findDescendants(parseProductChildQuery('1', { q: 'XXL' }, false));
+    expect(selected()).toEqual([base, base, [...base, 'name', 'category_id'], [...base, 'name', 'attributes']]);
+  });
+
+  it('logs timings for 20,000 demo products with an in-memory repository', async () => {
+    const catalog = Array.from({ length: 20000 }, (_, i) => ({
+      id: i + 1, sku: 'P' + i, is_active: true,
+      product_type: i === 0 ? null : i < 12000 ? 'P' + (i - 1) : i < 16000 ? 'P0' : i % 2 ? 'P' + (i - 1) : null,
+    })).reverse();
+    const { service } = createHarness(catalog);
+    const start = performance.now();
+    const tree = buildProductHierarchy(catalog);
+    const built = performance.now();
+    const page = await service.findPage(parseProductPageQuery({ page: '1', roots_only: '1' }, false));
+    const paged = performance.now();
+    const descendants = await service.findDescendants(parseProductChildQuery('1', { page: '1' }, false));
+    const end = performance.now();
+    console.log('PAGING-PR5 benchmark (ms)', tree.hierarchyMap.size, 'products, build', (built - start).toFixed(1),
+      'roots_only', (paged - built).toFixed(1), 'descendants', (end - paged).toFixed(1),
+      'roots', page.total, 'descendant total', 'total' in descendants && descendants.total);
+  });
 
   it('hides inactive roots/descendants and cost fields on roots_only=1', async () => {
     const { makeController } = createHarness(rows);
