@@ -14,7 +14,15 @@ describe('GET /products?page= (PAGING-PR3) validate', () => {
     });
   });
 
+  it('accepts the largest integer page and category with the maximum page size', () => {
+    expect(parse({ page: '2147483647', category_id: '2147483647', page_size: '100' }))
+      .toMatchObject({ page: 2147483647, categoryId: 2147483647, pageSize: 100 });
+  });
+
   it.each([
+    [{ page: '2147483648' }], [{ page: '99999999999999999999', page_size: '100' }],
+    [{ page: '1', category_id: '0' }], [{ page: '1', category_id: '2147483648' }],
+    [{ page: '1', page_size: '2147483648' }],
     [{ page: '0' }], [{ page: '-1' }], [{ page: '1.5' }], [{ page: 'abc' }], [{ page: '' }],
     [{ page: '1', page_size: '0' }], [{ page: '1', page_size: '101' }], [{ page: '1', page_size: 'x' }],
     [{ page: '1', sort: 'cost_price:asc' }], [{ page: '1', sort: 'quantity_in_stock:desc' }],

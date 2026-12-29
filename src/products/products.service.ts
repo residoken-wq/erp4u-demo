@@ -140,10 +140,9 @@ export class ProductsService implements OnModuleInit {
         }
         const total = await qb.getCount();
 
+        qb.select('p.id', 'id').orderBy(`p.${params.sortField}`, params.sortDir);
+        if (params.sortField !== 'id') qb.addOrderBy('p.id', 'DESC');
         const idRows = await qb
-            .select('p.id', 'id')
-            .orderBy(`p.${params.sortField}`, params.sortDir)
-            .addOrderBy('p.id', params.sortDir)
             .offset((params.page - 1) * params.pageSize)
             .limit(params.pageSize)
             .getRawMany<{ id: number }>();

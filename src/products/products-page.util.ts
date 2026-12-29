@@ -31,7 +31,11 @@ const SORT_FIELDS = new Set(['name', 'sku', 'id']);
 function strictInt(raw: string, label: string): number {
   const s = String(raw).trim();
   if (!/^\d+$/.test(s)) throw new BadRequestException(`${label} phải là số nguyên dương.`);
-  return Number(s);
+  const value = Number(s);
+  if (value < 1 || value > 2147483647) {
+    throw new BadRequestException(`${label} phải từ 1 đến 2147483647.`);
+  }
+  return value;
 }
 
 /** Escape %, _ và ký tự thoát cho LIKE (dùng cùng ESCAPE '\'). */
@@ -46,11 +50,13 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
     }
   }
   const page = strictInt(raw.page as string, 'page');
-  if (page < 1) throw new BadRequestException('page phải ≥ 1.');
   let pageSize = 20;
   if (raw.page_size !== undefined) {
     pageSize = strictInt(raw.page_size, 'page_size');
-    if (pageSize < 1 || pageSize > 100) throw new BadRequestException('page_size phải từ 1 đến 100.');
+    if (pageSize > 100) throw new BadRequestException('page_size phải từ 1 đến 100.');
+  }
+  if (!Number.isSafeInteger((page - 1) * pageSize)) {
+    throw new BadRequestException('Vị trí bắt đầu trang vượt giới hạn an toàn.');
   }
 
   let sortField: ProductPageParams['sortField'] = 'id';
