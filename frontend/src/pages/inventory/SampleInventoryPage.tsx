@@ -460,9 +460,9 @@ const SampleInventoryPage: React.FC = () => {
 
     return (
         <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
                 <Title level={2} style={{ margin: 0 }}>Quản lý Kho Hàng Mẫu</Title>
-                {canCreate && <Space>
+                {canCreate && <Space wrap>
                     <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal('IMPORT')}>Tạo Phiếu Nhập Mẫu</Button>
                     <Button type="primary" danger icon={<PlusOutlined />} onClick={() => openModal('EXPORT')}>Tạo Phiếu Xuất Mẫu</Button>
                 </Space>}

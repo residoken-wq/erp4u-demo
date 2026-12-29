@@ -231,4 +231,9 @@ describe('deliveryNoticeHelper', () => {
             assert.ok(!/cùng\s*[.!]/i.test(withoutBrand), `Dangling connector in ${tpl.id}`);
         }
     });
+
+    it('giữ nguyên ký tự $ trong tên công ty', () => {
+        const out = formatDeliveryNotice('Xin chào từ {COMPANY_NAME}', { order: {}, delivery: {}, companyConfig: { COMPANY_NAME: 'Công ty $& Demo $$' } } as any);
+        assert.equal(out, 'Xin chào từ Công ty $& Demo $$');
+    });
 });

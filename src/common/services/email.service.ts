@@ -242,7 +242,7 @@ export class EmailService {
         } catch {
             return { success: false, message: 'Không đọc được cấu hình SMTP. Vui lòng thử lại.' };
         }
-        const from = `"${cfg.fromName}" <${cfg.fromEmail}>`;
+        const from = { name: cfg.fromName, address: cfg.fromEmail };
 
         const transporter = await this.createTransporter(cfg);
         if (!transporter) {
@@ -288,7 +288,7 @@ export class EmailService {
             return false;
         }
         const fromEmail = fromOverride || cfg.fromEmail;
-        const from = `"${cfg.fromName}" <${fromEmail}>`;
+        const from = { name: cfg.fromName, address: fromEmail };
 
         const transporter = await this.createTransporter(cfg);
 

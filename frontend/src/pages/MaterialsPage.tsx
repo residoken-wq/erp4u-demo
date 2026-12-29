@@ -200,7 +200,7 @@ const MaterialsPage: React.FC = () => {
       <Card 
         title="Quản lý Nguyên Vật Liệu" 
         extra={
-            <Space>
+            <Space wrap>
                 {/* --- MỚI: THANH TÌM KIẾM --- */}
                 <Input 
                     placeholder="Tìm kiếm Mã hoặc Tên..." 

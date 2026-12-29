@@ -345,7 +345,7 @@ describe('EmailService (TEST-COV16)', () => {
       expect(ok).toBe(true);
       expect(sendMail).toHaveBeenCalledWith(
         expect.objectContaining({
-          from: '"ERP4U" <custom@example.com>',
+          from: { name: 'ERP4U', address: 'custom@example.com' },
           to: 'to@example.com',
           cc: 'cc@example.com',
           attachments: [{ filename: 'a.txt', content: 'x' }],
