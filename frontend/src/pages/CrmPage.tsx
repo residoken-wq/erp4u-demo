@@ -352,7 +352,7 @@ const CrmPage: React.FC = () => {
         }
 
         if (shouldUpdateParams) {
-            setSearchParams(searchParams);
+            setSearchParams(searchParams, { replace: true });
         }
     }, [searchParams, allCustomers]);
 
