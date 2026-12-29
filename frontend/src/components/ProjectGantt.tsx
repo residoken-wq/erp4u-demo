@@ -3,9 +3,10 @@ import { Gantt, Task, ViewMode } from 'gantt-task-react';
 import "gantt-task-react/dist/index.css";
 import dayjs from 'dayjs';
 import api from '../utils/api';
-import { message } from 'antd';
+import { message, Tag } from 'antd';
 import usePermission from '../hooks/usePermission';
-import { getApiErrorMessage, getTaskEditAccess } from '../utils/projectLabels';
+import { getApiErrorMessage, getTaskEditAccess, projectStatusColor, projectStatusLabel, taskStatusColor } from '../utils/projectLabels';
+import { splitGanttItems } from '../utils/projectGantt';
 
 interface ProjectGanttProps {
     tasks: any[];
@@ -17,13 +18,15 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
     // Transform data
     const { canUpdate } = usePermission('PROJECTS');
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-    let ganttTasks: Task[] = [];
+    const ganttTasks: Task[] = [];
+    const { datedMilestones, datedTasks, undated } = splitGanttItems(milestones, tasks);
+    const visibleMilestones = new Set(datedMilestones.map(m => String(m.id)));
     // Group tasks by milestone
     const tasksByMilestone: Record<string, any[]> = {};
     const unassignedTasks: any[] = [];
 
-    tasks.forEach(t => {
-        if (t.milestone_id) {
+    datedTasks.forEach(t => {
+        if (t.milestone_id && visibleMilestones.has(String(t.milestone_id))) {
             if (!tasksByMilestone[t.milestone_id]) tasksByMilestone[t.milestone_id] = [];
             tasksByMilestone[t.milestone_id].push(t);
         } else {
@@ -32,8 +35,8 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
     });
 
     // 1. Milestones and their tasks
-    milestones.forEach(m => {
-        const start = m.start_date ? new Date(m.start_date) : (m.due_date ? dayjs(m.due_date).subtract(1, 'day').toDate() : new Date());
+    datedMilestones.forEach(m => {
+        const start = m.start_date ? new Date(m.start_date) : dayjs(m.due_date).subtract(1, 'day').toDate();
         const end = m.due_date ? new Date(m.due_date) : dayjs(start).add(1, 'day').toDate();
 
         ganttTasks.push({
@@ -87,11 +90,6 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
         });
     });
 
-    // Fallback if no data
-    if (ganttTasks.length === 0) {
-        return <div style={{ padding: 20, textAlign: 'center' }}>Chưa có mốc hoặc công việc để vẽ tiến độ</div>;
-    }
-
     const handleDateChange = async (task: Task) => {
         try {
             if (task.isDisabled) return false;
@@ -117,15 +115,36 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
     };
 
     return (
-        <div style={{ overflowX: 'auto', paddingBottom: 20 }}>
-            <Gantt
-                tasks={ganttTasks}
-                viewMode={ViewMode.Day} // Could specificy Month/Year using buttons if needed
-                onDateChange={handleDateChange}
-                listCellWidth="155px"
-                columnWidth={60}
-            />
-        </div>
+        <>
+            {ganttTasks.length > 0 ? (
+                <div style={{ overflowX: 'auto', paddingBottom: 20 }}>
+                    <Gantt
+                        tasks={ganttTasks}
+                        viewMode={ViewMode.Day}
+                        onDateChange={handleDateChange}
+                        listCellWidth="155px"
+                        columnWidth={60}
+                    />
+                </div>
+            ) : (
+                <div style={{ padding: 20, textAlign: 'center' }}>Chưa có mốc hoặc công việc để vẽ tiến độ</div>
+            )}
+            {undated.length > 0 && (
+                <section>
+                    <h4>Chưa có ngày ({undated.length})</h4>
+                    <ul style={{ listStyle: 'none', padding: 0 }}>
+                        {undated.map(({ kind, item }) => (
+                            <li key={`${kind}-${item.id}`} style={{ marginBottom: 4, overflowWrap: 'anywhere' }}>
+                                {item.title}{' '}
+                                <Tag color={kind === 'task' ? taskStatusColor(item.status) : projectStatusColor(item.status)}>
+                                    {projectStatusLabel(item.status)}
+                                </Tag>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+        </>
     );
 };
 
