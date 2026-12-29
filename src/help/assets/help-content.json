@@ -1171,14 +1171,14 @@
         "frontend/src/pages/CrmPage.tsx:829",
         "src/customers/customers.controller.ts:135",
         "src/customers/customers.service.ts:40",
-        "frontend/src/pages/CustomersPage.tsx:427",
+        "frontend/src/pages/CustomersPage.tsx:495",
         "frontend/src/dashboard/widgetComponents.tsx:154",
         "frontend/src/components/crm/LeadCareModal.tsx:91",
         "frontend/src/components/crm/LeadCarePanel.tsx:123",
         "frontend/src/utils/premiumGuards.ts:141",
         "frontend/src/pages/DashboardPage.tsx:102",
         "frontend/src/components/crm/LeadCarePanel.tsx:113",
-        "frontend/src/pages/CustomersPage.tsx:54"
+        "frontend/src/pages/CustomersPage.tsx:60"
       ],
       "related": [
         "COR-003",
@@ -11773,17 +11773,17 @@
         "src/customers/customers.controller.ts:82",
         "src/customers/customers.service.ts:63",
         "src/customers/customers.service.ts:72",
-        "frontend/src/pages/CustomersPage.tsx:69",
-        "frontend/src/pages/CustomersPage.tsx:135",
-        "frontend/src/pages/CustomersPage.tsx:136",
-        "frontend/src/pages/CustomersPage.tsx:141",
-        "frontend/src/pages/CustomersPage.tsx:285",
-        "frontend/src/pages/CustomersPage.tsx:302",
-        "frontend/src/pages/CustomersPage.tsx:307",
-        "frontend/src/pages/CustomersPage.tsx:310",
-        "frontend/src/pages/CustomersPage.tsx:314",
-        "frontend/src/pages/CustomersPage.tsx:317",
-        "frontend/src/pages/CustomersPage.tsx:332"
+        "frontend/src/pages/CustomersPage.tsx:128",
+        "frontend/src/pages/CustomersPage.tsx:179",
+        "frontend/src/pages/CustomersPage.tsx:180",
+        "frontend/src/pages/CustomersPage.tsx:185",
+        "frontend/src/pages/CustomersPage.tsx:329",
+        "frontend/src/pages/CustomersPage.tsx:370",
+        "frontend/src/pages/CustomersPage.tsx:375",
+        "frontend/src/pages/CustomersPage.tsx:378",
+        "frontend/src/pages/CustomersPage.tsx:382",
+        "frontend/src/pages/CustomersPage.tsx:385",
+        "frontend/src/pages/CustomersPage.tsx:400"
       ],
       "related": [
         "SAL-006",
@@ -16738,12 +16738,12 @@
         "src/customers/customers.controller.ts:130",
         "src/customers/customers.service.ts:432",
         "src/customers/customers.service.ts:443",
-        "frontend/src/pages/CustomersPage.tsx:132",
-        "frontend/src/pages/CustomersPage.tsx:247",
-        "frontend/src/pages/CustomersPage.tsx:302",
-        "frontend/src/pages/CustomersPage.tsx:332",
-        "frontend/src/pages/CustomersPage.tsx:350",
-        "frontend/src/pages/CustomersPage.tsx:356"
+        "frontend/src/pages/CustomersPage.tsx:176",
+        "frontend/src/pages/CustomersPage.tsx:291",
+        "frontend/src/pages/CustomersPage.tsx:370",
+        "frontend/src/pages/CustomersPage.tsx:400",
+        "frontend/src/pages/CustomersPage.tsx:418",
+        "frontend/src/pages/CustomersPage.tsx:424"
       ],
       "related": [
         "COR-010",
@@ -16813,8 +16813,8 @@
         "frontend/src/App.tsx:661",
         "src/customers/customers.controller.ts:227",
         "src/customers/customers.service.ts:771",
-        "frontend/src/pages/CustomersPage.tsx:226",
-        "frontend/src/pages/CustomersPage.tsx:437",
+        "frontend/src/pages/CustomersPage.tsx:270",
+        "frontend/src/pages/CustomersPage.tsx:505",
         "frontend/src/components/crm/CustomerPortrait360Tab.tsx:90"
       ],
       "related": [

@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, InputNumber, Popconfirm, Space, Tag, Row, Col, Select, Tabs, Divider, DatePicker, Statistic, Tooltip } from 'antd';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { Alert, Table, Button, message, Card, Modal, Form, Input, InputNumber, Popconfirm, Space, Tag, Row, Col, Select, Tabs, Divider, DatePicker, Statistic, Tooltip } from 'antd';
 import { ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, SearchOutlined, AuditOutlined, MinusCircleOutlined, BranchesOutlined, HistoryOutlined, DollarOutlined, MessageOutlined, RobotOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
@@ -12,7 +12,7 @@ import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
 import { catalogListParams } from '../utils/catalogLifecycle';
-import { isCurrentRequest } from '../utils/requestGuard';
+import { CUSTOMER_PAGE_SIZE, CUSTOMER_SEARCH_DEBOUNCE_MS, createLatestGate, loadCustomerPage, parentLookupParams } from '../utils/customerPaging';
 import { calculateOrderDebt } from '../utils/orderMoneyDisplay';
 
 const { Option } = Select;
@@ -20,7 +20,13 @@ const { Option } = Select;
 const CustomersPage: React.FC = () => {
     const [customers, setCustomers] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
-    const [filteredData, setFilteredData] = useState<any[]>([]);
+    const [total, setTotal] = useState(0);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(CUSTOMER_PAGE_SIZE);
+    const [sortOrder, setSortOrder] = useState<'ascend' | 'descend'>('descend');
+    const [searchPending, setSearchPending] = useState(false);
+    const [refresh, setRefresh] = useState(0);
+    const [parentOptions, setParentOptions] = useState<{ label: string; value: number }[]>([]);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
     const isMobile = useMobile();
@@ -60,28 +66,77 @@ const CustomersPage: React.FC = () => {
         }
     });
 
-    // Fetch Data
-    const listTurn = React.useRef(0);
-    const fetchData = async () => {
-        const turn = ++listTurn.current;
-        setLoading(true);
-        try {
-            const [res, resUsers] = await Promise.all([
-                api.get('/customers', { params: catalogListParams(showInactive) }),
-                api.get('/lookups/users').catch(() => ({ data: [] }))
-            ]);
-            if (!isCurrentRequest(turn, listTurn.current)) return;
-            setCustomers(res.data);
-            setUsers(resUsers.data);
-            setFilteredData(res.data);
-        } catch {
-            if (isCurrentRequest(turn, listTurn.current)) message.error('Lỗi tải dữ liệu');
-        } finally {
-            if (isCurrentRequest(turn, listTurn.current)) setLoading(false);
-        }
+    // Fetch Data (trang hiện tại, phân trang phía máy chủ)
+    const gate = useRef(createLatestGate()).current;
+    const [loadFailed, setLoadFailed] = useState(false);
+    const fetchData = () => setRefresh(n => n + 1);
+    const changeSearch = (value: string) => {
+        gate.cancel();
+        setSearchPending(true);
+        setSearchText(value);
+    };
+    const changeShowInactive = (checked: boolean) => {
+        setShowInactive(checked);
+        setPage(1);
     };
 
-    useEffect(() => { fetchData(); }, [showInactive]);
+    useEffect(() => {
+        if (!searchPending) return;
+        const timer = setTimeout(() => {
+            setPage(1);
+            setSearchPending(false);
+        }, CUSTOMER_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [searchText, searchPending]);
+
+    useEffect(() => {
+        if (searchPending) return;
+        const state = { page, pageSize, q: searchText, sortOrder, showInactive };
+        setLoading(true);
+        setLoadFailed(false);
+        loadCustomerPage(
+            async (params, signal) => (await api.get('/customers', { params, signal })).data,
+            state, gate,
+        ).then(res => {
+            if (!res) return;
+            if (res.page !== page) {
+                setPage(res.page);
+                return;
+            }
+            setCustomers(res.items);
+            setTotal(res.total);
+            setLoading(false);
+        }).catch((e: any) => {
+            if (e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') return;
+            // Không giữ dòng của trang/bộ lọc trước: dễ sửa nhầm khách khi số trang đã đổi.
+            setCustomers([]);
+            setLoadFailed(true);
+            setLoading(false);
+        });
+        return () => gate.cancel();
+    }, [page, pageSize, sortOrder, searchText, searchPending, showInactive, refresh, gate]);
+
+    useEffect(() => {
+        api.get('/lookups/users').then(r => setUsers(r.data)).catch(() => setUsers([]));
+    }, []);
+
+    // Lookup công ty mẹ: tách khỏi tải trang, tìm theo q
+    const parentTurn = useRef(0);
+    const searchParents = async (q: string) => {
+        const turn = ++parentTurn.current;
+        try {
+            const res = await api.get('/customers', { params: parentLookupParams(q, showInactive) });
+            if (turn !== parentTurn.current) return;
+            setParentOptions((res.data?.items || []).map((c: any) => ({ label: c.name, value: c.id })));
+        } catch { /* giữ options cũ */ }
+    };
+    const parentSelectOptions = useMemo(() => {
+        const list = parentOptions.filter(o => o.value !== editingItem?.id);
+        const cur = editingItem?.parent;
+        if (cur && cur.id !== editingItem?.id && !list.some(o => o.value === cur.id)) list.unshift({ label: cur.name, value: cur.id });
+        return list;
+    }, [parentOptions, editingItem]);
+    useEffect(() => { if (isModalOpen) searchParents(''); }, [isModalOpen, showInactive]);
 
     // Fetch Orders khi mở Modal Edit
     const fetchOrders = async (customerId: number) => {
@@ -90,17 +145,6 @@ const CustomersPage: React.FC = () => {
             setHistoryOrders(res.data);
         } catch (e) { setHistoryOrders([]); }
     };
-
-    // Search Logic
-    useEffect(() => {
-        const lower = searchText.toLowerCase();
-        const filtered = customers.filter(c =>
-            (c.name && c.name.toLowerCase().includes(lower)) ||
-            (c.code && c.code.toLowerCase().includes(lower)) ||
-            (c.phone && c.phone.includes(lower))
-        );
-        setFilteredData(filtered);
-    }, [searchText, customers]);
 
     // Logic Filter & Calculate Revenue theo Năm
     const { filteredOrders, revenueStats } = useMemo(() => {
@@ -177,7 +221,7 @@ const CustomersPage: React.FC = () => {
     };
 
     const columns = [
-        { title: 'Mã KH', dataIndex: 'code', width: 100, render: (t: any) => <b>{t}</b> },
+        { title: 'Mã KH', dataIndex: 'code', width: 100, sorter: true, sortOrder, showSorterTooltip: { title: 'Sắp theo thứ tự tạo (ID)' }, sortDirections: ['descend', 'ascend', 'descend'] as ('ascend' | 'descend')[], render: (t: any) => <b>{t}</b> },
         {
             title: 'Tên Khách Hàng', dataIndex: 'name',
             render: (t: any, r: any) => (
@@ -278,13 +322,13 @@ const CustomersPage: React.FC = () => {
                 extra={
                     isMobile ? (
                         <Space size={4}>
-                            <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
+                            <ShowInactiveSwitch checked={showInactive} onChange={changeShowInactive} />
                             {canCreate && <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setActiveTabKey('1'); setIsModalOpen(true); setHistoryOrders([]); }} />}
                             <Button icon={<ReloadOutlined />} onClick={fetchData} />
                         </Space>
                     ) : (
                         <Space>
-                            <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
+                            <ShowInactiveSwitch checked={showInactive} onChange={changeShowInactive} />
                             {canCreate && <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setActiveTabKey('1'); setIsModalOpen(true); setHistoryOrders([]); }}>Thêm Mới</Button>}
                             <Button icon={<ReloadOutlined />} onClick={fetchData}>Tải lại</Button>
                         </Space>
@@ -292,9 +336,33 @@ const CustomersPage: React.FC = () => {
                 }
             >
                 <div style={{ marginBottom: 16 }}>
-                    <Input placeholder="Tìm kiếm..." prefix={<SearchOutlined style={{ color: '#ccc' }} />} style={{ width: isMobile ? '100%' : 300 }} value={searchText} onChange={e => setSearchText(e.target.value)} allowClear />
+                    <Input placeholder="Tìm kiếm..." prefix={<SearchOutlined style={{ color: '#ccc' }} />} style={{ width: isMobile ? '100%' : 300 }} value={searchText} onChange={e => changeSearch(e.target.value)} allowClear />
                 </div>
-                <Table columns={columns} dataSource={filteredData} rowKey="id" loading={loading} bordered scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }} />
+                {loadFailed && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        style={{ marginBottom: 16 }}
+                        message="Không tải được danh sách khách hàng"
+                        action={<Button size="small" loading={loading} onClick={fetchData}>Thử lại</Button>}
+                    />
+                )}
+                <Table
+                    columns={columns}
+                    dataSource={customers}
+                    rowKey="id"
+                    loading={loading}
+                    bordered
+                    scroll={{ x: 'max-content' }}
+                    pagination={{ current: page, pageSize, total, showSizeChanger: false }}
+                    onChange={(pag, _filters, sorter) => {
+                        const sr: any = Array.isArray(sorter) ? sorter[0] : sorter;
+                        const next = sr?.order === 'ascend' ? 'ascend' : 'descend';
+                        if (next !== sortOrder) { setSortOrder(next); setPage(1); return; }
+                        setPage(pag.current || 1);
+                        if (pag.pageSize && pag.pageSize !== pageSize) { setPageSize(pag.pageSize); setPage(1); }
+                    }}
+                />
             </Card>
 
             <Modal
@@ -327,7 +395,7 @@ const CustomersPage: React.FC = () => {
                                         <Col span={12}><Form.Item name="district" label="Quận/Huyện"><Input placeholder="VD: Cầu Giấy, Quận 1..." /></Form.Item></Col>
                                     </Row>
                                     <Row gutter={16}>
-                                        <Col span={12}><Form.Item name="parent_id" label="Công ty mẹ"><Select allowClear showSearch optionFilterProp="label" options={customers.filter(c => c.id !== editingItem?.id).map(c => ({ label: c.name, value: c.id }))} /></Form.Item></Col>
+                                        <Col span={12}><Form.Item name="parent_id" label="Công ty mẹ"><Select allowClear showSearch filterOption={false} onSearch={searchParents} options={parentSelectOptions} /></Form.Item></Col>
                                         <Col span={12}><Form.Item name="credit_limit" label="Hạn Mức Nợ"><InputNumber style={{ width: '100%' }} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
                                     </Row>
                                     <Row gutter={16}>
@@ -456,7 +524,6 @@ const CustomersPage: React.FC = () => {
                         setIsEmailModalOpen(false);
                     }}
                     customerId={Number(emailDraftData.payload?.customer_id)}
-                    customer={customers.find(c => c.id === Number(emailDraftData.payload?.customer_id))}
                     aiDraftId={emailDraftData.id}
                     initialPayload={emailDraftData.payload}
                     onSuccess={() => {
