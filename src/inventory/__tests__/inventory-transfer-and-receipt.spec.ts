@@ -304,6 +304,74 @@ describe('InventoryService — Transfer, AdjustStock (KHO_MAU) & ConfirmReceipt 
   });
 
   describe('confirmReceipt (debt, shipping fee, return_snapshot, BOM NPL deduction)', () => {
+    function splitReceipt(price: number, vat: number, total: number, debt: number, quantity = 2) {
+      const item = { id: 501, po_id: 50, product_id: 10, quantity, unit_price: price };
+      const po = {
+        id: 50, type: 'PURCHASE', status: POStatus.ORDERED, supplier_id: 1, items: [item],
+        vat_rate: vat, vat_basis: 'POST_VAT', total_amount: total,
+      };
+      const receipts = [70, 71, 72].map(id => ({
+        id, code: 'PN-DEMO-' + id, po_id: 50, purchase_order: po, shipping_fee: 500,
+        status: id === 72 ? GoodsReceiptStatus.CANCELLED : GoodsReceiptStatus.DRAFT,
+        payable_amount: id === 72 ? 999 : null,
+        items: [{ id: id * 10, receipt_id: id, product_id: 10, po_item_id: 501, quantity: 1 }],
+      }));
+      return createHarness({ pos: [po], poItems: [item], receipts, suppliers: [{ id: 1, debt }], bomsBySku: {} });
+    }
+
+    it.each([
+      [10005, 22011, 11006, 11005],
+      [10004, 22009, 11004, 11005],
+      [10000, 22000, 11000, 11000],
+    ])('settles the PO on the final receipt at unit price %i', async (price, total, first, last) => {
+      const { service, suppliers } = splitReceipt(price, 10, total, 0);
+      expect((await service.confirmReceipt(70)).receipt.payable_amount).toBe(first);
+      expect(suppliers[0].debt).toBe(first);
+      expect((await service.confirmReceipt(71)).receipt.payable_amount).toBe(last);
+      expect(suppliers[0].debt).toBe(total);
+    });
+
+    it.each([0.4, 1.79, 100])('preserves opening debt %s on a VAT-free receipt', async debt => {
+      const { service, suppliers } = splitReceipt(20000, 0, 20000, debt, 1);
+      await service.confirmReceipt(70);
+      expect(suppliers[0].debt).toBe(20000 + debt);
+      await expect(service.confirmReceipt(71)).rejects.toThrow(/vượt/);
+      expect(suppliers[0].debt).toBe(20000 + debt);
+    });
+
+    it.each([0, 52011, 19811])('keeps the goods value when the PO total %i differs by more than rounding', async (poTotal) => {
+      const { service, suppliers } = splitReceipt(10005, 10, poTotal, 0);
+      expect((await service.confirmReceipt(70)).receipt.payable_amount).toBe(11006);
+      expect((await service.confirmReceipt(71)).receipt.payable_amount).toBe(11006);
+      expect(suppliers[0].debt).toBe(22012);
+    });
+
+    it('still charges the replacement delivery after a supplier return', async () => {
+      const { service, receipts, suppliers } = splitReceipt(10005, 10, 11006, 0.4, 1);
+      receipts[0].status = GoodsReceiptStatus.COMPLETED;
+      receipts[0].payable_amount = 11006;
+      jest.spyOn(service, 'loadConfirmedReturnedPoItems').mockResolvedValue([
+        { po_item_id: 501, quantity: 1, purchase_return: { return_type: 'VENDOR_RETURN', status: 'COMPLETED' } } as any,
+      ]);
+      expect((await service.confirmReceipt(71)).receipt.payable_amount).toBe(11006);
+      expect(suppliers[0].debt).toBe(11006.4);
+    });
+
+    it('keeps a supplier prepayment (negative balance)', async () => {
+      const { service, suppliers } = splitReceipt(20000, 0, 20000, -50000.5, 1);
+      await service.confirmReceipt(70);
+      expect(suppliers[0].debt).toBe(-30000.5);
+    });
+
+    it('uses the snapshot of a legacy receipt without rewriting it', async () => {
+      const { service, receipts } = splitReceipt(10005, 10, 22011, 0);
+      receipts[0].status = GoodsReceiptStatus.COMPLETED;
+      receipts[0].payable_amount = null;
+      receipts[0].items[0].return_snapshot = { unit_price: 10005, vat_rate: 10 };
+      expect((await service.confirmReceipt(71)).receipt.payable_amount).toBe(11005);
+      expect(receipts[0].payable_amount).toBe(null);
+    });
+
     it('snapshots unit_price + vat_rate, keeps shipping_fee out of supplier debt & PO total, deducts BOM NPL, and routes BTP to KHO_BTP', async () => {
       const po = {
         id: 50,

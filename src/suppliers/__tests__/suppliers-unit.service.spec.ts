@@ -30,6 +30,7 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
       update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     const poRepo: any = {
+      getSupplierPurchaseBalances: jest.fn().mockResolvedValue([]),
       createQueryBuilder: jest.fn(),
     };
     const processRepo: any = {
@@ -88,7 +89,7 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
     supplierRepo.findOne.mockResolvedValueOnce({ id: 1, name: 'NCC Updated 01' });
     const updated = await service.update(1, { name: 'NCC Updated 01' });
     expect(supplierRepo.update).toHaveBeenCalledWith(1, { name: 'NCC Updated 01' });
-    expect(updated).toEqual({ id: 1, name: 'NCC Updated 01' });
+    expect(updated).toEqual({ id: 1, name: 'NCC Updated 01', debt: 0 });
 
     // remove: xem suppliers-delete.spec.ts (DEL-SOFT)
   });

@@ -59,13 +59,7 @@ export class SuppliersService {
 
         const { entities, raw } = await qb.getRawAndEntities();
 
-        const balances = await this.purchaseReturns.getSupplierPurchaseBalances();
-        const debtBySupplier = new Map<number, number>();
-        for (const order of balances) {
-            if (order.supplier_id == null) continue;
-            const id = Number(order.supplier_id);
-            debtBySupplier.set(id, (debtBySupplier.get(id) ?? 0) + Math.round(order.remaining * 100));
-        }
+        const debtBySupplier = await this.purchaseDebtInCents();
         const paymentsBySupplier = new Map(raw.map(row => [row.s_id, row]));
         return entities.map(e => {
             const r = paymentsBySupplier.get(e.id);
@@ -77,12 +71,25 @@ export class SuppliersService {
             };
         });
     }
+    private async purchaseDebtInCents() {
+        const balances = await this.purchaseReturns.getSupplierPurchaseBalances();
+        const debtBySupplier = new Map<number, number>();
+        for (const order of balances) {
+            if (order.supplier_id == null) continue;
+            const id = Number(order.supplier_id);
+            debtBySupplier.set(id, (debtBySupplier.get(id) ?? 0) + Math.round(order.remaining * 100));
+        }
+        return debtBySupplier;
+    }
+
     async findOne(id: number) {
         const supplier = await this.supplierRepo.findOne({
             where: { id },
             relations: ['price_list', 'price_list.material', 'routings', 'routings.product']
         });
         if (!supplier) throw new NotFoundException('Not found');
+        const debtBySupplier = await this.purchaseDebtInCents();
+        supplier.debt = (debtBySupplier.get(Number(supplier.id)) ?? 0) / 100;
         return supplier;
     }
     async update(id: number, data: any) {

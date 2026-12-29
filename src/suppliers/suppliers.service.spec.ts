@@ -68,10 +68,13 @@ describe('SuppliersService.findAll', () => {
             ]),
         };
         const service = new SuppliersService(
-            { createQueryBuilder: () => suppliers } as any,
+            { createQueryBuilder: () => suppliers, findOne: async ({ where }) => ({ id: where.id, debt: 999 }) } as any,
             null, null, null, orders,
         );
 
+        expect((await service.findOne(3)).debt).toBe(305.5);
+        expect((await service.findOne(2)).debt).toBe(9);
+        expect((await service.findOne(1)).debt).toBe(0);
         expect(await new SuppliersController(service).findAll()).toEqual([
             { ...entities[0], debt: 305.5, paid_po: 0, paid_other: 12 },
             { ...entities[1], debt: 9, paid_po: 0, paid_other: 0 },

@@ -218,7 +218,11 @@ export function isOutsourcingOutputLine(
   return line.po_item_id == null && line.material_id == null && line.product_id != null && outputLimits.has(Number(line.product_id));
 }
 
-export function validatePoReceiptItems(
+export function validatePoReceiptItems(...args: Parameters<typeof checkPoReceipt>): ValidatedPoReceiptItem[] {
+  return checkPoReceipt(...args).items;
+}
+
+function checkPoReceipt(
   po: PurchaseOrder,
   poItems: PurchaseOrderItem[],
   existingReceipts: GoodsReceipt[],
@@ -233,7 +237,7 @@ export function validatePoReceiptItems(
   }>,
   returnedItems: PurchaseReturnItem[] = [],
   options: { skipUnresolved?: boolean } = {},
-): ValidatedPoReceiptItem[] {
+): { items: ValidatedPoReceiptItem[]; fullyReceived: boolean } {
   const outputLimits = getOutsourcingOutputLimits(po);
 
   // Store quantities in hundredths to match the receipt item's decimal scale.
@@ -294,7 +298,7 @@ export function validatePoReceiptItems(
     used.set(itemId, Math.max(0, (used.get(itemId) ?? 0) - retUnits));
   }
 
-  return lines.map((line) => {
+  const items = lines.map((line) => {
     const units = parsePositiveReceiptUnits(line?.quantity);
 
     if (line.po_item_id == null && line.material_id == null && line.sku == null && line.product_id != null && outputLimits.has(line.product_id)) {
@@ -351,6 +355,30 @@ export function validatePoReceiptItems(
       ...(line.production_order_id != null ? { production_order_id: line.production_order_id } : {}),
     };
   });
+  const fullyReceived = outputLimits.size
+    ? [...outputLimits.values()].every(remaining => remaining <= 0)
+    : poItems.length > 0 && !unresolvedItemIds.size && poItems.every(item =>
+        (used.get(item.id) ?? 0) >= Math.round(Number(item.quantity) * 100));
+  return { items, fullyReceived };
+}
+
+// Phiếu cũ chưa chốt payable_amount: dùng cùng snapshot và cơ sở VAT như getPurchaseAmounts.
+function completedReceiptAmount(receipt: GoodsReceipt, po: PurchaseOrder): number {
+  if (receipt.payable_amount != null) return Number(receipt.payable_amount);
+  let subtotal = 0;
+  for (const item of receipt.items || []) {
+    const price = item.return_snapshot?.unit_price;
+    if (price == null) {
+      if (item.po_item_id) return NaN;
+      continue;
+    }
+    subtotal += Number(item.quantity) * Number(price);
+  }
+  return calculatePurchaseAmountByVatBasis({
+    preVatGoodsAmount: subtotal,
+    vatRate: Number(po.vat_rate || 0),
+    vatBasis: pickPurchaseVatBasis([receipt.vat_basis, po.vat_basis], 'POST_VAT'),
+  }).totalAmount;
 }
 
 @Injectable()
@@ -1652,6 +1680,9 @@ export class InventoryService {
         }
       }
     }
+    let remainingPayable: number | undefined;
+    let fullyReceived = false;
+    let roundingTolerance = 0;
     // Always re-check head-room against the current state: a supplier return cancelled after this
     // DRAFT was created removes the head-room it relied on, so confirming must not exceed the PO qty.
     if (linkedPo && (receipt.items || []).length > 0) {
@@ -1685,9 +1716,18 @@ export class InventoryService {
             (line.po_item_id != null && poItemIds.has(line.po_item_id)) || isOutsourcingOutputLine(line, outputLimits));
       if (linesToCheck.length > 0) {
         const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager, linkedPo);
-        validatePoReceiptItems(linkedPo, poItems, completedReceipts, linesToCheck, returnedItems, {
+        const checked = checkPoReceipt(linkedPo, poItems, completedReceipts, linesToCheck, returnedItems, {
           skipUnresolved: !hasItemInput,
         });
+        if (linkedPo.total_amount != null) {
+          const previous = completedReceipts.reduce((sum, gr) => sum + completedReceiptAmount(gr, linkedPo), 0);
+          // Không suy đoán số dư khi phiếu cũ thiếu cả giá chốt và snapshot.
+          if (Number.isFinite(previous)) {
+            remainingPayable = Math.max(0, this.round2(Number(linkedPo.total_amount) - previous));
+            fullyReceived = checked.fullyReceived;
+            roundingTolerance = completedReceipts.length + 1;
+          }
+        }
       }
     }
 
@@ -2050,11 +2090,17 @@ export class InventoryService {
       'POST_VAT',
     );
     const vatRate = Number(receipt.purchase_order?.vat_rate || 0);
-    const { totalAmount: totalDebt } = calculatePurchaseAmountByVatBasis({
+    const { totalAmount } = calculatePurchaseAmountByVatBasis({
       preVatGoodsAmount: totalValue,
       vatRate,
       vatBasis,
     });
+    // Bám tổng PO chỉ để khử lệch làm tròn (tối đa 1 đồng mỗi phiếu). Lệch lớn hơn có lý do khác
+    // (nhập bù sau khi trả hàng, phí hoặc chiết khấu của PO) nên giữ giá trị hàng của chính phiếu.
+    const settlesRounding = remainingPayable != null
+      && Math.abs(totalAmount - remainingPayable) <= roundingTolerance
+      && (fullyReceived || totalAmount > remainingPayable);
+    const totalDebt = settlesRounding ? remainingPayable! : totalAmount;
 
     if (receipt.purchase_order && receipt.purchase_order.supplier_id && totalDebt > 0) {
       const supplier = await supplierRepo.findOne({
@@ -2062,7 +2108,7 @@ export class InventoryService {
         ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
       });
       if (supplier) {
-        supplier.debt = Math.round(Number(supplier.debt || 0) + totalDebt);
+        supplier.debt = this.round2(Number(supplier.debt || 0) + totalDebt);
         await supplierRepo.save(supplier);
       }
     }
