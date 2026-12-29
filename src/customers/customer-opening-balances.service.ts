@@ -466,6 +466,8 @@ export class CustomerOpeningBalancesService {
     }>,
     options: { actor?: string | null; groupId: number | null; batchKey: string },
   ) {
+    // Chưa có ngày chuyển đổi thì cả file không nhập được: báo một lỗi chung, không lặp lỗi ở từng dòng.
+    await this.requireConversionDate();
     const errors: Array<{ row: number; code: string; error: string }> = [];
     let count = 0;
     const codes = [...new Set(rows.map((r) => String(r.customer_code || '').trim()).filter(Boolean))];

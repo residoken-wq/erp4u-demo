@@ -115,8 +115,10 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
             }
         } catch (error: any) {
             console.error(error);
-            message.error(error.response?.data?.message || 'Lỗi upload file');
-            setResult({ count: 0, errors: [{ error: 'Lỗi server / Mạng' }] });
+            const serverMessage = error.response?.data?.message;
+            const detail = Array.isArray(serverMessage) ? serverMessage.join('; ') : serverMessage;
+            message.error(detail || 'Lỗi upload file');
+            setResult({ count: 0, errors: [{ error: detail || 'Lỗi server / Mạng' }] });
         } finally {
             setUploading(false);
         }

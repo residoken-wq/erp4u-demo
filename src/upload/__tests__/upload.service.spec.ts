@@ -122,7 +122,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     expect(openingBalances.importRows).toHaveBeenCalledWith([
       expect.objectContaining({ row: 3, customer_code: 'KH-TEST-01', amount: 1234.56, as_of_date: '2026-12-01' }),
       expect.objectContaining({ row: 4, customer_code: '', amount: NaN, as_of_date: '30/02/2026', document: 'BB-TEST' }),
-      expect.objectContaining({ row: 5, amount: NaN, as_of_date: '2026-12-01' }),
+      expect.objectContaining({ row: 5, amount: 1005, as_of_date: '2026-12-01' }),
       expect.objectContaining({ row: 6, amount: 1.005, as_of_date: '2026-02-30' }),
       expect.objectContaining({ row: 7, amount: 1234, as_of_date: '2026-12-01' }),
       expect.objectContaining({ row: 9, customer_code: '', amount: NaN, as_of_date: null }),
@@ -1034,6 +1034,36 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     }
 
     await expect(service.getTemplate('invalid_type')).rejects.toThrow(BadRequestException);
+  });
+
+  it('reads opening balance amounts typed as Vietnamese or US formatted text', async () => {
+    const openingBalances = { importRows: jest.fn() };
+    const { service } = createHarness(openingBalances);
+    const cases: Array<[string, number]> = [
+      ['15,000,000', 15000000],
+      ['15.000.000', 15000000],
+      ['-2,000,000', -2000000],
+      ['1,234,567.89', 1234567.89],
+      ['1.234.567,89', 1234567.89],
+      ['15 000 000', 15000000],
+      ['1,5', 1.5],
+      ['1.5', 1.5],
+      ['1,234', 1234],
+      ['1.234', 1234],
+      ['2500000', 2500000],
+      ['1,234,5', NaN],
+      ['1.234.5', NaN],
+      ['1,234.567', NaN],
+      ['15,00,000', NaN],
+      ['abc', NaN],
+    ];
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Sheet1');
+    ws.addRow(['CustomerCode', 'Amount']);
+    cases.forEach(([text], i) => ws.addRow([`KH-TEST-${i + 1}`, text]));
+    await service.importCustomerOpeningBalances(Buffer.from(await wb.xlsx.writeBuffer()), { groupId: 1 });
+    const rows = (openingBalances.importRows as jest.Mock).mock.calls[0][0];
+    expect(rows.map((r: any) => r.amount)).toEqual(cases.map(([, amount]) => amount));
   });
 
   it('round-trips the customer opening balance template through the importer', async () => {

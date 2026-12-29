@@ -1220,13 +1220,25 @@ export class UploadService {
     }
   }
 
+  /**
+   * Số tiền đầu kỳ dạng chữ. Dấu trừ = khách trả trước. Khoảng trắng giữa các nhóm số được bỏ qua.
+   * Nhận cả hai kiểu, phân biệt theo số chữ số sau dấu tách (số tiền tối đa 2 chữ số thập phân):
+   * - kiểu Việt: 15.000.000 / 15.000.000,5 / 1,5
+   * - kiểu Mỹ:   15,000,000 / 15,000,000.50 / 1.5
+   * Dấu tách theo sau đúng 3 chữ số là tách nhóm nghìn, 1–2 chữ số là phần thập phân.
+   * Chuỗi trộn lẫn mơ hồ (1,234,5 hay 1.234.5) -> NaN để báo lỗi dòng.
+   */
   private parseOpeningBalanceAmount(value: unknown): number {
     if (typeof value === 'number') return value;
     if (typeof value !== 'string') return NaN;
-    const text = value.trim();
-    // Dấu chấm tách nhóm nghìn, dấu phẩy tách phần thập phân; dấu trừ = khách trả trước.
-    if (!/^-?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)) return NaN;
-    return Number(text.replace(/\./g, '').replace(',', '.'));
+    const text = value.replace(/[\s\u00a0]/g, '');
+    if (/^-?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)) {
+      return Number(text.replace(/\./g, '').replace(',', '.'));
+    }
+    if (/^-?(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) {
+      return Number(text.replace(/,/g, ''));
+    }
+    return NaN;
   }
 
   /** Ô ngày để trống -> null (dùng ngày chuyển đổi chung); ô không đọc được giữ nguyên để báo lỗi dòng. */
