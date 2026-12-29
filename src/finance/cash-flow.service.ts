@@ -62,6 +62,13 @@ export interface CashFlowAlert {
     link?: string;
 }
 
+export interface CashFlowAlertsWithSources {
+    alerts: CashFlowAlert[];
+    summary: CashFlowSummary;
+    receivables: Receivable[];
+    payables: Payable[];
+}
+
 @Injectable()
 export class CashFlowService {
     constructor(
@@ -85,9 +92,15 @@ export class CashFlowService {
     }
 
     // --- SUMMARY: Quick Stats ---
-    async getCashFlowSummary(actor?: ScopeActor | null): Promise<CashFlowSummary> {
+    async getCashFlowSummary(
+        actor?: ScopeActor | null,
+        precomputed?: { receivables?: Receivable[]; payables?: Payable[] },
+    ): Promise<CashFlowSummary> {
         if (await this.ownerScope?.predicate(actor, 'so')) {
-            const [receivables, payables] = await Promise.all([this.getReceivables(actor), this.getPayables()]);
+            const [receivables, payables] = await Promise.all([
+                precomputed?.receivables ?? this.getReceivables(actor),
+                precomputed?.payables ?? this.getPayables(),
+            ]);
             return {
                 currentBalance: null,
                 todayIncome: null,
@@ -125,7 +138,7 @@ export class CashFlowService {
         // 3. Dự báo 7 ngày (SO sắp đến hạn - PO sắp đến hạn)
         const next7Str = shiftBusinessDate(today, 7);
         const [receivables, committedOrders] = await Promise.all([
-            this.getReceivables(actor),
+            precomputed?.receivables ?? this.getReceivables(actor),
             this.purchaseReturns.getSupplierPurchaseBalances({ start: today, end: next7Str }),
         ]);
         const expectedIncome = receivables.flatMap(customer => customer.orders)
@@ -139,8 +152,10 @@ export class CashFlowService {
         const forecast7Days = expectedIncome - expectedExpense;
         const receivablesTotal = receivables.reduce((sum, row) => sum + Math.round(row.remaining * 100), 0) / 100;
 
-        const payableOrders = await this.purchaseReturns.getSupplierPurchaseBalances();
-        const payablesTotal = payableOrders.reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
+        const payablesTotal = precomputed?.payables
+            ? precomputed.payables.reduce((sum, row) => sum + Math.round(row.remaining * 100), 0) / 100
+            : (await this.purchaseReturns.getSupplierPurchaseBalances())
+                .reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
 
         return {
             currentBalance,
@@ -352,10 +367,13 @@ export class CashFlowService {
     }
 
     // --- ALERTS: Cảnh báo thông minh ---
-    async getAlerts(actor?: ScopeActor | null): Promise<CashFlowAlert[]> {
+    buildAlerts(
+        summary: CashFlowSummary,
+        receivables: Receivable[],
+        payables: Payable[],
+        threshold = 50000000,
+    ): CashFlowAlert[] {
         const alerts: CashFlowAlert[] = [];
-        const threshold = await this.getThreshold();
-        const summary = await this.getCashFlowSummary(actor);
 
         // 1. Quỹ dưới ngưỡng
         if (summary.currentBalance !== null && summary.currentBalance < threshold) {
@@ -382,7 +400,6 @@ export class CashFlowService {
         }
 
         // 3. Công nợ khách hàng quá hạn
-        const receivables = await this.getReceivables(actor);
         const overdueCustomers = receivables.filter(r => r.overdue_count > 0);
         if (overdueCustomers.length > 0) {
             const totalOverdue = overdueCustomers.reduce((s, r) => s + r.remaining, 0);
@@ -397,7 +414,6 @@ export class CashFlowService {
         }
 
         // 4. PO sắp đến hạn thanh toán (NCC có công nợ lớn)
-        const payables = await this.getPayables();
         const urgentPayables = payables.filter(p => p.upcoming_count > 0 && p.remaining > 10000000);
         if (urgentPayables.length > 0) {
             alerts.push({
@@ -410,6 +426,22 @@ export class CashFlowService {
             });
         }
 
+        return alerts;
+    }
+
+    async getAlertsWithSources(actor?: ScopeActor | null): Promise<CashFlowAlertsWithSources> {
+        const [threshold, receivables, payables] = await Promise.all([
+            this.getThreshold(),
+            this.getReceivables(actor),
+            this.getPayables(),
+        ]);
+        const summary = await this.getCashFlowSummary(actor, { receivables, payables });
+        const alerts = this.buildAlerts(summary, receivables, payables, threshold);
+        return { alerts, summary, receivables, payables };
+    }
+
+    async getAlerts(actor?: ScopeActor | null): Promise<CashFlowAlert[]> {
+        const { alerts } = await this.getAlertsWithSources(actor);
         return alerts;
     }
 }

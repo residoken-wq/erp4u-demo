@@ -61,12 +61,16 @@ export class CashFlowController {
 
     /**
      * GET /finance/cash-flow/alerts
-     * Lấy danh sách cảnh báo tài chính
+     * Lấy danh sách cảnh báo tài chính (include=sources trả kèm summary, receivables, payables)
      */
     @Perm('FINANCE', 'view')
     @RequirePermission('FINANCE', 'can_view')
     @Get('alerts')
-    async getAlerts(@Req() req?: any) {
-        return this.cashFlowService.getAlerts(req?.user ?? null);
+    async getAlerts(@Query('include') include?: string, @Req() req?: any) {
+        const actor = req?.user ?? null;
+        if (include === 'sources') {
+            return this.cashFlowService.getAlertsWithSources(actor);
+        }
+        return this.cashFlowService.getAlerts(actor);
     }
 }

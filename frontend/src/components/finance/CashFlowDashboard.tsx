@@ -69,18 +69,15 @@ const CashFlowDashboard: React.FC = () => {
     const fetchData = useCallback(async () => {
         setLoading(true);
         try {
-            const [sumRes, chartRes, recRes, payRes, alertRes] = await Promise.all([
-                api.get('/finance/cash-flow/summary'),
+            const [chartRes, alertSourcesRes] = await Promise.all([
                 api.get(`/finance/cash-flow/chart?days=${chartDays}`),
-                api.get('/finance/cash-flow/receivables'),
-                api.get('/finance/cash-flow/payables'),
-                api.get('/finance/cash-flow/alerts'),
+                api.get('/finance/cash-flow/alerts?include=sources'),
             ]);
-            setSummary(sumRes.data);
             setChartData(chartRes.data);
-            setReceivables(recRes.data);
-            setPayables(payRes.data);
-            setAlerts(alertRes.data);
+            setSummary(alertSourcesRes.data.summary);
+            setReceivables(alertSourcesRes.data.receivables);
+            setPayables(alertSourcesRes.data.payables);
+            setAlerts(alertSourcesRes.data.alerts);
         } catch (e) {
             console.error('Error fetching cash flow data:', e);
         }
