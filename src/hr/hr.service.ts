@@ -1138,7 +1138,8 @@ export class HrService {
         if (!Number.isFinite(num) || num < 0) {
             throw new BadRequestException('Các khoản phụ cấp, thưởng và khấu trừ phải là số không âm.');
         }
-        return num;
+        // Làm tròn đồng nguyên từng khoản trước khi cộng/trừ (phiếu mới).
+        return Math.round(Number(num.toFixed(6)));
     }
 
     async createPayslip(data: Partial<Payslip>) {

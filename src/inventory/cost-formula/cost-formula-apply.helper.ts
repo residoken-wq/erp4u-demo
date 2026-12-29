@@ -235,6 +235,9 @@ export function evaluateVersionForItem(params: {
     );
   }
 
+  // Danh mục lưu giá vốn 2 số lẻ: ghi cùng giá trị 2 số lẻ vào lịch sử kho để POS khớp lịch sử.
+  costAfter = Math.round((costAfter + Number.EPSILON) * 100) / 100;
+
   const costBefore = Number(vars.current_cost ?? 0);
   const unitCost =
     params.unitCost !== undefined && Number.isFinite(params.unitCost)
