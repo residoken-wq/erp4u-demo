@@ -498,6 +498,43 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
         expect(whole.newInvoice.grandTotal).toBe(10400);
       });
 
+      describe('hoá đơn từng phần cuối', () => {
+        const line = (id: number, sku: string, quantity = 1, unit_price = 10005) =>
+          ({ id, sku, quantity, unit_price, product: { id, sku, name: `Hàng Test ${id}`, unit: 'Cái' } }) as any;
+        const split = (extra: Partial<SalesOrder>) =>
+          makeOrder({ discount_amount: 0, shipping_fee: 0, total_amount: 22011 as any, items: [line(1, 'SKU-A'), line(2, 'SKU-B')], ...extra });
+        const prior = (sku: string, invoiceStatus: number, quantity = 1, grandTotal = 11006) =>
+          ({ ikey: 'SO-TEST-UI-01', invoiceStatus, grandTotal, items: [{ kind: 'GOODS', sku, quantity }] });
+        const issue = async (order: Partial<SalesOrder>, items: any[]) => {
+          mockOrderRepo.findOne.mockResolvedValueOnce(order);
+          return (await service.issueVatInvoice(60, { items })).newInvoice;
+        };
+
+        it('bù để tổng hai hoá đơn bằng tổng đơn', async () => {
+          const inv = await issue(split({ vat_invoice_data: [prior('SKU-A', 1)] as any }), [{ id: 2, quantity: 1 }]);
+          expect(inv.grandTotal).toBe(11005);
+        });
+
+        it.each([3, 5])('hoá đơn trước trạng thái %i không tính là đã xuất', async (status) => {
+          const inv = await issue(split({ vat_invoice_data: [prior('SKU-A', status), prior('SKU-X', 1)] as any }), [{ id: 2, quantity: 1 }]);
+          expect(inv.grandTotal).toBe(11006);
+        });
+
+        it('đơn có hai dòng trùng SKU: chỉ bù khi đã đủ tổng số lượng', async () => {
+          const items = [line(1, 'SKU-A', 2), line(2, 'SKU-A', 1)];
+          const total = 33017 as any;
+          const notYet = await issue(split({ items, total_amount: total, vat_invoice_data: [prior('SKU-A', 1)] as any }), [{ id: 1, quantity: 1 }]);
+          expect(notYet.grandTotal).toBe(11006);
+          const done = await issue(split({ items, total_amount: total, vat_invoice_data: [prior('SKU-A', 1, 2, 22012)] as any }), [{ id: 2, quantity: 1 }]);
+          expect(done.grandTotal).toBe(11005);
+        });
+
+        it('đơn VAT 0% không bị cộng thuế để bù', async () => {
+          const inv = await issue(split({ vat_rate: 0, total_amount: 20011 as any, vat_invoice_data: [prior('SKU-A', 1, 1, 10005)] as any }), [{ id: 2, quantity: 1 }]);
+          expect(inv).toMatchObject({ vatAmount: 0, grandTotal: 10005 });
+        });
+      });
+
       it('tổng đơn đã lưu khác tổng tính lại: trả lỗi 400, không tạo nháp', async () => {
         mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder({ total_amount: 10500 }));
         mockOrderRepo.update.mockClear();

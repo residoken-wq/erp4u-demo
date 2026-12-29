@@ -157,7 +157,7 @@ export class EasyInvoiceService {
         order: SalesOrder,
         customItems?: any[],
         ikey?: string,
-        options?: { includeOrderAdjustments?: boolean },
+        options?: { includeOrderAdjustments?: boolean; finalPartial?: { orderTotal: number; priorGrandTotal: number } },
     ): {
         xml: string;
         totalAmount: number;
@@ -170,7 +170,7 @@ export class EasyInvoiceService {
         const itemsToProcess = hasCustomItems ? customItems! : (order.items || []);
         // Mặc định: xuất cả đơn (không truyền dòng riêng) thì tính cả chiết khấu tổng đơn và phí vận chuyển
         const includeOrderAdjustments = options?.includeOrderAdjustments ?? !hasCustomItems;
-        const built = buildEInvoiceLines(order, itemsToProcess, { includeOrderAdjustments });
+        const built = buildEInvoiceLines(order, itemsToProcess, { includeOrderAdjustments, finalPartial: options?.finalPartial });
         // Xuất cả đơn: chặn trước khi gọi nhà cung cấp nếu tổng hoá đơn khác tổng đơn đã lưu
         if (includeOrderAdjustments) assertWholeOrderTotalMatches(order, built);
 
@@ -261,7 +261,7 @@ export class EasyInvoiceService {
         order: SalesOrder,
         customItems?: any[],
         ikey?: string,
-        options?: { includeOrderAdjustments?: boolean },
+        options?: { includeOrderAdjustments?: boolean; finalPartial?: { orderTotal: number; priorGrandTotal: number } },
     ) {
         if (this.demoModeService.guard('EasyInvoice', order.code || ikey || 'DRAFT')) {
             const { totalAmount, totalVatAmount, grandTotal, items, ikey: invoiceIkey } = this.buildInvoiceXml(order, customItems, ikey, options);

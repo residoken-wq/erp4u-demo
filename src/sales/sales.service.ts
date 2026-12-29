@@ -6397,11 +6397,42 @@ export class SalesService {
             const coversWholeOrder = orderItems.length > 0 && orderItems.every(oi =>
                 Math.abs((invoicedQtyByLine.get(oi) || 0) - (Number(oi.quantity) || 0)) < 1e-9);
             const includeOrderAdjustments = !hasLiveInvoice && coversWholeOrder;
+
+            // Hoá đơn từng phần CUỐI: các hoá đơn trước còn hiệu lực (nháp tính là đã xuất; bỏ qua 5 = đã huỷ,
+            // 3 = đã bị thay thế) cộng hoá đơn này phủ đủ số lượng từng dòng đơn thì bù để tổng bằng total_amount.
+            // Bỏ qua (giữ cách cũ) nếu đơn chưa có total_amount hoặc hoá đơn trước thiếu grandTotal (chứng từ cũ).
+            let finalPartial: { orderTotal: number; priorGrandTotal: number } | undefined;
+            if (!includeOrderAdjustments && hasLiveInvoice && orderItems.length > 0
+                && order.total_amount !== null && order.total_amount !== undefined && String(order.total_amount) !== '') {
+                const priorLive = existingInvoices.filter(inv => ![3, 5].includes(Number(inv.invoiceStatus ?? 0)));
+                const priorQty = new Map<string, number>();
+                let priorOk = priorLive.length > 0;
+                let priorGrandTotal = 0;
+                for (const inv of priorLive) {
+                    const g = Number(inv.grandTotal);
+                    if (inv.grandTotal === undefined || inv.grandTotal === null || !Number.isFinite(g) || !Array.isArray(inv.items)) { priorOk = false; break; }
+                    priorGrandTotal += g;
+                    for (const it of inv.items) {
+                        if ((it as any)?.kind && (it as any).kind !== 'GOODS') continue;
+                        priorQty.set(String(it?.sku ?? ''), (priorQty.get(String(it?.sku ?? '')) || 0) + (Number(it?.quantity) || 0));
+                    }
+                }
+                // So theo tổng từng SKU (hoá đơn đã lưu chỉ có SKU), để đơn có nhiều dòng trùng SKU không bị coi nhầm là đủ
+                const remainingBySku = new Map<string, number>();
+                for (const oi of orderItems) {
+                    const sku = String(oi.sku ?? '');
+                    remainingBySku.set(sku, (remainingBySku.get(sku) || 0) + (Number(oi.quantity) || 0) - (invoicedQtyByLine.get(oi) || 0));
+                }
+                const coversAfterPrior = priorOk && [...remainingBySku].every(([sku, left]) =>
+                    Math.abs(left - (priorQty.get(sku) || 0)) < 1e-9);
+                if (coversAfterPrior) finalPartial = { orderTotal: Number(order.total_amount), priorGrandTotal };
+            }
             this.logger.log(`[EasyInvoice] Issuing draft for SO #${order.order_code}, ikey: ${newIkey}, items: ${itemsToInvoice?.length || 0}`);
 
             // Tạo hóa đơn nháp (Draft) trên EasyInvoice
             const draftResult = await this.easyInvoiceService.createDraftInvoice(order, itemsToInvoice, newIkey, {
                 includeOrderAdjustments,
+                finalPartial,
             });
             
             this.logger.log(`[EasyInvoice] Draft result: ${JSON.stringify(draftResult)}`);
