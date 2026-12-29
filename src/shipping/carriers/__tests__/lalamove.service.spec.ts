@@ -704,6 +704,16 @@ describe('LalamoveService', () => {
             expect(res.is_mock).toBe(true);
         });
     });
+    it('chế độ demo có sẵn key vẫn báo giá mô phỏng, không gọi API thật', async () => {
+        configureKeys(fakeTestKey, fakeSecret, undefined, false);
+        mockDemoModeService.guard.mockReturnValue(true);
+        const post = jest.spyOn(axios, 'post');
+        const callsBefore = post.mock.calls.length;
+        const res: any = await service.estimateFee({ dropoffAddress: 'Địa chỉ Demo 01' } as any);
+        expect(res).toBeDefined();
+        expect(post.mock.calls.length).toBe(callsBefore);
+    });
+
     describe('real mode must not book with invented recipient data', () => {
         beforeEach(() => {
             mockedAxios.get.mockReset();

@@ -706,7 +706,7 @@ export class LalamoveService {
     async getQuotation(dto: LalamoveQuotationDto) {
         const config = await this.getConfig();
 
-        if (!config.apiKey || !config.apiSecret) {
+        if (this.demoModeService.guard('Lalamove (quotation)') || !config.apiKey || !config.apiSecret) {
             // Chế độ mô phỏng (Demo / Chưa có key)
             return this.generateMockQuotation(dto);
         }
@@ -1234,7 +1234,7 @@ export class LalamoveService {
         const config = await this.getConfig();
 
         // 1. Điểm lấy hàng. Chế độ thật: bắt buộc đã cấu hình; mô phỏng: nhãn trung tính.
-        const isRealMode = !!config.apiKey && !!config.apiSecret;
+        const isRealMode = !this.demoModeService.guard('Lalamove (estimate-fee)') && !!config.apiKey && !!config.apiSecret;
         const numOrUndef = (v: unknown): number | undefined => {
             const n = Number(v);
             return v !== undefined && v !== null && v !== '' && Number.isFinite(n) && n !== 0 ? n : undefined;

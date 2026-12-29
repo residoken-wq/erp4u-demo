@@ -1180,8 +1180,8 @@ const PurchasingPage: React.FC = () => {
                     )
                 }
             >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Tabs activeKey={activeTab} onChange={setActiveTab} size={isMobile ? 'small' : 'middle'} items={[
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Tabs style={{ maxWidth: '100%' }} activeKey={activeTab} onChange={setActiveTab} size={isMobile ? 'small' : 'middle'} items={[
                         { key: 'ALL', label: isMobile ? 'Tất cả' : 'Tất cả PO' },
                         { key: 'MATERIAL', label: isMobile ? 'NPL' : 'Mua NPL' },
                         { key: 'OUTSOURCING', label: isMobile ? 'GC' : 'Gia Công' },

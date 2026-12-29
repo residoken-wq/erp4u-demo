@@ -299,27 +299,27 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
     const companyName = typeof companyConfig?.COMPANY_NAME === 'string' ? companyConfig.COMPANY_NAME.trim() : '';
 
     let result = templateContent;
-    result = result.replace(/\{CUSTOMER_NAME\}/g, customerName);
-    result = result.replace(/\{CONTACT_NAME\}/g, contactName);
-    result = result.replace(/\{CONTACT_PHONE\}/g, contactPhone);
-    result = result.replace(/\{DELIVERY_ADDRESS\}/g, address);
-    result = result.replace(/\{DELIVERY_DATE\}/g, deliveryDateStr);
-    result = result.replace(/\{DELIVERY_CODE\}/g, deliveryCode);
-    result = result.replace(/\{ORDER_CODE\}/g, orderCode);
-    result = result.replace(/\{ITEMS_LIST\}/g, itemsListStr);
-    result = result.replace(/\{BACKLOG_NOTE\}/g, backlogNoteStr);
-    result = result.replace(/\{ORDER_TOTAL\}/g, orderTotal.toLocaleString('vi-VN'));
-    result = result.replace(/\{PAID_AMOUNT\}/g, paidAmount.toLocaleString('vi-VN'));
-    result = result.replace(/\{REMAINING_AMOUNT\}/g, remainingAmount.toLocaleString('vi-VN'));
-    result = result.replace(/\{SHIPPING_FEE\}/g, shippingFee.toLocaleString('vi-VN'));
-    result = result.replace(/\{SHIPPING_CARRIER_INFO\}/g, carrierInfo);
-    result = result.replace(/\{PAYMENT_METHOD\}/g, paymentMethod);
-    result = result.replace(/\{BANK_INFO\}/g, bankInfoStr);
-    result = result.replace(/\{SALE_NAME\}/g, saleName + (salePhone ? ` (${salePhone})` : ''));
-    result = result.replace(/\{HOTLINE\}/g, hotline);
+    result = result.replace(/\{CUSTOMER_NAME\}/g, () => customerName);
+    result = result.replace(/\{CONTACT_NAME\}/g, () => contactName);
+    result = result.replace(/\{CONTACT_PHONE\}/g, () => contactPhone);
+    result = result.replace(/\{DELIVERY_ADDRESS\}/g, () => address);
+    result = result.replace(/\{DELIVERY_DATE\}/g, () => deliveryDateStr);
+    result = result.replace(/\{DELIVERY_CODE\}/g, () => deliveryCode);
+    result = result.replace(/\{ORDER_CODE\}/g, () => orderCode);
+    result = result.replace(/\{ITEMS_LIST\}/g, () => itemsListStr);
+    result = result.replace(/\{BACKLOG_NOTE\}/g, () => backlogNoteStr);
+    result = result.replace(/\{ORDER_TOTAL\}/g, () => orderTotal.toLocaleString('vi-VN'));
+    result = result.replace(/\{PAID_AMOUNT\}/g, () => paidAmount.toLocaleString('vi-VN'));
+    result = result.replace(/\{REMAINING_AMOUNT\}/g, () => remainingAmount.toLocaleString('vi-VN'));
+    result = result.replace(/\{SHIPPING_FEE\}/g, () => shippingFee.toLocaleString('vi-VN'));
+    result = result.replace(/\{SHIPPING_CARRIER_INFO\}/g, () => carrierInfo);
+    result = result.replace(/\{PAYMENT_METHOD\}/g, () => paymentMethod);
+    result = result.replace(/\{BANK_INFO\}/g, () => bankInfoStr);
+    result = result.replace(/\{SALE_NAME\}/g, () => saleName + (salePhone ? ` (${salePhone})` : ''));
+    result = result.replace(/\{HOTLINE\}/g, () => hotline);
 
     if (companyName) {
-        result = result.replace(/\{COMPANY_NAME\}/g, companyName);
+        result = result.replace(/\{COMPANY_NAME\}/g, () => companyName);
     } else {
         // Bỏ dấu gạch/từ nối trơ khi chưa cấu hình tên công ty
         result = result.replace(/[ \t]*[–-][ \t]*\{COMPANY_NAME\}/g, '');
