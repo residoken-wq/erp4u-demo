@@ -175,10 +175,7 @@ const FinancePage: React.FC = () => {
     };
 
     useEffect(() => {
-        if (transactionId === null) {
-            setSelectedTransaction(null);
-            return;
-        }
+        if (transactionId === null) return;
         if (loadedMonth !== filterMonth.format('YYYY-MM')) return;
         const match = transactions.find(row => String(row.id) === transactionId);
         setSelectedTransaction(match ?? null);
