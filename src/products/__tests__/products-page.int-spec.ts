@@ -363,7 +363,7 @@ describe('Products tree & variants SQL (PAGING-PR5)', () => {
       const apiResult: any = await controller(true).findAll(
         { user: { id: 1 } },
         includeInactive ? 'true' : 'false',
-        undefined, '1', '50', undefined, undefined, undefined, undefined, undefined, undefined, '1',
+        undefined, '1', '50', undefined, undefined, undefined, undefined, undefined, undefined, undefined, '1',
       );
       expect(apiResult.total).toBe(feResult.rootProducts.length);
       expect(apiResult.items.map((x: any) => x.id)).toEqual(feResult.rootProducts.map((x: any) => x.id));
@@ -372,18 +372,18 @@ describe('Products tree & variants SQL (PAGING-PR5)', () => {
 
   it('matches q on descendant name, sku and attributes in roots_only mode', async () => {
     const api = controller(true);
-    const byAttr: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'cotton', undefined, undefined, undefined, undefined, undefined, '1');
+    const byAttr: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'cotton', undefined, undefined, undefined, undefined, undefined, undefined, '1');
     expect(byAttr.total).toBe(1);
     expect(byAttr.items.map((x: any) => x.id)).toEqual([treeA.id]);
 
-    const bySku: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'TREE-B_XL', undefined, undefined, undefined, undefined, undefined, '1');
+    const bySku: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'TREE-B_XL', undefined, undefined, undefined, undefined, undefined, undefined, '1');
     expect(bySku.total).toBe(1);
     expect(bySku.items.map((x: any) => x.id)).toEqual([treeB.id]);
 
     // Hậu duệ ngừng dùng không khớp khi include_inactive=false, nhưng khớp khi include_inactive=true
-    const inactiveDescHidden: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'Áo Ngừng Dùng', undefined, undefined, undefined, undefined, undefined, '1');
+    const inactiveDescHidden: any = await api.findAll({ user: { id: 1 } }, 'false', undefined, '1', '20', 'Áo Ngừng Dùng', undefined, undefined, undefined, undefined, undefined, undefined, '1');
     expect(inactiveDescHidden.total).toBe(0);
-    const inactiveDescShown: any = await api.findAll({ user: { id: 1 } }, 'true', undefined, '1', '20', 'Áo Ngừng Dùng', undefined, undefined, undefined, undefined, undefined, '1');
+    const inactiveDescShown: any = await api.findAll({ user: { id: 1 } }, 'true', undefined, '1', '20', 'Áo Ngừng Dùng', undefined, undefined, undefined, undefined, undefined, undefined, '1');
     expect(inactiveDescShown.total).toBe(1);
     expect(inactiveDescShown.items[0].id).toBe(treeA.id);
   });

@@ -288,7 +288,7 @@ describe('ProductsService & ProductsController tree/variants unit tests (PAGING-
     const noCost = makeController(false);
     const withCost = makeController(true);
 
-    const resNoCost: any = await noCost.findAll({ user: { id: 1 } }, undefined, undefined, '1', '20', 'XXL', undefined, undefined, undefined, undefined, undefined, '1');
+    const resNoCost: any = await noCost.findAll({ user: { id: 1 } }, undefined, undefined, '1', '20', 'XXL', undefined, undefined, undefined, undefined, undefined, undefined, '1');
     expect(resNoCost.total).toBe(1);
     expect(resNoCost.items[0].id).toBe(1);
     expect(resNoCost.items[0].childCount).toBe(1);
@@ -298,10 +298,10 @@ describe('ProductsService & ProductsController tree/variants unit tests (PAGING-
     expect(JSON.stringify(resNoCost)).not.toMatch(/cost_price|profit_margin/);
 
     // Không cho dò cost_price trong attributes của hậu duệ khi không có quyền vốn
-    const probeCost: any = await noCost.findAll({ user: { id: 1 } }, undefined, undefined, '1', '20', '888999', undefined, undefined, undefined, undefined, undefined, '1');
+    const probeCost: any = await noCost.findAll({ user: { id: 1 } }, undefined, undefined, '1', '20', '888999', undefined, undefined, undefined, undefined, undefined, undefined, '1');
     expect(probeCost.total).toBe(0);
 
-    const resWithCost: any = await withCost.findAll({ user: { id: 1 } }, 'true', undefined, '1', '20', undefined, undefined, undefined, undefined, undefined, undefined, '1');
+    const resWithCost: any = await withCost.findAll({ user: { id: 1 } }, 'true', undefined, '1', '20', undefined, undefined, undefined, undefined, undefined, undefined, undefined, '1');
     expect(resWithCost.total).toBe(2);
     expect(resWithCost.items.map((x: any) => x.sku)).toEqual(['INACT', 'ROOT']);
     expect(resWithCost.items[1].cost_price).toBe(100);

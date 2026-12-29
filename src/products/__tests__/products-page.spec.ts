@@ -108,7 +108,7 @@ describe('PAGING-PR4 month/booking params and gating', () => {
   it.each([[true, true, true], [false, true, false], [true, false, false]])('pkg=%s perm=%s -> withBooking=%s', async (pkg, perm, want) => {
     const { ctrl, service } = make(pkg, perm);
     await ctrl.findAll({ user: { id: 1, groupId: 3 } }, undefined, undefined, '1', undefined, undefined, undefined, undefined, undefined, '2026-11');
-    expect(service.findPage.mock.calls[0][1]).toEqual({ withBooking: want });
+    expect(service.findPage.mock.calls[0][1]).toMatchObject({ withBooking: want });
     expect(service.findPage.mock.calls[0][0].month).toBe('2026-11');
   });
   it.each([[false, true], [true, false]])('hides all booking values in JSON for pkg=%s perm=%s', async (pkg, perm) => {
@@ -136,6 +136,6 @@ describe('PAGING-PR4 month/booking params and gating', () => {
     const service: any = { findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }) };
     const permCache: any = { canViewCostPrice: jest.fn().mockResolvedValue(true), hasAny: jest.fn().mockResolvedValue(true) };
     await new ProductsController(service, permCache).findAll({ user: { groupId: 3 } }, undefined, undefined, '1');
-    expect(service.findPage.mock.calls[0][1]).toEqual({ withBooking: false });
+    expect(service.findPage.mock.calls[0][1]).toMatchObject({ withBooking: false });
   });
 });
