@@ -9658,8 +9658,8 @@
         "frontend/src/components/products/ProductVariantsTab.tsx:83",
         "frontend/src/components/products/ProductVariantsTab.tsx:140",
         "frontend/src/components/products/ProductVariantsTab.tsx:152",
-        "src/products/products.service.ts:613",
-        "src/products/products.service.ts:623"
+        "src/products/products.service.ts:612",
+        "src/products/products.service.ts:622"
       ],
       "related": [
         "PRD-001",
@@ -9723,7 +9723,7 @@
         "frontend/src/pages/ProductsPage.tsx:376",
         "frontend/src/pages/ProductsPage.tsx:675",
         "frontend/src/pages/ProductsPage.tsx:780",
-        "src/products/products.service.ts:798"
+        "src/products/products.service.ts:797"
       ],
       "related": [
         "PRD-001",
@@ -11871,8 +11871,8 @@
         "frontend/src/pages/ProductsPage.tsx:1219",
         "frontend/src/pages/ProductsPage.tsx:1222",
         "frontend/src/pages/ProductsPage.tsx:1229",
-        "src/products/products.service.ts:308",
-        "src/products/products.service.ts:313",
+        "src/products/products.service.ts:307",
+        "src/products/products.service.ts:312",
         "src/categories/categories.controller.ts:13"
       ],
       "related": [
