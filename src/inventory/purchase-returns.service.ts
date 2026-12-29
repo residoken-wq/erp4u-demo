@@ -976,7 +976,7 @@ export class PurchaseReturnsService {
 
     const po = await poRepo.findOne({
       where: { id: resolvedPoId },
-      relations: ['child_pos', 'items'],
+      relations: ['child_pos', 'child_pos.items', 'items'],
     });
     if (!po) {
       throw new NotFoundException(`Không tìm thấy đơn mua hàng #${resolvedPoId}`);
@@ -1200,7 +1200,14 @@ export class PurchaseReturnsService {
         : this.inferReturnVatBasis(resolvedItems, po.id, input.stored_goods_amount))
       ?? sourceBases.values().next().value
       ?? (excludeReturnId == null ? await this.getPurchaseVatBasis() : 'POST_VAT');
-    const valuation = this.computeGoodsValuationWithVat(resolvedItems, po.id, vatBasis);
+    const valuation = await this.reconcileFinalReturnValuationByPo({
+      valuation: this.computeGoodsValuationWithVat(resolvedItems, po.id, vatBasis),
+      items: resolvedItems,
+      po,
+      vatBasis,
+      excludeReturnId,
+      manager,
+    });
     const totalGoodsAmount = valuation.total_goods_amount;
     const windowDays = await this.getReturnWindowDays();
     const policy =
@@ -3281,7 +3288,11 @@ export class PurchaseReturnsService {
     return null;
   }
 
-  private getSettledReturnAmountsByPo(ret: PurchaseReturn): Map<number, number> {
+  private getSettledReturnBreakdownByPo(ret: PurchaseReturn): {
+    goodsByPo: Map<number, number>;
+    shippingByPo: Map<number, number>;
+    totalByPo: Map<number, number>;
+  } {
     const basis = this.inferReturnVatBasis(ret.items || [], ret.po_id, ret.total_goods_amount)
       ?? pickPurchaseVatBasis([ret.vat_basis], 'POST_VAT');
     const valuation = this.computeGoodsValuationWithVat(ret.items || [], ret.po_id, basis);
@@ -3289,15 +3300,281 @@ export class PurchaseReturnsService {
       .sort((a, b) => a.key - b.key);
     if (weights.length === 0) weights.push({ key: ret.po_id, weight: 0 });
     const shipping = Number(ret.shipping_fee_refund || 0);
-    const goods = this.distributeAmountProportionally(
-      ret.total_amount == null ? Number(ret.total_goods_amount ?? valuation.total_goods_amount) : Number(ret.total_amount) - shipping,
+    const goodsTotal = ret.total_amount == null
+      ? Number(ret.total_goods_amount ?? valuation.total_goods_amount)
+      : Math.max(0, round2(Number(ret.total_amount) - shipping));
+    const goodsByPo = this.distributeAmountProportionally(
+      goodsTotal,
       weights.map(({ key, weight }) => ({ key, weight: valuation.by_po.get(key)?.total_with_vat ?? weight })),
     );
     const shippingByPo = this.distributeAmountProportionally(shipping, weights);
-    return new Map(weights.map(({ key }) => [
+    const totalByPo = new Map(weights.map(({ key }) => [
       key,
-      round2((goods.get(key) || 0) + (shippingByPo.get(key) || 0)),
+      round2((goodsByPo.get(key) || 0) + (shippingByPo.get(key) || 0)),
     ]));
+    return { goodsByPo, shippingByPo, totalByPo };
+  }
+
+  private getSettledReturnAmountsByPo(ret: PurchaseReturn): Map<number, number> {
+    return this.getSettledReturnBreakdownByPo(ret).totalByPo;
+  }
+
+  /**
+   * Khi đợt trả làm cho toàn bộ hàng đã nhập của một PO được trả HẾT, điều chỉnh phần tiền hàng (+ VAT)
+   * của PO đó thành đúng phần còn lại của đơn gốc (trừ tổng tiền hàng đã trả ở các phiếu COMPLETED trước,
+   * không tính phí ship hoàn) để công nợ PO về đúng 0. Trả một phần giữ nguyên cách tính từng dòng.
+   */
+  private async reconcileFinalReturnValuationByPo(params: {
+    valuation: ReturnType<PurchaseReturnsService['computeGoodsValuationWithVat']>;
+    items: Array<{
+      child_po_id?: number | null;
+      po_item_id?: number | null;
+      quantity?: number;
+      source_vat_rate?: number | null;
+    }>;
+    po: PurchaseOrder;
+    poById?: Map<number, PurchaseOrder>;
+    vatBasis: PurchaseVatBasis;
+    excludeReturnId?: number | null;
+    manager?: EntityManager;
+    completedReceipts?: GoodsReceipt[];
+    priorCompletedReturns?: PurchaseReturn[];
+  }) {
+    const { valuation, items, po, vatBasis, excludeReturnId, manager } = params;
+    if (valuation.by_po.size === 0 || items.some((it) => it.source_vat_rate == null)) {
+      return valuation;
+    }
+
+    const poById = new Map<number, PurchaseOrder>(params.poById ?? []);
+    if (!poById.has(po.id)) poById.set(po.id, po);
+    for (const c of po.child_pos || []) {
+      if (!poById.has(c.id)) poById.set(c.id, c);
+    }
+
+    const involvedPoIds = Array.from(valuation.by_po.keys()).sort((a, b) => a - b);
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    for (const pid of involvedPoIds) {
+      if (!poById.has(pid) && typeof poRepo?.findOne === 'function') {
+        const loaded = await poRepo.findOne({ where: { id: pid }, relations: ['items'] });
+        if (loaded) poById.set(loaded.id, loaded);
+      }
+    }
+
+    const parentReceiptPoIds = Array.from(
+      new Set(
+        involvedPoIds
+          .map((id) => poById.get(id)?.parent_po_id)
+          .filter((id): id is number => Boolean(id)),
+      ),
+    );
+    const receiptScopePoIds = Array.from(
+      new Set([po.id, ...involvedPoIds, ...parentReceiptPoIds]),
+    );
+
+    const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
+    const completedReceipts =
+      params.completedReceipts ??
+      (typeof receiptRepo?.find === 'function'
+        ? await receiptRepo.find({
+            where: {
+              po_id: In(receiptScopePoIds),
+              status: GoodsReceiptStatus.COMPLETED,
+            },
+            relations: ['items', 'purchase_order'],
+          })
+        : []);
+
+    if (completedReceipts.length === 0) {
+      return valuation;
+    }
+
+    const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+    const retItemRepo = this.getRepo(PurchaseReturnItem, this.returnItemRepo, manager);
+    let priorCompletedReturns = params.priorCompletedReturns;
+    if (!priorCompletedReturns) {
+      const [directPrior, childPriorItems] = await Promise.all([
+        typeof retRepo?.find === 'function'
+          ? retRepo.find({
+              where: {
+                po_id: In(receiptScopePoIds),
+                return_type: 'VENDOR_RETURN',
+                status: 'COMPLETED',
+              },
+              relations: ['items'],
+            })
+          : Promise.resolve([]),
+        typeof retItemRepo?.find === 'function'
+          ? retItemRepo.find({
+              where: { child_po_id: In(involvedPoIds) },
+              relations: ['purchase_return'],
+            })
+          : Promise.resolve([]),
+      ]);
+      const priorMap = new Map<number, PurchaseReturn>();
+      for (const r of directPrior) priorMap.set(r.id, r);
+      const extraIds = Array.from(
+        new Set(
+          childPriorItems
+            .map((ci) => ci.purchase_return)
+            .filter(
+              (pr): pr is PurchaseReturn =>
+                Boolean(pr) &&
+                pr.return_type === 'VENDOR_RETURN' &&
+                pr.status === 'COMPLETED' &&
+                !priorMap.has(pr.id),
+            )
+            .map((pr) => pr.id),
+        ),
+      );
+      if (extraIds.length > 0 && typeof retRepo?.find === 'function') {
+        const extra = await retRepo.find({
+          where: {
+            id: In(extraIds),
+            return_type: 'VENDOR_RETURN',
+            status: 'COMPLETED',
+          },
+          relations: ['items'],
+        });
+        for (const r of extra) priorMap.set(r.id, r);
+      }
+      priorCompletedReturns = Array.from(priorMap.values());
+    }
+
+    const childByPoItemId = new Map<number, number>();
+    for (const targetPo of poById.values()) {
+      if (targetPo.parent_po_id) {
+        for (const poItem of targetPo.items || []) {
+          childByPoItemId.set(poItem.id, targetPo.id);
+        }
+      }
+    }
+
+    const receivedQtyByPo = new Map<number, number>();
+    const receiptCountByPo = new Map<number, Set<number>>();
+    for (const receipt of completedReceipts) {
+      if (receipt.status !== GoodsReceiptStatus.COMPLETED) continue;
+      const receiptPo = poById.get(receipt.po_id);
+      const isPooledReceipt =
+        receiptPo?.type === POType.POOLED || parentReceiptPoIds.includes(receipt.po_id);
+      for (const ri of receipt.items || []) {
+        const targetPid =
+          isPooledReceipt && ri.po_item_id
+            ? (childByPoItemId.get(ri.po_item_id) ?? receipt.po_id)
+            : receipt.po_id;
+        receiptCountByPo.set(targetPid, (receiptCountByPo.get(targetPid) ?? new Set<number>()).add(receipt.id));
+        receivedQtyByPo.set(
+          targetPid,
+          round3((receivedQtyByPo.get(targetPid) || 0) + Number(ri.quantity || 0)),
+        );
+      }
+    }
+
+    const priorQtyByPo = new Map<number, number>();
+    const priorGoodsByPo = new Map<number, number>();
+    for (const prevRet of priorCompletedReturns) {
+      if (prevRet.return_type !== 'VENDOR_RETURN' || prevRet.status !== 'COMPLETED') continue;
+      if (excludeReturnId && prevRet.id === excludeReturnId) continue;
+      const mappedItems = (prevRet.items || []).map((item) => {
+        const childId = item.po_item_id ? childByPoItemId.get(item.po_item_id) : undefined;
+        return (!item.child_po_id || item.child_po_id === prevRet.po_id) &&
+          childId &&
+          poById.get(childId)?.parent_po_id === prevRet.po_id
+          ? { ...item, child_po_id: childId }
+          : item;
+      });
+      for (const item of mappedItems) {
+        const targetPid = Number(item.child_po_id || prevRet.po_id || 0);
+        if (targetPid > 0) {
+          priorQtyByPo.set(
+            targetPid,
+            round3((priorQtyByPo.get(targetPid) || 0) + Number(item.quantity || 0)),
+          );
+        }
+      }
+      for (const [pid, goodsVal] of this.getSettledReturnBreakdownByPo({
+        ...prevRet,
+        items: mappedItems,
+      }).goodsByPo) {
+        priorGoodsByPo.set(pid, round2((priorGoodsByPo.get(pid) || 0) + goodsVal));
+      }
+    }
+
+    const thisQtyByPo = new Map<number, number>();
+    for (const item of items) {
+      const targetPid = Number(item.child_po_id || po.id || 0);
+      if (targetPid > 0) {
+        thisQtyByPo.set(
+          targetPid,
+          round3((thisQtyByPo.get(targetPid) || 0) + Number(item.quantity || 0)),
+        );
+      }
+    }
+
+    const { received: receivedPayableByPo } = this.getPurchaseAmounts(
+      completedReceipts,
+      [],
+      Array.from(poById.values()),
+      true,
+    );
+
+    let adjusted = false;
+    for (const pid of involvedPoIds) {
+      const receivedQty = receivedQtyByPo.get(pid) || 0;
+      const priorQty = priorQtyByPo.get(pid) || 0;
+      const thisQty = thisQtyByPo.get(pid) || 0;
+      if (receivedQty <= EPSILON || priorQty + thisQty < receivedQty - EPSILON) {
+        continue;
+      }
+
+      const receivedPayable = receivedPayableByPo.get(pid);
+      if (receivedPayable == null || !Number.isFinite(receivedPayable)) {
+        continue;
+      }
+
+      const targetPo = poById.get(pid);
+      const committedTotal =
+        targetPo?.total_amount != null && Number.isFinite(Number(targetPo.total_amount))
+          ? round2(Number(targetPo.total_amount))
+          : 0;
+      const poGoodsCap =
+        committedTotal > 0
+          ? Math.min(committedTotal, round2(receivedPayable))
+          : round2(receivedPayable);
+      const priorGoods = priorGoodsByPo.get(pid) || 0;
+      const remainingGoods = round2(Math.max(0, poGoodsCap - priorGoods));
+
+      const entry = valuation.by_po.get(pid)!;
+      const diff = round2(remainingGoods - entry.total_with_vat);
+      // Chỉ bù lệch làm tròn (tối đa 1 đồng mỗi phiếu nhập, cộng 1). Lệch lớn hơn có lý do khác
+      // (nhập bù sau khi trả, phí hoặc chiết khấu của PO) nên giữ giá trị của chính hàng trả.
+      const tolerance = 1 + (receiptCountByPo.get(pid)?.size || 0);
+      if (Math.abs(diff) > EPSILON && Math.abs(diff) <= tolerance) {
+        // Có thuế thì bù vào tiền thuế, giữ nguyên thuế suất; không thuế thì bù vào tiền hàng.
+        if (entry.vat_amount > 0 && entry.vat_amount + diff >= 0) {
+          entry.vat_amount = round2(entry.vat_amount + diff);
+        } else {
+          entry.pre_vat = round2(entry.pre_vat + diff);
+        }
+        entry.total_with_vat = remainingGoods;
+        adjusted = true;
+      }
+    }
+
+    if (adjusted) {
+      let totalPreVat = 0;
+      let totalVat = 0;
+      let totalWithVat = 0;
+      for (const entry of valuation.by_po.values()) {
+        totalPreVat = round2(totalPreVat + entry.pre_vat);
+        totalVat = round2(totalVat + entry.vat_amount);
+        totalWithVat = round2(totalWithVat + entry.total_with_vat);
+      }
+      valuation.pre_vat_goods_amount = totalPreVat;
+      valuation.vat_amount = totalVat;
+      valuation.total_goods_amount = totalWithVat;
+    }
+
+    return valuation;
   }
 
   private async loadPoTransactions(
@@ -3491,19 +3768,11 @@ export class PurchaseReturnsService {
     const vatBasis = parseStoredPurchaseVatBasis(ret.vat_basis)
       ?? this.inferReturnVatBasis(items, po.id, ret.total_goods_amount)
       ?? pickPurchaseVatBasis(items.map((item) => poById.get(item.child_po_id || po.id)?.vat_basis), 'POST_VAT');
-    const valuation = this.computeGoodsValuationWithVat(items, po.id, vatBasis);
-    const totalGoodsAmount = valuation.total_goods_amount;
-    const totalAmount = round2(totalGoodsAmount + round2(shippingFeeRefund));
-
-    const involvedPoIds = Array.from(valuation.by_po.keys()).sort((a, b) => a - b);
+    const rawValuation = this.computeGoodsValuationWithVat(items, po.id, vatBasis);
+    const involvedPoIds = Array.from(rawValuation.by_po.keys()).sort((a, b) => a - b);
     const parentReceiptPoIds = [...new Set(involvedPoIds.map(id => poById.get(id)?.parent_po_id).filter(Boolean))];
-    const shippingWeights = involvedPoIds.map((pid) => ({
-      key: pid,
-      weight: valuation.by_po.get(pid)?.pre_vat || 0,
-    }));
-    const shippingByPo = this.distributeAmountProportionally(
-      shippingFeeRefund,
-      shippingWeights,
+    const receiptScopePoIds = Array.from(
+      new Set([po.id, ...involvedPoIds, ...parentReceiptPoIds]),
     );
 
     const allScopePoIds = Array.from(
@@ -3517,7 +3786,8 @@ export class PurchaseReturnsService {
       ),
     );
 
-    const [directPriorReturns, childPriorItems, parentReceipts] = await Promise.all([
+    const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
+    const [directPriorReturns, childPriorItems, completedReceipts] = await Promise.all([
       retRepo.find({
         where: {
           po_id: In([...new Set([...allScopePoIds, ...parentReceiptPoIds])]),
@@ -3530,10 +3800,12 @@ export class PurchaseReturnsService {
         where: { child_po_id: In(allScopePoIds) },
         relations: ['purchase_return'],
       }),
-      parentReceiptPoIds.length ? this.getRepo(GoodsReceipt, this.receiptRepo, manager).find({
-        where: { po_id: In(parentReceiptPoIds), status: GoodsReceiptStatus.COMPLETED },
-        relations: ['items', 'purchase_order'],
-      }) : [],
+      typeof receiptRepo?.find === 'function'
+        ? receiptRepo.find({
+            where: { po_id: In(receiptScopePoIds), status: GoodsReceiptStatus.COMPLETED },
+            relations: ['items', 'purchase_order'],
+          })
+        : Promise.resolve([]),
     ]);
 
     const priorReturnMap = new Map<number, PurchaseReturn>();
@@ -3568,6 +3840,31 @@ export class PurchaseReturnsService {
       }
     }
     const priorReturns = Array.from(priorReturnMap.values());
+
+    const valuation = await this.reconcileFinalReturnValuationByPo({
+      valuation: rawValuation,
+      items,
+      po,
+      poById,
+      vatBasis,
+      excludeReturnId: ret.id,
+      manager,
+      completedReceipts,
+      priorCompletedReturns: priorReturns,
+    });
+    const totalGoodsAmount = valuation.total_goods_amount;
+    const totalAmount = round2(totalGoodsAmount + round2(shippingFeeRefund));
+    const shippingWeights = involvedPoIds.map((pid) => ({
+      key: pid,
+      weight: valuation.by_po.get(pid)?.pre_vat || 0,
+    }));
+    const shippingByPo = this.distributeAmountProportionally(
+      shippingFeeRefund,
+      shippingWeights,
+    );
+    const parentReceipts = completedReceipts.filter((r) =>
+      parentReceiptPoIds.includes(r.po_id),
+    );
 
     const pendingRefundByReturnId = new Map<number, number>();
 

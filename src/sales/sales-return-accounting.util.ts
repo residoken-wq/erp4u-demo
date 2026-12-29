@@ -62,30 +62,38 @@ export function buildOrderItemPricingTargets(
   const grossWeights = orderItems.map((oi) =>
     round2(Math.max(0, Number(oi.quantity || 0)) * Math.max(0, Number(oi.unit_price || 0))),
   );
-  const orderItemsSubtotal = round2(
+  const rawSubtotal = round2(
     grossWeights.reduce((sum, g) => sum + g, 0),
   );
+  // Đồng bộ quy tắc làm tròn đồng nguyên với calculateOrderTotals để đợt trả cuối khớp đủ đơn gốc.
+  const orderItemsSubtotal = Math.round(rawSubtotal);
 
   let orderDiscountAmount = Number(order.discount_amount || 0);
   if (orderDiscountAmount <= 0 && Number(order.discount_rate || 0) > 0) {
-    orderDiscountAmount = round2(
+    orderDiscountAmount = Math.round(
       (orderItemsSubtotal * Number(order.discount_rate || 0)) / 100,
     );
+  } else {
+    orderDiscountAmount = Math.round(orderDiscountAmount);
   }
-  orderDiscountAmount = round2(
-    Math.min(orderItemsSubtotal, Math.max(0, orderDiscountAmount)),
+  orderDiscountAmount = Math.min(
+    orderItemsSubtotal,
+    Math.max(0, orderDiscountAmount),
   );
 
   const itemDiscounts = allocateCostProportionally(
     orderDiscountAmount,
     grossWeights,
   );
-  const preTaxTargets = grossWeights.map((g, idx) =>
-    round2(Math.max(0, g - (itemDiscounts[idx] || 0))),
-  );
-  const totalTaxable = round2(preTaxTargets.reduce((sum, p) => sum + p, 0));
-  const vatRate = round2(Math.max(0, Number(order.vat_rate || 0)));
-  const totalOrderVat = round2((totalTaxable * vatRate) / 100);
+  const totalTaxable = Math.max(0, orderItemsSubtotal - orderDiscountAmount);
+  const preTaxTargets =
+    orderItemsSubtotal === rawSubtotal
+      ? grossWeights.map((g, idx) =>
+          round2(Math.max(0, g - (itemDiscounts[idx] || 0))),
+        )
+      : allocateCostProportionally(totalTaxable, grossWeights);
+  const vatRate = Math.max(0, Number(order.vat_rate || 0));
+  const totalOrderVat = Math.round((totalTaxable * vatRate) / 100);
   const itemVats = allocateCostProportionally(totalOrderVat, preTaxTargets);
 
   orderItems.forEach((oi, idx) => {
