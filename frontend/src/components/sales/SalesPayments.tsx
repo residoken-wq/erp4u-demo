@@ -232,6 +232,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         txAmount: amount,
     }), [paymentDisplay.paidCompletedAmount, paymentDisplay.remainingAmount, amount]);
 
+    const approvedDraftRef = useRef<{ id: number; excess: number } | null>(null);
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
         if (!(editingPayment ? canUpdate : canCreate) || paymentAction || paymentSubmitLockRef.current) return;
         if (amount <= 0) return message.warning('Nhập số tiền hợp lệ');
@@ -239,7 +240,9 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
         const overpayment = amount - remainingAmount;
         const isOverpaying = overpayment > 0;
-        if (!editingPayment && isOverpaying && targetStatus === 'COMPLETED' && overpaymentAction === 'CREDIT' && !canCreateCredit) return;
+        if (isOverpaying && targetStatus === 'COMPLETED' && !canCreateCredit && (editingPayment || overpaymentAction === 'CREDIT')) {
+            return message.warning('Số tiền vượt phần còn phải thu. Cần quyền tạo phiếu Tài chính để tạo Credit hoặc hoàn tiền dư.');
+        }
 
         const prefix = type === 'DEPOSIT' ? '[ĐẶT CỌC]' : type === 'FINAL' ? '[TẤT TOÁN]' : '[THANH TOÁN]';
         let finalNote = `${prefix} ${note}`.trim();
@@ -247,6 +250,38 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         if (isOverpaying && targetStatus === 'COMPLETED') {
             finalNote += ` | Số dư: ${formatCurrencyVND(overpayment)} - ${overpaymentAction === 'REFUND' ? 'Hoàn tiền' : 'Tạo Credit cho KH'}`;
         }
+
+        // Phần khách trả dư: tạo Credit hoặc phiếu hoàn. Mã cố định theo lần thu nên gửi lại không tạo đôi.
+        const settleOverpayment = async (baseRequestId: string, excess: number) => {
+            if (overpaymentAction === 'CREDIT') {
+                if (customerId) {
+                    await api.post(`/customers/${customerId}/credits`, {
+                        amount: excess,
+                        type: 'ADD',
+                        reference_code: orderCode,
+                        note: `Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
+                        idempotencyKey: `${baseRequestId}-credit`.slice(0, 64),
+                    });
+                    message.success(`Đã tạo Credit ${formatCurrencyVND(excess)} cho khách hàng!`);
+                } else {
+                    message.warning(`Không thể tạo Credit vì không xác định được ID khách hàng.`);
+                }
+            } else if (overpaymentAction === 'REFUND') {
+                // Create refund expense transaction
+                await api.post(`/finance/transactions`, {
+                    type: 'EXPENSE',
+                    amount: excess,
+                    reference_code: orderCode,
+                    reference_type: 'SALES_REFUND',
+                    client_request_id: `${baseRequestId.slice(-57)}-refund`,
+                    description: `[HOÀN TIỀN] Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
+                    partner_name: customerName,
+                    date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+                    cash_account_id: cashAccountId,
+                });
+                message.success(`Đã ghi nhận hoàn tiền ${formatCurrencyVND(excess)}!`);
+            }
+        };
 
         if (!start(paymentKey, targetStatus)) return;
         paymentSubmitLockRef.current = true;
@@ -264,10 +299,16 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     cash_account_id: cashAccountId,
                 };
                 if (targetStatus === 'COMPLETED') {
-                    await api.put(`/finance/transactions/${editingPayment.id}/approve`, {
-                        draftChanges,
-                        ...(isOverpaying ? { allow_overpayment: true } : {}),
-                    });
+                    // Đã duyệt nhưng bước Credit/hoàn tiền lỗi: lần bấm sau chỉ làm nốt bước đó.
+                    if (approvedDraftRef.current?.id !== editingPayment.id) {
+                        await api.put(`/finance/transactions/${editingPayment.id}/approve`, {
+                            draftChanges,
+                            ...(isOverpaying ? { allow_overpayment: true } : {}),
+                        });
+                        approvedDraftRef.current = { id: editingPayment.id, excess: overpayment };
+                    }
+                    const excess = approvedDraftRef.current?.excess ?? 0;
+                    if (excess > 0) await settleOverpayment(`so-approve-${editingPayment.id}`, excess);
                 } else {
                     await api.put(`/finance/transactions/${editingPayment.id}`, {
                         ...draftChanges,
@@ -291,37 +332,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     ...(isOverpaying ? { allow_overpayment: true } : {}),
                 });
 
-                // 2. If overpayment and COMPLETED, handle based on action
-                if (isOverpaying && targetStatus === 'COMPLETED') {
-                    if (overpaymentAction === 'CREDIT') {
-                        if (customerId) {
-                            await api.post(`/customers/${customerId}/credits`, {
-                                amount: overpayment,
-                                type: 'ADD',
-                                reference_code: orderCode,
-                                note: `Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
-                                idempotencyKey: `${requestId}-credit`.slice(0, 64),
-                            });
-                            message.success(`Đã tạo Credit ${formatCurrencyVND(overpayment)} cho khách hàng!`);
-                        } else {
-                            message.warning(`Không thể tạo Credit vì không xác định được ID khách hàng.`);
-                        }
-                    } else if (overpaymentAction === 'REFUND') {
-                        // Create refund expense transaction
-                        await api.post(`/finance/transactions`, {
-                            type: 'EXPENSE',
-                            amount: overpayment,
-                            reference_code: orderCode,
-                            reference_type: 'SALES_REFUND',
-                            client_request_id: `${requestId.slice(-57)}-refund`,
-                            description: `[HOÀN TIỀN] Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
-                            partner_name: customerName,
-                            date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
-                            cash_account_id: cashAccountId,
-                        });
-                        message.success(`Đã ghi nhận hoàn tiền ${formatCurrencyVND(overpayment)}!`);
-                    }
-                }
+                if (isOverpaying && targetStatus === 'COMPLETED') await settleOverpayment(requestId, overpayment);
 
                 message.success(targetStatus === 'DRAFT' ? 'Đã lưu khoản thu nháp (chưa ghi sổ)!' : 'Đã xác nhận đã thu tiền!');
                 setPaymentRequestId(createPaymentRequestId(`so-pay-${orderId}`));
