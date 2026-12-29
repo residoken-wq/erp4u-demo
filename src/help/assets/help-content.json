@@ -366,7 +366,7 @@
         "frontend/src/App.tsx:605",
         "frontend/src/App.tsx:586",
         "frontend/src/App.tsx:629",
-        "src/products/products.controller.ts:246",
+        "src/products/products.controller.ts:271",
         "src/inventory/inventory.service.ts:1213",
         "frontend/src/components/products/ProductBOMTab.tsx:64",
         "frontend/src/pages/PlanningPage.tsx:124",
@@ -6548,9 +6548,9 @@
       "evidence": [
         "frontend/src/App.tsx:584",
         "frontend/src/App.tsx:286",
-        "src/products/products.controller.ts:74",
-        "src/products/products.controller.ts:116",
-        "src/products/products.controller.ts:176",
+        "src/products/products.controller.ts:75",
+        "src/products/products.controller.ts:141",
+        "src/products/products.controller.ts:201",
         "frontend/src/pages/ProductsPage.tsx:160",
         "frontend/src/pages/ProductsPage.tsx:237",
         "src/common/utils/catalog-delete.util.ts:58",
@@ -6845,8 +6845,8 @@
       },
       "evidence": [
         "frontend/src/App.tsx:584",
-        "src/products/products.controller.ts:230",
-        "src/products/products.controller.ts:246",
+        "src/products/products.controller.ts:255",
+        "src/products/products.controller.ts:271",
         "frontend/src/pages/ProductsPage.tsx:250",
         "frontend/src/pages/ProductsPage.tsx:291"
       ],
@@ -9565,10 +9565,10 @@
       },
       "evidence": [
         "frontend/src/App.tsx:590",
-        "src/products/products.controller.ts:123",
-        "src/products/products.controller.ts:142",
-        "src/products/products.controller.ts:246",
-        "src/products/products.controller.ts:287",
+        "src/products/products.controller.ts:148",
+        "src/products/products.controller.ts:167",
+        "src/products/products.controller.ts:271",
+        "src/products/products.controller.ts:312",
         "frontend/src/pages/ProductsPage.tsx:169",
         "frontend/src/pages/ProductsPage.tsx:783",
         "frontend/src/pages/ProductsPage.tsx:1406",
@@ -9650,7 +9650,7 @@
       },
       "evidence": [
         "frontend/src/App.tsx:590",
-        "src/products/products.controller.ts:293",
+        "src/products/products.controller.ts:318",
         "frontend/src/pages/ProductsPage.tsx:783",
         "frontend/src/pages/ProductsPage.tsx:1429",
         "frontend/src/components/products/ProductVariantsTab.tsx:37",
@@ -9658,8 +9658,8 @@
         "frontend/src/components/products/ProductVariantsTab.tsx:83",
         "frontend/src/components/products/ProductVariantsTab.tsx:140",
         "frontend/src/components/products/ProductVariantsTab.tsx:152",
-        "src/products/products.service.ts:575",
-        "src/products/products.service.ts:585"
+        "src/products/products.service.ts:613",
+        "src/products/products.service.ts:623"
       ],
       "related": [
         "PRD-001",
@@ -9718,12 +9718,12 @@
       },
       "evidence": [
         "frontend/src/App.tsx:590",
-        "src/products/products.controller.ts:321",
+        "src/products/products.controller.ts:346",
         "frontend/src/pages/ProductsPage.tsx:119",
         "frontend/src/pages/ProductsPage.tsx:376",
         "frontend/src/pages/ProductsPage.tsx:675",
         "frontend/src/pages/ProductsPage.tsx:780",
-        "src/products/products.service.ts:760"
+        "src/products/products.service.ts:798"
       ],
       "related": [
         "PRD-001",
@@ -9787,7 +9787,7 @@
       },
       "evidence": [
         "frontend/src/App.tsx:590",
-        "src/products/products.controller.ts:193",
+        "src/products/products.controller.ts:218",
         "frontend/src/pages/ProductsPage.tsx:196",
         "frontend/src/pages/ProductsPage.tsx:783",
         "frontend/src/pages/ProductsPage.tsx:1367",
@@ -10521,9 +10521,9 @@
       "evidence": [
         "frontend/src/App.tsx:646",
         "frontend/src/App.tsx:654",
-        "src/products/products.controller.ts:63",
-        "src/products/products.controller.ts:202",
-        "src/products/products.controller.ts:204",
+        "src/products/products.controller.ts:64",
+        "src/products/products.controller.ts:227",
+        "src/products/products.controller.ts:229",
         "frontend/src/pages/ProductionRoutePage.tsx:49",
         "frontend/src/pages/ProductionRoutePage.tsx:100",
         "frontend/src/pages/ProductionRoutePage.tsx:111",
@@ -11856,10 +11856,10 @@
         "frontend/src/App.tsx:287",
         "frontend/src/App.tsx:585",
         "frontend/src/config/packages.ts:42",
-        "src/products/products.controller.ts:15",
-        "src/products/products.controller.ts:70",
-        "src/products/products.controller.ts:134",
-        "src/products/products.controller.ts:135",
+        "src/products/products.controller.ts:16",
+        "src/products/products.controller.ts:71",
+        "src/products/products.controller.ts:159",
+        "src/products/products.controller.ts:160",
         "frontend/src/pages/ProductsPage.tsx:160",
         "frontend/src/pages/ProductsPage.tsx:163",
         "frontend/src/pages/ProductsPage.tsx:289",
@@ -11871,8 +11871,8 @@
         "frontend/src/pages/ProductsPage.tsx:1219",
         "frontend/src/pages/ProductsPage.tsx:1222",
         "frontend/src/pages/ProductsPage.tsx:1229",
-        "src/products/products.service.ts:270",
-        "src/products/products.service.ts:275",
+        "src/products/products.service.ts:308",
+        "src/products/products.service.ts:313",
         "src/categories/categories.controller.ts:13"
       ],
       "related": [
@@ -12235,8 +12235,8 @@
         "frontend/src/App.tsx:624",
         "frontend/src/App.tsx:632",
         "frontend/src/App.tsx:632",
-        "src/products/products.controller.ts:202",
-        "src/products/products.controller.ts:204",
+        "src/products/products.controller.ts:227",
+        "src/products/products.controller.ts:229",
         "frontend/src/pages/ProductsPage.tsx:779",
         "frontend/src/pages/ProductsPage.tsx:1380",
         "frontend/src/components/products/ProductPatternTab.tsx:140",
@@ -12971,7 +12971,7 @@
         "frontend/src/App.tsx:636",
         "frontend/src/App.tsx:632",
         "frontend/src/App.tsx:629",
-        "src/products/products.controller.ts:68",
+        "src/products/products.controller.ts:69",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:25",
         "src/sales/sales.controller.ts:26",
@@ -12983,7 +12983,7 @@
         "src/sales/sales.service.ts:460",
         "src/sales/sales.service.ts:535",
         "frontend/src/pages/SalesPage.tsx:542",
-        "src/products/products.controller.ts:68",
+        "src/products/products.controller.ts:69",
         "frontend/src/pages/PosPage.tsx:95",
         "frontend/src/pages/PosPage.tsx:321",
         "frontend/src/utils/posManualDiscount.ts:11",
@@ -13634,9 +13634,9 @@
         "frontend/src/App.tsx:356",
         "frontend/src/App.tsx:592",
         "frontend/src/App.tsx:654",
-        "src/products/products.controller.ts:15",
-        "src/products/products.controller.ts:234",
-        "src/products/products.controller.ts:257",
+        "src/products/products.controller.ts:16",
+        "src/products/products.controller.ts:259",
+        "src/products/products.controller.ts:282",
         "frontend/src/pages/ProductsPage.tsx:169",
         "frontend/src/pages/ProductsPage.tsx:783",
         "frontend/src/pages/ProductsPage.tsx:1354",
@@ -13940,7 +13940,7 @@
       "evidence": [
         "frontend/src/components/SalesOrderDetail.tsx:1314",
         "src/customers/customers.controller.ts:79",
-        "src/products/products.controller.ts:68",
+        "src/products/products.controller.ts:69",
         "frontend/src/App.tsx:630",
         "frontend/src/App.tsx:638",
         "frontend/src/App.tsx:631",
@@ -13981,7 +13981,7 @@
         "frontend/src/components/SalesOrderDetail.tsx:1596",
         "frontend/src/components/SalesOrderDetail.tsx:1861",
         "src/customers/customers.controller.ts:79",
-        "src/products/products.controller.ts:68",
+        "src/products/products.controller.ts:69",
         "frontend/src/pages/CrmPage.tsx:1094",
         "frontend/src/pages/CrmPage.tsx:1107",
         "frontend/src/pages/CrmPage.tsx:1108",
@@ -14848,7 +14848,7 @@
         "frontend/src/App.tsx:624",
         "frontend/src/App.tsx:617",
         "frontend/src/App.tsx:625",
-        "src/products/products.controller.ts:68",
+        "src/products/products.controller.ts:69",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:33",
         "src/sales/sales.controller.ts:38",
@@ -14937,7 +14937,7 @@
       },
       "evidence": [
         "src/customers/customers.controller.ts:79",
-        "src/products/products.controller.ts:68",
+        "src/products/products.controller.ts:69",
         "frontend/src/App.tsx:638",
         "src/sales/sales.controller.ts:13",
         "src/sales/sales.controller.ts:98",
@@ -17109,8 +17109,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/products/products.controller.ts:74",
-        "src/products/products.controller.ts:123",
+        "src/products/products.controller.ts:75",
+        "src/products/products.controller.ts:148",
         "frontend/src/App.tsx:586",
         "frontend/src/pages/ProductsPage.tsx:289",
         "frontend/src/pages/ProductsPage.tsx:1057",
@@ -17174,7 +17174,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/products/products.controller.ts:176",
+        "src/products/products.controller.ts:201",
         "frontend/src/App.tsx:586",
         "frontend/src/pages/ProductsPage.tsx:363",
         "frontend/src/pages/ProductsPage.tsx:776",
@@ -17237,8 +17237,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/products/products.controller.ts:123",
-        "src/products/products.controller.ts:287",
+        "src/products/products.controller.ts:148",
+        "src/products/products.controller.ts:312",
         "frontend/src/App.tsx:587",
         "frontend/src/pages/CombosPage.tsx:231",
         "frontend/src/pages/CombosPage.tsx:240",
@@ -17430,8 +17430,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/products/products.controller.ts:29",
-        "src/products/products.controller.ts:38",
+        "src/products/products.controller.ts:30",
+        "src/products/products.controller.ts:39",
         "frontend/src/App.tsx:589",
         "frontend/src/pages/PackingSpecsPage.tsx:158",
         "frontend/src/pages/PackingSpecsPage.tsx:385",
@@ -17497,8 +17497,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/products/products.controller.ts:196",
-        "src/products/products.controller.ts:198",
+        "src/products/products.controller.ts:221",
+        "src/products/products.controller.ts:223",
         "frontend/src/App.tsx:586",
         "frontend/src/pages/ProductsPage.tsx:256",
         "frontend/src/pages/ProductsPage.tsx:406",
@@ -22656,8 +22656,8 @@
         "frontend/src/App.tsx:602",
         "frontend/src/App.tsx:298",
         "frontend/src/App.tsx:610",
-        "src/products/products.controller.ts:74",
-        "src/products/products.controller.ts:153",
+        "src/products/products.controller.ts:75",
+        "src/products/products.controller.ts:178",
         "frontend/src/pages/WebsiteProductsPage.tsx:42",
         "frontend/src/pages/WebsiteProductsPage.tsx:67",
         "frontend/src/pages/WebsiteProductsPage.tsx:240",
@@ -22726,7 +22726,7 @@
       },
       "evidence": [
         "frontend/src/App.tsx:589",
-        "src/products/products.controller.ts:142",
+        "src/products/products.controller.ts:167",
         "frontend/src/pages/WebsiteProductsPage.tsx:80",
         "frontend/src/pages/WebsiteProductsPage.tsx:97",
         "frontend/src/pages/WebsiteProductsPage.tsx:161",
@@ -22832,7 +22832,7 @@
         "frontend/src/App.tsx:602",
         "frontend/src/App.tsx:298",
         "frontend/src/App.tsx:610",
-        "src/products/products.controller.ts:74",
+        "src/products/products.controller.ts:75",
         "frontend/src/pages/WebsiteProductsPage.tsx:42",
         "frontend/src/pages/WebsiteProductsPage.tsx:302"
       ],
@@ -25785,8 +25785,8 @@
         "src/sales/sales.controller.ts:330",
         "src/sales/sales.controller.ts:174",
         "src/finance/finance.controller.ts:80",
-        "src/products/products.controller.ts:188",
-        "src/products/products.controller.ts:258",
+        "src/products/products.controller.ts:213",
+        "src/products/products.controller.ts:283",
         "frontend/src/pages/FinancePage.tsx:186",
         "src/planning/planning.controller.ts:127",
         "src/planning/planning.controller.ts:133",
@@ -25846,11 +25846,11 @@
         },
         {
           "title": "Fit/gap — Tạo biến thể bằng hậu tố SKU",
-          "description": "configurable verified (src/products/products.controller.ts:175)."
+          "description": "configurable verified (src/products/products.controller.ts:200)."
         },
         {
           "title": "Fit/gap — Khai báo BOM theo sản phẩm",
-          "description": "configurable verified (src/products/products.controller.ts:245)."
+          "description": "configurable verified (src/products/products.controller.ts:270)."
         },
         {
           "title": "Fit/gap — Tính nhu cầu vật tư theo PFO và BOM",
@@ -26059,8 +26059,8 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "src/products/products.controller.ts:258",
-        "src/products/products.controller.ts:205",
+        "src/products/products.controller.ts:283",
+        "src/products/products.controller.ts:230",
         "src/planning/planning.controller.ts:127",
         "src/planning/planning.controller.ts:133",
         "src/production/production.controller.ts:126",
@@ -26113,11 +26113,11 @@
         },
         {
           "title": "Fit/gap — Khai báo BOM theo sản phẩm",
-          "description": "configurable verified (src/products/products.controller.ts:245)."
+          "description": "configurable verified (src/products/products.controller.ts:270)."
         },
         {
           "title": "Fit/gap — Khai báo công đoạn theo sản phẩm",
-          "description": "configurable verified (src/products/products.controller.ts:192)."
+          "description": "configurable verified (src/products/products.controller.ts:217)."
         },
         {
           "title": "Fit/gap — Tính nhu cầu vật tư theo PFO và BOM",
@@ -26548,7 +26548,7 @@
       },
       "evidence": [
         "frontend/src/pages/WebsiteProductsPage.tsx:63",
-        "src/products/products.controller.ts:154",
+        "src/products/products.controller.ts:179",
         "src/sales/sales.controller.ts:174",
         "src/finance/finance.controller.ts:80",
         "frontend/src/pages/FinancePage.tsx:189",
@@ -26602,7 +26602,7 @@
         },
         {
           "title": "Fit/gap — Bật hoặc tắt cờ hiển thị sản phẩm từ màn hình ERP",
-          "description": "configurable verified (frontend/src/pages/WebsiteProductsPage.tsx:51, src/products/products.controller.ts:153)."
+          "description": "configurable verified (frontend/src/pages/WebsiteProductsPage.tsx:51, src/products/products.controller.ts:178)."
         },
         {
           "title": "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",

@@ -121,9 +121,9 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:584",
             "frontend/src/App.tsx:286",
-            "src/products/products.controller.ts:74",
-            "src/products/products.controller.ts:116",
-            "src/products/products.controller.ts:176",
+            "src/products/products.controller.ts:75",
+            "src/products/products.controller.ts:141",
+            "src/products/products.controller.ts:201",
             "frontend/src/pages/ProductsPage.tsx:160",
             "frontend/src/pages/ProductsPage.tsx:237",
             "src/common/utils/catalog-delete.util.ts:58",
@@ -311,8 +311,8 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "frontend/src/App.tsx:584",
-            "src/products/products.controller.ts:230",
-            "src/products/products.controller.ts:246",
+            "src/products/products.controller.ts:255",
+            "src/products/products.controller.ts:271",
             "frontend/src/pages/ProductsPage.tsx:250",
             "frontend/src/pages/ProductsPage.tsx:291",
         ],
