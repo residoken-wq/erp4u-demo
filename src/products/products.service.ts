@@ -1,6 +1,6 @@
-import { Injectable, ForbiddenException, NotFoundException, Inject, Optional, forwardRef, BadRequestException, ConflictException, OnModuleInit } from '@nestjs/common';
+import { PayloadTooLargeException, Injectable, ForbiddenException, NotFoundException, Inject, Optional, forwardRef, BadRequestException, ConflictException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DeepPartial, In } from 'typeorm';
+import { Repository, DeepPartial, In, SelectQueryBuilder } from 'typeorm';
 import { Product } from './product.entity';
 import { BOM } from '../bom/bom.entity';
 import { ProductComponent } from './product-component.entity';
@@ -40,6 +40,16 @@ import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-
 import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
 import { WEBSITE_SERVICE, WebsiteProductConfigBridge } from '../common/extension-points';
 import { INTERNAL_PRODUCTION_CUSTOMER_NAME, excludeInternalProductionSql } from '../sales/internal-production-order';
+
+/** Giới hạn an toàn bản in: cả tập nằm trong RAM server và được FE dựng thành một trang HTML; 20.000 dòng đủ cho kho thực tế. */
+export const PRODUCT_PRINT_MAX_ROWS = 20000;
+function toPrintRow(product: any) {
+    const { id, sku, name, cost_price, base_price, quantity_in_stock, booking_stock, approved_booking_stock, display_booking_stock, display_approved_booking_stock, image_url } = product;
+    const row: Record<string, unknown> = { id, sku, name, cost_price, base_price, quantity_in_stock, booking_stock, approved_booking_stock, display_booking_stock, display_approved_booking_stock, image_url };
+    // Trường booking đã bị gỡ (thiếu quyền) thì không trả khoá rỗng.
+    for (const k of Object.keys(row)) if (row[k] === undefined) delete row[k];
+    return row;
+}
 
 @Injectable()
 export class ProductsService implements OnModuleInit {
@@ -425,28 +435,12 @@ export class ProductsService implements OnModuleInit {
     )`;
     }
 
-    async findPage(
-        params: ProductPageParams,
-        opts: { withBooking?: boolean; canViewCost?: boolean } = {},
-    ): Promise<{ items: any[]; total: number }> {
-        const withBooking = !!opts.withBooking;
-        const computedSort = params.sortField === 'booking' || params.sortField === 'approved_booking';
-        if (computedSort && !withBooking) {
-            throw new ForbiddenException('Cần gói Sản xuất và quyền PRODUCTION:view để sắp xếp theo booking.');
-        }
-        if (params.duplicates) {
-            if (computedSort) throw new BadRequestException('duplicates chỉ sắp xếp theo name|sku|id.');
-            const result = await this.findDuplicatesPage(params, opts);
-            await this.applyBookingVisibility(result.items, withBooking, params.month);
-            return result;
-        }
-        if (params.rootsOnly || params.mode === 'ROOT') {
-            if (computedSort) throw new BadRequestException('roots_only chỉ sắp xếp theo name|sku|id.');
-            const result = await this.findRootsPage(params, opts);
-            await this.applyBookingVisibility(result.items, withBooking, params.month);
-            return result;
-        }
-        const qb = this.productRepo.createQueryBuilder('p');
+    /** Bộ lọc chung cho ?page= và in toàn tập (không gồm duplicates/ROOT). */
+    private buildPageFilter(
+        params: Pick<ProductPageParams, 'activeOnly' | 'categoryId' | 'kind' | 'q' | 'mode'>,
+        repo: Repository<Product> = this.productRepo,
+    ) {
+        const qb = repo.createQueryBuilder('p');
         if (params.activeOnly) qb.andWhere('p.is_active = true');
         if (params.mode === 'MAIN') qb.andWhere(`p.product_type IS DISTINCT FROM 'SEMI_FINISHED'`);
         else if (params.mode === 'SEMI') qb.andWhere(`p.product_type = 'SEMI_FINISHED'`);
@@ -458,8 +452,15 @@ export class ProductsService implements OnModuleInit {
             const pattern = `%${escapeLike(params.q.toLowerCase())}%`;
             qb.andWhere(`(LOWER(p.name) LIKE :q ESCAPE '\\' OR LOWER(p.sku) LIKE :q ESCAPE '\\')`, { q: pattern });
         }
-        const total = await qb.getCount();
+        return qb;
+    }
 
+    /** Chọn id theo đúng thứ tự của trang (kể cả sort booking theo tháng). */
+    private orderedPageIds(
+        qb: SelectQueryBuilder<Product>,
+        params: Pick<ProductPageParams, 'sortField' | 'sortDir' | 'month'>,
+    ) {
+        const computedSort = params.sortField === 'booking' || params.sortField === 'approved_booking';
         qb.select('p.id', 'id');
         if (computedSort) {
             let expr: string;
@@ -481,7 +482,79 @@ export class ProductsService implements OnModuleInit {
             qb.orderBy(`p.${params.sortField}`, params.sortDir);
             if (params.sortField !== 'id') qb.addOrderBy('p.id', 'DESC');
         }
-        const idRows = await qb
+        return qb;
+    }
+
+    /**
+     * In toàn tập (PAGING-PR7): cùng bộ lọc/sort với findPage, không phân trang. Chọn toàn bộ id
+     * (đã sắp xếp) bằng MỘT truy vấn trong giao dịch REPEATABLE READ, rồi nạp dữ liệu theo lô 500.
+     * Vượt maxRows thì ném 413 trước khi nạp dữ liệu. Booking theo quyền như findPage.
+     */
+    async findPrintSet(
+        params: Omit<ProductPageParams, 'page' | 'pageSize'>,
+        opts: { withBooking?: boolean } = {},
+        maxRows = PRODUCT_PRINT_MAX_ROWS,
+    ) {
+        const withBooking = !!opts.withBooking;
+        const computedSort = params.sortField === 'booking' || params.sortField === 'approved_booking';
+        if (computedSort && !withBooking) {
+            throw new ForbiddenException('Cần gói Sản xuất và quyền PRODUCTION:view để sắp xếp theo booking.');
+        }
+        if (params.duplicates || params.rootsOnly || params.mode === 'ROOT') {
+            throw new BadRequestException('In toàn tập chưa hỗ trợ chế độ nhóm trùng hoặc cây gốc.');
+        }
+        // TypeORM binds both repositories to the transaction's QueryRunner.
+        return this.productRepo.manager.transaction('REPEATABLE READ', async manager => {
+            const products = manager.getRepository(Product);
+            const components = manager.getRepository(ProductComponent);
+            const qb = this.orderedPageIds(this.buildPageFilter(params, products), params);
+            const idRows = await qb.limit(maxRows + 1).getRawMany<{ id: number }>();
+            if (idRows.length > maxRows) {
+                throw new PayloadTooLargeException(`Có hơn ${maxRows} sản phẩm khớp bộ lọc; hãy lọc thu hẹp trước khi in.`);
+            }
+            const ids = idRows.map(r => Number(r.id));
+            const items: ReturnType<typeof toPrintRow>[] = [];
+            for (let i = 0; i < ids.length; i += 500) {
+                const chunk = ids.slice(i, i + 500);
+                const rows = await products.find({
+                    where: { id: In(chunk) },
+                    select: ['id', 'sku', 'name', 'product_type', 'cost_price', 'base_price', 'quantity_in_stock', 'booking_stock', 'approved_booking_stock', 'image_url'],
+                });
+                const byId = new Map(rows.map(r => [Number(r.id), r]));
+                const ordered = chunk.map(id => byId.get(id)).filter((r): r is Product => !!r);
+                await this.populateComboDescriptions(ordered, components);
+                await this.applyBookingVisibility(ordered, withBooking, params.month, products);
+                items.push(...ordered.map(toPrintRow));
+            }
+            return { items, total: items.length };
+        });
+    }
+
+    async findPage(
+        params: ProductPageParams,
+        opts: { withBooking?: boolean; canViewCost?: boolean } = {},
+    ): Promise<{ items: any[]; total: number }> {
+        const withBooking = !!opts.withBooking;
+        const computedSort = params.sortField === 'booking' || params.sortField === 'approved_booking';
+        if (computedSort && !withBooking) {
+            throw new ForbiddenException('Cần gói Sản xuất và quyền PRODUCTION:view để sắp xếp theo booking.');
+        }
+        if (params.duplicates) {
+            if (computedSort) throw new BadRequestException('duplicates chỉ sắp xếp theo name|sku|id.');
+            const result = await this.findDuplicatesPage(params, opts);
+            await this.applyBookingVisibility(result.items, withBooking, params.month);
+            return result;
+        }
+        if (params.rootsOnly || params.mode === 'ROOT') {
+            if (computedSort) throw new BadRequestException('roots_only chỉ sắp xếp theo name|sku|id.');
+            const result = await this.findRootsPage(params, opts);
+            await this.applyBookingVisibility(result.items, withBooking, params.month);
+            return result;
+        }
+        const qb = this.buildPageFilter(params);
+        const total = await qb.getCount();
+
+        const idRows = await this.orderedPageIds(qb, params)
             .offset((params.page - 1) * params.pageSize)
             .limit(params.pageSize)
             .getRawMany<{ id: number }>();
@@ -494,10 +567,15 @@ export class ProductsService implements OnModuleInit {
     }
 
     /** Có quyền: gắn số booking hiển thị; thiếu quyền: bỏ mọi trường booking. */
-    private async applyBookingVisibility(items: any[], withBooking: boolean, month?: string) {
+    private async applyBookingVisibility(
+        items: any[],
+        withBooking: boolean,
+        month?: string,
+        repo: Repository<Product> = this.productRepo,
+    ) {
         if (items.length === 0) return;
         if (withBooking) {
-            await this.attachDisplayBooking(items, items.map(it => Number(it.id)), month);
+            await this.attachDisplayBooking(items, items.map(it => Number(it.id)), month, repo);
             return;
         }
         for (const item of items) {
@@ -509,7 +587,12 @@ export class ProductsService implements OnModuleInit {
     }
 
     /** Không chọn tháng: số lưu sẵn (như FE cũ). Chọn tháng: số theo lô cho đúng id trang; SP không có booking = 0. */
-    private async attachDisplayBooking(items: any[], ids: number[], month?: string) {
+    private async attachDisplayBooking(
+        items: any[],
+        ids: number[],
+        month?: string,
+        repo: Repository<Product> = this.productRepo,
+    ) {
         if (!month) {
             for (const it of items) {
                 it.display_booking_stock = Number(it.booking_stock) || 0;
@@ -517,7 +600,7 @@ export class ProductsService implements OnModuleInit {
             }
             return;
         }
-        const rows = await this.productRepo.createQueryBuilder('p')
+        const rows = await repo.createQueryBuilder('p')
             .select('p.id', 'id')
             .addSelect('bk.booked', 'booked')
             .addSelect('bk.approved', 'approved')
@@ -813,7 +896,7 @@ export class ProductsService implements OnModuleInit {
         return params.page !== undefined ? { items, total } : items;
     }
 
-    async populateComboDescriptions(products: any[]) {
+    async populateComboDescriptions(products: any[], componentRepo: Repository<ProductComponent> = this.componentRepo) {
         // Callers pass either products or order items with a product relation.
         const comboProducts = products
             .filter(item => item.product_type === 'COMBO' || item.product?.product_type === 'COMBO')
@@ -824,7 +907,7 @@ export class ProductsService implements OnModuleInit {
         const batchSize = 1000;
 
         for (let offset = 0; offset < productIds.length; offset += batchSize) {
-            const batch = await this.componentRepo.find({
+            const batch = await componentRepo.find({
                 where: { parent_product: { id: In(productIds.slice(offset, offset + batchSize)) } },
                 relations: ['child_product'],
                 loadRelationIds: { relations: ['parent_product'] },

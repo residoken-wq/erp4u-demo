@@ -1,4 +1,4 @@
-import { DataSource } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { TenantContext } from '../../common/tenancy/tenant-context';
 import { buildDataSourceOptions } from '../../database/data-source';
 import { ProductComponent } from '../product-component.entity';
@@ -254,6 +254,103 @@ describe('Products page SQL (PAGING-PR3)', () => {
       const asc = await book({ month: '2026-11', sort: 'approved_booking:asc', page_size: '100' });
       expect(asc.items.map(x => x.display_approved_booking_stock)).toEqual(
         [...asc.items.map(x => x.display_approved_booking_stock)].sort((a, b) => a - b));
+    });
+  });
+
+  describe('print export (PAGING-PR7)', () => {
+    const page = (raw: any, inactive = true) => service.findPage(parseProductPageQuery({ page: '1', ...raw }, inactive));
+    const exp = (canView: boolean, mode: string, inactive?: string, q?: string, sort?: string, category?: string, kind?: string): Promise<any> =>
+      controller(canView).exportPrint({ user: { id: 1 } }, 'print', mode, inactive, q, sort, category, kind);
+
+    it.each([
+      ['true', undefined, undefined, undefined, undefined],
+      ['false', undefined, 'name:asc', undefined, undefined],
+      ['true', 'Nhóm Demo', 'sku:desc', undefined, 'STANDARD'],
+      ['true', 'Nhóm Demo', 'name:desc', 'A', 'COMBO'],
+      ['true', undefined, 'id:asc', 'B', undefined],
+    ])('row count equals paged total and order equals concatenated pages (%s,%s,%s,%s,%s)', async (inactive, q, sort, cat, kind) => {
+      const category = cat === 'A' ? String(categoryA) : cat === 'B' ? String(categoryB) : undefined;
+      const printed = await exp(true, 'full', inactive, q, sort, category, kind);
+      const got: any[] = [];
+      let total = -1;
+      for (let p = 1; p <= 20; p++) {
+        const r: any = await controller(true).findAll({ user: { id: 1 } }, inactive, undefined, String(p), '3', q, sort, category, kind);
+        total = r.total;
+        got.push(...r.items);
+        if (r.items.length === 0) break;
+      }
+      expect(printed.items).toHaveLength(total);
+      expect(printed.total).toBe(total);
+      expect(printed.items.map(x => x.id)).toEqual(got.map(x => x.id));
+    });
+
+    it('matches the legacy full list order (all rows, no loss)', async () => {
+      const all = await exp(true, 'full', 'true');
+      expect(all.items.map(x => x.id)).toEqual((await service.findAll({ activeOnly: false })).map(x => x.id));
+    });
+
+    it('returns only print fields after computing combo stock', async () => {
+      const result = await exp(true, 'full', 'true', 'TEST-COMBO-1');
+      expect(result.total).toBe(1);
+      const [row] = result.items;
+      // Harness không có gói Sản xuất/PRODUCTION:view nên mọi trường booking bị gỡ (PAGING-PR4).
+      expect(Object.keys(row).sort()).toEqual([
+        'id', 'sku', 'name', 'cost_price', 'base_price', 'image_url', 'quantity_in_stock',
+      ].sort());
+      expect(Number(row.quantity_in_stock)).toBe(1);
+      expect(Number(row.cost_price)).toBe(5);
+    });
+
+    it.each([true, false])('hide_prices removes all costs with canViewCost=%s', async canView => {
+      const r = await exp(canView, 'hide_prices', 'true');
+      expect(r.total).toBe(17);
+      expect(JSON.stringify(r)).not.toMatch(/cost_price|profit_margin/);
+    });
+
+    it('rejects full without cost permission', async () => {
+      await expect(exp(false, 'full', 'true')).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('accepts six rows at the cap and rejects six before loading details', async () => {
+      const params = parseProductPageQuery({ page: '1', q: 'TEST-00', category_id: String(categoryA) }, true);
+      // TEST-001..009 excluding 006 and 007, and excluding inactive 005 when activeOnly.
+      const six = { ...params, activeOnly: true };
+      expect((await service.findPrintSet(six, {}, 6)).total).toBe(6);
+      const find = jest.spyOn(Repository.prototype, 'find');
+      try {
+        await expect(service.findPrintSet(six, {}, 5)).rejects.toMatchObject({ status: 413 });
+        expect(find).not.toHaveBeenCalled();
+      } finally {
+        find.mockRestore();
+      }
+    });
+
+    it('keeps tied names in page order across page and 500-row batch boundaries', async () => {
+      const products = ds.getRepository(Product);
+      const q = 'Demo PR7 batch';
+      const rows = Array.from({ length: 501 }, (_, i) => ({
+        sku: 'DEMO-PR7-' + i, name: q + ' ' + String(Math.floor((i + 1) / 2)).padStart(3, '0'),
+        cost_price: 1,
+      }));
+      await products.insert(rows);
+      try {
+        const expected: number[] = [];
+        for (let n = 1; n <= 6; n++) {
+          const r = await page({ q, page: String(n), page_size: '100', sort: 'name:asc' });
+          expected.push(...r.items.map(row => row.id));
+        }
+        const printed = await exp(true, 'full', 'true', q, 'name:asc');
+        const ids = printed.items.map(row => row.id);
+        expect(printed.total).toBe(501);
+        expect(new Set(ids).size).toBe(501);
+        expect(ids).toEqual(expected);
+        for (const boundary of [100, 500]) {
+          expect(printed.items[boundary - 1].name).toBe(printed.items[boundary].name);
+          expect(ids[boundary - 1]).toBeGreaterThan(ids[boundary]);
+        }
+      } finally {
+        await products.delete({ sku: In(rows.map(row => row.sku)) });
+      }
     });
   });
 });
