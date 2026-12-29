@@ -64,6 +64,12 @@ export class TasksController {
   }
 
   @AuthOnly()
+  @Get('my-running-timer')
+  getMyRunningTimer(@Req() req: any) {
+    return this.s.getMyRunningTimer(req.user);
+  }
+
+  @AuthOnly()
   @Post()
   create(@Body() b: any, @Req() req: any) {
     return this.s.create(b, req.user);

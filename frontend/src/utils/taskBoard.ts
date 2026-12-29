@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { getProjectProgress } from './projectProgress.ts';
 
 export type BoardStatus = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE';
 
@@ -153,10 +154,8 @@ export function dashboardCounts(projects: any[], tasks: any[], now: Date = new D
     };
 }
 
-export function projectProgress(project: { tasks?: BoardTask[] }): number {
-    const list = project.tasks || [];
-    if (!list.length) return 0;
-    return Math.round((list.filter(isDone).length / list.length) * 100);
+export function projectProgress(project: { status?: string | null; tasks?: BoardTask[] }): number {
+    return getProjectProgress(project).percent;
 }
 
 export interface AttentionRow {

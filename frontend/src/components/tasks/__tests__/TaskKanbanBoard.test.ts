@@ -8,6 +8,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as labels from '../../../utils/projectLabels.ts';
 import * as taskBoard from '../../../utils/taskBoard.ts';
+import * as brand from '../../../theme/brand.ts';
 
 const { createElement: h } = React;
 const Box = ({ children }: React.PropsWithChildren) => h('div', null, children);
@@ -20,11 +21,19 @@ async function loadKanbanBoard() {
     Avatar: ({ children, style }: any) => h('span', { 'data-avatar': 'true', style }, children),
     Button: ({ children, onClick }: any) => h('button', { type: 'button', onClick }, children),
     Badge: ({ count }: any) => h('span', { 'data-badge': String(count) }, String(count)),
-    Checkbox: ({ children }: any) => h('label', null, children),
-    Empty: () => h('div', { 'data-empty': 'true' }),
+    Checkbox: ({ checked, onChange, children }: any) =>
+      h('label', null, h('input', { type: 'checkbox', checked: Boolean(checked), onChange: (e: any) => onChange?.({ target: { checked: e.currentTarget.checked } }) }), children),
+    Empty: ({ description }: any) => h('div', { 'data-empty': 'true' }, description),
     Input: () => h('input'),
-    Segmented: () => h('div'),
-    Select: () => h('div'),
+    Segmented: ({ value, options = [], onChange }: any) =>
+      h('div', { 'data-segmented': 'true', 'data-value': value },
+        options.map((opt: any) => h('button', { key: opt.value, type: 'button', 'data-scope': opt.value, onClick: () => onChange?.(opt.value) }, opt.label)),
+      ),
+    Select: ({ value, placeholder, options = [], onChange }: any) =>
+      h('select', { 'aria-label': placeholder, value: value ?? '', onChange: (e: any) => onChange?.(e.currentTarget.value || undefined) },
+        h('option', { value: '' }, '--'),
+        options.map((opt: any) => h('option', { key: opt.value, value: opt.value }, opt.label)),
+      ),
     Space: ({ children, style }: any) => h('div', { style }, children),
     Tag: ({ children, style }: any) => h('span', { style }, children),
     Tooltip: ({ children }: any) => h('span', null, children),
@@ -52,6 +61,7 @@ async function loadKanbanBoard() {
     '../../utils/api': { default: { put: async () => ({ data: {} }) }, __esModule: true },
     '../../utils/projectLabels': labels,
     '../../utils/taskBoard': taskBoard,
+    '../../theme/brand': brand,
   };
 
   const compiled: any = { exports: {} };
@@ -108,6 +118,65 @@ test('TaskKanbanBoard renders 4 flexible columns (>=220px) and wraps long card t
     assert.equal(titleEl.style.wordBreak, 'break-word');
     const cardEl = titleEl.parentElement as HTMLElement;
     assert.equal(cardEl.style.overflow, 'hidden');
+
+    await act(async () => { root.unmount(); });
+  } finally {
+    g.window = prev.window;
+    g.document = prev.document;
+    g.IS_REACT_ACT_ENVIRONMENT = prev.act;
+    if (prev.window === undefined) delete g.window;
+    if (prev.document === undefined) delete g.document;
+    dom.window.close();
+  }
+});
+
+test('TaskKanbanBoard shows small active filter hint in empty columns when Kanban filters are active', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
+  const g = globalThis as any;
+  const prev = { window: g.window, document: g.document, act: g.IS_REACT_ACT_ENVIRONMENT };
+  g.window = dom.window;
+  g.document = dom.window.document;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+
+  try {
+    const Board = await loadKanbanBoard();
+    const root = createRoot(dom.window.document.getElementById('root')!);
+    const tasks = [
+      { id: 1, title: 'Việc Demo 1', status: 'TODO', priority: 'LOW', assignee_id: 99, due_date: dayjs().add(3, 'day').toISOString() },
+    ];
+
+    await act(async () => {
+      root.render(h(Board, { tasks, currentUserId: 5, canUpdate: true, canViewAll: true, fixedProjectId: 1, onOpenTask: () => {} }));
+    });
+
+    const doc = dom.window.document;
+    assert.doesNotMatch(doc.body.textContent || '', /Đang bật lọc Kanban/);
+
+    // Bật "Việc của tôi"
+    const mineBtn = doc.querySelector('button[data-scope="MINE"]') as HTMLButtonElement;
+    await act(async () => { mineBtn.click(); });
+    assert.match(doc.body.textContent || '', /Đang bật lọc Kanban: Việc của tôi/);
+
+    // Chọn Mức độ = Cao + Chỉ quá hạn
+    const prioritySelect = doc.querySelector('select[aria-label="Mức độ"]') as HTMLSelectElement;
+    await act(async () => {
+      prioritySelect.value = 'HIGH';
+      prioritySelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    });
+    const overdueCheckbox = doc.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => { overdueCheckbox.click(); });
+
+    assert.match(doc.body.textContent || '', /Đang bật lọc Kanban: Việc của tôi, Mức độ: Cao, Chỉ quá hạn/);
+
+    // Tắt hết lọc -> dòng nhắc biến mất
+    const allBtn = doc.querySelector('button[data-scope="ALL"]') as HTMLButtonElement;
+    await act(async () => { allBtn.click(); });
+    await act(async () => {
+      prioritySelect.value = '';
+      prioritySelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    });
+    await act(async () => { overdueCheckbox.click(); });
+    assert.doesNotMatch(doc.body.textContent || '', /Đang bật lọc Kanban/);
 
     await act(async () => { root.unmount(); });
   } finally {

@@ -4,6 +4,7 @@ import { PlusOutlined, DeleteOutlined, EditOutlined, FolderOutlined, ProjectOutl
 import { useNavigate } from 'react-router-dom';
 import { PROJECT_STATUS_COLORS, getApiErrorMessage, projectStatusLabel } from '../utils/projectLabels';
 import { countProjectAttention, filterProjectList, getProjectAttentionKind, ProjectAttentionFilter } from '../utils/projectListFilters';
+import { getProjectProgress } from '../utils/projectProgress';
 import { brandColors, TEXT_MUTED_AA } from '../theme/brand';
 import api from '../utils/api';
 import dayjs from 'dayjs';
@@ -184,15 +185,8 @@ const ProjectsPage: React.FC = () => {
         return name.substring(0, 2).toUpperCase();
     };
 
-    // Calculate progress based on real tasks
-    const getProgress = (p: any) => {
-        if (p.status === 'COMPLETED') return 100;
-        if (p.tasks && p.tasks.length > 0) {
-            const doneTasks = p.tasks.filter((t: any) => t.status === 'DONE').length;
-            return Math.round((doneTasks / p.tasks.length) * 100);
-        }
-        return 0;
-    };
+    // Calculate progress based on real tasks via shared helper
+    const getProgress = (p: any) => getProjectProgress(p);
 
     const columns = [
         {
@@ -256,19 +250,22 @@ const ProjectsPage: React.FC = () => {
             title: 'Tiến độ',
             width: 160,
             render: (r: any) => {
-                const percent = getProgress(r);
+                const progress = getProgress(r);
+                if (!progress.hasTasks && r.status !== 'COMPLETED') {
+                    return <Text style={{ fontSize: 13, color: TEXT_MUTED_AA }}>{progress.label}</Text>;
+                }
                 return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Progress
-                            percent={percent}
+                            percent={progress.percent}
                             size="small"
                             showInfo={false}
-                            strokeColor={percent === 100 ? '#52c41a' : brandColors.navy}
-                            status={r.status === 'ACTIVE' && percent < 100 ? 'active' : 'normal'}
+                            strokeColor={progress.percent === 100 ? '#52c41a' : brandColors.navy}
+                            status={r.status === 'ACTIVE' && progress.percent < 100 ? 'active' : 'normal'}
                             style={{ flex: 1, margin: 0, minWidth: 64 }}
                         />
-                        <Text style={{ fontSize: 13, fontWeight: 500, fontVariantNumeric: 'tabular-nums', minWidth: 36, textAlign: 'right', color: percent === 100 ? '#15803D' : '#1E293B' }}>
-                            {percent}%
+                        <Text style={{ fontSize: 13, fontWeight: 500, fontVariantNumeric: 'tabular-nums', minWidth: 36, textAlign: 'right', color: progress.percent === 100 ? '#15803D' : '#1E293B' }}>
+                            {progress.label}
                         </Text>
                     </div>
                 );
@@ -482,17 +479,32 @@ const ProjectsPage: React.FC = () => {
                                     </div>
 
                                     <div style={{ marginBottom: 16, marginTop: 'auto' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                                            <Text style={{ fontSize: 13, fontWeight: 500, color: TEXT_MUTED_AA }}>Tiến độ</Text>
-                                            <Text strong style={{ fontSize: 13, color: getProgress(r) === 100 ? '#15803D' : brandColors.navy }}>{getProgress(r)}%</Text>
-                                        </div>
-                                        <Progress 
-                                            percent={getProgress(r)} 
-                                            showInfo={false} 
-                                            size="small" 
-                                            status={r.status === 'ACTIVE' && getProgress(r) < 100 ? 'active' : 'normal'} 
-                                            strokeColor={getProgress(r) === 100 ? '#52c41a' : brandColors.navy}
-                                        />
+                                        {(() => {
+                                            const progress = getProgress(r);
+                                            if (!progress.hasTasks && r.status !== 'COMPLETED') {
+                                                return (
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                        <Text style={{ fontSize: 13, fontWeight: 500, color: TEXT_MUTED_AA }}>Tiến độ</Text>
+                                                        <Text style={{ fontSize: 13, color: TEXT_MUTED_AA }}>{progress.label}</Text>
+                                                    </div>
+                                                );
+                                            }
+                                            return (
+                                                <>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                                                        <Text style={{ fontSize: 13, fontWeight: 500, color: TEXT_MUTED_AA }}>Tiến độ</Text>
+                                                        <Text strong style={{ fontSize: 13, color: progress.percent === 100 ? '#15803D' : brandColors.navy }}>{progress.label}</Text>
+                                                    </div>
+                                                    <Progress
+                                                        percent={progress.percent}
+                                                        showInfo={false}
+                                                        size="small"
+                                                        status={r.status === 'ACTIVE' && progress.percent < 100 ? 'active' : 'normal'}
+                                                        strokeColor={progress.percent === 100 ? '#52c41a' : brandColors.navy}
+                                                    />
+                                                </>
+                                            );
+                                        })()}
                                     </div>
 
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f0f0f0', paddingTop: 16, marginTop: 8 }}>
