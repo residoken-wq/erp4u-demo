@@ -97,6 +97,8 @@ const ProjectDetailPage: React.FC = () => {
     const fetchSeq = React.useRef(0);
     const timerFetchSeq = React.useRef(0);
     const currentIdRef = React.useRef(id);
+    // Một dòng chỉ có một lần sửa nhanh đang lưu: tránh rollback/fetch của lượt cũ đè lượt mới.
+    const quickPatchBusy = React.useRef(new Set<number>());
     currentIdRef.current = id;
     const prevProjectIdRef = React.useRef(id);
     const searchParamsKey = searchParams.toString();
@@ -404,6 +406,8 @@ const ProjectDetailPage: React.FC = () => {
 
     const handleQuickTaskPatch = async (task: any, field: 'assignee_id' | 'due_date', value: number | string | null) => {
         if (!getTaskEditAccess(task, currentUser?.id, canUpdate).canFullEdit) return;
+        if (quickPatchBusy.current.has(task.id)) return;
+        quickPatchBusy.current.add(task.id);
         const pid = id;
         const before = { assignee_id: task.assignee_id ?? null, assignee: task.assignee ?? null, due_date: task.due_date ?? null };
         const patchLocal = (patch: any) => setProject((p: any) => p
@@ -426,6 +430,7 @@ const ProjectDetailPage: React.FC = () => {
             }
             message.error(getApiErrorMessage(e, 'Không thể lưu thay đổi'));
         } finally {
+            quickPatchBusy.current.delete(task.id);
             setUpdatingTaskId((cur) => (cur === task.id ? null : cur));
         }
     };
@@ -553,6 +558,7 @@ const ProjectDetailPage: React.FC = () => {
                             placeholder="+ Gán"
                             value={r.assignee_id ?? u?.id ?? undefined}
                             loading={updatingTaskId === r.id}
+                            disabled={updatingTaskId === r.id}
                             style={{ width: 138, marginLeft: -7 }}
                             popupMatchSelectWidth={false}
                             options={users.map((x: any) => ({ value: x.id, label: x.full_name }))}
@@ -595,6 +601,7 @@ const ProjectDetailPage: React.FC = () => {
                                 placeholder="+ Đặt hạn"
                                 format="DD/MM/YY"
                                 allowClear
+                                disabled={updatingTaskId === r.id}
                                 style={{ width: 96, padding: '0 4px' }}
                                 value={r.due_date ? dayjs(r.due_date) : null}
                                 status={r.due_date && isTaskOverdue(r.due_date, r.status) ? 'error' : undefined}
