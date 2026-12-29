@@ -50,6 +50,8 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
     
     // --- PXK Từ Tồn Kho Modal State ---
     const [isPxkModalVisible, setIsPxkModalVisible] = React.useState(false);
+    const savingPxk = React.useRef(false);
+    const [isSavingPxk, setIsSavingPxk] = React.useState(false);
     const [pxkForm] = Form.useForm();
     const [pxkTargetItem, setPxkTargetItem] = React.useState<any>(null);
     
@@ -716,7 +718,9 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
     );
 
     const handlePxkSubmit = async () => {
-        if (!canCreateDelivery) return;
+        if (!canCreateDelivery || savingPxk.current) return;
+        savingPxk.current = true;
+        setIsSavingPxk(true);
         try {
             const values = await pxkForm.validateFields();
             if (!pxkTargetItem) return;
@@ -756,6 +760,9 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
             } else {
                 message.error('Lỗi khi tạo PXK');
             }
+        } finally {
+            savingPxk.current = false;
+            setIsSavingPxk(false);
         }
     };
 
@@ -820,6 +827,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                 open={isPxkModalVisible && canCreateDelivery}
                 onCancel={() => setIsPxkModalVisible(false)}
                 onOk={handlePxkSubmit}
+                confirmLoading={isSavingPxk}
                 okText="Tạo phiếu"
                 cancelText="Hủy"
                 destroyOnClose

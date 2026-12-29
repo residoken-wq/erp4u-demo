@@ -5,6 +5,7 @@ import {
   createPaymentRequestId,
   requestIdAfterSubmitError,
   resolveStableRequestId,
+  resolveVoucherAttempt,
 } from '../paymentRequestId.ts';
 
 test('createPaymentRequestId generates valid keys matching backend regex', () => {
@@ -31,6 +32,15 @@ test('resolveStableRequestId keeps existing valid ID across retries and rotates 
   const afterSuccessReset = resolveStableRequestId('', 'po-pay-10');
   assert.match(afterSuccessReset, CLIENT_REQUEST_ID_RE);
   assert.notEqual(afterSuccessReset, initial);
+});
+
+test('voucher retries reuse the ID only for the same content and form', () => {
+  const payload = { amount: 50, allocations: [{ amount: 50, poCode: 'PO-1' }] };
+  const first = resolveVoucherAttempt(null, payload);
+  const retry = resolveVoucherAttempt(first, { allocations: [{ poCode: 'PO-1', amount: 50 }], amount: 50 });
+  assert.equal(retry.id, first.id);
+  assert.notEqual(resolveVoucherAttempt(first, { ...payload, amount: 60 }).id, first.id);
+  assert.notEqual(resolveVoucherAttempt(null, payload).id, first.id);
 });
 
 test('inventory prefixes (inv-adj, inv-xfer) reuse the shared request-id util', () => {

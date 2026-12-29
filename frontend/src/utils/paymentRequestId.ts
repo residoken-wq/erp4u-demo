@@ -1,5 +1,15 @@
 const SAFE_PREFIX_RE = /[^A-Za-z0-9_-]+/g;
 
+export type VoucherAttempt = { content: string; id: string };
+
+export function resolveVoucherAttempt(previous: VoucherAttempt | null, payload: object): VoucherAttempt {
+  const content = JSON.stringify(payload, (_, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+  });
+  return { content, id: resolveStableRequestId(previous?.content === content ? previous.id : null, 'voucher') };
+}
+
 export const CLIENT_REQUEST_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**

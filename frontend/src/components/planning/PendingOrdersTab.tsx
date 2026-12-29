@@ -27,6 +27,9 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
     const [deliveryDateRange, setDeliveryDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
     const [customerSearch, setCustomerSearch] = useState('');
 
+    const confirmingDelivery = React.useRef(false);
+    const savingDelivery = React.useRef(false);
+    const [savingOrderId, setSavingOrderId] = useState<number | null>(null);
     const handleFulfillStock = async (order: any) => {
         if (!canCreateDelivery) return;
         // Chỉ gửi items có CONFIRMED booking hoặc có đủ tồn kho khả dụng
@@ -41,7 +44,10 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
             return;
         }
 
+        if (confirmingDelivery.current || savingDelivery.current) return;
+        confirmingDelivery.current = true;
         Modal.confirm({
+            afterClose: () => { confirmingDelivery.current = false; },
             title: `Xuất kho cho đơn ${order.order_code}?`,
             content: (
                 <div>
@@ -67,7 +73,9 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
             okText: 'Xuất kho',
             cancelText: 'Hủy',
             onOk: async () => {
-                if (!canCreateDelivery) return;
+                if (!canCreateDelivery || savingDelivery.current) return;
+                savingDelivery.current = true;
+                setSavingOrderId(order.id);
                 setLoading(true);
                 try {
                     const deliveryItems = eligibleItems.map((i: any) => ({
@@ -90,8 +98,11 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
                 } catch (e: any) {
                     const errMsg = e.response?.data?.message || 'Lỗi khi xuất kho';
                     message.error(errMsg);
+                } finally {
+                    savingDelivery.current = false;
+                    setSavingOrderId(null);
+                    setLoading(false);
                 }
-                setLoading(false);
             }
         });
     };
@@ -146,7 +157,8 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
                                 size="small"
                                 icon={<TruckOutlined />}
                                 onClick={() => handleFulfillStock(r)}
-                                disabled={r.has_pending_export}
+                                loading={savingOrderId === r.id}
+                                disabled={r.has_pending_export || loading || savingOrderId !== null}
                                 style={
                                     r.has_pending_export
                                         ? { borderRadius: 6, fontWeight: 500, opacity: 0.6 }

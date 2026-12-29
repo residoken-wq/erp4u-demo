@@ -675,7 +675,10 @@ const PurchasingPage: React.FC = () => {
         } catch (e) { console.error('Error refreshing PO receipts', e); }
     };
 
+    const savingMatrix = React.useRef(false);
+    const [isSavingMatrix, setIsSavingMatrix] = useState(false);
     const handleCreateMatrixReceipt = async () => {
+        if (savingMatrix.current || isDeliveryLoading) return;
         if (!canCreateReceipt || !currentPO || (!canCreateInventory && receiptStatusBlocked)) return;
         // Filter rows that have input
         const validRows = packingList.filter(r =>
@@ -687,6 +690,8 @@ const PurchasingPage: React.FC = () => {
 
         if (validRows.length === 0) return message.warning('Vui lòng nhập số lượng thực nhận vào cột "Giao"');
 
+        savingMatrix.current = true;
+        setIsSavingMatrix(true);
         try {
             await postReceiptDraft(currentPO.id, validRows.map(r => {
                 const poItems = canCreateInventory ? editingItems : currentPO.items;
@@ -711,13 +716,17 @@ const PurchasingPage: React.FC = () => {
             }), `Nhập kho (Matrix) từ PO ${currentPO.po_code}`);
             message.success('Đã tạo phiếu nhập kho (Draft)');
             // Clear inputs or Refresh
-            fetchDeliveryMatrix(currentPO.id);
+            await fetchDeliveryMatrix(currentPO.id);
             if (!canCreateInventory) {
                 void api.get(`/inventory/goods-receipt/po/${currentPO.id}`)
                     .then(({ data }) => setPoReceipts(Array.isArray(data) ? data : []))
                     .catch(console.error);
             }
         } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi tạo phiếu nhập'); }
+        finally {
+            savingMatrix.current = false;
+            setIsSavingMatrix(false);
+        }
     };
 
     // ----------------------------------------
@@ -1965,7 +1974,7 @@ const PurchasingPage: React.FC = () => {
                                         Theo dõi tiến độ giao hàng và tạo phiếu nhập kho.
                                     </span>
                                     <Space>
-                                        {canCreateReceipt && <Button type="primary" ghost size="small" disabled={!canCreateInventory && receiptStatusBlocked} onClick={handleCreateMatrixReceipt} loading={isDeliveryLoading}>+ Tạo Phiếu Kho (Theo Form)</Button>}
+                                        {canCreateReceipt && <Button type="primary" ghost size="small" disabled={!canCreateInventory && receiptStatusBlocked} onClick={handleCreateMatrixReceipt} loading={isSavingMatrix || isDeliveryLoading}>+ Tạo Phiếu Kho (Theo Form)</Button>}
                                         {(canCreate || canCreateInventory) && (() => {
                                             const totalReturnable = (poReturnableInfo?.receipt_items || []).reduce(
                                                 (sum: number, it: any) => sum + Number(it.returnable_quantity || 0),
