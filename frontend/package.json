@@ -195,7 +195,8 @@
     "src/pages/__tests__/ProjectDetailPage.filters.test.ts",
     "src/pages/__tests__/ProjectDetailPage.drawer.test.ts",
     "src/utils/__tests__/projectProgress.test.ts",
-    "src/utils/__tests__/bookingHideAvailableStock.test.ts"
+    "src/utils/__tests__/bookingHideAvailableStock.test.ts",
+    "src/components/__tests__/ProjectGantt.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

@@ -5,7 +5,16 @@ import dayjs from 'dayjs';
 import api from '../utils/api';
 import { message, Tag } from 'antd';
 import usePermission from '../hooks/usePermission';
-import { getApiErrorMessage, getTaskEditAccess, projectStatusColor, projectStatusLabel, taskStatusColor } from '../utils/projectLabels';
+import {
+    TASK_VERSION_CONFLICT_MESSAGE,
+    getApiErrorMessage,
+    getTaskEditAccess,
+    isTaskVersionConflict,
+    projectStatusColor,
+    projectStatusLabel,
+    taskStatusColor,
+    withTaskVersion,
+} from '../utils/projectLabels';
 import { splitGanttItems } from '../utils/projectGantt';
 
 interface ProjectGanttProps {
@@ -91,9 +100,9 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
     });
 
     const handleDateChange = async (task: Task) => {
+        const isMilestone = task.id.startsWith('m-');
         try {
             if (task.isDisabled) return false;
-            const isMilestone = task.id.startsWith('m-');
             const id = parseInt(task.id.split('-')[1]);
             const payload = {
                 start_date: task.start,
@@ -103,13 +112,19 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ tasks, milestones, onUpdate
             if (isMilestone) {
                 await api.put(`/projects/milestones/${id}`, payload);
             } else {
-                await api.put(`/tasks/${id}`, payload); // Need to ensure PUT /tasks/:id supports start_date
+                const sourceTask = tasks.find(t => Number(t.id) === id);
+                await api.put(`/tasks/${id}`, withTaskVersion(payload, sourceTask)); // Need to ensure PUT /tasks/:id supports start_date
             }
             message.success('Đã cập nhật tiến độ');
             if (onUpdate) onUpdate();
             return true;
         } catch (e) {
-            message.error(getApiErrorMessage(e, 'Không cập nhật được tiến độ'));
+            if (!isMilestone && isTaskVersionConflict(e)) {
+                message.warning(TASK_VERSION_CONFLICT_MESSAGE);
+                onUpdate?.();
+            } else {
+                message.error(getApiErrorMessage(e, 'Không cập nhật được tiến độ'));
+            }
             return false;
         }
     };

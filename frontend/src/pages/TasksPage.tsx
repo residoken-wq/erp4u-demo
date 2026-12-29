@@ -9,14 +9,17 @@ import useAiDraft from '../hooks/useAiDraft';
 import usePermission from '../hooks/usePermission';
 import { brandColors } from '../theme/brand';
 import {
+    TASK_VERSION_CONFLICT_MESSAGE,
     formatProjectCost,
     getApiErrorMessage,
     getTaskEditAccess,
+    isTaskVersionConflict,
     taskProjectLinks,
     isTaskOverdue,
     projectPriorityLabel,
     projectStatusLabel,
     taskStatusColor,
+    withTaskVersion,
 } from '../utils/projectLabels';
 import TaskKanbanBoard from '../components/tasks/TaskKanbanBoard';
 
@@ -74,7 +77,10 @@ const TasksPage: React.FC = () => {
             setTasks(resTasks.data);
             setUsers(resUsers.data);
             setProjects(resProjects.data);
-        } catch (e) { }
+            return Array.isArray(resTasks.data) ? resTasks.data : null;
+        } catch (e) {
+            return null;
+        }
         finally { setLoading(false); }
     };
 
@@ -150,14 +156,39 @@ const TasksPage: React.FC = () => {
 
     const editingAccess = getTaskEditAccess(editingTask, currentUser?.id, canUpdate);
 
-    const handleQuickStatusChange = async (taskId: number, status: string) => {
-        setUpdatingStatusId(taskId);
+    const reloadOnTaskConflict = async (err: any, taskId?: number): Promise<boolean> => {
+        if (!isTaskVersionConflict(err)) return false;
+        if (taskId == null) {
+            message.warning(TASK_VERSION_CONFLICT_MESSAGE);
+            await fetchData();
+            return true;
+        }
+        const reloaded = await fetchData();
+        const latest = reloaded?.find((t: any) => t.id === taskId);
+        if (latest) {
+            setEditingTask((current: any) => (current?.id === taskId ? latest : current));
+            message.warning('Việc này vừa được người khác sửa. Đã tải bản mới nhất; nội dung bạn đang nhập vẫn giữ, kiểm tra rồi lưu lại.');
+        } else {
+            message.warning(TASK_VERSION_CONFLICT_MESSAGE);
+            if (isModalOpen && editingTask?.id === taskId) {
+                setIsModalOpen(false);
+                setEditingTask(null);
+                form.resetFields();
+            }
+        }
+        return true;
+    };
+
+    const handleQuickStatusChange = async (task: any, status: string) => {
+        setUpdatingStatusId(task.id);
         try {
-            await api.put(`/tasks/${taskId}`, { status });
+            await api.put(`/tasks/${task.id}`, withTaskVersion({ status }, task));
             message.success('Đã cập nhật trạng thái');
             fetchData();
         } catch (e) {
-            message.error(getApiErrorMessage(e, 'Không thể cập nhật trạng thái'));
+            if (!(await reloadOnTaskConflict(e))) {
+                message.error(getApiErrorMessage(e, 'Không thể cập nhật trạng thái'));
+            }
         } finally {
             setUpdatingStatusId(null);
         }
@@ -166,10 +197,13 @@ const TasksPage: React.FC = () => {
     const handleSave = async (values: any) => {
         try {
             if (!isAiDraft && editingTask && editingAccess.isLimitedAssigneeEdit) {
-                await api.put(`/tasks/${editingTask.id}`, {
-                    status: values.status,
-                    description: values.description,
-                });
+                await api.put(
+                    `/tasks/${editingTask.id}`,
+                    withTaskVersion({
+                        status: values.status,
+                        description: values.description,
+                    }, editingTask),
+                );
                 message.success('Cập nhật thành công');
                 setIsModalOpen(false);
                 fetchData();
@@ -193,7 +227,7 @@ const TasksPage: React.FC = () => {
             }
 
             if (editingTask) {
-                await api.put(`/tasks/${editingTask.id}`, payload);
+                await api.put(`/tasks/${editingTask.id}`, withTaskVersion(payload, editingTask));
                 message.success('Cập nhật thành công');
             } else {
                 await api.post('/tasks', payload);
@@ -201,7 +235,10 @@ const TasksPage: React.FC = () => {
             }
             setIsModalOpen(false);
             fetchData();
-        } catch (e) { message.error(getApiErrorMessage(e, 'Lỗi lưu')); }
+        } catch (e) {
+            if (!isAiDraft && editingTask && (await reloadOnTaskConflict(e, editingTask.id))) return;
+            message.error(getApiErrorMessage(e, 'Lỗi lưu'));
+        }
     };
 
     const handleDelete = async (id: number) => {
@@ -231,7 +268,7 @@ const TasksPage: React.FC = () => {
                             loading={updatingStatusId === r.id}
                             style={{ width: 128, marginLeft: -7 }}
                             popupMatchSelectWidth={false}
-                            onChange={(val) => handleQuickStatusChange(r.id, val)}
+                            onChange={(val) => handleQuickStatusChange(r, val)}
                         >
                             {(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map(st => (
                                 <Option key={st} value={st}>
@@ -436,7 +473,7 @@ const TasksPage: React.FC = () => {
                             setIsModalOpen(true);
                         }}
                         onReload={() => fetchData()}
-                        onStatusChanged={(id, status) => setTasks(list => list.map(t => (t.id === id ? { ...t, status } : t)))}
+                        onStatusChanged={(id, status, version) => setTasks(list => list.map(t => (t.id === id ? { ...t, status, ...(version !== undefined ? { version } : {}) } : t)))}
                     />
                 )}
                 {viewMode === 'list' && (
