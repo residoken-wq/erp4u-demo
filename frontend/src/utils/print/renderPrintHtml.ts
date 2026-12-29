@@ -86,7 +86,9 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
   const bank = getCompanyBankInfo(c);
   const origin = branding.origin || '';
   const uploaded = (v: unknown) => sanitizePrintImageUrl(v, { apiUrl: branding.apiUrl });
-  const banner = uploaded(branding.print_header_banner || data.print_header_banner || c.PRINT_HEADER_BANNER) || origin + '/b2b_header_banner.png';
+  const banner = uploaded(branding.print_header_banner || data.print_header_banner || c.PRINT_HEADER_BANNER);
+  const showsCompany = !hidden.has('company_info')
+    && schema.rows.some(row => row.columns.some(col => col.blocks.some(b => b.type === 'company_info')));
   const stamp = uploaded(branding.company_stamp_image || data.company_stamp_image || c.COMPANY_STAMP_IMAGE);
   const footer = [
     branding.print_footer_note || data.print_footer_note || c.PRINT_CUSTOM_NOTE_FOOTER,
@@ -146,7 +148,9 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
     switch (kind) {
       case 'doc_title': return '<h1>' + interpolate(p.text ?? titles[type]) + '</h1>';
       case 'doc_meta': return `<b>${esc(data.order_code)}</b> · ${esc(counter?.timestamp || date(data.order_date))}`;
-      case 'logo': return `<img class="banner" alt="" src="${esc(banner)}">`;
+      case 'logo':
+        if (banner) return `<img class="banner" alt="" src="${esc(banner)}">`;
+        return showsCompany ? '' : `<strong>${esc(bank.companyName || '')}</strong>`;
       case 'company_info': return `<article><strong>${esc(seller)}</strong>
         ${line('Địa chỉ', c.COMPANY_ADDRESS)}${line('Điện thoại', c.COMPANY_PHONE)}${line('MST', bank.taxCode)}
         ${line('Email', agent.email || data.sale_email || c.COMPANY_EMAIL)}
