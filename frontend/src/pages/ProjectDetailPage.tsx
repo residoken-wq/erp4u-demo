@@ -4,12 +4,15 @@ import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOu
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     PROJECT_STATUS_COLORS,
+    TASK_VERSION_CONFLICT_MESSAGE,
     formatProjectCost,
     getApiErrorMessage,
     getTaskEditAccess,
     isTaskOverdue,
+    isTaskVersionConflict,
     projectStatusLabel,
     taskStatusColor,
+    withTaskVersion,
 } from '../utils/projectLabels';
 import {
     applyProjectTaskFiltersToSearchParams,
@@ -239,11 +242,12 @@ const ProjectDetailPage: React.FC = () => {
 
     const fetchProject = async () => {
         // Callback trễ của dự án cũ (vd. lưu Kanban xong sau khi đã chuyển dự án) không được huỷ lượt tải của dự án mới.
-        if (id !== currentIdRef.current) return;
+        if (id !== currentIdRef.current) return null;
         const seq = ++fetchSeq.current;
         const tSeq = ++timerFetchSeq.current;
         const pid = id;
         const stale = () => seq !== fetchSeq.current || pid !== currentIdRef.current;
+        let loadedProject: any = null;
         setLoading(true);
         try {
             const [resProject, resUsers, resCostSummary, resRunningTimers] = await Promise.all([
@@ -255,7 +259,8 @@ const ProjectDetailPage: React.FC = () => {
                     () => ({ ok: false as const, data: null }),
                 ),
             ]);
-            if (stale()) return;
+            if (stale()) return null;
+            loadedProject = resProject.data;
             setProject(resProject.data);
             setMilestones(resProject.data.milestones || []);
             setUsers(resUsers.data);
@@ -271,6 +276,7 @@ const ProjectDetailPage: React.FC = () => {
             }
         } catch (e) { if (!stale()) message.error(getApiErrorMessage(e, 'Không thể tải dữ liệu dự án')); }
         if (!stale()) setLoading(false);
+        return loadedProject;
     };
 
     useEffect(() => {
@@ -391,14 +397,39 @@ const ProjectDetailPage: React.FC = () => {
         } catch (e: any) { message.error(getApiErrorMessage(e, 'Không thể xoá')); }
     };
 
-    const handleQuickTaskStatusChange = async (taskId: number, status: string) => {
-        setUpdatingTaskId(taskId);
+    const reloadOnTaskConflict = async (err: any, taskId?: number): Promise<boolean> => {
+        if (!isTaskVersionConflict(err)) return false;
+        const pid = id;
+        message.warning(getApiErrorMessage(err, TASK_VERSION_CONFLICT_MESSAGE));
+        const reloaded = await fetchProject();
+        if (pid !== currentIdRef.current || taskId == null || !reloaded) return true;
+        const latest = (reloaded.tasks || []).find((t: any) => t.id === taskId);
+        if (latest) {
+            setEditingTask(latest);
+            taskForm.setFieldsValue({
+                ...latest,
+                start_date: latest.start_date ? dayjs(latest.start_date) : null,
+                due_date: latest.due_date ? dayjs(latest.due_date) : null,
+            });
+        } else if (isTaskModalOpen && editingTask?.id === taskId) {
+            closeTaskDrawer();
+            taskForm.resetFields();
+        }
+        return true;
+    };
+
+    const handleQuickTaskStatusChange = async (task: any, status: string) => {
+        const pid = id;
+        setUpdatingTaskId(task.id);
         try {
-            await api.put(`/tasks/${taskId}`, { status });
+            await api.put(`/tasks/${task.id}`, withTaskVersion({ status }, task));
+            if (pid !== currentIdRef.current) return;
             message.success('Đã cập nhật trạng thái');
             fetchProject();
         } catch (e) {
-            message.error(getApiErrorMessage(e, 'Không thể cập nhật trạng thái'));
+            if (pid === currentIdRef.current && !(await reloadOnTaskConflict(e))) {
+                message.error(getApiErrorMessage(e, 'Không thể cập nhật trạng thái'));
+            }
         } finally {
             setUpdatingTaskId(null);
         }
@@ -418,7 +449,7 @@ const ProjectDetailPage: React.FC = () => {
             : { due_date: value });
         setUpdatingTaskId(task.id);
         try {
-            await api.put(`/tasks/${task.id}`, { [field]: value });
+            await api.put(`/tasks/${task.id}`, withTaskVersion({ [field]: value }, task));
             if (pid !== currentIdRef.current) return;
             message.success(field === 'assignee_id' ? 'Đã cập nhật người phụ trách' : 'Đã cập nhật hạn');
             fetchProject();
@@ -427,8 +458,10 @@ const ProjectDetailPage: React.FC = () => {
                 patchLocal(field === 'assignee_id'
                     ? { assignee_id: before.assignee_id, assignee: before.assignee }
                     : { due_date: before.due_date });
+                if (!(await reloadOnTaskConflict(e))) {
+                    message.error(getApiErrorMessage(e, 'Không thể lưu thay đổi'));
+                }
             }
-            message.error(getApiErrorMessage(e, 'Không thể lưu thay đổi'));
         } finally {
             quickPatchBusy.current.delete(task.id);
             setUpdatingTaskId((cur) => (cur === task.id ? null : cur));
@@ -439,10 +472,13 @@ const ProjectDetailPage: React.FC = () => {
         const pid = id;
         try {
             if (editingTask && taskEditingAccess.isLimitedAssigneeEdit) {
-                await api.put(`/tasks/${editingTask.id}`, {
-                    status: values.status,
-                    description: values.description,
-                });
+                await api.put(
+                    `/tasks/${editingTask.id}`,
+                    withTaskVersion({
+                        status: values.status,
+                        description: values.description,
+                    }, editingTask),
+                );
                 message.success('Đã cập nhật công việc');
                 if (pid !== currentIdRef.current) return;
                 closeTaskDrawer();
@@ -461,7 +497,7 @@ const ProjectDetailPage: React.FC = () => {
             };
             
             if (editingTask) {
-                await api.put(`/tasks/${editingTask.id}`, payload);
+                await api.put(`/tasks/${editingTask.id}`, withTaskVersion(payload, editingTask));
                 message.success('Đã cập nhật công việc');
             } else {
                 await api.post('/tasks', payload);
@@ -472,7 +508,11 @@ const ProjectDetailPage: React.FC = () => {
             closeTaskDrawer();
             taskForm.resetFields();
             fetchProject(); // Reload to see new task
-        } catch (e) { message.error(getApiErrorMessage(e, 'Không thể lưu công việc')); }
+        } catch (e) {
+            if (pid !== currentIdRef.current) return;
+            if (editingTask && (await reloadOnTaskConflict(e, editingTask.id))) return;
+            message.error(getApiErrorMessage(e, 'Không thể lưu công việc'));
+        }
     };
 
     const handleUpdateMembers = async (values: any) => {
@@ -531,7 +571,7 @@ const ProjectDetailPage: React.FC = () => {
                             loading={updatingTaskId === r.id}
                             style={{ width: 128, marginLeft: -7 }}
                             popupMatchSelectWidth={false}
-                            onChange={(val) => handleQuickTaskStatusChange(r.id, val)}
+                            onChange={(val) => handleQuickTaskStatusChange(r, val)}
                         >
                             {(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const).map(st => (
                                 <Option key={st} value={st}>

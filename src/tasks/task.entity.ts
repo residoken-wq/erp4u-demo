@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToMany, Index } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, VersionColumn, ManyToOne, JoinColumn, OneToMany, Index } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { Project } from '../projects/entities/project.entity';
 import { Milestone } from '../projects/entities/milestone.entity';
@@ -105,4 +105,7 @@ export class Task {
 
   @CreateDateColumn() created_at: Date;
   @UpdateDateColumn() updated_at: Date;
+
+  @VersionColumn({ default: 1 })
+  version: number;
 }
