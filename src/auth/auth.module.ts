@@ -24,6 +24,7 @@ import { ActivityLog } from '../system/entities/activity-log.entity';
 import { getJwtSecret } from '../common/security/secrets';
 import { getAuthSessionTtlSeconds } from '../common/security/session-ttl.util';
 import { CostVisibilityInterceptor } from './cost-visibility';
+import { BookingVisibilityInterceptor } from './booking-visibility';
 import { PasswordResetController } from './password-reset.controller';
 import { PasswordResetService } from './password-reset.service';
 import { EmailService } from '../common/services/email.service';
@@ -61,6 +62,7 @@ import { DemoModeService } from '../common/services/demo-mode.service';
     RbacSeedService,
     DefaultGroupsSeedService,
     CostVisibilityInterceptor,
+    BookingVisibilityInterceptor,
     {
       provide: APP_GUARD,
       useClass: RbacGuard,
@@ -79,6 +81,7 @@ import { DemoModeService } from '../common/services/demo-mode.service';
     RbacSeedService,
     DefaultGroupsSeedService,
     CostVisibilityInterceptor,
+    BookingVisibilityInterceptor,
     TypeOrmModule,
   ],
 })
