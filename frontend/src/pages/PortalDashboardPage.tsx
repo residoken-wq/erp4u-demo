@@ -90,6 +90,7 @@ interface DashboardData {
     orders: Order[];
     promotions: PromotionInfo[];
     watermark_image?: string;
+    support?: { phone?: string; email?: string };
 }
 
 const STATUS_LABELS: Record<string, { label: string; color: string; bg: string }> = {
@@ -790,12 +791,16 @@ const PortalDashboardPage: React.FC = () => {
                             Cần hỗ trợ về đơn hàng, báo giá hoặc sản phẩm? Liên hệ đội ngũ Sales ngay.
                         </p>
                         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-                            <a href="tel:19000000" style={{ ...S.supportBtn, background: '#272F72', color: '#fff' }}>
-                                Hotline
-                            </a>
-                            <a href="mailto:support@example.com" style={{ ...S.supportBtn, background: '#fff', color: '#272F72', border: '1px solid #272F72' }}>
-                                Email
-                            </a>
+                            {data.support?.phone && (
+                                <a href={`tel:${(data.support.phone || '').replace(/[^0-9+]/g, '')}`} style={{ ...S.supportBtn, background: '#272F72', color: '#fff' }}>
+                                    Hotline
+                                </a>
+                            )}
+                            {data.support?.email && (
+                                <a href={`mailto:${data.support.email}`} style={{ ...S.supportBtn, background: '#fff', color: '#272F72', border: '1px solid #272F72' }}>
+                                    Email
+                                </a>
+                            )}
                         </div>
                     </div>
                 </section>

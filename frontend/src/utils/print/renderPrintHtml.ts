@@ -104,7 +104,7 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
   }) : '';
   const customer = data.customer || {};
   const agent = data.assigned_to || data.sale_agent || data.created_by || {};
-  const seller = bank.companyName || 'CONIX ERP4U';
+  const seller = bank.companyName || '';
   const buyer = customer.name || data.customer_name || data.receiver_name || 'Khách lẻ';
   const phone = data.receiver_phone || customer.phone;
   const address = data.shipping_address || customer.address;

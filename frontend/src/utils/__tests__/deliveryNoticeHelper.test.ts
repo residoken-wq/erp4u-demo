@@ -60,7 +60,15 @@ describe('deliveryNoticeHelper', () => {
         assert.equal(parts[14], 'Chuyển khoản');
         assert.equal(parts[15], 'Chưa cấu hình thông tin ngân hàng');
         assert.equal(parts[16], 'Admin ERP4U');
-        assert.equal(parts[17], '1900-0000 - 0900000001');
+        assert.equal(parts[17], '');
+    });
+
+    it('drops the bare Hotline label when the tenant has no phone, keeps it when configured', () => {
+        const template = 'Xin chào\nHotline: {HOTLINE}\nCảm ơn';
+        const empty = formatDeliveryNotice(template, { order: {}, companyConfig: {} });
+        assert.ok(!/Hotline/.test(empty));
+        const set = formatDeliveryNotice(template, { order: {}, companyConfig: { COMPANY_PHONE: '0900000001' } });
+        assert.ok(set.includes('Hotline: 0900000001'));
     });
 
     it('replaces repeated placeholders and formats Vietnamese data across standard template', () => {

@@ -22,6 +22,7 @@ import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, Mo
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import api from '../utils/api';
+import { companyBrand } from '../utils/companyBrandHelper';
 import dayjs from 'dayjs';
 import { useOrderPaymentHistory } from '../hooks/useOrderPaymentHistory';
 import { collectedDeposit } from '../utils/salesDeposit';
@@ -602,6 +603,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const handleExportExcel = async () => {
         try {
             setExportingExcel(true);
+            let cfg: any = null;
+            try {
+                cfg = (await api.get('/system/company/internal')).data;
+            } catch {
+                cfg = null; // vẫn xuất file, để trống phần thông tin công ty
+            }
+            const seller = companyBrand({ ...(initialData?.company_info || {}), ...(cfg || {}) });
             const workbook = new ExcelJS.Workbook();
             const sheet = workbook.addWorksheet(isQuotation ? 'Bao_Gia' : 'Don_Hang');
 
@@ -617,7 +625,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             ];
 
             // Row 1: Logo & Title
-            const r1 = sheet.addRow(['ERP4U', '', '', '', isQuotation ? 'BẢNG BÁO GIÁ' : 'ĐƠN ĐẶT HÀNG']);
+            const r1 = sheet.addRow([seller.name, '', '', '', isQuotation ? 'BẢNG BÁO GIÁ' : 'ĐƠN ĐẶT HÀNG']);
             sheet.mergeCells('A1:D1');
             sheet.mergeCells('E1:H1');
             r1.getCell(1).font = { bold: true, size: 16, color: { argb: 'FF0070C0' } };
@@ -625,7 +633,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             r1.getCell(5).alignment = { horizontal: 'center' };
 
             // Row 2: Company & Quote Number
-            const r2 = sheet.addRow(['CÔNG TY TNHH SẢN XUẤT MẪU', '', '', '', `Số: ${initialData?.order_code || 'New'}`]);
+            const r2 = sheet.addRow(['', '', '', '', `Số: ${initialData?.order_code || 'New'}`]);
             sheet.mergeCells('A2:D2');
             sheet.mergeCells('E2:H2');
             r2.getCell(1).font = { bold: true, color: { argb: 'FF555555' } };
@@ -653,13 +661,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             r5.getCell(5).font = { bold: true, color: { argb: 'FFD2691E' } };
 
             // Row 6: Address
-            const r6 = sheet.addRow(['Số 123 Đường Demo, Phường Demo, Quận 1, TP. HCM', '', '', '', form.getFieldValue('vat_company_name') || initialData?.customer?.legal_name || initialData?.customer?.name || '']);
+            const r6 = sheet.addRow([seller.address, '', '', '', form.getFieldValue('vat_company_name') || initialData?.customer?.legal_name || initialData?.customer?.name || '']);
             sheet.mergeCells('A6:D6');
             sheet.mergeCells('E6:H6');
             r6.getCell(5).font = { bold: true };
 
             // Row 7: Phone / Address
-            const r7 = sheet.addRow(['SĐT: 1900-0000 - 0900000001', '', '', '', 'Địa chỉ: ' + (form.getFieldValue('vat_address') || initialData?.customer?.legal_address || initialData?.customer?.address || '')]);
+            const r7 = sheet.addRow([seller.phone ? 'SĐT: ' + seller.phone : '', '', '', '', 'Địa chỉ: ' + (form.getFieldValue('vat_address') || initialData?.customer?.legal_address || initialData?.customer?.address || '')]);
             sheet.mergeCells('A7:D7');
             sheet.mergeCells('E7:H7');
             r7.getCell(5).alignment = { wrapText: true };
@@ -673,12 +681,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             sheet.mergeCells('E8:H8');
 
             // Row 9: Email / MST
-            const r9 = sheet.addRow(['Email: support@example.com', '', '', '', 'MST: ' + (form.getFieldValue('vat_tax_code') || initialData?.customer?.tax_code || '')]);
+            const r9 = sheet.addRow([seller.email ? 'Email: ' + seller.email : '', '', '', '', 'MST: ' + (form.getFieldValue('vat_tax_code') || initialData?.customer?.tax_code || '')]);
             sheet.mergeCells('A9:D9');
             sheet.mergeCells('E9:H9');
 
             // Row 10: Sale Agent
-            const r10 = sheet.addRow(['Sale Agent: ' + (initialData?.assigned_to?.full_name || 'ERP4U')]);
+            const r10 = sheet.addRow(['Sale Agent: ' + (initialData?.assigned_to?.full_name || '')]);
             sheet.mergeCells('A10:D10');
             
             sheet.addRow([]);

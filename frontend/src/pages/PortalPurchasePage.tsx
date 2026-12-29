@@ -178,9 +178,9 @@ const PortalPurchasePage: React.FC = () => {
                         <Dropdown
                             menu={{
                                 items: [
-                                    { key: '3', label: 'Mẫu Tiêu Chuẩn', onClick: () => handlePrintPO(data, [], 'STANDARD', true, companyConfig || { COMPANY_NAME: 'ERP4U' }) },
-                                    { key: '4', label: 'Mẫu Gia Công (Có Đơn giá)', onClick: () => handlePrintPO(data, [], 'OUTSOURCING', true, companyConfig || { COMPANY_NAME: 'ERP4U' }) },
-                                    { key: '5', label: 'Mẫu Gia Công (Ẩn Giá)', onClick: () => handlePrintPO(data, [], 'OUTSOURCING', false, companyConfig || { COMPANY_NAME: 'ERP4U' }) },
+                                    { key: '3', label: 'Mẫu Tiêu Chuẩn', onClick: () => handlePrintPO(data, [], 'STANDARD', true, companyConfig || {}) },
+                                    { key: '4', label: 'Mẫu Gia Công (Có Đơn giá)', onClick: () => handlePrintPO(data, [], 'OUTSOURCING', true, companyConfig || {}) },
+                                    { key: '5', label: 'Mẫu Gia Công (Ẩn Giá)', onClick: () => handlePrintPO(data, [], 'OUTSOURCING', false, companyConfig || {}) },
                                     { type: 'divider' },
                                     { key: '1', label: 'Mẫu của NCC / NGC (Đầy đủ)', onClick: () => handlePrint('full') },
                                     { key: '2', label: 'Mẫu của NCC / NGC (Ẩn giá)', onClick: () => handlePrint('no-price') },

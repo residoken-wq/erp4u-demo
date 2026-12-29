@@ -88,7 +88,7 @@ export function buildPaymentRequestHtml(
     } = options;
 
     // 1. Company Info
-    const companyName = companyConfig?.COMPANY_NAME || 'CONIX ERP4U';
+    const companyName = companyConfig?.COMPANY_NAME || '';
     const companyAddress = companyConfig?.COMPANY_ADDRESS || '';
     const directorName = companyConfig?.COMPANY_REPRESENTATIVE || 'ĐẠI DIỆN GIÁM ĐỐC';
 
@@ -417,8 +417,8 @@ export function buildPaymentRequestHtml(
         <!-- HEADER -->
         <div class="doc-header">
             <div class="header-left">
-                <div class="company-name-row">Đơn vị: <span class="company-name">${escapeHtml(companyName)}</span></div>
-                <div class="company-address">Địa chỉ: ${escapeHtml(companyAddress)}</div>
+                ${companyName ? `<div class="company-name-row">Đơn vị: <span class="company-name">${escapeHtml(companyName)}</span></div>` : ''}
+                ${companyAddress ? `<div class="company-address">Địa chỉ: ${escapeHtml(companyAddress)}</div>` : ''}
             </div>
             <div class="header-right">
                 <div class="nation-title">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>

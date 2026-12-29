@@ -399,6 +399,8 @@ export class PortalController {
             ).length;
 
             const watermarkConfig = await this.configRepo.findOne({ where: { key: 'PORTAL_WATERMARK_IMAGE' } });
+            const supportPhone = await this.configRepo.findOne({ where: { key: 'COMPANY_PHONE' } });
+            const supportEmail = await this.configRepo.findOne({ where: { key: 'COMPANY_EMAIL' } });
 
             return {
                 customer: {
@@ -447,6 +449,8 @@ export class PortalController {
                 })),
                 promotions: promotions.map(publicPromotion),
                 watermark_image: watermarkConfig?.value || '',
+                // Chỉ trả sau khi khách đã xác thực OTP; /system/company công khai không có SĐT/email.
+                support: { phone: supportPhone?.value || '', email: supportEmail?.value || '' },
             };
         } catch (error) {
             if (error instanceof HttpException) throw error;

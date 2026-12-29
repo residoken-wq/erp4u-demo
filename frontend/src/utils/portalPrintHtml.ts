@@ -100,11 +100,11 @@ export function buildPortalQuotePrintHtml({
   const vatAddress = data.customer?.legal_address || data.vat_address || customerAddress;
 
   const bankInfo = getCompanyBankInfo(data.company_info);
-  const sellerName = bankInfo.companyName || 'CONIX ERP4U';
-  const sellerAddress = data.company_info?.COMPANY_ADDRESS || 'Số 123 Đường Demo, Phường Demo, Quận 1, TP. HCM, VN';
-  const sellerPhone = data.company_info?.COMPANY_PHONE || '-';
+  const sellerName = bankInfo.companyName || '';
+  const sellerAddress = data.company_info?.COMPANY_ADDRESS || '';
+  const sellerPhone = data.company_info?.COMPANY_PHONE || '';
   const sellerTaxCode = bankInfo.taxCode || '';
-  const sellerEmail = data.company_info?.COMPANY_EMAIL || '-';
+  const sellerEmail = data.company_info?.COMPANY_EMAIL || '';
   const sellerBankName = bankInfo.bankName || '';
   const sellerBankAccount = bankInfo.bankAccount || '';
   const sellerBankHolder = bankInfo.bankHolder || '';
@@ -357,10 +357,10 @@ export function buildPortalQuotePrintHtml({
             <div class="party-box party-a">
                 <div class="party-label">Bên bán</div>
                 <div class="party-row"><b>${escapeHtml(sellerName)}</b></div>
-                <div class="party-row">Địa chỉ: ${escapeHtml(sellerAddress)}</div>
-                <div class="party-row">Điện thoại: ${escapeHtml(sellerPhone)}</div>
+                ${sellerAddress ? `<div class="party-row">Địa chỉ: ${escapeHtml(sellerAddress)}</div>` : ''}
+                ${sellerPhone ? `<div class="party-row">Điện thoại: ${escapeHtml(sellerPhone)}</div>` : ''}
                 <div class="party-row">MST: <b>${escapeHtml(sellerTaxCode)}</b></div>
-                <div class="party-row">Email: <b>${escapeHtml(sellerEmail)}</b></div>
+                ${sellerEmail ? `<div class="party-row">Email: <b>${escapeHtml(sellerEmail)}</b></div>` : ''}
                 <div class="party-row">Sale Agent: <b>${escapeHtml(saleAgentName)}</b></div>
             </div>
             <div class="party-box party-b">
