@@ -511,7 +511,7 @@ describe('Products duplicates, summary & similar SQL (PAGING-PR6)', () => {
     });
 
     const listAll: any = await api.findAll(
-      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       'MAIN', '1', '50', '0',
     );
     expect(listAll.total).toBe(summary.duplicate_count);
@@ -520,7 +520,7 @@ describe('Products duplicates, summary & similar SQL (PAGING-PR6)', () => {
 
     // Secondary filter narrows list while summary keeps full mode duplicate count
     const comboOnly: any = await api.findAll(
-      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, String(categoryB), 'COMBO', undefined, undefined, undefined,
+      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, String(categoryB), 'COMBO', undefined, undefined, undefined, undefined,
       'MAIN', '1', '50', '0',
     );
     expect(comboOnly.total).toBe(1);

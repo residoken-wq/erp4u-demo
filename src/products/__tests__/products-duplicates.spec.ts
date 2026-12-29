@@ -354,7 +354,7 @@ describe('ProductsService & ProductsController summary/duplicates/similar + cach
     // mode=MAIN, duplicates=1, threshold=50, with secondary filter category_id=2 & kind=COMBO
     const summaryMain = await api.getSummary('false', 'khong-anh-huong', '2', 'COMBO', undefined, 'MAIN', '1', '50', '0');
     const listAllMain: any = await api.findAll(
-      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       'MAIN', '1', '50', '0',
     );
     expect(summaryMain.root_count).toBe(2);
@@ -365,7 +365,7 @@ describe('ProductsService & ProductsController summary/duplicates/similar + cach
 
     // List with secondary filters (category_id=2, kind=COMBO) filters AFTER grouping, while summary stays 5 / 2
     const filteredList: any = await api.findAll(
-      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, '2', 'COMBO', undefined, undefined, undefined,
+      { user: { id: 1 } }, 'false', undefined, '1', '50', undefined, undefined, '2', 'COMBO', undefined, undefined, undefined, undefined,
       'MAIN', '1', '50', '0',
     );
     expect(filteredList.total).toBe(1);
@@ -392,13 +392,13 @@ describe('ProductsService & ProductsController summary/duplicates/similar + cach
     const withCost = makeController(true);
 
     const probe: any = await noCost.findAll(
-      { user: { id: 1 } }, 'false', undefined, '1', '20', '777111', undefined, undefined, undefined, undefined, undefined, undefined,
+      { user: { id: 1 } }, 'false', undefined, '1', '20', '777111', undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       'ROOT', '1', '50', '0',
     );
     expect(probe.total).toBe(0);
 
     const allowed: any = await withCost.findAll(
-      { user: { id: 1 } }, 'false', undefined, '1', '20', '777111', undefined, undefined, undefined, undefined, undefined, undefined,
+      { user: { id: 1 } }, 'false', undefined, '1', '20', '777111', undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       'ROOT', '1', '50', '0',
     );
     expect(allowed.total).toBe(1);
