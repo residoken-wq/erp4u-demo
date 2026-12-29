@@ -60,9 +60,10 @@ export class RbacAccessLogService implements OnModuleInit {
   }): Promise<void> {
     try {
       const isUnclassified = entry.decision === 'UNCLASSIFIED';
+      const { tenantId } = TenantContext.current();
       const key = isUnclassified
-        ? `UNCLASSIFIED|${entry.method}|${entry.route}`
-        : `${entry.method}|${entry.route}|${entry.user_id ?? 'anon'}|${entry.decision}|${entry.ip ?? ''}`;
+        ? `UNCLASSIFIED|${tenantId}|${entry.method}|${entry.route}`
+        : `${tenantId}|${entry.method}|${entry.route}|${entry.user_id ?? 'anon'}|${entry.decision}|${entry.ip ?? ''}`;
       const ttl = isUnclassified ? 60 * 60 * 1000 : 5 * 60 * 1000;
       const now = Date.now();
       const lastSeen = this.dedupeMap.get(key);
@@ -106,8 +107,8 @@ export class RbacAccessLogService implements OnModuleInit {
       ? await this.tenantRegistry.list()
       : [DEFAULT_TENANT_CONTEXT];
     for (const tenant of tenants) {
-      await TenantContext.run(tenant, async () => {
-        try {
+      try {
+        await TenantContext.run(tenant, async () => {
           const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
           await this.logRepo
             .createQueryBuilder()
@@ -116,10 +117,10 @@ export class RbacAccessLogService implements OnModuleInit {
             .where('created_at < :date', { date: ninetyDaysAgo })
             .execute();
           console.log(`[RbacAccessLogService][tenant=${tenant.tenantId}] Cleaned logs older than 90 days`);
-        } catch (e) {
-          console.error(`[RbacAccessLogService][tenant=${tenant.tenantId}] Error cleaning old logs:`, e);
-        }
-      });
+        });
+      } catch (e) {
+        console.error(`[RbacAccessLogService][tenant=${tenant.tenantId}] Error cleaning old logs:`, e);
+      }
     }
   }
 

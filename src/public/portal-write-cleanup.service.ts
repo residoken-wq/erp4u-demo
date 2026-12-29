@@ -66,20 +66,20 @@ export class PortalWriteCleanupService {
       return;
     }
     for (const tenant of tenants) {
-      await TenantContext.run(tenant, async () => {
-        try {
+      try {
+        await TenantContext.run(tenant, async () => {
           const deleted = await this.deleteExpired(retentionDays);
           console.log(
             `[PortalWriteCleanupService][tenant=${tenant.tenantId}] Deleted ${deleted} portal_write_requests older than ${retentionDays} days`,
           );
-        } catch (e) {
-          // Không để lỗi DB làm sập app; chỉ log thông điệp, không log nội dung response.
-          console.error(
-            `[PortalWriteCleanupService][tenant=${tenant.tenantId}] Error cleaning portal_write_requests:`,
-            e instanceof Error ? e.message : 'unknown error',
-          );
-        }
-      });
+        });
+      } catch (e) {
+        // Không để lỗi DB làm sập app; chỉ log thông điệp, không log nội dung response.
+        console.error(
+          `[PortalWriteCleanupService][tenant=${tenant.tenantId}] Error cleaning portal_write_requests:`,
+          e instanceof Error ? e.message : 'unknown error',
+        );
+      }
     }
   }
 }

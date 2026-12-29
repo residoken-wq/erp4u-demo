@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { TenantContext } from '../tenancy/tenant-context';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EntitlementProvider, PackageEntitlementItem } from './entitlement-provider.interface';
@@ -7,9 +8,10 @@ import { TenantEntitlement } from './tenant-entitlement.entity';
 
 @Injectable()
 export class DbEntitlementProvider implements EntitlementProvider {
-  private readonly logger = new Logger(DbEntitlementProvider.name);
-  private cache: Map<string, TenantEntitlement> | null = null;
-  private cacheExpiresAt: number = 0;
+  private readonly cache = new Map<string, {
+    records: Map<string, TenantEntitlement>;
+    expiresAt: number;
+  }>();
   private readonly CACHE_TTL_MS = 60 * 1000; // 60 seconds
 
   constructor(
@@ -17,19 +19,25 @@ export class DbEntitlementProvider implements EntitlementProvider {
     private readonly repo: Repository<TenantEntitlement>,
   ) {}
 
+  private cacheKey(): string {
+    const { tenantId, schema } = TenantContext.current();
+    return JSON.stringify([tenantId, schema]);
+  }
+
   invalidate(): void {
-    this.cache = null;
-    this.cacheExpiresAt = 0;
+    this.cache.delete(this.cacheKey());
   }
 
   private async getRecordsMap(): Promise<Map<string, TenantEntitlement>> {
+    const key = this.cacheKey();
     const now = Date.now();
-    if (this.cache && this.cacheExpiresAt > now) {
-      return this.cache;
+    const cached = this.cache.get(key);
+    if (cached && cached.expiresAt > now) {
+      return cached.records;
     }
 
     const records = await this.repo.find({
-      where: { tenant_id: 'default' },
+      where: { tenant_id: TenantContext.current().tenantId },
     });
 
     const map = new Map<string, TenantEntitlement>();
@@ -37,8 +45,7 @@ export class DbEntitlementProvider implements EntitlementProvider {
       map.set(record.package_key, record);
     }
 
-    this.cache = map;
-    this.cacheExpiresAt = now + this.CACHE_TTL_MS;
+    this.cache.set(key, { records: map, expiresAt: now + this.CACHE_TTL_MS });
     return map;
   }
 
