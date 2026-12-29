@@ -96,7 +96,7 @@ test('ProjectGantt sends version when changing task dates and handles 409 confli
           err.response = { status: 409, data: { message: labels.TASK_VERSION_CONFLICT_MESSAGE } };
           throw err;
         }
-        return { data: {} };
+        return { data: { version: 5 } };
       },
     });
 
@@ -135,9 +135,13 @@ test('ProjectGantt sends version when changing task dates and handles 409 confli
     const newStart = new Date('2026-01-02T00:00:00.000Z');
     const newEnd = new Date('2026-01-04T00:00:00.000Z');
 
-    const okResult = await act(async () =>
-      triggerDateChange({ ...ganttTask, start: newStart, end: newEnd }),
-    );
+    const okResult = await act(async () => {
+      const first = triggerDateChange({ ...ganttTask, start: newStart, end: newEnd });
+      const duplicate = triggerDateChange({ ...ganttTask, start: newStart, end: newEnd });
+      assert.equal(await duplicate, false);
+      assert.equal(calls.put.length, 1);
+      return await first;
+    });
     assert.equal(okResult, true);
     assert.deepEqual(calls.put[0], {
       url: '/tasks/11',
@@ -158,6 +162,7 @@ test('ProjectGantt sends version when changing task dates and handles 409 confli
     const conflictResult = await act(async () =>
       triggerDateChange({ ...ganttTask, start: newStart, end: newEnd }),
     );
+    assert.equal(calls.put[2].body.version, 5, 'reuse PUT version while props still have version 4');
     assert.equal(conflictResult, false);
     assert.equal(calls.warning[0], labels.TASK_VERSION_CONFLICT_MESSAGE);
     assert.equal(calls.error.length, 0);

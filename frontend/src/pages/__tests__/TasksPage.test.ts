@@ -14,7 +14,7 @@ const Box = ({ children }: React.PropsWithChildren) => h('div', null, children);
 
 type LoadOpts = {
   tasks?: any[];
-  getTasksImpl?: () => any[];
+  getTasksImpl?: () => any[] | Promise<any[]>;
   putImpl?: (url: string, body: any) => Promise<any>;
   canUpdate?: boolean;
 };
@@ -36,6 +36,7 @@ async function loadTasksPage(tasksDataOrOpts: any[] | LoadOpts) {
 
   const formFinishRef = { current: null as null | ((vals: any) => any) };
   const formInstance = {
+    getFieldsValue: () => ({ ...calls.formValues }),
     setFieldsValue(vals: any) {
       calls.formValues = { ...calls.formValues, ...vals };
     },
@@ -64,12 +65,12 @@ async function loadTasksPage(tasksDataOrOpts: any[] | LoadOpts) {
     });
   Input.TextArea = () => null;
 
-  const Select: any = ({ value, onChange, 'aria-label': ariaLabel, children }: any) =>
+  const Select: any = ({ value, onChange, disabled, 'aria-label': ariaLabel, children }: any) =>
     ariaLabel === 'Đổi trạng thái công việc'
       ? h(
           'select',
           {
-            value: value ?? '',
+            disabled, value: value ?? '',
             'aria-label': ariaLabel,
             onChange: (e: any) => onChange?.(e.currentTarget.value),
           },
@@ -136,6 +137,7 @@ async function loadTasksPage(tasksDataOrOpts: any[] | LoadOpts) {
     h('span', { 'data-type': type, 'data-strong': strong ? 'true' : undefined, style }, children);
 
   const antd = {
+    Alert: ({ description }: any) => h('div', { role: 'alert' }, description),
     Card: ({ title, children }: any) => h('div', null, title, children),
     Table,
     Button: ({ children, onClick, 'aria-label': ariaLabel }: any) => h('button', { type: 'button', 'aria-label': ariaLabel, onClick }, children),
@@ -183,7 +185,7 @@ async function loadTasksPage(tasksDataOrOpts: any[] | LoadOpts) {
         get: async (url: string) => {
           if (url === '/tasks') {
             calls.getTasks += 1;
-            const list = opts.getTasksImpl ? opts.getTasksImpl() : (opts.tasks ?? []);
+            const list = opts.getTasksImpl ? await opts.getTasksImpl() : (opts.tasks ?? []);
             return { data: JSON.parse(JSON.stringify(list)) };
           }
           return { data: [] };
@@ -379,7 +381,9 @@ test('TasksPage: quick status and modal edit send version, warn + reload on 409 
           throw conflictErr();
         }
         if (mode === 'conflict_modal') {
-          currentTasks = [{ ...currentTasks[0], title: 'Việc Demo (bản mới)', version: 3 }];
+          currentTasks = currentTasks[0].version === 2
+            ? [{ ...currentTasks[0], title: 'Việc Demo (bản mới)', status: 'DONE', version: 3 }]
+            : [{ ...currentTasks[0], status: 'IN_PROGRESS', version: 4 }];
           throw conflictErr();
         }
         return { data: {} };
@@ -417,12 +421,21 @@ test('TasksPage: quick status and modal edit send version, warn + reload on 409 
     assert.equal(calls.warning.length, 2);
     assert.ok(doc.querySelector('[data-modal="task"]'));
     assert.equal(calls.formValues.title, draft);
+    assert.equal(calls.formValues.status, 'DONE');
+    assert.ok(doc.querySelector('[role="alert"]')?.textContent?.includes('Tên công việc: Việc Demo (bản mới)'));
 
-    mode = 'ok';
     await act(async () => { (doc.querySelector('[data-modal-ok="true"]') as HTMLButtonElement).click(); });
     assert.equal(calls.put[2].url, '/tasks/1');
     assert.equal(calls.put[2].body.version, 3);
     assert.equal(calls.put[2].body.title, draft);
+    assert.equal(calls.put[2].body.status, 'DONE');
+    assert.equal(calls.formValues.status, 'IN_PROGRESS');
+    assert.equal(doc.querySelector('[role="alert"]'), null);
+    mode = 'ok';
+    await act(async () => { (doc.querySelector('[data-modal-ok="true"]') as HTMLButtonElement).click(); });
+    assert.equal(calls.put[3].body.version, 4);
+    assert.equal(calls.put[3].body.title, draft);
+    assert.equal(calls.put[3].body.status, 'IN_PROGRESS');
     assert.equal(doc.querySelector('[data-modal="task"]'), null);
 
     await act(async () => { root.unmount(); });
@@ -462,6 +475,79 @@ test('TasksPage: limited assignee edit also sends version', async () => {
     await act(async () => { (doc.querySelector('[data-modal-ok="true"]') as HTMLButtonElement).click(); });
     assert.deepEqual(calls.put[0], { url: '/tasks/1', body: { status: 'TODO', description: 'Ghi chú', version: 4 } });
 
+    await act(async () => { root.unmount(); });
+  } finally {
+    g.window = prev.window;
+    g.document = prev.document;
+    g.localStorage = prev.localStorage;
+    g.IS_REACT_ACT_ENVIRONMENT = prev.act;
+    if (prev.window === undefined) delete g.window;
+    if (prev.document === undefined) delete g.document;
+    if (prev.localStorage === undefined) delete g.localStorage;
+    dom.window.close();
+  }
+});
+
+test('TasksPage: failed and late conflict reloads preserve sessions and newer quick updates', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
+  const g = globalThis as any;
+  const prev = { window: g.window, document: g.document, localStorage: g.localStorage, act: g.IS_REACT_ACT_ENVIRONMENT };
+  g.window = dom.window;
+  g.document = dom.window.document;
+  g.localStorage = dom.window.localStorage;
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+  dom.window.localStorage.setItem('user', JSON.stringify({ id: 5 }));
+
+  try {
+    const tasks = [1, 2].map(id => ({ id, title: 'Demo ' + id, status: 'TODO', creator_id: 5, version: 1 }));
+    let reads = 0;
+    let finishReload!: (rows: any[]) => void;
+    let finishPut!: (value: any) => void;
+    const { Page, calls } = await loadTasksPage({
+      getTasksImpl: async () => {
+        reads++;
+        if (reads === 2) throw new Error('GET failed');
+        if (reads === 3) return new Promise<any[]>(resolve => { finishReload = resolve; });
+        return tasks;
+      },
+      putImpl: async (_, body) => {
+        if (body.title) throw { response: { status: 409, data: { message: labels.TASK_VERSION_CONFLICT_MESSAGE } } };
+        return new Promise(resolve => { finishPut = resolve; });
+      },
+    });
+    const doc = dom.window.document;
+    const root = createRoot(doc.getElementById('root')!);
+    await act(async () => { root.render(h(Page)); });
+    const edit = (index: number) => (doc.querySelectorAll('button[aria-label="Sửa công việc"]')[index] as HTMLElement).click();
+    const save = () => (doc.querySelector('[data-modal-ok]') as HTMLElement).click();
+    await act(async () => { edit(0); });
+    calls.formValues.title = 'Nháp';
+    await act(async () => { save(); });
+    assert.match(calls.error[0], /Không tải được bản mới/);
+    assert.equal(calls.formValues.title, 'Nháp');
+    await act(async () => { save(); });
+    assert.equal(calls.put[1].body.version, 1);
+    await act(async () => { (doc.querySelector('[data-modal-cancel]') as HTMLElement).click(); });
+    const select = () => doc.querySelector('select[aria-label="Đổi trạng thái công việc"]') as HTMLSelectElement;
+    const change = () => {
+      select().value = 'DONE';
+      select().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    };
+    await act(async () => { change(); change(); });
+    assert.equal(calls.put.length, 3);
+    assert.equal(select().disabled, true);
+    await act(async () => { finishPut({ data: { status: 'DONE', version: 3 } }); });
+    assert.equal(select().disabled, false);
+    await act(async () => { edit(1); });
+    calls.formValues.title = 'Nháp khác';
+    await act(async () => { finishReload([{ ...tasks[0], version: 2 }, tasks[1]]); });
+    assert.equal(calls.formValues.title, 'Nháp khác');
+    assert.ok(doc.querySelector('[data-modal="task"]'));
+    assert.equal(select().value, 'DONE');
+    await act(async () => { (doc.querySelector('[data-modal-cancel]') as HTMLElement).click(); });
+    await act(async () => { change(); });
+    assert.equal(calls.put[3].body.version, 3);
+    await act(async () => { finishPut({ data: { status: 'DONE', version: 4 } }); });
     await act(async () => { root.unmount(); });
   } finally {
     g.window = prev.window;
