@@ -65,7 +65,9 @@ import { HrService } from '../hr/hr.service';
 import { EasyInvoiceService } from './easyinvoice.service';
 import { EInvoiceValidationException } from './einvoice-lines.util';
 import { EmailService } from '../common/services/email.service';
-import { buildPortalQuoteUrl } from '../common/utils/url.util';
+import { getPublicAppUrl } from '../common/utils/url.util';
+import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
+import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { sanitizeCustomerComment, sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission, assertAnyPermission } from '../auth/rbac-assert.helper';
@@ -347,6 +349,7 @@ export class SalesService {
         private readonly posShiftRepo?: Repository<PosShift>,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
         @Optional() private readonly accountingPeriodService?: AccountingPeriodService,
+        @Optional() private readonly tenantConfig?: TenantConfigService,
     ) { }
 
 
@@ -4569,7 +4572,8 @@ export class SalesService {
             </tr>
         `).join('');
 
-        const portalLink = buildPortalQuoteUrl(order.uuid);
+        const base = await resolveTenantPublicAppUrl(this.tenantConfig, () => getPublicAppUrl());
+        const portalLink = base && order.uuid ? new URL(`/portal/quote/${order.uuid}`, base) : null;
 
         const html = `
             <div style="font-family: Arial, sans-serif; color: #333;">
@@ -4597,8 +4601,9 @@ export class SalesService {
                     <tbody>${itemsHtml}</tbody>
                 </table>
 
+                ${portalLink ? `
                 <p>Quý khách có thể theo dõi tiến độ đơn hàng tại:</p>
-                <a href="${esc(portalLink)}" style="display:inline-block;padding:10px 20px;background:#1890ff;color:#fff;text-decoration:none;border-radius:4px;">Xem Đơn Hàng Online</a>
+                <a href="${esc(portalLink)}" style="display:inline-block;padding:10px 20px;background:#1890ff;color:#fff;text-decoration:none;border-radius:4px;">Xem Đơn Hàng Online</a>` : ''}
                 
                 <p style="margin-top:20px; font-size:12px; color:#999;">Cảm ơn quý khách đã tin tưởng ERP4U.</p>
             </div>

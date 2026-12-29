@@ -276,6 +276,8 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
       ]);
       expect(alerts.find((a) => a.type === 'LOW_BALANCE')?.severity).toBe('error');
       expect(alerts.find((a) => a.type === 'OVERDUE_RECEIVABLE')?.description).toContain('3,000,000');
+      expect(alerts.find((a) => a.type === 'OVERDUE_RECEIVABLE')?.link).toBe('/finance?tab=CASHFLOW');
+      expect(alerts.find((a) => a.type === 'UPCOMING_PAYABLE')?.link).toBe('/finance?tab=CASHFLOW');
     });
   });
 

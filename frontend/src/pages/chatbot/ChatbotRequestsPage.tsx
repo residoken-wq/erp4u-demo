@@ -30,6 +30,7 @@ import {
 } from '@ant-design/icons';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import dayjs from 'dayjs';
+import { salesCustomerLink } from '../../utils/deepLink';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import {
@@ -430,8 +431,8 @@ const ChatbotRequestsPage: React.FC = () => {
                 </Link>
               )}
 
-              {detail.customer && (
-                <Link to={`/customers?q=${detail.customer.phone || detail.customer.code}`}>
+              {detail.customer && salesCustomerLink(detail.customer.id) && (
+                <Link to={salesCustomerLink(detail.customer.id) as string}>
                   <Button icon={<UserOutlined />} size="small" type="dashed">
                     Xem Lead CRM: {detail.customer.code}
                   </Button>

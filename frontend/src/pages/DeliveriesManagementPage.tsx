@@ -344,12 +344,16 @@ const DeliveriesManagementPage: React.FC = () => {
             render: (_: any, r: DeliveryRecord) => (
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <a 
-                            href={`/orders?search=${encodeURIComponent(r.order_code)}`} 
-                            style={{ fontWeight: 700, color: '#272F72', fontSize: 13 }}
-                        >
-                            {r.order_code || `SO #${r.order_id}`}
-                        </a>
+                        {r.order_id ? (
+                            <a 
+                                href={`/orders?order=${r.order_id}`} 
+                                style={{ fontWeight: 700, color: '#272F72', fontSize: 13 }}
+                            >
+                                {r.order_code || `SO #${r.order_id}`}
+                            </a>
+                        ) : (
+                            <span style={{ fontSize: 13 }}>{r.order_code || '-'}</span>
+                        )}
                         <Tooltip title="Sao chép mã SO">
                             <Button 
                                 type="text" 

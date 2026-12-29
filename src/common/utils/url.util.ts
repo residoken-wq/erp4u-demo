@@ -12,10 +12,6 @@ export function getPublicAppUrl(configService?: ConfigService): string {
     return (raw || 'http://localhost:5173').replace(/\/+$/, '');
 }
 
-export function buildPortalQuoteUrl(orderUuid: string, configService?: ConfigService): string {
-    return `${getPublicAppUrl(configService)}/portal/quote/${orderUuid}`;
-}
-
 export function buildRecruitmentPortalUrl(token: string, configService?: ConfigService): string {
     return `${getPublicAppUrl(configService)}/portal/recruitment/${token}`;
 }

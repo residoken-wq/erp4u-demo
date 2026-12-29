@@ -23,6 +23,7 @@ import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewPurchaseOrderModal from '../components/documents/ScanReviewPurchaseOrderModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
+import { portalLink } from '../utils/deepLink';
 import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
 import {
     calculatePurchaseItemsSubtotal,
@@ -1343,7 +1344,7 @@ const PurchasingPage: React.FC = () => {
                 width={1200}
                 style={{ top: 20 }}
                 footer={[
-                    <Button key="portal" icon={<LinkOutlined />} onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/po/${currentPO?.uuid}`); message.success('Đã copy link Portal NCC!'); }}>Copy Link Portal</Button>,
+                    <Button key="portal" icon={<LinkOutlined />} onClick={() => { const link = portalLink(window.location.origin, 'po', currentPO?.uuid); if (!link) { message.warning('PO chưa có mã portal, không thể copy link'); return; } navigator.clipboard.writeText(link); message.success('Đã copy link Portal NCC!'); }}>Copy Link Portal</Button>,
                     <Button key="print" icon={<PrinterOutlined />} onClick={() => setIsPrintModalOpen(true)}>In PO</Button>,
                     <Button key="export" icon={<FileExcelOutlined />} onClick={() => exportPOToExcel(currentPO, editingItems, packingList)} style={{ backgroundColor: '#107c41', color: 'white' }}>Xuất Excel</Button>,
                     canCreateReceipt && (
