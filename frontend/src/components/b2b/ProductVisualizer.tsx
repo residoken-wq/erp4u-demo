@@ -2,11 +2,12 @@ import { PictureOutlined } from '@ant-design/icons';
 import React, { useState, useEffect, useRef } from 'react';
 import { WizardCategoryL2, WizardOption } from './types';
 import { resolveGoogleDriveUrl } from './utils';
+import { API_URL } from '../../config';
+import { apiOrigin } from '../../utils/deepLink';
 import LogoMockupTool from './LogoMockupTool';
 
 const getApiBaseUrl = () => {
-    const base = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:3000';
-    return base.endsWith('/api') ? base.replace(/\/api$/, '') : base;
+    return apiOrigin(API_URL);
 };
 
 const resolveImageUrl = (url?: string): string => {
@@ -54,7 +55,7 @@ export default function ProductVisualizer({ subcategory, selectedOptions, stepSe
     // Fetch B2B watermark config
     const [wmConfig, setWmConfig] = useState<WatermarkConfig | null>(null);
     useEffect(() => {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:3000/api';
+        const apiUrl = API_URL;
         fetch(`${apiUrl}/upload/watermark/b2b/config`)
             .then(res => res.json())
             .then(data => setWmConfig(data))

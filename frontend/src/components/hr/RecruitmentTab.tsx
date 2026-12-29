@@ -1,5 +1,6 @@
 import { listNotice, useTabList, type LimitedList } from './useTabList';
 import React, { useState, useEffect } from 'react';
+import { portalLink } from '../../utils/deepLink';
 import { Tabs, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, Switch, message, Tooltip, Typography, Alert, Drawer, Divider, Card, Badge, Spin, Progress, Popconfirm } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, SendOutlined, CalendarOutlined, LoadingOutlined, CheckCircleOutlined, CloseCircleOutlined, RobotOutlined, PaperClipOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
@@ -171,7 +172,8 @@ const RecruitmentTab: React.FC = () => {
     }
 
     const copyPortalLink = (token: string) => {
-        const link = `${window.location.origin}/portal/recruitment/${token}`;
+        const link = portalLink(window.location.origin, 'recruitment', token);
+        if (!link) { message.warning('Ứng viên chưa có token portal, không thể copy link'); return; }
         navigator.clipboard.writeText(link);
         message.success('Đã copy link portal ứng viên');
     }

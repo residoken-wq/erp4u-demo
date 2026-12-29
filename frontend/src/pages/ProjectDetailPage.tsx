@@ -732,7 +732,7 @@ const ProjectDetailPage: React.FC = () => {
                                     <Button
                                         type="link"
                                         style={{ padding: 0, height: 'auto', fontWeight: 500 }}
-                                        onClick={() => project.sales_order?.id && navigate(`/sales?order=${project.sales_order.id}`)}
+                                        onClick={() => project.sales_order?.id && navigate(`/${project.sales_order.status === 'QUOTATION' ? 'sales' : 'orders'}?order=${project.sales_order.id}`)}
                                     >
                                         {project.sales_order?.order_code}
                                     </Button>

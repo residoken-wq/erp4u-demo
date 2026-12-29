@@ -3,6 +3,8 @@ import { salesOrderStatus } from '../utils/salesOrderStatus';
 import usePendingActions from '../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../utils/paymentVoucherNumber';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { selectFinanceTab } from '../utils/financeTab';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import {
@@ -90,10 +92,22 @@ const FinancePage: React.FC = () => {
     const [editingCategory, setEditingCategory] = useState<any>(null); // <--- MỚI: Lưu danh mục đang sửa
     const [editingTransaction, setEditingTransaction] = useState<any>(null); // <--- State for editing transaction
 
-    const [activeTab, setActiveTab] = useState(() => {
-        const params = new URLSearchParams(window.location.search);
-        return params.get('tab') || '1';
-    });
+    const [params, setParams] = useSearchParams();
+    const canViewFinance = hasPerm('FINANCE');
+    const canViewLedger = canViewFinance && summary.balance !== null;
+    const canViewPayroll = canCreate && isEnabled(PackageKey.HR);
+    const activeTab = selectFinanceTab(params.get('tab'), [
+        'INCOME', 'EXPENSE', 'REPORT', 'CATEGORIES', 'SO_PROFIT',
+        ...(canViewPayroll ? ['PAYROLL'] : []),
+        ...(canViewFinance ? ['SALES_RETURNS', 'PURCHASE_RETURNS'] : []),
+        ...(canViewLedger ? ['LEDGER', 'CASH_ACCOUNTS', 'PERIODS'] : []),
+        ...(canViewFinance ? ['CASHFLOW', 'CUSTOMER_OPENING'] : []),
+    ]);
+    const setActiveTab = (tab: string) => {
+        const next = new URLSearchParams(params);
+        next.set('tab', tab);
+        setParams(next, { replace: true });
+    };
     const [pendingReturnCount, setPendingReturnCount] = useState<number>();
     const [pendingPurchaseReturnCount, setPendingPurchaseReturnCount] = useState<number>();
     const badgeRequest = useRef(0);
@@ -150,6 +164,20 @@ const FinancePage: React.FC = () => {
     const [formAccounting] = Form.useForm();
     const [soProfitData, setSoProfitData] = useState<any[]>([]);
     const [selectedTransaction, setSelectedTransaction] = useState<any>(null);
+    const [loadedMonth, setLoadedMonth] = useState<string>();
+    const transactionId = params.get('transaction');
+    const closeTransaction = () => setSelectedTransaction(null);
+
+    // Xử lý ?transaction= đúng một lần rồi xoá khỏi URL, để lần tải lại sau không mở lại phiếu.
+    useEffect(() => {
+        if (transactionId === null || loadedMonth !== filterMonth.format('YYYY-MM')) return;
+        const match = transactions.find(row => String(row.id) === transactionId);
+        if (match) setSelectedTransaction(match);
+        else message.info('Không tìm thấy phiếu trong tháng đang xem.');
+        const next = new URLSearchParams(params);
+        next.delete('transaction');
+        setParams(next, { replace: true });
+    }, [transactionId, transactions, loadedMonth, filterMonth]);
 
     // --- EXPENSE APPROVE & PRINT STATE ---
     const [expenseStatusFilter, setExpenseStatusFilter] = useState<'ALL' | 'DRAFT' | 'COMPLETED' | 'ACCOUNTING' | 'LOGISTICS'>('ALL');
@@ -181,7 +209,9 @@ const FinancePage: React.FC = () => {
                     .then(({ data }) => ({ data, unavailableMessage: null }))
                     .catch(error => ({ data: null, unavailableMessage: classifyListError(error).unavailableMessage })),
             ]);
+            if (request !== badgeRequest.current) return;
             setTransactions(Array.isArray(resTrans.data) ? resTrans.data : []);
+            setLoadedMonth(monthStr);
             setCategories(Array.isArray(resCat.data) ? resCat.data : []);
             setSummary(resSum.data || { income: 0, expense: 0, balance: 0 });
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
@@ -1600,19 +1630,19 @@ const FinancePage: React.FC = () => {
                             </div>
                         )
                     },
-                    ...(canCreate && isEnabled(PackageKey.HR) ? [{
+                    ...(canViewPayroll ? [{
                         key: 'PAYROLL',
                         label: 'Chi lương',
                         children: <PayrollPaymentsTab onPaid={fetchData} />,
                     }] : []),
                     // --- TAB HÀNG KHÁCH TRẢ (Kế toán hoàn tiền / ghi có / VAT) ---
-                    ...(hasPerm('FINANCE') ? [{
+                    ...(canViewFinance ? [{
                         key: 'SALES_RETURNS',
                         label: <span><RollbackOutlined /> Hàng Khách Trả <Badge count={pendingReturnCount} offset={[5, 0]} /></span>,
                         children: <FinanceSalesReturnsTab onPendingCountChange={setPendingReturnCount} onSettled={fetchData} />
                     }] : []),
                     // --- TAB TRẢ HÀNG NCC / HOÀN NPL ---
-                    ...(hasPerm('FINANCE') ? [{
+                    ...(canViewFinance ? [{
                         key: 'PURCHASE_RETURNS',
                         label: (
                             <span>
@@ -1624,7 +1654,7 @@ const FinancePage: React.FC = () => {
                         children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
                     }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
-                    ...(hasPerm('FINANCE') && summary.balance !== null ? [
+                    ...(canViewLedger ? [
                         {
                             key: 'LEDGER',
                             label: <span><BankOutlined /> Sổ quỹ</span>,
@@ -1666,7 +1696,7 @@ const FinancePage: React.FC = () => {
                             )
                         }
                     ] : []),
-                    ...(hasPerm('FINANCE') ? [
+                    ...(canViewFinance ? [
                         {
                             key: 'CASHFLOW',
                             label: <span><LineChartOutlined /> Dòng tiền</span>,
@@ -1945,9 +1975,9 @@ const FinancePage: React.FC = () => {
             <Modal
                 title={<span><FileTextOutlined style={{ marginRight: 8 }} />Chi tiết Phiếu {selectedTransaction?.type === 'INCOME' ? 'Thu' : 'Chi'} #{selectedTransaction?.id}</span>}
                 open={!!selectedTransaction}
-                onCancel={() => setSelectedTransaction(null)}
+                onCancel={closeTransaction}
                 footer={[
-                    <Button key="close" onClick={() => setSelectedTransaction(null)}>Đóng</Button>,
+                    <Button key="close" onClick={closeTransaction}>Đóng</Button>,
                 ]}
                 width={640}
             >

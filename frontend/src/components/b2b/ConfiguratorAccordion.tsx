@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { WizardCustomizationStep, WizardOption } from './types';
 import { resolveGoogleDriveUrl } from './utils';
+import { API_URL } from '../../config';
+import { apiOrigin } from '../../utils/deepLink';
 
 const getApiBaseUrl = () => {
-    const base = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:3000';
-    return base.endsWith('/api') ? base.replace(/\/api$/, '') : base;
+    return apiOrigin(API_URL);
 };
 
 const resolveImageUrl = (url?: string): string => {

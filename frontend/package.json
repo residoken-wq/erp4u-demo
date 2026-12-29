@@ -201,7 +201,9 @@
     "src/utils/__tests__/projectProgress.test.ts",
     "src/utils/__tests__/bookingHideAvailableStock.test.ts",
     "src/components/__tests__/ProjectGantt.test.ts",
-    "src/pages/__tests__/customerPaging.test.ts"
+    "src/pages/__tests__/customerPaging.test.ts",
+    "src/utils/__tests__/financeTab.test.ts",
+    "src/utils/__tests__/deepLink.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",
