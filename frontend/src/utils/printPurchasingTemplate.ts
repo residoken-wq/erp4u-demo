@@ -13,10 +13,10 @@ export const buildPOPrintHtml = (
     const dateStr = dayjs().format('DD/MM/YYYY');
     const poCode = currentPO?.po_code || 'PO-XXXX';
     const supplierDisplayName = currentPO?.supplier?.legal_name || currentPO?.supplier?.name || '';
-    const companyName = companyConfig?.COMPANY_NAME || 'ERP4U';
+    const companyName = companyConfig?.COMPANY_NAME || '';
     const companyAddressHtml = companyConfig?.COMPANY_ADDRESS
         ? `Đ/C: ${escapeHtml(companyConfig.COMPANY_ADDRESS)}`
-        : 'Đ/C: 123 ABC...';
+        : '';
     const expectedDeliveryStr = currentPO?.expected_delivery_date
         ? dayjs(currentPO.expected_delivery_date).format('DD/MM/YYYY')
         : '-';

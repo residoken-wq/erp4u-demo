@@ -593,7 +593,7 @@ const PortalQuote: React.FC = () => {
             <div className="portal-shell">
                 <header className="portal-header">
                     <div>
-                        <strong>{bankInfo.companyName || 'ERP4U'}</strong>
+                        <strong>{bankInfo.companyName || ''}</strong>
                         <h1>{header.title} #{data.order_code} {version}</h1>
                         <div>{data.customer_name || data.customer?.name || 'Khách lẻ'}</div>
                         {data.order_date && <div>{header.dateLabel} {dayjs(data.order_date).format('DD/MM/YYYY')}</div>}

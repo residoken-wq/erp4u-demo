@@ -294,7 +294,7 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
 
     const saleName = order.assigned_to?.full_name || order.assigned_to?.name || order.created_by?.full_name || 'Admin ERP4U';
     const salePhone = order.assigned_to?.phone || order.created_by?.phone || '';
-    const hotline = companyConfig.COMPANY_PHONE || '1900-0000 - 0900000001';
+    const hotline = companyConfig?.COMPANY_PHONE || '';
 
     let result = templateContent;
     result = result.replace(/\{CUSTOMER_NAME\}/g, customerName);
@@ -315,6 +315,9 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
     result = result.replace(/\{BANK_INFO\}/g, bankInfoStr);
     result = result.replace(/\{SALE_NAME\}/g, saleName + (salePhone ? ` (${salePhone})` : ''));
     result = result.replace(/\{HOTLINE\}/g, hotline);
+
+    // Bỏ dòng nhãn trơ khi chưa cấu hình hotline
+    result = result.replace(/^[ \t]*Hotline(?: hỗ trợ)?:[ \t]*$\n?/gim, '');
 
     return result.trim();
 }

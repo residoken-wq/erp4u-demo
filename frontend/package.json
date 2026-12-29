@@ -57,6 +57,7 @@
     "src/components/__tests__/HeaderNotifications.session.test.ts",
     "src/utils/__tests__/salesCalculation.test.ts",
     "src/utils/__tests__/companyBankHelper.test.ts",
+    "src/utils/__tests__/companyBrandHelper.test.ts",
     "src/utils/__tests__/activateLogic.test.ts",
     "src/data/help/__tests__/helpArticles.test.ts",
     "src/utils/__tests__/userQuota.test.ts",

@@ -1,4 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import api from '../../utils/api';
+import { companyBrand, companyContactLine } from '../../utils/companyBrandHelper';
 import { Modal, Button, Space, Typography, Tag } from 'antd';
 import { PrinterOutlined, CloseOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -19,6 +21,18 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
     transaction,
 }) => {
     const printAreaRef = useRef<HTMLDivElement>(null);
+    const [companyConfig, setCompanyConfig] = useState<any>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        let cancelled = false;
+        api.get('/system/company/internal')
+            .then((res) => { if (!cancelled) setCompanyConfig(res.data); })
+            .catch(() => { if (!cancelled) setCompanyConfig(null); });
+        return () => { cancelled = true; };
+    }, [open]);
+    const brand = companyBrand(companyConfig);
+    const contactLine = companyContactLine(companyConfig);
 
     if (!transaction) return null;
 
@@ -195,9 +209,8 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
                 {/* Header */}
                 <div className="pv-header">
                     <div>
-                        <div className="pv-company-name">CÔNG TY TNHH SẢN XUẤT MẪU</div>
-                        <div className="pv-company-sub">Sản xuất & Gia công Hàng Gia dụng Chung</div>
-                        <div className="pv-company-sub">Địa chỉ: TP. Hồ Chí Minh • Hotline: 1900-0000</div>
+                        {brand.name && <div className="pv-company-name">{brand.name.toUpperCase()}</div>}
+                        {contactLine && <div className="pv-company-sub">{contactLine}</div>}
                     </div>
                     <div className="pv-template-info">
                         <b>Mẫu số {isExpense ? '02 - TT' : '01 - TT'}</b>
@@ -228,7 +241,7 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
                         <span className="pv-label">Địa chỉ / Bộ phận:</span>
                         <span className="pv-value">
                             {transaction.category?.name ? `[${transaction.category.name}] ` : ''}
-                            {transaction.supplier?.address || 'ERP4U Logistics'}
+                            {transaction.supplier?.address || ''}
                         </span>
                         <span className="pv-dots" />
                     </div>
@@ -291,7 +304,7 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
                     <div>
                         <div className="pv-sign-title">Người lập phiếu</div>
                         <div className="pv-sign-sub">(Ký, họ tên)</div>
-                        <div className="pv-sign-name">ERP4U System</div>
+                        <div className="pv-sign-name">&nbsp;</div>
                     </div>
                     <div>
                         <div className="pv-sign-title">Người {isExpense ? 'nhận' : 'nộp'} tiền</div>
