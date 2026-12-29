@@ -84,6 +84,7 @@ import { TenantSeedRunner } from './common/tenancy/tenant-seed-runner.service';
 import { RbacSeedService } from './auth/rbac-seed.service';
 import { DefaultGroupsSeedService } from './auth/default-groups-seed.service';
 import { HrReviewQuestionsSeedService } from './hr/hr-review-questions-seed.service';
+import { NewTenantDefaultsSeedService } from './inventory/new-tenant-defaults-seed.service';
 import { normalizeProviderOverride, ProviderOverride } from './common/utils/provider-override.util';
 
 export { INSTALLED_ADDONS, InstalledAddonName } from './common/packages/installed-addons.token';
@@ -316,16 +317,19 @@ export class Erp4uCoreModule implements OnModuleInit {
                 defaultGroups: DefaultGroupsSeedService,
                 rbac: RbacSeedService,
                 hr: HrReviewQuestionsSeedService,
+                newTenantDefaults: NewTenantDefaultsSeedService,
               ): TenantSeeder[] => {
-                const coreSeeders: TenantSeeder[] = [defaultGroups, rbac, hr];
+                const coreSeeders: TenantSeeder[] = [defaultGroups, rbac, hr, newTenantDefaults];
                 return [...coreSeeders, ...(options.extraSeeders || [])];
               },
               inject: [
                 DefaultGroupsSeedService,
                 RbacSeedService,
                 HrReviewQuestionsSeedService,
+                NewTenantDefaultsSeedService,
               ],
             },
+        NewTenantDefaultsSeedService,
         TenantSeedRunner,
       ],
       exports: [TenancyModule, EntitlementsModule, SubscriptionModule, HelpModule, TENANT_SEEDERS, TenantSeedRunner],
