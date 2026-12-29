@@ -27,8 +27,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:330',
             'src/sales/sales.controller.ts:174',
             'src/finance/finance.controller.ts:80',
-            'src/products/products.controller.ts:226',
-            'src/products/products.controller.ts:296',
+            'src/products/products.controller.ts:298',
+            'src/products/products.controller.ts:368',
             'frontend/src/pages/FinancePage.tsx:186',
             'src/planning/planning.controller.ts:127',
             'src/planning/planning.controller.ts:133',
@@ -69,11 +69,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Tạo biến thể bằng hậu tố SKU",
-                description: "configurable verified (src/products/products.controller.ts:213).",
+                description: "configurable verified (src/products/products.controller.ts:285).",
             },
             {
                 title: "Fit/gap — Khai báo BOM theo sản phẩm",
-                description: "configurable verified (src/products/products.controller.ts:283).",
+                description: "configurable verified (src/products/products.controller.ts:355).",
             },
             {
                 title: "Fit/gap — Tính nhu cầu vật tư theo PFO và BOM",
@@ -202,8 +202,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kế hoạch sản xuất","Quản lý xưởng","Thủ kho"],
         verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
-            'src/products/products.controller.ts:296',
-            'src/products/products.controller.ts:243',
+            'src/products/products.controller.ts:368',
+            'src/products/products.controller.ts:315',
             'src/planning/planning.controller.ts:127',
             'src/planning/planning.controller.ts:133',
             'src/production/production.controller.ts:126',
@@ -240,11 +240,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Khai báo BOM theo sản phẩm",
-                description: "configurable verified (src/products/products.controller.ts:283).",
+                description: "configurable verified (src/products/products.controller.ts:355).",
             },
             {
                 title: "Fit/gap — Khai báo công đoạn theo sản phẩm",
-                description: "configurable verified (src/products/products.controller.ts:230).",
+                description: "configurable verified (src/products/products.controller.ts:302).",
             },
             {
                 title: "Fit/gap — Tính nhu cầu vật tư theo PFO và BOM",
@@ -524,7 +524,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/pages/WebsiteProductsPage.tsx:63',
-            'src/products/products.controller.ts:192',
+            'src/products/products.controller.ts:264',
             'src/sales/sales.controller.ts:174',
             'src/finance/finance.controller.ts:80',
             'frontend/src/pages/FinancePage.tsx:189',
@@ -561,7 +561,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Bật hoặc tắt cờ hiển thị sản phẩm từ màn hình ERP",
-                description: "configurable verified (frontend/src/pages/WebsiteProductsPage.tsx:51, src/products/products.controller.ts:191).",
+                description: "configurable verified (frontend/src/pages/WebsiteProductsPage.tsx:51, src/products/products.controller.ts:263).",
             },
             {
                 title: "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
