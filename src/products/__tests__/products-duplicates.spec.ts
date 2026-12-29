@@ -213,6 +213,7 @@ describe('PAGING-PR6 query validation', () => {
       sameCategoryOnly: false,
       categoryId: undefined,
       limit: 10,
+      page: 1,
       activeOnly: true,
     });
   });
@@ -228,6 +229,9 @@ describe('PAGING-PR6 query validation', () => {
     expect(() => parseProductPageQuery({ page: '1', threshold: 'abc' }, false)).toThrow(BadRequestException);
     expect(() => parseProductSimilarQuery({ name: 'A', limit: '21' }, false)).toThrow(BadRequestException);
     expect(() => parseProductSimilarQuery({ name: 'A', exclude_id: '0' }, false)).toThrow(BadRequestException);
+    expect(() => parseProductSimilarQuery({ name: 'A', page: '0' }, false)).toThrow(BadRequestException);
+    expect(() => parseProductSimilarQuery({ name: 'A', page: '501' }, false)).toThrow(BadRequestException);
+    expect(parseProductSimilarQuery({ name: 'A', page: '3', limit: '5' }, false)).toMatchObject({ page: 3, limit: 5 });
   });
 });
 
@@ -422,6 +426,15 @@ describe('ProductsService & ProductsController summary/duplicates/similar + cach
     expect(res.items).toHaveLength(20);
     expect(res.items.some((m: any) => m.product.id === 1)).toBe(false);
     expect(JSON.stringify(res)).not.toMatch(/cost_price|profit_margin/);
+
+    // Trang 2: 4 kết quả còn lại, không trùng trang 1
+    const page2: any = await api.getSimilar(
+      { user: { id: 1 } }, 'Áo Thun Cotton Mẫu', '1', '50', undefined, undefined, undefined, undefined, '2',
+    );
+    expect(page2.total).toBe(24);
+    expect(page2.items).toHaveLength(4);
+    const firstIds = new Set(res.items.map((m: any) => m.product.id));
+    expect(page2.items.some((m: any) => firstIds.has(m.product.id))).toBe(false);
   });
 
   it('caches duplicate groups by data version & TTL and invalidates on write', async () => {

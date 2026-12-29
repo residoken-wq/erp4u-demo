@@ -227,6 +227,7 @@ export class ProductsController {
     @Query('category_id') categoryId?: string,
     @Query('limit') limit?: string,
     @Query('include_inactive') includeInactive?: string,
+    @Query('page') page?: string,
   ) {
     const params = parseProductSimilarQuery(
       {
@@ -236,6 +237,7 @@ export class ProductsController {
         same_category_only: sameCategoryOnly,
         category_id: categoryId,
         limit,
+        page,
       },
       parseIncludeInactive(includeInactive),
     );

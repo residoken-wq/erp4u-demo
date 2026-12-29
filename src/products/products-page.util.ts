@@ -61,6 +61,7 @@ export interface ProductSimilarRawQuery {
   same_category_only?: string;
   category_id?: string;
   limit?: string;
+  page?: string;
 }
 
 export interface ProductSimilarQueryParams {
@@ -70,6 +71,8 @@ export interface ProductSimilarQueryParams {
   sameCategoryOnly: boolean;
   categoryId?: number;
   limit: number;
+  /** Trang 1-based; offset = (page - 1) * limit. */
+  page: number;
   activeOnly: boolean;
 }
 
@@ -266,6 +269,10 @@ export function parseProductSimilarQuery(raw: ProductSimilarRawQuery, includeIna
       throw new BadRequestException('limit tối đa là 20.');
     }
   }
+  const page = raw.page !== undefined && raw.page !== '' ? strictInt(raw.page, 'page') : 1;
+  if (page > 500) {
+    throw new BadRequestException('page tối đa là 500.');
+  }
 
   return {
     name: raw.name === undefined ? '' : String(raw.name),
@@ -274,6 +281,7 @@ export function parseProductSimilarQuery(raw: ProductSimilarRawQuery, includeIna
     sameCategoryOnly: parseBooleanFlag(raw.same_category_only, 'same_category_only'),
     categoryId,
     limit,
+    page,
     activeOnly: !includeInactive,
   };
 }

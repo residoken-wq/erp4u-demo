@@ -661,7 +661,8 @@ export class ProductsService implements OnModuleInit {
             { threshold: params.threshold, sameCategoryOnly: params.sameCategoryOnly },
         );
         const total = matches.length;
-        const items = matches.slice(0, params.limit);
+        const offset = (params.page - 1) * params.limit;
+        const items = matches.slice(offset, offset + params.limit);
         if (this.componentRepo && items.some((m) => m.product?.product_type === 'COMBO')) {
             await this.populateComboDescriptions(items.map((m) => m.product));
         }
