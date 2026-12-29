@@ -83,6 +83,7 @@ export class CustomersService {
         }
 
         // Auto-generate customer code if not provided
+        const autoCode = !profile.code;
         if (!profile.code) {
             profile.code = await this.generateCustomerCode();
         }
@@ -128,7 +129,18 @@ export class CustomersService {
             parent: parent,
             contacts: safeContacts?.map((c) => this.contactRepo.create(c) as unknown as CustomerContact) || []
         });
-        const saved = await this.customerRepo.save(customer);
+        let saved: Customer;
+        for (let attempt = 1; ; attempt++) {
+            try {
+                saved = await this.customerRepo.save(customer);
+                break;
+            } catch (error: any) {
+                // Hai người tạo khách cùng lúc nhận cùng mã tự sinh: lấy mã kế tiếp rồi lưu lại.
+                const db = error?.driverError ?? error;
+                if (!autoCode || attempt >= 5 || db?.code !== '23505' || !/\(code\)/.test(String(db?.detail))) throw error;
+                customer.code = await this.generateCustomerCode();
+            }
+        }
         delete saved.phone_hash;
 
         const warnings: string[] = [];

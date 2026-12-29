@@ -135,7 +135,8 @@ export class ProductionService {
       if (!parsed.isValid()) {
         throw new BadRequestException(`Ngày không hợp lệ: ${raw}`);
       }
-      return toBusinessDate(parsed.toDate());
+      // Chuỗi không kèm múi giờ là giờ địa phương người dùng: giữ nguyên phần ngày, không cộng thêm +7.
+      return parsed.format('YYYY-MM-DD');
     }
   }
 
