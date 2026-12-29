@@ -686,8 +686,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên quản lý danh mục sản phẩm'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/products/products.controller.ts:75',
-            'src/products/products.controller.ts:148',
+            'src/products/products.controller.ts:86',
+            'src/products/products.controller.ts:161',
             'frontend/src/App.tsx:586',
             'frontend/src/pages/ProductsPage.tsx:289',
             'frontend/src/pages/ProductsPage.tsx:1057',
@@ -725,7 +725,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên quản lý biến thể'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/products/products.controller.ts:201',
+            'src/products/products.controller.ts:214',
             'frontend/src/App.tsx:586',
             'frontend/src/pages/ProductsPage.tsx:363',
             'frontend/src/pages/ProductsPage.tsx:776',
@@ -763,8 +763,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên quản lý combo'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/products/products.controller.ts:148',
-            'src/products/products.controller.ts:312',
+            'src/products/products.controller.ts:161',
+            'src/products/products.controller.ts:325',
             'frontend/src/App.tsx:587',
             'frontend/src/pages/CombosPage.tsx:231',
             'frontend/src/pages/CombosPage.tsx:240',
@@ -883,8 +883,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên khai báo đóng gói'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/products/products.controller.ts:30',
-            'src/products/products.controller.ts:39',
+            'src/products/products.controller.ts:32',
+            'src/products/products.controller.ts:41',
             'frontend/src/App.tsx:589',
             'frontend/src/pages/PackingSpecsPage.tsx:158',
             'frontend/src/pages/PackingSpecsPage.tsx:385',
@@ -925,8 +925,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
         audience: ['Nhân viên cập nhật chi phí sản phẩm'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/products/products.controller.ts:221',
-            'src/products/products.controller.ts:223',
+            'src/products/products.controller.ts:234',
+            'src/products/products.controller.ts:236',
             'frontend/src/App.tsx:586',
             'frontend/src/pages/ProductsPage.tsx:256',
             'frontend/src/pages/ProductsPage.tsx:406',
