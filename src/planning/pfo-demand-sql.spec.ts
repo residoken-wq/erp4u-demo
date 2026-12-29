@@ -1,11 +1,23 @@
+import { Not } from 'typeorm';
 import { PfoDemandService } from './pfo-demand.service';
+import { PfoStatus } from './pfo.entity';
 
 type Raw = Record<string, unknown>;
 
 function makeQb(rows: Raw[], calls: any[]) {
     const qb: any = {};
-    for (const m of ['innerJoin', 'select', 'addSelect', 'where', 'groupBy', 'addGroupBy']) qb[m] = jest.fn().mockReturnValue(qb);
-    qb.andWhere = jest.fn((_sql: string, params: any) => { calls.push(params); return qb; });
+    for (const m of ['innerJoin', 'select', 'addSelect', 'where', 'groupBy', 'addGroupBy', 'setParameter']) qb[m] = jest.fn().mockReturnValue(qb);
+    qb.andWhere = jest.fn((arg: any, params: any) => {
+        if (typeof arg === 'function') {
+            const sub: any = {};
+            for (const m of ['select', 'from', 'where']) sub[m] = jest.fn().mockReturnValue(sub);
+            sub.getQuery = () => '(SUB)';
+            qb.subQuery = () => sub;
+            qb.gcSql.push(arg(qb));
+        } else calls.push(params);
+        return qb;
+    });
+    qb.gcSql = [] as string[];
     qb.getRawMany = jest.fn().mockResolvedValue(rows);
     return qb;
 }
@@ -93,5 +105,27 @@ describe('PfoDemandService PO/GI sums in SQL', () => {
         const { service, poCalls } = build({ kind: 'npl', mapRows: rows, po: [], gi: [] });
         await service.getNplDemandDashboard();
         expect(poCalls.map(c => c.ids.length)).toEqual([1000, 500]);
+    });
+
+    it('NPL: only requirements of non-CLOSED PFOs are queried', async () => {
+        const { service, manager } = build({ kind: 'npl', mapRows: [], po: [], gi: [] });
+        await service.getNplDemandDashboard();
+        const where = manager.find.mock.calls[0][1].where;
+        expect(where.pfo.status).toEqual(Not(PfoStatus.CLOSED));
+    });
+
+    it('GI sums are restricted to open PFOs (closed/old-period issues excluded)', async () => {
+        const { service, qbs } = build({ kind: 'npl', mapRows: [pmr(1, 4)], po: [], gi: [] });
+        await service.getNplDemandDashboard();
+        expect(qbs.GoodsIssueItem.gcSql).toEqual(['gi.pfo_id IN (SUB)']);
+        expect(qbs.GoodsIssueItem.setParameter).toHaveBeenCalledWith('closedPfo', PfoStatus.CLOSED);
+        expect(qbs.PurchaseOrderItem.gcSql).toEqual([]);
+    });
+
+    it('GC: issue sums are NOT restricted by PFO status (DEMANDAUDIT Q2 chỉ áp cho NPL)', async () => {
+        const { service, qbs } = build({ kind: 'gc', mapRows: [pfoWith([10])], po: [], gi: [] });
+        await service.getGcDemandDashboard();
+        expect(qbs.GoodsIssueItem.gcSql).toEqual([]);
+        expect(qbs.GoodsIssueItem.setParameter).not.toHaveBeenCalledWith('closedPfo', expect.anything());
     });
 });

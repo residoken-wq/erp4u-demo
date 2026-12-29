@@ -214,7 +214,7 @@ describe('PfoDemandService (TEST-COV17)', () => {
         const rows = [po, gi];
         pfoRepo.manager.createQueryBuilder.mockImplementation(() => {
             const qb: any = {};
-            for (const m of ['innerJoin', 'select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy']) {
+            for (const m of ['innerJoin', 'select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy', 'setParameter']) {
                 qb[m] = jest.fn().mockReturnValue(qb);
             }
             qb.getRawMany = jest.fn().mockResolvedValue(rows.shift() || []);
