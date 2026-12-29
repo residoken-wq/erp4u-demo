@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Card, Table, Button, Tag, Modal, Form, Input, Select, message, Space, Tooltip, Popconfirm, Statistic, Row, Col, Badge, Switch } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, SyncOutlined, LinkOutlined, DisconnectOutlined, FacebookOutlined, ShopOutlined, TikTokOutlined, SettingOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, DeleteOutlined, LinkOutlined, DisconnectOutlined, FacebookOutlined, ShopOutlined, TikTokOutlined, SettingOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
 
@@ -189,11 +189,6 @@ const SocialChannelsPage: React.FC = () => {
                     {canUpdate && (
                         <Tooltip title="Cài đặt">
                             <Button icon={<SettingOutlined />} size="small" onClick={() => openEdit(record)} />
-                        </Tooltip>
-                    )}
-                    {canCreate && (
-                        <Tooltip title="Đồng bộ ngay">
-                            <Button icon={<SyncOutlined />} size="small" type="primary" ghost />
                         </Tooltip>
                     )}
                     {canDelete && (
