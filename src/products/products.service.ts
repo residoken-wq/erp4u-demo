@@ -172,7 +172,7 @@ export class ProductsService implements OnModuleInit {
 
     private async getCatalogVersion(): Promise<string> {
         const schema = this.getSchemaKey();
-        const epoch = this.writeEpochBySchema.get(schema) ?? 0;
+        const epoch = () => this.writeEpochBySchema.get(schema) ?? 0;
         if (typeof this.productRepo?.createQueryBuilder === 'function') {
             try {
                 const qb: any = this.productRepo.createQueryBuilder('p');
@@ -189,13 +189,13 @@ export class ProductsService implements OnModuleInit {
                     const cnt = row?.cnt !== undefined ? String(row.cnt) : '0';
                     const rawMax = row?.max_updated;
                     const maxStr = rawMax instanceof Date ? rawMax.toISOString() : (rawMax ? String(rawMax) : '');
-                    return `${cnt}:${maxStr}:e${epoch}`;
+                    return `${cnt}:${maxStr}:e${epoch()}`;
                 }
             } catch {
                 // Unit test mocks without aggregate select fall back to write epoch
             }
         }
-        return `e${epoch}`;
+        return `e${epoch()}`;
     }
 
     private async loadFullProductsByIds(ids: number[]): Promise<Product[]> {
@@ -273,7 +273,9 @@ export class ProductsService implements OnModuleInit {
         }
         const rows = await this.loadHierarchyRowsFull(activeOnly);
         const result = buildProductHierarchy(rows);
-        this.setBoundedCache(this.hierarchyCache, key, result);
+        if (v === await this.getCatalogVersion()) {
+            this.setBoundedCache(this.hierarchyCache, key, result);
+        }
         return result;
     }
 
@@ -359,7 +361,9 @@ export class ProductsService implements OnModuleInit {
             totalGroups: raw.totalGroups,
         };
 
-        this.setBoundedCache(this.duplicateCache, key, sanitizedResult);
+        if (v === await this.getCatalogVersion()) {
+            this.setBoundedCache(this.duplicateCache, key, sanitizedResult);
+        }
         return sanitizedResult;
     }
 
@@ -529,11 +533,26 @@ export class ProductsService implements OnModuleInit {
         }
     }
 
+    private async readDuplicateSnapshot<T>(read: (version: string) => Promise<T>): Promise<T> {
+        const version = await this.getCatalogVersion();
+        const result = await read(version);
+        const latest = await this.getCatalogVersion();
+        // Retry once, then return the last result even under continuous writes.
+        return latest === version ? result : read(latest);
+    }
+
     private async findDuplicatesPage(
         params: ProductPageParams,
         options?: { canViewCost?: boolean },
     ): Promise<{ items: any[]; total: number }> {
-        const version = await this.getCatalogVersion();
+        return this.readDuplicateSnapshot(version => this.loadDuplicatesPage(version, params, options));
+    }
+
+    private async loadDuplicatesPage(
+        version: string,
+        params: ProductPageParams,
+        options?: { canViewCost?: boolean },
+    ): Promise<{ items: any[]; total: number }> {
         const dupResult = await this.getDuplicateDetectionCached(params, version);
         const hierarchy = params.mode === 'ROOT'
             ? await this.getHierarchyCached(params.activeOnly, version)
@@ -595,7 +614,8 @@ export class ProductsService implements OnModuleInit {
                 })),
             };
         });
-        return { items, total };
+        const missing = pageEntries.length - fullItems.length;
+        return { items, total: total - missing };
     }
 
     async getSummary(params: ProductFilterParams): Promise<{
@@ -603,7 +623,13 @@ export class ProductsService implements OnModuleInit {
         duplicate_count: number;
         group_count: number;
     }> {
-        const version = await this.getCatalogVersion();
+        if (params.duplicates) {
+            return this.readDuplicateSnapshot(version => this.loadSummary(params, version));
+        }
+        return this.loadSummary(params, await this.getCatalogVersion());
+    }
+
+    private async loadSummary(params: ProductFilterParams, version: string) {
         const hierarchy = await this.getHierarchyCached(params.activeOnly, version);
         const root_count = hierarchy.rootProducts.length;
         if (!params.duplicates) {

@@ -3,6 +3,7 @@ import { performance } from 'perf_hooks';
 import { PERMISSION_KEY, RBAC_KEY } from '../../auth/permissions.decorator';
 import { ProductsController } from '../products.controller';
 import { ProductsService } from '../products.service';
+import * as similarity from '../string-similarity.util';
 import {
   parseProductPageQuery,
   parseProductSimilarQuery,
@@ -65,14 +66,28 @@ describe('Pruned duplicate detection equals full FE algorithm (PAGING-PR6-PERF)'
     const rndStr = (len: number) => Array.from({ length: len }, () => 'abcde '[Math.floor(rnd() * 6)]).join('');
     const pv = new Int32Array(64);
     const mv = new Int32Array(64);
-    for (let t = 0; t < 400; t++) {
-      const a = rndStr(1 + Math.floor(rnd() * 90));
-      const b = rndStr(1 + Math.floor(rnd() * 90));
+    const check = (a: string, b: string) => {
       const alphabet = new Map<string, number>();
-      const ids = (x: string) => Array.from(x).map((c) => { if (!alphabet.has(c)) alphabet.set(c, alphabet.size); return alphabet.get(c)!; });
+      const ids = (x: string) => Array.from({ length: x.length }, (_, i) => {
+        const c = x[i]; // One UTF-16 code unit, including each half of a surrogate pair.
+        if (!alphabet.has(c)) alphabet.set(c, alphabet.size);
+        return alphabet.get(c)!;
+      });
       const ia = ids(a);
       const ib = ids(b);
       expect(levenshteinMyers(buildPeq(ia, alphabet.size), ib, pv, mv)).toBe(levenshteinDistance(a, b));
+    };
+    check('', '');
+    check('', '😀');
+    check('😀', '');
+    for (const boundary of [32, 64]) {
+      const prefix = 'a'.repeat(boundary - 1);
+      check(prefix + '😀', prefix + '😃');
+      check(prefix + '😀e\u0301', prefix + 'é');
+      check(prefix, prefix + '😀');
+    }
+    for (let t = 0; t < 400; t++) {
+      check(rndStr(1 + Math.floor(rnd() * 90)), rndStr(1 + Math.floor(rnd() * 90)));
     }
   });
 
@@ -492,6 +507,67 @@ describe('ProductsService & ProductsController summary/duplicates/similar + cach
     expect(Number.isFinite(coldMs)).toBe(true);
     expect(Number.isFinite(warmMs)).toBe(true);
   }, 120000);
+
+  const pair = [1, 2].map(id => ({
+    id, sku: `DEMO-${id}`, name: 'Áo Demo', product_type: 'SINGLE', is_active: true, is_flagged: false,
+  }));
+  const duplicateParams = parseProductPageQuery({
+    page: '1', page_size: '20', mode: 'MAIN', duplicates: '1', threshold: '80',
+  }, false);
+
+  it.each(['page', 'summary'])('recomputes %s and skips stale cache writes after invalidation', async target => {
+    const { service, setRows } = createHarness(pair);
+    const detect = similarity.findDuplicateProductGroupsAsync;
+    let resume!: () => void;
+    let started!: () => void;
+    const paused = new Promise<void>(resolve => { started = resolve; });
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    const spy = jest.spyOn(similarity, 'findDuplicateProductGroupsAsync').mockImplementationOnce(async (rows, options) => {
+      started();
+      await gate;
+      return detect(rows, options);
+    });
+    try {
+      const pending = target === 'page' ? service.findPage(duplicateParams) : service.getSummary(duplicateParams);
+      await paused;
+      setRows([pair[0], { ...pair[1], sku: 'DEMO-1_X', name: 'XYZ' }]);
+      service.invalidateDuplicateCache();
+      resume();
+      expect(await pending).toEqual(target === 'page'
+        ? { items: [], total: 0 }
+        : { root_count: 1, duplicate_count: 0, group_count: 0 });
+      expect(service['duplicateCache'].size).toBe(1);
+      expect((await service.findPage(duplicateParams)).total).toBe(0);
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      resume();
+      spy.mockRestore();
+    }
+  });
+
+  it('releases the shared computation after a rejected candidate load', async () => {
+    const { service, productRepo } = createHarness(pair);
+    productRepo.find.mockRejectedValueOnce(new Error('load failed'));
+    await expect(service.findPage(duplicateParams)).rejects.toThrow('load failed');
+    expect((await service.findPage(duplicateParams)).total).toBe(2);
+  });
+
+  it('limits retries during detail loads and subtracts missing page rows from total', async () => {
+    const { service, productRepo, setRows, bumpExternalVersion } = createHarness(pair);
+    const find = productRepo.find.getMockImplementation();
+    let loads = 0;
+    productRepo.find.mockImplementation((opts: any) => {
+      if (opts.where?.id) {
+        if (++loads === 1) bumpExternalVersion();
+        else setRows([pair[0]]);
+      }
+      return find(opts);
+    });
+    const result = await service.findPage(duplicateParams);
+    expect(loads).toBe(2);
+    expect(result.total).toBe(1);
+    expect(result.items.map(item => item.id)).toEqual([1]);
+  });
 
   it('benchmarks 5,000 synthetic products and coalesces concurrent computations', async () => {
     const families = ['Áo Thun', 'Quần Jean', 'Balo Laptop', 'Giày Chạy', 'Túi Xách'];
