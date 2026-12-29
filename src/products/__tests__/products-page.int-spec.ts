@@ -5,8 +5,6 @@ import { ProductComponent } from '../product-component.entity';
 import { Product } from '../product.entity';
 import { ProductsService } from '../products.service';
 import { ProductsController } from '../products.controller';
-import { SalesOrder } from '../../sales/sales-order.entity';
-import { SalesOrderItem } from '../../sales/sales-order-item.entity';
 import { parseProductPageQuery } from '../products-page.util';
 
 describe('Products page SQL (PAGING-PR3)', () => {
@@ -193,8 +191,8 @@ describe('Products page SQL (PAGING-PR3)', () => {
     const byId = (r: { items: any[] }, id: number) => r.items.find(x => x.id === id);
 
     beforeAll(async () => {
-      const orders = ds.getRepository(SalesOrder);
-      const items = ds.getRepository(SalesOrderItem);
+      const orders = ds.getRepository('SalesOrder');
+      const items = ds.getRepository('SalesOrderItem');
       const mk = async (code: string, date: string, status: string, rows: [Product, number, string][]) => {
         const o: any = await orders.save({ order_code: code, delivery_date: date, status } as any);
         await items.save(rows.map(([p, q, st], i) => ({
