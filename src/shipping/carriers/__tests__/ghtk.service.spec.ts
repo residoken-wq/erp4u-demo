@@ -322,6 +322,41 @@ describe('GhtkService', () => {
             }));
         });
 
+        it('real token + no pickup point anywhere -> rejects instead of sending a sample warehouse', async () => {
+            configureToken();
+            mockedAxios.get.mockResolvedValueOnce({ data: { success: true, data: [] } });
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 6,
+                code: 'PXK-06',
+                status: 'SHIPPED',
+                delivery_address: '20 Đường Test, Phường 1, Quận 1, TP. Hồ Chí Minh',
+                contact_phone: '0900000001',
+                items: [{ sku: 'SKU-01', quantity: 1 }],
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION, items: [], total_amount: 100000 },
+            });
+            await expect(service.pushDeliveryToGhtk(6, {})).rejects.toThrow('điểm lấy hàng GHTK');
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('real token + explicit pickup address/phone in options -> sends without sample values', async () => {
+            configureToken();
+            mockedAxios.get.mockResolvedValueOnce({ data: { success: true, data: [] } });
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 7,
+                code: 'PXK-07',
+                status: 'SHIPPED',
+                delivery_address: '20 Đường Test, Phường 1, Quận 1, TP. Hồ Chí Minh',
+                contact_phone: '0900000001',
+                items: [{ sku: 'SKU-01', quantity: 1 }],
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION, items: [], total_amount: 100000 },
+            });
+            mockedAxios.post.mockResolvedValueOnce({ data: { success: true, order: { label: 'S777', fee: 20000 } } });
+            await service.pushDeliveryToGhtk(7, { pick_address: 'Kho Test 01', pick_tel: '0900000002' });
+            const order = (mockedAxios.post.mock.calls[0][1] as any).order;
+            expect(order.pick_address).toBe('Kho Test 01');
+            expect(JSON.stringify(order)).not.toContain('ERP4U');
+        });
+
         it('cancelGhtkOrder validates missing delivery/tracking and cancels mock or real order', async () => {
             mockDeliveryRepo.findOne.mockResolvedValueOnce(null);
             await expect(service.cancelGhtkOrder(1)).rejects.toThrow(NotFoundException);

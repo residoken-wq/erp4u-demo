@@ -237,6 +237,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [lalamovePickupAddress, setLalamovePickupAddress] = useState<string>('');
     const [lalamovePickupLat, setLalamovePickupLat] = useState<number | string>('');
     const [lalamovePickupLng, setLalamovePickupLng] = useState<number | string>('');
+    const lalamovePickupMissing = !!lalamoveConfig?.isConfigured && (!String(lalamovePickupAddress).trim() || !Number(lalamovePickupLat) || !Number(lalamovePickupLng));
     const [lalamovePickupName, setLalamovePickupName] = useState<string>('');
     const [lalamovePickupPhone, setLalamovePickupPhone] = useState<string>('');
     const [lalamoveDropAddress, setLalamoveDropAddress] = useState<string>('');
@@ -993,14 +994,14 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         setLalamoveLoadingQuotation(false);
 
         // 1. Kho xuất hàng mặc định
-        const defaultPLat = cfg?.defaultPickLat || 10.8230989;
-        const defaultPLng = cfg?.defaultPickLng || 106.6296638;
-        const defaultPAddr = cfg?.defaultPickAddress || 'Kho ERP4U, Tân Thới Nhất, Quận 12, TP. Hồ Chí Minh';
+        const defaultPLat = cfg?.defaultPickLat || '';
+        const defaultPLng = cfg?.defaultPickLng || '';
+        const defaultPAddr = cfg?.defaultPickAddress || '';
         setLalamovePickupAddress(defaultPAddr);
         setLalamovePickupLat(defaultPLat);
         setLalamovePickupLng(defaultPLng);
-        setLalamovePickupName(cfg?.defaultSenderName || 'Kho ERP4U');
-        setLalamovePickupPhone(cfg?.defaultSenderPhone || '+84901234567');
+        setLalamovePickupName(cfg?.defaultSenderName || '');
+        setLalamovePickupPhone(cfg?.defaultSenderPhone || '');
 
         // 2. Điểm giao hàng
         const dropoff = initializeLalamoveDropoff(delivery.delivery_address || order.shipping_address || '');
@@ -2374,8 +2375,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 </div>
 
                 <div class="note-bottom" style="text-align: center; font-weight: bold;">
-                    Quý khách vui lòng ký nhận vào PXK này gửi lại cho NV giao hàng (TP. HCM) hoặc scan/chụp gửi xác nhận cho ERP4U (Ngoài TP.HCM).<br/>
-                    Đây là cơ sở để xác nhận KH đã nhận đủ số lượng và ERP4U tiếp nhận giải quyết các vấn đề về hàng hóa.
+                    Quý khách vui lòng ký nhận vào PXK này gửi lại cho NV giao hàng (TP. HCM) hoặc scan/chụp gửi xác nhận cho bên bán (Ngoài TP.HCM).<br/>
+                    Đây là cơ sở để xác nhận KH đã nhận đủ số lượng và bên bán tiếp nhận giải quyết các vấn đề về hàng hóa.
                 </div>
 
                 <script>
@@ -3373,7 +3374,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                                                             style={{ color: '#eb6100', borderColor: '#ffbb96', background: '#fff7e6', fontSize: 11 }}
                                                                             onClick={() => {
                                                                                 handleUpdateLeg(0, 'carrier_name', 'Lalamove (Xe bán tải 500kg)');
-                                                                                handleUpdateLeg(0, 'leg_name', 'Chặng 1: Kho ERP4U ➔ Bến xe / Chành xe');
+                                                                                handleUpdateLeg(0, 'leg_name', 'Chặng 1: Kho ➔ Bến xe / Chành xe');
                                                                                 message.info('Đã chọn Lalamove làm đơn vị vận chuyển Chặng 1');
                                                                             }}
                                                                         >
@@ -3940,7 +3941,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             <div style={{ background: '#f8fafc', padding: '8px 10px', borderRadius: 6, border: '1px dashed #cbd5e1', marginBottom: 10, fontSize: 12 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, color: '#334155' }}>
                                     <span style={{ color: '#52c41a', fontWeight: 600 }}>Điểm lấy:</span>
-                                    <span>{lalamoveConfig?.defaultPickAddress || 'Kho ERP4U, Tân Thới Nhất, Quận 12, TP.HCM'}</span>
+                                    <span>{lalamoveConfig?.defaultPickAddress || 'Chưa cấu hình điểm lấy hàng'}</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#334155' }}>
                                     <span style={{ color: '#d4380d', fontWeight: 600 }}>Điểm giao:</span>
@@ -4632,7 +4633,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         key="re-quote" 
                         icon={<ThunderboltOutlined />} 
                         loading={lalamoveLoadingQuotation} 
-                        disabled={lalamoveGeocoding || !lalamoveDropLat || !lalamoveDropLng}
+                        disabled={lalamoveGeocoding || !lalamoveDropLat || !lalamoveDropLng || lalamovePickupMissing}
                         onClick={() => fetchLalamoveQuotation(
                             lalamoveServiceType,
                             lalamovePickupLat, lalamovePickupLng, lalamovePickupAddress,
@@ -4649,7 +4650,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         style={{ background: '#eb6100', borderColor: '#eb6100' }} 
                         icon={<SendOutlined />} 
                         loading={lalamovePushingOrder} 
-                        disabled={lalamoveGeocoding}
+                        disabled={lalamoveGeocoding || lalamovePickupMissing}
                         onClick={handleConfirmPushLalamove}
                     >
                         Xác nhận Đặt Xe Lalamove
@@ -4657,6 +4658,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 ]}
             >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    {lalamovePickupMissing && (
+                        <Alert type="warning" showIcon message="Chưa cấu hình điểm lấy hàng" />
+                    )}
                     {/* CHỌN LOẠI PHƯƠNG TIỆN */}
                     <div>
                         <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#1e293b' }}>
@@ -4676,7 +4680,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     <div 
                                         key={veh.key}
                                         onClick={() => {
-                                            if (lalamoveGeocoding || lalamoveLoadingQuotation) return;
+                                            if (lalamoveGeocoding || lalamoveLoadingQuotation || lalamovePickupMissing) return;
                                             setLalamoveServiceType(veh.key);
                                             fetchLalamoveQuotation(
                                                 veh.key,
@@ -4712,10 +4716,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             2. Lộ trình giao hàng (Tọa độ GPS):
                         </div>
                         
-                        {/* Điểm 1: Kho ERP4U */}
+                        {/* Điểm 1: Kho */}
                         <div style={{ marginBottom: 10, paddingBottom: 10, borderBottom: '1px dashed #cbd5e1' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#0958d9', marginBottom: 4 }}>
-                                <span>Điểm 1 (Bốc hàng): Kho ERP4U</span>
+                                <span>Điểm 1 (Bốc hàng): Kho</span>
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 8 }}>
                                 <div>

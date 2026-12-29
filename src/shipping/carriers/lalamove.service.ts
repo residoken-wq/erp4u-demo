@@ -12,6 +12,20 @@ import { DemoModeService, isProductionWithoutDemo } from '../../common/services/
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
 
+const SIMULATED_PICKUP_LABEL = 'Kho mẫu (mô phỏng)';
+const SIMULATED_PICKUP_COORD = { lat: '10.8230989', lng: '106.6296638' };
+const PICKUP_NOT_CONFIGURED_MSG =
+    'Chưa cấu hình điểm lấy hàng Lalamove. Vào Cài đặt hệ thống > Vận chuyển, nhập địa chỉ và toạ độ kho.';
+const SENDER_PHONE_NOT_CONFIGURED_MSG =
+    'Chưa cấu hình số điện thoại người gửi Lalamove. Vào Cài đặt hệ thống > Vận chuyển, nhập số điện thoại kho.';
+
+/** Đọc toạ độ cấu hình: rỗng/không phải số/0 coi là thiếu (undefined). */
+function parseCoord(v: unknown): number | undefined {
+    if (v === undefined || v === null || String(v).trim() === '') return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) && n !== 0 ? n : undefined;
+}
+
 export interface LalamoveConfig {
     apiUrl: string;
     apiKey: string;
@@ -318,14 +332,13 @@ export class LalamoveService {
         const apiUrl = rawApiUrl.replace(/\/v3\/?$/, '').replace(/\/+$/, '');
         const market = configMap.get('LALAMOVE_MARKET') || readLegacyEnv('LALAMOVE_MARKET') || 'VN';
 
-        // Thông tin điểm lấy hàng mặc định (Kho ERP4U)
-        const defaultPickAddress = configMap.get('LALAMOVE_DEFAULT_PICK_ADDRESS') || 
-                                   readLegacyEnv('LALAMOVE_DEFAULT_PICK_ADDRESS') || 
-                                   'Kho ERP4U, Tân Thới Nhất, Quận 12, TP. Hồ Chí Minh';
-        const defaultPickLat = Number(configMap.get('LALAMOVE_DEFAULT_PICK_LAT') || readLegacyEnv('LALAMOVE_DEFAULT_PICK_LAT') || 10.8230989);
-        const defaultPickLng = Number(configMap.get('LALAMOVE_DEFAULT_PICK_LNG') || readLegacyEnv('LALAMOVE_DEFAULT_PICK_LNG') || 106.6296638);
-        const defaultSenderName = configMap.get('LALAMOVE_DEFAULT_SENDER_NAME') || readLegacyEnv('LALAMOVE_DEFAULT_SENDER_NAME') || 'Kho ERP4U';
-        const defaultSenderPhone = configMap.get('LALAMOVE_DEFAULT_SENDER_PHONE') || readLegacyEnv('LALAMOVE_DEFAULT_SENDER_PHONE') || '+84901234567';
+        // Điểm lấy hàng: thiếu thì để trống, KHÔNG dùng giá trị mẫu
+        const defaultPickAddress = (configMap.get('LALAMOVE_DEFAULT_PICK_ADDRESS') ||
+                                   readLegacyEnv('LALAMOVE_DEFAULT_PICK_ADDRESS') || '').trim();
+        const defaultPickLat = parseCoord(configMap.get('LALAMOVE_DEFAULT_PICK_LAT') || readLegacyEnv('LALAMOVE_DEFAULT_PICK_LAT'));
+        const defaultPickLng = parseCoord(configMap.get('LALAMOVE_DEFAULT_PICK_LNG') || readLegacyEnv('LALAMOVE_DEFAULT_PICK_LNG'));
+        const defaultSenderName = (configMap.get('LALAMOVE_DEFAULT_SENDER_NAME') || readLegacyEnv('LALAMOVE_DEFAULT_SENDER_NAME') || '').trim();
+        const defaultSenderPhone = (configMap.get('LALAMOVE_DEFAULT_SENDER_PHONE') || readLegacyEnv('LALAMOVE_DEFAULT_SENDER_PHONE') || '').trim();
 
         return {
             apiUrl,
@@ -364,19 +377,11 @@ export class LalamoveService {
         const rawApiUrl = cfg['LALAMOVE_API_URL'] || defaultUrl;
         const apiUrl = rawApiUrl.replace(/\/v3\/?$/, '').replace(/\/+$/, '');
         const market = cfg['LALAMOVE_MARKET'] || 'VN';
-        const defaultPickAddress =
-            cfg['LALAMOVE_DEFAULT_PICK_ADDRESS'] ||
-            'Kho ERP4U, Tân Thới Nhất, Quận 12, TP. Hồ Chí Minh';
-        const defaultPickLat = Number(
-            cfg['LALAMOVE_DEFAULT_PICK_LAT'] || 10.8230989,
-        );
-        const defaultPickLng = Number(
-            cfg['LALAMOVE_DEFAULT_PICK_LNG'] || 106.6296638,
-        );
-        const defaultSenderName =
-            cfg['LALAMOVE_DEFAULT_SENDER_NAME'] || 'Kho ERP4U';
-        const defaultSenderPhone =
-            cfg['LALAMOVE_DEFAULT_SENDER_PHONE'] || '+84901234567';
+        const defaultPickAddress = (cfg['LALAMOVE_DEFAULT_PICK_ADDRESS'] || '').trim();
+        const defaultPickLat = parseCoord(cfg['LALAMOVE_DEFAULT_PICK_LAT']);
+        const defaultPickLng = parseCoord(cfg['LALAMOVE_DEFAULT_PICK_LNG']);
+        const defaultSenderName = (cfg['LALAMOVE_DEFAULT_SENDER_NAME'] || '').trim();
+        const defaultSenderPhone = (cfg['LALAMOVE_DEFAULT_SENDER_PHONE'] || '').trim();
 
         return {
             apiUrl,
@@ -455,19 +460,19 @@ export class LalamoveService {
             await setConfigValue('LALAMOVE_MARKET', data.market.trim(), 'Lalamove Thị trường (Mặc định: VN)');
         }
         if (data.defaultPickAddress !== undefined) {
-            await setConfigValue('LALAMOVE_DEFAULT_PICK_ADDRESS', data.defaultPickAddress.trim(), 'Địa chỉ kho xuất hàng mặc định Lalamove');
+            await setConfigValue('LALAMOVE_DEFAULT_PICK_ADDRESS', (data.defaultPickAddress ?? '').trim(), 'Địa chỉ kho xuất hàng mặc định Lalamove');
         }
         if (data.defaultPickLat !== undefined) {
-            await setConfigValue('LALAMOVE_DEFAULT_PICK_LAT', String(data.defaultPickLat), 'Tọa độ Vĩ độ (Latitude) kho ERP4U');
+            await setConfigValue('LALAMOVE_DEFAULT_PICK_LAT', parseCoord(data.defaultPickLat) === undefined ? '' : String(data.defaultPickLat), 'Tọa độ Vĩ độ (Latitude) kho');
         }
         if (data.defaultPickLng !== undefined) {
-            await setConfigValue('LALAMOVE_DEFAULT_PICK_LNG', String(data.defaultPickLng), 'Tọa độ Kinh độ (Longitude) kho ERP4U');
+            await setConfigValue('LALAMOVE_DEFAULT_PICK_LNG', parseCoord(data.defaultPickLng) === undefined ? '' : String(data.defaultPickLng), 'Tọa độ Kinh độ (Longitude) kho');
         }
         if (data.defaultSenderName !== undefined) {
-            await setConfigValue('LALAMOVE_DEFAULT_SENDER_NAME', data.defaultSenderName.trim(), 'Tên người gửi / Thủ kho mặc định');
+            await setConfigValue('LALAMOVE_DEFAULT_SENDER_NAME', (data.defaultSenderName ?? '').trim(), 'Tên người gửi / Thủ kho mặc định');
         }
         if (data.defaultSenderPhone !== undefined) {
-            await setConfigValue('LALAMOVE_DEFAULT_SENDER_PHONE', data.defaultSenderPhone.trim(), 'Số điện thoại người gửi mặc định (E.164)');
+            await setConfigValue('LALAMOVE_DEFAULT_SENDER_PHONE', (data.defaultSenderPhone ?? '').trim(), 'Số điện thoại người gửi mặc định (E.164)');
         }
 
         return { success: true, message: 'Đã lưu cấu hình Lalamove thành công' };
@@ -776,12 +781,29 @@ export class LalamoveService {
             throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
         }
 
-        // 1. Chuẩn bị tọa độ điểm lấy (Kho ERP4U)
-        const pickLat = options.senderLat ? String(options.senderLat) : String(config.defaultPickLat);
-        const pickLng = options.senderLng ? String(options.senderLng) : String(config.defaultPickLng);
-        const pickAddress = options.senderAddress || config.defaultPickAddress;
-        const senderName = options.senderName || config.defaultSenderName;
-        let senderPhone = options.senderPhone || config.defaultSenderPhone;
+        // 1. Chuẩn bị điểm lấy hàng. Chế độ thật: bắt buộc đã cấu hình, không dùng giá trị mẫu.
+        const isSimulated = isDemoGuarded || !config.apiKey || !config.apiSecret;
+        const pickCoord = (v: unknown, fallback?: number): number | undefined => {
+            const n = Number(v);
+            return v !== undefined && v !== null && v !== '' && Number.isFinite(n) && n !== 0 ? n : fallback;
+        };
+        const pickLatNum = pickCoord(options.senderLat, config.defaultPickLat);
+        const pickLngNum = pickCoord(options.senderLng, config.defaultPickLng);
+        let pickAddress = (options.senderAddress || config.defaultPickAddress || '').trim();
+        const senderName = options.senderName || config.defaultSenderName || 'Kho';
+        let senderPhone = options.senderPhone || config.defaultSenderPhone || '';
+        if (isSimulated) {
+            pickAddress = pickAddress || SIMULATED_PICKUP_LABEL;
+        } else {
+            if (!pickAddress || pickLatNum === undefined || pickLngNum === undefined) {
+                throw new BadRequestException(PICKUP_NOT_CONFIGURED_MSG);
+            }
+            if (!senderPhone.trim()) {
+                throw new BadRequestException(SENDER_PHONE_NOT_CONFIGURED_MSG);
+            }
+        }
+        const pickLat = String(pickLatNum ?? SIMULATED_PICKUP_COORD.lat);
+        const pickLng = String(pickLngNum ?? SIMULATED_PICKUP_COORD.lng);
         if (senderPhone && !senderPhone.startsWith('+')) {
             senderPhone = senderPhone.startsWith('0') ? `+84${senderPhone.slice(1)}` : `+84${senderPhone}`;
         }
@@ -806,7 +828,7 @@ export class LalamoveService {
         const serviceType = options.serviceType || 'VAN_500KG';
 
         // 3. Nếu Demo Mode hoặc chưa cấu hình Key -> Tạo đơn mô phỏng
-        if (isDemoGuarded || !config.apiKey || !config.apiSecret) {
+        if (isSimulated) {
             return this.createMockOrder(delivery, serviceType, pickAddress, dropAddress, senderPhone, recipientPhone);
         }
 
@@ -1160,10 +1182,24 @@ export class LalamoveService {
 
         const config = await this.getConfig();
 
-        // 1. Tọa độ điểm lấy hàng (Kho mặc định ERP4U)
-        let pickLat = options.pickupLat ? String(options.pickupLat) : String(config.defaultPickLat || '10.8230989');
-        let pickLng = options.pickupLng ? String(options.pickupLng) : String(config.defaultPickLng || '106.6296638');
-        let pickAddress = options.pickupAddress || config.defaultPickAddress || 'Kho ERP4U, Tân Thới Nhất, Quận 12, TP. Hồ Chí Minh';
+        // 1. Điểm lấy hàng. Chế độ thật: bắt buộc đã cấu hình; mô phỏng: nhãn trung tính.
+        const isRealMode = !!config.apiKey && !!config.apiSecret;
+        const numOrUndef = (v: unknown): number | undefined => {
+            const n = Number(v);
+            return v !== undefined && v !== null && v !== '' && Number.isFinite(n) && n !== 0 ? n : undefined;
+        };
+        const pickLatNum = numOrUndef(options.pickupLat) ?? config.defaultPickLat;
+        const pickLngNum = numOrUndef(options.pickupLng) ?? config.defaultPickLng;
+        let pickAddress = (options.pickupAddress || config.defaultPickAddress || '').trim();
+        if (isRealMode) {
+            if (!pickAddress || pickLatNum === undefined || pickLngNum === undefined) {
+                throw new BadRequestException(PICKUP_NOT_CONFIGURED_MSG);
+            }
+        } else {
+            pickAddress = pickAddress || SIMULATED_PICKUP_LABEL;
+        }
+        const pickLat = String(pickLatNum ?? SIMULATED_PICKUP_COORD.lat);
+        const pickLng = String(pickLngNum ?? SIMULATED_PICKUP_COORD.lng);
 
         // 2. Tọa độ điểm giao hàng
         let dropLat = options.dropoffLat ? String(options.dropoffLat) : '';
