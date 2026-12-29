@@ -307,3 +307,26 @@ export function parseProductChildQuery(
     sortDir: sort?.sortDir,
   };
 }
+
+export type ProductPrintPriceMode = 'full' | 'hide_prices';
+
+export interface ProductPrintParams extends Omit<ProductPageParams, 'page' | 'pageSize'> {
+  priceMode: ProductPrintPriceMode;
+}
+
+/** Tham số /products/export?format=print: cùng bộ lọc/sort như ?page=, không nhận page/page_size. */
+export function parseProductPrintQuery(
+  raw: ProductPageRawQuery & { format?: string; price_mode?: string },
+  includeInactive: boolean,
+): ProductPrintParams {
+  if (raw.format !== 'print') throw new BadRequestException("format chỉ nhận 'print'.");
+  for (const key of ['page', 'page_size', 'lite', 'compact', 'limit'] as const) {
+    if (raw[key] !== undefined) throw new BadRequestException(`Không dùng '${key}' với export.`);
+  }
+  const mode = raw.price_mode;
+  if (mode !== 'full' && mode !== 'hide_prices') {
+    throw new BadRequestException("price_mode chỉ nhận 'full' (đủ cột) hoặc 'hide_prices' (ẩn giá vốn/giá bán).");
+  }
+  const { page: _p, pageSize: _s, ...rest } = parseProductPageQuery({ ...raw, page: '1' }, includeInactive);
+  return { ...rest, priceMode: mode };
+}

@@ -12,6 +12,7 @@ import { stripCostPrice } from './cost-filter.helper';
 import {
   parseProductChildQuery,
   parseProductPageQuery,
+  parseProductPrintQuery,
   parseProductSimilarQuery,
   parseProductSummaryQuery,
 } from './products-page.util';
@@ -159,6 +160,53 @@ export class ProductsController {
       return stripCostPrice(products);
     }
     return products;
+  }
+
+  @RequireAnyPermission(
+    ['PRODUCT', 'can_view'],
+    ['PURCHASE', 'can_view'],
+    ['PRODUCTION', 'can_view'],
+    ['SALES', 'can_view'],
+    ['INVENTORY', 'can_view'],
+  )
+  @AnyPerm(
+    ['PRODUCT', 'view'],
+    ['PURCHASE', 'view'],
+    ['PRODUCTION', 'view'],
+    ['SALES', 'view'],
+    ['INVENTORY', 'view'],
+  )
+  @Get('export')
+  async exportPrint(
+    @Req() req?: any,
+    @Query('format') format?: string,
+    @Query('price_mode') priceMode?: string,
+    @Query('include_inactive') includeInactive?: string,
+    @Query('q') q?: string,
+    @Query('sort') sort?: string,
+    @Query('category_id') categoryId?: string,
+    @Query('kind') kind?: string,
+    @Query('mode') mode?: string,
+    @Query('month') month?: string,
+    @Query('page') page?: string,
+    @Query('page_size') pageSize?: string,
+    @Query('lite') lite?: string,
+    @Query('compact') compact?: string,
+    @Query('limit') limit?: string,
+  ) {
+    // PAGING-PR7: in toàn tập, JSON thô (FE dựng HTML + escape như cũ). Quyền như GET /products.
+    const params = parseProductPrintQuery(
+      { format, price_mode: priceMode, q, sort, category_id: categoryId, kind, mode, month, page, page_size: pageSize, lite, compact, limit },
+      parseIncludeInactive(includeInactive),
+    );
+    const canViewCost = await this.canViewCost(req);
+    if (params.priceMode === 'full' && !canViewCost) {
+      throw new ForbiddenException('Không có quyền xem giá vốn nên không thể in đủ cột giá.');
+    }
+    const withBooking = await this.canSeeBooking(req?.user);
+    const { priceMode: _mode, ...filter } = params;
+    const result = await this.service.findPrintSet(filter, { withBooking });
+    return params.priceMode === 'full' && canViewCost ? result : stripCostPrice(result);
   }
 
   @RequireAnyPermission(
