@@ -9,7 +9,12 @@ import { PackageKey } from '../common/packages/package.registry';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { stripCostPrice } from './cost-filter.helper';
-import { parseProductChildQuery, parseProductPageQuery } from './products-page.util';
+import {
+  parseProductChildQuery,
+  parseProductPageQuery,
+  parseProductSimilarQuery,
+  parseProductSummaryQuery,
+} from './products-page.util';
 import { CostVisible } from '../auth/cost-visibility';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
 
@@ -110,10 +115,30 @@ export class ProductsController {
     @Query('compact') compact?: string,
     @Query('limit') limit?: string,
     @Query('roots_only') rootsOnly?: string,
+    @Query('mode') mode?: string,
+    @Query('duplicates') duplicates?: string,
+    @Query('threshold') threshold?: string,
+    @Query('same_category_only') sameCategoryOnly?: string,
   ) {
     if (page !== undefined) {
       const params = parseProductPageQuery(
-        { page, page_size: pageSize, q, sort, category_id: categoryId, kind, month, roots_only: rootsOnly, lite, compact, limit },
+        {
+          page,
+          page_size: pageSize,
+          q,
+          sort,
+          category_id: categoryId,
+          kind,
+          month,
+          roots_only: rootsOnly,
+          mode,
+          duplicates,
+          threshold,
+          same_category_only: sameCategoryOnly,
+          lite,
+          compact,
+          limit,
+        },
         parseIncludeInactive(includeInactive),
       );
       const withBooking = await this.canSeeBooking(req?.user);
@@ -134,6 +159,89 @@ export class ProductsController {
       return stripCostPrice(products);
     }
     return products;
+  }
+
+  @RequireAnyPermission(
+    ['PRODUCT', 'can_view'],
+    ['PURCHASE', 'can_view'],
+    ['PRODUCTION', 'can_view'],
+    ['SALES', 'can_view'],
+    ['INVENTORY', 'can_view'],
+  )
+  @AnyPerm(
+    ['PRODUCT', 'view'],
+    ['PURCHASE', 'view'],
+    ['PRODUCTION', 'view'],
+    ['SALES', 'view'],
+    ['INVENTORY', 'view'],
+  )
+  @Get('summary')
+  async getSummary(
+    @Query('include_inactive') includeInactive?: string,
+    @Query('q') q?: string,
+    @Query('category_id') categoryId?: string,
+    @Query('kind') kind?: string,
+    @Query('roots_only') rootsOnly?: string,
+    @Query('mode') mode?: string,
+    @Query('duplicates') duplicates?: string,
+    @Query('threshold') threshold?: string,
+    @Query('same_category_only') sameCategoryOnly?: string,
+  ) {
+    const params = parseProductSummaryQuery(
+      {
+        q,
+        category_id: categoryId,
+        kind,
+        roots_only: rootsOnly,
+        mode,
+        duplicates,
+        threshold,
+        same_category_only: sameCategoryOnly,
+      },
+      parseIncludeInactive(includeInactive),
+    );
+    return this.service.getSummary(params);
+  }
+
+  @RequireAnyPermission(
+    ['PRODUCT', 'can_view'],
+    ['PURCHASE', 'can_view'],
+    ['PRODUCTION', 'can_view'],
+    ['SALES', 'can_view'],
+    ['INVENTORY', 'can_view'],
+  )
+  @AnyPerm(
+    ['PRODUCT', 'view'],
+    ['PURCHASE', 'view'],
+    ['PRODUCTION', 'view'],
+    ['SALES', 'view'],
+    ['INVENTORY', 'view'],
+  )
+  @Get('similar')
+  async getSimilar(
+    @Req() req?: any,
+    @Query('name') name?: string,
+    @Query('exclude_id') excludeId?: string,
+    @Query('threshold') threshold?: string,
+    @Query('same_category_only') sameCategoryOnly?: string,
+    @Query('category_id') categoryId?: string,
+    @Query('limit') limit?: string,
+    @Query('include_inactive') includeInactive?: string,
+  ) {
+    const params = parseProductSimilarQuery(
+      {
+        name,
+        exclude_id: excludeId,
+        threshold,
+        same_category_only: sameCategoryOnly,
+        category_id: categoryId,
+        limit,
+      },
+      parseIncludeInactive(includeInactive),
+    );
+    const result = await this.service.findSimilar(params);
+    const canViewCost = await this.canViewCost(req);
+    return canViewCost ? result : stripCostPrice(result);
   }
 
   @RequireAnyPermission(

@@ -13,15 +13,29 @@ import { SupplierMaterial } from '../suppliers/supplier-material.entity';
 import { CategoriesService } from '../categories/categories.service';
 import { Category } from '../categories/category.entity';
 import { CreateVariantDto } from './dto/create-variant.dto';
-import { ProductChildQueryParams, ProductPageParams, escapeLike } from './products-page.util';
+import {
+  ProductChildQueryParams,
+  ProductFilterParams,
+  ProductPageMode,
+  ProductPageParams,
+  ProductSimilarQueryParams,
+  escapeLike,
+} from './products-page.util';
 import {
   HierarchyProductInput,
+  ProductHierarchyResult,
   buildProductHierarchy,
   iterateDescendants,
   getVariantBaseSku,
   matchesHierarchySearch,
   matchesProductSearchText,
 } from './product-hierarchy.util';
+import {
+  DuplicateDetectionResult,
+  DuplicateMatch,
+  findDuplicateProductGroups,
+  findSimilarProducts,
+} from './string-similarity.util';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
 import { WEBSITE_SERVICE, WebsiteProductConfigBridge } from '../common/extension-points';
@@ -108,6 +122,13 @@ export class ProductsService implements OnModuleInit {
         }
     }
 
+    private static readonly DUPLICATE_CACHE_TTL_MS = 5 * 60 * 1000;
+    private static readonly DUPLICATE_CACHE_MAX_ENTRIES = 50;
+
+    private readonly duplicateCache = new Map<string, { value: DuplicateDetectionResult<any>; expiresAt: number }>();
+    private readonly hierarchyCache = new Map<string, { value: ProductHierarchyResult<HierarchyProductInput>; expiresAt: number }>();
+    private readonly writeEpochBySchema = new Map<string, number>();
+
     private static readonly FULL_PRODUCT_SELECT: (keyof Product)[] = [
         'id', 'sku', 'name', 'category_id', 'product_type', 'attributes',
         'cost_price', 'base_price', 'quantity_in_stock', 'booking_stock',
@@ -116,6 +137,65 @@ export class ProductsService implements OnModuleInit {
         'image_url', 'show_on_website', 'contact_for_price', 'website_price',
         'website_sale_price', 'website_order', 'website_display_name', 'tags',
     ];
+
+    private getSchemaKey(): string {
+        return TenantContext.getStore()?.schema ?? 'public';
+    }
+
+    invalidateDuplicateCache(): void {
+        const schema = this.getSchemaKey();
+        this.writeEpochBySchema.set(schema, (this.writeEpochBySchema.get(schema) ?? 0) + 1);
+        const prefix = `${schema}|`;
+        for (const key of this.duplicateCache.keys()) {
+            if (key.startsWith(prefix)) this.duplicateCache.delete(key);
+        }
+        for (const key of this.hierarchyCache.keys()) {
+            if (key.startsWith(prefix)) this.hierarchyCache.delete(key);
+        }
+    }
+
+    private setBoundedCache<V>(cache: Map<string, { value: V; expiresAt: number }>, key: string, value: V): void {
+        const now = Date.now();
+        if (cache.size >= ProductsService.DUPLICATE_CACHE_MAX_ENTRIES) {
+            for (const [k, entry] of cache.entries()) {
+                if (now > entry.expiresAt) cache.delete(k);
+            }
+        }
+        while (cache.size >= ProductsService.DUPLICATE_CACHE_MAX_ENTRIES) {
+            const oldestKey = cache.keys().next().value;
+            if (oldestKey === undefined) break;
+            cache.delete(oldestKey);
+        }
+        cache.set(key, { value, expiresAt: now + ProductsService.DUPLICATE_CACHE_TTL_MS });
+    }
+
+    private async getCatalogVersion(): Promise<string> {
+        const schema = this.getSchemaKey();
+        const epoch = this.writeEpochBySchema.get(schema) ?? 0;
+        if (typeof this.productRepo?.createQueryBuilder === 'function') {
+            try {
+                const qb: any = this.productRepo.createQueryBuilder('p');
+                if (
+                    qb &&
+                    typeof qb.select === 'function' &&
+                    typeof qb.addSelect === 'function' &&
+                    typeof qb.getRawOne === 'function'
+                ) {
+                    const row = await qb
+                        .select('COUNT(p.id)', 'cnt')
+                        .addSelect('MAX(p.updated_at)', 'max_updated')
+                        .getRawOne();
+                    const cnt = row?.cnt !== undefined ? String(row.cnt) : '0';
+                    const rawMax = row?.max_updated;
+                    const maxStr = rawMax instanceof Date ? rawMax.toISOString() : (rawMax ? String(rawMax) : '');
+                    return `${cnt}:${maxStr}:e${epoch}`;
+                }
+            } catch {
+                // Unit test mocks without aggregate select fall back to write epoch
+            }
+        }
+        return `e${epoch}`;
+    }
 
     private async loadFullProductsByIds(ids: number[]): Promise<Product[]> {
         if (ids.length === 0) return [];
@@ -162,6 +242,109 @@ export class ProductsService implements OnModuleInit {
         });
     }
 
+    /** Đủ cột cho mọi kiểu truy vấn trang — dùng cho cây dựng sẵn trong cache. */
+    private async loadHierarchyRowsFull(activeOnly: boolean): Promise<HierarchyProductInput[]> {
+        return this.productRepo.find({
+            ...(activeOnly ? { where: { is_active: true } } : {}),
+            select: ['id', 'sku', 'name', 'category_id', 'product_type', 'attributes', 'is_active'],
+            order: { id: 'DESC' },
+        });
+    }
+
+    private async loadDuplicateCandidateRows(activeOnly: boolean): Promise<any[]> {
+        return this.productRepo.find({
+            ...(activeOnly ? { where: { is_active: true } } : {}),
+            select: ['id', 'sku', 'name', 'category_id', 'product_type', 'is_active', 'is_flagged'],
+            order: { id: 'DESC' },
+        });
+    }
+
+    private async getHierarchyCached(
+        activeOnly: boolean,
+        version?: string,
+    ): Promise<ProductHierarchyResult<HierarchyProductInput>> {
+        const v = version ?? await this.getCatalogVersion();
+        const key = `${this.getSchemaKey()}|h|v=${v}|active=${activeOnly ? 1 : 0}`;
+        const cached = this.hierarchyCache.get(key);
+        if (cached) {
+            if (Date.now() <= cached.expiresAt) return cached.value;
+            this.hierarchyCache.delete(key);
+        }
+        const rows = await this.loadHierarchyRowsFull(activeOnly);
+        const result = buildProductHierarchy(rows);
+        this.setBoundedCache(this.hierarchyCache, key, result);
+        return result;
+    }
+
+    private filterRowsByMode<T extends { product_type?: string | null; is_flagged?: boolean }>(
+        rows: T[],
+        mode: ProductPageMode,
+    ): T[] {
+        if (mode === 'MAIN') return rows.filter((r) => r.product_type !== 'SEMI_FINISHED');
+        if (mode === 'SEMI') return rows.filter((r) => r.product_type === 'SEMI_FINISHED');
+        if (mode === 'FLAGGED') return rows.filter((r) => r.is_flagged === true);
+        return rows;
+    }
+
+    private async getDuplicateDetectionCached(
+        params: { activeOnly: boolean; mode: ProductPageMode; threshold: number; sameCategoryOnly: boolean },
+        version?: string,
+    ): Promise<DuplicateDetectionResult<any>> {
+        const v = version ?? await this.getCatalogVersion();
+        const key = `${this.getSchemaKey()}|d|v=${v}|active=${params.activeOnly ? 1 : 0}|mode=${params.mode}|th=${params.threshold}|cat=${params.sameCategoryOnly ? 1 : 0}`;
+        const cached = this.duplicateCache.get(key);
+        if (cached) {
+            if (Date.now() <= cached.expiresAt) return cached.value;
+            this.duplicateCache.delete(key);
+        }
+
+        let candidates: any[];
+        if (params.mode === 'ROOT') {
+            const hierarchy = await this.getHierarchyCached(params.activeOnly, v);
+            candidates = hierarchy.rootProducts;
+        } else {
+            const rows = await this.loadDuplicateCandidateRows(params.activeOnly);
+            candidates = this.filterRowsByMode(rows, params.mode);
+        }
+
+        const raw = findDuplicateProductGroups(candidates, {
+            threshold: params.threshold,
+            sameCategoryOnly: params.sameCategoryOnly,
+        });
+
+        const toSafeMatchProduct = (p: any) => ({
+            id: p.id,
+            sku: p.sku,
+            name: p.name,
+            category_id: p.category_id,
+            product_type: p.product_type,
+            is_active: p.is_active,
+            is_flagged: p.is_flagged,
+        });
+
+        const sanitizedItems = raw.duplicateProducts.map((item) => ({
+            ...item,
+            duplicateMatches: (item.duplicateMatches || []).map((m) => ({
+                product: toSafeMatchProduct(m.product),
+                similarity: m.similarity,
+            })),
+        }));
+
+        const itemById = new Map(sanitizedItems.map((it) => [it.id, it]));
+        const sanitizedResult: DuplicateDetectionResult<any> = {
+            duplicateProducts: sanitizedItems,
+            groups: raw.groups.map((g) => ({
+                ...g,
+                items: g.items.map((it) => itemById.get(it.id) || it),
+            })),
+            totalDuplicates: raw.totalDuplicates,
+            totalGroups: raw.totalGroups,
+        };
+
+        this.setBoundedCache(this.duplicateCache, key, sanitizedResult);
+        return sanitizedResult;
+    }
+
     async findAll(options?: { activeOnly?: boolean; lite?: boolean }) {
         if (options?.lite) {
             return this.productRepo.find({
@@ -187,7 +370,7 @@ export class ProductsService implements OnModuleInit {
     }
 
     /**
-     * Phân trang tuỳ chọn (PAGING-PR3 / PR5): chọn ID đã lọc+sắp xếp+LIMIT, rồi nạp đúng bản đủ
+     * Phân trang tuỳ chọn (PAGING-PR3 / PR5 / PR6): chọn ID đã lọc+sắp xếp+LIMIT, rồi nạp đúng bản đủ
      * như findAll() cho các ID đó và tính combo theo lô. total tính trước LIMIT.
      */
     /**
@@ -229,7 +412,13 @@ export class ProductsService implements OnModuleInit {
         if (computedSort && !withBooking) {
             throw new ForbiddenException('Cần gói Sản xuất và quyền PRODUCTION:view để sắp xếp theo booking.');
         }
-        if (params.rootsOnly) {
+        if (params.duplicates) {
+            if (computedSort) throw new BadRequestException('duplicates chỉ sắp xếp theo name|sku|id.');
+            const result = await this.findDuplicatesPage(params, opts);
+            await this.applyBookingVisibility(result.items, withBooking, params.month);
+            return result;
+        }
+        if (params.rootsOnly || params.mode === 'ROOT') {
             if (computedSort) throw new BadRequestException('roots_only chỉ sắp xếp theo name|sku|id.');
             const result = await this.findRootsPage(params, opts);
             await this.applyBookingVisibility(result.items, withBooking, params.month);
@@ -237,6 +426,9 @@ export class ProductsService implements OnModuleInit {
         }
         const qb = this.productRepo.createQueryBuilder('p');
         if (params.activeOnly) qb.andWhere('p.is_active = true');
+        if (params.mode === 'MAIN') qb.andWhere(`p.product_type IS DISTINCT FROM 'SEMI_FINISHED'`);
+        else if (params.mode === 'SEMI') qb.andWhere(`p.product_type = 'SEMI_FINISHED'`);
+        else if (params.mode === 'FLAGGED') qb.andWhere('p.is_flagged = true');
         if (params.categoryId !== undefined) qb.andWhere('p.category_id = :categoryId', { categoryId: params.categoryId });
         if (params.kind === 'COMBO') qb.andWhere(`p.product_type = 'COMBO'`);
         else if (params.kind === 'STANDARD') qb.andWhere(`p.product_type IS DISTINCT FROM 'COMBO'`);
@@ -319,12 +511,124 @@ export class ProductsService implements OnModuleInit {
         }
     }
 
+    private async findDuplicatesPage(
+        params: ProductPageParams,
+        options?: { canViewCost?: boolean },
+    ): Promise<{ items: any[]; total: number }> {
+        const version = await this.getCatalogVersion();
+        const dupResult = await this.getDuplicateDetectionCached(params, version);
+        const hierarchy = params.mode === 'ROOT'
+            ? await this.getHierarchyCached(params.activeOnly, version)
+            : undefined;
+        const stripCostFromAttributes = options?.canViewCost === false;
+        const lowerQ = params.q !== '' ? params.q.toLowerCase() : '';
+
+        const filtered = dupResult.duplicateProducts.filter((item) => {
+            if (params.categoryId !== undefined && Number(item.category_id) !== params.categoryId) {
+                return false;
+            }
+            if (params.kind === 'COMBO' && item.product_type !== 'COMBO') {
+                return false;
+            }
+            if (params.kind === 'STANDARD' && item.product_type === 'COMBO') {
+                return false;
+            }
+            if (params.q !== '') {
+                if (params.mode === 'ROOT' && hierarchy) {
+                    return matchesHierarchySearch(item, iterateDescendants(hierarchy, Number(item.id)), params.q, { stripCostFromAttributes });
+                }
+                const matchesName = item.name && String(item.name).toLowerCase().includes(lowerQ);
+                const matchesSku = item.sku && String(item.sku).toLowerCase().includes(lowerQ);
+                return Boolean(matchesName || matchesSku);
+            }
+            return true;
+        });
+
+        const total = filtered.length;
+        if (total === 0) return { items: [], total: 0 };
+
+        const ordered = params.hasExplicitSort
+            ? [...filtered].sort((a, b) => this.compareHierarchyField(a, b, params.sortField as 'name' | 'sku' | 'id', params.sortDir))
+            : filtered;
+
+        const offset = (params.page - 1) * params.pageSize;
+        const pageEntries = ordered.slice(offset, offset + params.pageSize);
+        if (pageEntries.length === 0) return { items: [], total };
+
+        const metaById = new Map(pageEntries.map((entry) => [Number(entry.id), entry]));
+        const fullItems = await this.loadFullProductsByIds(pageEntries.map((e) => Number(e.id)));
+        const items = fullItems.map((item) => {
+            const meta = metaById.get(Number(item.id));
+            const node = hierarchy?.hierarchyMap.get(Number(item.id));
+            return {
+                ...item,
+                ...(params.mode === 'ROOT' ? {
+                    hierarchyLevel: node?.level ?? meta?.hierarchyLevel ?? 0,
+                    childCount: node?.childCount ?? meta?.childCount ?? 0,
+                    totalDescendantCount: node?.totalDescendantCount ?? meta?.totalDescendantCount ?? 0,
+                } : {}),
+                duplicateGroupId: meta?.duplicateGroupId,
+                duplicateGroupLabel: meta?.duplicateGroupLabel,
+                duplicateGroupColor: meta?.duplicateGroupColor,
+                maxSimilarity: meta?.maxSimilarity,
+                duplicateMatches: (meta?.duplicateMatches || []).map((m: DuplicateMatch) => ({
+                    product: { ...m.product },
+                    similarity: m.similarity,
+                })),
+            };
+        });
+        return { items, total };
+    }
+
+    async getSummary(params: ProductFilterParams): Promise<{
+        root_count: number;
+        duplicate_count: number;
+        group_count: number;
+    }> {
+        const version = await this.getCatalogVersion();
+        const hierarchy = await this.getHierarchyCached(params.activeOnly, version);
+        const root_count = hierarchy.rootProducts.length;
+        if (!params.duplicates) {
+            return { root_count, duplicate_count: 0, group_count: 0 };
+        }
+        const dupResult = await this.getDuplicateDetectionCached(params, version);
+        return {
+            root_count,
+            duplicate_count: dupResult.totalDuplicates,
+            group_count: dupResult.totalGroups,
+        };
+    }
+
+    async findSimilar(params: ProductSimilarQueryParams): Promise<{ items: DuplicateMatch[]; total: number }> {
+        if (!params.name || !params.name.trim()) {
+            return { items: [], total: 0 };
+        }
+        const rows = await this.productRepo.find({
+            ...(params.activeOnly ? { where: { is_active: true } } : {}),
+            select: [
+                'id', 'sku', 'name', 'category_id', 'product_type',
+                'base_price', 'quantity_in_stock', 'image_url', 'is_active',
+            ],
+            order: { id: 'DESC' },
+        });
+        const matches = findSimilarProducts(
+            { id: params.excludeId, name: params.name, category_id: params.categoryId },
+            rows,
+            { threshold: params.threshold, sameCategoryOnly: params.sameCategoryOnly },
+        );
+        const total = matches.length;
+        const items = matches.slice(0, params.limit);
+        if (this.componentRepo && items.some((m) => m.product?.product_type === 'COMBO')) {
+            await this.populateComboDescriptions(items.map((m) => m.product));
+        }
+        return { items, total };
+    }
+
     private async findRootsPage(
         params: ProductPageParams,
         options?: { canViewCost?: boolean },
     ): Promise<{ items: any[]; total: number }> {
-        const rows = await this.loadHierarchyRows(params);
-        const hierarchy = buildProductHierarchy(rows);
+        const hierarchy = await this.getHierarchyCached(params.activeOnly);
         const stripCostFromAttributes = options?.canViewCost === false;
 
         let matchedRoots = hierarchy.rootProducts.filter((root) => {
@@ -624,6 +928,7 @@ export class ProductsService implements OnModuleInit {
                 const costPrice = await this.recalculateComboCostPriceOnly(saved.id);
                 saved.cost_price = costPrice;
             }
+            this.invalidateDuplicateCache();
             return saved;
         } catch (error: any) {
             if (error.code === '23505') {
@@ -663,6 +968,7 @@ export class ProductsService implements OnModuleInit {
                 updated.cost_price = costPrice;
             }
 
+            this.invalidateDuplicateCache();
             return updated;
         } catch (error: any) {
             if (error.code === '23505') {
@@ -673,7 +979,7 @@ export class ProductsService implements OnModuleInit {
     }
 
     async remove(id: number, actor?: CatalogActor | null, reason?: string | null) {
-        return removeCatalogRecord<Product>({
+        const result = await removeCatalogRecord<Product>({
             repo: this.productRepo,
             id: Number(id),
             module: 'PRODUCT',
@@ -710,10 +1016,12 @@ export class ProductsService implements OnModuleInit {
             actor,
             reason,
         });
+        this.invalidateDuplicateCache();
+        return result;
     }
 
     async setActive(id: number, active: boolean, actor?: CatalogActor | null, reason?: string | null) {
-        return setCatalogActive<Product>({
+        const result = await setCatalogActive<Product>({
             repo: this.productRepo,
             id: Number(id),
             active,
@@ -723,6 +1031,8 @@ export class ProductsService implements OnModuleInit {
             actor,
             reason,
         });
+        this.invalidateDuplicateCache();
+        return result;
     }
 
     async createVariant(createVariantDto: CreateVariantDto): Promise<Product> {
@@ -778,6 +1088,7 @@ export class ProductsService implements OnModuleInit {
         }
 
         await this.calculateCostPrice(savedVariant.sku);
+        this.invalidateDuplicateCache();
         return savedVariant;
     }
 
@@ -1119,6 +1430,7 @@ export class ProductsService implements OnModuleInit {
         }
 
         await this.calculateCostPrice(target.sku);
+        this.invalidateDuplicateCache();
 
         return { message: `Đã sao chép ${copiedCount} Bán thành phẩm từ ${sourceSku} sang ${targetSku}` };
     }
@@ -1142,6 +1454,7 @@ export class ProductsService implements OnModuleInit {
             count++;
         }
 
+        this.invalidateDuplicateCache();
         return { message: `Updated ${count} products`, count };
     }
     // -------------------------
@@ -1265,6 +1578,7 @@ export class ProductsService implements OnModuleInit {
             product.cost_price = totalCost;
             product.base_price = sellingPrice;
             await this.productRepo.save(product);
+            this.invalidateDuplicateCache();
         }
 
         return {
@@ -1340,6 +1654,7 @@ export class ProductsService implements OnModuleInit {
                 await this.productRepo.save(p);
             }
         }
+        this.invalidateDuplicateCache();
     }
 
     async updateSizesByCategory(categoryId: number, newSize: string) {
@@ -1365,6 +1680,7 @@ export class ProductsService implements OnModuleInit {
                 updatedCount++;
             }
         }
+        if (updatedCount > 0) this.invalidateDuplicateCache();
         return updatedCount;
     }
 
