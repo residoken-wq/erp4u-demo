@@ -574,7 +574,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: "2. Xác nhận",
-                description: "Trong “Xác nhận chốt đơn?”, chọn “Chốt”. Khi thấy “Đã chốt báo giá!”, chọn “Đã chốt” rồi bấm vào liên kết “Đã chốt → <mã đơn>” để mở đơn và kiểm tra trạng thái “Mới”.",
+                description: "Trong “Xác nhận chốt đơn?”, chọn “Chốt”. Khi thấy “Đã chốt báo giá!”, chọn “Đã chốt” rồi bấm vào liên kết “Đã chốt → <mã đơn>” để mở đơn và kiểm tra trạng thái “Chờ xác nhận”.",
                 warning: "Máy chủ chỉ chuyển báo giá ở trạng thái QUOTATION. Nếu báo giá vừa được duyệt trên Portal, kiểm tra danh sách SO trước khi thử lại.",
             },
         ],
@@ -680,12 +680,12 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: '3. Chọn “Lưu Thông Tin” và kiểm tra kết quả',
-                description: 'Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau thông báo “Tạo đơn hàng thành công”, kiểm tra đơn “Mới” trong danh sách. Máy chủ khởi tạo số tiền đã thu bằng 0 (chưa thanh toán), bỏ qua trạng thái và số tiền đã thu gửi trong yêu cầu tạo.',
+                description: 'Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau thông báo “Tạo đơn hàng thành công”, kiểm tra đơn “Chờ xác nhận” trong danh sách. Máy chủ khởi tạo số tiền đã thu bằng 0 (chưa thanh toán), bỏ qua trạng thái và số tiền đã thu gửi trong yêu cầu tạo.',
                 tip: 'Nếu gặp “Lỗi lưu đơn hàng”, kiểm tra quyền và dữ liệu đã chọn. Dùng “Đóng” để thoát form trước khi lưu.',
             },
             {
                 title: '4. Đối chiếu các nhánh xử lý',
-                description: 'Yêu cầu tạo báo giá khởi tạo ở trạng thái “Báo giá”. Khi chuyển báo giá, chấp nhận đưa về “Mới” và từ chối đưa về “Đã huỷ”. Duyệt mẫu có thể đưa đơn từ “Mới” sang “Đã duyệt mẫu”. Phiếu giao có trạng thái riêng “Chính thức — chờ xuất kho” khi tạo theo mặc định. Bán tại quầy dùng màn hình “Bán Lẻ (POS)” (/sales/pos), xem bài liên quan.',
+                description: 'Yêu cầu tạo báo giá khởi tạo ở trạng thái “Báo giá”. Khi chuyển báo giá, chấp nhận đưa về “Chờ xác nhận” và từ chối đưa về “Đã huỷ”. Duyệt mẫu có thể đưa đơn từ “Chờ xác nhận” sang “Đã duyệt mẫu”. Phiếu giao có trạng thái riêng “Chính thức — chờ xuất kho” khi tạo theo mặc định. Bán tại quầy dùng màn hình “Bán Lẻ (POS)” (/sales/pos), xem bài liên quan.',
             },
         ],
     },
@@ -1451,9 +1451,9 @@ export const HELP_TOPICS: HelpTopic[] = [
         related: ["HR-007", "HR-010", "HR-019"],
         steps: [
             // TODO(KH-014 screenshot): hr-overview-step-01-vi.png — /hr, nhóm HR:view
-            { title: "Chọn thẻ nghiệp vụ", description: "Mở “Nhân sự (HR)” rồi chọn “Chấm công”, “Nghỉ phép” hoặc “Lương”. Trên màn hình nhỏ, các thẻ có thể chỉ hiện biểu tượng đồng hồ, lịch hoặc ký hiệu đô la." },
+            { title: "Chọn thẻ nghiệp vụ", description: "Mở “Nhân sự (HR)” rồi chọn “Chấm công”, “Nghỉ phép” hoặc “Lương” (thẻ “Lương” chỉ hiện khi có quyền xem dữ liệu lương HR_SENSITIVE:view). Trên màn hình nhỏ, các thẻ có thể chỉ hiện biểu tượng đồng hồ, lịch hoặc ký hiệu đô la." },
             // TODO(KH-014 screenshot): hr-overview-step-02-vi.png — /hr, nhóm HR:view
-            { title: "Kiểm tra dữ liệu của thẻ", description: "Trong “Chấm công”, chọn nhân viên để xem bản ghi. Trong “Nghỉ phép”, xem danh sách đơn. Trong “Lương”, xem danh sách phiếu. Các bài liên quan trình bày thao tác cần quyền nhóm bổ sung." },
+            { title: "Kiểm tra dữ liệu của thẻ", description: "Trong “Chấm công”, chọn nhân viên để xem bản ghi. Trong “Nghỉ phép”, xem danh sách đơn. Trong “Lương” (cần quyền HR_SENSITIVE:view), xem danh sách phiếu. Các bài liên quan trình bày thao tác cần quyền nhóm bổ sung." },
         ],
     },
     ...SALES_ARTICLES,

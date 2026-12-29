@@ -97,7 +97,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "3. Đối chiếu định mức và lượng thiếu",
-                description: "Trong chi tiết lệnh, mở “Nhu cầu BTP”, “Nhu cầu NPL” và “Thông tin BOM”. Để xem tổng theo NPL trên nhiều PFO, dùng tab “Nhu cầu NPL” ngoài chi tiết, tìm theo mã hoặc tên NPL rồi mở rộng dòng để xem PFO và SO. “Còn Thiếu” lấy tổng cần đặt trừ đã dùng tồn kho và PO nháp, tối thiểu bằng 0.",
+                description: "Trong chi tiết lệnh, mở “Nhu cầu BTP”, “Nhu cầu NPL” và “Thông tin BOM”. Để xem tổng theo NPL trên nhiều PFO, dùng tab “Nhu cầu NPL” ngoài chi tiết, tìm theo mã hoặc tên NPL rồi mở rộng dòng để xem PFO và SO. Lưu ý tab tổng hợp “Nhu cầu NPL” chỉ tính các PFO chưa đóng (không tính PFO đã đóng), và số liệu đã dùng tồn kho hoặc đã giao nhà gia công trên bảng này chỉ cộng các phiếu xuất kho đã xác nhận hoặc đã giao gắn với những PFO chưa đóng đó. “Còn Thiếu” lấy tổng cần đặt trừ đã dùng tồn kho và PO nháp, tối thiểu bằng 0.",
             },
         ],
     },
