@@ -715,7 +715,10 @@ const PurchasingPage: React.FC = () => {
                 };
             }), `Nhập kho (Matrix) từ PO ${currentPO.po_code}`);
             message.success('Đã tạo phiếu nhập kho (Draft)');
-            // Clear inputs or Refresh
+            // Xoá số vừa nhập, nếu không bấm lại sẽ tạo thêm một phiếu nháp giống hệt.
+            setPackingList(list => list.map(row => Object.fromEntries(
+                Object.entries(row).filter(([key]) => !key.endsWith('_input')),
+            )));
             await fetchDeliveryMatrix(currentPO.id);
             if (!canCreateInventory) {
                 void api.get(`/inventory/goods-receipt/po/${currentPO.id}`)
