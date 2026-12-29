@@ -146,7 +146,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-006-step-03-vi.webp',
                 title: '3. Chọn loại và lưu',
-                description: 'Trong “Loại”, chọn “Đặt Cọc”, “Thanh Toán” cho đợt tiếp theo hoặc “Tất Toán” cho đợt cuối. Chọn “Quỹ / Tài khoản nhận” và dùng ngày thuộc kỳ mở. Bấm “Xác nhận đã thu” khi đã nhận tiền. Nếu đang chờ thu, bấm “Lưu nháp”. Sau khi nhận tiền, dùng “Xác nhận đã thu” trên dòng nháp.',
+                description: 'Trong “Loại”, chọn “Đặt Cọc”, “Thanh Toán” cho đợt tiếp theo hoặc “Tất Toán” cho đợt cuối. Chọn “Quỹ / Tài khoản nhận” và dùng ngày thuộc kỳ mở. Bấm “Xác nhận đã thu” khi đã nhận tiền. Nếu đang chờ thu, bấm “Lưu nháp”. Sau khi nhận tiền, dùng “Xác nhận đã thu” trên dòng nháp. Nếu phiếu nháp vượt số còn phải thu, form phiếu sẽ mở để chọn “Tạo Credit (cấn trừ đơn khác)” hoặc “Hoàn tiền mặt” rồi bấm “Xác nhận đã thu”.',
             },
             {
                 title: '4. Kiểm tra số còn lại',
