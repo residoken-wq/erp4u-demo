@@ -30,6 +30,7 @@ import {
   recordCostOnStockHistory,
 } from '../inventory/cost-formula/cost-formula-apply.helper';
 import * as dayjs from 'dayjs';
+import { timestampVN, toBusinessDate, todayVN } from '../common/business-date';
 
 function round2(val: number): number {
   return Math.round((Number(val || 0) + Number.EPSILON) * 100) / 100;
@@ -118,17 +119,28 @@ export class ProductionService {
 
   private normalizeDateOnly(raw?: string | Date | null, fallback?: string): string {
     if (raw === undefined || raw === null || raw === '') {
-      return fallback || dayjs().format('YYYY-MM-DD');
+      return fallback || todayVN();
     }
-    const parsed = dayjs(raw);
-    if (!parsed.isValid()) {
-      throw new BadRequestException(`Ngày không hợp lệ: ${raw}`);
+    if (raw instanceof Date) {
+      if (Number.isNaN(raw.getTime())) {
+        throw new BadRequestException(`Ngày không hợp lệ: ${raw}`);
+      }
+      return toBusinessDate(raw);
     }
-    return parsed.format('YYYY-MM-DD');
+    const rawStr = String(raw).trim();
+    try {
+      return toBusinessDate(rawStr);
+    } catch {
+      const parsed = dayjs(raw);
+      if (!parsed.isValid()) {
+        throw new BadRequestException(`Ngày không hợp lệ: ${raw}`);
+      }
+      return toBusinessDate(parsed.toDate());
+    }
   }
 
   private generateOrderCode(): string {
-    const stamp = dayjs().format('YYMMDD');
+    const stamp = todayVN().slice(2).replace(/-/g, '');
     return `LSX-${stamp}-${randomCodeSuffix()}`;
   }
 
@@ -1238,7 +1250,7 @@ export class ProductionService {
         }
       }
 
-      const stamp = dayjs().format('YYMMDDHHmmss');
+      const stamp = timestampVN().slice(2);
       const rand = String(Math.floor(100 + Math.random() * 900));
       const voucher = consRepo.create({
         code: `TH-${order.code}-${stamp}-${rand}`,

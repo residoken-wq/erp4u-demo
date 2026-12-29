@@ -51,6 +51,15 @@ export function todayVN(now: Date = new Date()): BusinessDate {
   return businessDateAt(now.getTime());
 }
 
+/** Trả về dấu thời gian giờ Việt Nam dạng `YYYYMMDDHHmmss` để ghép mã chứng từ. */
+export function timestampVN(now: Date = new Date()): string {
+  const date = new Date(now.getTime() + VN_OFFSET_MS);
+  if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 0 || date.getUTCFullYear() > 9999) {
+    throw new RangeError('Timestamp is outside the business date range');
+  }
+  return date.toISOString().slice(0, 19).replace(/[-:T]/g, '');
+}
+
 export function toBusinessDate(input: string | Date): BusinessDate {
   if (input instanceof Date) {
     return businessDateAt(input.getTime());

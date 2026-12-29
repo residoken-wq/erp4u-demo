@@ -3,7 +3,7 @@ import { ModuleRef } from '@nestjs/core';
 import { todayVN } from '../common/business-date';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository, In } from 'typeorm';
+import { EntityManager, Repository, In, Like } from 'typeorm';
 import { Customer, CustomerType } from './customer.entity';
 import { CustomerContact } from './customer-contact.entity';
 import { CustomerComment } from './customer-comment.entity';
@@ -160,22 +160,23 @@ export class CustomersService {
         const yymm = todayVN().slice(2, 7).replace('-', '');
         const prefix = `KH-${yymm}-`;
 
-        // Find the latest customer code with this prefix
-        const latest = await this.customerRepo
-            .createQueryBuilder('c')
-            .where('c.code LIKE :prefix', { prefix: `${prefix}%` })
-            .orderBy('c.code', 'DESC')
-            .getOne();
+        // Quét các mã cùng tiền tố để lấy max theo giá trị số (đúng khi > 9999 và bỏ qua mã gõ tay không phải số)
+        const existing = await this.customerRepo.find({
+            where: { code: Like(`${prefix}%`) },
+            select: ['code'],
+        });
 
-        let nextNum = 1;
-        if (latest && latest.code) {
-            const lastNum = parseInt(latest.code.slice(-4), 10);
-            if (!isNaN(lastNum)) {
-                nextNum = lastNum + 1;
+        let maxSeq = 0n;
+        for (const row of existing || []) {
+            const suffix = String(row?.code || '').slice(prefix.length);
+            if (!/^\d+$/.test(suffix)) continue;
+            const n = BigInt(suffix);
+            if (n > maxSeq) {
+                maxSeq = n;
             }
         }
 
-        return `${prefix}${nextNum.toString().padStart(4, '0')}`;
+        return `${prefix}${(maxSeq + 1n).toString().padStart(4, '0')}`;
     }
 
     private async customerScope(actor?: ScopeActor | null): Promise<OwnerPredicate> {

@@ -196,7 +196,7 @@ export class PortalController {
                 </p>
                 <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
                 <p style="color: #aaa; font-size: 11px; text-align: center;">
-                    © 2026 ERP4U — Công ty TNHH Sản xuất Mẫu
+                    © ${todayVN().slice(0, 4)} ERP4U
                 </p>
             </div>
         `;

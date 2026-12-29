@@ -1,4 +1,4 @@
-import { todayVN } from '../common/business-date';
+import { timestampVN, todayVN } from '../common/business-date';
 import { price as snapshotPrice } from '../common/cost-snapshot/snapshot';
 import { settleProductionCost } from './production-cost';
 import type { Charge } from '../common/cost-snapshot/settlement';
@@ -1024,7 +1024,7 @@ export class InventoryService {
         throw new BadRequestException(`Tồn kho BTP của ${sourceSku} không đủ (Hiện có: ${sourceStock?.quantity || 0})`);
       }
 
-      const refCode = `CVT-${dayjs().format('YYYYMMDDHHmmss')}`;
+      const refCode = `CVT-${timestampVN()}`;
 
       // 1. Xuất kho BTP nguồn
       await this.executeAdjustStock(
@@ -2732,7 +2732,7 @@ export class InventoryService {
     }
 
     const gi = giRepo.create({
-      code: data.code || `PXK-${dayjs().format('YYMMDD')}-${randomCodeSuffix()}`,
+      code: data.code || `PXK-${todayVN().slice(2).replace(/-/g, '')}-${randomCodeSuffix()}`,
       type: data.type || 'OUTSOURCING',
       delivery_mode: data.delivery_mode || 'PER_ORDER',
       po_id: poId,
@@ -3780,7 +3780,7 @@ export class InventoryService {
 
       const supplierId = params.supplier_id ?? req.supplier_id ?? null;
       const gi = giRepo.create({
-        code: `PXK-REQ-${req.id}-${dayjs().format('YYMMDDHHmmss')}`,
+        code: `PXK-REQ-${req.id}-${timestampVN().slice(2)}`,
         type: supplierId ? GoodsIssueType.OUTSOURCING : GoodsIssueType.PRODUCTION,
         delivery_mode: GoodsIssueDeliveryMode.PER_ORDER,
         status: GoodsIssueStatus.DRAFT,

@@ -778,7 +778,7 @@ export class InventoryVouchersService {
         : voucherType === InventoryVoucherType.COUNT
           ? 'KK'
           : 'TDK';
-    const stamp = dayjs().format('YYYYMMDD');
+    const stamp = todayVN().replace(/-/g, '');
     const rand = randomCodeSuffix();
     return `${prefix}-${stamp}-${rand}`;
   }

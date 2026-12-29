@@ -821,7 +821,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                         </React.Suspense>
                                     </div>
                                 </Content>
-                                {!isPos && <Footer style={{ textAlign: 'center' }}>ERP4U ©2025 Created by AI</Footer>}
+                                {!isPos && <Footer style={{ textAlign: 'center' }}>© {new Date().getFullYear()} ERP4U</Footer>}
                                 {hasAI && <CopilotPanel hideFloatButton={hideCopilotFloat} />}
                             </Layout>
                         </Layout>

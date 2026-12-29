@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { todayVN } from '../common/business-date';
 
 /** Khoá do server ghi trong contract_variables của hợp đồng (người dùng không được gài/xoá tuỳ ý). */
 export const SERVER_CONTRACT_VAR_KEYS = ['contract_code', 'contract_order_hash'] as const;
@@ -70,5 +71,5 @@ export function resolveContractCode(orderId: number, saved: unknown, proposed: u
     if (typeof saved === 'string' && saved.trim()) return saved;
     const pattern = new RegExp(`^TLG/\\d{4}-${orderId}$`);
     if (typeof proposed === 'string' && pattern.test(proposed)) return proposed;
-    return `TLG/${now.getFullYear()}-${orderId}`;
+    return `TLG/${todayVN(now).slice(0, 4)}-${orderId}`;
 }

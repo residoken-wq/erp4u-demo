@@ -220,7 +220,7 @@ const PortalLoginPage: React.FC = () => {
                 <div style={styles.footer}>
                     <p>Chưa có tài khoản? Đăng ký đối tác</p>
                     <p style={{ marginTop: 4, fontSize: 12, color: '#aaa' }}>
-                        © 2026 ERP4U — Công ty TNHH Sản xuất Mẫu
+                        © {new Date().getFullYear()} ERP4U
                     </p>
                 </div>
             </div>

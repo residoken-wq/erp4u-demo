@@ -34,11 +34,15 @@ describe('Document codes at the Vietnamese month boundary', () => {
   });
 
   it('increments the April customer sequence', async () => {
-    const customerRepo = latestCodeRepo({ code: 'KH-2604-0012' });
+    const customerRepo = {
+      find: jest.fn().mockResolvedValue([{ code: 'KH-2604-0012' }, { code: 'KH-2604-0002' }]),
+    };
     const service: CustomersService = Object.assign(Object.create(CustomersService.prototype), { customerRepo });
 
     await expect(service['generateCustomerCode']()).resolves.toBe('KH-2604-0013');
-    expect(customerRepo.query.where).toHaveBeenCalledWith(expect.any(String), { prefix: 'KH-2604-%' });
+    expect(customerRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+      where: { code: Like('KH-2604-%') },
+    }));
   });
 
   it('increments the highest return number for April 1', async () => {
