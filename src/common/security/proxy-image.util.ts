@@ -4,6 +4,9 @@ import * as path from 'path';
 import * as net from 'net';
 import { BadRequestException } from '@nestjs/common';
 import { Response } from 'express';
+import { scopeKeyForTenant } from '../storage/file-storage.interface';
+import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../tenancy/tenant-context';
+import { isProtectedUploadPath } from './upload-path.util';
 
 export const DEFAULT_ALLOWED_PATTERNS = [
   'drive.google.com',
@@ -109,9 +112,26 @@ export function isHostAllowed(hostname: string, patterns: string[] = getAllowedP
   return false;
 }
 
-/**
- * Handle proxy-image request with full SSRF, redirect validation, and resource consumption protections.
- */
+function assertPublicImageKey(relative: string): void {
+  const segments = relative.split(/[\\/]+/).filter(Boolean);
+  if (isProtectedUploadPath(relative) || segments.some(s => /^private[. ]*$/i.test(s))) {
+    throw new BadRequestException('Đường dẫn không hợp lệ');
+  }
+  const key = segments.join('/');
+  const { tenantId } = TenantContext.current();
+  // Default uploads are flat, with only the public B2B variant in a subdirectory.
+  if (tenantId === DEFAULT_TENANT_CONTEXT.tenantId) {
+    if (segments.length === 1 || (segments.length === 2 && segments[0] === '_b2b')) return;
+  } else {
+    try {
+      if (scopeKeyForTenant(key, tenantId) === key) return;
+    } catch {
+      // Invalid storage keys are rejected before filesystem access.
+    }
+  }
+  throw new BadRequestException('Đường dẫn không hợp lệ');
+}
+
 export async function handleProxyImage(url: string, res: Response): Promise<void> {
   if (!url || typeof url !== 'string' || !url.trim()) {
     throw new BadRequestException('Tham số URL không hợp lệ');
@@ -144,21 +164,15 @@ export async function handleProxyImage(url: string, res: Response): Promise<void
 
   const isUploadPath = trimmed.startsWith('/uploads/') || decodedUrl.startsWith('/uploads/');
   if (isUploadPath) {
-    // Check path segments before and after normalization: block any 'private' segment
-    const rawSegments = decodedUrl.split(/[/\\]+/).filter(Boolean);
-    if (rawSegments.some((seg) => seg.toLowerCase() === 'private')) {
-      throw new BadRequestException('Không được phép truy cập đường dẫn private');
-    }
-
-    const safePath = path.normalize(decodedUrl).replace(/^(\.\.[\/\\])+/, '');
+    const rawKey = decodedUrl.slice('/uploads/'.length);
+    assertPublicImageKey(rawKey);
+    const safePath = path.posix.normalize(decodedUrl.replace(/\\/g, '/'));
     if (safePath.includes('..')) {
       throw new BadRequestException('Đường dẫn không hợp lệ');
     }
 
-    const normSegments = safePath.split(/[/\\]+/).filter(Boolean);
-    if (normSegments.some((seg) => seg.toLowerCase() === 'private')) {
-      throw new BadRequestException('Không được phép truy cập đường dẫn private');
-    }
+    const relativePath = safePath.slice('/uploads/'.length);
+    assertPublicImageKey(relativePath);
 
     // Only allow specific image extensions
     const ext = path.extname(safePath).toLowerCase();
@@ -166,7 +180,6 @@ export async function handleProxyImage(url: string, res: Response): Promise<void
       throw new BadRequestException('Loại tệp không được hỗ trợ');
     }
 
-    const relativePath = safePath.replace(/^\/?uploads\/?/, '');
     const uploadBaseDir = path.resolve(process.cwd(), 'uploads');
     const fullPath = path.resolve(uploadBaseDir, relativePath);
 
@@ -194,12 +207,7 @@ export async function handleProxyImage(url: string, res: Response): Promise<void
       throw new BadRequestException('Đường dẫn không hợp lệ');
     }
 
-    // Also check real path segments inside uploads for 'private'
-    const relReal = path.relative(realUploadBase, realFilePath);
-    const realSegments = relReal.split(/[/\\]+/).filter(Boolean);
-    if (realSegments.some((seg) => seg.toLowerCase() === 'private')) {
-      throw new BadRequestException('Không được phép truy cập đường dẫn private');
-    }
+    assertPublicImageKey(path.relative(realUploadBase, realFilePath));
 
     // Check canonical extension
     const realExt = path.extname(realFilePath).toLowerCase();
@@ -221,7 +229,7 @@ export async function handleProxyImage(url: string, res: Response): Promise<void
     };
     const contentType = mimeMap[realExt] || 'image/jpeg';
     res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'private, no-store');
     fs.createReadStream(realFilePath).pipe(res);
     return;
   }

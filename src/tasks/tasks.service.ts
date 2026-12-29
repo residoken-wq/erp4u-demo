@@ -505,8 +505,8 @@ export class TasksService {
             : [DEFAULT_TENANT_CONTEXT];
 
         for (const tenant of tenants) {
-            await TenantContext.run(tenant, async () => {
-                try {
+            try {
+                await TenantContext.run(tenant, async () => {
                     // Tìm các task chưa xong, chưa nhắc, và deadline sắp đến (hoặc đã qua)
                     // Logic: Deadline < (Hiện tại + 30 phút)
                     const now = new Date();
@@ -551,10 +551,10 @@ export class TasksService {
                             this.logger.log(`[tenant=${tenant.tenantId}] Reminded User ${task.assignee.id} about Task ${task.id}`);
                         }
                     }
-                } catch (err: any) {
-                    this.logger.error(`[tenant=${tenant.tenantId}] checkDeadlines failed: ${err?.message}`);
-                }
-            });
+                });
+            } catch (err: any) {
+                this.logger.error(`[tenant=${tenant.tenantId}] checkDeadlines failed: ${err?.message}`);
+            }
         }
     }
 }
