@@ -70,7 +70,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-002-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Chọn ảnh nhận diện",
-                description: "Vào “Cài đặt hệ thống” → “Doanh nghiệp & thương hiệu” → “Mẫu in & nhận diện portal”. Chọn “Tải Banner Mới Lên” hoặc “Tải Con Dấu Lên” và chọn ảnh demo. Sau khi tải thành công, kiểm tra ảnh hiển thị trong vùng tương ứng.",
+                description: "Vào “Cài đặt hệ thống” → “Doanh nghiệp & thương hiệu” → “Mẫu in & nhận diện portal”. Chọn “Tải Banner Mới Lên” hoặc “Tải Con Dấu Lên” và chọn ảnh demo. Sau khi tải thành công, kiểm tra ảnh hiển thị trong vùng tương ứng. Khi chưa có banner, chứng từ in tên công ty dạng chữ. Khi chưa có con dấu, chỗ ký để trống.",
             },
             // TODO(KH-014 screenshot): ADM-002-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
