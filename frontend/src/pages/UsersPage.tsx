@@ -121,7 +121,7 @@ const UsersPage: React.FC = () => {
 
     return (
         <Card title="Quản lý Người Dùng (Users)" extra={
-            <Space size="middle">
+            <Space size="middle" wrap>
                 <Tag color={isQuotaFull ? 'error' : 'blue'} style={{ fontSize: 13, padding: '2px 8px' }}>
                     Người dùng: {quotaUsers.used} / {quotaUsers.max !== null ? quotaUsers.max : 'Không giới hạn'}
                 </Tag>
