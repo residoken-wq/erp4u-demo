@@ -10,7 +10,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
 import { NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
-import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
 import { isPayablePurchaseOrder } from '../purchasing/purchase-payable.query';
@@ -808,12 +807,11 @@ export class FinanceService {
             allocation.amount = cents / 100;
             totalCents += cents;
         }
-        const receiptAmount = Number(amount);
-        if (!Number.isSafeInteger(totalCents) || !Number.isFinite(receiptAmount) || receiptAmount <= 0 || Math.round(totalCents / 100) !== Math.round(receiptAmount)) {
+        const receiptCents = allocationCents(amount);
+        if (!Number.isSafeInteger(totalCents) || totalCents !== receiptCents) {
+            const label = isSalesRefund ? 'phiếu hoàn tiền' : 'phiếu thu';
             throw new BadRequestException(
-                isSalesRefund
-                    ? 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu hoàn tiền (làm tròn đến đồng).'
-                    : 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).',
+                `Tổng số tiền phân bổ (${(totalCents / 100).toFixed(2)} đ) phải bằng số tiền ${label} (${(receiptCents / 100).toFixed(2)} đ).`,
             );
         }
     }
@@ -1573,10 +1571,7 @@ export class FinanceService {
         if (!order) return;
 
         const { paid_amount, netOrderTotal, basePaidAmount } = await this.computeNetOrderPayment(order, orderCode, manager);
-        let payment_status = paymentStatus(paid_amount, netOrderTotal);
-        if (netOrderTotal <= 0 && basePaidAmount > 0) {
-            payment_status = PaymentStatus.PAID;
-        }
+        const payment_status = paymentStatus(paid_amount, netOrderTotal, basePaidAmount);
 
         if (order.payment_status !== payment_status || Number(order.paid_amount || 0) !== paid_amount) {
             order.payment_status = payment_status;

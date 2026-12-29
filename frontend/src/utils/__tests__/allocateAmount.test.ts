@@ -44,6 +44,13 @@ describe('buildReceiptAllocations / receiptAllocationError', () => {
         assert.equal(receiptAllocationError('INCOME', ['SO-TEST-01', 'SO-TEST-02'], allocs), null);
     });
 
+    it('preserves fractional receipts and keeps whole đồng splits for integer receipts', () => {
+        const codes = orders.map(order => order.order_code);
+        assert.equal(buildReceiptAllocations([codes[0]], 1.005, orders)[0].amount, 1.01);
+        assert.deepEqual(buildReceiptAllocations(codes, 100.49, orders).map(a => a.amount), [75.37, 25.12]);
+        assert.deepEqual(buildReceiptAllocations(codes, 101, orders).map(a => a.amount), [76, 25]);
+    });
+
     it('blocks a multi-order receipt with no allocations, but not single-order or expense', () => {
         assert.match(String(receiptAllocationError('INCOME', ['SO-TEST-01', 'SO-TEST-02'], [])), /phân bổ/);
         assert.equal(receiptAllocationError('INCOME', ['SO-TEST-01'], []), null);

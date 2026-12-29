@@ -116,9 +116,13 @@ export function summarizeOrderPayments(payments: Partial<Transaction>[], code: s
     return { paid_amount: Math.max(0, paidCents) / 100, deposit_date };
 }
 
-export function paymentStatus(paid: number, total: number) {
-    if (total > 0 && paid >= total) return PaymentStatus.PAID;
-    return paid > 0 ? PaymentStatus.PARTIAL_PAID : PaymentStatus.UNPAID;
+export function paymentStatus(paid: number, total: number, basePaid = paid) {
+    const paidCents = allocationCents(paid);
+    const totalCents = allocationCents(total);
+    // A fully returned order stays settled if it was paid before the return.
+    if (totalCents <= 0 && allocationCents(basePaid) > 0) return PaymentStatus.PAID;
+    if (paidCents <= 0) return PaymentStatus.UNPAID;
+    return paidCents >= totalCents ? PaymentStatus.PAID : PaymentStatus.PARTIAL_PAID;
 }
 
 export function matchOrderAllocation(codes: string[]) {
