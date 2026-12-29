@@ -4,6 +4,8 @@ import {
     countProjectAttention,
     filterProjectList,
     getProjectAttentionKind,
+    parseAttentionParam,
+    withAttentionParam,
 } from '../projectListFilters.ts';
 
 const now = new Date('2026-12-26T10:00:00+07:00');
@@ -94,4 +96,19 @@ test('getProjectAttentionKind chuyển từ sắp đến hạn sang trễ hạn 
 
     assert.equal(getProjectAttentionKind(project, beforeMidnight), 'dueSoon');
     assert.equal(getProjectAttentionKind(project, atMidnight), 'overdue');
+});
+
+test('parseAttentionParam: giá trị hợp lệ, lạ và thiếu', () => {
+    assert.equal(parseAttentionParam('overdue'), 'OVERDUE');
+    assert.equal(parseAttentionParam('due_soon'), 'DUE_SOON');
+    assert.equal(parseAttentionParam('OVERDUE'), 'ALL');
+    assert.equal(parseAttentionParam('xyz'), 'ALL');
+    assert.equal(parseAttentionParam(null), 'ALL');
+});
+
+test('withAttentionParam: giữ tham số khác, ALL thì xoá khoá', () => {
+    const base = new URLSearchParams('view=grid&attention=overdue');
+    assert.equal(withAttentionParam(base, 'DUE_SOON').toString(), 'view=grid&attention=due_soon');
+    assert.equal(withAttentionParam(base, 'ALL').toString(), 'view=grid');
+    assert.equal(base.toString(), 'view=grid&attention=overdue');
 });
