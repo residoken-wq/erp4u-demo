@@ -579,7 +579,7 @@ const SalesPage: React.FC = () => {
                 ) : isMobile ? (
                     <List
                         dataSource={result?.items ?? []}
-                        locale={{ emptyText: 'Không có đơn hàng khớp bộ lọc' }}
+                        locale={{ emptyText: loadError ? 'Chưa tải được dữ liệu' : 'Không có đơn hàng khớp bộ lọc' }}
                         loading={loading}
                         pagination={pagination}
                         renderItem={(r: any) => {
@@ -653,7 +653,7 @@ const SalesPage: React.FC = () => {
                 ) : (
                     <Table
                         dataSource={result?.items ?? []}
-                        locale={{ emptyText: 'Không có đơn hàng khớp bộ lọc' }}
+                        locale={{ emptyText: loadError ? 'Chưa tải được dữ liệu' : 'Không có đơn hàng khớp bộ lọc' }}
                         columns={visibleColumns}
                         rowKey="id"
                         loading={loading}
