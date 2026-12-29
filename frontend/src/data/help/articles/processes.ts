@@ -753,7 +753,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/CrmPage.tsx:829',
             'src/customers/customers.controller.ts:135',
             'src/customers/customers.service.ts:40',
-            'frontend/src/pages/CustomersPage.tsx:482',
+            'frontend/src/pages/CustomersPage.tsx:495',
             'frontend/src/dashboard/widgetComponents.tsx:154',
             'frontend/src/components/crm/LeadCareModal.tsx:91',
             'frontend/src/components/crm/LeadCarePanel.tsx:123',
