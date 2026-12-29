@@ -1,3 +1,5 @@
+import { StreamableFile } from '@nestjs/common';
+import { Stream } from 'node:stream';
 import { EntitlementProvider } from '../common/packages/entitlement-provider.interface';
 import { PackageKey } from '../common/packages/package.registry';
 import { PermissionCacheService } from '../auth/permission-cache.service';
@@ -82,6 +84,43 @@ export function attachAvailableStockToProducts(
 
 const BOOKING_FIELD_SET = new Set<string>(BOOKING_FIELDS);
 
+function isOpaqueObject(val: object): boolean {
+  if (val instanceof Date || val instanceof RegExp) return true;
+  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(val)) return true;
+  if (val instanceof ArrayBuffer || ArrayBuffer.isView(val)) return true;
+  if (val instanceof StreamableFile || val instanceof Stream) return true;
+  return false;
+}
+
+/**
+ * Quét nhanh (không clone/mutate) xem payload có chứa bất kỳ khoá booking nào ở mọi cấp hay không.
+ */
+export function hasBookingFields(data: unknown, seen = new WeakSet<object>()): boolean {
+  if (data === null || data === undefined || typeof data !== 'object') {
+    return false;
+  }
+  if (isOpaqueObject(data) || seen.has(data)) {
+    return false;
+  }
+  seen.add(data);
+
+  if (Array.isArray(data)) {
+    for (let i = 0; i < data.length; i++) {
+      if (hasBookingFields(data[i], seen)) return true;
+    }
+    return false;
+  }
+
+  for (const key of Object.keys(data)) {
+    if (BOOKING_FIELD_SET.has(key)) return true;
+    const val = (data as Record<string, unknown>)[key];
+    if (val && typeof val === 'object' && hasBookingFields(val, seen)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Đệ quy gỡ toàn bộ trường booking (`booking_stock`, `approved_booking_stock`, `display_*`).
  * Luôn clone nông đối tượng/mảng để không làm hỏng dữ liệu trong cache hoặc tham chiếu dùng chung.
@@ -90,7 +129,7 @@ export function stripBookingFields<T>(data: T, seen = new WeakMap<object, unknow
   if (data === null || data === undefined || typeof data !== 'object') {
     return data;
   }
-  if (data instanceof Date || data instanceof RegExp || (typeof Buffer !== 'undefined' && Buffer.isBuffer(data))) {
+  if (isOpaqueObject(data as object)) {
     return data;
   }
   if (seen.has(data as object)) {
