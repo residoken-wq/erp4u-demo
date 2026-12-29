@@ -123,6 +123,26 @@ describe('EmailService (TEST-COV16)', () => {
       expect(cfg.host).toBeUndefined();
       expect(cfg.fromName).toBe('ERP4U');
     });
+
+    it('falls back fromName from SMTP_FROM_NAME to COMPANY_NAME and then ERP4U, stripping newlines', async () => {
+      const service = new EmailService(configService, dataSource, demoModeService, tenantConfigService);
+
+      tenantConfigService.getMany.mockResolvedValueOnce({
+        SMTP_FROM_NAME: '',
+        COMPANY_NAME: 'Công ty\r\nDemo 01',
+      });
+      expect((await service.getResolvedSmtpConfig()).fromName).toBe('Công ty Demo 01');
+
+      tenantConfigService.getMany.mockResolvedValueOnce({
+        SMTP_FROM_NAME: '   ',
+        COMPANY_NAME: '   ',
+      });
+      expect((await service.getResolvedSmtpConfig()).fromName).toBe('ERP4U');
+
+      const legacyService = new EmailService(configService, dataSource, demoModeService);
+      dataSource.query.mockResolvedValueOnce([{ key: 'COMPANY_NAME', value: 'Công ty Legacy' }]);
+      expect((await legacyService.getResolvedSmtpConfig()).fromName).toBe('Công ty Legacy');
+    });
   });
 
   describe('isSmtpConfigured', () => {

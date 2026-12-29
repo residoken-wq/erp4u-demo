@@ -250,11 +250,14 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
   });
 
   describe('candidate email', () => {
-    function candidateEmailHarness(publicUrl: string | null = 'https://tenant.example.com/') {
+    function candidateEmailHarness(publicUrl: string | null = 'https://tenant.example.com/', companyName?: string) {
       const harness = createHarness(false);
       const { candidateRepo, activityLogRepo, tenantConfig } = harness;
-      tenantConfig.get.mockImplementation(async (key: string) =>
-        key === 'PUBLIC_APP_URL' ? publicUrl ?? undefined : 'true');
+      tenantConfig.get.mockImplementation(async (key: string) => {
+        if (key === 'PUBLIC_APP_URL') return publicUrl ?? undefined;
+        if (key === 'COMPANY_NAME') return companyName;
+        return 'true';
+      });
       const candidate = {
         id: 12,
         name: 'Ứng viên Test 01 <script>',
@@ -271,7 +274,11 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
         return { affected: 1 };
       });
       const manager = {
-        findOne: jest.fn(async entity => entity === Candidate ? candidate : { value: 'true' }),
+        findOne: jest.fn(async (entity: unknown, opts?: any) => {
+          if (entity === Candidate) return candidate;
+          if (opts?.where?.key === 'COMPANY_NAME') return companyName != null ? { value: companyName } : null;
+          return { value: 'true' };
+        }),
         getRepository: (entity: unknown) => entity === Candidate ? candidateRepo : activityLogRepo,
         save: jest.fn(async (_entity: unknown, row: any) => {
           const saved = { ...row, id: logs.length + 15, timestamp: new Date() };
@@ -412,6 +419,21 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
       await expect(service.sendCandidateEmail(12, preview.previewVersion, { id: 5 }))
         .rejects.toThrow('Chưa cấu hình SMTP gửi email.');
       expect(logs.map(log => log.details.status)).toEqual(['FAILED']);
+    });
+
+    it('uses COMPANY_NAME in candidate email subject, falls back to ERP4U when blank, and strips newlines', async () => {
+      const branded = await candidateEmailHarness('https://tenant.example.com/', 'Công ty Demo 01')
+        .service.previewCandidateEmail(12);
+      expect(branded.subject).toBe('[Công ty Demo 01] Yêu cầu thực hiện bài đánh giá');
+
+      const blank = await candidateEmailHarness('https://tenant.example.com/', '   ')
+        .service.previewCandidateEmail(12);
+      expect(blank.subject).toBe('[ERP4U] Yêu cầu thực hiện bài đánh giá');
+
+      const unsafe = await candidateEmailHarness('https://tenant.example.com/', 'Công ty <b>Demo</b>\r\n01')
+        .service.previewCandidateEmail(12);
+      expect(unsafe.subject).toBe('[Công ty <b>Demo</b> 01] Yêu cầu thực hiện bài đánh giá');
+      expect(unsafe.subject).not.toMatch(/[\r\n]/);
     });
   });
 

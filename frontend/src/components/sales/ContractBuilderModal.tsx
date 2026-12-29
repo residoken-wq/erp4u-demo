@@ -952,12 +952,12 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
                                 )}
 
                                 {erp4uVars.length > 0 && (
-                                    <Card title="Thông Tin ERP4U (Bên Bán)" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
+                                    <Card title="Thông tin bên bán" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
                                         {erp4uVars.map(v => (
                                             <Form.Item key={v} name={v} label={<span style={{ fontWeight: 500, fontFamily: 'monospace', fontSize: 12 }}>{`{${v}}`}</span>} style={{ marginBottom: 12 }}>
                                                 <AutoComplete
                                                     options={erp4uSuggestions}
-                                                    placeholder={`Tìm thông tin ERP4U...`}
+                                                    placeholder="Tìm thông tin bên bán..."
                                                     filterOption={(inputValue: string, option: any) =>
                                                         String(option!.label).toUpperCase().indexOf(inputValue.toUpperCase()) !== -1 ||
                                                         String(option!.value).toUpperCase().indexOf(inputValue.toUpperCase()) !== -1

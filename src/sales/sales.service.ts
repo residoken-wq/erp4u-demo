@@ -66,6 +66,7 @@ import { EasyInvoiceService } from './easyinvoice.service';
 import { EInvoiceValidationException } from './einvoice-lines.util';
 import { EmailService } from '../common/services/email.service';
 import { getPublicAppUrl } from '../common/utils/url.util';
+import { escapeBrandHtml, resolveEmailBrandName, stripEmailNewlines } from '../common/utils/company-brand.util';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { sanitizeCustomerComment, sanitizeHtmlContent } from '../common/security/html-sanitizer';
@@ -4555,12 +4556,9 @@ export class SalesService {
         if (!customerEmail) {
             throw new BadRequestException('Khách hàng chưa có email');
         }
-        const esc = (value: unknown) => String(value ?? '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
+        const companyConfig = await this.systemService?.getCompanyConfig?.();
+        const brandName = resolveEmailBrandName(companyConfig?.COMPANY_NAME);
+        const esc = escapeBrandHtml;
 
         // Template
         const itemsHtml = (delivery.items || []).map((i, idx) => `
@@ -4605,14 +4603,14 @@ export class SalesService {
                 <p>Quý khách có thể theo dõi tiến độ đơn hàng tại:</p>
                 <a href="${esc(portalLink)}" style="display:inline-block;padding:10px 20px;background:#1890ff;color:#fff;text-decoration:none;border-radius:4px;">Xem Đơn Hàng Online</a>` : ''}
                 
-                <p style="margin-top:20px; font-size:12px; color:#999;">Cảm ơn quý khách đã tin tưởng ERP4U.</p>
+                <p style="margin-top:20px; font-size:12px; color:#999;">Cảm ơn quý khách đã tin tưởng ${esc(brandName)}.</p>
             </div>
         `;
 
         return {
             delivery,
             to: customerEmail,
-            subject: `[ERP4U] Thông Báo Giao Hàng - ${delivery.code}`,
+            subject: stripEmailNewlines(`[${brandName}] Thông Báo Giao Hàng - ${delivery.code}`),
             html,
         };
     }

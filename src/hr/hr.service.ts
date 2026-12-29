@@ -30,6 +30,7 @@ import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, monthBoundsVN, shiftBusinessDate, toBusinessDate, todayVN } from '../common/business-date';
 import { LIST_LIMIT as HR_LIST_LIMIT, limitedList, listWithOpenRows } from '../common/limited-list';
+import { resolveEmailBrandName, stripEmailNewlines } from '../common/utils/company-brand.util';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -1640,7 +1641,13 @@ export class HrService {
                 body = `<p>Cảm ơn bạn đã ứng tuyển. Vui lòng truy cập Cổng ứng viên để theo dõi tiến trình tuyển dụng.</p>${link}`;
         }
 
-        const subject = `[ERP4U] ${title}`;
+        const rawCompanyName = manager
+            ? (await manager.findOne(SystemConfig, { where: { key: 'COMPANY_NAME' } }))?.value
+            : (this.tenantConfigService
+                ? await this.tenantConfigService.get('COMPANY_NAME', { fallbackToEnv: false })
+                : (await this.candidateRepo.manager?.findOne?.(SystemConfig, { where: { key: 'COMPANY_NAME' } }))?.value);
+        const brandName = resolveEmailBrandName(rawCompanyName);
+        const subject = stripEmailNewlines(`[${brandName}] ${title}`);
         const html = `<h2>Chào ${escapeHtml(candidate.name)},</h2>${body}<p>Trân trọng,<br>Phòng Nhân sự</p>`;
         // Failed attempts are not deliveries; SENDING counts because the message may have gone out.
         const recent = await logs.find({
