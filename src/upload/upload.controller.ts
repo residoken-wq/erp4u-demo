@@ -11,6 +11,7 @@ import { SystemConfig } from '../system/system-config.entity';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { WEBSITE_SERVICE, WebsiteMediaUsageBridge } from '../common/extension-points';
 import { assertAnyPermission } from '../auth/rbac-assert.helper';
+import type { PermAction } from '../auth/permission-catalog';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { ATTACHMENT_UPLOAD_MAX_BYTES, EXCEL_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES, WATERMARK_UPLOAD_MAX_BYTES } from './upload-limits';
 import { UploadSizeLimitFilter } from './upload-size-limit.filter';
@@ -51,14 +52,16 @@ export function isDryRunFlag(raw: unknown): boolean {
   return !['0', 'false', 'no', 'off'].includes(value);
 }
 
-const TEMPLATE_MODULES = new Map<string, string[]>([
-  ['materials', ['INVENTORY', 'PRODUCT']],
-  ['products', ['PRODUCT']],
-  ['boms', ['INVENTORY', 'PRODUCT']],
-  ['combos', ['PRODUCT']],
-  ['customers', ['SALES']],
-  ['suppliers', ['INVENTORY']],
-  ['sales', ['SALES']],
+// Quyền tải file mẫu = quyền của API nhập tương ứng (POST /upload/<type>).
+export const TEMPLATE_PERMISSIONS = new Map<string, Array<{ module: string; action: PermAction }>>([
+  ['materials', [{ module: 'INVENTORY', action: 'create' }, { module: 'PRODUCT', action: 'create' }]],
+  ['products', [{ module: 'PRODUCT', action: 'create' }]],
+  ['boms', [{ module: 'INVENTORY', action: 'create' }, { module: 'PRODUCT', action: 'create' }]],
+  ['combos', [{ module: 'PRODUCT', action: 'create' }]],
+  ['customers', [{ module: 'SALES', action: 'create' }]],
+  ['suppliers', [{ module: 'INVENTORY', action: 'create' }]],
+  ['sales', [{ module: 'SALES', action: 'create' }]],
+  ['customer-opening-balances', [{ module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'update' }]],
 ]);
 
 const EXCEL_FILE_UPLOAD_OPTIONS = {
@@ -365,9 +368,9 @@ export class UploadController {
   @AuthOnly()
   @Get('template/:type')
   async downloadTemplate(@Param('type') type: string, @Res() res: Response, @Req() req: any) {
-    const modules = TEMPLATE_MODULES.get(type);
-    if (!modules) throw new BadRequestException('Unknown template');
-    await assertAnyPermission(req.user, this.permCacheService, modules.map(module => ({ module, action: 'create' })));
+    const required = TEMPLATE_PERMISSIONS.get(type);
+    if (!required) throw new BadRequestException('Unknown template');
+    await assertAnyPermission(req.user, this.permCacheService, required);
     const canViewCost = this.permCacheService
       ? await this.permCacheService.canViewCostPrice(req?.user, [
           'PRODUCT',

@@ -97,7 +97,7 @@ const IMPORT_MODULES: ImportCardConfig[] = [
     id: 'customer-opening-balances',
     title: '8. Công Nợ Đầu Kỳ KH',
     subTitle: 'Số dư phải thu khi chuyển đổi',
-    desc: 'Mã KH, Số dư phải thu đầu kỳ, Ngày chuyển đổi, Chứng từ đối chiếu, Ghi chú. Nhập lại cùng mã KH là sửa, không cộng dồn.',
+    desc: 'Mã KH, Số dư phải thu đầu kỳ, Ngày chuyển đổi, Chứng từ đối chiếu, Ghi chú. Sửa khoản đã có: điền UPDATE ở cột Operation (không cộng dồn).',
     color: '#2f54eb',
     icon: <AccountBookOutlined style={{ fontSize: 36, color: '#2f54eb' }} />,
     tags: ['Mỗi KH một khoản', 'Ngày chuyển đổi', 'Không cộng 2 lần'],

@@ -1027,12 +1027,23 @@ describe('UploadService unit tests (TEST-COV15)', () => {
 
   it('getTemplate builds buffers for all valid template types and throws on unknown type', async () => {
     const { service } = createHarness();
-    for (const type of ['materials', 'products', 'boms', 'combos', 'customers', 'suppliers', 'sales']) {
+    for (const type of ['materials', 'products', 'boms', 'combos', 'customers', 'suppliers', 'sales', 'customer-opening-balances']) {
       const buf = await service.getTemplate(type, { canViewCost: false, canViewPurchaseCost: false });
       expect(Buffer.isBuffer(buf)).toBe(true);
       expect(buf.length).toBeGreaterThan(100);
     }
 
     await expect(service.getTemplate('invalid_type')).rejects.toThrow(BadRequestException);
+  });
+
+  it('round-trips the customer opening balance template through the importer', async () => {
+    const openingBalances = { importRows: jest.fn(async () => ({ count: 2, errors: [] })) };
+    const { service } = createHarness(openingBalances);
+    const template = await service.getTemplate('customer-opening-balances', { canViewCost: false, canViewPurchaseCost: false });
+    await service.importCustomerOpeningBalances(template, { groupId: 1 });
+    expect(openingBalances.importRows).toHaveBeenCalledWith([
+      expect.objectContaining({ row: 2, customer_code: 'KH001', amount: 15000000, as_of_date: null, operation: 'create', confirm_no_overlap: 'YES' }),
+      expect.objectContaining({ row: 3, customer_code: 'KH002', amount: -2000000, as_of_date: null, operation: 'create' }),
+    ], expect.objectContaining({ groupId: 1 }));
   });
 });
