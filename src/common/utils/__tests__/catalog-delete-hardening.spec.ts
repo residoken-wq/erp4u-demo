@@ -191,6 +191,7 @@ describe('PUT cập nhật không đổi is_active (DEL-SOFT review)', () => {
   it('SuppliersService.update bỏ is_active khỏi payload', async () => {
     const service = Object.create(SuppliersService.prototype);
     service.supplierRepo = { update: jest.fn(), findOne: jest.fn().mockResolvedValue({ id: 5 }) };
+    service.purchaseReturns = { getSupplierPurchaseBalances: jest.fn().mockResolvedValue([]) };
     await service.update(5, { name: 'NCC Test', is_active: false });
     expect(service.supplierRepo.update).toHaveBeenCalledWith(5, { name: 'NCC Test' });
   });
