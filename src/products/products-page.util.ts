@@ -91,7 +91,7 @@ export function parseProductPageQuery(raw: ProductPageRawQuery, includeInactive:
   let month: string | undefined;
   if (raw.month !== undefined && raw.month !== '') {
     const m = String(raw.month);
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new BadRequestException('month phải có dạng YYYY-MM.');
+    if (!/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new BadRequestException('month phải có dạng YYYY-MM.');
     month = m;
   }
 

@@ -61,6 +61,15 @@ export class ProductsController {
   }
   // ---------------------------------------------
 
+  /** Booking động: cần gói Sản xuất và PRODUCTION:view; thiếu thì bỏ trường (không lỗi). */
+  private async canSeeBooking(user: any): Promise<boolean> {
+    if (!user || !this.entitlements) return false;
+    const groupId = user.groupId || user.group_id;
+    if (!groupId) return false;
+    if (!(await this.entitlements.isEnabled(PackageKey.PRODUCTION))) return false;
+    return this.permCacheService.hasAny(groupId, [{ module: 'PRODUCTION', action: 'view' }]);
+  }
+
   @RequireAnyPermission(
     ['PRODUCT', 'can_view'],
     ['PURCHASE', 'can_view'],
@@ -75,15 +84,6 @@ export class ProductsController {
     ['SALES', 'view'],
     ['INVENTORY', 'view'],
   )
-  /** Booking động: cần gói Sản xuất và PRODUCTION:view; thiếu thì bỏ trường (không lỗi). */
-  private async canSeeBooking(user: any): Promise<boolean> {
-    if (!user || !this.entitlements) return false;
-    const groupId = user.groupId || user.group_id;
-    if (!groupId) return false;
-    if (!(await this.entitlements.isEnabled(PackageKey.PRODUCTION))) return false;
-    return this.permCacheService.hasAny(groupId, [{ module: 'PRODUCTION', action: 'view' }]);
-  }
-
   @Get()
   async findAll(
     @Req() req?: any,

@@ -61,6 +61,9 @@ describe('Products page SQL (PAGING-PR3)', () => {
     base[6].name = 'Nhóm Demo tự do';
     base.push({ sku: 'TEST-100', name: 'Giảm 50% đặc biệt', cost_price: 1 });
     base.push({ sku: 'TEST_101', name: 'Đèn Ánh Sáng', cost_price: 1 });
+    for (const index of [0, 1, 3]) {
+      base[index].booking_stock = base[index].approved_booking_stock = index === 3 ? 5 : 20;
+    }
     saved = await products.save(base);
     combos = await products.save([1, 2, 3].map(n => ({
       sku: 'TEST-COMBO-' + n, name: 'Nhóm Demo Combo ' + n, product_type: 'COMBO',
@@ -124,7 +127,7 @@ describe('Products page SQL (PAGING-PR3)', () => {
     const legacy = await service.findAll({ activeOnly: false });
       const one = await page({ kind: 'COMBO', page_size: '1' });
       expect(one.items).toHaveLength(1);
-      const many = await page({ kind: 'COMBO' });
+      const many = await service.findPage(parseProductPageQuery({ page: '1', kind: 'COMBO' }, true), { withBooking: true });
       expect(many.total).toBe(combos.length);
       expect(many.items.map(x => x.id)).toEqual(combos.map(x => x.id).sort((a, b) => b - a));
       for (const row of many.items) {
@@ -232,9 +235,16 @@ describe('Products page SQL (PAGING-PR3)', () => {
       expect(r.items.every(x => x.display_booking_stock === (Number(x.booking_stock) || 0))).toBe(true);
     });
 
+    it.each(['booking', 'approved_booking'])('sorts by displayed combo %s before LIMIT without a month', async field => {
+      // Search excludes the children but includes the standard product with 5.
+      const r = await book({ q: 'Nhóm Demo', sort: field + ':desc', page_size: '1' });
+      expect(r.items).toHaveLength(1);
+      expect(r.items[0]).toMatchObject({ id: combos[2].id, [`display_${field}_stock`]: 10 });
+    });
+
     it('omits booking fields without permission/package', async () => {
       const r = await book({ month: '2026-11' }, false);
-      expect(r.items.some(x => 'display_booking_stock' in x || 'display_approved_booking_stock' in x)).toBe(false);
+      expect(JSON.stringify(r.items)).not.toContain('booking_stock');
       await expect(book({ month: '2026-11', sort: 'booking:desc' }, false)).rejects.toThrow(/PRODUCTION:view/);
     });
 

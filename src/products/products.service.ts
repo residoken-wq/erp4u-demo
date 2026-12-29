@@ -129,11 +129,12 @@ export class ProductsService implements OnModuleInit {
      * như findAll() cho các ID đó và tính combo theo lô. total tính trước LIMIT.
      */
     /**
-     * Booking theo tháng cho TOÀN BỘ SP có booking, cùng công thức PlanningService.getBookingStats:
+     * Booking theo tháng cho các ứng viên khi sort hoặc chỉ các ID trang khi hiển thị:
      * TEMPORARY+CONFIRMED, bỏ đơn huỷ, lọc delivery_date theo tháng; combo cộng dồn xuống thành phần
      * (qty * quantity), bản thân combo không có số. Dùng làm subquery để vừa sort vừa lấy giá trị theo lô.
      */
-    private static readonly BOOKING_MONTH_SQL = `(
+    private static bookingMonthSql(pageOnly: boolean) {
+        return `(
         SELECT x.pid, SUM(x.q) AS booked, SUM(CASE WHEN x.st = 'CONFIRMED' THEN x.q ELSE 0 END) AS approved
         FROM (
             SELECT i.product_id AS pid, i.booked_quantity AS q, i.booking_status AS st
@@ -143,6 +144,7 @@ export class ProductsService implements OnModuleInit {
             WHERE i.booking_status IN ('TEMPORARY', 'CONFIRMED') AND o.status IS DISTINCT FROM 'CANCELLED'
               AND o.delivery_date >= (:bkMonth || '-01')::date AND o.delivery_date < ((:bkMonth || '-01')::date + interval '1 month')
               AND p.product_type IS DISTINCT FROM 'COMBO'
+              ${pageOnly ? 'AND i.product_id IN (:...ids)' : ''}
             UNION ALL
             SELECT c.child_product_id AS pid, i.booked_quantity * c.quantity AS q, i.booking_status AS st
             FROM sales_order_items i
@@ -151,8 +153,10 @@ export class ProductsService implements OnModuleInit {
             JOIN product_components c ON c.parent_product_id = i.product_id
             WHERE i.booking_status IN ('TEMPORARY', 'CONFIRMED') AND o.status IS DISTINCT FROM 'CANCELLED'
               AND o.delivery_date >= (:bkMonth || '-01')::date AND o.delivery_date < ((:bkMonth || '-01')::date + interval '1 month')
+              ${pageOnly ? 'AND c.child_product_id IN (:...ids)' : ''}
         ) x GROUP BY x.pid
     )`;
+    }
 
     async findPage(params: ProductPageParams, opts: { withBooking?: boolean } = {}): Promise<{ items: any[]; total: number }> {
         const withBooking = !!opts.withBooking;
@@ -173,13 +177,19 @@ export class ProductsService implements OnModuleInit {
 
         qb.select('p.id', 'id');
         if (computedSort) {
-            // Sort theo booking buộc join subquery gộp theo SP-có-booking trong tháng (không tải toàn bảng SP về app,
-            // không truy vấn từng SKU); phân trang vẫn ở SQL. Không chọn tháng thì dùng cột lưu sẵn.
-            const col = params.sortField === 'booking' ? 'booking_stock' : 'approved_booking_stock';
-            let expr = `p.${col}`;
+            let expr: string;
             if (params.month) {
-                qb.leftJoin(ProductsService.BOOKING_MONTH_SQL, 'bk', 'bk.pid = p.id').setParameter('bkMonth', params.month);
+                qb.leftJoin(ProductsService.bookingMonthSql(false), 'bk', 'bk.pid = p.id').setParameter('bkMonth', params.month);
                 expr = `COALESCE(bk.${params.sortField === 'booking' ? 'booked' : 'approved'}, 0)`;
+            } else {
+                // Khớp populateComboDescriptions, kể cả định mức 0 và combo rỗng.
+                const col = params.sortField === 'booking' ? 'booking_stock' : 'approved_booking_stock';
+                expr = `CASE WHEN p.product_type = 'COMBO' THEN COALESCE((
+                    SELECT MIN(FLOOR(COALESCE(child.${col}, 0)::double precision / COALESCE(NULLIF(c.quantity, 0), 1)::double precision))
+                    FROM product_components c
+                    LEFT JOIN products child ON child.id = c.child_product_id
+                    WHERE c.parent_product_id = p.id
+                ), 0) ELSE COALESCE(p.${col}, 0) END`;
             }
             qb.orderBy(expr, params.sortDir).addOrderBy('p.id', 'DESC');
         } else {
@@ -201,7 +211,16 @@ export class ProductsService implements OnModuleInit {
         const byId = new Map(rows.map(r => [Number(r.id), r]));
         const items = ids.map(id => byId.get(id)).filter((r): r is Product => !!r);
         await this.populateComboDescriptions(items);
-        if (withBooking) await this.attachDisplayBooking(items, ids, params.month);
+        if (withBooking) {
+            await this.attachDisplayBooking(items, ids, params.month);
+        } else {
+            for (const item of items) {
+                Reflect.deleteProperty(item, 'booking_stock');
+                Reflect.deleteProperty(item, 'approved_booking_stock');
+                Reflect.deleteProperty(item, 'display_booking_stock');
+                Reflect.deleteProperty(item, 'display_approved_booking_stock');
+            }
+        }
         return { items, total };
     }
 
@@ -218,7 +237,7 @@ export class ProductsService implements OnModuleInit {
             .select('p.id', 'id')
             .addSelect('bk.booked', 'booked')
             .addSelect('bk.approved', 'approved')
-            .innerJoin(ProductsService.BOOKING_MONTH_SQL, 'bk', 'bk.pid = p.id')
+            .innerJoin(ProductsService.bookingMonthSql(true), 'bk', 'bk.pid = p.id')
             .where('p.id IN (:...ids)', { ids })
             .setParameter('bkMonth', month)
             .getRawMany<{ id: number; booked: string; approved: string }>();
