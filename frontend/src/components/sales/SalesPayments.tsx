@@ -479,6 +479,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             else if (match[1].includes('THANH TOÁN')) parsedType = 'PAYMENT';
             parsedNote = desc.replace(match[0], '').trim();
         }
+        // Nháp trả dư đã ghi cách xử lý vào diễn giải: đọc lại lựa chọn, bỏ khỏi ghi chú để không lặp khi lưu.
+        const excessNote = parsedNote.match(/\s*\|\s*Số dư: .*? - (Hoàn tiền|Tạo Credit cho KH)/);
+        if (excessNote) {
+            setOverpaymentAction(excessNote[1] === 'Hoàn tiền' ? 'REFUND' : 'CREDIT');
+            parsedNote = parsedNote.replace(/\s*\|\s*Số dư: .*? - (Hoàn tiền|Tạo Credit cho KH)/g, '').trim();
+        }
         setType(parsedType);
         setNote(parsedNote);
         const isUnclassified = !item.cash_account_id || item.cash_account?.type === 'UNCLASSIFIED' || item.cash_account?.is_system;
@@ -856,7 +862,14 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                             {canUpdate && <Tooltip title="Xác nhận đã thu">
                                                 <Popconfirm
                                                     title={`Duyệt phiếu thu ${paymentVoucherNumber(r.id, 'INCOME')} với số tiền ${formatCurrencyVND(Number(r.amount))}?`}
-                                                    onConfirm={() => handleConfirmPayment(r.id)}
+                                                    onConfirm={() => {
+                                                        if (Number(r.allocated_amount ?? r.amount) > remainingAmount) {
+                                                            message.info('Phiếu này vượt số còn phải thu. Chọn cách xử lý phần dư rồi bấm "Xác nhận đã thu".');
+                                                            handleOpenEdit(r);
+                                                            return;
+                                                        }
+                                                        return handleConfirmPayment(r.id);
+                                                    }}
                                                     disabled={pending.has(r.id)}
                                                 >
                                                     <Button size="small" type="primary" icon={<CheckCircleOutlined />} loading={pending.get(r.id) === 'approve'} disabled={pending.has(r.id)} />
