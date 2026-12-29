@@ -2853,6 +2853,50 @@ export class SalesReturnService {
     return this.enrichReturnsWithAccountingData(this.filterFinanceReturns(list, filters?.search));
   }
 
+  /**
+   * Finance list capped at SALES_RETURN_LIST_LIMIT rows. Returns that are not yet refunded/settled
+   * or still have pending VAT work are never cut; the rest is filled with the newest ones.
+   */
+  async listForFinanceLimited(filters?: Pick<SalesReturnFilters, 'status' | 'search'>, actor?: ScopeActor | null) {
+    const limit = SALES_RETURN_LIST_LIMIT;
+    const { criteria, scoped } = await this.financeQuery(filters, actor, {
+      select: ['id', 'status', 'created_at', 'return_code', 'order_code', 'customer_name'],
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
+    const rawRows = scoped ? await scoped.getMany() : await this.returnRepo.find(criteria);
+    const light = this.filterFinanceReturns(rawRows, filters?.search);
+    const total = light.length;
+    if (!total) return { items: [], total, limit, truncated: false };
+
+    const ids = light.map((r) => r.id);
+    const settlementRepo = this.getOptionalRepo(SalesReturnSettlement, this.settlementRepo);
+    const vatLinkRepo = this.getOptionalRepo(SalesReturnVatLink, this.vatLinkRepo);
+    const [settlements, vatLinks] = await Promise.all([
+      settlementRepo ? settlementRepo.find({ where: { sales_return_id: In(ids) } }) : Promise.resolve(null),
+      vatLinkRepo ? vatLinkRepo.find({ where: { sales_return_id: In(ids) } }) : Promise.resolve([]),
+    ]);
+    const settled = new Set<number>(
+      (settlements ?? []).filter((s) => s.status === 'SETTLED').map((s) => s.sales_return_id),
+    );
+    const pendingVat = new Set<number>(
+      vatLinks
+        .filter((v) => ['NEEDS_ACTION', 'DRAFT_NEEDS_UPDATE', 'WAITING_SYNC'].includes(v.handling_status))
+        .map((v) => v.sales_return_id),
+    );
+    const isOpen = (r: SalesReturn) => settlements === null || r.status === 'RECEIVED' || !settled.has(r.id) || pendingVat.has(r.id);
+    const open = light.filter(isOpen);
+    const closed = light.filter((r) => !isOpen(r)).slice(0, Math.max(0, limit - open.length));
+    const keep = [...open, ...closed];
+    const keepIds = keep.map((r) => r.id);
+    const rows = await this.returnRepo.find({
+      where: { id: In(keepIds) },
+      relations: ['items'],
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
+    const items = await this.enrichReturnsWithAccountingData(rows);
+    return { items, total, limit, truncated: items.length < total };
+  }
+
   async listByOrder(salesOrderId: number): Promise<SalesReturn[]> {
     const list = await this.returnRepo.find({
       where: { sales_order_id: salesOrderId },

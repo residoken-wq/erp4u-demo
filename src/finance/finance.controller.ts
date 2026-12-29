@@ -197,11 +197,15 @@ export class FinanceController {
     @Query('search') search?: string,
     @Req() req?: any,
     @Query('count_only') countOnly?: string,
+    @Query('limit_mode') limitMode?: string,
   ) {
     if (!this.salesReturnService) {
       throw new BadRequestException('SalesReturnService chưa sẵn sàng');
     }
     const actor = req?.user ?? null;
+    if (limitMode === '1' && countOnly !== '1') {
+      return this.salesReturnService.listForFinanceLimited({ status, search }, actor);
+    }
     return countOnly === '1'
       ? this.salesReturnService.countForFinance({ status, search }, actor)
       : this.salesReturnService.listForFinance({ status, search }, actor);
