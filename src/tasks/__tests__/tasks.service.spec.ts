@@ -3,7 +3,7 @@ import { PATH_METADATA } from '@nestjs/common/constants';
 import { RBAC_KEY } from '../../auth/permissions.decorator';
 import { COST_VISIBLE_METADATA, stripCostFields, sanitizeWritePayload } from '../../auth/cost-visibility';
 import { ProjectsService } from '../../projects/projects.service';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { TasksService } from '../tasks.service';
@@ -73,7 +73,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       createQueryBuilder: jest.fn(() => mockQueryBuilder),
       create: jest.fn((data: any) => ({ ...data })),
       save: jest.fn(async (entity: any) => {
-        const saved = { ...entity, id: entity.id || nextTaskId++ };
+        const saved = { version: 1, ...entity, id: entity.id || nextTaskId++ };
         tasks.push(saved);
         return saved;
       }),
@@ -82,11 +82,21 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
         return found ? { ...found } : null;
       }),
       find: jest.fn(async () => [...tasks]),
-      update: jest.fn(async (criteria: number | { id: number; is_reminded: boolean }, partial: any) => {
-        const idx = tasks.findIndex((t) => typeof criteria === 'number'
-          ? t.id === criteria
-          : t.id === criteria.id && t.is_reminded === criteria.is_reminded);
-        if (idx >= 0) tasks[idx] = { ...tasks[idx], ...partial };
+      update: jest.fn(async (criteria: number | { id: number; is_reminded?: boolean; version?: number }, partial: any) => {
+        const idx = tasks.findIndex((t) => {
+          if (typeof criteria === 'number') return t.id === criteria;
+          if (t.id !== criteria.id) return false;
+          if (criteria.is_reminded !== undefined && t.is_reminded !== criteria.is_reminded) return false;
+          if (criteria.version !== undefined && t.version !== criteria.version) return false;
+          return true;
+        });
+        if (idx >= 0) {
+          tasks[idx] = {
+            ...tasks[idx],
+            ...partial,
+            ...(tasks[idx].version !== undefined ? { version: tasks[idx].version + 1 } : {}),
+          };
+        }
         return { affected: idx >= 0 ? 1 : 0 };
       }),
       delete: jest.fn(async (id: number) => {
@@ -602,6 +612,64 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       expect(idx).toBeLessThan(methodNames.indexOf('stopTimer'));
       expect(idx).toBeLessThan(methodNames.indexOf('getLogs'));
     });
+  });
+
+  describe('optimistic locking (version)', () => {
+    it('updates and increments version when body version matches DB version', async () => {
+      const service = await createService();
+      tasks.push({ id: 1, title: 'Viec Demo 01', creator_id: 10, assignee_id: 20, status: TaskStatus.TODO, version: 1 });
+
+      const updated = await service.update(1, { title: 'Viec Demo 01 - Da sua', version: 1 }, { id: 10 });
+
+      expect(mockTaskRepo.update).toHaveBeenCalledWith(
+        { id: 1, version: 1 },
+        { title: 'Viec Demo 01 - Da sua' },
+      );
+      expect(updated?.version).toBe(2);
+      expect(updated?.title).toBe('Viec Demo 01 - Da sua');
+    });
+
+    it('throws ConflictException (409) when version mismatches DB version', async () => {
+      const service = await createService();
+      tasks.push({ id: 1, title: 'Viec Demo 01', creator_id: 10, assignee_id: 20, status: TaskStatus.TODO, version: 2 });
+
+      await expect(
+        service.update(1, { title: 'Ghi de cu', version: 1 }, { id: 10 }),
+      ).rejects.toThrow(ConflictException);
+      await expect(
+        service.update(1, { title: 'Ghi de cu', version: 1 }, { id: 10 }),
+      ).rejects.toMatchObject({
+        status: 409,
+        message: 'Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.',
+      });
+      expect(mockTaskRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('throws ConflictException (409) when concurrent update changes version before UPDATE', async () => {
+      const service = await createService();
+      tasks.push({ id: 1, title: 'Viec Demo 01', creator_id: 10, assignee_id: 20, status: TaskStatus.TODO, version: 1 });
+      mockTaskRepo.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(
+        service.update(1, { status: TaskStatus.IN_PROGRESS, version: 1 }, { id: 20, groupId: 1 }),
+      ).rejects.toMatchObject({
+        status: 409,
+        message: 'Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.',
+      });
+    });
+
+    it('keeps legacy behavior when version is omitted and validates invalid version input', async () => {
+      const service = await createService();
+      tasks.push({ id: 1, title: 'Viec Demo 01', creator_id: 10, assignee_id: 20, status: TaskStatus.TODO, version: 3 });
+
+      const updated = await service.update(1, { title: 'Sua khong gui version' }, { id: 10 });
+      expect(mockTaskRepo.update).toHaveBeenCalledWith(1, { title: 'Sua khong gui version' });
+      expect(updated?.version).toBe(4);
+
+      await expect(service.update(1, { title: 'X', version: 'abc' }, { id: 10 })).rejects.toThrow(BadRequestException);
+      await expect(service.update(1, { title: 'X', version: 1.5 }, { id: 10 })).rejects.toThrow(BadRequestException);
+    });
+
   });
 
   describe('checkDeadlines cron', () => {

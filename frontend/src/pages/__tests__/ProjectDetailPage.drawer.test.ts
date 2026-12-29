@@ -17,6 +17,7 @@ const Box = ({ children }: React.PropsWithChildren) => h('div', null, children);
 type Opts = {
   initialSearch?: string;
   project: any;
+  getProjectImpl?: () => any;
   users?: any[];
   canUpdate: boolean;
   putImpl?: (url: string, body: any) => Promise<any>;
@@ -27,7 +28,14 @@ async function loadPage(opts: Opts) {
   const { code } = await transform(source, { loader: 'tsx', format: 'cjs' });
 
   let currentSearch = opts.initialSearch || '';
-  const calls = { put: [] as Array<{ url: string; body: any }>, success: [] as string[], error: [] as string[], warning: [] as string[] };
+  const calls = {
+    getProject: 0,
+    put: [] as Array<{ url: string; body: any }>,
+    success: [] as string[],
+    error: [] as string[],
+    warning: [] as string[],
+    formValues: {} as Record<string, any>,
+  };
 
   const useSearchParams = () => {
     const [sp, setSp] = React.useState(() => new URLSearchParams(currentSearch));
@@ -40,9 +48,24 @@ async function loadPage(opts: Opts) {
     return [sp, update] as const;
   };
 
-  const Form: any = ({ children }: any) => h('form', null, children);
+  const formFinishRef = { current: null as null | ((vals: any) => any) };
+  const formInstance = {
+    setFieldsValue(vals: any) {
+      calls.formValues = { ...calls.formValues, ...vals };
+    },
+    resetFields() {
+      calls.formValues = {};
+    },
+    submit() {
+      return formFinishRef.current?.({ ...calls.formValues });
+    },
+  };
+  const Form: any = ({ children, onFinish }: any) => {
+    formFinishRef.current = onFinish || null;
+    return h('form', null, children);
+  };
   Form.Item = Box;
-  Form.useForm = () => [{ setFieldsValue() {}, resetFields() {}, submit() {} }];
+  Form.useForm = () => [formInstance];
   const Input: any = () => null;
   Input.TextArea = () => null;
 
@@ -94,9 +117,9 @@ async function loadPage(opts: Opts) {
       ),
     );
 
-  const Drawer = ({ open, onClose, title, children }: any) =>
+  const Drawer = ({ open, onClose, title, footer, children }: any) =>
     open
-      ? h('aside', { 'data-drawer': 'task' }, h('h3', null, title), h('button', { type: 'button', 'data-drawer-close': 'true', onClick: onClose }, 'x'), children)
+      ? h('aside', { 'data-drawer': 'task' }, h('h3', null, title), h('button', { type: 'button', 'data-drawer-close': 'true', onClick: onClose }, 'x'), children, footer)
       : null;
 
   const Avatar: any = Box;
@@ -137,7 +160,11 @@ async function loadPage(opts: Opts) {
   const api = {
     get: async (url: string) => {
       const m = url.match(/^\/projects\/([^/]+)(\/cost-summary)?$/);
-      if (m && !m[2]) return { data: JSON.parse(JSON.stringify(opts.project)) };
+      if (m && !m[2]) {
+        calls.getProject += 1;
+        const proj = opts.getProjectImpl ? opts.getProjectImpl() : opts.project;
+        return { data: JSON.parse(JSON.stringify(proj)) };
+      }
       if (url === '/lookups/users') return { data: opts.users ?? [] };
       if (url === '/tasks/timers/running') return { data: [] };
       return { data: url.includes('cost-summary') ? null : [] };
@@ -343,6 +370,83 @@ test('read-only viewer sees "Chưa gán" text and no quick-edit controls', async
     assert.equal(doc.querySelector('input[aria-label="Đặt hạn công việc"]'), null);
     assert.equal(doc.querySelector('[data-task-edit]'), null);
     assert.match(doc.querySelector('tr[data-task-id="1"]')?.textContent || '', /Chưa gán/);
+    await unmount();
+  });
+});
+
+test('quick edit and task drawer send version and warn + reload on 409 conflict', async () => {
+  await withDom(5, async ({ doc, dom, mount }) => {
+    let currentProj: any = {
+      ...baseProject(),
+      tasks: [
+        { id: 1, title: 'Việc 1', status: 'TODO', creator_id: 5, assignee_id: null, assignee: null, due_date: null, version: 1 },
+      ],
+    };
+    const conflictErr = () => {
+      const err: any = new Error('Conflict');
+      err.response = { status: 409, data: { message: 'Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.' } };
+      return err;
+    };
+    let mode: 'conflict_quick' | 'conflict_drawer' | 'ok' = 'conflict_quick';
+    const loaded = await loadPage({
+      project: currentProj,
+      getProjectImpl: () => currentProj,
+      users,
+      canUpdate: true,
+      putImpl: async () => {
+        if (mode === 'conflict_quick') {
+          currentProj = {
+            ...currentProj,
+            tasks: [{ ...currentProj.tasks[0], status: 'REVIEW', assignee_id: 8, assignee: users[1], version: 2 }],
+          };
+          throw conflictErr();
+        }
+        if (mode === 'conflict_drawer') {
+          currentProj = {
+            ...currentProj,
+            tasks: [{ ...currentProj.tasks[0], title: 'Việc 1 (bản mới)', status: 'REVIEW', version: 3 }],
+          };
+          throw conflictErr();
+        }
+        return { data: {} };
+      },
+    });
+    const unmount = await mount(loaded.Page);
+    const getCountBefore = loaded.calls.getProject;
+
+    const statusSelect = doc.querySelector('tr[data-task-id="1"] select[aria-label="Đổi trạng thái công việc"]') as HTMLSelectElement;
+    await act(async () => {
+      statusSelect.value = 'DONE';
+      statusSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    });
+    assert.deepEqual(loaded.calls.put[0], { url: '/tasks/1', body: { status: 'DONE', version: 1 } });
+    assert.equal(loaded.calls.warning[0], 'Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.');
+    assert.equal(loaded.calls.error.length, 0);
+    assert.equal(loaded.calls.getProject, getCountBefore + 1);
+
+    // Giữ bản nháp khi gặp 409, dùng version mới khi lưu lại.
+    mode = 'conflict_drawer';
+    await act(async () => { (doc.querySelector('[data-task-edit="1"]') as HTMLElement).click(); });
+    assert.ok(doc.querySelector('[data-drawer="task"]'));
+    const draft = 'Tiêu đề đang nhập';
+    loaded.calls.formValues.title = draft;
+
+    const saveBtn = Array.from(doc.querySelectorAll('[data-drawer="task"] button')).find((b) => b.textContent === 'Lưu') as HTMLElement;
+    await act(async () => { saveBtn.click(); });
+    assert.equal(loaded.calls.put[1].url, '/tasks/1');
+    assert.equal(loaded.calls.put[1].body.version, 2);
+    assert.equal(loaded.calls.warning.length, 2);
+    assert.equal(loaded.calls.error.length, 0);
+    assert.ok(doc.querySelector('[data-drawer="task"]'), 'drawer remains open with latest task version');
+    assert.equal(loaded.calls.warning[1], 'Việc này vừa được người khác sửa. Đã tải bản mới nhất; nội dung bạn đang nhập vẫn giữ, kiểm tra rồi lưu lại.');
+    assert.equal(loaded.calls.formValues.title, draft);
+
+    mode = 'ok';
+    await act(async () => { saveBtn.click(); });
+    assert.equal(loaded.calls.put[2].url, '/tasks/1');
+    assert.equal(loaded.calls.put[2].body.version, 3);
+    assert.equal(loaded.calls.put[2].body.title, draft);
+    assert.equal(doc.querySelector('[data-drawer="task"]'), null);
     await unmount();
   });
 });

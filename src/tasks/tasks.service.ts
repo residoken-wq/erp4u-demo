@@ -41,6 +41,9 @@ export const ALLOWED_TASK_FIELDS = [
     'assignee_id',
 ];
 
+export const TASK_VERSION_CONFLICT_MESSAGE =
+    'Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.';
+
 @Injectable()
 export class TasksService {
     private readonly logger = new Logger(TasksService.name);
@@ -243,6 +246,19 @@ export class TasksService {
     }
 
     async update(id: number, data: any, user?: any) {
+        let expectedVersion: number | undefined;
+        if (data?.version !== undefined && data?.version !== null) {
+            const raw = data.version;
+            const parsed =
+                typeof raw === 'boolean' || (typeof raw === 'string' && !raw.trim())
+                    ? NaN
+                    : Number(raw);
+            if (!Number.isInteger(parsed) || parsed < 0) {
+                throw new BadRequestException('Phiên bản công việc không hợp lệ');
+            }
+            expectedVersion = parsed;
+        }
+
         const oldTask = await this.taskRepo.findOne({ where: { id }, relations: ['assignee', 'creator'] });
         if (!oldTask) {
             throw new NotFoundException('Không tìm thấy công việc');
@@ -262,7 +278,19 @@ export class TasksService {
         const oldStatus = oldTask?.status;
         const oldAssigneeId = oldTask?.assignee_id;
 
-        if (Object.keys(sanitized).length) await this.taskRepo.update(id, sanitized);
+        if (expectedVersion !== undefined) {
+            if (oldTask.version !== expectedVersion) {
+                throw new ConflictException(TASK_VERSION_CONFLICT_MESSAGE);
+            }
+            if (Object.keys(sanitized).length) {
+                const result = await this.taskRepo.update({ id, version: expectedVersion }, sanitized);
+                if (!result?.affected) {
+                    throw new ConflictException(TASK_VERSION_CONFLICT_MESSAGE);
+                }
+            }
+        } else if (Object.keys(sanitized).length) {
+            await this.taskRepo.update(id, sanitized);
+        }
         const updatedTask = await this.taskRepo.findOne({ where: { id }, relations: ['assignee', 'creator', 'project', 'milestone'] });
         if (updatedTask) await this.redactLinks([updatedTask], user);
 

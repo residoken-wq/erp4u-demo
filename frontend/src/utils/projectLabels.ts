@@ -107,3 +107,20 @@ export function getTaskEditAccess(
     const isLimitedAssigneeEdit = Boolean(task && !canFullEdit && isAssignee);
     return { canFullEdit, isAssignee, canChangeStatus, isLimitedAssigneeEdit };
 }
+
+export const TASK_VERSION_CONFLICT_MESSAGE =
+    'Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.';
+
+export function withTaskVersion<T extends Record<string, any>>(
+    payload: T,
+    task?: { version?: number | null } | null,
+): T & { version?: number } {
+    if (typeof task?.version === 'number' && Number.isFinite(task.version)) {
+        return { ...payload, version: task.version };
+    }
+    return payload;
+}
+
+export function isTaskVersionConflict(err: any): boolean {
+    return err?.response?.status === 409 && err.response.data?.message === TASK_VERSION_CONFLICT_MESSAGE;
+}

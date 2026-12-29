@@ -4,15 +4,18 @@ import { test } from 'node:test';
 import {
     PROJECT_STATUS_COLORS,
     TASK_STATUS_COLORS,
+    TASK_VERSION_CONFLICT_MESSAGE,
     formatProjectCost,
     getApiErrorMessage,
     getTaskEditAccess,
     taskProjectLinks,
     isTaskOverdue,
+    isTaskVersionConflict,
     projectPriorityLabel,
     projectStatusColor,
     projectStatusLabel,
     taskStatusColor,
+    withTaskVersion,
 } from '../projectLabels.ts';
 
 test('Hiển thị trạng thái dự án, mốc và công việc', () => {
@@ -124,4 +127,20 @@ test('CRM giữ loại nguồn trên form tạo nhanh', () => {
 
 test('Dashboard chỉ yêu cầu việc được giao cho tôi', () => {
     strictEqual(source('dashboard/dashboardData.tsx').includes('/tasks?mine=1&status_not=DONE&limit=5'), true);
+});
+
+test('Đóng gói version khi sửa việc và nhận diện lỗi 409', () => {
+    deepStrictEqual(withTaskVersion({ status: 'DONE' }, { version: 3 }), { status: 'DONE', version: 3 });
+    deepStrictEqual(withTaskVersion({ status: 'DONE' }, {}), { status: 'DONE' });
+    deepStrictEqual(withTaskVersion({ status: 'DONE' }, null), { status: 'DONE' });
+    const data = { message: TASK_VERSION_CONFLICT_MESSAGE };
+    strictEqual(isTaskVersionConflict({ response: { status: 409, data } }), true);
+    strictEqual(isTaskVersionConflict({ response: { status: 409, data: { message: 'Trùng tên việc' } } }), false);
+    strictEqual(isTaskVersionConflict({ response: { status: 409 } }), false);
+    strictEqual(isTaskVersionConflict({ response: { status: 400, data } }), false);
+    strictEqual(isTaskVersionConflict(new Error('network')), false);
+    strictEqual(
+        TASK_VERSION_CONFLICT_MESSAGE,
+        'Việc này vừa được người khác sửa. Tải lại để xem bản mới nhất.',
+    );
 });
