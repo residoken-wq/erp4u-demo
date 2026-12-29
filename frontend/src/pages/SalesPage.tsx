@@ -1,8 +1,8 @@
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { isCurrentRequest, isCurrentOrderRequest, matchesOrderRoute, refreshOrder } from '../utils/requestGuard';
 import { orderRefreshWarning } from '../utils/salesRefresh';
-import React, { useEffect, useState, useMemo } from 'react';
-import { Table, Tag, Button, message, Card, Input, Space, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
+import React, { useEffect, useState } from 'react';
+import { Alert, Table, Tag, Button, message, Card, Input, Space, Segmented, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
 // --- FIX: Thêm PlusOutlined đã bị thiếu trước đó ---
 import { PlusOutlined, ReloadOutlined, DollarOutlined, SearchOutlined, BellOutlined, EditOutlined, LinkOutlined, FileTextOutlined, CalendarOutlined, WalletOutlined, AuditOutlined, AppstoreAddOutlined, ShopOutlined, RightOutlined, MoreOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -10,7 +10,8 @@ import api from '../utils/api';
 import dayjs from 'dayjs';
 import { formatVnDate } from '../utils/dateUtils';
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
-import { countGroups, filterOrders, searchOrders, statusOptions, type SalesGroup } from '../utils/salesOrderFilters';
+import { salesGroups, statusOptions, type SalesGroup } from '../utils/salesOrderFilters';
+import { createSalesPageGate, salesPageFallback, salesPageParams, type SalesPageFilters, type SalesPageResponse } from '../utils/salesPage';
 import { parseSalesListState, serializeSalesListState } from '../utils/salesListState';
 import './SalesPage.css';
 import QuickTaskModal from '../components/QuickTaskModal';
@@ -24,7 +25,6 @@ import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
 import { getPosFloatingButtonPosition } from '../config/layout';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
-import { calculateSalesKpiMetrics } from '../utils/salesKpi';
 import useSalesProductCatalog from '../hooks/useSalesProductCatalog';
 
 const { RangePicker } = DatePicker;
@@ -64,15 +64,25 @@ const SalesPage: React.FC = () => {
             return null;
         }
     });
-    const [group, setGroup] = useState<SalesGroup>(saved?.group ?? 'ALL');
-    const [statuses, setStatuses] = useState<string[]>(saved?.statuses ?? []);
-    const [source, setSource] = useState<'ALL' | 'WEBSITE'>(saved?.source ?? 'ALL');
     const [showReturns, setShowReturns] = useState(saved?.showReturns ?? false);
-    const [searchText, setSearchText] = useState(saved?.searchText ?? '');
-    const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>(saved?.dateRange ?? [null, null]);
-
-    const [data, setData] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [filters, setFilters] = useState<SalesPageFilters>(() => ({
+        group: saved?.group ?? 'ALL', statuses: saved?.statuses ?? [], source: saved?.source ?? 'ALL',
+        searchText: saved?.searchText ?? '', dateRange: saved?.dateRange ?? [null, null],
+    }));
+    const { group, statuses, source, searchText, dateRange } = filters;
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
+    const [revision, setRevision] = useState(0);
+    const [gate] = useState(createSalesPageGate);
+    const lastSearch = React.useRef(searchText);
+    const [result, setResult] = useState<SalesPageResponse | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+    const changeFilters = (next: Partial<SalesPageFilters>) => {
+        gate.reset();
+        setPage(1);
+        setFilters(current => ({ ...current, ...next }));
+    };
     const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded, invalidate: invalidateProducts } = useSalesProductCatalog();
     const [customers, setCustomers] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
@@ -81,7 +91,6 @@ const SalesPage: React.FC = () => {
     const [taskModalOpen, setTaskModalOpen] = useState(false);
     const [taskInitialValues, setTaskInitialValues] = useState<any>({});
     const [detailModalOpen, setDetailModalOpen] = useState(false);
-    const listTurn = React.useRef(0);
     const refreshTurn = React.useRef(0);
     const activeSession = React.useRef(0);
     const [detailSession, setDetailSession] = useState(0);
@@ -129,25 +138,27 @@ const SalesPage: React.FC = () => {
         if (orderId) {
             setShowReturns(false);
             const showDetail = beginDetail(tab, highlight);
+            const session = activeSession.current;
 
             // Open order by ID
             const openOrderById = async () => {
                 void ensureProductsLoaded();
                 try {
-                    const res = await api.get(`/sales/${orderId}`);
-                    if (matchesOrderRoute(orderId, res.data)) showDetail(res.data);
-                } catch (e) {
-                    // Fallback: try to find in loaded data
-                    const found = data.find(d => matchesOrderRoute(orderId, d));
-                    if (found) showDetail(found);
+                    const res = await api.get(`/sales/${encodeURIComponent(orderId)}`);
+                    if (!matchesOrderRoute(orderId, res.data)) throw new Error('Order mismatch');
+                    showDetail(res.data);
+                } catch {
+                    if (isCurrentRequest(session, activeSession.current)) message.error('Không tải được chi tiết đơn');
                 }
             };
             openOrderById();
 
             // Clear URL params after handling
-            setSearchParams({});
+            const remaining = new URLSearchParams(searchParams);
+            for (const key of ['order', 'tab', 'highlight']) remaining.delete(key);
+            setSearchParams(remaining, { replace: true });
         }
-    }, [searchParams, data]);
+    }, [searchParams]);
 
     // Generate years (e.g., current year - 2 to current year + 2)
     const years = Array.from({ length: 5 }, (_, i) => dayjs().year() - 2 + i);
@@ -156,7 +167,7 @@ const SalesPage: React.FC = () => {
         setSelectedMonth(month);
         const start = dayjs().year(selectedYear).month(month - 1).startOf('month');
         const end = dayjs().year(selectedYear).month(month - 1).endOf('month');
-        setDateRange([start, end]);
+        changeFilters({ dateRange: [start, end] });
     };
 
     const handleYearChange = (val: number) => {
@@ -165,36 +176,61 @@ const SalesPage: React.FC = () => {
         if (selectedMonth !== null) {
             const start = dayjs().year(val).month(selectedMonth - 1).startOf('month');
             const end = dayjs().year(val).month(selectedMonth - 1).endOf('month');
-            setDateRange([start, end]);
+            changeFilters({ dateRange: [start, end] });
         }
     };
 
-    const fetchData = async () => {
+    const fetchData = () => {
         // Làm mới danh sách: lần mở chi tiết đơn kế tiếp tải lại danh mục (giá/tồn mới).
         invalidateProducts();
-        const turn = ++listTurn.current;
-        setLoading(true);
-        try {
-            const [resSales, resCust, resUsers] = await Promise.all([
-                api.get('/sales').catch(e => ({ data: [] })),
-                api.get('/customers?lite=1').catch(e => ({ data: [] })),
-                api.get('/lookups/users').catch(e => ({ data: [] }))
-            ]);
-
-            if (!isCurrentRequest(turn, listTurn.current)) return;
-            setData(Array.isArray(resSales.data) ? resSales.data : []);
-            setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
-            setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);
-        } catch (e) {
-            if (!isCurrentRequest(turn, listTurn.current)) return;
-            console.error("Error fetching data:", e);
-            message.error('Lỗi tải dữ liệu');
-        } finally {
-            if (isCurrentRequest(turn, listTurn.current)) setLoading(false);
-        }
+        gate.reset();
+        setRevision(value => value + 1);
     };
 
-    useEffect(() => { fetchData(); }, []);
+    useEffect(() => {
+        let active = true;
+        // Biểu mẫu đơn và giao hàng cần khách hàng, nhân viên. Không tải lại khi lật trang.
+        const loadLookup = async (request: Promise<{ data: any[] }>, update: (rows: any[]) => void) => {
+            const response = await request.catch(() => null);
+            // Tải lỗi thì giữ danh sách đang có, tránh làm trống ô chọn trong đơn đang mở.
+            if (active && Array.isArray(response?.data)) update(response.data);
+        };
+        void loadLookup(api.get('/customers?lite=1'), setCustomers);
+        void loadLookup(api.get('/lookups/users'), setUsers);
+        return () => { active = false; };
+    }, [revision]);
+
+    React.useLayoutEffect(() => {
+        const request = gate.begin(salesPageParams(filters, page, pageSize));
+        setLoading(true);
+        setLoadError(false);
+        const load = async () => {
+            lastSearch.current = filters.searchText;
+            try {
+                const response = await api.get<SalesPageResponse>('/sales', { params: request.params });
+                const next = request.accept(response.data);
+                if (!next) return;
+                const target = salesPageFallback(page, pageSize, next);
+                if (target !== page) {
+                    setPage(target);
+                    return;
+                }
+                setResult(next);
+            } catch {
+                if (!request.current()) return;
+                gate.reset();
+                setResult(null);
+                setLoadError(true);
+            }
+            setLoading(false);
+        };
+        const delay = lastSearch.current === filters.searchText ? 0 : 300;
+        const timer = window.setTimeout(load, delay);
+        return () => {
+            window.clearTimeout(timer);
+            request.cancel();
+        };
+    }, [filters, page, pageSize, revision, gate]);
 
     // --- ACTIONS ---
     const handleCreateTask = (record: any) => {
@@ -247,14 +283,15 @@ const SalesPage: React.FC = () => {
         }
     };
 
-    // --- FILTERING LOGIC ---
-    const matches = useMemo(() => searchOrders(data, searchText, dateRange), [data, searchText, dateRange]);
-    const groups = useMemo(() => countGroups(matches), [matches]);
-    const filteredData = useMemo(() => filterOrders(matches, group, statuses, source),
-        [matches, group, statuses, source]);
-
-    // --- METRICS ---
-    const metrics = useMemo(() => calculateSalesKpiMetrics(filteredData, groups.find(g => g.value === 'PROCESSING')?.count), [filteredData, groups]);
+    const pagination = {
+        current: page, pageSize, total: result?.total ?? 0,
+        disabled: loading, showSizeChanger: !isMobile, pageSizeOptions: [10, 20, 50, 100],
+        showTotal: (total: number) => `Tổng ${total} đơn hàng`,
+        onChange: (current: number, size: number) => {
+            setPage(size === pageSize ? current : 1);
+            setPageSize(size);
+        },
+    };
 
     // --- COLUMNS ---
     const columns = [
@@ -367,7 +404,8 @@ const SalesPage: React.FC = () => {
             prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
             placeholder={isMobile ? 'Tìm kiếm...' : 'Tìm mã đơn, khách hàng...'}
             value={searchText}
-            onChange={e => setSearchText(e.target.value)}
+            maxLength={200}
+            onChange={e => changeFilters({ searchText: e.target.value })}
             style={isMobile ? { width: '100%' } : { flex: '1 1 220px', maxWidth: 260 }}
             allowClear
         />
@@ -422,7 +460,7 @@ const SalesPage: React.FC = () => {
                                         setSelectedMonth(null);
                                         const start = dayjs().year(selectedYear).startOf('year');
                                         const end = dayjs().year(selectedYear).endOf('year');
-                                        setDateRange([start, end]);
+                                        changeFilters({ dateRange: [start, end] });
                                     }}
                                     style={{
                                         padding: '4px 12px',
@@ -449,14 +487,14 @@ const SalesPage: React.FC = () => {
                         placeholder={['Từ ngày', 'Đến ngày']}
                         value={dateRange as any}
                         onChange={(dates) => {
-                            setDateRange(dates ?? [null, null]);
-                            if (dates) setSelectedMonth(null);
+                            changeFilters({ dateRange: dates ?? [null, null] });
+                            setSelectedMonth(null);
                         }}
                     />
                 </div>
 
                 {/* STATS CARDS - GSAP & Glassmorphism */}
-                <SalesKpiDashboard metrics={metrics} isMobile={!!isMobile} />
+                {result?.kpi && <SalesKpiDashboard metrics={result.kpi} isMobile={!!isMobile} />}
             </div>
 
             <PostCreateAttentionAlert canRetry={canUpdate} onRetried={fetchData} />
@@ -507,22 +545,22 @@ const SalesPage: React.FC = () => {
                                 <Segmented<SalesGroup>
                                     className="sales-order-groups"
                                     value={group}
-                                    options={groups.map(({ value, label, count }) => ({
+                                    options={result ? result.groups.map(({ value, label, count }) => ({
                                         value, label: label + ' (' + count + ')',
-                                    }))}
-                                    onChange={value => { setGroup(value); setStatuses([]); }}
+                                    })) : [...salesGroups]}
+                                    onChange={value => changeFilters({ group: value, statuses: [] })}
                                 />
                                 <Select
                                     mode="multiple" allowClear maxTagCount="responsive"
                                     aria-label="Trạng thái chi tiết" placeholder="Trạng thái chi tiết"
                                     optionFilterProp="label" options={statusOptions(group)}
-                                    value={statuses} onChange={setStatuses}
+                                    value={statuses} onChange={values => changeFilters({ statuses: values })}
                                     className="sales-order-status"
                                 />
                                 <Select
                                     aria-label="Nguồn" prefix={<span style={{ color: '#64748B' }}>Nguồn</span>}
                                     options={[{ value: 'ALL', label: 'Tất cả' }, { value: 'WEBSITE', label: 'Website' }]}
-                                    value={source} onChange={setSource} className="sales-order-source"
+                                    value={source} onChange={value => changeFilters({ source: value })} className="sales-order-source"
                                 />
                             </div>
                             <div className="sales-order-actions">
@@ -533,14 +571,18 @@ const SalesPage: React.FC = () => {
                     )}
                 </div>
 
+                {loadError && !showReturns && (
+                    <Alert type="error" showIcon message="Không tải được danh sách đơn hàng"
+                        action={<Button size="small" onClick={fetchData}>Thử lại</Button>} />
+                )}
                 {showReturns ? (
                     <SalesReturnListPanel onChanged={fetchData} />
                 ) : isMobile ? (
                     <List
-                        dataSource={filteredData}
-                        locale={{ emptyText: 'Không có đơn hàng khớp bộ lọc' }}
+                        dataSource={result?.items ?? []}
+                        locale={{ emptyText: loadError ? 'Chưa tải được dữ liệu' : 'Không có đơn hàng khớp bộ lọc' }}
                         loading={loading}
-                        pagination={{ pageSize: 10, showTotal: (total: number) => `Tổng ${total} đơn` }}
+                        pagination={pagination}
                         renderItem={(r: any) => {
                             const total = Number(r.total_amount) || 0;
                             const paid = Number(r.paid_amount) || 0;
@@ -611,12 +653,12 @@ const SalesPage: React.FC = () => {
                     />
                 ) : (
                     <Table
-                        dataSource={filteredData}
-                        locale={{ emptyText: 'Không có đơn hàng khớp bộ lọc' }}
+                        dataSource={result?.items ?? []}
+                        locale={{ emptyText: loadError ? 'Chưa tải được dữ liệu' : 'Không có đơn hàng khớp bộ lọc' }}
                         columns={visibleColumns}
                         rowKey="id"
                         loading={loading}
-                        pagination={{ pageSize: 10, showSizeChanger: true, showTotal: (total) => `Tổng ${total} đơn hàng` }}
+                        pagination={pagination}
                         size="middle"
                         scroll={{ x: visibleColumns.reduce((sum, column) => sum + column.width, 0) }}
                     />
