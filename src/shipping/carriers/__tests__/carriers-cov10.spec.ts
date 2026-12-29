@@ -213,6 +213,8 @@ describe('Shipping Carriers & Delivery Export Status (TEST-COV10)', () => {
         const res = await service.calculateFee({
           province: 'Hồ Chí Minh',
           district: 'Quận 1',
+          pick_province: 'Hồ Chí Minh',
+          pick_district: 'Quận 7',
           weight,
           length,
           width,

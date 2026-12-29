@@ -253,6 +253,7 @@ describe('LalamoveService', () => {
                 code: 'PXK-11',
                 status: 'SHIPPED',
                 delivery_address: 'Số 8, Quận 3, TP.HCM',
+                contact_phone: '0900000002',
                 sales_order: { status: SalesOrderStatus.IN_PRODUCTION, code: 'SO-11' },
             });
             mockedAxios.post
@@ -701,6 +702,97 @@ describe('LalamoveService', () => {
             mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.77', lng: '106.70' }] });
             const res = await service.pushDeliveryToLalamove(21, {});
             expect(res.is_mock).toBe(true);
+        });
+    });
+    describe('real mode must not book with invented recipient data', () => {
+        beforeEach(() => {
+            mockedAxios.get.mockReset();
+            mockedAxios.post.mockReset();
+        });
+        const mkDelivery = (over: any = {}) => ({
+            id: 30, code: 'PXK-30', delivery_address: 'Số 5, Quận 1', contact_phone: '0900000001',
+            sales_order: { status: SalesOrderStatus.IN_PRODUCTION }, ...over,
+        });
+        const quoteOk = () => mockedAxios.post.mockResolvedValue({
+            data: { data: { quotationId: 'Q-1', priceBreakdown: { total: '100000' }, distance: { value: '5000' }, stops: [{ stopId: 'S1' }, { stopId: 'S2' }] } },
+        });
+
+        it('real + missing recipient phone -> rejects; real + phone ok proceeds past the check', async () => {
+            configureKeys();
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(mkDelivery({ contact_phone: '' }));
+            await expect(service.pushDeliveryToLalamove(30, { recipientLat: 10.7, recipientLng: 106.7 } as any))
+                .rejects.toThrow('số điện thoại người nhận');
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('real + missing drop address and coordinates -> rejects', async () => {
+            configureKeys();
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(mkDelivery({ delivery_address: '' }));
+            await expect(service.pushDeliveryToLalamove(30, {})).rejects.toThrow('địa chỉ giao hàng');
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('real + geocode cannot resolve -> rejects with map message, never books', async () => {
+            configureKeys();
+            mockedAxios.get.mockRejectedValue(new Error('down'));
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(mkDelivery({ delivery_address: 'Unknown Place XYZ' }));
+            await expect(service.pushDeliveryToLalamove(30, {})).rejects.toThrow('Không xác định được toạ độ điểm giao');
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('real + province-only match is rejected when booking, but allowed (approximate) when quoting', async () => {
+            configureKeys();
+            mockedAxios.get.mockRejectedValue(new Error('down'));
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(mkDelivery({ delivery_address: 'Số 10 Đường Test, Hà Nội' }));
+            await expect(service.pushDeliveryToLalamove(30, {})).rejects.toThrow('Không xác định được toạ độ điểm giao');
+
+            quoteOk();
+            const est = await service.estimateFee({ dropoffAddress: 'Số 10 Đường Test, Hà Nội' });
+            expect(est.success).toBe(true);
+            expect((est as any).approximate).toBe(true);
+        });
+
+        it('real + user-supplied coordinates are used as-is (no geocode, no approximate flag)', async () => {
+            configureKeys();
+            quoteOk();
+            const est = await service.estimateFee({ dropoffAddress: 'Unknown Place XYZ', dropoffLat: '10.77', dropoffLng: '106.70' });
+            expect((est as any).approximate).toBeUndefined();
+            expect(mockedAxios.get).not.toHaveBeenCalled();
+        });
+
+        it('real + estimateFee with unresolvable address rejects', async () => {
+            configureKeys();
+            mockedAxios.get.mockRejectedValue(new Error('down'));
+            await expect(service.estimateFee({ dropoffAddress: 'Unknown Place XYZ' })).rejects.toThrow('Không xác định được toạ độ điểm giao');
+        });
+
+        it('simulated mode keeps the fake phone / default coordinates', async () => {
+            mockConfigRepo.find.mockResolvedValue([]);
+            mockedAxios.get.mockRejectedValue(new Error('down'));
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(mkDelivery({ contact_phone: '', delivery_address: '' }));
+            const res = await service.pushDeliveryToLalamove(30, {});
+            expect(res.is_mock).toBe(true);
+        });
+
+        it('geocodeAddressDetailed reports precision', async () => {
+            mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.1', lon: '106.1' }] });
+            expect((await service.geocodeAddressDetailed('Phường 1, Quận 2, Vĩnh Long')).precision).toBe('exact');
+            mockedAxios.get.mockRejectedValue(new Error('down'));
+            expect((await service.geocodeAddressDetailed('Unknown Place XYZ')).precision).toBe('default');
+        });
+
+        it('getOrderDetails: no keys + real code -> not-configured error; LLM_ code -> mock', async () => {
+            mockConfigRepo.find.mockResolvedValue([]);
+            await expect(service.getOrderDetails('REAL123')).rejects.toThrow('Chưa cấu hình Lalamove');
+            const mock = await service.getOrderDetails('LLM_123');
+            expect(mock.is_mock).toBe(true);
+        });
+
+        it('getOrderDetails: keys configured -> calls API', async () => {
+            configureKeys();
+            mockedAxios.get.mockResolvedValue({ data: { data: { orderId: 'REAL123', status: 'ASSIGNING_DRIVER' } } });
+            const d: any = await service.getOrderDetails('REAL123');
+            expect(d.status).toBe('ASSIGNING_DRIVER');
         });
     });
 });

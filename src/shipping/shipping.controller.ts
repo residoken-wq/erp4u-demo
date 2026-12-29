@@ -582,7 +582,7 @@ export class ShippingController {
     @RequireAnyPermission(['SALES', 'can_view'], ['INVENTORY', 'can_view'])
     @Post('lalamove/geocode')
     async geocodeLalamoveAddress(@Body('address') address: string) {
-        return this.lalamoveService.geocodeAddress(address);
+        return this.lalamoveService.geocodeAddressDetailed(address);
     }
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])

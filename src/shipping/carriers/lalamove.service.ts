@@ -16,6 +16,13 @@ const SIMULATED_PICKUP_LABEL = 'Kho mẫu (mô phỏng)';
 const SIMULATED_PICKUP_COORD = { lat: '10.8230989', lng: '106.6296638' };
 const PICKUP_NOT_CONFIGURED_MSG =
     'Chưa cấu hình điểm lấy hàng Lalamove. Vào Cài đặt hệ thống > Vận chuyển, nhập địa chỉ và toạ độ kho.';
+const DROPOFF_COORD_UNKNOWN_MSG =
+    'Không xác định được toạ độ điểm giao. Ghi địa chỉ đầy đủ hơn hoặc nhập Vĩ độ và Kinh độ nhận.';
+const DROPOFF_ADDRESS_MISSING_MSG =
+    'Thiếu địa chỉ giao hàng. Nhập "Địa chỉ giao" của phiếu xuất kho trước khi đặt xe Lalamove.';
+const RECIPIENT_PHONE_MISSING_MSG =
+    'Thiếu số điện thoại người nhận. Nhập "Số điện thoại người nhận" của phiếu xuất kho trước khi đặt xe Lalamove.';
+const DROPOFF_PIN_LABEL = 'Điểm giao theo toạ độ';
 const SENDER_PHONE_NOT_CONFIGURED_MSG =
     'Chưa cấu hình số điện thoại người gửi Lalamove. Vào Cài đặt hệ thống > Vận chuyển, nhập số điện thoại kho.';
 
@@ -599,8 +606,19 @@ export class LalamoveService {
      * Đảm bảo các đơn hàng liên tỉnh (như Vĩnh Long, Cần Thơ, Bình Dương...) không bao giờ bị rơi vào tọa độ mặc định TP.HCM!
      */
     async geocodeAddress(address: string): Promise<LalamoveCoordinate> {
+        const r = await this.geocodeAddressDetailed(address);
+        return { lat: r.lat, lng: r.lng };
+    }
+
+    /**
+     * Như geocodeAddress nhưng cho biết độ tin cậy:
+     * - 'exact': Nominatim khớp địa chỉ đầy đủ/rút gọn còn cấp phường-huyện
+     * - 'approximate': chỉ khớp cấp tỉnh (Nominatim rút gọn hoặc từ điển tỉnh)
+     * - 'default': không xác định được, trả toạ độ mặc định TP.HCM (chỉ dùng khi mô phỏng)
+     */
+    async geocodeAddressDetailed(address: string): Promise<LalamoveCoordinate & { precision: 'exact' | 'approximate' | 'default' }> {
         if (!address || !address.trim()) {
-            return { lat: '10.8230989', lng: '106.6296638' }; // Default Kho TP.HCM
+            return { lat: '10.8230989', lng: '106.6296638', precision: 'default' }; // Default Kho TP.HCM
         }
 
         const clean = address.trim();
@@ -627,7 +645,9 @@ export class LalamoveService {
                 candidateQueries.push(parts[parts.length - 1] + ', Việt Nam');
             }
 
-            for (const queryStr of candidateQueries) {
+            for (let qi = 0; qi < candidateQueries.length; qi++) {
+                const queryStr = candidateQueries[qi];
+                const provinceOnly = parts.length > 1 && qi === candidateQueries.length - 1;
                 try {
                     const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(queryStr)}&format=json&limit=1`;
                     const res = await axios.get(url, {
@@ -641,6 +661,7 @@ export class LalamoveService {
                         return {
                             lat: String(Number(item.lat).toFixed(7)),
                             lng: String(Number(item.lon).toFixed(7)),
+                            precision: provinceOnly ? 'approximate' : 'exact',
                         };
                     }
                 } catch {
@@ -656,12 +677,27 @@ export class LalamoveService {
             if (lower.includes(provKey)) {
                 const coord = VIETNAM_PROVINCE_COORDINATES[provKey];
                 this.logger.log('Lalamove geocoding: province fallback match');
-                return coord;
+                return { ...coord, precision: 'approximate' };
             }
         }
 
         // Fallback cuối cùng nếu địa chỉ không chứa tên tỉnh thành nào trong 63 tỉnh
-        return { lat: '10.776889', lng: '106.700806' };
+        return { lat: '10.776889', lng: '106.700806', precision: 'default' };
+    }
+
+    /**
+     * Xác định toạ độ điểm giao. Chế độ thật: không xác định được (hoặc chỉ ước lượng khi đặt xe) → lỗi.
+     */
+    private async resolveDropCoordinates(
+        address: string,
+        isRealMode: boolean,
+        allowApproximate: boolean,
+    ): Promise<{ lat: string; lng: string; approximate: boolean }> {
+        const r = await this.geocodeAddressDetailed(address);
+        if (isRealMode && (r.precision === 'default' || (r.precision === 'approximate' && !allowApproximate))) {
+            throw new BadRequestException(DROPOFF_COORD_UNKNOWN_MSG);
+        }
+        return { lat: r.lat, lng: r.lng, approximate: r.precision !== 'exact' };
     }
 
     /**
@@ -809,18 +845,27 @@ export class LalamoveService {
         }
 
         // 2. Chuẩn bị tọa độ điểm giao
-        const dropAddress = options.recipientAddress || delivery.delivery_address || 'Địa chỉ khách hàng';
+        const rawDropAddress = (options.recipientAddress || delivery.delivery_address || '').trim();
+        const hasDropCoords = !!options.recipientLat && !!options.recipientLng;
+        if (!isSimulated && !rawDropAddress && !hasDropCoords) {
+            throw new BadRequestException(DROPOFF_ADDRESS_MISSING_MSG);
+        }
+        const dropAddress = rawDropAddress || (isSimulated ? 'Địa chỉ khách hàng' : DROPOFF_PIN_LABEL);
         let dropLat = options.recipientLat ? String(options.recipientLat) : '';
         let dropLng = options.recipientLng ? String(options.recipientLng) : '';
 
         if (!dropLat || !dropLng) {
-            const resolved = await this.geocodeAddress(dropAddress);
+            const resolved = await this.resolveDropCoordinates(rawDropAddress, !isSimulated, false);
             dropLat = resolved.lat;
             dropLng = resolved.lng;
         }
 
         const recipientName = options.recipientName || delivery.contact_name || delivery.sales_order?.contact_person || 'Người nhận hàng';
-        let recipientPhone = options.recipientPhone || delivery.contact_phone || delivery.sales_order?.phone || '+84900000000';
+        let recipientPhone = options.recipientPhone || delivery.contact_phone || delivery.sales_order?.phone || '';
+        if (!isSimulated && !String(recipientPhone).trim()) {
+            throw new BadRequestException(RECIPIENT_PHONE_MISSING_MSG);
+        }
+        if (!recipientPhone) recipientPhone = '+84900000000'; // chỉ mô phỏng
         if (recipientPhone && !recipientPhone.startsWith('+')) {
             recipientPhone = recipientPhone.startsWith('0') ? `+84${recipientPhone.slice(1)}` : `+84${recipientPhone}`;
         }
@@ -1021,6 +1066,9 @@ export class LalamoveService {
 
     async getOrderDetails(orderId: string) {
         const config = await this.getConfig();
+        if ((!config.apiKey || !config.apiSecret) && !orderId.startsWith('LLM_')) {
+            throw new BadRequestException('Chưa cấu hình Lalamove (API key/secret) nên không thể lấy chi tiết đơn.');
+        }
         if (!config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             return {
                 orderId,
@@ -1046,6 +1094,9 @@ export class LalamoveService {
      */
     async getDriverDetails(orderId: string, driverId: string) {
         const config = await this.getConfig();
+        if ((!config.apiKey || !config.apiSecret) && !orderId.startsWith('LLM_')) {
+            throw new BadRequestException('Chưa cấu hình Lalamove (API key/secret) nên không thể lấy chi tiết đơn.');
+        }
         if (!config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             return {
                 driverId: driverId || 'DRV_DEMO',
@@ -1204,11 +1255,13 @@ export class LalamoveService {
         // 2. Tọa độ điểm giao hàng
         let dropLat = options.dropoffLat ? String(options.dropoffLat) : '';
         let dropLng = options.dropoffLng ? String(options.dropoffLng) : '';
+        let approximate = false;
 
         if (!dropLat || !dropLng) {
-            const resolved = await this.geocodeAddress(options.dropoffAddress);
+            const resolved = await this.resolveDropCoordinates(options.dropoffAddress, isRealMode, true);
             dropLat = resolved.lat;
             dropLng = resolved.lng;
+            approximate = resolved.approximate;
         }
 
         const serviceType = options.serviceType || 'VAN_500KG';
@@ -1249,6 +1302,7 @@ export class LalamoveService {
             expiresAt: quotationData?.expiresAt,
             stops: quotationData?.stops,
             dropCoordinates: { lat: dropLat, lng: dropLng },
+            ...(approximate ? { approximate: true } : {}),
         };
     }
 
