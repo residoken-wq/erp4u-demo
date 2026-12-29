@@ -89,12 +89,12 @@ export class SuppliersService {
         });
         if (!supplier) throw new NotFoundException('Not found');
         const debtBySupplier = await this.purchaseDebtInCents();
-        supplier.debt = (debtBySupplier.get(Number(supplier.id)) ?? 0) / 100;
-        return supplier;
+        return { ...supplier, debt: (debtBySupplier.get(Number(supplier.id)) ?? 0) / 100 };
     }
     async update(id: number, data: any) {
         // DEL-SOFT: is_active chỉ đổi qua deactivate/reactivate (có ghi nhật ký)
-        const clean = stripCatalogActiveFlag(data);
+        // Công nợ và số dư tín dụng chỉ đổi qua chứng từ; bỏ qua số đang hiển thị mà form gửi kèm.
+        const { debt: _debt, credit_balance: _credit, ...clean } = stripCatalogActiveFlag(data) as any;
         if (Object.keys(clean).length > 0) await this.supplierRepo.update(id, clean);
         return this.findOne(id);
     }
