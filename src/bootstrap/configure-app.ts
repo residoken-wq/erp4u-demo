@@ -15,6 +15,7 @@ import {
 } from '../common/tenancy/tenant-context';
 import { isCorsOriginAllowed } from '../common/utils/cors.util';
 import { getPublicAppUrl } from '../common/utils/url.util';
+import { isProtectedUploadPath } from '../common/security/upload-path.util';
 
 // Local storage also exposes tenant-prefixed files through express.static.
 export const protectUploadPaths: RequestHandler = (req, res, next) => {
@@ -24,8 +25,7 @@ export const protectUploadPaths: RequestHandler = (req, res, next) => {
   } catch {
     return res.sendStatus(404);
   }
-  if (/%[0-9a-f]{2}/i.test(pathname) || pathname.split(/[\\/]/).some(segment =>
-    segment === '..' || /^_originals[. ]*$/i.test(segment))) {
+  if (isProtectedUploadPath(pathname)) {
     return res.sendStatus(404);
   }
   next();

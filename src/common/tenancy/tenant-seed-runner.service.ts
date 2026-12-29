@@ -82,9 +82,23 @@ export class TenantSeedRunner implements OnApplicationBootstrap {
     this.logger.log(
       `Running seeders for ${tenants.length} registered tenant(s)...`,
     );
+    const failures: { tenantId: string; error: unknown }[] = [];
     for (const tenantCtx of tenants) {
-      await this.runForTenant(tenantCtx);
+      try {
+        await this.runForTenant(tenantCtx);
+      } catch (error) {
+        failures.push({ tenantId: tenantCtx.tenantId, error });
+      }
     }
+
+    const summary = `Seeded ${tenants.length - failures.length}/${tenants.length} tenant(s)`;
+    if (!failures.length) {
+      this.logger.log(summary);
+      return;
+    }
+    this.logger.error(`${summary}. Failed: ${failures.map(f => f.tenantId).join(', ')}`);
+    const fatal = failures.find(f => f.tenantId === DEFAULT_TENANT_CONTEXT.tenantId);
+    if (fatal) throw fatal.error;
   }
 
   async onApplicationBootstrap(): Promise<void> {
