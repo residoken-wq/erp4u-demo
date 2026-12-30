@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import { formatVnDate, formatVnLongDate } from './dateUtils.ts';
 import { portalProductName } from './portalQuote.ts';
 import { escapeHtml, sanitizeClientHtml } from './sanitizeHtml.ts';
 import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from './vietqr.ts';
@@ -170,7 +170,7 @@ export function buildPortalQuotePrintHtml({
         </div>
         <div style="margin-bottom: 10px;">
             <div><strong>Mã đơn:</strong> ${escapeHtml(data.order_code)}</div>
-            <div><strong>Ngày:</strong> ${dayjs(data.order_date || new Date()).format('DD/MM/YYYY')}</div>
+            <div><strong>Ngày:</strong> ${formatVnDate(data.order_date || new Date(), '')}</div>
             <div><strong>Khách hàng:</strong> ${escapeHtml(customerName)}</div>
             ${customerPhone ? `<div><strong>SĐT:</strong> ${escapeHtml(customerPhone)}</div>` : ''}
         </div>
@@ -346,7 +346,7 @@ export function buildPortalQuotePrintHtml({
                 <div class="doc-title">${escapeHtml(docTitle)}</div>
                 <div class="doc-meta">
                     Số: <b>${escapeHtml(data.order_code)}</b><br/>
-                    Ngày ${dayjs(data.order_date).format('DD')} tháng ${dayjs(data.order_date).format('MM')} năm ${dayjs(data.order_date).format('YYYY')}
+                    ${formatVnLongDate(data.order_date || new Date())}
                 </div>
             </div>
         </div>
@@ -540,7 +540,7 @@ export function buildPortalPurchasePrintHtml(data: any, mode: 'full' | 'no-price
   const poTemplate = sanitizeClientHtml(data?.supplier?.po_template || '', 'rich');
   const poCodeEscaped = escapeHtml(data?.po_code || '');
   const supplierNameEscaped = escapeHtml(data?.supplier?.name || '');
-  const dateStr = dayjs(data?.created_at).format('DD/MM/YYYY');
+  const dateStr = formatVnDate(data?.created_at || new Date(), '');
   const totalAmountStr = mode === 'full' ? `${Number(data?.total_amount || 0).toLocaleString()} đ` : '';
 
   let printContent = poTemplate

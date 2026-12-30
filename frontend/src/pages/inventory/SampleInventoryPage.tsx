@@ -5,6 +5,7 @@ import api from '../../utils/api';
 import { fetchLookup } from '../../utils/lookups';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
+import { formatVnLongDate } from '../../utils/dateUtils';
 import { escapeHtml } from '../../utils/sanitizeHtml';
 import { companyHeaderHtml } from '../../utils/print/companyHeaderHtml';
 import { API_URL } from '../../config';
@@ -267,7 +268,7 @@ const SampleInventoryPage: React.FC = () => {
                     </div>
                     <div class="title-section">
                         <h2>PHIẾU XUẤT KHO<br>HÀNG MẪU</h2>
-                        <div style="font-style:italic; font-size: 14px;">Ngày ${dayjs(tx.created_at).format('DD')} tháng ${dayjs(tx.created_at).format('MM')} năm ${dayjs(tx.created_at).format('YYYY')}</div>
+                        <div style="font-style:italic; font-size: 14px;">${formatVnLongDate(tx.created_at || new Date())}</div>
                         <div style="margin-top:5px; font-size:12px; font-style:italic;">Số PXK: <b>${escapeHtml(tx.code)}</b></div>
                     </div>
                 </div>

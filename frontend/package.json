@@ -88,6 +88,7 @@
     "src/utils/__tests__/authSession.test.ts",
     "src/utils/__tests__/openingStockHelpers.test.ts",
     "src/utils/__tests__/stocktakeHelpers.test.ts",
+    "src/pages/inventory/__tests__/csvErrorDisplay.test.ts",
     "src/utils/__tests__/productionOrderHelpers.test.ts",
     "src/utils/__tests__/jspdfCompat.test.ts",
     "src/utils/__tests__/lookups.test.ts",
@@ -216,7 +217,10 @@
     "src/utils/__tests__/productsPaging.test.ts",
     "src/components/system/__tests__/ChatbotConfigTab.test.ts",
     "src/utils/__tests__/znsConfig.test.ts",
-    "src/utils/__tests__/poPackingList.test.ts"
+    "src/utils/__tests__/poPackingList.test.ts",
+    "src/utils/__tests__/exportTotalsAndDates.test.ts",
+    "src/utils/__tests__/printSheetHelpers.test.ts",
+    "src/utils/__tests__/rbacReportHelpers.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

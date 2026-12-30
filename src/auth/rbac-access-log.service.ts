@@ -209,6 +209,8 @@ export class RbacAccessLogService implements OnModuleInit {
       query = query.andWhere('log.decision = :decision', { decision });
     }
 
+    const RBAC_REPORT_LIMIT = 1000;
+
     query = query
       .groupBy('log.method')
       .addGroupBy('log.route')
@@ -216,9 +218,12 @@ export class RbacAccessLogService implements OnModuleInit {
       .addGroupBy('log.required')
       .addGroupBy('log.username')
       .orderBy('count', 'DESC')
-      .limit(1000);
+      .limit(RBAC_REPORT_LIMIT + 1);
 
-    return await query.getRawMany();
+    const rows = await query.getRawMany();
+    const truncated = rows.length > RBAC_REPORT_LIMIT;
+    const items = truncated ? rows.slice(0, RBAC_REPORT_LIMIT) : rows;
+    return { items, truncated };
   }
 
   async getUnclassifiedRoutes() {

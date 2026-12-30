@@ -1,9 +1,16 @@
 import { openFileUrl } from '../../utils/privateFile';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Table, Button, Space, DatePicker, Select, Tag, message, Alert } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
+import type dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import { formatVnDate } from '../../utils/dateUtils';
+import {
+    exportPrintSheetToExcel,
+    filterPrintOrders,
+    getPrintStatusLabel,
+} from '../../utils/printSheetHelpers';
 
 const { Option } = Select;
 const printStatuses = ['SENT_TO_PRINT', 'PRINTING', 'PRINT_DONE'];
@@ -11,7 +18,10 @@ const printStatuses = ['SENT_TO_PRINT', 'PRINTING', 'PRINT_DONE'];
 const PrintSheetManager: React.FC = () => {
     const [orders, setOrders] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
+    const [exporting, setExporting] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string>('');
+    const [deadlineRange, setDeadlineRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null);
+    const [statusFilter, setStatusFilter] = useState<string>('ALL');
     const canView = usePermission(['PRODUCT', 'PRODUCTION'], 'view');
 
     useEffect(() => {
@@ -46,14 +56,27 @@ const PrintSheetManager: React.FC = () => {
         setLoading(false);
     };
 
-    const handleExportExcel = () => {
-        // Mock export
-        message.info('Tính năng xuất Excel đang được xây dựng');
+    const filteredOrders = useMemo(
+        () => filterPrintOrders(orders, deadlineRange, statusFilter),
+        [orders, deadlineRange, statusFilter],
+    );
+
+    const handleExportExcel = async () => {
+        if (filteredOrders.length === 0) return;
+        setExporting(true);
+        try {
+            await exportPrintSheetToExcel(filteredOrders);
+            message.success('Xuất bảng gửi xưởng thành công');
+        } catch {
+            message.error('Không thể xuất bảng gửi xưởng');
+        } finally {
+            setExporting(false);
+        }
     };
 
     const columns = [
         { title: 'Tên đơn vị', dataIndex: 'school_name', render: (t: string) => <b>{t}</b> },
-        { title: 'Sản phẩm', render: (r: any) => `${r.product_type} ${r.product_style ? `(${r.product_style})` : ''}` },
+        { title: 'Sản phẩm', render: (r: any) => `${r.product_type || ''} ${r.product_style ? `(${r.product_style})` : ''}`.trim() },
         { 
             title: 'File chốt thiết kế', 
             dataIndex: 'final_design_file', 
@@ -69,12 +92,13 @@ const PrintSheetManager: React.FC = () => {
             title: 'Trạng thái in', 
             dataIndex: 'status',
             render: (t: string) => {
-                if (t === 'PRINT_DONE') return <Tag color="success">Đã in xong</Tag>;
-                if (t === 'PRINTING') return <Tag color="processing">Đang in</Tag>;
-                return <Tag color="default">Chờ in</Tag>;
+                const label = getPrintStatusLabel(t);
+                if (t === 'PRINT_DONE') return <Tag color="success">{label}</Tag>;
+                if (t === 'PRINTING') return <Tag color="processing">{label}</Tag>;
+                return <Tag color="default">{label}</Tag>;
             }
         },
-        { title: 'Deadline', dataIndex: 'print_deadline', render: (t: string) => t ? new Date(t).toLocaleDateString() : '-' },
+        { title: 'Hạn in', dataIndex: 'print_deadline', render: (t: string) => formatVnDate(t) },
     ];
 
     return (
@@ -89,21 +113,34 @@ const PrintSheetManager: React.FC = () => {
             )}
             <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between' }}>
                 <Space>
-                    <DatePicker.RangePicker />
-                    <Select defaultValue="ALL" style={{ width: 150 }}>
+                    <DatePicker.RangePicker
+                        value={deadlineRange as any}
+                        onChange={(dates) => setDeadlineRange(dates as [dayjs.Dayjs | null, dayjs.Dayjs | null] | null)}
+                        format="DD/MM/YYYY"
+                        allowClear
+                        placeholder={['Từ ngày', 'Đến ngày']}
+                    />
+                    <Select value={statusFilter} onChange={setStatusFilter} style={{ width: 150 }}>
                         <Option value="ALL">Tất cả trạng thái</Option>
-                        <Option value="PENDING">Chờ in</Option>
+                        <Option value="SENT_TO_PRINT">Chờ in</Option>
                         <Option value="PRINTING">Đang in</Option>
-                        <Option value="DONE">Đã xong</Option>
+                        <Option value="PRINT_DONE">Đã in xong</Option>
                     </Select>
                 </Space>
-                <Button type="primary" icon={<DownloadOutlined />} onClick={handleExportExcel} style={{ background: '#108ee9' }}>
+                <Button
+                    type="primary"
+                    icon={<DownloadOutlined />}
+                    onClick={handleExportExcel}
+                    disabled={filteredOrders.length === 0 || exporting}
+                    loading={exporting}
+                    style={filteredOrders.length === 0 ? undefined : { background: '#108ee9' }}
+                >
                     Xuất Bảng Gửi Xưởng (.xlsx)
                 </Button>
             </div>
 
             <Table 
-                dataSource={orders} 
+                dataSource={filteredOrders} 
                 columns={columns} 
                 rowKey="id" 
                 loading={loading}

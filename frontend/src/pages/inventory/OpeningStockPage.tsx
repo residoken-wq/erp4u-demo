@@ -39,8 +39,10 @@ import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import { INVENTORY_CSV_MAX_BYTES, INVENTORY_CSV_SIZE_ERROR } from '../../utils/inventoryCsvLimits';
 import {
+  buildOpeningStockCsvTemplate,
   computeClientVoucherTotals,
   parseOpeningStockCsv,
+  resolveOpeningStockCsvItems,
 } from '../../utils/openingStockHelpers';
 
 const { Title, Text } = Typography;
@@ -74,6 +76,7 @@ const OpeningStockPage: React.FC = () => {
   const [gridLines, setGridLines] = useState<GridLine[]>([]);
   const [draftPreview, setDraftPreview] = useState<any>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [csvImporting, setCsvImporting] = useState(false);
   const [csvErrors, setCsvErrors] = useState<string[]>([]);
   const [editorForm] = Form.useForm();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -239,13 +242,7 @@ const OpeningStockPage: React.FC = () => {
   };
 
   const handleDownloadCsvTemplate = () => {
-    const sampleProd = products[0]?.sku || 'SP-001';
-    const sampleMat = materials[0]?.code || 'NPL-001';
-    const csv = [
-      'item_type,code,quantity,unit_cost,note',
-      `PRODUCT,${sampleProd},10,120000,Ton dau ky thanh pham`,
-      `MATERIAL,${sampleMat},50,45000,Ton dau ky nguyen lieu`,
-    ].join('\n');
+    const csv = buildOpeningStockCsvTemplate(products[0]?.sku, materials[0]?.code);
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -255,7 +252,7 @@ const OpeningStockPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  const handleImportCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -264,9 +261,9 @@ const OpeningStockPage: React.FC = () => {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = String(reader.result || '');
+    setCsvImporting(true);
+    try {
+      const text = await file.text();
       let parsed: ReturnType<typeof parseOpeningStockCsv>;
       try {
         parsed = parseOpeningStockCsv(text);
@@ -279,45 +276,48 @@ const OpeningStockPage: React.FC = () => {
         return;
       }
 
-      const productByCode = new Map(
-        products.map((p) => [String(p.sku || p.code || '').trim().toUpperCase(), p]),
-      );
-      const materialByCode = new Map(
-        materials.map((m) => [String(m.code || '').trim().toUpperCase(), m]),
-      );
+      const resolved = await resolveOpeningStockCsvItems({
+        rows: parsed,
+        products,
+        materials,
+        lookupByQuery: async (itemType, query) => {
+          const res =
+            itemType === 'PRODUCT'
+              ? await api.get('/lookups/products', { params: { q: query, limit: 50 } })
+              : await api.get('/lookups/materials', { params: { q: query, limit: 50 } });
+          return Array.isArray(res.data) ? res.data : [];
+        },
+      });
 
-      const errors: string[] = [];
-      const imported: GridLine[] = [];
-
-      for (const row of parsed) {
-        if (row.error || !row.item_type) {
-          errors.push(`Dòng ${row.lineNumber}: ${row.error || 'Dữ liệu không hợp lệ'}`);
-          continue;
-        }
-        const upperCode = row.code.toUpperCase();
-        const master =
-          row.item_type === 'PRODUCT'
-            ? productByCode.get(upperCode)
-            : materialByCode.get(upperCode);
-
-        if (!master) {
-          errors.push(
-            `Dòng ${row.lineNumber}: Không tìm thấy ${row.item_type === 'PRODUCT' ? 'SKU' : 'mã NPL'} "${row.code}"`,
+      if (resolved.discoveredProducts.length > 0) {
+        setProducts((prev) => {
+          const existingIds = new Set(prev.map((p) => Number(p.id)));
+          const additions = resolved.discoveredProducts.filter(
+            (p) => !existingIds.has(Number(p.id)),
           );
-          continue;
-        }
-
-        imported.push({
-          key: `csv_${row.lineNumber}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          item_type: row.item_type,
-          item_id: master.id,
-          quantity: row.quantity,
-          unit_cost: row.unit_cost,
-          note: row.note,
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
+      }
+      if (resolved.discoveredMaterials.length > 0) {
+        setMaterials((prev) => {
+          const existingIds = new Set(prev.map((m) => Number(m.id)));
+          const additions = resolved.discoveredMaterials.filter(
+            (m) => !existingIds.has(Number(m.id)),
+          );
+          return additions.length > 0 ? [...prev, ...additions] : prev;
         });
       }
 
-      setCsvErrors(errors);
+      const imported: GridLine[] = resolved.imported.map((line) => ({
+        key: `csv_${line.lineNumber}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        item_type: line.item_type,
+        item_id: line.item_id,
+        quantity: line.quantity,
+        unit_cost: line.unit_cost,
+        note: line.note,
+      }));
+
+      setCsvErrors(resolved.errors);
       if (imported.length > 0) {
         setGridLines(imported);
         setDraftPreview(null);
@@ -325,8 +325,9 @@ const OpeningStockPage: React.FC = () => {
       } else {
         message.error('Không có dòng hợp lệ nào được nạp từ CSV');
       }
-    };
-    reader.readAsText(file, 'utf-8');
+    } finally {
+      setCsvImporting(false);
+    }
   };
 
   const handlePreviewDraftInModal = async () => {
@@ -739,6 +740,7 @@ const OpeningStockPage: React.FC = () => {
             </Button>
             <Button
               icon={<UploadOutlined />}
+              loading={csvImporting}
               onClick={() => fileInputRef.current?.click()}
             >
               Import CSV
@@ -777,7 +779,13 @@ const OpeningStockPage: React.FC = () => {
             onClose={() => setCsvErrors([])}
             style={{ marginBottom: 12 }}
             message={`Có ${csvErrors.length} dòng CSV bị bỏ qua`}
-            description={csvErrors.slice(0, 5).join(' | ')}
+            description={
+              <div style={{ maxHeight: 200, overflowY: 'auto' }}>
+                {csvErrors.map((err, idx) => (
+                  <div key={idx}>{err}</div>
+                ))}
+              </div>
+            }
           />
         )}
 

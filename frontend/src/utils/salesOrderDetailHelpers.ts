@@ -1,6 +1,7 @@
 import { formatCurrencyVND } from './alertsHelper.ts';
 import { summarizeOrderPaymentHistory } from './orderPayment.ts';
 import { calculateOrderDebt, resolveOrderDisplayTotals } from './orderMoneyDisplay.ts';
+import { calculateOrderTotals } from './salesCalculation.ts';
 import { isDeliveryItemsEditLocked } from './stateGuards.ts';
 import { salesOrderStatus } from './salesOrderStatus.ts';
 
@@ -247,5 +248,57 @@ export function buildSalesOrderSummary(input: SalesOrderSummaryInput): SalesOrde
     remainingAmountText,
     deliveryProgressText,
     statusMeta: getSalesOrderStatusMeta(order?.status ?? (isQuotation ? 'QUOTATION' : undefined)),
+  };
+}
+
+export interface SalesOrderExcelSummaryInput {
+  items: any[];
+  discount_rate?: unknown;
+  discount_amount?: unknown;
+  vat_rate?: unknown;
+  shipping_fee?: unknown;
+  deposit_amount?: unknown;
+}
+
+export interface SalesOrderExcelSummaryResult {
+  itemsSubtotal: number;
+  discountAmount: number;
+  taxableAmount: number;
+  vatAmount: number;
+  shippingFee: number;
+  totalAmount: number;
+  depositAmount: number;
+  remainingAmount: number;
+}
+
+export function normalizeSalesOrderExcelItem(item: any): {
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+} {
+  return {
+    quantity: Number(item?.quantity) || 0,
+    unitPrice: Number(item?.unit_price) || 0,
+    totalPrice: Number(item?.total_price) || 0,
+  };
+}
+
+/** Tính tổng và tiền cọc dạng số cho file Excel đơn hàng / báo giá khớp với calculateTotal trên màn hình. */
+export function buildSalesOrderExcelSummary(input: SalesOrderExcelSummaryInput): SalesOrderExcelSummaryResult {
+  const totals = calculateOrderTotals({
+    items: (input.items || []).map((it: any) => ({
+      quantity: 1,
+      unit_price: Number(it?.total_price) || 0,
+    })),
+    discount_rate: Number(input.discount_rate) || 0,
+    discount_amount: Number(input.discount_amount) || 0,
+    vat_rate: Number(input.vat_rate) || 0,
+    shipping_fee: Number(input.shipping_fee) || 0,
+  });
+  const depositAmount = Number(input.deposit_amount) || 0;
+  return {
+    ...totals,
+    depositAmount,
+    remainingAmount: totals.totalAmount - depositAmount,
   };
 }
