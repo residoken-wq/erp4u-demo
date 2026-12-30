@@ -124,7 +124,7 @@ describe('Default Group Templates Unit Tests (P12b2 D3)', () => {
     expect(inv?.can_create).toBe(false);
   });
 
-  it('Kế toán has FINANCE and SALES/PURCHASE (view only, view_cost_price = true)', () => {
+  it('Kế toán has FINANCE and SALES/PURCHASE (view only), không tự có quyền xem giá vốn', () => {
     const group = DEFAULT_GROUP_TEMPLATES.find((g) => g.name === 'Kế toán')!;
     const fin = group.permissions.find((p) => p.module_code === 'FINANCE');
     const sales = group.permissions.find((p) => p.module_code === 'SALES');
@@ -132,7 +132,8 @@ describe('Default Group Templates Unit Tests (P12b2 D3)', () => {
 
     expect(fin?.can_view).toBe(true);
     expect(fin?.can_create).toBe(true);
-    expect(fin?.view_cost_price).toBe(true);
+    // Quyết định 30/12/2026: công ty tự bật quyền xem giá vốn cho Kế toán
+    expect(group.permissions.some((p) => p.view_cost_price)).toBe(false);
 
     expect(sales?.can_view).toBe(true);
     expect(sales?.can_create).toBe(false);
