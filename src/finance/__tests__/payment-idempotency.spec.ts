@@ -471,6 +471,7 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
         { refCode: 'SO-001', client_request_id: 'body-k' },
         'hdr-k',
         user,
+        expect.objectContaining({ financeUpdate: true }),
       );
 
       controller.createPOPayment({ poCode: 'PO-001', client_request_id: 'body-po' }, { headers: {} });

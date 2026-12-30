@@ -1,3 +1,4 @@
+import { CashAccount } from '../entities/cash-account.entity';
 import { BadRequestException } from '@nestjs/common';
 import { FinanceService } from '../finance.service';
 import { Transaction } from '../transaction.entity';
@@ -124,6 +125,9 @@ describe('SALES_REFUND validation and computeNetOrderPayment combinations (34-08
         const manager: any = {
             getRepository: jest.fn((entity: any) => {
                 if (entity === Transaction) return transRepo;
+                if (entity === CashAccount) return {
+                    findOne: async ({ where }: any) => where.id === 2 ? { id: 2, type: 'BANK' } : null,
+                };
                 if (entity === SalesOrder) return orderRepo;
                 if (entity === SalesReturn) return returnRepo;
                 if (entity === SalesReturnSettlement) return settlementRepo;

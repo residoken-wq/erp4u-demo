@@ -24,9 +24,9 @@ describe('SalesService.findAll', () => {
         const service = Object.assign(Object.create(SalesService.prototype), { orderRepo, transRepo }) as SalesService;
 
         expect(await service.findAll()).toEqual([
-            { ...orders[0], customer_name: 'Demo 03', paid_amount: 10.5, payment_status: 'PAID', deposit_date: '2026-01-02' },
-            { ...orders[1], paid_amount: 0, payment_status: 'UNPAID', deposit_date: null },
-            { ...orders[2], customer_name: null, paid_amount: 25, payment_status: 'PAID', deposit_date: '2026-01-01' },
+            { ...orders[0], customer_name: 'Demo 03', paid_amount: 10.5, remaining_amount: 0, payment_status: 'PAID', deposit_date: '2026-01-02' },
+            { ...orders[1], paid_amount: 0, remaining_amount: 10, payment_status: 'UNPAID', deposit_date: null },
+            { ...orders[2], customer_name: null, paid_amount: 25, remaining_amount: 0, payment_status: 'PAID', deposit_date: '2026-01-01' },
         ]);
         expect(orderRepo.find).toHaveBeenCalledWith({
             order: { order_date: 'DESC' }, relations: ['customer', 'customer.assigned_to', 'assigned_to'],

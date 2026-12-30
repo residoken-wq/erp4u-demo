@@ -1,7 +1,7 @@
 import { todayVN } from '../common/business-date';
 import { lockFinanceRow } from './finance-locks';
 import { ACCOUNTING_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { Between, LessThanOrEqual } from 'typeorm';
+import { Between, In, LessThanOrEqual } from 'typeorm';
 import {
   BadRequestException,
   Inject,
@@ -21,7 +21,7 @@ import { CashAccountsService } from './cash-accounts.service';
 import { Transaction } from './transaction.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { isCashFlowTransaction, UNCLASSIFIED_ACCOUNT_CODE } from './cash-account.utils';
-import { isOrderReceipt, receiptCodes } from './order-payment';
+import { COD_NOTE_PREFIX, isOrderReceipt, matchesLegacyCodReceipt, receiptCodes } from './order-payment';
 
 export interface PeriodActor {
   id?: number;
@@ -715,10 +715,37 @@ export class AccountingPeriodService {
           'is_external_order',
           'customer_opening_balance_id',
           'cod_tracking_code',
+          'description',
           'payment_return_reason',
         ],
         order: { date: 'ASC', id: 'ASC' },
       });
+      const legacyCodes = [...new Set((draftCandidates || [])
+        .filter(tx => isOrderReceipt(tx) && tx.reference_code && tx.description?.trim().startsWith(COD_NOTE_PREFIX))
+        .map(tx => tx.reference_code))];
+      const orders = legacyCodes.length ? await manager.getRepository<any>('SalesOrder').find({
+        where: { order_code: In(legacyCodes) },
+        select: ['id', 'order_code', 'tracking_code', 'shipping_carrier'],
+      }) : [];
+      // Webhook GHTK lấy mã từ phiếu giao hàng. Một đơn có thể giao nhiều lần.
+      const deliveries = orders.length ? await manager.getRepository<any>('SalesDelivery').find({
+        where: { order_id: In(orders.map(o => o.id)) },
+        select: ['order_id', 'tracking_code', 'shipping_carrier'],
+      }) : [];
+      const orderCodes = new Map<number, string>(orders.map(o => [o.id, o.order_code]));
+      const tracking = new Map<string, string[]>();
+      function addTracking(code: string, row: { tracking_code?: string; shipping_carrier?: string }) {
+        if (!code || !row.tracking_code || (row.shipping_carrier && row.shipping_carrier.toUpperCase() !== 'GHTK')) return;
+        const codes = tracking.get(code) ?? [];
+        codes.push(row.tracking_code);
+        tracking.set(code, codes);
+      }
+      for (const order of orders) addTracking(order.order_code, order);
+      for (const delivery of deliveries) addTracking(orderCodes.get(delivery.order_id), delivery);
+      const isLegacyCod = (tx: Transaction) =>
+        tracking.get(tx.reference_code)?.some(code => matchesLegacyCodReceipt(tx, tx.reference_code, code)) &&
+        (tx.allocations == null || (Array.isArray(tx.allocations) &&
+          tx.allocations.every(a => a?.refCode === tx.reference_code && !a?.poCode)));
       const pendingOrderReceipts = (draftCandidates || [])
         .map((tx) => {
           const dateStr = typeof tx.date === 'string'
@@ -729,6 +756,7 @@ export class AccountingPeriodService {
         .filter(({ tx, dateStr }) =>
           tx?.status === 'DRAFT' &&
           isOrderReceipt(tx) &&
+          !isLegacyCod(tx) &&
           /^\d{4}-\d{2}-\d{2}$/.test(dateStr) &&
           dateStr <= parsed.dateTo,
         )

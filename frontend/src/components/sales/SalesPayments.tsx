@@ -1,5 +1,5 @@
 import ReceiptActions from '../finance/ReceiptActions';
-import { buildSalesPaymentDraftChanges, isMultiOrderReceipt, isPendingReceipt, isSalesDraft } from '../../utils/orderPayment';
+import { buildSalesPaymentDraftChanges, isPosTransferReceipt, isMultiOrderReceipt, isPendingReceipt, isSalesDraft, resolveApprovalAccountState } from '../../utils/orderPayment';
 import ExternalOrderVouchers from '../ExternalOrderVouchers';
 import usePendingActions from '../../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
@@ -239,6 +239,14 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     }), [paymentDisplay.paidCompletedAmount, paymentDisplay.remainingAmount, amount]);
 
     const isMultiOrderEdit = isMultiOrderReceipt(editingPayment);
+    const editingApprovalAccountState = useMemo(
+        () => (editingPayment ? resolveApprovalAccountState(editingPayment, cashAccounts) : null),
+        [editingPayment, cashAccounts],
+    );
+    const modalAccounts = editingApprovalAccountState?.requiresBankAccount
+        ? editingApprovalAccountState.accounts
+        : cashAccounts;
+    const modalAutoSelectDefault = !(editingApprovalAccountState?.requiresBankAccount);
     const approvedDraftRef = useRef<{ id: number; excess: number } | null>(null);
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
         if (!(editingPayment ? canEdit : canCreate) || paymentAction || paymentSubmitLockRef.current) return;
@@ -260,36 +268,20 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             ? buildOverpaymentNote(`${prefix} ${note}`, overpayment, overpaymentAction)
             : `${prefix} ${note}`;
 
-        // Phần khách trả dư: tạo Credit hoặc phiếu hoàn. Mã cố định theo lần thu nên gửi lại không tạo đôi.
-        const settleOverpayment = async (baseRequestId: string, excess: number) => {
-            if (overpaymentAction === 'CREDIT') {
-                if (customerId) {
-                    await api.post(`/customers/${customerId}/credits`, {
-                        amount: excess,
-                        type: 'ADD',
-                        reference_code: orderCode,
-                        note: `Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
-                        idempotencyKey: `${baseRequestId}-credit`.slice(0, 64),
-                    });
-                    message.success(`Đã tạo Credit ${formatCurrencyVND(excess)} cho khách hàng!`);
-                } else {
-                    message.warning(`Không thể tạo Credit vì không xác định được ID khách hàng.`);
-                }
-            } else if (overpaymentAction === 'REFUND') {
-                // Create refund expense transaction
-                await api.post(`/finance/transactions`, {
-                    type: 'EXPENSE',
-                    amount: excess,
-                    reference_code: orderCode,
-                    reference_type: 'SALES_REFUND',
-                    client_request_id: `${baseRequestId.slice(-57)}-refund`,
-                    description: `[HOÀN TIỀN] Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
-                    partner_name: customerName,
-                    date: date ? date.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
-                    cash_account_id: cashAccountId,
-                });
-                message.success(`Đã ghi nhận hoàn tiền ${formatCurrencyVND(excess)}!`);
-            }
+        // Phần khách trả dư khi hoàn tiền: tạo phiếu chi hoàn. Mã cố định theo lần thu nên gửi lại không tạo đôi.
+        const settleRefundOverpayment = async (baseRequestId: string, excess: number) => {
+            await api.post(`/finance/transactions`, {
+                type: 'EXPENSE',
+                amount: excess,
+                reference_code: orderCode,
+                reference_type: 'SALES_REFUND',
+                client_request_id: `${baseRequestId.slice(-57)}-refund`,
+                description: `[HOÀN TIỀN] Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
+                partner_name: customerName,
+                date: date ? date.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
+                cash_account_id: cashAccountId,
+            });
+            message.success(`Đã ghi nhận hoàn tiền ${formatCurrencyVND(excess)}!`);
         };
 
         if (!start(paymentKey, targetStatus)) return;
@@ -310,16 +302,26 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     cashAccountId,
                 });
                 if (targetStatus === 'COMPLETED') {
-                    // Đã duyệt nhưng bước Credit/hoàn tiền lỗi: lần bấm sau chỉ làm nốt bước đó.
-                    if (approvedDraftRef.current?.id !== editingPayment.id) {
+                    if (isOverpaying && overpaymentAction === 'CREDIT') {
                         await api.put(`/finance/transactions/${editingPayment.id}/approve`, {
                             draftChanges,
-                            ...(isOverpaying ? { allow_overpayment: true } : {}),
+                            overpayment_to_credit: true,
                         });
-                        approvedDraftRef.current = { id: editingPayment.id, excess: overpayment };
+                    } else {
+                        // Đã duyệt nhưng bước hoàn tiền lỗi: lần bấm sau chỉ làm nốt bước đó.
+                        if (approvedDraftRef.current?.id !== editingPayment.id) {
+                            await api.put(`/finance/transactions/${editingPayment.id}/approve`, {
+                                draftChanges,
+                                ...(isOverpaying ? { allow_overpayment: true } : {}),
+                            });
+                            approvedDraftRef.current = { id: editingPayment.id, excess: overpayment };
+                        }
+                        const excess = approvedDraftRef.current?.excess ?? 0;
+                        if (excess > 0 && overpaymentAction === 'REFUND') {
+                            await settleRefundOverpayment(`so-approve-${editingPayment.id}`, excess);
+                        }
                     }
-                    const excess = approvedDraftRef.current?.excess ?? 0;
-                    if (excess > 0) await settleOverpayment(`so-approve-${editingPayment.id}`, excess);
+                    approvedDraftRef.current = null;
                 } else {
                     await api.put(`/finance/transactions/${editingPayment.id}`, {
                         ...draftChanges,
@@ -328,6 +330,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 }
                 message.success(targetStatus === 'DRAFT' ? 'Đã gửi lại cho kế toán xác nhận' : 'Đã xác nhận đã thu tiền thành công!');
             } else {
+                const isSingleStepCredit = isOverpaying && targetStatus === 'COMPLETED' && overpaymentAction === 'CREDIT';
                 // 1. Tạo thanh toán mới
                 await api.post(`/finance/payment`, {
                     type: 'INCOME',
@@ -340,10 +343,16 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     status: targetStatus,
                     cash_account_id: cashAccountId,
                     client_request_id: requestId,
-                    ...(isOverpaying ? { allow_overpayment: true } : {}),
+                    ...(isSingleStepCredit
+                        ? { overpayment_to_credit: true }
+                        : isOverpaying
+                            ? { allow_overpayment: true }
+                            : {}),
                 });
 
-                if (isOverpaying && targetStatus === 'COMPLETED') await settleOverpayment(requestId, overpayment);
+                if (isOverpaying && targetStatus === 'COMPLETED' && overpaymentAction === 'REFUND') {
+                    await settleRefundOverpayment(requestId, overpayment);
+                }
 
                 message.success(targetStatus === 'DRAFT' ? 'Đã gửi kế toán xác nhận' : 'Đã xác nhận đã thu tiền!');
                 setPaymentRequestId(createPaymentRequestId(`so-pay-${orderId}`));
@@ -450,6 +459,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
 
+    const deleteNote = (item: any) => isPosTransferReceipt(item)
+        ? 'Đây là khoản chuyển khoản tại quầy. Nếu chỉ sai thông tin, hãy sửa rồi gửi lại; xóa thì khoản này không còn tính vào doanh thu ca.'
+        : undefined;
+
     const handleDeleteDraft = async (id: number) => {
         if (!canDelete || !start(id, 'delete')) return;
         try {
@@ -489,8 +502,13 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         setOverpaymentAction(parsed.action);
         setType(parsedType);
         setNote(parsed.note);
-        const isUnclassified = !item.cash_account_id || item.cash_account?.type === 'UNCLASSIFIED' || item.cash_account?.is_system;
-        setCashAccountId(isUnclassified ? pickDefaultCashAccountId(cashAccounts) : item.cash_account_id);
+        const approvalState = resolveApprovalAccountState(item, cashAccounts);
+        if (approvalState.requiresBankAccount) {
+            setCashAccountId(approvalState.initialAccountId);
+        } else {
+            const isUnclassified = !item.cash_account_id || item.cash_account?.type === 'UNCLASSIFIED' || item.cash_account?.is_system;
+            setCashAccountId(isUnclassified ? pickDefaultCashAccountId(cashAccounts) : item.cash_account_id);
+        }
         setIsModalOpen(true);
     };
 
@@ -867,6 +885,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                             {canDelete && isSalesDraft(r) && <Tooltip title="Xóa nháp">
                                                 <Popconfirm
                                                     title={`Xóa phiếu thu nháp ${paymentVoucherNumber(r.id, 'INCOME')} với số tiền ${formatCurrencyVND(Number(r.amount))}?`}
+                                                    description={deleteNote(r)}
                                                     disabled={pending.has(r.id)}
                                                     onConfirm={() => handleDeleteDraft(r.id)}
                                                     okText="Xóa"
@@ -919,6 +938,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         <Popconfirm
                             key="delete"
                             title={`Xóa phiếu thu nháp ${paymentVoucherNumber(editingPayment.id, 'INCOME')} với số tiền ${formatCurrencyVND(Number(editingPayment.amount))}?`}
+                            description={deleteNote(editingPayment)}
                             disabled={!!paymentAction || paymentSubmitLockRef.current}
                             onConfirm={() => handleDeleteDraft(editingPayment.id)}
                             okText="Xóa"
@@ -1056,10 +1076,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     </Form.Item>
                     {canUpdate && <Form.Item label="Quỹ / Tài khoản nhận (khi ghi nhận ngay)">
                         <CashAccountSelect
-                            accounts={cashAccounts}
+                            accounts={modalAccounts}
                             value={cashAccountId}
                             onChange={setCashAccountId}
-                            autoSelectDefault
+                            autoSelectDefault={modalAutoSelectDefault}
                         />
                     </Form.Item>}
                     <Form.Item label="Loại">
