@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { formatVnDate, toVnDateString } from './dateUtils.ts';
+import { calculateOrderDebt, calculateOrderNetAmount } from './orderMoneyDisplay.ts';
 
 export const bodViews = {
     attention: 'Cần chú ý',
@@ -314,4 +315,23 @@ export function buildBodFollowUpPatch(
     }
 
     return patch;
+}
+
+/** Tính doanh thu thuần, đã thu, còn lại và tỷ lệ % thanh toán (dạng thập phân 0..1) cho file Excel BOD Follow-Up. */
+export function buildBodFollowUpExportMetrics(order: any): {
+    revenue: number;
+    paid: number;
+    remain: number;
+    paymentPctDecimal: number;
+} {
+    const revenue = calculateOrderNetAmount(order);
+    const paid = Number(order?.paid_amount) || 0;
+    const remain = calculateOrderDebt(order);
+    const pct = revenue > 0 ? Math.min(Math.round((paid / revenue) * 100), 100) : 0;
+    return {
+        revenue,
+        paid,
+        remain,
+        paymentPctDecimal: pct / 100,
+    };
 }

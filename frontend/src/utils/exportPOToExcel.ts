@@ -1,17 +1,13 @@
-import type { Borders, Cell, Row, Workbook } from 'exceljs';
-import dayjs from 'dayjs';
+import type { Borders, Workbook } from 'exceljs';
+import { formatVnDate } from './dateUtils.ts';
 
-export const exportPOToExcel = async (
+export const buildPOExcelWorkbook = async (
     currentPO: any,
     editingItems: any[],
     packingList: any[]
-) => {
-    const [{ default: ExcelJSMod }, fileSaverMod] = await Promise.all([
-        import('exceljs'),
-        import('file-saver')
-    ]);
+): Promise<Workbook> => {
+    const { default: ExcelJSMod } = await import('exceljs');
     const ExcelJS: any = (ExcelJSMod as any)?.default || ExcelJSMod;
-    const saveAs: any = fileSaverMod.saveAs || (fileSaverMod as any)?.default?.saveAs || (fileSaverMod as any)?.default;
 
     const workbook: Workbook = new ExcelJS.Workbook();
     workbook.creator = 'ERP4U';
@@ -44,7 +40,7 @@ export const exportPOToExcel = async (
     
     ws1.getCell('A4').value = 'Ngày tạo:';
     ws1.getCell('A4').font = { bold: true };
-    ws1.getCell('B4').value = currentPO?.created_at ? dayjs(currentPO.created_at).format('DD/MM/YYYY') : '';
+    ws1.getCell('B4').value = formatVnDate(currentPO?.created_at, '');
     
     ws1.getCell('A5').value = 'Trạng thái:';
     ws1.getCell('A5').font = { bold: true };
@@ -126,7 +122,7 @@ export const exportPOToExcel = async (
                 item.c1 || '', item.c2 || '',
                 item.g1 || '', item.g2 || '',
                 item.odd || '', item.margin || '',
-                item.quantity || 0,
+                Number(item.quantity) || 0,
                 item.note || ''
             ]);
             row.eachCell((cell) => {
@@ -162,7 +158,7 @@ export const exportPOToExcel = async (
             
             let r = startRow + 1;
             ws3.getCell(`A${r}`).value = 'Ngày xuất phát dự kiến:';
-            ws3.getCell(`B${r}`).value = data.expected_departure_date ? dayjs(data.expected_departure_date).format('DD/MM/YYYY') : '';
+            ws3.getCell(`B${r}`).value = formatVnDate(data.expected_departure_date, '');
             r++;
             
             ws3.getCell(`A${r}`).value = 'Xe vận chuyển:';
@@ -170,7 +166,7 @@ export const exportPOToExcel = async (
             r++;
             
             ws3.getCell(`A${r}`).value = 'Ngày đến dự kiến:';
-            ws3.getCell(`B${r}`).value = data.expected_arrival_date ? dayjs(data.expected_arrival_date).format('DD/MM/YYYY') : '';
+            ws3.getCell(`B${r}`).value = formatVnDate(data.expected_arrival_date, '');
             r++;
             
             ws3.getCell(`A${r}`).value = 'Trạng thái / Ghi chú:';
@@ -191,6 +187,19 @@ export const exportPOToExcel = async (
         ws3.getColumn(1).width = 30;
         ws3.getColumn(2).width = 40;
     }
+
+    return workbook;
+};
+
+export const exportPOToExcel = async (
+    currentPO: any,
+    editingItems: any[],
+    packingList: any[]
+) => {
+    const fileSaverMod = await import('file-saver');
+    const saveAs: any = fileSaverMod.saveAs || (fileSaverMod as any)?.default?.saveAs || (fileSaverMod as any)?.default;
+    const poCode = currentPO?.po_code || 'PO-XXXX';
+    const workbook = await buildPOExcelWorkbook(currentPO, editingItems, packingList);
 
     // --- TẢI FILE VỀ ---
     const buffer = await workbook.xlsx.writeBuffer();

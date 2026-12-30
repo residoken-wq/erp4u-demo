@@ -3,7 +3,9 @@ import { salesOrderStatus, salesOrderStatusOptions } from '../utils/salesOrderSt
 import { PrintButton } from './QuotationTemplate';
 import { splitSalesFooter } from '../utils/salesFooter';
 import {
+    buildSalesOrderExcelSummary,
     buildSalesOrderSummary,
+    normalizeSalesOrderExcelItem,
     shouldSendOrderItems,
     shouldShowProductionSampleTab,
     hasOrderReturnsOrAllowed,
@@ -679,15 +681,16 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 const isCombo = item.product?.product_type === 'COMBO';
                 const rawDesc = item.product?.customer_description || '';
                 const desc = isCombo ? cleanComboDescription(rawDesc) : rawDesc;
+                const itemNums = normalizeSalesOrderExcelItem(item);
                 const tr = sheet.addRow([
                     i + 1,
                     '',
                     item.product_name_real || item.product?.name || item.sku,
                     desc.replace(/\r\n/g, '\n').replace(/<[^>]*>?/gm, ''), // strip html if any
                     item.product?.unit || 'Cái',
-                    item.quantity,
-                    item.unit_price,
-                    item.total_price
+                    itemNums.quantity,
+                    itemNums.unitPrice,
+                    itemNums.totalPrice
                 ]);
                 tr.height = 60;
                 
@@ -728,11 +731,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             }
 
             // Tính lại từ dòng hàng: totalAmount trên màn hình đã gồm CK, VAT, phí ship.
-            const totals = calculateOrderTotals({
-                items: orderItems.map((it: any) => ({ quantity: 1, unit_price: Number(it.total_price) || 0 })),
-                discount_amount: Number(form.getFieldValue('discount_amount')) || 0,
-                vat_rate: Number(form.getFieldValue('vat_rate')) || 0,
-                shipping_fee: Number(form.getFieldValue('shipping_fee')) || 0,
+            const totals = buildSalesOrderExcelSummary({
+                items: orderItems,
+                discount_rate: form.getFieldValue('discount_rate'),
+                discount_amount: form.getFieldValue('discount_amount'),
+                vat_rate: form.getFieldValue('vat_rate'),
+                shipping_fee: form.getFieldValue('shipping_fee'),
+                deposit_amount: form.getFieldValue('deposit_amount'),
             });
 
             const totalRow = sheet.addRow(['', '', '', '', '', '', 'Tổng tiền hàng:', totals.itemsSubtotal]);
@@ -756,14 +761,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 sr.getCell(8).numFmt = '#,##0';
             }
 
-            const deposit = form.getFieldValue('deposit_amount') || 0;
+            const deposit = totals.depositAmount;
             if (deposit > 0) {
                 const dpr = sheet.addRow(['', '', '', '', '', '', 'Đã cọc:', deposit]);
                 dpr.getCell(8).numFmt = '#,##0';
             }
 
             const finalTotal = totals.totalAmount;
-            const remaining = finalTotal - deposit;
+            const remaining = totals.remainingAmount;
 
             const finalRow = sheet.addRow(['', '', '', '', '', '', 'Thanh toán:', finalTotal]);
             finalRow.getCell(7).font = { bold: true, color: { argb: 'FFFF0000' } };

@@ -2,6 +2,7 @@ import { cleanComboDescription } from '../productDescription.ts';
 import type { PrintDocType, PrintTemplateSchema, PrintBlock, PaperSize } from '../../types/printTemplate';
 import { PRINT_VARIABLES } from './variables.ts';
 import { escapeHtml } from '../sanitizeHtml.ts';
+import { formatVnDate } from '../dateUtils.ts';
 import { numberToWords } from '../numberToWords.ts';
 import { resolveOrderDisplayTotals } from '../orderMoneyDisplay.ts';
 import { getCompanyBankInfo, buildVietQRImageSrc, roundVietQRAmount } from '../companyBankHelper.ts';
@@ -23,7 +24,7 @@ const headers: Record<string,string> = {
 const titles = { QUOTATION: 'BẢNG BÁO GIÁ', SALES_INVOICE: 'PHIẾU BÁN HÀNG', POS_RECEIPT: 'HÓA ĐƠN BÁN LẺ POS' };
 const esc = (v: unknown) => escapeHtml(String(v ?? ''));
 const money = (v: unknown) => (Number(v) || 0).toLocaleString('vi-VN');
-const date = (v: unknown) => String(v ?? '').replace(/^(\d{4})-(\d\d)-(\d\d).*$/, '$3/$2/$1');
+const date = (v: unknown) => formatVnDate(v, '');
 const image = (src: string, width: number) => src ? `<img alt="" src="${esc(src)}" style="width:${width}mm">` : '';
 const list = (v: unknown): string[] => Array.isArray(v) ? v.filter(k => typeof k === 'string') : [];
 const mm = (n: unknown, max = 297) => typeof n === 'number' && n >= 0 && n <= max ? n : 0;

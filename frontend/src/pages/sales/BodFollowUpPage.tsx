@@ -13,7 +13,7 @@ import useMobile from '../../hooks/useMobile';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { calculateOrderDebt, calculateOrderNetAmount } from '../../utils/orderMoneyDisplay';
-import { formatVnDate, toVnDateString } from '../../utils/dateUtils';
+import { formatVnDate, formatVnDateTime, toVnDateString } from '../../utils/dateUtils';
 
 import {
     BOD_ALL_TIME_LABEL,
@@ -21,6 +21,7 @@ import {
     bodViews,
     bodYearPeriodLabel,
     bodYearPeriodTooltip,
+    buildBodFollowUpExportMetrics,
     buildBodFollowUpPatch,
     changeBodYear,
     classifyFollowUp,
@@ -542,10 +543,7 @@ export default function BodFollowUpPage() {
         // Đổ dữ liệu
         filteredData.forEach(r => {
             const fup = r.bod_follow_up || {};
-            const total = Number(r.total_amount) || 0;
-            const paid = Number(r.paid_amount) || 0;
-            const remain = calculateOrderDebt(r);
-            const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
+            const { revenue, paid, remain, paymentPctDecimal } = buildBodFollowUpExportMetrics(r);
 
             const designCbs = (fup.design_checkboxes || []) as string[];
             const designLabels: any = { 'design': 'Thiết kế', 'approve': 'Duyệt in', 'print': 'Đặt in', 'sew': 'Đạt may' };
@@ -569,11 +567,11 @@ export default function BodFollowUpPage() {
                 created_date: formatVnDate(r.order_date || r.created_at, ''),
                 deposit_date: formatVnDate(r.deposit_date, ''),
                 delivery_date: formatVnDate(r.delivery_date, ''),
-                revenue: total,
-                paid: paid,
-                remain: remain,
+                revenue,
+                paid,
+                remain,
                 status: salesOrderStatus(r.status).label,
-                payment_pct: `${pct}%`,
+                payment_pct: paymentPctDecimal,
                 debt: getPlainText(fup.debt_note),
                 care: getPlainText(fup.care_note),
                 design: designStr,
@@ -590,6 +588,7 @@ export default function BodFollowUpPage() {
             row.getCell('revenue').numFmt = '#,##0';
             row.getCell('paid').numFmt = '#,##0';
             row.getCell('remain').numFmt = '#,##0';
+            row.getCell('payment_pct').numFmt = '0%';
         });
 
         // Add border for all cells
@@ -606,7 +605,7 @@ export default function BodFollowUpPage() {
 
         const buffer = await workbook.xlsx.writeBuffer();
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        saveAs(blob, `BOD_FollowUp_${dayjs().format('YYYYMMDD_HHmm')}.xlsx`);
+        saveAs(blob, `BOD_FollowUp_${formatVnDateTime(new Date(), '', 'YYYYMMDD_HHmm')}.xlsx`);
     };
 
     const renderPfoDetailItemsTable = (items: any[]) => {

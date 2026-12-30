@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import { formatVnDate } from './dateUtils.ts';
 import { escapeHtml, sanitizeClientHtml } from './sanitizeHtml.ts';
 
 /** Dựng HTML in đơn đặt hàng / gia công (đã escape dữ liệu và sanitize mẫu NCC). */
@@ -10,16 +10,14 @@ export const buildPOPrintHtml = (
     companyConfig: any,
 ): string => {
     let content = '';
-    const dateStr = dayjs().format('DD/MM/YYYY');
+    const dateStr = formatVnDate(new Date(), '');
     const poCode = currentPO?.po_code || 'PO-XXXX';
     const supplierDisplayName = currentPO?.supplier?.legal_name || currentPO?.supplier?.name || '';
     const companyName = companyConfig?.COMPANY_NAME || '';
     const companyAddressHtml = companyConfig?.COMPANY_ADDRESS
         ? `Đ/C: ${escapeHtml(companyConfig.COMPANY_ADDRESS)}`
         : '';
-    const expectedDeliveryStr = currentPO?.expected_delivery_date
-        ? dayjs(currentPO.expected_delivery_date).format('DD/MM/YYYY')
-        : '-';
+    const expectedDeliveryStr = formatVnDate(currentPO?.expected_delivery_date, '-');
 
     const style = `
         <style>

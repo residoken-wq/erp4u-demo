@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatInvoiceDate, formatVnDate, toVnDateString } from '../dateUtils.ts';
+import { formatInvoiceDate, formatVnDate, formatVnDateTime, formatVnLongDate, toVnDateString } from '../dateUtils.ts';
 
 const originalTz = process.env.TZ;
 
@@ -142,9 +142,29 @@ describe('dateUtils - toVnDateString & formatVnDate', () => {
         assert.equal(formatVnDate('2026-12-31T16:59:59Z'), '31/12/2026');
         assert.equal(formatVnDate('2026-12-31T17:00:00Z'), '01/01/2027');
         assert.equal(formatVnDate('2026-01-01'), '01/01/2026');
+        assert.equal(formatVnDate('2026-12-29T17:00:00.000Z'), '30/12/2026');
+        assert.equal(formatVnDate('2026-12-30T00:00:00.000Z'), '30/12/2026');
+        assert.equal(formatVnDate('2026-12-30'), '30/12/2026');
         assert.equal(formatVnDate(null), '-');
         assert.equal(formatVnDate(null, ''), '');
         assert.equal(formatVnDate('2026-02-30', ''), '');
+      });
+    }
+  });
+
+  it('formats datetimes and Vietnamese long dates in Asia/Ho_Chi_Minh timezone', () => {
+    for (const tz of ['UTC', 'Asia/Ho_Chi_Minh']) {
+      withTimezone(tz, () => {
+        assert.equal(formatVnDateTime('2026-12-29T17:00:00.000Z', '-', 'YYYY-MM-DD HH:mm:ss'), '2026-12-30 00:00:00');
+        assert.equal(formatVnDateTime('2026-12-29T17:05:09.000Z', '-', 'DD/MM/YYYY HH:mm'), '30/12/2026 00:05');
+        assert.equal(formatVnDateTime('2026-12-30', '-', 'YYYY-MM-DD HH:mm:ss'), '2026-12-30 00:00:00');
+        assert.equal(formatVnDateTime(null, '-', 'YYYY-MM-DD HH:mm:ss'), '-');
+        assert.equal(formatVnDateTime('', '', 'YYYY-MM-DD HH:mm:ss'), '');
+
+        assert.equal(formatVnLongDate('2026-12-29T17:00:00.000Z'), 'Ngày 30 tháng 12 năm 2026');
+        assert.equal(formatVnLongDate('2026-12-30T00:00:00.000Z'), 'Ngày 30 tháng 12 năm 2026');
+        assert.equal(formatVnLongDate('2026-12-30'), 'Ngày 30 tháng 12 năm 2026');
+        assert.equal(formatVnLongDate(''), '');
       });
     }
   });

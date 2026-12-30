@@ -73,6 +73,99 @@ export const formatVnDate = (d: unknown, fallback = '-'): string => {
     return `${day}/${month}/${year}`;
 };
 
+const vnDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+});
+
+export type VnDateTimeFormat =
+    | 'DD/MM/YYYY HH:mm'
+    | 'DD/MM/YYYY HH:mm:ss'
+    | 'YYYY-MM-DD HH:mm:ss'
+    | 'YYYYMMDD_HHmm'
+    | 'YYYYMMDD_HHmmss';
+
+const getVnDateTimeParts = (d: unknown): {
+    year: string;
+    month: string;
+    day: string;
+    hour: string;
+    minute: string;
+    second: string;
+} | null => {
+    if (!d) return null;
+    if (typeof d === 'string') {
+        const trimmed = d.trim();
+        if (!trimmed) return null;
+        if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+            const vnDate = toVnDateString(trimmed);
+            if (!vnDate) return null;
+            const [year, month, day] = vnDate.split('-');
+            return { year, month, day, hour: '00', minute: '00', second: '00' };
+        }
+    }
+    const parsed = dayjs(d as dayjs.ConfigType);
+    if (!parsed.isValid()) return null;
+    const parts = vnDateTimeFormatter.formatToParts(parsed.toDate());
+    const find = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value;
+    const year = find('year');
+    const month = find('month');
+    const day = find('day');
+    const hour = find('hour');
+    const minute = find('minute');
+    const second = find('second');
+    if (!year || !month || !day || !hour || !minute || !second) return null;
+    return {
+        year,
+        month: month.padStart(2, '0'),
+        day: day.padStart(2, '0'),
+        hour: hour.padStart(2, '0'),
+        minute: minute.padStart(2, '0'),
+        second: second.padStart(2, '0'),
+    };
+};
+
+/**
+ * Format a date or timestamp in Asia/Ho_Chi_Minh timezone including hours/minutes/seconds.
+ */
+export const formatVnDateTime = (
+    d: unknown,
+    fallback = '-',
+    format: VnDateTimeFormat = 'DD/MM/YYYY HH:mm',
+): string => {
+    const parts = getVnDateTimeParts(d);
+    if (!parts) return fallback;
+    const { year, month, day, hour, minute, second } = parts;
+    switch (format) {
+        case 'DD/MM/YYYY HH:mm':
+            return `${day}/${month}/${year} ${hour}:${minute}`;
+        case 'DD/MM/YYYY HH:mm:ss':
+            return `${day}/${month}/${year} ${hour}:${minute}:${second}`;
+        case 'YYYY-MM-DD HH:mm:ss':
+            return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
+        case 'YYYYMMDD_HHmm':
+            return `${year}${month}${day}_${hour}${minute}`;
+        case 'YYYYMMDD_HHmmss':
+            return `${year}${month}${day}_${hour}${minute}${second}`;
+    }
+};
+
+/**
+ * Format a date or timestamp to "Ngày DD tháng MM năm YYYY" in Asia/Ho_Chi_Minh timezone.
+ */
+export const formatVnLongDate = (d: unknown, fallback = ''): string => {
+    const formatted = formatVnDate(d, '');
+    if (!formatted) return fallback;
+    const [day, month, year] = formatted.split('/');
+    return `Ngày ${day} tháng ${month} năm ${year}`;
+};
+
 /**
  * Format date string safely to DD/MM/YYYY
  * Supports Vietnamese date formats (DD/MM/YYYY, DD/MM/YYYY HH:mm:ss),

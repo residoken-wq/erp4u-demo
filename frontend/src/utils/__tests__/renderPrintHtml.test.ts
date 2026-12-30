@@ -112,3 +112,21 @@ test('hides empty bank block and does not print -0 discount', () => {
   assert.ok(!html.includes('STK:'));
   assert.ok(!/>-0</.test(html));
 });
+
+test('formats order_date in Vietnam timezone regardless of TZ and keeps empty date empty', () => {
+  const prevTz = process.env.TZ;
+  try {
+    for (const tz of ['UTC', 'Asia/Ho_Chi_Minh']) {
+      process.env.TZ = tz;
+      for (const order_date of ['2026-12-29T17:00:00.000Z', '2026-12-30T00:00:00.000Z', '2026-12-30']) {
+        const html = renderPrintHtml(base, { ...data, order_date }, {});
+        assert.ok(html.includes('30/12/2026'), `tz=${tz}, order_date=${order_date}: expected 30/12/2026`);
+      }
+      const emptyHtml = renderPrintHtml(base, { ...data, order_date: '' }, {});
+      assert.doesNotMatch(emptyHtml, /<b>DEMO<\/b> · -/);
+    }
+  } finally {
+    if (prevTz === undefined) delete process.env.TZ;
+    else process.env.TZ = prevTz;
+  }
+});

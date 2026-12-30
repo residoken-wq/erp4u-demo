@@ -366,4 +366,58 @@ describe('portalPrintHtml & print template escaping', () => {
       }
     }
   });
+
+  it('in ngày trên Portal Quote/POS/Purchase và PO theo giờ Việt Nam dù TZ=UTC', () => {
+    const prevTz = process.env.TZ;
+    try {
+      for (const tz of ['UTC', 'Asia/Ho_Chi_Minh']) {
+        process.env.TZ = tz;
+        for (const dt of ['2026-12-29T17:00:00.000Z', '2026-12-30T00:00:00.000Z', '2026-12-30']) {
+          const standardHtml = buildPortalQuotePrintHtml({
+            apiUrl: 'https://api.example.com',
+            origin: 'https://app.example.com',
+            mode: 'standard',
+            data: { status: 'QUOTATION', order_code: 'BG-01', order_date: dt, items: [] },
+          });
+          assert.ok(standardHtml.includes('Ngày 30 tháng 12 năm 2026'), `standard tz=${tz} dt=${dt}`);
+
+          const posHtml = buildPortalQuotePrintHtml({
+            apiUrl: 'https://api.example.com',
+            origin: 'https://app.example.com',
+            mode: 'pos',
+            data: { status: 'CONFIRMED', order_code: 'POS-01', order_date: dt, items: [] },
+          });
+          assert.ok(posHtml.includes('30/12/2026'), `pos tz=${tz} dt=${dt}`);
+
+          const portalPoHtml = buildPortalPurchasePrintHtml({
+            po_code: 'PO-01',
+            created_at: dt,
+            supplier: { name: 'NCC Demo', po_template: '<p>{{date}}</p>{{itemsTable}}' },
+            items: [],
+          }, 'full');
+          assert.ok(portalPoHtml.includes('30/12/2026'), `portal PO tz=${tz} dt=${dt}`);
+
+          const poHtml = buildPOPrintHtml(
+            { po_code: 'PO-02', expected_delivery_date: dt, total_amount: 0, items: [] },
+            [],
+            'STANDARD',
+            true,
+            { COMPANY_NAME: 'CTY Demo' },
+          );
+          assert.ok(poHtml.includes('30/12/2026'), `print PO tz=${tz} dt=${dt}`);
+        }
+        const emptyDeliveryPoHtml = buildPOPrintHtml(
+          { po_code: 'PO-03', expected_delivery_date: '', total_amount: 0, items: [] },
+          [],
+          'STANDARD',
+          true,
+          { COMPANY_NAME: 'CTY Demo' },
+        );
+        assert.ok(emptyDeliveryPoHtml.includes('<b>Ngày giao hàng:</b> -'));
+      }
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ;
+      else process.env.TZ = prevTz;
+    }
+  });
 });

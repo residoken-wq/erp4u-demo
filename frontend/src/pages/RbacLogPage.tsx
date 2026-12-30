@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
+import { formatVnDateTime } from '../utils/dateUtils';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { brandColors } from '../theme/brand';
@@ -304,13 +305,13 @@ const RbacLogPage: React.FC = () => {
                     username: item.username || '(Anonymous)',
                     decision: item.decision,
                     count: item.count,
-                    last_seen: item.last_seen ? dayjs(item.last_seen).format('YYYY-MM-DD HH:mm:ss') : '-',
+                    last_seen: formatVnDateTime(item.last_seen, '-', 'YYYY-MM-DD HH:mm:ss'),
                     ips: formatIps(item.ips),
                 });
             });
 
             const buffer = await workbook.xlsx.writeBuffer();
-            saveAs(new Blob([buffer]), `RBAC_Report_${dayjs().format('YYYYMMDD_HHmmss')}.xlsx`);
+            saveAs(new Blob([buffer]), `RBAC_Report_${formatVnDateTime(new Date(), '', 'YYYYMMDD_HHmmss')}.xlsx`);
             message.success('Xuất file Excel thành công');
         } catch (err) {
             console.error('Lỗi xuất Excel:', err);

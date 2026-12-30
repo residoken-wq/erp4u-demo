@@ -28,6 +28,7 @@ import { PackageKey } from '../../config/packages';
 import { getDeliveryZnsActionState } from '../../utils/premiumGuards';
 import { API_URL } from '../../config';
 import dayjs from 'dayjs';
+import { formatVnLongDate } from '../../utils/dateUtils';
 import { escapeHtml } from '../../utils/sanitizeHtml';
 import { companyHeaderHtml } from '../../utils/print/companyHeaderHtml';
 import AttachmentUpload from '../common/AttachmentUpload';
@@ -2394,7 +2395,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     </div>
                     <div class="title-section">
                         <h2>PHIẾU XUẤT KHO</h2>
-                        <div style="font-style:italic; font-size: 14px;">Ngày ${dayjs(delivery.delivery_date).format('DD')} tháng ${dayjs(delivery.delivery_date).format('MM')} năm ${dayjs(delivery.delivery_date).format('YYYY')}</div>
+                        <div style="font-style:italic; font-size: 14px;">${formatVnLongDate(delivery.delivery_date || new Date())}</div>
                         <div style="margin-top:5px; font-size:12px; font-style:italic;">Số PXK: <b>${escapeHtml(delivery.code)}</b></div>
                     </div>
                 </div>
