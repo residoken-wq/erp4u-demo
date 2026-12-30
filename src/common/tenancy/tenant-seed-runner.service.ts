@@ -51,8 +51,9 @@ export class TenantSeedRunner implements OnApplicationBootstrap {
     return [this.seedersProvider];
   }
 
-  async runForTenant(ctx: TenantContext): Promise<void> {
-    const seeders = this.getSeeders();
+  /** `exclude`: tên các seeder nơi gọi không muốn chạy (vd. seeder đổi quyền mặc định). */
+  async runForTenant(ctx: TenantContext, options: { exclude?: string[] } = {}): Promise<void> {
+    const seeders = this.getSeeders().filter(s => !options.exclude?.includes(s.name));
     if (seeders.length === 0) {
       this.logger.debug(`[${ctx.tenantId}] No tenant seeders registered.`);
       return;

@@ -4,6 +4,14 @@ import { TenantSeeder } from '../tenant-seeder.interface';
 import { TenantSeedRunner } from '../tenant-seed-runner.service';
 
 describe('TenantSeedRunner (Unit)', () => {
+  it('bỏ qua seeder nằm trong exclude, vẫn chạy các seeder còn lại', async () => {
+    const a = { name: 'a', seed: jest.fn(async () => undefined) };
+    const b = { name: 'b', seed: jest.fn(async () => undefined) };
+    await new TenantSeedRunner([a, b]).runForTenant({ tenantId: 't', schema: 't' }, { exclude: ['a'] });
+    expect(a.seed).not.toHaveBeenCalled();
+    expect(b.seed).toHaveBeenCalledTimes(1);
+  });
+
   const tenantA: TenantContext = { tenantId: 'tenant_a', schema: 'tenant_a' };
   const tenantB: TenantContext = { tenantId: 'tenant_b', schema: 'tenant_b' };
 
