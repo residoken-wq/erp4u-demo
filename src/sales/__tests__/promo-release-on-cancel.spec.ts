@@ -3,7 +3,8 @@ jest.mock('../../inventory/inventory-lock.helper', () => require('../../inventor
 import { ConflictException } from '@nestjs/common';
 import { SalesService } from '../sales.service';
 import { SalesOrder, SalesOrderStatus } from '../sales-order.entity';
-import { SalesOrderItem } from '../sales-order-item.entity';
+import { BookingStatus, SalesOrderItem } from '../sales-order-item.entity';
+import { Product } from '../../products/product.entity';
 import { Promotion, DiscountType } from '../promotion.entity';
 import { Customer } from '../../customers/customer.entity';
 
@@ -16,6 +17,7 @@ describe('PROMO-RELEASE1: release promotion used_count on sales order cancel', (
   let mockItemRepo: any;
   let mockPromoRepo: any;
   let mockDataSource: any;
+  let findProduct: jest.Mock;
 
   beforeEach(() => {
     orderStore = new Map<number, any>();
@@ -115,8 +117,10 @@ describe('PROMO-RELEASE1: release promotion used_count on sales order cancel', (
       }),
     };
 
+    findProduct = jest.fn();
     const manager = {
       getRepository: jest.fn((entity: any) => {
+        if (entity === Product) return { findOne: findProduct };
         if (entity === SalesOrder) return mockOrderRepo;
         if (entity === SalesOrderItem) return mockItemRepo;
         if (entity === Promotion) return mockPromoRepo;
@@ -213,6 +217,24 @@ describe('PROMO-RELEASE1: release promotion used_count on sales order cancel', (
 
     expect(promoStore.get(7)?.used_count).toBe(3);
     expect(saved.contract_variables).toMatchObject({ promotion_id: 7 });
+  });
+
+  it('releases promotion usage before locking the booked product on cancellation', async () => {
+    seedPromo(11, 3);
+    orderStore.set(100, {
+      id: 100,
+      status: SalesOrderStatus.SO_PENDING,
+      contract_variables: { promotion_id: 11 },
+      items: [{ product: { id: 101 }, booked_quantity: 1, booking_status: BookingStatus.CONFIRMED }],
+    });
+    findProduct.mockImplementation(async () => {
+      expect(promoStore.get(11)?.used_count).toBe(2);
+      return { id: 101 };
+    });
+
+    await service.cancelOrder(100, 'Khách hủy đơn');
+
+    expect(findProduct).toHaveBeenCalledWith({ where: { id: 101 }, lock: { mode: 'pessimistic_write' } });
   });
 
   it('decrements used_count by 1 when cancelling an order with promotion_id', async () => {
