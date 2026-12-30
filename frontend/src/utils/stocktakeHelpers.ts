@@ -1,4 +1,14 @@
 import { assertInventoryCsvRowLimit } from './inventoryCsvLimits.ts';
+import {
+  csvRecords,
+  csvTextPrefix,
+  detectCsvDelimiter,
+  escapeCsvCell,
+  isCsvHeaderRow,
+  parseCsvItemType,
+  parseCsvNumber,
+  splitCsvLine,
+} from './openingStockHelpers.ts';
 
 export function buildStocktakeReversePayload(input: {
   reason: string;
@@ -19,8 +29,6 @@ export interface ParsedStocktakeCsvRow {
   error?: string;
 }
 
-const csvTextPrefix = /^'*[=+\-@\t\r]/;
-
 function restoreCsvText(value: string): string {
   const unprefixed = value.slice(1);
   return value.startsWith("'") && csvTextPrefix.test(unprefixed)
@@ -28,53 +36,31 @@ function restoreCsvText(value: string): string {
     : value;
 }
 
-function csvRecords(text: string): Array<{ text: string; lineNumber: number }> {
-  const records: Array<{ text: string; lineNumber: number }> = [];
-  let inQuotes = false;
-  let start = 0;
-  let lineNumber = 1;
-  let recordLine = 1;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '"') inQuotes = !inQuotes;
-    if (text[i] !== '\n') continue;
-    if (!inQuotes) {
-      records.push({ text: text.slice(start, i).replace(/\r$/, ''), lineNumber: recordLine });
-      start = i + 1;
-      recordLine = lineNumber + 1;
-    }
-    lineNumber++;
-  }
-  records.push({ text: text.slice(start), lineNumber: recordLine });
-  return records.filter((record) => record.text.trim() !== '');
-}
+const STOCKTAKE_HEADER_TYPE_TOKENS = new Set([
+  'item_type',
+  'type',
+  'loai',
+  'loại',
+  'loai_hang',
+]);
 
-function splitCsvLine(line: string, delimiter: string): string[] {
-  const cells: string[] = [];
-  let current = '';
-  let inQuotes = false;
-  let quotedCell = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (i === 0 || line[i - 1] === delimiter) quotedCell = true;
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === delimiter && !inQuotes) {
-      cells.push(quotedCell ? current : current.trim());
-      current = '';
-      quotedCell = false;
-    } else {
-      current += ch;
-    }
-  }
-  cells.push(quotedCell ? current : current.trim());
-  return cells;
-}
+const STOCKTAKE_HEADER_OTHER_TOKENS = new Set([
+  'code',
+  'sku',
+  'ma',
+  'ma_hang',
+  'item_name',
+  'unit',
+  'book_quantity',
+  'counted_quantity',
+  'counted',
+  'so_dem',
+  'thuc_te',
+  'sl_dem',
+  'note',
+  'ghi_chu',
+  'warehouse_code',
+]);
 
 function round2(v: number): number {
   return Math.round((v + Number.EPSILON) * 100) / 100;
@@ -93,48 +79,40 @@ export function parseStocktakeCsv(csvText: string): ParsedStocktakeCsvRow[] {
   if (rawLines.length === 0) return [];
 
   const firstLine = rawLines[0].text;
-  const delimiter =
-    (firstLine.match(/;/g)?.length || 0) > (firstLine.match(/,/g)?.length || 0)
-      ? ';'
-      : ',';
-
-  const firstCells = splitCsvLine(firstLine, delimiter).map((c) => c.toLowerCase());
-  const looksLikeHeader = firstCells.some((c) =>
-    [
-      'item_type',
-      'type',
-      'loai',
-      'code',
-      'sku',
-      'ma',
-      'counted_quantity',
-      'so_dem',
-      'book_quantity',
-    ].includes(c),
+  const delimiter = detectCsvDelimiter(firstLine);
+  const firstCells = splitCsvLine(firstLine, delimiter);
+  const lowerHeaderCells = firstCells.map((c) => c.trim().toLowerCase());
+  const looksLikeHeader = isCsvHeaderRow(
+    firstCells,
+    STOCKTAKE_HEADER_TYPE_TOKENS,
+    STOCKTAKE_HEADER_OTHER_TOKENS,
   );
 
   let countedColIdx = 2;
   let noteColIdx = 3;
   if (looksLikeHeader) {
-    const idxCount = firstCells.findIndex((c) =>
+    const idxCount = lowerHeaderCells.findIndex((c) =>
       ['counted_quantity', 'counted', 'so_dem', 'thuc_te', 'sl_dem'].includes(c),
     );
-    const idxNote = firstCells.findIndex((c) => ['note', 'ghi_chu'].includes(c));
+    const idxNote = lowerHeaderCells.findIndex((c) => ['note', 'ghi_chu'].includes(c));
     if (idxCount >= 0) countedColIdx = idxCount;
-    else if (firstCells.length >= 6) countedColIdx = 5;
+    else if (lowerHeaderCells.length >= 6) countedColIdx = 5;
     if (idxNote >= 0) noteColIdx = idxNote;
-    else if (firstCells.length >= 7) noteColIdx = 6;
+    else if (lowerHeaderCells.length >= 7) noteColIdx = 6;
   }
 
   const startIndex = looksLikeHeader ? 1 : 0;
-  const warehouseColIdx = looksLikeHeader ? firstCells.indexOf('warehouse_code') : -1;
+  const warehouseColIdx = looksLikeHeader ? lowerHeaderCells.indexOf('warehouse_code') : -1;
   assertInventoryCsvRowLimit(rawLines.length - startIndex);
+
+  const maxCols = looksLikeHeader ? firstCells.length : 8;
+  const validHeaderCols = maxCols >= 3 && countedColIdx < maxCols;
   const rows: ParsedStocktakeCsvRow[] = [];
 
   for (let i = startIndex; i < rawLines.length; i++) {
     const { text, lineNumber } = rawLines[i];
     const cells = splitCsvLine(text, delimiter);
-    const rawType = (cells[0] || '').trim().toUpperCase();
+    const itemType = parseCsvItemType(cells[0] || '');
     const code = warehouseColIdx >= 0 ? restoreCsvText(cells[1] || '') : (cells[1] || '').trim();
     const effectiveCountIdx =
       !looksLikeHeader && cells.length >= 6 ? 5 : countedColIdx;
@@ -146,26 +124,24 @@ export function parseStocktakeCsv(csvText: string): ParsedStocktakeCsvRow[] {
     const note = warehouseColIdx >= 0 ? restoreCsvText(rawNote) : rawNote.trim();
     const warehouseCode = restoreCsvText(cells[warehouseColIdx] ?? '');
 
-    let itemType: 'PRODUCT' | 'MATERIAL' | null = null;
-    if (rawType === 'PRODUCT' || rawType === 'SP') {
-      itemType = 'PRODUCT';
-    } else if (rawType === 'MATERIAL' || rawType === 'NPL') {
-      itemType = 'MATERIAL';
-    }
-
     let countedQty: number | null = null;
     let error: string | undefined;
 
-    if (!itemType) {
+    // Excel bỏ các ô trống cuối dòng khi lưu CSV: được thiếu cột ghi chú, không được thiếu cột số đếm và mã kho.
+    if (!validHeaderCols || cells.length < 3 || effectiveCountIdx >= cells.length) {
+      error = 'Thiếu cột số đếm thực tế';
+    } else if (warehouseColIdx >= cells.length || cells.slice(maxCols).some((cell) => cell !== '')) {
+      error = `Số cột không khớp (cần ${maxCols} cột, nhận được ${cells.length} cột)`;
+    } else if (!itemType) {
       error = `Loại hàng không hợp lệ "${cells[0] || ''}" (dùng PRODUCT/SP hoặc MATERIAL/NPL)`;
     } else if (!code.trim()) {
       error = 'Thiếu mã SKU / NPL';
     } else if (rawCountCell !== '') {
-      const parsed = Number(rawCountCell.replace(/,/g, ''));
-      if (!Number.isFinite(parsed) || parsed < 0) {
+      const parsed = parseCsvNumber(rawCountCell);
+      if (!parsed.ok || parsed.value < 0) {
         error = `Số đếm không hợp lệ "${rawCountCell}" (phải >= 0)`;
       } else {
-        countedQty = round2(parsed);
+        countedQty = round2(parsed.value);
       }
     }
 
@@ -296,17 +272,6 @@ export function computeStocktakeClientSummary(
   };
 }
 
-function escapeCsvCell(val: unknown): string {
-  const raw = String(val ?? '');
-  const text = typeof val === 'string' && csvTextPrefix.test(raw)
-    ? `'${raw}`
-    : raw;
-  if (/[",\n\r]/.test(text) || text !== text.trim()) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return text;
-}
-
 export function buildStocktakeCsvSheet(
   lines: Array<{
     item_type: string;
@@ -331,7 +296,7 @@ export function buildStocktakeCsvSheet(
       l.note || '',
       l.warehouse_code || '',
     ]
-      .map(escapeCsvCell)
+      .map((cell) => escapeCsvCell(cell, { neutralizeFormula: true }))
       .join(','),
   );
   return [header, ...rows].join('\n');

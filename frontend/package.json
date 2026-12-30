@@ -88,6 +88,7 @@
     "src/utils/__tests__/authSession.test.ts",
     "src/utils/__tests__/openingStockHelpers.test.ts",
     "src/utils/__tests__/stocktakeHelpers.test.ts",
+    "src/pages/inventory/__tests__/csvErrorDisplay.test.ts",
     "src/utils/__tests__/productionOrderHelpers.test.ts",
     "src/utils/__tests__/jspdfCompat.test.ts",
     "src/utils/__tests__/lookups.test.ts",

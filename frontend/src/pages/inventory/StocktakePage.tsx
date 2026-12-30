@@ -1334,10 +1334,14 @@ const StocktakePage: React.FC = () => {
                 closable
                 onClose={() => setCsvErrors([])}
                 style={{ marginBottom: 12 }}
-                message="Lưu ý khi nhập CSV"
-                description={csvErrors.map((e, i) => (
-                  <div key={i}>{e}</div>
-                ))}
+                message={`Lưu ý khi nhập CSV (${csvErrors.length})`}
+                description={
+                  <div style={{ maxHeight: 200, overflowY: 'auto' }}>
+                    {csvErrors.map((e, i) => (
+                      <div key={i}>{e}</div>
+                    ))}
+                  </div>
+                }
               />
             )}
 

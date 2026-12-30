@@ -246,4 +246,49 @@ describe('stocktakeHelpers (INV-021)', () => {
       varianceValue: 2000,
     });
   });
+
+  it('parses semicolon CSV and Vi/En/space numbers, preserves explicit blank count, and rejects truncated rows without erasing counts', () => {
+    const csv = [
+      'item_type;code;counted_quantity;note',
+      'PRODUCT;SP-001;1,5;Dem thap phan',
+      'PRODUCT;SP-002;15.000;Nhom nghin cham',
+      'PRODUCT;SP-003;15 000 000;Nhom nghin khoang trang',
+      'PRODUCT;SP-004;;Chua dem tuong minh',
+      'PRODUCT;SP-005;abc;Chu sai',
+      'PRODUCT;SP-006',
+    ].join('\n');
+
+    const rows = parseStocktakeCsv(csv);
+    assert.equal(rows.length, 6);
+    assert.equal(rows[0].counted_quantity, 1.5);
+    assert.equal(rows[0].error, undefined);
+    assert.equal(rows[1].counted_quantity, 15000);
+    assert.equal(rows[1].error, undefined);
+    assert.equal(rows[2].counted_quantity, 15000000);
+    assert.equal(rows[2].error, undefined);
+    assert.equal(rows[3].counted_quantity, null);
+    assert.equal(rows[3].error, undefined);
+    assert.ok(rows[4].error, 'invalid text count must fail');
+    assert.ok(rows[5].error, 'truncated row missing count column must fail');
+
+    const lines = [
+      { item_type: 'PRODUCT', item_code: 'SP-006', warehouse_code: 'KHO_A', counted_quantity: 9 },
+    ];
+    const { matches, errors } = matchStocktakeCsvRows([rows[5]], lines);
+    assert.equal(matches.size, 0);
+    assert.equal(errors.length, 1);
+  });
+
+  it('does not skip headerless first row whose code is SKU', () => {
+    const rows = parseStocktakeCsv('SP,SKU,2,0\nSP,B,3,0');
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].code, 'SKU');
+    assert.equal(rows[0].counted_quantity, 2);
+    assert.equal(rows[1].code, 'B');
+  });
+});
+
+test('stocktake CSV accepts a dropped trailing note but not a dropped count', () => {
+  const rows = parseStocktakeCsv('item_type,code,item_name,unit,book_quantity,counted_quantity,note\nPRODUCT,A,Hang,cai,5,4\nPRODUCT,B,Hang,cai,5');
+  assert.deepEqual(rows.map((r) => [r.counted_quantity, Boolean(r.error)]), [[4, false], [null, true]]);
 });
