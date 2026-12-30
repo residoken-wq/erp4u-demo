@@ -3934,10 +3934,10 @@
         "frontend/src/App.tsx:707",
         "frontend/src/App.tsx:715",
         "src/system/system.controller.ts:39",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:132",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:137",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:142",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:149",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:191",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:144",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:186",
         "src/system/system.service.ts:220"
       ],
       "related": [
@@ -5140,12 +5140,12 @@
         "src/system/system.controller.ts:146",
         "src/system/system.controller.ts:150",
         "frontend/src/pages/SystemSettingsPage.tsx:153",
-        "frontend/src/pages/settings/ContractTemplatesTab.tsx:72",
-        "frontend/src/pages/settings/ContractTemplatesTab.tsx:101",
-        "frontend/src/pages/settings/ContractTemplatesTab.tsx:140",
-        "frontend/src/pages/settings/ContractTemplatesTab.tsx:147",
-        "frontend/src/pages/settings/ContractTemplatesTab.tsx:158",
-        "frontend/src/pages/settings/ContractTemplatesTab.tsx:161"
+        "frontend/src/pages/settings/ContractTemplatesTab.tsx:57",
+        "frontend/src/pages/settings/ContractTemplatesTab.tsx:70",
+        "frontend/src/pages/settings/ContractTemplatesTab.tsx:106",
+        "frontend/src/pages/settings/ContractTemplatesTab.tsx:113",
+        "frontend/src/pages/settings/ContractTemplatesTab.tsx:124",
+        "frontend/src/pages/settings/ContractTemplatesTab.tsx:127"
       ],
       "related": [
         "SAL-019",
@@ -5178,7 +5178,7 @@
         "Tạo mẫu email gửi khách hàng",
         "Quản trị"
       ],
-      "summary": "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”.",
+      "summary": "Tab con “Mẫu Email Gửi Khách Hàng” trong “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” hiện đang ẩn; hệ thống dùng cấu hình SMTP và mẫu email tích hợp sẵn.",
       "estimatedReadTime": "2 phút",
       "updatedAt": "30/11/2026",
       "packages": [
@@ -5209,14 +5209,14 @@
         "src/system/system.controller.ts:159",
         "src/system/system.controller.ts:163",
         "frontend/src/pages/SystemSettingsPage.tsx:170",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:109",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:211",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:224",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:225",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:259",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:274",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:277",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:280"
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:105",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:194",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:194",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:194",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:194",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:194",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:194",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:194"
       ],
       "related": [
         "ADM-005",
@@ -5228,12 +5228,12 @@
       },
       "steps": [
         {
-          "title": "1. Soạn mẫu",
-          "description": "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”. Điền “Tên mẫu (Quản lý nội bộ)”, “Tiêu đề Email” và “Nội dung Email (HTML trực quan)”."
+          "title": "1. Trạng thái màn hình mẫu email",
+          "description": "Trong “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư”, tab con “Mẫu Email Gửi Khách Hàng” hiện đang ẩn trên giao diện nên chưa hỗ trợ tạo hoặc sửa mẫu email tùy chỉnh tại đây."
         },
         {
-          "title": "2. Kiểm tra mẫu đã lưu",
-          "description": "Xác nhận hộp thoại. Khi thấy “Đã lưu mẫu email”, kiểm tra mẫu xuất hiện trong danh sách. Chọn “Sửa” ở dòng mẫu để mở lại và đối chiếu nội dung."
+          "title": "2. Cấu hình gửi email đang dùng",
+          "description": "Các luồng gửi email thông báo giao hàng, hóa đơn hoặc ứng viên sử dụng biểu mẫu tích hợp sẵn của hệ thống và gửi qua máy chủ SMTP cấu hình ở tab “Cấu Hình Máy Chủ SMTP” (xem ADM-005)."
         }
       ]
     },
@@ -5280,12 +5280,12 @@
         "src/system/system.controller.ts:33",
         "frontend/src/pages/SystemSettingsPage.tsx:170",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:104",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:128",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:163",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:177",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:181",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:188",
-        "frontend/src/pages/settings/EmailSettingsTab.tsx:190"
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:123",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:158",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:172",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:176",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:183",
+        "frontend/src/pages/settings/EmailSettingsTab.tsx:185"
       ],
       "related": [
         "ADM-004",
