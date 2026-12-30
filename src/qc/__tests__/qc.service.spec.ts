@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import * as dayjs from 'dayjs';
+import { todayVN } from '../../common/business-date';
 import { QCService } from '../qc.service';
 import { QualityInspection, QCStatus, QCType } from '../quality-inspection.entity';
 import { DefectSeverity, QCDefectItem } from '../qc-defect-item.entity';
@@ -137,7 +137,7 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
       expect(created.passed_quantity).toBe(0);
       expect(created.defect_quantity).toBe(0);
       expect(created.defect_rate).toBe(0);
-      expect(created.inspection_date).toBe(dayjs().format('YYYY-MM-DD'));
+      expect(created.inspection_date).toBe(todayVN());
       expect(created.po_id).toBeNull();
     });
 
@@ -174,7 +174,7 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
     });
 
     it('generates successive codes above the highest legacy suffix for the day', async () => {
-      const prefix = `QC-${dayjs().format('YYMMDD')}-`;
+      const prefix = `QC-${todayVN().slice(2).replace(/-/g, '')}-`;
       await service.createInspection({ code: `${prefix}999` });
       await service.createInspection({ code: `${prefix}020` });
       await expect(service.createInspection({})).resolves.toMatchObject({ code: `${prefix}1000` });
@@ -197,7 +197,7 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
       const qc = await service.createInspection({ code: 'QC-START-01' });
       const started = await service.startInspection(qc.id);
       expect(started.status).toBe(QCStatus.IN_PROGRESS);
-      expect(started.inspection_date).toBe(dayjs().format('YYYY-MM-DD'));
+      expect(started.inspection_date).toBe(todayVN());
 
       await expect(service.startInspection(qc.id)).rejects.toThrow(BadRequestException);
     });
