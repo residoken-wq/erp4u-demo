@@ -1,4 +1,5 @@
 import { formatVnDate } from './dateUtils.ts';
+import { calculateOrderDebt } from './orderMoneyDisplay.ts';
 import dayjs from 'dayjs';
 
 export interface DeliveryNoticeTemplate {
@@ -257,7 +258,7 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
     // Money calculation
     const orderTotal = Number(order.total_amount || 0);
     const paidAmount = Number(order.paid_amount || 0);
-    const remainingAmount = Math.max(0, orderTotal - paidAmount);
+    const remainingAmount = calculateOrderDebt(order);
     const shippingFee = Number(order.shipping_fee || 0);
 
     const legs = shippingLegs || delivery.shipping_legs || [];

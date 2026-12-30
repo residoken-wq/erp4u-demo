@@ -164,6 +164,42 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       mockPoRepo.findOne.mockResolvedValue(null);
       await expect(service.createGoodsReceipt(999, { client_request_id: 'golive-createGoodsReceipt-3', items: [] })).rejects.toThrow(NotFoundException);
     });
+
+    it('rejects POOLED PO on POST /purchasing/:id/receive with 400 guidance and no partial writes', async () => {
+      const pooled = {
+        id: 88,
+        po_code: 'PO-GOP-88',
+        type: POType.POOLED,
+        status: POStatus.ORDERED,
+        items: [],
+      };
+      mockPoRepo.findOne.mockResolvedValue(pooled);
+
+      await expect(
+        service.createGoodsReceipt(88, {
+          client_request_id: 'golive-createGoodsReceipt-pooled-1',
+          items: [{ po_item_id: 101, quantity: 5 }],
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: expect.stringMatching(/phiếu nhập của PO gộp/i),
+      });
+
+      await expect(
+        service.createGoodsReceipt(88, {
+          items: [{ po_item_id: 101, quantity: 5 }],
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: expect.stringMatching(/phiếu nhập của PO gộp/i),
+      });
+
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
+      expect(mockInventoryService.createDraftReceipt).not.toHaveBeenCalled();
+      expect(mockInventoryService.confirmReceipt).not.toHaveBeenCalled();
+      expect(mockGrRepo.update).not.toHaveBeenCalled();
+      expect(mockPoRepo.save).not.toHaveBeenCalled();
+    });
   });
 
   it('blocks changing an outsourcing PO supplier after materials have been issued', async () => {

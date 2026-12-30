@@ -1517,8 +1517,16 @@ export class PurchasingService {
     }
 
     async createGoodsReceipt(poId: number, data: any) {
+        const pooledDirectReceiveError =
+            'Không thể nhập kho trực tiếp cho đơn mua gộp; vui lòng nhập kho qua phiếu nhập của PO gộp.';
         const clientRequestId = normalizeClientRequestId(data?.client_request_id);
-        if (!clientRequestId) throw new BadRequestException('Cần client_request_id để nhập kho từ đơn mua');
+        if (!clientRequestId) {
+            const po = await this.poRepo.findOne({ where: { id: Number(poId) } });
+            if (po?.type === POType.POOLED) {
+                throw new BadRequestException(pooledDirectReceiveError);
+            }
+            throw new BadRequestException('Cần client_request_id để nhập kho từ đơn mua');
+        }
         const fingerprint = canonicalClientRequestFingerprint({
             poId: Number(poId),
             code: data.code ?? null,
@@ -1547,6 +1555,9 @@ export class PurchasingService {
             const { locked } = await this.lockPaymentOrders([{ id: poId }], manager, { lockReceiptPlan: true, includeSiblings: true });
             const po = locked.get(Number(poId));
             if (!po) throw new NotFoundException('PO not found');
+            if (po.type === POType.POOLED) {
+                throw new BadRequestException(pooledDirectReceiveError);
+            }
 
             if (!PurchasingService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
                 throw new BadRequestException(
@@ -2289,7 +2300,7 @@ export class PurchasingService {
         if (!supplier) throw new NotFoundException('Không tìm thấy Supplier hoặc link đã hết hạn');
 
         const pos = await this.poRepo.find({
-            where: { supplier_id: supplier.id },
+            where: { supplier_id: supplier.id, status: Not(POStatus.DRAFT) },
             relations: ['items', 'items.product', 'items.material', 'child_pos', 'child_pos.items', 'child_pos.items.product', 'child_pos.items.material'],
             order: { created_at: 'DESC' }
         });
