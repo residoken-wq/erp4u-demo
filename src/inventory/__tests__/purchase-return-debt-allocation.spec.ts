@@ -230,4 +230,137 @@ describe('Purchase return debt allocations', () => {
     const ret = { id: 16, po_id: 1, supplier_id: 1, status: 'STOCK_CONFIRMED', items: [] };
     expect(await service.loadDebtAllocationInputs(ret, { po_breakdown: [{ po_id: 1 }] }, manager)).toBeNull();
   });
+
+  describe('receipt price higher than PO with partial return and replacement', () => {
+    const pricedPo = (id: number, qty: number, poPrice: number, total = qty * poPrice, parent_po_id?: number) => ({
+      id,
+      supplier_id: 1,
+      type: 'MATERIAL',
+      status: 'CONFIRMED',
+      po_code: 'PO-PRICE-' + id,
+      total_amount: total,
+      paid_amount: 0,
+      created_at: new Date('2026-02-01'),
+      ...(parent_po_id ? { parent_po_id } : {}),
+      items: [{ id: id * 10, quantity: qty, unit_price: poPrice }],
+    });
+    const pricedReceipt = (id: number, poId: number, poItemId: number, qty: number, unitPrice: number, shipping = 0) => ({
+      id,
+      po_id: poId,
+      status: GoodsReceiptStatus.COMPLETED,
+      shipping_fee: shipping,
+      payable_amount: qty * unitPrice,
+      items: [{ id: id * 100, po_item_id: poItemId, quantity: qty, return_snapshot: { unit_price: unitPrice, vat_rate: 0 } }],
+    });
+    const pricedReturn = (id: number, poId: number, poItemId: number, qty: number, unitPrice: number, shippingRefund = 0, childPoId?: number) => ({
+      id,
+      po_id: poId,
+      supplier_id: 1,
+      status: 'COMPLETED',
+      return_type: 'VENDOR_RETURN',
+      shipping_fee_refund: shippingRefund,
+      total_amount: qty * unitPrice + shippingRefund,
+      total_goods_amount: qty * unitPrice,
+      items: [{ id: id * 100, po_item_id: poItemId, ...(childPoId ? { child_po_id: childPoId } : {}), quantity: qty, unit_price: unitPrice, subtotal: qty * unitPrice, source_vat_rate: 0 }],
+    });
+
+    it.each([
+      {
+        name: 'PO 10x100, nhập 10x120, không trả => 1000',
+        receipts: [[10, 120, 0]],
+        returns: [],
+        expected: 1000,
+      },
+      {
+        name: 'PO 10x100, nhập 10x120, trả 4x120, chưa nhập bù => 720',
+        receipts: [[10, 120, 0]],
+        returns: [[4, 120, 0]],
+        expected: 720,
+      },
+      {
+        name: 'PO 10x100, nhập 10x120, trả 4x120, nhập bù 4x120 => 1000',
+        receipts: [[10, 120, 0], [4, 120, 0]],
+        returns: [[4, 120, 0]],
+        expected: 1000,
+      },
+      {
+        name: 'PO 10x100, nhập 10x120, trả 4x120, nhập bù giá PO 4x100 => 1000',
+        receipts: [[10, 120, 0], [4, 100, 0]],
+        returns: [[4, 120, 0]],
+        expected: 1000,
+      },
+      {
+        name: 'nhập nhiều lần: 6x120, trả 4x120, nhập bù 4x120 => 720',
+        receipts: [[6, 120, 0], [4, 120, 0]],
+        returns: [[4, 120, 0]],
+        expected: 720,
+      },
+      {
+        name: 'nhập nhiều lần + bù giá PO: 6x120, trả 4x120, nhập bù 4x100 => 640',
+        receipts: [[6, 120, 0], [4, 100, 0]],
+        returns: [[4, 120, 0]],
+        expected: 640,
+      },
+      {
+        name: 'giá thấp hơn PO: 10x80, trả 4x80, nhập bù 4x80 => 800',
+        receipts: [[10, 80, 0], [4, 80, 0]],
+        returns: [[4, 80, 0]],
+        expected: 800,
+      },
+      {
+        name: 'có ship PNK & ship hoàn: 6x120 (ship 50), trả 4x120 (hoàn ship 30), nhập bù 4x120 => 690',
+        receipts: [[6, 120, 50], [4, 120, 0]],
+        returns: [[4, 120, 30]],
+        expected: 690,
+      },
+    ])('$name', async ({ receipts, returns, expected }) => {
+      const po = pricedPo(1, 10, 100);
+      setup(
+        [po],
+        returns.map(([qty, price, ship], idx) => pricedReturn(30 + idx, 1, 10, qty, price, ship)),
+      );
+      repos.GoodsReceipt.rows.splice(
+        0,
+        1,
+        ...receipts.map(([qty, price, ship], idx) => pricedReceipt(1 + idx, 1, 10, qty, price, ship)),
+      );
+      await checkBalances([expected]);
+    });
+
+    it.each([
+      ['2026-12-30T10:00:00+07:00', 520],
+      ['2026-12-31T00:00:00+07:00', 720],
+    ])('phiếu trả hoàn tất %s => nợ %i (đơn cũ giữ nguyên số)', async (completed_at, expected) => {
+      setup([pricedPo(1, 10, 100)], [{ ...pricedReturn(30, 1, 10, 4, 120), completed_at: new Date(completed_at) }]);
+      repos.GoodsReceipt.rows.splice(0, 1, pricedReceipt(1, 1, 10, 10, 120));
+      await checkBalances([expected]);
+    });
+
+    it('PO gộp: nhập gộp giá cao hơn PO, trả 1 phần và nhập bù vẫn khớp nợ từng PO con', async () => {
+      const child1 = pricedPo(1, 10, 100, 1000, 3);
+      const child2 = pricedPo(2, 10, 100, 1000, 3);
+      const pool = { ...pricedPo(3, 0, 0, 2000), type: 'POOLED', items: [], child_pos: [child1, child2] };
+      setup(
+        [child1, child2, pool],
+        [pricedReturn(40, 3, 10, 4, 120, 0, 1)],
+      );
+      repos.GoodsReceipt.rows.splice(
+        0,
+        repos.GoodsReceipt.rows.length,
+        {
+          id: 1,
+          po_id: 3,
+          status: GoodsReceiptStatus.COMPLETED,
+          shipping_fee: 0,
+          payable_amount: 1720,
+          items: [
+            { id: 101, po_item_id: 10, quantity: 6, return_snapshot: { unit_price: 120, vat_rate: 0 } },
+            { id: 102, po_item_id: 20, quantity: 10, return_snapshot: { unit_price: 100, vat_rate: 0 } },
+          ],
+        },
+        pricedReceipt(2, 3, 10, 4, 120, 0),
+      );
+      await checkBalances([720, 1000], 1720);
+    });
+  });
 });

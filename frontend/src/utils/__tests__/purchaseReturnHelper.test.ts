@@ -4,8 +4,10 @@ import {
   PURCHASE_RETURN_STATUS_META,
   allocatePooledReturnByChildPo,
   aggregateSupplierReturnMetrics,
+  buildPooledChildItemOptions,
   computeDisplayReturnableQty,
   computePurchaseReturnSettlementPreview,
+  formatPooledChildItemLabel,
   getPurchaseReturnAvailableActions,
   validateMaterialReturnDraftSelection,
   validateVendorReturnDraftSelection,
@@ -320,4 +322,35 @@ test('aggregateSupplierReturnMetrics sums debt offset, awaiting settlement, and 
     awaitingSettlementCount: 1,
     totalReturnsCount: 3,
   });
+});
+
+test('buildPooledChildItemOptions splits child PO lines by po_item_id and formats PO con + unit price', () => {
+  const options = buildPooledChildItemOptions(
+    { material_id: 20, product_id: null },
+    [
+      {
+        id: 101,
+        po_code: 'PO-CON-1',
+        items: [
+          { po_item_id: 111, material_id: 20, unit_price: 20000, received_quantity: 10, returnable_quantity: 10 },
+          { po_item_id: 119, material_id: 99, unit_price: 50000, received_quantity: 5, returnable_quantity: 5 },
+        ],
+      },
+      {
+        id: 102,
+        po_code: 'PO-CON-2',
+        items: [
+          { po_item_id: 112, material_id: 20, unit_price: 25000, received_quantity: 6, returnable_quantity: 6 },
+        ],
+      },
+    ],
+  );
+  assert.equal(options.length, 2);
+  assert.deepEqual(
+    options.map((o) => ({ value: o.value, child_po_id: o.child_po_id, unit_price: o.unit_price, label: o.label })),
+    [
+      { value: 111, child_po_id: 101, unit_price: 20000, label: formatPooledChildItemLabel('PO-CON-1', 20000) },
+      { value: 112, child_po_id: 102, unit_price: 25000, label: formatPooledChildItemLabel('PO-CON-2', 25000) },
+    ],
+  );
 });

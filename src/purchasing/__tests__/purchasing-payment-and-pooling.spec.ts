@@ -329,7 +329,7 @@ describe('Purchasing Payment & Pooling Logic', () => {
         await expect(service.getPooledAggregate(40)).rejects.toThrow(BadRequestException);
       });
 
-      it('aggregates items across child POs, picks max unit_price, computes remaining, and merges packing lists', async () => {
+      it('splits items with different prices across child POs, keeps real subtotals, and merges packing lists', async () => {
         seedOrders([
           {
             id: 50,
@@ -386,17 +386,24 @@ describe('Purchasing Payment & Pooling Logic', () => {
         const agg = await service.getPooledAggregate(50);
 
         expect(agg.pooled_po.child_count).toBe(2);
-        expect(agg.aggregated_items).toHaveLength(2);
+        expect(agg.aggregated_items).toHaveLength(3);
 
-        const matItem = agg.aggregated_items.find((i: any) => i.material_id === 101);
-        expect(matItem).toMatchObject({
-          total_ordered: 30,
-          total_subtotal: 700000,
-          unit_price: 25000,
-          remaining: 30,
-          po_sources: ['PO-51', 'PO-52'],
+        const lowItem = agg.aggregated_items.find((i: any) => i.material_id === 101 && i.unit_price === 20000);
+        const highItem = agg.aggregated_items.find((i: any) => i.material_id === 101 && i.unit_price === 25000);
+        expect(lowItem).toMatchObject({
+          total_ordered: 10,
+          total_subtotal: 200000,
+          unit_price: 20000,
+          remaining: 10,
+          po_sources: ['PO-51'],
         });
-        expect(matItem.po_details).toHaveLength(2);
+        expect(highItem).toMatchObject({
+          total_ordered: 20,
+          total_subtotal: 500000,
+          unit_price: 25000,
+          remaining: 20,
+          po_sources: ['PO-52'],
+        });
 
         expect(agg.aggregated_packing_list).toHaveLength(1);
         expect(agg.aggregated_packing_list[0]).toMatchObject({
@@ -405,6 +412,107 @@ describe('Purchasing Payment & Pooling Logic', () => {
           n1: '5',
           note: 'Lô A; Lô B',
         });
+      });
+
+      it('splits items with different prices, merges same-price items, computes real delivered from COMPLETED receipts, and preserves subtotal', async () => {
+        const mockGrRepo = {
+          find: jest.fn().mockResolvedValue([
+            {
+              id: 700,
+              po_id: 50,
+              status: 'COMPLETED',
+              items: [
+                { po_item_id: 511, material_id: 101, quantity: 4 },
+                { po_item_id: 521, material_id: 101, quantity: 5 },
+                { po_item_id: 531, material_id: 101, quantity: 3 },
+              ],
+            },
+          ]),
+        };
+        (service as any).grRepo = mockGrRepo;
+        seedOrders([
+          {
+            id: 50,
+            po_code: 'POOLED-50',
+            type: POType.POOLED,
+            total_amount: 950000,
+            supplier: { id: 1, name: 'NCC Test 01' },
+            packing_list_details: [],
+            child_pos: [
+              {
+                id: 51,
+                po_code: 'PO-51',
+                items: [
+                  {
+                    id: 511,
+                    material_id: 101,
+                    material: { name: 'Vải Cotton Test', code: 'MAT-101', unit: 'm', conversion_factor: 1 },
+                    quantity: 10,
+                    unit_price: 20000,
+                    subtotal: 200000,
+                  },
+                ],
+                packing_list_details: [
+                  { material_id: 101, material_name: 'Vải Cotton Test', quantity: 10, n1: '2', note: 'Lô A' },
+                ],
+              },
+              {
+                id: 52,
+                po_code: 'PO-52',
+                items: [
+                  {
+                    id: 521,
+                    material_id: 101,
+                    material: { name: 'Vải Cotton Test', code: 'MAT-101', unit: 'm', conversion_factor: 1 },
+                    quantity: 20,
+                    unit_price: 25000,
+                    subtotal: 500000,
+                  },
+                ],
+                packing_list_details: [
+                  { material_id: 101, material_name: 'Vải Cotton Test', quantity: 20, n1: '3', note: 'Lô B' },
+                ],
+              },
+              {
+                id: 53,
+                po_code: 'PO-53',
+                items: [
+                  {
+                    id: 531,
+                    material_id: 101,
+                    material: { name: 'Vải Cotton Test', code: 'MAT-101', unit: 'm', conversion_factor: 1 },
+                    quantity: 10,
+                    unit_price: 25000,
+                    subtotal: 250000,
+                  },
+                ],
+              },
+            ],
+          },
+        ]);
+
+        const agg = await service.getPooledAggregate(50);
+        expect(agg.aggregated_items).toHaveLength(2);
+        const lowPriceRow = agg.aggregated_items.find((i: any) => i.unit_price === 20000);
+        const highPriceRow = agg.aggregated_items.find((i: any) => i.unit_price === 25000);
+        expect(lowPriceRow).toMatchObject({
+          unit_price: 20000,
+          total_ordered: 10,
+          total_subtotal: 200000,
+          total_delivered: 4,
+          remaining: 6,
+          po_sources: ['PO-51'],
+        });
+        expect(highPriceRow).toMatchObject({
+          unit_price: 25000,
+          total_ordered: 30,
+          total_subtotal: 750000,
+          total_delivered: 8,
+          remaining: 22,
+          po_sources: ['PO-52', 'PO-53'],
+        });
+        const totalSub = agg.aggregated_items.reduce((s: number, i: any) => s + Number(i.total_subtotal), 0);
+        expect(totalSub).toBe(950000);
       });
 
       it('returns empty aggregated arrays when pooled PO has no child_pos', async () => {

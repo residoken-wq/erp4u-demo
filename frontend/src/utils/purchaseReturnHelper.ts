@@ -96,8 +96,68 @@ export interface PooledChildPoSummary {
   po_code: string;
   items: Array<{
     po_item_id: number;
+    material_id?: number | null;
+    product_id?: number | null;
+    unit_price?: number;
+    po_unit_price?: number;
+    received_quantity?: number;
     returnable_quantity: number;
   }>;
+}
+
+export interface PooledChildItemOption {
+  value: number;
+  label: string;
+  child_po_id: number;
+  child_po_code: string;
+  po_item_id: number;
+  unit_price: number;
+  received_quantity: number;
+  returnable_quantity: number;
+}
+
+export function formatPooledChildItemLabel(
+  childPoCode: string,
+  unitPrice: number,
+): string {
+  return `${childPoCode} — ${Number(unitPrice || 0).toLocaleString('vi-VN')} ₫`;
+}
+
+/**
+ * Tạo danh sách lựa chọn dòng PO con kèm đơn giá cho một dòng hàng trên PO gộp.
+ */
+export function buildPooledChildItemOptions(
+  line: { material_id?: number | null; product_id?: number | null },
+  childPos: PooledChildPoSummary[],
+): PooledChildItemOption[] {
+  const options: PooledChildItemOption[] = [];
+  for (const child of childPos || []) {
+    for (const it of child.items || []) {
+      const matchesMaterial =
+        line.material_id != null &&
+        it.material_id != null &&
+        Number(it.material_id) === Number(line.material_id);
+      const matchesProduct =
+        line.product_id != null &&
+        it.product_id != null &&
+        Number(it.product_id) === Number(line.product_id);
+      if ((line.material_id != null || line.product_id != null) && !matchesMaterial && !matchesProduct) {
+        continue;
+      }
+      const unitPrice = Number(it.unit_price || it.po_unit_price || 0);
+      options.push({
+        value: Number(it.po_item_id),
+        label: formatPooledChildItemLabel(child.po_code, unitPrice),
+        child_po_id: Number(child.id),
+        child_po_code: child.po_code,
+        po_item_id: Number(it.po_item_id),
+        unit_price: unitPrice,
+        received_quantity: Number(it.received_quantity || 0),
+        returnable_quantity: Number(it.returnable_quantity || 0),
+      });
+    }
+  }
+  return options;
 }
 
 /**

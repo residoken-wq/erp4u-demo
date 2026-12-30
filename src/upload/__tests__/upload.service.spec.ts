@@ -1083,4 +1083,54 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       expect.objectContaining({ row: 3, customer_code: 'KH002', amount: -2000000, as_of_date: null, operation: 'create' }),
     ], expect.objectContaining({ groupId: 1 }));
   });
+
+  it('importSuppliers only sets debt on create, keeps debt on existing, warns when debt differs, and treats duplicate code in same file as existing', async () => {
+    const { service, supplierRepo } = createHarness();
+    const existingRecord = { id: 10, code: 'NCC-OLD', name: 'Cũ', debt: 500000 };
+    const createdRecords = new Map<string, any>();
+    supplierRepo.findOne.mockImplementation(async ({ where }: any) => {
+      if (where.code === 'NCC-OLD') return existingRecord;
+      return createdRecords.get(where.code) ?? null;
+    });
+    supplierRepo.save.mockImplementation(async (d: any) => {
+      const saved = { id: 20 + createdRecords.size, ...d };
+      createdRecords.set(d.code, saved);
+      return saved;
+    });
+
+    const buf = await buildWorkbookBuffer(
+      ['Code', 'Name', 'Phone', 'Debt'],
+      [
+        ['NCC-OLD', 'Mới 1', '0900000011', 800000],
+        ['NCC-OLD', 'Mới 2', '0900000012', 500000],
+        ['NCC-OLD', 'Mới 3', '0900000013', ''],
+        ['NCC-NEW', 'Tạo mới', '0900000021', 100000],
+        ['NCC-NEW', 'Trùng mã trong file', '0900000022', 200000],
+      ],
+    );
+
+    const res: any = await service.importSuppliers(buf);
+    expect(res.count).toBe(5);
+    expect(res.errors).toEqual([]);
+    expect(supplierRepo.save).toHaveBeenCalledTimes(1);
+    expect(supplierRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'NCC-NEW', debt: 100000 }),
+    );
+    expect(supplierRepo.update).toHaveBeenCalledTimes(4);
+    for (const [, updatePayload] of supplierRepo.update.mock.calls) {
+      expect(updatePayload).not.toHaveProperty('debt');
+    }
+    expect(supplierRepo.update.mock.calls[0]).toEqual([
+      10,
+      expect.objectContaining({ code: 'NCC-OLD', name: 'Mới 1', phone: '0900000011' }),
+    ]);
+    expect(supplierRepo.update.mock.calls[3]).toEqual([
+      20,
+      expect.objectContaining({ code: 'NCC-NEW', name: 'Trùng mã trong file', phone: '0900000022' }),
+    ]);
+    expect(res.warnings).toEqual([
+      { row: 2, code: 'NCC-OLD', warning: 'Nhà cung cấp đã có, bỏ qua cột công nợ' },
+      { row: 6, code: 'NCC-NEW', warning: 'Nhà cung cấp đã có, bỏ qua cột công nợ' },
+    ]);
+  });
 });
