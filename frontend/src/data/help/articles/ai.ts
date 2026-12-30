@@ -275,7 +275,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "frontend/src/components/copilot/DraftCard.tsx:168",
             "frontend/src/components/copilot/draftApi.ts:77",
             "frontend/src/App.tsx:621",
-            "frontend/src/pages/PurchasingPage.tsx:2273",
+            "frontend/src/pages/PurchasingPage.tsx:2265",
             "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:120",
             "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:223",
         ],
