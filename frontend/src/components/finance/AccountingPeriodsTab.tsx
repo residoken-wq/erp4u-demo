@@ -1,4 +1,4 @@
-import { vnCalendarDay, formatVnDateTime } from '../../utils/dateUtils';
+import { vnCalendarDay, formatVnDate, formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -504,6 +504,7 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
                 {
                   title: 'Ngày',
                   dataIndex: 'date',
+                  render: (date: string) => formatVnDate(date),
                   width: 105,
                 },
                 {
