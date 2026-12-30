@@ -15,6 +15,11 @@ import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { brandColors } from '../theme/brand';
 import { hasPermission } from '../utils/permissions';
+import {
+    RBAC_REPORT_TRUNCATED_EXPORT_WARNING,
+    RBAC_REPORT_TRUNCATED_VIEW_WARNING,
+    normalizeRbacReportPayload,
+} from '../utils/rbacReportHelpers';
 
 const { Title, Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
@@ -116,6 +121,7 @@ const RbacLogPage: React.FC = () => {
 
     // Reports (Tab 2 - Aggregated)
     const [reports, setReports] = useState<RbacReportItem[]>([]);
+    const [reportsTruncated, setReportsTruncated] = useState(false);
     const [reportsLoading, setReportsLoading] = useState(false);
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([
         dayjs().subtract(7, 'day').startOf('day'),
@@ -175,9 +181,9 @@ const RbacLogPage: React.FC = () => {
                     decision: decisionFilter !== 'ALL' ? decisionFilter : undefined
                 }
             });
-            if (Array.isArray(res.data)) {
-                setReports(res.data);
-            }
+            const normalized = normalizeRbacReportPayload<RbacReportItem>(res.data);
+            setReports(normalized.items);
+            setReportsTruncated(normalized.truncated);
         } catch (err: any) {
             message.error(err.response?.data?.message || 'Lỗi tải báo cáo phân quyền RBAC');
         } finally {
@@ -312,7 +318,11 @@ const RbacLogPage: React.FC = () => {
 
             const buffer = await workbook.xlsx.writeBuffer();
             saveAs(new Blob([buffer]), `RBAC_Report_${formatVnDateTime(new Date(), '', 'YYYYMMDD_HHmmss')}.xlsx`);
-            message.success('Xuất file Excel thành công');
+            if (reportsTruncated) {
+                message.warning(RBAC_REPORT_TRUNCATED_EXPORT_WARNING);
+            } else {
+                message.success('Xuất file Excel thành công');
+            }
         } catch (err) {
             console.error('Lỗi xuất Excel:', err);
             message.error('Không thể xuất file Excel');
@@ -814,6 +824,15 @@ const RbacLogPage: React.FC = () => {
                                             </Button>
                                         </Col>
                                     </Row>
+
+                                    {reportsTruncated && (
+                                        <Alert
+                                            type="warning"
+                                            showIcon
+                                            message={RBAC_REPORT_TRUNCATED_VIEW_WARNING}
+                                            style={{ marginBottom: 16 }}
+                                        />
+                                    )}
 
                                     <Table
                                         dataSource={reports}

@@ -218,7 +218,9 @@
     "src/components/system/__tests__/ChatbotConfigTab.test.ts",
     "src/utils/__tests__/znsConfig.test.ts",
     "src/utils/__tests__/poPackingList.test.ts",
-    "src/utils/__tests__/exportTotalsAndDates.test.ts"
+    "src/utils/__tests__/exportTotalsAndDates.test.ts",
+    "src/utils/__tests__/printSheetHelpers.test.ts",
+    "src/utils/__tests__/rbacReportHelpers.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

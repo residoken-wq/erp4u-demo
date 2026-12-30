@@ -257,9 +257,11 @@ describe('RbacAccessLogService', () => {
       const logRepo = { createQueryBuilder: jest.fn(() => qb) };
       const service = new RbacAccessLogService(logRepo as any);
 
-      await expect(service.getReport('2026-12-01', '2026-12-07', 'DENY_NO_PERM')).resolves.toEqual([
-        { method: 'GET', route: '/api/x', count: 5 },
-      ]);
+      await expect(service.getReport('2026-12-01', '2026-12-07', 'DENY_NO_PERM')).resolves.toEqual({
+        items: [{ method: 'GET', route: '/api/x', count: 5 }],
+        truncated: false,
+      });
+      expect(qb.limit).toHaveBeenCalledWith(1001);
       expect(qb.andWhere).toHaveBeenCalledWith('log.created_at >= :from', {
         from: new Date('2026-12-01'),
       });
@@ -271,11 +273,47 @@ describe('RbacAccessLogService', () => {
       });
 
       qb.andWhere.mockClear();
-      await service.getReport(undefined, '2026-12-07T12:00:00.000Z', 'ALL');
+      await expect(service.getReport(undefined, '2026-12-07T12:00:00.000Z', 'ALL')).resolves.toEqual({
+        items: [{ method: 'GET', route: '/api/x', count: 5 }],
+        truncated: false,
+      });
       expect(qb.andWhere).toHaveBeenCalledTimes(1);
       expect(qb.andWhere).toHaveBeenCalledWith('log.created_at <= :to', {
         to: new Date('2026-12-07T12:00:00.000Z'),
       });
+    });
+
+    it('returns truncated=true and slices to 1000 items when 1001 rows are returned', async () => {
+      const rows = Array.from({ length: 1001 }, (_, i) => ({
+        method: 'GET',
+        route: `/api/r${i}`,
+        count: 1001 - i,
+      }));
+      const qb = makeQueryBuilder(rows);
+      const logRepo = { createQueryBuilder: jest.fn(() => qb) };
+      const service = new RbacAccessLogService(logRepo as any);
+
+      const res = await service.getReport();
+      expect(qb.limit).toHaveBeenCalledWith(1001);
+      expect(res.truncated).toBe(true);
+      expect(res.items).toHaveLength(1000);
+      expect(res.items[0]).toEqual(rows[0]);
+      expect(res.items[999]).toEqual(rows[999]);
+    });
+
+    it('returns truncated=false when exactly 1000 rows are returned', async () => {
+      const rows = Array.from({ length: 1000 }, (_, i) => ({
+        method: 'GET',
+        route: `/api/r${i}`,
+        count: 1000 - i,
+      }));
+      const qb = makeQueryBuilder(rows);
+      const logRepo = { createQueryBuilder: jest.fn(() => qb) };
+      const service = new RbacAccessLogService(logRepo as any);
+
+      const res = await service.getReport();
+      expect(res.truncated).toBe(false);
+      expect(res.items).toHaveLength(1000);
     });
 
     it('queries unclassified routes ordered by hit_count', async () => {

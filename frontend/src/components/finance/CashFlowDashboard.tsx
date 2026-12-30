@@ -8,6 +8,7 @@ import {
 import { Line, Area } from '@ant-design/plots';
 import api from '../../utils/api';
 import { formatCompactVnd } from '../../utils/chartHelpers';
+import { RECEIVABLES_EXCEL_HEADERS, buildReceivablesWorkbook } from './receivablesExport';
 import dayjs from 'dayjs';
 
 interface CashFlowSummary {
@@ -249,7 +250,7 @@ const CashFlowDashboard: React.FC = () => {
         </Card>
     );
 
-    const debtHeaders = ['Khách hàng', 'Mã đơn', 'Giá trị sau trả hàng', 'Còn nợ'];
+    const debtHeaders = RECEIVABLES_EXCEL_HEADERS;
     const debtRows = receivables.flatMap(customer => customer.orders.map(order => [
         customer.customer_name, order.order_code, order.amount, order.remaining,
     ]));
@@ -259,11 +260,7 @@ const CashFlowDashboard: React.FC = () => {
             const [{ default: ExcelJS }, { saveAs }] = await Promise.all([
                 import('exceljs'), import('file-saver'),
             ]);
-            const workbook = new ExcelJS.Workbook();
-            const sheet = workbook.addWorksheet('Công nợ phải thu');
-            sheet.addRow(debtHeaders).font = { bold: true };
-            sheet.addRows(debtRows);
-            [36, 22, 24, 18].forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
+            const workbook = buildReceivablesWorkbook(ExcelJS, debtRows);
             const file = await workbook.xlsx.writeBuffer();
             saveAs(new Blob([file], {
                 type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

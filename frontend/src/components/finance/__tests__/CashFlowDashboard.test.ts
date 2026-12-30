@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import ExcelJS from 'exceljs';
+import { buildReceivablesWorkbook } from '../receivablesExport.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = readFileSync(resolve(root, 'components/finance/CashFlowDashboard.tsx'), 'utf8');
@@ -23,4 +25,34 @@ test('CashFlowDashboard loads chart and alerts?include=sources (2 GETs instead o
     assert.match(source, /setPayables\(alertSourcesRes\.data\.payables\)/);
     assert.match(source, /setAlerts\(alertSourcesRes\.data\.alerts\)/);
     assert.match(source, /catch \(e\) \{\s*console\.error\('Error fetching cash flow data:', e\);/);
+});
+
+test('buildReceivablesWorkbook formats money columns with #,##0 and appends total row summing the listed rows', () => {
+    const workbook = buildReceivablesWorkbook(
+        ExcelJS,
+        [
+            ['=Khách hàng Demo 01', 'SO-001', 1500000, 500000],
+            ['Khách hàng Demo 02', 'SO-002', 2000000, 1250000],
+        ],
+    );
+
+    const sheet = workbook.getWorksheet('Công nợ phải thu');
+    assert.ok(sheet);
+    assert.equal(sheet.getColumn(3).numFmt, '#,##0');
+    assert.equal(sheet.getColumn(4).numFmt, '#,##0');
+
+    const row1 = sheet.getRow(2);
+    assert.equal(row1.getCell(1).value, "'=Khách hàng Demo 01");
+    assert.equal(row1.getCell(3).value, 1500000);
+    assert.equal(row1.getCell(3).numFmt, '#,##0');
+    assert.equal(row1.getCell(4).value, 500000);
+    assert.equal(row1.getCell(4).numFmt, '#,##0');
+
+    const totalRow = sheet.getRow(4);
+    assert.equal(totalRow.getCell(1).value, 'Tổng cộng');
+    assert.equal(totalRow.getCell(3).value, 3500000);
+    assert.equal(totalRow.getCell(3).numFmt, '#,##0');
+    assert.equal(totalRow.getCell(4).value, 1750000);
+    assert.equal(totalRow.getCell(4).numFmt, '#,##0');
+    assert.equal(totalRow.font?.bold, true);
 });
