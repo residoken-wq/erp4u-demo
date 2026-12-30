@@ -296,7 +296,7 @@ const PortalPurchasePage: React.FC = () => {
                         });
                         return (
                             <Table.Summary.Row style={{ background: '#fafafa' }}>
-                                <Table.Summary.Cell index={0} colSpan={4} align="right"><b>TỔNG CỘNG</b></Table.Summary.Cell>
+                                <Table.Summary.Cell index={0} colSpan={6} align="right"><b>TỔNG CỘNG</b></Table.Summary.Cell>
                                 <Table.Summary.Cell index={1} align="right"><b style={{ fontSize: 16, color: '#272F72' }}>{total.toLocaleString()} ₫</b></Table.Summary.Cell>
                                 <Table.Summary.Cell index={2} colSpan={2} align="right"><b style={{ fontSize: 16, color: '#52c41a' }}>{actualTotal.toLocaleString()} ₫</b></Table.Summary.Cell>
                                 <Table.Summary.Cell index={3}></Table.Summary.Cell>
