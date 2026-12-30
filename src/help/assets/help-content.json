@@ -4777,7 +4777,7 @@
     {
       "id": "FAQ-051",
       "type": "troubleshooting",
-      "status": "review",
+      "status": "approved",
       "title": "Nhóm Sản xuất có thể tạo, sửa và xóa thiết kế không?",
       "category": "DESIGN",
       "categoryName": "Thiết Kế & In Thêu",
@@ -4938,7 +4938,7 @@
     {
       "id": "FAQ-052",
       "type": "troubleshooting",
-      "status": "review",
+      "status": "approved",
       "title": "Vì sao không thấy nút thêm/sửa mốc, không xoá được công việc hoặc không xem được nhật ký công việc?",
       "category": "ALL",
       "categoryName": "Dự án",
@@ -5998,11 +5998,11 @@
       "steps": [
         {
           "title": "Mở mục Cách tính giá vốn",
-          "description": "Vào “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Cách tính giá vốn”. Màn hình hiển thị cách hệ thống đang tính cho 3 loại hàng: Nguyên vật liệu mua vào, Hàng gia công ngoài và Hàng tự sản xuất."
+          "description": "Vào “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Cách tính giá vốn”. Tài khoản chỉ có quyền công thức giá vốn (ví dụ Kế toán) vẫn thấy menu “Cài đặt hệ thống” nhưng chỉ có mục này. Màn hình hiển thị cách hệ thống đang tính cho 3 loại hàng: Nguyên vật liệu mua vào, Hàng gia công ngoài và Hàng tự sản xuất."
         },
         {
           "title": "Chọn cách tính cho từng loại hàng",
-          "description": "Với mỗi loại hàng, chọn cách tính phù hợp (như Bình quân tồn kho, Theo giá nhập gần nhất hoặc Theo giá thành định mức) kèm ví dụ số minh hoạ trực tiếp. Bấm “Đổi” để mở tuỳ chọn cho Hàng gia công ngoài hoặc Hàng tự sản xuất. Nếu chưa cài công thức, hệ thống giữ nguyên giá vốn hiện có.",
+          "description": "Với mỗi loại hàng, chọn cách tính phù hợp (như Bình quân tồn kho, Theo giá nhập gần nhất hoặc Theo giá thành định mức) kèm ví dụ số minh hoạ trực tiếp. Bấm “Đổi” ở loại hàng muốn chỉnh để mở các tuỳ chọn, bấm “Thu gọn” để đóng lại. Loại “Nguyên vật liệu mua vào” áp dụng cả cho hàng hoá mua từ nhà cung cấp. Nếu chưa cài công thức, hệ thống giữ nguyên giá vốn hiện có.",
           "tip": "Nếu loại hàng đang dùng công thức tự soạn trước đó, màn hình hiển thị “Công thức riêng” kèm nút “Xem trong Nâng cao” và không tự ghi đè khi bạn chưa chọn cách khác."
         },
         {
@@ -11268,7 +11268,7 @@
       "id": "GS-001",
       "legacyId": "intro",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE"
       ],
@@ -11965,7 +11965,7 @@
     {
       "id": "GS-012",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE"
       ],
@@ -12207,7 +12207,7 @@
       "estimatedReadTime": "1 phút",
       "updatedAt": "30/11/2026",
       "type": "reference",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "DESIGN"
       ],
@@ -12253,7 +12253,7 @@
       "id": "PRD-010",
       "legacyId": "mrp-nesting",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE"
       ],
@@ -12374,7 +12374,7 @@
       "id": "PRD-025",
       "legacyId": "qc-guide",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "PRODUCTION",
@@ -12462,7 +12462,7 @@
       "id": "SAL-023",
       "legacyId": "sales-easyinvoice",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES"
       ],
@@ -12557,7 +12557,7 @@
       "id": "SAL-007",
       "legacyId": "sales-order-detail-full-guide",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES"
       ],
@@ -13310,7 +13310,7 @@
       "id": "FIN-013",
       "legacyId": "finance-supplier-payment",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "INVENTORY",
@@ -13421,7 +13421,7 @@
       "id": "INV-002",
       "legacyId": "inventory-guide",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "INVENTORY"
       ],
@@ -13640,7 +13640,7 @@
     {
       "id": "PRD-001",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "INVENTORY"
@@ -13747,7 +13747,7 @@
       "id": "PRD-011",
       "legacyId": "mrp-guide",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "PRODUCTION"
@@ -13824,7 +13824,7 @@
       "id": "PRD-017",
       "legacyId": "mrp-tracking",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "PRODUCTION"
@@ -15895,7 +15895,7 @@
     {
       "id": "SAL-008",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES"
       ],
@@ -16059,7 +16059,7 @@
     {
       "id": "SAL-028",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES"
       ],
@@ -19279,7 +19279,7 @@
     {
       "id": "FIN-023",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "FINANCE"
       ],
@@ -20750,7 +20750,7 @@
       "estimatedReadTime": "3 phút",
       "updatedAt": "07/12/2026",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "DESIGN"
       ],
@@ -20895,11 +20895,11 @@
       "steps": [
         {
           "title": "Mở đơn và chọn gửi demo",
-          "description": "Từ tab “Đơn Thiết Kế”, bấm “Chi tiết” trên đơn của Khách hàng Test 01. Tại khung “Cập nhật Tiến độ”, bấm nút “Gửi Demo cho Khách”. Trạng thái đơn được chuyển sang DEMO_SENT (Gửi Demo)."
+          "description": "Từ tab “Đơn Thiết Kế”, bấm “Chi tiết” trên đơn của Khách hàng Test 01. Tại khung “Cập nhật Tiến độ”, bấm nút “Gửi Demo cho Khách”. Trạng thái đơn được chuyển sang DEMO_SENT (Gửi Demo); hộp link chỉ mở ra khi hệ thống đã cập nhật trạng thái thành công."
         },
         {
           "title": "Sao chép link Portal gửi khách hàng",
-          "description": "Hộp “Tạo Link Gửi Khách Duyệt Mẫu” cho phép sao chép link Portal. Kiểm tra đơn có liên kết với đơn bán và mở thử link trước khi chia sẻ."
+          "description": "Hộp “Tạo Link Gửi Khách Duyệt Mẫu” cho phép sao chép link Portal. Nếu hộp hiện cảnh báo đơn chưa gắn khách hàng thì khách chưa duyệt được qua link, hãy gắn khách hàng trước khi gửi. Nếu hiện “Chưa lấy được mã link của đơn thiết kế”, tải lại trang. Mở thử link trước khi chia sẻ."
         }
       ]
     },
@@ -20919,7 +20919,7 @@
       "estimatedReadTime": "2 phút",
       "updatedAt": "07/12/2026",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "DESIGN"
       ],
@@ -21068,7 +21068,7 @@
       "estimatedReadTime": "2 phút",
       "updatedAt": "07/12/2026",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "DESIGN"
       ],
@@ -21573,7 +21573,7 @@
     {
       "id": "PJT-008",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "PROJECTS"
@@ -21828,7 +21828,7 @@
     {
       "id": "PJT-013",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE"
       ],
@@ -21960,7 +21960,7 @@
     {
       "id": "PJT-014",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "PROJECTS"
@@ -22042,7 +22042,7 @@
     {
       "id": "PJT-015",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "PROJECTS"
