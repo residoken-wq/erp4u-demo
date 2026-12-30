@@ -31,7 +31,7 @@ import { InventoryStock } from './inventory-stock.entity';
 import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
 import {
   computeReplacementExcess, describeExcess, freeReplacementError, hasFreeReplacementNote,
-  isFreeReplacementFlag, RETURN_RECEIVED_STATUSES, withFreeReplacementNote,
+  assertWithinReturned, isFreeReplacementFlag, loadReturnedQuantities, withFreeReplacementNote,
 } from '../sales/free-replacement';
 import { GoodsReceipt, GoodsReceiptStatus } from './entities/goods-receipt.entity';
 import { GoodsReceiptItem } from './entities/goods-receipt-item.entity';
@@ -2453,11 +2453,8 @@ export class InventoryService {
       const openByLine = await this.getOpenDeliveryQuantities(manager, order.id, orderItems, priorExports);
 
       // Hàng đổi có tính tiền phải lập đơn mới: đơn đã có trả hàng thì phần xuất vượt số đặt cần cờ bảo hành miễn phí.
-      const returnRepo = manager.getRepository<any>('SalesReturn');
-      const receivedReturns = returnRepo?.count
-        ? await returnRepo.count({ where: { sales_order_id: order.id, status: In([...RETURN_RECEIVED_STATUSES]) } })
-        : 0;
-      if (receivedReturns > 0) {
+      const returned = await loadReturnedQuantities(manager, order.id);
+      if (returned) {
         const otherDeliveries = await deliveries.find({
           where: { order_id: order.id, id: Not(deliveryId) },
           relations: ['items'],
@@ -2467,6 +2464,7 @@ export class InventoryService {
           const authorized = isFreeReplacementFlag(options?.isFreeReplacement)
             || hasFreeReplacementNote(delivery.note);
           if (!authorized) throw freeReplacementError();
+          assertWithinReturned(excess, returned);
           if (!hasFreeReplacementNote(delivery.note)) {
             await deliveries.update(deliveryId, { note: withFreeReplacementNote(delivery.note) });
           }

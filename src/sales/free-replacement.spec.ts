@@ -1,5 +1,5 @@
 import { SalesService } from './sales.service';
-import { computeReplacementExcess, withFreeReplacementNote, FREE_REPLACEMENT_NOTE_PREFIX } from './free-replacement';
+import { assertWithinReturned, computeReplacementExcess, withFreeReplacementNote, FREE_REPLACEMENT_NOTE_PREFIX } from './free-replacement';
 
 const order = [{ sku: 'SKU-A', quantity: 10 }];
 const d = (qty: number, status = 'DELIVERED', sku = 'SKU-A') => ({ status, items: [{ sku, quantity: qty }] });
@@ -7,11 +7,10 @@ const d = (qty: number, status = 'DELIVERED', sku = 'SKU-A') => ({ status, items
 describe('SalesService.createDelivery với phiếu trả đã nhận', () => {
   function fixture() {
     const sale = { id: 1, items: [{ ...order[0], booking_status: 'CONFIRMED' }] };
-    const received = { sales_order_id: sale.id, status: 'RECEIVED' };
+    const received = { sales_order_id: sale.id, status: 'RECEIVED', items: [{ sku: 'SKU-A', received_quantity: '2.00' }] };
     const returns = {
-      count: jest.fn(({ where }) => Promise.resolve(Number(
-        where.sales_order_id === received.sales_order_id && where.status.value.includes(received.status),
-      ))),
+      find: jest.fn(async ({ where }) => (
+        where.sales_order_id === received.sales_order_id && where.status.value.includes(received.status) ? [received] : [])),
     };
     const save = jest.fn(async delivery => delivery);
     const logAction = jest.fn();
@@ -42,6 +41,13 @@ describe('SalesService.createDelivery với phiếu trả đã nhận', () => {
     expect(logAction).not.toHaveBeenCalled();
   });
 
+  it('có cờ nhưng xuất quá số khách đã trả thì trả 400 và không lưu', async () => {
+    const { service, payload, save } = fixture();
+    await expect(service.createDelivery(1, { ...payload, items: d(3).items, is_free_replacement: true }))
+      .rejects.toMatchObject({ status: 400, message: expect.stringContaining('còn được đổi 2') });
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('có cờ lưu ghi chú bảo hành và ghi log phần vượt trong giao dịch', async () => {
     const { service, payload, save, logAction, manager } = fixture();
     await service.createDelivery(1, { ...payload, is_free_replacement: true });
@@ -50,13 +56,13 @@ describe('SalesService.createDelivery với phiếu trả đã nhận', () => {
     }));
     expect(logAction).toHaveBeenCalledWith(
       'SALES_ORDERS', 'FREE_REPLACEMENT_DELIVERY', expect.any(String), undefined, undefined, '1',
-      { new: { delivery: payload.code, excess: payload.items } }, undefined, undefined, manager,
+      { new: { delivery: payload.code, excess: [{ sku: 'SKU-A', quantity: 2, total: 2 }] } }, undefined, undefined, manager,
     );
   });
 });
 
 describe('phiếu nháp bảo hành miễn phí', () => {
-  const received = { count: async () => 1 };
+  const received = { find: async () => [{ items: [{ sku: 'SKU-A', received_quantity: 2 }] }] };
   function fixture(note: string | null, status = 'DRAFT') {
     const slip = { id: 3, code: 'PX-NHAP', status, note, items: d(2).items,
       sales_order: { id: 1, order_code: 'SO-DEMO', status: 'DELIVERED', items: order } };
@@ -69,6 +75,19 @@ describe('phiếu nháp bảo hành miễn phí', () => {
     });
     return { service, slip };
   }
+
+  it('phiếu chờ xuất chỉ sửa ghi chú vẫn giữ dấu bảo hành', async () => {
+    const { service, slip } = fixture('[Bảo hành miễn phí] Demo', 'PENDING_EXPORT');
+    await service.updateDelivery(3, { note: 'Ghi chú mới' });
+    expect(slip.note).toBe(`${FREE_REPLACEMENT_NOTE_PREFIX} Ghi chú mới`);
+  });
+
+  it('tự gõ dấu bảo hành cũng không vượt được số khách đã trả', async () => {
+    const { service, slip } = fixture('[Bảo hành miễn phí] Demo');
+    slip.items = d(3).items;
+    await expect(service.approveDelivery(3)).rejects.toMatchObject({ status: 400 });
+    expect(slip.status).toBe('DRAFT');
+  });
 
   it('nháp đã đánh dấu bảo hành thì duyệt được', async () => {
     const { service, slip } = fixture('[Bảo hành miễn phí] Demo');
@@ -86,12 +105,22 @@ describe('phiếu nháp bảo hành miễn phí', () => {
   });
 });
 
+describe('hạn mức bảo hành miễn phí = đã trả trừ đã đổi', () => {
+  const returned = new Map([['SKU-A', 3]]);
+  it('chặn phần vượt, kể cả khi đã đổi trước đó', () => {
+    expect(() => assertWithinReturned([{ sku: 'SKU-A', quantity: 3, total: 3 }], returned)).not.toThrow();
+    expect(() => assertWithinReturned([{ sku: 'SKU-A', quantity: 1, total: 3 }], returned)).not.toThrow();
+    expect(() => assertWithinReturned([{ sku: 'SKU-A', quantity: 2, total: 4 }], returned)).toThrow('còn được đổi 1');
+    expect(() => assertWithinReturned([{ sku: 'SKU-X', quantity: 1, total: 1 }], returned)).toThrow('còn được đổi 0');
+  });
+});
+
 describe('computeReplacementExcess', () => {
   it('giao du 10, tra het, xuat lai 10 -> vuot 10', () => {
-    expect(computeReplacementExcess(order, [d(10)], [{ sku: 'SKU-A', quantity: 10 }])).toEqual([{ sku: 'SKU-A', quantity: 10 }]);
+    expect(computeReplacementExcess(order, [d(10)], [{ sku: 'SKU-A', quantity: 10 }])).toEqual([{ sku: 'SKU-A', quantity: 10, total: 10 }]);
   });
   it('dat 10 giao 10 tra 4 xuat 2 -> vuot 2', () => {
-    expect(computeReplacementExcess(order, [d(10)], [{ sku: 'SKU-A', quantity: 2 }])).toEqual([{ sku: 'SKU-A', quantity: 2 }]);
+    expect(computeReplacementExcess(order, [d(10)], [{ sku: 'SKU-A', quantity: 2 }])).toEqual([{ sku: 'SKU-A', quantity: 2, total: 2 }]);
   });
   it('dat 10 giao 6 tra 2 roi giao 4 con lai -> khong vuot', () => {
     expect(computeReplacementExcess(order, [d(6)], [{ sku: 'SKU-A', quantity: 4 }])).toEqual([]);
@@ -101,7 +130,7 @@ describe('computeReplacementExcess', () => {
     expect(computeReplacementExcess(order, [d(10, 'DRAFT'), d(10, 'CANCELLED')], [{ sku: 'SKU-A', quantity: 10 }])).toEqual([]);
   });
   it('SKU khong co tren don la phan vuot', () => {
-    expect(computeReplacementExcess(order, [], [{ sku: 'SKU-X', quantity: 3 }])).toEqual([{ sku: 'SKU-X', quantity: 3 }]);
+    expect(computeReplacementExcess(order, [], [{ sku: 'SKU-X', quantity: 3 }])).toEqual([{ sku: 'SKU-X', quantity: 3, total: 3 }]);
   });
 });
 

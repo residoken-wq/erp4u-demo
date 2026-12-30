@@ -64,7 +64,7 @@ import {
     sanitizePermissionMessage,
     summarizeDeliveryLines,
 } from '../../utils/salesPayStockHelpers';
-import { freeReplacementMax, isFreeReplacementRequiredError, FREE_REPLACEMENT_RULE_TEXT } from '../../utils/freeReplacement';
+import { freeReplacementMax, sumSkuQuantity, isFreeReplacementRequiredError, FREE_REPLACEMENT_RULE_TEXT } from '../../utils/freeReplacement';
 
 const warrantyPrefix = '[Bảo hành miễn phí]';
 type ReturnedLine = { sales_order_item_id: number | null; sold_sku: string; returned_quantity: number };
@@ -2101,19 +2101,17 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }
     };
 
-    const editingPending = editingDeliveryId && shipStatus === 'PENDING_EXPORT'
-        ? history.find(entry => entry.id === editingDeliveryId) : undefined;
     const deliveryRows = shipItems.map((row, index) => {
         const line = summaryData[index];
         if (!warranty || !line) return { ...row, limit: row.max };
-        const current = editingPending?.items?.find((item: any) => item.sku === row.sku);
-        const committed = line.delivered + line.pending - Number(current?.quantity || 0);
-        const returned = returns.reduce((sum, item) => {
-            const matches = item.sales_order_item_id == null
-                ? item.sold_sku === row.sku : item.sales_order_item_id === line.id;
-            return matches ? sum + Number(item.returned_quantity) : sum;
-        }, 0);
-        return { ...row, limit: freeReplacementMax(line.ordered, committed, returned) };
+        // Phiếu giao chỉ ghi SKU nên hạn mức đổi tính theo SKU của cả đơn, giống máy chủ.
+        const ordered = sumSkuQuantity(order.items, row.sku);
+        const committed = history
+            .filter((entry: any) => entry.id !== editingDeliveryId && !['DRAFT', 'CANCELLED', 'CANCELED'].includes(entry.status))
+            .reduce((sum: number, entry: any) => sum + sumSkuQuantity(entry.items, row.sku), 0);
+        const returned = returns.reduce((sum, item) =>
+            item.sold_sku === row.sku ? sum + Number(item.returned_quantity) : sum, 0);
+        return { ...row, limit: freeReplacementMax(ordered, committed, returned) };
     });
 
     const executeShip = async (freeReplacement = warranty) => {
