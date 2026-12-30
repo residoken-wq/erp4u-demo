@@ -62,7 +62,9 @@ export class SuppliersService {
         if (options?.lite) return qb.getMany();
 
         qb
-            .leftJoin('s.transactions', 't', 't.type = :type AND t.is_external_order = false', { type: 'EXPENSE' })
+            .leftJoin('s.transactions', 't', 't.type = :type AND t.status = :paymentStatus AND t.is_external_order = false', {
+                type: 'EXPENSE', paymentStatus: 'COMPLETED',
+            })
             .addSelect('SUM(CASE WHEN t.reference_code LIKE :poPrefix OR t.reference_code LIKE :bulkPrefix THEN t.amount ELSE 0 END)', 'paid_po')
             .addSelect('SUM(CASE WHEN t.reference_code IS NULL OR (t.reference_code NOT LIKE :poPrefix AND t.reference_code NOT LIKE :bulkPrefix) THEN t.amount ELSE 0 END)', 'paid_other')
             .groupBy('s.id')
