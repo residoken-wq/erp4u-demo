@@ -1187,6 +1187,11 @@ const CrmPage: React.FC = () => {
             <SalesOrderDetail 
                 open={detailModalOpen} 
                 onClose={() => { editTurn.current++; refreshTurn.current++; setDetailModalOpen(false); setAiDraftQuotationId(null); setDeepLinkTab(null); setDeepLinkHighlight(null); }} 
+                onOrderCreated={(created) => {
+                    if (!isCurrentRequest(detailSession, editTurn.current)) return;
+                    fetchData();
+                    setEditingOrder(created);
+                }}
                 onSuccess={async () => {
                     if (!isCurrentRequest(detailSession, editTurn.current)) return false;
                     fetchData();

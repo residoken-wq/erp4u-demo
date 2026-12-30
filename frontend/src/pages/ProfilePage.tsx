@@ -385,7 +385,18 @@ const ProfilePage: React.FC = () => {
                     </TabPane>
 
                     <TabPane tab={<><CalendarOutlined /> Nghỉ phép</>} key="leave">
-                        {leaveBalance && (
+                        {leaveBalance && (() => {
+                            const annualDays = Number(leaveBalance.annual_days) || 0;
+                            const carriedDays = Number(leaveBalance.carried_days) || 0;
+                            const usedDays = Number(leaveBalance.used_days) || 0;
+                            const remainingDays = Number(leaveBalance.remaining_days) || 0;
+                            const expiredDays = Number(leaveBalance.carried_expired_days) || 0;
+                            const totalDays = leaveBalance.total_days !== undefined
+                                ? Number(leaveBalance.total_days) || 0
+                                : annualDays + carriedDays;
+                            const progressPct = totalDays > 0 ? Math.min(100, Math.max(0, (usedDays / totalDays) * 100)) : 0;
+                            const deadlineText = leaveBalance.carryover_enabled ? `31/03/${leaveBalance.year}` : 'Không chuyển';
+                            return (
                             <div style={{
                                 background: 'linear-gradient(135deg, #13c2c2 0%, #08979c 100%)',
                                 borderRadius: 16,
@@ -399,16 +410,16 @@ const ProfilePage: React.FC = () => {
                                         <div style={{ textAlign: 'center' }}>
                                             <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}>TỔNG PHÉP</div>
                                             <div style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700 }}>
-                                                {(Number(leaveBalance.annual_days) || 0) + (Number(leaveBalance.carried_days) || 0)}
+                                                {totalDays}
                                             </div>
                                             <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.7 }}>(năm {leaveBalance.year})</div>
                                         </div>
                                     </Col>
                                     <Col span={8}>
                                         <div style={{ textAlign: 'center' }}>
-                                            <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}><CheckCircleOutlined /> ĐÃ NGHỈ</div>
+                                            <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}><CheckCircleOutlined /> ĐÃ DÙNG</div>
                                             <div style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700, color: '#ffe58f' }}>
-                                                {Number(leaveBalance.used_days) || 0}
+                                                {usedDays}
                                             </div>
                                             <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.7 }}>ngày</div>
                                         </div>
@@ -417,7 +428,7 @@ const ProfilePage: React.FC = () => {
                                         <div style={{ textAlign: 'center' }}>
                                             <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}>CÒN LẠI</div>
                                             <div style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700, color: '#b7eb8f' }}>
-                                                {Number(leaveBalance.remaining_days) || 0}
+                                                {remainingDays}
                                             </div>
                                             <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.7 }}>ngày</div>
                                         </div>
@@ -430,34 +441,43 @@ const ProfilePage: React.FC = () => {
                                             background: '#ffe58f',
                                             borderRadius: 8,
                                             height: 10,
-                                            width: `${Math.min(100, (Number(leaveBalance.used_days) / ((Number(leaveBalance.annual_days) || 0) + (Number(leaveBalance.carried_days) || 0))) * 100)}%`,
+                                            width: `${progressPct}%`,
                                             transition: 'width 0.5s ease'
                                         }} />
                                     </div>
                                 </div>
 
-                                <Row gutter={12}>
-                                    <Col span={8}>
+                                <Row gutter={[12, 12]}>
+                                    <Col xs={12} sm={6}>
                                         <div style={{ background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: isMobile ? '8px 4px' : '10px 12px', textAlign: 'center' }}>
-                                            <div style={{ fontSize: isMobile ? 14 : 18, fontWeight: 600 }}>{leaveBalance.annual_days}</div>
-                                            <div style={{ fontSize: isMobile ? 9 : 11, opacity: 0.85 }}>Phép năm nay</div>
+                                            <div style={{ fontSize: isMobile ? 14 : 18, fontWeight: 600 }}>{annualDays}</div>
+                                            <div style={{ fontSize: isMobile ? 9 : 11, opacity: 0.85 }}>Phép năm</div>
                                         </div>
                                     </Col>
-                                    <Col span={8}>
+                                    <Col xs={12} sm={6}>
                                         <div style={{ background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: isMobile ? '8px 4px' : '10px 12px', textAlign: 'center' }}>
-                                            <div style={{ fontSize: isMobile ? 14 : 18, fontWeight: 600 }}>{leaveBalance.carried_days}</div>
-                                            <div style={{ fontSize: isMobile ? 9 : 11, opacity: 0.85 }}>Tồn năm trước</div>
+                                            <div style={{ fontSize: isMobile ? 14 : 18, fontWeight: 600 }}>{carriedDays}</div>
+                                            <div style={{ fontSize: isMobile ? 9 : 11, opacity: 0.85 }}>
+                                                Phép chuyển{expiredDays > 0 ? ` (hết hạn ${expiredDays})` : ''}
+                                            </div>
                                         </div>
                                     </Col>
-                                    <Col span={8}>
+                                    <Col xs={12} sm={6}>
+                                        <div style={{ background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: isMobile ? '8px 4px' : '10px 12px', textAlign: 'center' }}>
+                                            <div style={{ fontSize: isMobile ? 14 : 18, fontWeight: 600 }}>{deadlineText}</div>
+                                            <div style={{ fontSize: isMobile ? 9 : 11, opacity: 0.85 }}>Hạn dùng phép chuyển</div>
+                                        </div>
+                                    </Col>
+                                    <Col xs={12} sm={6}>
                                         <div style={{ background: 'rgba(255,255,255,0.25)', borderRadius: 10, padding: isMobile ? '8px 4px' : '10px 12px', textAlign: 'center' }}>
-                                            <div style={{ fontSize: isMobile ? 14 : 18, fontWeight: 600 }}>{leaveBalance.remaining_days}</div>
-                                            <div style={{ fontSize: isMobile ? 9 : 11, opacity: 0.85 }}>Còn lại ✓</div>
+                                            <div style={{ fontSize: isMobile ? 14 : 18, fontWeight: 600 }}>{remainingDays}</div>
+                                            <div style={{ fontSize: isMobile ? 9 : 11, opacity: 0.85 }}>Còn lại</div>
                                         </div>
                                     </Col>
                                 </Row>
                             </div>
-                        )}
+                            );
+                        })()}
 
                         <Row gutter={24}>
                             <Col xs={24} md={10}>

@@ -698,6 +698,11 @@ const SalesPage: React.FC = () => {
                             });
                         }
                     }}
+                    onOrderCreated={(created) => {
+                        if (!isCurrentRequest(detailSession, activeSession.current)) return;
+                        fetchData();
+                        setEditingOrder(created);
+                    }}
                     initialData={editingOrder}
                     customers={customers}
                     customerState={customerState}

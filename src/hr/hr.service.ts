@@ -770,13 +770,110 @@ export class HrService {
         return this.entitlementRepo.findOne({ where: { id }, relations: ['employee'] });
     }
 
-    async getLeaveBalance(employeeId: number, year: number) {
-        // Get entitlement for this year
-        const entitlement = await this.entitlementRepo.findOne({
-            where: { employee_id: employeeId, year }
-        });
+    async getLeaveCarryoverConfig(): Promise<{
+        enabled: boolean;
+        max_days: number;
+        deadline_month: number;
+        deadline_day: number;
+    }> {
+        let rawEnabled: string | undefined;
+        let rawMax: string | undefined;
+        if (this.tenantConfigService) {
+            rawEnabled = await this.tenantConfigService.get('HR_LEAVE_CARRYOVER_ENABLED', {
+                fallbackToEnv: false,
+                bypassCache: true,
+            });
+            rawMax = await this.tenantConfigService.get('HR_LEAVE_CARRYOVER_MAX_DAYS', {
+                fallbackToEnv: false,
+                bypassCache: true,
+            });
+        }
+        const enabled = String(rawEnabled ?? '').trim().toLowerCase() === 'true';
+        const parsedMax = Number(rawMax);
+        const maxDays = Number.isFinite(parsedMax) && parsedMax >= 0
+            ? Math.round(parsedMax * 10) / 10
+            : 0;
+        return {
+            enabled,
+            max_days: maxDays,
+            deadline_month: 3,
+            deadline_day: 31,
+        };
+    }
 
-        // Get approved annual leaves for this year
+    async saveLeaveCarryoverConfig(data: { enabled?: boolean; max_days?: number }) {
+        const enabled = Boolean(data?.enabled);
+        const rawMax = Number(data?.max_days ?? 0);
+        if (!Number.isFinite(rawMax) || rawMax < 0 || rawMax > 365) {
+            throw new BadRequestException('Số ngày phép chuyển tối đa phải từ 0 đến 365.');
+        }
+        const maxDays = Math.round(rawMax * 10) / 10;
+        if (this.tenantConfigService) {
+            await this.tenantConfigService.set(
+                'HR_LEAVE_CARRYOVER_ENABLED',
+                enabled ? 'true' : 'false',
+                { description: 'Bật chuyển phép năm còn lại sang năm sau (hạn dùng 31/03)' },
+            );
+            await this.tenantConfigService.set(
+                'HR_LEAVE_CARRYOVER_MAX_DAYS',
+                String(maxDays),
+                { description: 'Số ngày phép năm tối đa được chuyển sang năm sau' },
+            );
+        }
+        return {
+            enabled,
+            max_days: maxDays,
+            deadline_month: 3,
+            deadline_day: 31,
+        };
+    }
+
+    private splitLeaveDaysInRange(
+        leave: LeaveRequest,
+        periodStart: string,
+        periodEnd: string,
+    ): number {
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        const utcMs = (dateStr: string) => new Date(`${dateStr}T00:00:00.000Z`).getTime();
+        const leaveStart = this.toPeriodDateKey(leave.start_date);
+        const leaveEnd = this.toPeriodDateKey(leave.end_date ?? leave.start_date);
+        if (!leaveStart || !leaveEnd) return 0;
+        if (leaveEnd < periodStart || leaveStart > periodEnd) return 0;
+
+        const declaredDays = Number(leave.days);
+        if (!Number.isFinite(declaredDays) || declaredDays <= 0) return 0;
+
+        if (leaveStart >= periodStart && leaveEnd <= periodEnd) {
+            return Math.round(declaredDays * 10) / 10;
+        }
+
+        const overlapStart = leaveStart > periodStart ? leaveStart : periodStart;
+        const overlapEnd = leaveEnd < periodEnd ? leaveEnd : periodEnd;
+        const overlapCalendarDays = Math.floor((utcMs(overlapEnd) - utcMs(overlapStart)) / DAY_MS) + 1;
+        const totalSpanDays = Math.floor((utcMs(leaveEnd) - utcMs(leaveStart)) / DAY_MS) + 1;
+
+        if (declaredDays <= totalSpanDays) {
+            const daysBeforeOverlap = Math.floor((utcMs(overlapStart) - utcMs(leaveStart)) / DAY_MS);
+            const allocated = Math.min(overlapCalendarDays, Math.max(0, declaredDays - daysBeforeOverlap));
+            return Math.round(allocated * 10) / 10;
+        }
+
+        const proportional = (declaredDays * overlapCalendarDays) / totalSpanDays;
+        return Math.round(proportional * 10) / 10;
+    }
+
+    private roundLeaveDays(value: number): number {
+        return Math.round(value * 10) / 10;
+    }
+
+    async getLeaveBalance(employeeId: number, year: number, asOfDate?: string) {
+        const targetYear = Number(year);
+        if (!Number.isInteger(targetYear) || targetYear <= 0) {
+            throw new BadRequestException('Năm không hợp lệ.');
+        }
+        const effectiveAsOf = asOfDate && /^\d{4}-\d{2}-\d{2}$/.test(asOfDate) ? asOfDate : todayVN();
+        const policy = await this.getLeaveCarryoverConfig();
+
         const approvedLeaves = await this.leaveRepo.find({
             where: {
                 employee_id: employeeId,
@@ -785,24 +882,109 @@ export class HrService {
             }
         });
 
-        // Filter leaves within the year
-        const usedDays = approvedLeaves
-            .filter(l => new Date(l.start_date).getFullYear() === year)
-            .reduce((sum, l) => sum + Number(l.days), 0);
+        let hireYear: number | null = null;
+        if (this.employeeRepo?.findOne) {
+            const emp = await this.employeeRepo.findOne({ where: { id: employeeId } });
+            const hireKey = emp?.hire_date ? this.toPeriodDateKey(emp.hire_date) : null;
+            if (hireKey) hireYear = Number(hireKey.slice(0, 4));
+        }
 
-        const annual = entitlement ? Number(entitlement.annual_days) : 12;
-        const carried = entitlement ? Number(entitlement.carried_days) : 0;
-        const total = annual + carried;
-        const remaining = total - usedDays;
+        const sumUsedInRange = (startDate: string, endDate: string): number =>
+            this.roundLeaveDays(
+                approvedLeaves.reduce((sum, leave) => sum + this.splitLeaveDaysInRange(leave, startDate, endDate), 0),
+            );
 
-        return {
-            year,
-            annual_days: annual,
-            carried_days: carried,
-            total_days: total,
-            used_days: usedDays,
-            remaining_days: remaining,
+        const hasYearActivity = async (y: number): Promise<boolean> => {
+            const ent = await this.entitlementRepo.findOne({ where: { employee_id: employeeId, year: y } });
+            if (ent) return true;
+            return sumUsedInRange(`${y}-01-01`, `${y}-12-31`) > 0;
         };
+
+        const computeForYear = async (y: number, evalDate: string, depth: number): Promise<{
+            year: number;
+            annual_days: number;
+            carried_days: number;
+            total_days: number;
+            used_days: number;
+            remaining_days: number;
+            carryover_enabled?: boolean;
+            carryover_max_days?: number;
+            carryover_deadline?: string | null;
+            carried_used_days?: number;
+            carried_expired_days?: number;
+            carried_remaining_days?: number;
+            carried_is_manual?: boolean;
+        }> => {
+            const entitlement = await this.entitlementRepo.findOne({
+                where: { employee_id: employeeId, year: y }
+            });
+
+            const annual = entitlement ? Number(entitlement.annual_days) : 12;
+            const manualCarried = entitlement ? Number(entitlement.carried_days) : 0;
+            const isManualCarryover = manualCarried > 0;
+
+            const usedQ1 = sumUsedInRange(`${y}-01-01`, `${y}-03-31`);
+            const usedAfterQ1 = sumUsedInRange(`${y}-04-01`, `${y}-12-31`);
+            const usedDays = this.roundLeaveDays(usedQ1 + usedAfterQ1);
+
+            if (!policy.enabled) {
+                const carried = manualCarried;
+                const total = this.roundLeaveDays(annual + carried);
+                const remaining = this.roundLeaveDays(total - usedDays);
+                return {
+                    year: y,
+                    annual_days: annual,
+                    carried_days: carried,
+                    total_days: total,
+                    used_days: usedDays,
+                    remaining_days: remaining,
+                };
+            }
+
+            let carried = 0;
+            if (isManualCarryover) {
+                carried = manualCarried;
+            } else if (policy.max_days > 0 && depth < 5) {
+                const prevYear = y - 1;
+                const hiredAfterPrevYear = hireYear !== null && prevYear < hireYear;
+                // Ở năm gốc (depth === 0) luôn kiểm tra năm trước; lùi xa hơn chỉ tính nếu năm đó có dữ liệu.
+                const shouldComputePrev = !hiredAfterPrevYear && (depth === 0 || await hasYearActivity(prevYear));
+                if (shouldComputePrev) {
+                    const prevBal = await computeForYear(prevYear, `${prevYear}-12-31`, depth + 1);
+                    carried = this.roundLeaveDays(Math.min(policy.max_days, Math.max(0, prevBal.remaining_days)));
+                }
+            }
+
+            const deadline = `${y}-03-31`;
+            const isAfterDeadline = evalDate > deadline;
+            const carriedUsed = this.roundLeaveDays(Math.min(carried, usedQ1));
+            const annualUsedFromQ1 = this.roundLeaveDays(Math.max(0, usedQ1 - carried));
+            const unusedCarried = this.roundLeaveDays(Math.max(0, carried - carriedUsed));
+            const carriedExpired = isAfterDeadline ? unusedCarried : 0;
+            const carriedRemaining = isAfterDeadline ? 0 : unusedCarried;
+            const annualUsed = this.roundLeaveDays(annualUsedFromQ1 + usedAfterQ1);
+            const annualRemaining = this.roundLeaveDays(annual - annualUsed);
+            const total = this.roundLeaveDays(annual + carried - carriedExpired);
+            const remaining = this.roundLeaveDays(annualRemaining + carriedRemaining);
+
+            return {
+                year: y,
+                annual_days: annual,
+                carried_days: carried,
+                total_days: total,
+                used_days: usedDays,
+                remaining_days: remaining,
+                carryover_enabled: true,
+                carryover_max_days: policy.max_days,
+                carryover_deadline: deadline,
+                carried_used_days: carriedUsed,
+                carried_expired_days: carriedExpired,
+                carried_remaining_days: carriedRemaining,
+                carried_is_manual: isManualCarryover,
+            };
+        };
+
+        return computeForYear(targetYear, effectiveAsOf, 0);
     }
 
     // ==================== ASSET ASSIGNMENT ====================

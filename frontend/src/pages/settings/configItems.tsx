@@ -36,6 +36,12 @@ import { PackageKey } from '../../config/packages';
 import { canRenderSystemSettingsPackageTab } from '../../utils/premiumGuards';
 import { getAiAdminSettings, AiAdminSettings } from '../../components/copilot/voice/voiceApi';
 import { canAccessAiAdminSettings } from '../../components/copilot/voice/voiceStateMachine';
+import {
+    DEFAULT_PAYMENT_VOUCHER_CIRCULAR,
+    PAYMENT_VOUCHER_CIRCULAR_OPTIONS,
+    normalizePaymentVoucherCircular,
+    type PaymentVoucherCircular,
+} from '../../utils/paymentVoucherTemplate';
 const { Title, Text, Paragraph } = Typography;
 
 // =========================================================================
@@ -291,6 +297,145 @@ export const PurchaseVatBasisConfigCard: React.FC = () => {
             </Form.Item>
             <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
                 Lưu cấu hình VAT mua hàng
+            </Button>
+        </Card>
+    );
+};
+
+export const LeaveCarryoverConfigCard: React.FC = () => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
+    const [enabled, setEnabled] = useState<boolean>(false);
+    const [maxDays, setMaxDays] = useState<number>(5);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        Promise.all([
+            api.get('/system/config/HR_LEAVE_CARRYOVER_ENABLED').catch(() => ({ data: null })),
+            api.get('/system/config/HR_LEAVE_CARRYOVER_MAX_DAYS').catch(() => ({ data: null })),
+        ]).then(([enRes, maxRes]) => {
+            const isEnabled = String(enRes?.data?.value ?? '').trim().toLowerCase() === 'true';
+            const parsedMax = Number(maxRes?.data?.value);
+            setEnabled(isEnabled);
+            if (Number.isFinite(parsedMax) && parsedMax > 0) {
+                setMaxDays(parsedMax);
+            }
+        });
+    }, []);
+
+    const handleSave = async () => {
+        if (!canUpdateSystem) return;
+        const normalizedMax = enabled ? Math.max(0, Math.round(Number(maxDays || 0) * 10) / 10) : 0;
+        setLoading(true);
+        try {
+            await Promise.all([
+                api.post('/system/config', {
+                    key: 'HR_LEAVE_CARRYOVER_ENABLED',
+                    value: enabled ? 'true' : 'false',
+                    description: 'Bật chuyển phép năm còn lại sang năm sau (hạn dùng 31/03)',
+                }),
+                api.post('/system/config', {
+                    key: 'HR_LEAVE_CARRYOVER_MAX_DAYS',
+                    value: String(normalizedMax),
+                    description: 'Số ngày phép năm tối đa được chuyển sang năm sau',
+                }),
+            ]);
+            message.success('Đã lưu cấu hình chuyển phép cuối năm');
+        } catch {
+            message.error('Lỗi lưu cấu hình chuyển phép cuối năm');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <Card title="Phép Năm Còn Lại Cuối Năm" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+            <Form.Item label="Chính sách chuyển phép còn lại cuối năm" style={{ marginBottom: 12 }}>
+                <Radio.Group
+                    value={enabled ? 'CARRY' : 'NONE'}
+                    onChange={(e) => setEnabled(e.target.value === 'CARRY')}
+                    disabled={!canUpdateSystem}
+                >
+                    <Space direction="vertical">
+                        <Radio value="NONE">
+                            <b>Không chuyển (Mặc định)</b> — Phép năm không tự động chuyển sang năm sau
+                        </Radio>
+                        <Radio value="CARRY">
+                            <b>Chuyển tối đa N ngày, dùng đến hết 31/03</b> — Ngày nghỉ từ 01/01 đến 31/03 trừ phép chuyển trước; sau 31/03 phần chưa dùng hết hiệu lực
+                        </Radio>
+                    </Space>
+                </Radio.Group>
+            </Form.Item>
+            {enabled && (
+                <Form.Item label="Số ngày chuyển tối đa (N)" style={{ marginBottom: 12 }}>
+                    <InputNumber
+                        min={0}
+                        max={365}
+                        step={0.5}
+                        precision={1}
+                        value={maxDays}
+                        disabled={!canUpdateSystem}
+                        onChange={(v) => setMaxDays(Number(v ?? 0))}
+                        addonAfter="ngày"
+                        style={{ width: 180 }}
+                    />
+                </Form.Item>
+            )}
+            <Button type="primary" icon={<SaveOutlined />} loading={loading} disabled={!canUpdateSystem} onClick={handleSave}>
+                Lưu cấu hình phép năm
+            </Button>
+        </Card>
+    );
+};
+
+export const PaymentVoucherCircularConfigCard: React.FC = () => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
+    const [circular, setCircular] = useState<PaymentVoucherCircular>(DEFAULT_PAYMENT_VOUCHER_CIRCULAR);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        api.get('/system/config/PAYMENT_VOUCHER_CIRCULAR')
+            .then((res) => {
+                setCircular(normalizePaymentVoucherCircular(res?.data?.value));
+            })
+            .catch(() => setCircular(DEFAULT_PAYMENT_VOUCHER_CIRCULAR));
+    }, []);
+
+    const handleSave = async () => {
+        if (!canUpdateSystem) return;
+        setLoading(true);
+        try {
+            await api.post('/system/config', {
+                key: 'PAYMENT_VOUCHER_CIRCULAR',
+                value: circular,
+                description: 'Mẫu phiếu thu/chi theo thông tư',
+            });
+            message.success('Đã lưu mẫu phiếu thu/chi theo thông tư');
+        } catch {
+            message.error('Lỗi lưu cấu hình mẫu phiếu thu/chi');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <Card title="Mẫu Phiếu Thu / Chi Theo Thông Tư" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+            <Form.Item label="Thông tư áp dụng khi in Phiếu thu (01-TT) và Phiếu chi (02-TT)" style={{ marginBottom: 12 }}>
+                <Radio.Group
+                    value={circular}
+                    onChange={(e) => setCircular(e.target.value)}
+                    disabled={!canUpdateSystem}
+                >
+                    <Space direction="vertical">
+                        {PAYMENT_VOUCHER_CIRCULAR_OPTIONS.map((opt) => (
+                            <Radio key={opt.value} value={opt.value}>
+                                <b>{opt.label}</b> — {opt.description}
+                            </Radio>
+                        ))}
+                    </Space>
+                </Radio.Group>
+            </Form.Item>
+            <Button type="primary" icon={<SaveOutlined />} loading={loading} disabled={!canUpdateSystem} onClick={handleSave}>
+                Lưu mẫu phiếu thu/chi
             </Button>
         </Card>
     );
