@@ -778,7 +778,7 @@
     {
       "id": "BP-007",
       "type": "process",
-      "status": "review",
+      "status": "approved",
       "title": "Từ yêu cầu thiết kế đến duyệt mẫu và chuyển in",
       "category": "DESIGN",
       "categoryName": "Thiết Kế & In Thêu",
@@ -4863,7 +4863,7 @@
     {
       "id": "FAQ-036",
       "type": "troubleshooting",
-      "status": "review",
+      "status": "approved",
       "title": "Gửi thử ZNS báo lỗi / xem nhật ký",
       "category": "ALL",
       "categoryName": "Quản trị & tích hợp",
@@ -5942,7 +5942,7 @@
     {
       "id": "ADM-027",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "title": "Chọn cách tính giá vốn khi nhập kho",
       "category": "ALL",
       "categoryName": "Quản trị & Tích hợp",
@@ -12142,7 +12142,7 @@
     {
       "id": "GS-002",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE"
       ],
@@ -12557,7 +12557,7 @@
       "id": "SAL-007",
       "legacyId": "sales-order-detail-full-guide",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES"
       ],
@@ -12728,7 +12728,7 @@
       "id": "SAL-005",
       "legacyId": "sales-process",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES"
       ],
@@ -12826,7 +12826,7 @@
       "id": "SAL-006",
       "legacyId": "sales-create",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "SALES"
@@ -12989,7 +12989,7 @@
       "id": "SAL-016",
       "legacyId": "sales-pos",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "SALES"
@@ -13910,7 +13910,7 @@
       "estimatedReadTime": "2 phút",
       "updatedAt": "30/11/2026",
       "type": "reference",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "HR"
       ],
@@ -14321,7 +14321,7 @@
     {
       "id": "SAL-004",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES"
       ],
@@ -18226,7 +18226,7 @@
     {
       "id": "FIN-006",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "SALES",
         "FINANCE"
@@ -19206,7 +19206,7 @@
     {
       "id": "FIN-022",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "FINANCE"
       ],
@@ -20592,7 +20592,7 @@
       "estimatedReadTime": "3 phút",
       "updatedAt": "07/12/2026",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "DESIGN"
       ],
@@ -20851,7 +20851,7 @@
       "estimatedReadTime": "2 phút",
       "updatedAt": "07/12/2026",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "DESIGN"
       ],
@@ -21428,7 +21428,7 @@
     {
       "id": "PJT-006",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "PROJECTS"
@@ -21681,7 +21681,7 @@
     {
       "id": "PJT-011",
       "type": "howto",
-      "status": "review",
+      "status": "approved",
       "packages": [
         "CORE",
         "PROJECTS"
