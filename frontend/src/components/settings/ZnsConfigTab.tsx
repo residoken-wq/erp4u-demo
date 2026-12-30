@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Form, Input, Button, Card, message, Alert, Row, Col, Tag, Table, Switch, Checkbox, Space, Tooltip, Typography, Divider } from 'antd';
 import { ReloadOutlined, SaveOutlined, SendOutlined, CheckCircleOutlined, CloseCircleOutlined, MessageOutlined, KeyOutlined, ApiOutlined, HistoryOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import {
+  buildZnsConfigPayload,
+  getZnsSecretPlaceholder,
+  isZnsSecretKeyRequired,
+  resolveZnsSecretState,
+} from '../../utils/znsConfig';
 import dayjs from 'dayjs';
 
 const { Text } = Typography;
@@ -23,10 +29,10 @@ export const ZnsConfigTab: React.FC = () => {
       setStatusInfo(res.data);
       form.setFieldsValue({
         app_id: res.data.app_id,
-        secret_key: res.data.secret_key,
+        secret_key: '',
         oa_id: res.data.oa_id,
-        access_token: res.data.access_token,
-        refresh_token: res.data.refresh_token,
+        access_token: '',
+        refresh_token: '',
         order_confirm_template_id: res.data.order_confirm_template_id || '632184',
         delivery_notice_template_id: res.data.delivery_notice_template_id || '',
         portal_base_url: res.data.portal_base_url || '',
@@ -61,7 +67,13 @@ export const ZnsConfigTab: React.FC = () => {
   const handleSave = async (values: any) => {
     setLoading(true);
     try {
-      await api.post('/zns/config', values);
+      const payload = buildZnsConfigPayload(values);
+      await api.post('/zns/config', payload);
+      form.setFieldsValue({
+        secret_key: '',
+        access_token: '',
+        refresh_token: '',
+      });
       message.success('Đã lưu cấu hình Zalo ZNS thành công!');
       fetchConfig();
     } catch (e: any) {
@@ -108,6 +120,8 @@ export const ZnsConfigTab: React.FC = () => {
     }
   };
 
+  const secretState = resolveZnsSecretState(statusInfo);
+
   return (
     <div>
       {/* HEADER CARD - STATUS */}
@@ -151,12 +165,12 @@ export const ZnsConfigTab: React.FC = () => {
           <Col xs={24} md={6}>
             <div style={{ fontSize: 12, color: '#666' }}>Hạn Access Token:</div>
             <div style={{ marginTop: 4 }}>
-              {statusInfo?.access_token ? (
-                statusInfo.isTokenExpired ? (
+              {secretState.hasAccessToken ? (
+                statusInfo?.isTokenExpired ? (
                   <Tag color="red">Đã hết hạn (Cần refresh)</Tag>
                 ) : (
-                  <Tag color={statusInfo.tokenHoursLeft < 4 ? 'orange' : 'blue'}>
-                    Còn {statusInfo.tokenHoursLeft} giờ
+                  <Tag color={statusInfo?.tokenHoursLeft < 4 ? 'orange' : 'blue'}>
+                    Còn {statusInfo?.tokenHoursLeft} giờ
                   </Tag>
                 )
               ) : (
@@ -167,11 +181,11 @@ export const ZnsConfigTab: React.FC = () => {
           <Col xs={24} md={6}>
             <div style={{ fontSize: 12, color: '#666' }}>Hạn Refresh Token:</div>
             <div style={{ marginTop: 4 }}>
-              {statusInfo?.refresh_token ? (
-                statusInfo.isRefreshTokenExpired ? (
+              {secretState.hasRefreshToken ? (
+                statusInfo?.isRefreshTokenExpired ? (
                   <Tag color="red">Đã hết hạn</Tag>
                 ) : (
-                  <Tag color="cyan">Còn ~{statusInfo.refreshDaysLeft} ngày</Tag>
+                  <Tag color="cyan">Còn ~{statusInfo?.refreshDaysLeft} ngày</Tag>
                 )
               ) : (
                 <Tag color="default">Chưa có</Tag>
@@ -212,8 +226,12 @@ export const ZnsConfigTab: React.FC = () => {
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
-              <Form.Item name="secret_key" label="Secret Key (Khóa Bí Mật)" rules={[{ required: true, message: 'Nhập Secret Key' }]}>
-                <Input.Password placeholder="Khóa bí mật ứng dụng Zalo" />
+              <Form.Item
+                name="secret_key"
+                label="Secret Key (Khóa Bí Mật)"
+                rules={[{ required: isZnsSecretKeyRequired(statusInfo), message: 'Nhập Secret Key' }]}
+              >
+                <Input.Password placeholder={getZnsSecretPlaceholder('secret_key', statusInfo)} />
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
@@ -226,12 +244,12 @@ export const ZnsConfigTab: React.FC = () => {
           <Row gutter={16}>
             <Col xs={24} md={12}>
               <Form.Item name="access_token" label="Access Token Hiện Tại (Có hạn 25h)">
-                <Input.TextArea rows={2} placeholder="Access token dài được cấp từ Zalo Developers..." />
+                <Input.TextArea rows={2} placeholder={getZnsSecretPlaceholder('access_token', statusInfo)} />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
               <Form.Item name="refresh_token" label="Refresh Token Hiện Tại (Dùng để lấy Token mới)">
-                <Input.TextArea rows={2} placeholder="Refresh token dài dùng để cấp lại token..." />
+                <Input.TextArea rows={2} placeholder={getZnsSecretPlaceholder('refresh_token', statusInfo)} />
               </Form.Item>
             </Col>
           </Row>
@@ -260,6 +278,9 @@ export const ZnsConfigTab: React.FC = () => {
               </Form.Item>
             </Col>
           </Row>
+          <div style={{ fontSize: 12, color: '#666', marginBottom: 16 }}>
+            Trường ERP4U điền được — Đơn hàng: <code>name</code>, <code>phone_number</code>, <code>price</code>, <code>status</code>, <code>date</code>, <code>order_code</code>, <code>order_id</code> (đường dẫn trang khách); Giao hàng: <code>name</code>, <code>phone_number</code>, <code>delivery_code</code>, <code>order_code</code>, <code>carrier_name</code>, <code>tracking_code</code>, <code>cod_amount</code>, <code>delivery_date</code>, <code>address</code>. Mẫu có trường bắt buộc khác sẽ không gửi được.
+          </div>
 
           <Row gutter={16}>
             <Col xs={24} md={12}>
