@@ -67,7 +67,7 @@ describe('EasyInvoiceService outbound reads', () => {
     });
 
     it('requests the invoice PDF outside demo mode', async () => {
-        const pdf = Buffer.from('provider PDF fixture');
+        const pdf = Buffer.from('%PDF-1.4\n%%EOF');
         request.mockReturnValue(of({ data: pdf, headers: { 'content-type': 'application/pdf' } }));
 
         await expect(serviceForMode(false).downloadInvoicePdf('demo-1')).resolves.toEqual(pdf);
@@ -76,5 +76,32 @@ describe('EasyInvoiceService outbound reads', () => {
             data: { Ikey: 'demo-1', Option: 0 },
             responseType: 'arraybuffer',
         }));
+    });
+    it('decodes a successful JSON PDF response', async () => {
+        const pdf = Buffer.from('%PDF-1.4\n%%EOF');
+        request.mockReturnValue(of({
+            data: Buffer.from(JSON.stringify({ Status: '2', Data: pdf.toString('base64') })),
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+        }));
+        await expect(serviceForMode(false).downloadInvoicePdf('demo-1')).resolves.toEqual(pdf);
+    });
+
+    it('shows the provider message when the PDF is unavailable', async () => {
+        request.mockReturnValue(of({
+            data: Buffer.from('{"Status":1,"Message":"Invoice unavailable"}'),
+            headers: { 'content-type': 'application/json' },
+        }));
+        await expect(serviceForMode(false).downloadInvoicePdf('demo-1')).rejects.toThrow('(Invoice unavailable)');
+    });
+
+    it.each([
+        ['application/json', '{"Status":1,"Message":"Invoice unavailable"}'],
+        ['application/json', '{'],
+        ['application/json', '{"Status":2,"Data":"ZmFrZQ=="}'],
+        ['application/pdf', ''],
+        ['text/html', '<html>Error</html>'],
+    ])('rejects invalid invoice content (%s, %s)', async (type, body) => {
+        request.mockReturnValue(of({ data: Buffer.from(body), headers: { 'content-type': type } }));
+        await expect(serviceForMode(false).downloadInvoicePdf('demo-1')).rejects.toThrow('PDF hợp lệ');
     });
 });

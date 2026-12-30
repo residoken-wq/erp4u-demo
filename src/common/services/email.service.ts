@@ -316,6 +316,10 @@ export class EmailService {
             }
 
             const info = await transporter.sendMail(mailOptions);
+            // SMTP có thể chấp nhận CC nhưng từ chối người nhận hóa đơn.
+            if ((Array.isArray(info.accepted) && !info.accepted.length) || info.rejected?.some(
+                address => String(address).toLowerCase() === to.trim().toLowerCase(),
+            )) return false;
             this.logger.log(`Email sent to ${to}: ${info.messageId}`);
             return true;
         } catch (error: any) {

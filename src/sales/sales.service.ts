@@ -6636,7 +6636,7 @@ export class SalesService {
         );
 
         if (!isSent) {
-            throw new Error('Không thể gửi email, vui lòng kiểm tra lại cấu hình SMTP.');
+            throw new BadRequestException('Không gửi được hóa đơn đến người nhận. Vui lòng kiểm tra địa chỉ email và cấu hình SMTP trong Cài đặt hệ thống → Email.');
         }
 
         // 5. Ghi log hoạt động
