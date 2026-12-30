@@ -21,6 +21,7 @@ import { CashAccountsService } from './cash-accounts.service';
 import { Transaction } from './transaction.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { isCashFlowTransaction, UNCLASSIFIED_ACCOUNT_CODE } from './cash-account.utils';
+import { isOrderReceipt, receiptCodes } from './order-payment';
 
 export interface PeriodActor {
   id?: number;
@@ -699,6 +700,67 @@ export class AccountingPeriodService {
       }
 
       const allPeriods = await this.lockAllPeriodsOrdered(manager);
+      const txRepo = manager.getRepository(Transaction);
+      const draftCandidates = await txRepo.find({
+        where: { status: 'DRAFT', type: 'INCOME', date: LessThanOrEqual(parsed.dateTo) },
+        select: [
+          'id',
+          'date',
+          'type',
+          'status',
+          'amount',
+          'reference_type',
+          'reference_code',
+          'allocations',
+          'is_external_order',
+          'customer_opening_balance_id',
+          'cod_tracking_code',
+          'payment_return_reason',
+        ],
+        order: { date: 'ASC', id: 'ASC' },
+      });
+      const pendingOrderReceipts = (draftCandidates || [])
+        .map((tx) => {
+          const dateStr = typeof tx.date === 'string'
+            ? tx.date.slice(0, 10)
+            : normalizeDateOnly(tx.date as any);
+          return { tx, dateStr };
+        })
+        .filter(({ tx, dateStr }) =>
+          tx?.status === 'DRAFT' &&
+          isOrderReceipt(tx) &&
+          /^\d{4}-\d{2}-\d{2}$/.test(dateStr) &&
+          dateStr <= parsed.dateTo,
+        )
+        .sort((a, b) =>
+          a.dateStr !== b.dateStr
+            ? a.dateStr.localeCompare(b.dateStr)
+            : Number(a.tx.id || 0) - Number(b.tx.id || 0),
+        );
+      if (pendingOrderReceipts.length > 0) {
+        const total = pendingOrderReceipts.length;
+        const items = pendingOrderReceipts.slice(0, 20).map(({ tx, dateStr }) => {
+          const orderCodes = [
+            ...new Set([
+              ...receiptCodes(tx),
+              ...(Array.isArray(tx.allocations) ? tx.allocations.map((a) => a?.poCode) : []),
+            ].filter(Boolean)),
+          ];
+          return {
+            id: Number(tx.id),
+            order_code: orderCodes.join(', '),
+            date: dateStr,
+            amount: Number(tx.amount || 0),
+          };
+        });
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'PENDING_SALES_RECEIPTS_EXIST',
+          message: `Không thể khóa kỳ ${parsed.periodKey}: còn ${total} khoản thu đơn bán đang chờ xác nhận hoặc bị trả lại (có ngày thuộc kỳ ${parsed.periodKey} hoặc trước đó). Vui lòng xác nhận hoặc xử lý xong trước khi khóa kỳ.`,
+          total,
+          items,
+        });
+      }
       const openEarlierPeriods = allPeriods
         .filter((p) => p.period_key < parsed.periodKey && p.status !== 'LOCKED')
         .map((p) => p.period_key)

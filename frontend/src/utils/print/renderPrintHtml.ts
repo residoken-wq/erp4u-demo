@@ -10,6 +10,7 @@ import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from '../vietqr.ts';
 import { sanitizePrintImageUrl, resolvePortalItemImageUrl } from '../portalPrintHtml.ts';
 import { buildQuoteBankInfoHtml } from '../printBankInfoHtml.ts';
 import { posReceiptQr } from '../posReturn.ts';
+import { resolvePortalPaymentState } from '../portalQuote.ts';
 import { qrSvgDataUrl } from '../qr/qrEncoder.ts';
 
 export const papers: Record<PaperSize, [string, number]> = {
@@ -98,10 +99,11 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
   const color = [schema.primary_color, branding.print_primary_color, data.print_primary_color, c.PRINT_PRIMARY_COLOR]
     .find(v => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v)) || '#0050b3';
   const t = resolveOrderDisplayTotals(data);
-  const paid = Math.round(Number(data.paid_amount) || 0);
-  const remaining = Math.max(0, t.totalAmount - paid);
-  const deposit = Math.round(Number(data.deposit_amount) || 0);
-  const due = roundVietQRAmount(!counter && !paid && deposit > 0 ? deposit : remaining);
+  const paymentState = resolvePortalPaymentState(data);
+  const paid = paymentState.paidAmount;
+  const remaining = paymentState.remaining;
+  const deposit = paymentState.depositAmount;
+  const due = roundVietQRAmount(counter ? remaining : paymentState.qrAmount);
   const qr = isOrder && due > 0 ? buildVietQRImageSrc(getVietQRBankCode(bank.bankName), bank.bankAccount, {
     amount: due, addInfo: data.order_code,
   }) : '';

@@ -2653,7 +2653,32 @@ export class SalesService {
             }
             const order = await orders.findOne({ where: { id }, relations: ['items', 'items.product'] });
             if (!order || !matchesOwner(scope ?? null, order)) throw new NotFoundException('Order Not Found');
-            if (data.customer_id && Number(data.customer_id) !== order.customer_id) {
+            const isCustomerChanged = Boolean(data.customer_id) && (
+                Number(data.customer_id) === -1
+                    ? !(order.customer_id == null && order.customer_name === INTERNAL_PRODUCTION_CUSTOMER_NAME)
+                    : (order.customer_id == null || Number(data.customer_id) !== Number(order.customer_id))
+            );
+            if (isCustomerChanged) {
+                const transRepo = manager?.getRepository<Transaction>('Transaction') ?? this.transRepo;
+                if (transRepo && typeof transRepo.find === 'function') {
+                    const drafts = await transRepo.find({
+                        where: [
+                            { status: 'DRAFT', type: 'INCOME', reference_code: order.order_code },
+                            { status: 'DRAFT', type: 'INCOME', allocations: matchOrderAllocation([order.order_code]) },
+                        ],
+                    });
+                    const draftReceipts = (drafts || []).filter((t: any) => t && t.status === 'DRAFT' && isOrderReceipt(t));
+                    if (draftReceipts.length > 0) {
+                        const hasPending = draftReceipts.some((t: any) => !t.payment_return_reason);
+                        const hasReturned = draftReceipts.some((t: any) => Boolean(t.payment_return_reason));
+                        const msg = hasPending && hasReturned
+                            ? 'Đơn còn khoản thu chờ kế toán xác nhận hoặc bị trả lại. Xử lý khoản thu đó trước khi đổi khách hàng.'
+                            : hasReturned
+                                ? 'Đơn còn khoản thu bị kế toán trả lại. Sửa hoặc xoá khoản đó trước khi đổi khách hàng.'
+                                : 'Đơn còn khoản thu chờ kế toán xác nhận. Xử lý khoản thu đó trước khi đổi khách hàng.';
+                        throw new BadRequestException(msg);
+                    }
+                }
                 await this.assertCustomerScope(actor, data.customer_id);
                 if (Number(data.customer_id) !== -1) {
                     // DEL-SOFT: không đổi đơn sang khách đã ngừng sử dụng (giữ nguyên khách cũ thì vẫn sửa được)
@@ -3876,6 +3901,7 @@ export class SalesService {
             items: publicItems,
             paid_amount: info.paid_amount,
             payment_status: info.payment_status,
+            remaining_amount: info.remaining_amount,
             payments,
             deposit_date: info.deposit_date,
         };

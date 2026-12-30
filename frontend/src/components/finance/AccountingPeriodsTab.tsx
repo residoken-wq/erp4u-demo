@@ -29,7 +29,14 @@ import {
   UnlockOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { Link } from 'react-router-dom';
 import api from '../../utils/api';
+import {
+  buildPendingReceiptLink,
+  extractPeriodLockBlockError,
+  type PendingPeriodReceiptItem,
+  type PeriodLockBlockError,
+} from '../../utils/accountingPeriodLockError';
 
 const { Text } = Typography;
 
@@ -68,6 +75,7 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
   // Modals
   const [isLockModalOpen, setIsLockModalOpen] = useState(false);
   const [lockNote, setLockNote] = useState('');
+  const [lockBlockError, setLockBlockError] = useState<PeriodLockBlockError | null>(null);
   const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
 
@@ -124,10 +132,12 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
   }, [selectedYear, refreshKey]);
 
   useEffect(() => {
+    setLockBlockError(null);
     fetchDetail(selectedPeriodKey);
   }, [selectedPeriodKey, refreshKey]);
 
   const handleRefreshAll = () => {
+    setLockBlockError(null);
     fetchPeriods(selectedYear);
     fetchDetail(selectedPeriodKey);
   };
@@ -196,12 +206,17 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
         note: lockNote,
       });
       message.success(`Đã khóa kỳ kế toán ${selectedPeriodKey}`);
+      setLockBlockError(null);
       setIsLockModalOpen(false);
       setLockNote('');
       await fetchPeriods(selectedYear);
       await fetchDetail(selectedPeriodKey);
       onChanged?.();
     } catch (e: any) {
+      const blocked = extractPeriodLockBlockError(e);
+      if (blocked) {
+        setLockBlockError(blocked);
+      }
       message.error(
         e?.response?.data?.message || `Không thể khóa kỳ ${selectedPeriodKey}`,
       );
@@ -449,6 +464,77 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
     },
   ];
 
+  const renderLockBlockAlert = (closeModalOnNavigate?: boolean) => {
+    if (!lockBlockError) return null;
+    return (
+      <Alert
+        type="error"
+        showIcon
+        closable
+        onClose={() => setLockBlockError(null)}
+        style={{ marginBottom: 12 }}
+        message={lockBlockError.message}
+        description={
+          <div>
+            <div style={{ marginBottom: 8 }}>
+              Tổng số khoản thu đang chờ: <b>{lockBlockError.total}</b>
+              {lockBlockError.total > lockBlockError.items.length
+                ? ` (hiển thị ${lockBlockError.items.length} khoản đầu tiên)`
+                : ''}
+            </div>
+            <Table<PendingPeriodReceiptItem>
+              size="small"
+              rowKey="id"
+              pagination={false}
+              dataSource={lockBlockError.items}
+              scroll={{ x: 480, y: 220 }}
+              columns={[
+                {
+                  title: 'ID',
+                  dataIndex: 'id',
+                  width: 70,
+                  render: (id: number) => `#${id}`,
+                },
+                {
+                  title: 'Mã đơn',
+                  dataIndex: 'order_code',
+                  width: 130,
+                  render: (code: string) => code || '—',
+                },
+                {
+                  title: 'Ngày',
+                  dataIndex: 'date',
+                  width: 105,
+                },
+                {
+                  title: 'Số tiền',
+                  dataIndex: 'amount',
+                  align: 'right' as const,
+                  width: 115,
+                  render: (amt: number) => `${Number(amt || 0).toLocaleString()} đ`,
+                },
+                {
+                  title: 'Thao tác',
+                  width: 115,
+                  render: (_: any, item: PendingPeriodReceiptItem) => (
+                    <Link
+                      to={buildPendingReceiptLink(item)}
+                      onClick={() => {
+                        if (closeModalOnNavigate) setIsLockModalOpen(false);
+                      }}
+                    >
+                      Mở khoản thu
+                    </Link>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        }
+      />
+    );
+  };
+
   return (
     <div>
       {/* Toolbar */}
@@ -618,6 +704,7 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
                 )}
 
                 {/* Checks */}
+                {renderLockBlockAlert(false)}
                 <Space wrap style={{ marginBottom: 12 }}>
                   <Tag
                     color={
@@ -735,6 +822,7 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
       <Modal
         title={`Xác nhận khóa kỳ kế toán ${selectedPeriodKey}`}
         open={isLockModalOpen}
+        width={lockBlockError ? 720 : 520}
         onCancel={() => setIsLockModalOpen(false)}
         onOk={handleLockPeriod}
         confirmLoading={locking}
@@ -747,6 +835,7 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
           style={{ marginBottom: 12 }}
           message="Sau khi khóa kỳ, mọi đường ghi trực tiếp và gián tiếp (phiếu thu/chi, thu SO, chi PO, POS, phân bổ quỹ, cấn trừ Credit) có ngày trong kỳ này sẽ bị chặn."
         />
+        {renderLockBlockAlert(true)}
         <div style={{ marginBottom: 6, fontWeight: 500 }}>
           Ghi chú khóa kỳ (tùy chọn):
         </div>

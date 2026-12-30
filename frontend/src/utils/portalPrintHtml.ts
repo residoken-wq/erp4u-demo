@@ -1,5 +1,5 @@
 import { formatVnDate, formatVnLongDate } from './dateUtils.ts';
-import { portalProductName } from './portalQuote.ts';
+import { portalProductName, resolvePortalPaymentState } from './portalQuote.ts';
 import { escapeHtml, sanitizeClientHtml } from './sanitizeHtml.ts';
 import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from './vietqr.ts';
 import { buildVietQRImageSrc, getCompanyBankInfo, roundVietQRAmount } from './companyBankHelper.ts';
@@ -126,18 +126,12 @@ export function buildPortalQuotePrintHtml({
   const vatRate = Number(data.vat_rate || 0);
   const vatAmount = totals.vatAmount;
   const shippingFee = totals.shippingFee;
-  const total = totals.totalAmount;
-  const paidAmount = Math.round(Number(data.paid_amount) || 0);
-  const depositAmount = Math.round(Number(data.deposit_amount) || 0);
-  const remaining = Math.max(0, total - paidAmount);
-
-  let qrAmount = total;
-  if (depositAmount > 0 && paidAmount === 0) {
-    qrAmount = depositAmount;
-  } else if (paidAmount > 0) {
-    qrAmount = remaining > 0 ? remaining : 0;
-  }
-  qrAmount = roundVietQRAmount(qrAmount);
+  const paymentState = resolvePortalPaymentState(data);
+  const total = paymentState.totalAmount;
+  const paidAmount = paymentState.paidAmount;
+  const depositAmount = paymentState.depositAmount;
+  const remaining = paymentState.remaining;
+  const qrAmount = roundVietQRAmount(paymentState.qrAmount);
 
   const rawBankCode = getVietQRBankCode(sellerBankName);
   const rawQrLink = qrAmount > 0

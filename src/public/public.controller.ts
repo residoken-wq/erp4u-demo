@@ -24,7 +24,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { handleProxyImage } from '../common/security/proxy-image.util';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
-import { toSafePortalPaymentDto } from '../finance/order-payment';
+import { isReturnedDraftPayment, toSafePortalPaymentDto } from '../finance/order-payment';
 import { normalizeCustomerPhone } from '../customers/customer-phone-hash';
 import { toSafePortalCustomerDto } from '../customers/customer-profile.dto';
 import { stripCostFields } from '../auth/cost-visibility';
@@ -362,7 +362,7 @@ export class PublicController {
             'delivery_date', 'shipping_address', 'receiver_name', 'receiver_phone',
             'contact_name', 'contact_phone', 'shipping_carrier', 'tracking_code', 'shipping_fee',
             'note', 'discount_rate', 'discount_amount', 'deposit_percent', 'deposit_amount',
-            'payment_note', 'paid_amount', 'payment_status', 'deposit_date',
+            'payment_note', 'paid_amount', 'remaining_amount', 'payment_status', 'deposit_date',
             'sample_image_url', 'sample_note', 'is_production_sample_approved', 'approved_sample_images',
             'terms_content', 'require_invoice', 'vat_invoice_data',
             'contract_html', 'contract_status',
@@ -445,7 +445,9 @@ export class PublicController {
             }));
         }
         if (Array.isArray(quote.payments)) {
-            safeQuote.payments = quote.payments.map((p: any) => toSafePortalPaymentDto(p));
+            safeQuote.payments = quote.payments
+                .filter((p: any) => !isReturnedDraftPayment(p))
+                .map((p: any) => toSafePortalPaymentDto(p));
         }
         // Route public không có @CostVisible: tự lọc giá vốn/lợi nhuận (vd. items[].expected_cost_snapshot, deliveries[].items).
         return stripCostFields(safeQuote, { canViewCost: false, canViewPurchaseCost: false });
