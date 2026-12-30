@@ -272,7 +272,8 @@ export class PurchasingService {
     async getPODetail(id: number) {
         const po = await this.poRepo.findOne({ 
             where: { id }, 
-            relations: ['supplier', 'parent_po', 'child_pos', 'child_pos.pfo', 'child_pos.pfo.sales_order', 'child_pos.pfo.sales_order.customer', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer', 'items', 'items.material', 'items.product', 'items.product.routings', 'items.product.routings.process', 'items.print_design'] 
+            // Dòng con dùng để tách tiền hàng, thuế và phí trên PO gộp.
+            relations: ['supplier', 'parent_po', 'child_pos', 'child_pos.items', 'child_pos.pfo', 'child_pos.pfo.sales_order', 'child_pos.pfo.sales_order.customer', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer', 'items', 'items.material', 'items.product', 'items.product.routings', 'items.product.routings.process', 'items.print_design'] 
         });
         if (!po) return null;
         if (!po.items) return { ...po, remaining_amount: Math.max(0, await this.getPoNetPayable(po)) };
@@ -394,12 +395,8 @@ export class PurchasingService {
                 Number(po.vat_rate || 0),
             ),
         );
-        const breakdown = po.type === POType.POOLED
-            ? {
-                preVatAmount: Math.round(Number(po.total_amount || 0)),
-                vatAmount: 0,
-            }
-            : calculatePurchaseOrderTotals({
+        const pooled = po.type === POType.POOLED ? this.pooledAmounts(po.child_pos || []) : null;
+        const breakdown = pooled ?? calculatePurchaseOrderTotals({
                 items: po.items,
                 vatRate: po.vat_rate,
                 vatBasis,
@@ -409,9 +406,32 @@ export class PurchasingService {
             vat_basis: po.vat_basis ?? vatBasis,
             items_subtotal: breakdown.preVatAmount,
             vat_amount: breakdown.vatAmount,
+            ...(pooled && { shipping_fee: pooled.shippingFee, vat_breakdown: pooled.rates }),
             receipt_shipping_fee: receiptShippingFee,
             remaining_amount: Math.max(0, await this.getPoNetPayable(po)),
         };
+    }
+
+    private pooledAmounts(children: PurchaseOrder[]) {
+        let preVatAmount = 0, vatAmount = 0, shippingFee = 0;
+        const taxes = new Map<number, number>();
+        for (const child of children) {
+            if (child.status === POStatus.CANCELLED) continue;
+            const rate = Number(child.vat_rate || 0);
+            const total = Number(child.total_amount || 0);
+            const goods = Math.round(calculatePurchaseItemsSubtotal(child.items));
+            const amounts = calculatePurchaseAmountByVatBasis({
+                preVatGoodsAmount: goods, vatRate: rate,
+                vatBasis: pickPurchaseVatBasis([child.vat_basis], inferPurchaseVatBasis(total, goods, rate)),
+            });
+            preVatAmount += goods;
+            vatAmount += amounts.vatAmount;
+            // PO không lưu cột phí riêng. Phần còn lại đã nằm trong tổng đã chốt của con.
+            shippingFee += total - amounts.totalAmount;
+            taxes.set(rate, (taxes.get(rate) ?? 0) + amounts.vatAmount);
+        }
+        const rates = [...taxes].sort(([a], [b]) => a - b).map(([rate, amount]) => ({ rate, amount }));
+        return { preVatAmount, vatAmount, shippingFee: Math.round(shippingFee), rates };
     }
 
     async getPOPaymentHistory(poId: number) {
@@ -573,7 +593,7 @@ export class PurchasingService {
         }
     }
 
-    async getPurchaseReversalBalance(poId: number, manager?: EntityManager, includePooledReceipts = false) {
+    async getPurchaseReversalBalance(poId: number, manager?: EntityManager, includePooledReceipts = true) {
         if (
             !this.purchaseReturnsService ||
             typeof this.purchaseReturnsService.getPurchaseReversalBalance !== 'function'
@@ -650,8 +670,13 @@ export class PurchasingService {
         return this.poRepo.manager.transaction(async manager => {
             const poRepo = manager.getRepository(PurchaseOrder);
             const poItemRepo = manager.getRepository(PurchaseOrderItem);
+            let group: PurchaseOrder[] | undefined;
             if (updatesSupplier) {
-                const ref = await poRepo.findOne({ where: { id }, select: ['id', 'pfo_id'] });
+                const ref = await poRepo.findOne({ where: { id }, select: ['id', 'pfo_id', 'type', 'supplier_id'] });
+                if (ref?.type === POType.POOLED && Number(data.supplier_id) !== Number(ref.supplier_id)) {
+                    const { locked } = await this.lockPaymentOrders([{ id }], manager, { supplierId: Number(data.supplier_id) });
+                    group = [...locked.values()];
+                }
                 if (ref?.pfo_id) {
                     await manager.getRepository('ProductionFulfillmentOrder').findOne({
                         where: { id: ref.pfo_id },
@@ -666,6 +691,21 @@ export class PurchasingService {
 
             if (data.status !== undefined && data.status !== po.status) {
                 throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái đơn mua.');
+            }
+
+            if (updatesSupplier && Number(data.supplier_id) !== Number(po.supplier_id)) {
+                if (po.parent_po_id) throw new BadRequestException('Vui lòng đổi nhà cung cấp trên PO gộp.');
+                if (po.type === POType.POOLED) {
+                    if (!group) throw new BadRequestException('Nhà cung cấp vừa thay đổi, vui lòng tải lại PO.');
+                    const receipts = await manager.getRepository(GoodsReceipt).count({
+                        where: { po_id: In(group.map(row => row.id)), status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
+                    });
+                    if (receipts || await this.hasPurchasePayments(manager, group)) {
+                        throw new BadRequestException('Không thể đổi nhà cung cấp khi PO gộp hoặc PO con đã có phiếu nhập kho hoặc phiếu chi, kể cả phiếu nháp.');
+                    }
+                    po.supplier_id = Number(data.supplier_id);
+                    await poRepo.update({ parent_po_id: id }, { supplier_id: po.supplier_id });
+                }
             }
 
             if (updatesSupplier && po.type === POType.OUTSOURCING && Number(data.supplier_id) !== Number(po.supplier_id)) {
@@ -920,21 +960,7 @@ export class PurchasingService {
             if (issues) {
                 throw new BadRequestException('Không thể chuyển về nháp khi đơn mua đã có phiếu xuất kho, kể cả phiếu xuất gia công theo lệnh sản xuất và nhà cung cấp.');
             }
-            const activeStatus = In<Transaction['status']>(['DRAFT', 'COMPLETED']);
-            const purchaseLinks = related.flatMap(order =>
-                [{ po_id: order.id }, { po_id: String(order.id) }, { poCode: order.po_code }, { refCode: order.po_code }]
-                    .flatMap(link => [JSON.stringify([link]), JSON.stringify([{ child_allocations: [link] }])]),
-            );
-            const payments = await manager.getRepository(Transaction).count({
-                where: [
-                    { status: activeStatus, reference_code: In(related.map(order => order.po_code)) },
-                    {
-                        status: activeStatus,
-                        allocations: Raw(column => `${column} @> ANY(CAST(:purchaseLinks AS jsonb[]))`, { purchaseLinks }),
-                    },
-                ],
-            });
-            if (payments || related.some(order => Number(order.paid_amount || 0) !== 0)) {
+            if (await this.hasPurchasePayments(manager, related)) {
                 throw new BadRequestException('Không thể chuyển về nháp khi có giao dịch thanh toán liên quan đến đơn mua, kể cả phiếu nháp.');
             }
             const previous = po.status;
@@ -947,6 +973,24 @@ export class PurchasingService {
         });
         await this.syncStatusPfo(saved);
         return saved;
+    }
+
+    private async hasPurchasePayments(manager: EntityManager, related: PurchaseOrder[]) {
+        const activeStatus = In<Transaction['status']>(['DRAFT', 'COMPLETED']);
+        const purchaseLinks = related.flatMap(order =>
+            [{ po_id: order.id }, { po_id: String(order.id) }, { poCode: order.po_code }, { refCode: order.po_code }]
+                .flatMap(link => [JSON.stringify([link]), JSON.stringify([{ child_allocations: [link] }])]),
+        );
+        const payments = await manager.getRepository(Transaction).count({
+            where: [
+                { status: activeStatus, reference_code: In(related.map(order => order.po_code)) },
+                {
+                    status: activeStatus,
+                    allocations: Raw(column => `${column} @> ANY(CAST(:purchaseLinks AS jsonb[]))`, { purchaseLinks }),
+                },
+            ],
+        });
+        return payments > 0 || related.some(order => Number(order.paid_amount || 0) !== 0);
     }
 
     private async applyAndSavePoUpdate(
@@ -1940,6 +1984,13 @@ export class PurchasingService {
                 throw new ConflictException(`PO ${codes} không ở trạng thái nháp, không thể gộp`);
             }
 
+            const suppliers = new Set(childPos.map(p => Number(p.supplier_id)).filter(Boolean));
+            if (dto.supplier_id) suppliers.add(Number(dto.supplier_id));
+            if (suppliers.size > 1) {
+                throw new BadRequestException('Các PO con và PO gộp phải cùng nhà cung cấp.');
+            }
+            const supplierId = [...suppliers][0] ?? null;
+
             // Tính tổng tiền từ các child POs
             const totalAmount = Math.round(
                 childPos.reduce((sum, p) => sum + Number(p.total_amount || 0), 0),
@@ -2003,7 +2054,7 @@ export class PurchasingService {
                 po_code: `POOLED-${Date.now()}`,
                 uuid: uuidv4(),
                 type: POType.POOLED,
-                supplier_id: dto.supplier_id,
+                supplier_id: supplierId,
                 status: 'DRAFT' as any,
                 total_amount: totalAmount,
                 packing_list_details: mergedPackingList.length > 0 ? mergedPackingList : null,
@@ -2015,7 +2066,7 @@ export class PurchasingService {
             await repo.save(pooledPO);
 
             // Link child POs to this Pooled PO
-            await repo.update({ id: In(sortedChildIds) }, { parent_po_id: pooledPO.id });
+            await repo.update({ id: In(sortedChildIds) }, { parent_po_id: pooledPO.id, supplier_id: supplierId });
 
             return pooledPO;
         });

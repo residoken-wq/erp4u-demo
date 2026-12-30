@@ -27,7 +27,6 @@ import useAiScan from '../hooks/useAiScan';
 import { portalLink } from '../utils/deepLink';
 import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
 import {
-    calculatePurchaseItemsSubtotal,
     calculatePurchaseLineSubtotal,
     calculatePurchaseOrderTotals,
     sumCompletedPoReceiptsShippingFee,
@@ -39,6 +38,7 @@ import {
     findMatchingPOItem,
 } from '../utils/poPackingList';
 import { buildPooledReceiptItems } from '../utils/pooledReceipt';
+import { pooledPoTotals, receiptOrderIds, selectedSupplierIds } from '../utils/pooledPoDetail';
 
 const mapPooledAggregatedItems = (aggregatedItems: any[]) =>
     (aggregatedItems || []).map((item: any, idx: number) => ({
@@ -155,6 +155,7 @@ const PurchasingPage: React.FC = () => {
     const [deliveryMatrix, setDeliveryMatrix] = useState<any[]>([]);
     const [isDeliveryLoading, setIsDeliveryLoading] = useState(false);
     const [poReceipts, setPoReceipts] = useState<any[]>([]); // PNK history
+    const receiptRequest = React.useRef(0);
     const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
     const [isGcReceiptOpen, setIsGcReceiptOpen] = useState(false);
     const [issueModalPO, setIssueModalPO] = useState<any>(null);
@@ -385,6 +386,7 @@ const PurchasingPage: React.FC = () => {
 
     const viewDetail = async (record: any) => {
         try {
+            receiptRequest.current++;
             setPoReceipts([]);
             // Gọi API để lấy data enriched thay vì dùng record từ list
             const res = await api.get(`/purchasing/${record.id}`);
@@ -446,7 +448,7 @@ const PurchasingPage: React.FC = () => {
                     setPlanProducts(finalProds);
                 }
 
-                fetchDeliveryMatrix(poDetail.id);
+                void fetchReceiptHistory(poDetail);
                 loadPoReturnable(poDetail.id);
                 return; // Early return — skip normal items/plan logic
             }
@@ -517,17 +519,7 @@ const PurchasingPage: React.FC = () => {
                 }
             }
 
-            // MỚI: Fetch PNK History
-            try {
-                const receiptRes = await api.get(`/inventory/goods-receipt/po/${poDetail.id}`);
-                setPoReceipts(Array.isArray(receiptRes.data) ? receiptRes.data : []);
-            } catch (e) {
-                console.error('Error fetching PO receipts', e);
-                setPoReceipts([]);
-            }
-
-            // Fetch Delivery Matrix Progress
-            fetchDeliveryMatrix(poDetail.id);
+            await fetchReceiptHistory(poDetail);
             loadPoReturnable(poDetail.id);
         } catch (e) {
             message.error('Lỗi tải chi tiết PO');
@@ -535,30 +527,27 @@ const PurchasingPage: React.FC = () => {
         }
     };
 
-    const fetchDeliveryMatrix = async (poId: number) => {
+    const fetchReceiptHistory = async (order: any) => {
+        const request = ++receiptRequest.current;
         setIsDeliveryLoading(true);
         try {
-            // Fetch PO with Items and their GoodsReceiptItems
-            // Since we don't have a direct endpoint for matrix progress, we calculate it 
-            // by fetching all GoodsReceipts for this PO AND the PO's Packing List.
-            // Simplified: We assume we can get receipts. 
-            // Better: Endpoint `GET /purchasing/:id/delivery-progress` (Mocking logic here for now or assuming we fetch receipts)
-
-            const res = await api.get(`/inventory/goods-receipt/po/${poId}`);
-            const receipts = res.data; // List of receipts with items
-
-            // We need to aggregate received quantities per Matrix Row (identified by material_name or po_form_code)
-            // But GoodsReceiptItems currently store `packing_data` (Newly added).
-
-            // Re-use current PO's packing list as base
-            /* 
-               Logic: 
-               1. Get `packing_list_details` from PO (this is the PLAN).
-               2. Iterate all Receipts -> Items -> packing_data.
-               3. Sum up N1, N2... for each matching Material/Row.
-            */
-        } catch (e) { console.error('Error fetching delivery', e); }
-        setIsDeliveryLoading(false);
+            const batches = await Promise.all(receiptOrderIds(order).map(async id => {
+                const { data } = await api.get(`/inventory/goods-receipt/po/${id}`);
+                return Array.isArray(data) ? data : [];
+            }));
+            if (request === receiptRequest.current) {
+                const rows = batches.flat();
+                if (order.type === 'POOLED') rows.sort((a, b) => b.id - a.id);
+                setPoReceipts(rows);
+            }
+        } catch (e) {
+            console.error('Error fetching PO receipts', e);
+            if (order.type === 'POOLED' && request === receiptRequest.current) {
+                message.warning('Không tải được đầy đủ lịch sử nhập kho của PO gộp.');
+            }
+        } finally {
+            if (request === receiptRequest.current) setIsDeliveryLoading(false);
+        }
     };
 
     const renderPackingName = (row: any) => {
@@ -592,10 +581,7 @@ const PurchasingPage: React.FC = () => {
         }
         message.success('Đã tạo phiếu nhập kho nháp');
         setIsGcReceiptOpen(false);
-        try {
-            const { data } = await api.get(`/inventory/goods-receipt/po/${currentPO.id}`);
-            setPoReceipts(Array.isArray(data) ? data : []);
-        } catch (e) { console.error('Error refreshing PO receipts', e); }
+        await fetchReceiptHistory(currentPO);
     };
 
     const savingMatrix = React.useRef(false);
@@ -628,17 +614,12 @@ const PurchasingPage: React.FC = () => {
             setPackingList(list => list.map(row => Object.fromEntries(
                 Object.entries(row).filter(([key]) => !key.endsWith('_input')),
             )));
-            await fetchDeliveryMatrix(currentPO.id);
+            await fetchReceiptHistory(currentPO);
             if (isPooled) {
                 try {
                     const aggRes = await api.get(`/purchasing/pooled/${currentPO.id}/aggregate`);
                     setEditingItems(mapPooledAggregatedItems(aggRes.data?.aggregated_items || []));
                 } catch (e) { console.error('Error refreshing pooled aggregate', e); }
-            }
-            if (!canCreateInventory) {
-                void api.get(`/inventory/goods-receipt/po/${currentPO.id}`)
-                    .then(({ data }) => setPoReceipts(Array.isArray(data) ? data : []))
-                    .catch(console.error);
             }
         } catch (e: any) { message.error(e?.response?.data?.message || e?.message || 'Lỗi tạo phiếu nhập'); }
         finally {
@@ -782,17 +763,10 @@ const PurchasingPage: React.FC = () => {
         // Temporarily store selected for proceedCreatePooled
         setSelectedReqs(selected);
 
-        // Check vendors (Optional warning)
-        const supplierNames = [...new Set(selected.map(r => r.supplier?.name).filter(Boolean))];
-        if (supplierNames.length > 1) {
-            Modal.confirm({
-                title: 'Khác Nhà Cung Cấp',
-                content: `Các PO đã chọn thuộc nhiều NCC khác nhau (${supplierNames.join(', ')}). Bạn có chắc muốn gộp chung?`,
-                onOk: () => setIsSelectSupplierOpen(true)
-            });
-        } else {
-            setIsSelectSupplierOpen(true);
-        }
+        const ids = selectedSupplierIds(selected);
+        if (ids.length > 1) return message.error('Không thể gộp các PO khác nhà cung cấp.');
+        setTargetSupplierId(ids[0] ?? null);
+        setIsSelectSupplierOpen(true);
     };
 
     // Auxiliary state for selecting supplier
@@ -816,7 +790,7 @@ const PurchasingPage: React.FC = () => {
             setSelectedReqs([]);
             fetchRequirements(); // Refresh list
             fetchData(); // Refresh main list
-        } catch (e) { message.error('Lỗi gộp PO'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi gộp PO'); }
     }
 
     const handleSavePOChanges = async () => {
@@ -830,7 +804,7 @@ const PurchasingPage: React.FC = () => {
                 project_id: currentPO.project_id, // Include project
                 task_id: currentPO.task_id, // Include task
                 note: currentPO.note,
-                vat_rate: currentPO.vat_rate
+                vat_rate: isPooled ? undefined : currentPO.vat_rate
             });
             message.success('Đã lưu thay đổi PO');
             fetchData(); // Refresh global list
@@ -1041,30 +1015,19 @@ const PurchasingPage: React.FC = () => {
         ? sumCompletedPoReceiptsShippingFee(poReceipts)
         : Math.round(Number(currentPO?.receipt_shipping_fee || 0));
 
-    const modalPoTotals = (() => {
-        if (currentPO?.type === 'POOLED') {
-            const preVatAmount = Math.round(
-                calculatePurchaseItemsSubtotal(editingItems, { preferStoredSubtotal: true }),
-            );
-            const hasChildVat = Array.isArray(currentPO?.child_pos) && currentPO.child_pos.length > 0
-                ? currentPO.child_pos.some((c: any) => Number(c?.vat_rate || 0) > 0)
-                : Number(currentPO?.vat_rate || 0) > 0;
-            const vatAmount = hasChildVat
-                ? Math.max(0, Math.round(Number(currentPO?.total_amount || 0)) - preVatAmount)
-                : 0;
-            return {
-                preVatAmount,
-                vatAmount,
-                shippingFee: 0,
-                totalAmount: preVatAmount + vatAmount,
-            };
-        }
-        return calculatePurchaseOrderTotals({
+    const pooledDetail = currentPO?.type === 'POOLED';
+    const modalPoTotals = pooledDetail
+        ? pooledPoTotals(currentPO)
+        : calculatePurchaseOrderTotals({
             items: editingItems,
             vatRate: currentPO?.vat_rate,
             vatBasis: currentPO?.vat_basis,
         });
-    })();
+    const pooledVat = pooledDetail && (currentPO.vat_breakdown || []).map(
+        ({ rate, amount }: { rate: number; amount: number }) => (
+            <span key={rate}>VAT {rate}%: <b>{Number(amount).toLocaleString()} ₫</b></span>
+        ),
+    );
 
     const modalRemainingAmount =
         currentPO?.remaining_amount !== undefined && currentPO?.remaining_amount !== null
@@ -1267,6 +1230,8 @@ const PurchasingPage: React.FC = () => {
                 <p>Bạn đang tạo PO gộp cho {selectedReqs.length} vật tư. Vui lòng chọn NCC:</p>
                 <Select
                     style={{ width: '100%' }}
+                    value={targetSupplierId}
+                    disabled={selectedSupplierIds(selectedReqs).length > 0}
                     placeholder="Chọn NCC..."
                     showSearch optionFilterProp="label"
                     onChange={v => setTargetSupplierId(v)}
@@ -1375,6 +1340,7 @@ const PurchasingPage: React.FC = () => {
                         <Select
                             showSearch
                             style={{ width: 250 }}
+                            disabled={Boolean(currentPO?.parent_po_id)}
                             value={currentPO?.supplier?.id}
                             onChange={(id) => setCurrentPO({ ...currentPO, supplier: { ...currentPO.supplier, id: id, name: suppliers.find(s => s.id === id)?.name, is_active: suppliers.find(s => s.id === id)?.is_active } })}
                             options={withCurrentCatalogOption(
@@ -1407,6 +1373,7 @@ const PurchasingPage: React.FC = () => {
                         <b>{modalPoTotals.preVatAmount.toLocaleString()} ₫</b>
                     </Descriptions.Item>
                     <Descriptions.Item label="Thuế VAT">
+                        {pooledDetail ? <Space wrap>{pooledVat}</Space> : (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <InputNumber 
                                 size="small"
@@ -1419,7 +1386,11 @@ const PurchasingPage: React.FC = () => {
                             <span>= <b>{modalPoTotals.vatAmount.toLocaleString()} ₫</b></span>
                             {currentPO?.vat_basis === 'PRE_VAT' && <Tag color="default">Trước VAT</Tag>}
                         </div>
+                        )}
                     </Descriptions.Item>
+                    {pooledDetail && <Descriptions.Item label="Phí trên PO">
+                        <b>{modalPoTotals.shippingFee.toLocaleString()} ₫</b>
+                    </Descriptions.Item>}
                     <Descriptions.Item label="Tổng tiền" span={2}>
                         <div>
                             <b style={{ fontSize: 16 }}>{modalPoTotals.totalAmount.toLocaleString()} ₫</b>
@@ -1488,6 +1459,7 @@ const PurchasingPage: React.FC = () => {
                     {
                         key: '1', label: 'Chi tiết Đơn hàng', children: (
                             <>
+                            {pooledDetail && <p>Sửa giá, số lượng ở từng PO con</p>}
                             <Table
                                 dataSource={editingItems}
                                 rowKey="id"
@@ -1554,6 +1526,7 @@ const PurchasingPage: React.FC = () => {
                                             // Handle Product Relinking (Select)
                                             if (r.product || (!r.material && r.description)) {
                                                 return <Select
+                                                disabled={pooledDetail}
                                                     showSearch
                                                     style={{ width: '100%' }}
                                                     value={r.product_id || r.product?.id}
@@ -1658,6 +1631,7 @@ const PurchasingPage: React.FC = () => {
                                             }
 
                                             return <Input.TextArea 
+                                                disabled={pooledDetail}
                                                 autoSize={{ minRows: 1, maxRows: 3 }}
                                                 placeholder="Nhập mô tả..."
                                                 value={displayValue}
@@ -1679,6 +1653,7 @@ const PurchasingPage: React.FC = () => {
 
                                             const val = factor > 1 ? Number(((r.quantity || 0) / factor).toFixed(2)) : (r.quantity || 0);
                                             return <InputNumber
+                                                disabled={pooledDetail}
                                                 value={val}
                                                 min={0}
                                                 style={{ width: '100%' }}
@@ -1697,6 +1672,7 @@ const PurchasingPage: React.FC = () => {
                                     {
                                         title: 'Đơn giá (theo ĐVT Gốc)', width: 160, render: (r: any, _: any, index: number) => (
                                             <InputNumber
+                                                disabled={pooledDetail}
                                                 value={r.unit_price}
                                                 min={0}
                                                 style={{ width: '100%' }}
@@ -1714,6 +1690,7 @@ const PurchasingPage: React.FC = () => {
                                         title: 'Ghi chú', width: 210, render: (r: any, _: any, index: number) => (
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                                                 <Input.TextArea
+                                                    disabled={pooledDetail}
                                                     autoSize={{ minRows: 1, maxRows: 3 }}
                                                     placeholder="Ghi chú PO (in/NCC)..."
                                                     value={r.note}
@@ -1724,6 +1701,7 @@ const PurchasingPage: React.FC = () => {
                                                     }}
                                                 />
                                                 <Input.TextArea
+                                                    disabled={pooledDetail}
                                                     autoSize={{ minRows: 1, maxRows: 3 }}
                                                     placeholder="Ghi chú nội bộ (NB)..."
                                                     value={r.internal_note}
@@ -1752,7 +1730,10 @@ const PurchasingPage: React.FC = () => {
                             />
                             <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 24, marginTop: 12, padding: '8px 12px', background: '#fafafa', borderRadius: 4, border: '1px solid #f0f0f0' }}>
                                 <span>Tiền hàng: <b>{modalPoTotals.preVatAmount.toLocaleString()} ₫</b></span>
-                                <span>VAT: <b>{modalPoTotals.vatAmount.toLocaleString()} ₫</b></span>
+                                {pooledDetail ? <>
+                                    {pooledVat}
+                                    <span>Phí trên PO: <b>{modalPoTotals.shippingFee.toLocaleString()} ₫</b></span>
+                                </> : <span>VAT: <b>{modalPoTotals.vatAmount.toLocaleString()} ₫</b></span>}
                                 <span>Tổng tiền PO: <b style={{ color: '#cf1322' }}>{modalPoTotals.totalAmount.toLocaleString()} ₫</b></span>
                                 {receiptShippingFee > 0 && (
                                     <span style={{ color: '#8c8c8c' }}>

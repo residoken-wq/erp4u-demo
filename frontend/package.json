@@ -229,7 +229,8 @@
     "src/utils/__tests__/paymentVoucherTemplate.test.ts",
     "src/utils/__tests__/newOrderCreditHelper.test.ts",
     "src/utils/__tests__/pooledReceipt.test.ts",
-    "src/utils/__tests__/payFix.test.ts"
+    "src/utils/__tests__/payFix.test.ts",
+    "src/utils/__tests__/pooledPoDetail.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

@@ -635,7 +635,8 @@ describe('PO gộp (POOLED) - Tạo phiếu & nhập kho từ PO gộp', () => {
     expect(draft.po_id).toBe(10);
     const res = await inventoryService.confirmReceipt(draft.id, {}, 'KHO_NPL', 'kho.demo');
     expect(res.receipt.payable_amount).toBe(80000);
-    expect(store.pos.find((p) => p.id === 2).status).toBe(POStatus.DELIVERED);
-    expect(store.pos.find((p) => p.id === 10).status).toBe(POStatus.PARTIAL_DELIVERED);
+    // PO 2 có cấu hình semi_finished_products nên chưa chuyển DELIVERED khi đầu ra BTP chưa về
+    expect(store.pos.find((p) => p.id === 2).status).toBe(POStatus.DRAFT);
+    expect(store.pos.find((p) => p.id === 10).status).toBe(POStatus.CONFIRMED);
   });
 });
