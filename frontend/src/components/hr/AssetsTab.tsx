@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import React, { useState } from 'react';
 import { Table, Button, Modal, Form, Input, Select, DatePicker, Row, Col, Tag, message, Popconfirm, Space } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
@@ -8,12 +9,13 @@ const { Option } = Select;
 const { TextArea } = Input;
 
 interface Props {
+    employeeState?: OptionsState;
     employees: any[];
     assets: any[];
     onRefresh: () => void;
 }
 
-const AssetsTab: React.FC<Props> = ({ employees, assets, onRefresh }) => {
+const AssetsTab: React.FC<Props> = ({ employees, employeeState, assets, onRefresh }) => {
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [editing, setEditing] = useState<any>(null);
@@ -99,7 +101,7 @@ const AssetsTab: React.FC<Props> = ({ employees, assets, onRefresh }) => {
             <Modal title="Cấp phát tài sản" open={modal} onCancel={() => setModal(false)} onOk={() => form.submit()}>
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
-                        <Select>{employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}</Select>
+                        <Select notFoundContent={<EmptyOptionsHint {...employeeState} hasOptions={employees.length > 0} label="nhân viên" to="/hr" />}>{employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}</Select>
                     </Form.Item>
                     <Form.Item name="asset_name" label="Tên tài sản" rules={[{ required: true }]}><Input placeholder="VD: Laptop Dell XPS 15" /></Form.Item>
                     <Row gutter={16}>

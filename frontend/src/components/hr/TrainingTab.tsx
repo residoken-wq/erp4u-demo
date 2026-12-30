@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import React, { useState } from 'react';
 import { Row, Col, Card, Button, Modal, Form, Input, Select, DatePicker, Tag, Progress, Timeline, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -8,12 +9,13 @@ const { Option } = Select;
 const { TextArea } = Input;
 
 interface Props {
+    employeeState?: OptionsState;
     employees: any[];
     trainings: any[];
     onRefresh: () => void;
 }
 
-const TrainingTab: React.FC<Props> = ({ employees, trainings, onRefresh }) => {
+const TrainingTab: React.FC<Props> = ({ employees, employeeState, trainings, onRefresh }) => {
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [editing, setEditing] = useState<any>(null);
@@ -71,7 +73,7 @@ const TrainingTab: React.FC<Props> = ({ employees, trainings, onRefresh }) => {
             <Modal title="Kế hoạch đào tạo" open={modal} onCancel={() => setModal(false)} onOk={() => form.submit()}>
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
-                        <Select>{employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}</Select>
+                        <Select notFoundContent={<EmptyOptionsHint {...employeeState} hasOptions={employees.length > 0} label="nhân viên" to="/hr" />}>{employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}</Select>
                     </Form.Item>
                     <Form.Item name="title" label="Tên kế hoạch" rules={[{ required: true }]}><Input placeholder="VD: Đào tạo kỹ năng lãnh đạo" /></Form.Item>
                     <Form.Item name="description" label="Mô tả"><TextArea rows={2} /></Form.Item>

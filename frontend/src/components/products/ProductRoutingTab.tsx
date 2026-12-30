@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import usePermission from '../../hooks/usePermission';
 import React, { useState, useMemo } from 'react'; // Bổ sung useMemo
 import { Table, Button, message, Card, Form, Select, InputNumber, Popconfirm, Row, Col, Tag, Checkbox, Input, Statistic } from 'antd';
@@ -7,14 +8,17 @@ import api from '../../utils/api';
 interface ProductRoutingTabProps {
     editingItem: any;
     routings: any[];
+    supplierState?: OptionsState;
     suppliers: any[];
+    processState?: OptionsState;
+    searchingProcesses?: boolean;
     processes: any[];
     onProcessSearch?: (query: string) => void;
     fetchDetailData: (id: number) => void;
     setRoutings: React.Dispatch<React.SetStateAction<any[]>>;
 }
 
-const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, routings, suppliers, processes, onProcessSearch, fetchDetailData, setRoutings }) => {
+const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, routings, suppliers, supplierState, processes, processState, searchingProcesses, onProcessSearch, fetchDetailData, setRoutings }) => {
     const canWriteProduct = usePermission('PRODUCT', 'update');
     const [routingForm] = Form.useForm();
 
@@ -28,6 +32,7 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
         return routings.reduce((sum, r) => sum + Number(r.cost || 0), 0);
     }, [routings]);
 
+    const routingSuppliers = suppliers.filter(s => s.type !== 'MATERIAL');
     const processOptions = processes.map(p => ({
         label: p.name,
         value: p.id
@@ -98,6 +103,7 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
                         <Form.Item name="process_id" label="Loại Công Đoạn" rules={[{ required: true }]}>
                             <Select
                                 labelInValue
+                                notFoundContent={<EmptyOptionsHint {...processState} hasOptions={!!searchingProcesses || processOptions.length > 0} label="công đoạn" to="/processes" />}
                                 options={processOptions}
                                 placeholder="Chọn Loại Công Đoạn..."
                                 showSearch={!!onProcessSearch}
@@ -110,7 +116,8 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
                             <Select
                                 showSearch
                                 optionFilterProp="label"
-                                options={suppliers.filter(s => s.type !== 'MATERIAL').map(s => ({ label: s.name, value: s.id }))}
+                                notFoundContent={<EmptyOptionsHint {...supplierState} hasOptions={routingSuppliers.length > 0} label="nhà cung cấp gia công" to="/suppliers" />}
+                                options={routingSuppliers.map(s => ({ label: s.name, value: s.id }))}
                                 placeholder="Chọn NCC/Xưởng GC"
                             />
                         </Form.Item>

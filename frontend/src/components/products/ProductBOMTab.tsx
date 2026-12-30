@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import usePermission from '../../hooks/usePermission';
 // src/components/products/ProductBOMTab.tsx
 
@@ -9,6 +10,7 @@ import api from '../../utils/api';
 interface ProductBOMTabProps {
     editingItem: any;
     boms: any[];
+    materialState?: OptionsState;
     materials: any[]; // Đã được chuẩn hóa thành { value, label } trong ProductsPage
     fetchDetailData: (id: number) => void;
     setBoms: React.Dispatch<React.SetStateAction<any[]>>;
@@ -27,7 +29,7 @@ const calculateItemCost = (record: any): number | null => {
     return materialCost * quantity * wasteFactor;
 };
 
-const ProductBOMTab: React.FC<ProductBOMTabProps> = ({ editingItem, boms, materials, fetchDetailData, setBoms }) => {
+const ProductBOMTab: React.FC<ProductBOMTabProps> = ({ editingItem, boms, materials, materialState, fetchDetailData, setBoms }) => {
     const canWriteProduct = usePermission('PRODUCT', 'update');
     const [bomForm] = Form.useForm();
 
@@ -148,7 +150,7 @@ const ProductBOMTab: React.FC<ProductBOMTabProps> = ({ editingItem, boms, materi
                 <Card title="Thêm NPL" size="small">
                     <Form form={bomForm} layout="vertical" onFinish={handleSaveBOM}>
                         <Form.Item name="material_id" label="Nguyên Vật Liệu" rules={[{required:true}]}>
-                            <Select showSearch options={materials} optionFilterProp="label" placeholder="Chọn NPL..." />
+                            <Select notFoundContent={<EmptyOptionsHint {...materialState} hasOptions={materials.length > 0} label="nguyên vật liệu" to="/materials" />} showSearch options={materials} optionFilterProp="label" placeholder="Chọn NPL..." />
                         </Form.Item>
                         <Row gutter={8}>
                             <Col span={12}><Form.Item name="quantity" label="Số lượng" rules={[{required:true}]}><InputNumber style={{width:'100%'}} min={0} /></Form.Item></Col>

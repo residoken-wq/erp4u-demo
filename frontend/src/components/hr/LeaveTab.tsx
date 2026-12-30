@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import React, { useState, useEffect } from 'react';
 import { Table, Button, Modal, Form, Select, DatePicker, Row, Col, Tag, Space, message, Popconfirm, Input, Card, Statistic, InputNumber, Divider, Checkbox, Alert, Tooltip } from 'antd';
 import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, DeleteOutlined, CalendarOutlined, SettingOutlined } from '@ant-design/icons';
@@ -8,13 +9,14 @@ const { Option } = Select;
 const { TextArea } = Input;
 
 interface Props {
+    employeeState?: OptionsState;
     employees: any[];
     leaves: any[];
     lockedIds: Set<number>;
     onRefresh: () => void;
 }
 
-const LeaveTab: React.FC<Props> = ({ employees, leaves, lockedIds, onRefresh }) => {
+const LeaveTab: React.FC<Props> = ({ employees, employeeState, leaves, lockedIds, onRefresh }) => {
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [selectedEmpId, setSelectedEmpId] = useState<number | null>(null);
@@ -202,7 +204,7 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, lockedIds, onRefresh }) 
             <Modal title="Đăng ký nghỉ phép" open={modal} onCancel={() => { setModal(false); setIsHalfDay(false); setComputedDays(1); }} onOk={() => form.submit()} width={520}>
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
-                        <Select showSearch optionFilterProp="children">{employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}</Select>
+                        <Select notFoundContent={<EmptyOptionsHint {...employeeState} hasOptions={employees.length > 0} label="nhân viên" to="/hr" />} showSearch optionFilterProp="children">{employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}</Select>
                     </Form.Item>
                     <Form.Item name="leave_type" label="Loại nghỉ" initialValue="ANNUAL">
                         <Select>
@@ -260,7 +262,7 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, lockedIds, onRefresh }) 
             <Modal title="Thiết lập ngày phép năm" open={entitlementModal} onCancel={() => setEntitlementModal(false)} onOk={() => entForm.submit()} width={400}>
                 <Form form={entForm} layout="vertical" onFinish={handleSaveEntitlement}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
-                        <Select disabled showSearch optionFilterProp="children">{employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}</Select>
+                        <Select notFoundContent={<EmptyOptionsHint {...employeeState} hasOptions={employees.length > 0} label="nhân viên" to="/hr" />} disabled showSearch optionFilterProp="children">{employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}</Select>
                     </Form.Item>
                     <Form.Item name="year" label="Năm" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} /></Form.Item>
                     <Form.Item name="annual_days" label="Phép năm được cấp"><InputNumber style={{ width: '100%' }} min={0} step={0.5} precision={1} addonAfter="ngày" /></Form.Item>

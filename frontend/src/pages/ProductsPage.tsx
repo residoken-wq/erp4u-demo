@@ -1,3 +1,4 @@
+import type { OptionsState } from '../components/common/EmptyOptionsHint';
 import React, { useEffect, useLayoutEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Popconfirm, Row, Col, Divider, Tabs, InputNumber, Tooltip, Space, Badge, Checkbox, DatePicker, Dropdown, Slider, Popover, Alert, Spin } from 'antd';
 import type { MenuProps } from 'antd';
@@ -211,7 +212,9 @@ const ProductsPage: React.FC = () => {
 
     // Master Data
     const [categories, setCategories] = useState<any[]>([]);
+    const [materialState, setMaterialState] = useState<OptionsState>({ loading: true });
     const [materials, setMaterials] = useState<any[]>([]);
+    const [supplierState, setSupplierState] = useState<OptionsState>({ loading: true });
     const [suppliers, setSuppliers] = useState<any[]>([]);
     const [processSearch, setProcessSearch] = useState('');
     const [processes, setProcesses] = useState<any[]>([]);
@@ -229,6 +232,7 @@ const ProductsPage: React.FC = () => {
     const { isEnabled, loading: entLoading } = useEntitlements();
     const { hasProduction, canViewBooking } = productsPackageFlags({ entLoading, isEnabled, canViewProduction });
     const showBookingColumns = shouldShowBookingColumns({ hasProduction, canViewProduction });
+    const [processLoading, setProcessLoading] = useState(false);
     const [processError, setProcessError] = useState('');
 
     // Booking Detail State
@@ -304,11 +308,13 @@ const ProductsPage: React.FC = () => {
                 }))
                 : [];
             setMaterials(normalizedMaterials);
-        } catch { message.error('Lỗi tải nguyên liệu'); }
+            setMaterialState({ error: !Array.isArray(resMat.data) });
+        } catch { setMaterialState({ error: true }); message.error('Lỗi tải nguyên liệu'); }
         try {
             const resSup = await api.get('/lookups/suppliers');
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
-        } catch { message.error('Lỗi tải nhà cung cấp'); }
+            setSupplierState({ error: !Array.isArray(resSup.data) });
+        } catch { setSupplierState({ error: true }); message.error('Lỗi tải nhà cung cấp'); }
     }, []);
 
     useEffect(() => {
@@ -330,6 +336,7 @@ const ProductsPage: React.FC = () => {
         setProcessError('');
         if (!hasProduction) return;
         let active = true;
+        setProcessLoading(true);
         const request = canViewProduction
             ? api.get('/processes').then(({ data }) => data)
             : fetchLookup(api.get, 'processes', processSearch);
@@ -337,7 +344,7 @@ const ProductsPage: React.FC = () => {
             if (active) setProcesses(Array.isArray(data) ? data : []);
         }).catch(error => {
             if (active) setProcessError(canViewProduction && error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để chọn công đoạn.' : 'Lỗi tải công đoạn.');
-        });
+        }).finally(() => { if (active) setProcessLoading(false); });
         return () => { active = false; };
     }, [hasProduction, canViewProduction, processSearch]);
 
@@ -1940,6 +1947,7 @@ const ProductsPage: React.FC = () => {
                                 editingItem={editingItem}
                                 boms={boms}
                                 materials={materials}
+                                materialState={materialState}
                                 fetchDetailData={fetchDetailData}
                                 setBoms={setBoms}
                             />
@@ -1955,7 +1963,10 @@ const ProductsPage: React.FC = () => {
                                 editingItem={editingItem}
                                 routings={routings}
                                 suppliers={suppliers}
+                                supplierState={supplierState}
                                 processes={processes}
+                                processState={{ loading: processLoading, error: processError }}
+                                searchingProcesses={!canViewProduction && !!processSearch.trim()}
                                 onProcessSearch={canViewProduction ? undefined : setProcessSearch}
                                 fetchDetailData={fetchDetailData}
                                 setRoutings={setRoutings}

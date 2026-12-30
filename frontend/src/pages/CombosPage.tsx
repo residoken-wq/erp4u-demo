@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../components/common/EmptyOptionsHint';
 import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, InputNumber, Select, Row, Col, Space, Divider, Tooltip, Statistic, Popconfirm, Tag } from 'antd';
@@ -64,6 +65,7 @@ const CombosPage: React.FC = () => {
     const { canCreate, canUpdate, canDelete } = usePermission('PRODUCT');
     const [loading, setLoading] = useState(false);
     const [combos, setCombos] = useState<any[]>([]);
+    const [productState, setProductState] = useState<OptionsState>({ loading: true });
     const [products, setProducts] = useState<any[]>([]);
     const [searchText, setSearchText] = useState('');
 
@@ -119,7 +121,9 @@ const CombosPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
+            setProductState({ loading: true });
             const resProd = await api.get(`/products`);
+            setProductState({ error: !Array.isArray(resProd.data) });
             if (Array.isArray(resProd.data)) {
                 setProducts(resProd.data.map((p: any) => ({
                     label: `${p.sku} - ${p.name}`,
@@ -135,7 +139,7 @@ const CombosPage: React.FC = () => {
                 const comboList = resProd.data.filter((p: any) => p.product_type === 'COMBO');
                 setCombos(comboList);
             }
-        } catch (e) { message.error('Lỗi tải dữ liệu'); }
+        } catch (e) { setProductState({ error: true }); message.error('Lỗi tải dữ liệu'); }
         finally { setLoading(false); }
     };
 
@@ -341,7 +345,7 @@ const CombosPage: React.FC = () => {
                                                                 </Col>
                                                                 <Col span={10}>
                                                                     <Form.Item {...restField} name={[name, 'sku']} noStyle rules={[{ required: true }]}>
-                                                                        <Select placeholder="Chọn sản phẩm con" options={products} showSearch optionFilterProp="label" style={{ width: '100%' }} />
+                                                                        <Select placeholder="Chọn sản phẩm con" notFoundContent={<EmptyOptionsHint {...productState} hasOptions={products.length > 0} label="sản phẩm" to="/products" />} options={products} showSearch optionFilterProp="label" style={{ width: '100%' }} />
                                                                     </Form.Item>
                                                                     <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>
                                                                         {canViewCost && <span>Giá vốn: {info.cost.toLocaleString()} | </span>} Giá bán lẻ: {info.price.toLocaleString()}

@@ -1,3 +1,4 @@
+import type { OptionsState } from '../components/common/EmptyOptionsHint';
 import React, { useState, useEffect } from 'react';
 import { Tabs, Card, DatePicker, Select, Space } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
@@ -32,6 +33,7 @@ const HRPage: React.FC = () => {
     const [activeTab, setActiveTab] = useState('employees');
 
     // Shared data states
+    const [employeeState, setEmployeeState] = useState<OptionsState>({ loading: true });
     const [employees, setEmployees] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
     const [shifts, setShifts] = useState<any[]>([]);
@@ -68,10 +70,12 @@ const HRPage: React.FC = () => {
     }, []);
 
     const loadEmployees = async () => {
+        setEmployeeState({ loading: true });
         try {
             const res = await api.get('/hr/employees');
             setEmployees(res.data);
-        } catch (e) { console.error(e); }
+            setEmployeeState({});
+        } catch (e) { setEmployeeState({ error: true }); console.error(e); }
     };
 
     const loadUsers = async () => {
@@ -111,7 +115,7 @@ const HRPage: React.FC = () => {
                         <DatePicker picker="month" format="MM/YYYY" allowClear={false} value={attendanceMonth}
                         aria-label="Tháng chấm công" style={{ marginBottom: 16 }}
                         onChange={date => date && setAttendanceMonth(date.startOf('month'))} />
-                    <AttendanceTab month={attendanceMonth} onMonthChange={setAttendanceMonth}
+                    <AttendanceTab employeeState={employeeState} month={attendanceMonth} onMonthChange={setAttendanceMonth}
                         employees={employees} attendances={attendances ?? []} payslips={canViewPayroll ? attendanceLocks ?? [] : []} onRefresh={loadAttendances} />
                     </TabPane>
 
@@ -126,12 +130,12 @@ const HRPage: React.FC = () => {
                             ]} />
                     </Space>
                     {listNotice(leaves)}
-                    <LeaveTab employees={employees} leaves={leaves?.items ?? []} lockedIds={new Set(leaves?.locked_leave_ids)} onRefresh={loadLeaves} />
+                    <LeaveTab employeeState={employeeState} employees={employees} leaves={leaves?.items ?? []} lockedIds={new Set(leaves?.locked_leave_ids)} onRefresh={loadLeaves} />
                     </TabPane>
 
                     <TabPane tab={<><GiftOutlined /> <span className="hide-mobile">Tài sản</span></>} key="assets">
                         {listNotice(assets)}
-                    <AssetsTab employees={employees} assets={assets?.items ?? []} onRefresh={loadAssets} />
+                    <AssetsTab employeeState={employeeState} employees={employees} assets={assets?.items ?? []} onRefresh={loadAssets} />
                     </TabPane>
 
                     {canViewPayroll && <TabPane tab={<><DollarOutlined /> <span className="hide-mobile">Lương</span></>} key="payslip">
@@ -140,12 +144,12 @@ const HRPage: React.FC = () => {
                         onChange={dates => {
                             if (dates?.[0] && dates[1]) setPayRange([dates[0].startOf('month'), dates[1].startOf('month')]);
                         }} />
-                    <PayslipTab employees={employees} payslips={payslips ?? []} onRefresh={loadPayslips} />
+                    <PayslipTab employeeState={employeeState} employees={employees} payslips={payslips ?? []} onRefresh={loadPayslips} />
                     </TabPane>}
 
                     <TabPane tab={<><ReadOutlined /> <span className="hide-mobile">Đào tạo</span></>} key="training">
                         {listNotice(trainings)}
-                    <TrainingTab employees={employees} trainings={trainings?.items ?? []} onRefresh={loadTrainings} />
+                    <TrainingTab employeeState={employeeState} employees={employees} trainings={trainings?.items ?? []} onRefresh={loadTrainings} />
                     </TabPane>
 
                     <TabPane tab={<><ScheduleOutlined /> <span className="hide-mobile">Ca</span></>} key="shifts">

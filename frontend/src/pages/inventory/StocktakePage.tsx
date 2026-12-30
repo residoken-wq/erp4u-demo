@@ -1,3 +1,4 @@
+import EmptyOptionsHint from '../../components/common/EmptyOptionsHint';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -102,6 +103,7 @@ const StocktakePage: React.FC = () => {
   const [vouchersTruncated, setVouchersTruncated] = useState(false);
   const [vouchersLimit, setVouchersLimit] = useState(500);
   const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [lookupErrors, setLookupErrors] = useState({ products: false, materials: false, categories: false });
   const [products, setProducts] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
@@ -163,15 +165,21 @@ const StocktakePage: React.FC = () => {
       await fetchVouchers();
       const [wRes, pRes, mRes, cRes] = await Promise.all([
         api.get('/lookups/warehouses?includeInactive=true').catch(() => ({ data: [] })),
-        api.get('/lookups/products').catch(() => ({ data: [] })),
-        api.get('/lookups/materials').catch(() => ({ data: [] })),
-        api.get('/lookups/categories').catch(() => ({ data: [] })),
+        api.get('/lookups/products').catch(() => ({ data: null })),
+        api.get('/lookups/materials').catch(() => ({ data: null })),
+        api.get('/lookups/categories').catch(() => ({ data: null })),
       ]);
       setWarehouses(Array.isArray(wRes.data) ? wRes.data : []);
+      setLookupErrors({
+        products: !Array.isArray(pRes.data),
+        materials: !Array.isArray(mRes.data),
+        categories: !Array.isArray(cRes.data),
+      });
       setProducts(Array.isArray(pRes.data) ? pRes.data : []);
       setMaterials(Array.isArray(mRes.data) ? mRes.data : []);
       setCategories(Array.isArray(cRes.data) ? cRes.data : []);
     } catch (err: any) {
+      setLookupErrors({ products: true, materials: true, categories: true });
       message.error(err?.response?.data?.message || 'Lỗi tải dữ liệu phiếu kiểm kê');
     } finally {
       setLoading(false);
@@ -199,30 +207,30 @@ const StocktakePage: React.FC = () => {
     [warehouses],
   );
 
-  const categoryOptions = useMemo(() => {
+  const allowed = useMemo<string[]>(() => {
     const wh = warehouses.find((w) => w.code === watchCreateWh);
-    const allowed: string[] = Array.isArray(wh?.allowedTypes)
+    return Array.isArray(wh?.allowedTypes)
       ? wh.allowedTypes
       : Array.isArray(wh?.allowed_types)
         ? wh.allowed_types
         : ['PRODUCT', 'MATERIAL'];
+  }, [warehouses, watchCreateWh]);
+  const materialOnly = !allowed.includes('PRODUCT') && allowed.includes('MATERIAL');
+  const mixed = allowed.includes('PRODUCT') && allowed.includes('MATERIAL');
 
+  const itemError = (allowed.includes('PRODUCT') && lookupErrors.products)
+    || (allowed.includes('MATERIAL') && lookupErrors.materials);
+
+  const categoryOptions = useMemo(() => {
     return buildStocktakeCategoryOptions({
       allowedTypes: allowed,
       categories,
       products,
       materials,
     });
-  }, [warehouses, watchCreateWh, products, materials, categories]);
+  }, [allowed, products, materials, categories]);
 
   const customItemOptions = useMemo(() => {
-    const wh = warehouses.find((w) => w.code === watchCreateWh);
-    const allowed: string[] = Array.isArray(wh?.allowedTypes)
-      ? wh.allowedTypes
-      : Array.isArray(wh?.allowed_types)
-        ? wh.allowed_types
-        : ['PRODUCT', 'MATERIAL'];
-
     const opts: Array<{ label: string; value: string }> = [];
     if (allowed.includes('PRODUCT')) {
       products.forEach((p) => {
@@ -241,7 +249,7 @@ const StocktakePage: React.FC = () => {
       });
     }
     return opts;
-  }, [warehouses, watchCreateWh, products, materials]);
+  }, [allowed, products, materials]);
 
   const filteredVouchers = useMemo(() => {
     return vouchers.filter((v) => {
@@ -1063,6 +1071,12 @@ const StocktakePage: React.FC = () => {
                 allowClear
                 placeholder="Chọn nhóm hàng..."
                 options={categoryOptions}
+                notFoundContent={
+                  <EmptyOptionsHint loading={loading} error={itemError || (allowed.includes('PRODUCT') && lookupErrors.categories)}
+                    hasOptions={categoryOptions.length > 0} label="nhóm hàng"
+                    to={materialOnly ? '/materials' : '/categories'}
+                    linkText={materialOnly ? 'Mở nguyên vật liệu' : 'Thêm danh mục'} />
+                }
               />
             </Form.Item>
           )}
@@ -1079,6 +1093,13 @@ const StocktakePage: React.FC = () => {
                 optionFilterProp="label"
                 placeholder="Tìm và chọn SKU / NPL..."
                 options={customItemOptions}
+                notFoundContent={
+                  <EmptyOptionsHint loading={loading} error={itemError} hasOptions={customItemOptions.length > 0}
+                    label={mixed ? 'sản phẩm hoặc nguyên vật liệu' : materialOnly ? 'nguyên vật liệu' : 'sản phẩm'}
+                    linkText={mixed ? 'Thêm sản phẩm' : undefined}
+                    secondaryLink={mixed ? { to: '/materials', text: 'Thêm nguyên vật liệu' } : undefined}
+                    to={materialOnly ? '/materials' : '/products'} />
+                }
               />
             </Form.Item>
           )}

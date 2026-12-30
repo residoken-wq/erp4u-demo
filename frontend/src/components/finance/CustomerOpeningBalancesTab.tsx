@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
@@ -54,6 +55,7 @@ interface OverlapOrder {
 }
 
 interface Props {
+    customerState?: OptionsState;
     customers: Array<{ id: number; name: string; code?: string }>;
     cashAccounts: any[];
     canCreate: boolean;
@@ -76,7 +78,7 @@ const KIND_LABEL: Record<LedgerRow['kind'], { text: string; color: string }> = {
     RETURN_CREDIT: { text: 'Credit trả hàng', color: 'orange' },
 };
 
-const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, canCreate, canUpdate, canDelete, onChanged }) => {
+const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState, cashAccounts, canCreate, canUpdate, canDelete, onChanged }) => {
     const [rows, setRows] = useState<CustomerOpeningBalanceRow[]>([]);
     const [loading, setLoading] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
@@ -333,6 +335,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
                     <Form.Item name="customer_id" label="Khách hàng" rules={[{ required: true, message: 'Chọn khách hàng' }]}>
                         <Select
                             showSearch
+                            notFoundContent={<EmptyOptionsHint {...customerState} hasOptions={customers.length > 0} label="khách hàng" to="/customers" />}
                             disabled={!!editing}
                             optionFilterProp="label"
                             options={customers.map(c => ({ value: c.id, label: c.code ? `${c.code} - ${c.name}` : c.name }))}

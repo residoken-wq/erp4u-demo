@@ -1,3 +1,4 @@
+import type { OptionsState } from '../components/common/EmptyOptionsHint';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { isCurrentRequest, isCurrentOrderRequest, matchesOrderRoute, refreshOrder } from '../utils/requestGuard';
 import { orderRefreshWarning } from '../utils/salesRefresh';
@@ -84,6 +85,7 @@ const SalesPage: React.FC = () => {
         setFilters(current => ({ ...current, ...next }));
     };
     const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded, invalidate: invalidateProducts } = useSalesProductCatalog();
+    const [customerState, setCustomerState] = useState<OptionsState>({ loading: true });
     const [customers, setCustomers] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
 
@@ -190,12 +192,14 @@ const SalesPage: React.FC = () => {
     useEffect(() => {
         let active = true;
         // Biểu mẫu đơn và giao hàng cần khách hàng, nhân viên. Không tải lại khi lật trang.
-        const loadLookup = async (request: Promise<{ data: any[] }>, update: (rows: any[]) => void) => {
+        const loadLookup = async (request: Promise<{ data: any[] }>, update: (rows: any[]) => void, onResult?: (state: OptionsState) => void) => {
             const response = await request.catch(() => null);
             // Tải lỗi thì giữ danh sách đang có, tránh làm trống ô chọn trong đơn đang mở.
+            if (active) onResult?.({ error: !Array.isArray(response?.data) });
             if (active && Array.isArray(response?.data)) update(response.data);
         };
-        void loadLookup(api.get('/customers?lite=1'), setCustomers);
+        setCustomerState({ loading: true });
+        void loadLookup(api.get('/customers?lite=1'), setCustomers, setCustomerState);
         void loadLookup(api.get('/lookups/users'), setUsers);
         return () => { active = false; };
     }, [revision]);
@@ -696,6 +700,7 @@ const SalesPage: React.FC = () => {
                     }}
                     initialData={editingOrder}
                     customers={customers}
+                    customerState={customerState}
                     products={products}
                     productsLoading={productsLoading}
                     productsError={productsError}

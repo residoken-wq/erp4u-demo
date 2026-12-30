@@ -1,3 +1,4 @@
+import EmptyOptionsHint from '../components/common/EmptyOptionsHint';
 import { inventoryStockValue } from '../utils/inventoryStockValue';
 import { normalizeReceiptQuantity } from '../utils/receiptQuantity';
 import { calculateAvailableStock } from '../utils/salesPayStockHelpers';
@@ -2262,7 +2263,14 @@ const InventoryPage: React.FC = () => {
                     </Row>
 
                     <Form.Item name="itemId" label="Mã hàng" rules={[{ required: true }]}>
-                        <Select showSearch optionFilterProp="label" options={itemList} placeholder="Tìm kiếm..." />
+                        <Select showSearch optionFilterProp="label" options={itemList} placeholder="Tìm kiếm..."
+                            notFoundContent={
+                                <EmptyOptionsHint loading={resourceStatus.shared.loading} error={resourceStatus.shared.error}
+                                    hasOptions={itemList.length > 0}
+                                    label={itemType === 'MATERIAL' ? 'nguyên vật liệu' : 'sản phẩm'}
+                                    to={itemType === 'MATERIAL' ? '/materials' : '/products'} />
+                            }
+                        />
                     </Form.Item>
 
                     <Row gutter={16}>

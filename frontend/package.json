@@ -12,6 +12,7 @@
   },
   "nodeTestFiles": [
     "src/utils/__tests__/allocateSkuQuantities.test.ts",
+    "src/components/common/EmptyOptionsHint.test.mjs",
     "src/utils/__tests__/pendingRequest.test.ts",
     "src/utils/__tests__/freeReplacement.test.ts",
     "src/utils/__tests__/financeSalesReturnsQuery.test.ts",
