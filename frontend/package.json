@@ -214,7 +214,8 @@
     "src/utils/__tests__/deepLink.test.ts",
     "src/utils/__tests__/productsPaging.test.ts",
     "src/components/system/__tests__/ChatbotConfigTab.test.ts",
-    "src/utils/__tests__/znsConfig.test.ts"
+    "src/utils/__tests__/znsConfig.test.ts",
+    "src/utils/__tests__/poPackingList.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

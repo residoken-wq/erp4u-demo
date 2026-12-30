@@ -322,6 +322,17 @@ function checkPoReceipt(
       (line.product_id == null || line.product_id === item.product_id) &&
       (line.sku == null || line.sku === (item.material?.code ?? item.product?.sku)),
     );
+    if (matches.length > 1 && line.po_item_id == null) {
+      const codeLabel =
+        matches[0].material?.code ||
+        matches[0].product?.sku ||
+        line.sku ||
+        matches[0].material?.name ||
+        matches[0].product?.name ||
+        matches[0].description ||
+        `#${line.material_id ?? matches[0].material_id ?? line.product_id ?? matches[0].product_id}`;
+      throw new BadRequestException(`Đơn mua có nhiều dòng cùng mã ${codeLabel}, vui lòng chọn dòng cần nhận`);
+    }
     if (matches.length !== 1) {
       throw new BadRequestException('Dòng hàng phải khớp với một dòng trên đơn mua');
     }

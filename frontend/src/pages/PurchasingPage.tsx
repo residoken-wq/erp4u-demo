@@ -31,6 +31,11 @@ import {
     calculatePurchaseOrderTotals,
     sumCompletedPoReceiptsShippingFee,
 } from '../utils/poCalculation';
+import {
+    buildMatrixReceiptItems,
+    buildSyncedPackingList,
+    findMatchingPOItem,
+} from '../utils/poPackingList';
 
 const { RangePicker } = DatePicker;
 
@@ -229,107 +234,7 @@ const PurchasingPage: React.FC = () => {
         } catch (e) { message.error('Lỗi xóa PO'); }
     };
 
-    // Helper function tìm item NPL tương ứng trong editingItems một cách chính xác
-    const findMatchingPOItem = (items: any[], row: any) => {
-        if (!items || !row) return null;
-        const rName = (row.material_name || '').trim().toLowerCase();
-        const rId = row.material_id;
-        return items.find((i: any) => {
-            const iId = i.material_id || i.material?.id;
-            if (rId && iId && Number(rId) === Number(iId)) return true;
-            const iName = (i.material?.name || i.description || i.reference_name || i.sku || '').trim().toLowerCase();
-            return iName && (iName === rName || (rName && (iName.includes(rName) || rName.includes(iName))));
-        });
-    };
-
-    // Helper function đồng bộ Packing List với tất cả Items trong PO (Đơn thường & PO Gộp)
-    const buildSyncedPackingList = (
-        savedPacking: any[] | undefined,
-        items: any[],
-        childAggregatedPacking?: any[],
-        isPooled?: boolean
-    ) => {
-        // Helper gộp các item trùng vật tư bằng cách cộng dồn các thông số đóng gói
-        const aggregateArray = (list: any[]) => {
-            const map = new Map<string, any>();
-            (list || []).forEach((p: any, idx: number) => {
-                const nameKey = (p.material_name || '').trim().toLowerCase();
-                const idKey = p.material_id ? `id-${p.material_id}` : null;
-                const primaryKey = idKey || nameKey;
-                if (!primaryKey) return;
-
-                let existing = (idKey && map.get(idKey)) || (nameKey && map.get(nameKey));
-                if (!existing) {
-                    existing = {
-                        ...p,
-                        id: p.id || (Date.now() + idx),
-                        material_name: p.material_name,
-                        material_id: p.material_id || null,
-                        n1: p.n1 ? String(p.n1) : '',
-                        n2: p.n2 ? String(p.n2) : '',
-                        c1: p.c1 ? String(p.c1) : '',
-                        c2: p.c2 ? String(p.c2) : '',
-                        g1: p.g1 ? String(p.g1) : '',
-                        g2: p.g2 ? String(p.g2) : '',
-                        odd: p.odd ? String(p.odd) : '',
-                        border: p.border ? String(p.border) : '',
-                        note: p.note || ''
-                    };
-                    if (idKey) map.set(idKey, existing);
-                    if (nameKey) map.set(nameKey, existing);
-                } else {
-                    if (p.n1) existing.n1 = String((Number(existing.n1) || 0) + Number(p.n1));
-                    if (p.n2) existing.n2 = String((Number(existing.n2) || 0) + Number(p.n2));
-                    if (p.c1) existing.c1 = String((Number(existing.c1) || 0) + Number(p.c1));
-                    if (p.c2) existing.c2 = String((Number(existing.c2) || 0) + Number(p.c2));
-                    if (p.g1) existing.g1 = String((Number(existing.g1) || 0) + Number(p.g1));
-                    if (p.g2) existing.g2 = String((Number(existing.g2) || 0) + Number(p.g2));
-                    if (p.odd) existing.odd = String((Number(existing.odd) || 0) + Number(p.odd));
-                    if (p.border) existing.border = String((Number(existing.border) || 0) + Number(p.border));
-                    if (p.note && (!existing.note || !existing.note.includes(p.note))) {
-                        existing.note = existing.note ? `${existing.note}; ${p.note}` : p.note;
-                    }
-                }
-            });
-            return map;
-        };
-
-        const savedMap = aggregateArray(savedPacking || []);
-        const childMap = aggregateArray(childAggregatedPacking || []);
-
-        return (items || []).map((item: any, idx: number) => {
-            const matName = (item.material?.name || item.description || item.reference_name || item.sku || '-').trim();
-            const matId = item.material_id || item.material?.id || null;
-            const nameKey = matName.toLowerCase();
-            const idKey = matId ? `id-${matId}` : null;
-
-            const saved = (idKey && savedMap.get(idKey)) || (nameKey && savedMap.get(nameKey));
-            const child = (idKey && childMap.get(idKey)) || (nameKey && childMap.get(nameKey));
-
-            // Đối với PO Gộp, ưu tiên childMap (tổng hợp đầy đủ từ tất cả PO con) nếu có
-            const source = isPooled ? (child || saved) : (saved || child);
-
-            if (source) {
-                return {
-                    ...source,
-                    id: source.id || (Date.now() + idx),
-                    po_form_code: source.po_form_code !== undefined ? source.po_form_code : (idx + 1),
-                    material_name: matName || source.material_name,
-                    material_id: matId || source.material_id,
-                    quantity: item.quantity !== undefined ? item.quantity : source.quantity
-                };
-            } else {
-                return {
-                    id: Date.now() + idx,
-                    po_form_code: idx + 1,
-                    material_name: matName,
-                    material_id: matId,
-                    quantity: item.quantity,
-                    n1: '', n2: '', c1: '', c2: '', g1: '', g2: '', odd: '', border: '', note: ''
-                };
-            }
-        });
-    };
+    // Helper tìm dòng PO & đồng bộ Packing List được tách sang ../utils/poPackingList.ts
 
     // --- HÀM TẢI THÔNG TIN SẢN PHẨM & ĐỊNH MỨC NPL TỪ KẾ HOẠCH (PFO) ---
     const loadPlanProductsData = async (pfoIds: number[], targetMaterialIds: Set<number>, targetMaterialNames: Set<string>) => {
@@ -693,27 +598,12 @@ const PurchasingPage: React.FC = () => {
         savingMatrix.current = true;
         setIsSavingMatrix(true);
         try {
-            await postReceiptDraft(currentPO.id, validRows.map(r => {
-                const poItems = canCreateInventory ? editingItems : currentPO.items;
-                const poItem = findMatchingPOItem(poItems, r);
-                const totalQty =
-                    Number(r.n1_input || 0) + Number(r.n2_input || 0) +
-                    Number(r.c1_input || 0) + Number(r.c2_input || 0) +
-                    Number(r.g1_input || 0) + Number(r.g2_input || 0) +
-                    Number(r.odd_input || 0) + Number(r.border_input || 0);
-
-                return {
-                    po_item_id: poItem?.id,
-                    material_id: poItem?.material?.id || poItem?.material_id || r.material_id,
-                    quantity: canCreateInventory ? totalQty : Math.round(totalQty * 100) / 100,
-                    packing_data: {
-                        n1: Number(r.n1_input || 0), n2: Number(r.n2_input || 0),
-                        c1: Number(r.c1_input || 0), c2: Number(r.c2_input || 0),
-                        g1: Number(r.g1_input || 0), g2: Number(r.g2_input || 0),
-                        odd: Number(r.odd_input || 0), border: Number(r.border_input || 0)
-                    }
-                };
-            }), `Nhập kho (Matrix) từ PO ${currentPO.po_code}`);
+            const poItems = canCreateInventory ? editingItems : currentPO.items;
+            await postReceiptDraft(
+                currentPO.id,
+                buildMatrixReceiptItems(validRows, poItems, canCreateInventory),
+                `Nhập kho (Matrix) từ PO ${currentPO.po_code}`,
+            );
             message.success('Đã tạo phiếu nhập kho (Draft)');
             // Xoá số vừa nhập, nếu không bấm lại sẽ tạo thêm một phiếu nháp giống hệt.
             setPackingList(list => list.map(row => Object.fromEntries(
