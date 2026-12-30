@@ -299,13 +299,13 @@ describe('FIN-010: Customer Credit Offset & Reversal (P0-PKG8)', () => {
     expect(transactions).toHaveLength(1);
   });
 
-  it('serializes both credit writers by period, then customer, then order', async () => {
+  it('serializes both credit writers by period, then order, then customer', async () => {
     const { financeService, orderRepo, customerRepo, periodRepo } = setupCreditEnv();
     const locked = (mock: jest.Mock) => mock.mock.calls.findIndex(([options]) => options.lock);
     const firstLock = (mock: jest.Mock) => mock.mock.invocationCallOrder[locked(mock)];
     const expectOrder = () => {
-      expect(firstLock(periodRepo.findOne)).toBeLessThan(firstLock(customerRepo.findOne));
-      expect(firstLock(customerRepo.findOne)).toBeLessThan(firstLock(orderRepo.findOne));
+      expect(firstLock(periodRepo.findOne)).toBeLessThan(firstLock(orderRepo.findOne));
+      expect(firstLock(orderRepo.findOne)).toBeLessThan(firstLock(customerRepo.findOne));
     };
     const offset = await financeService.applyCreditOffset({ orderId: 101, amount: 10, date: '2026-12-03' });
     expectOrder();

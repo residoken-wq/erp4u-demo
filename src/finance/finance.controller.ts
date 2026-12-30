@@ -14,11 +14,11 @@ import { extractClientRequestId } from '../common/utils/client-request-id.util';
 import { HandleSalesReturnVatDto, SettleSalesReturnDto } from '../sales/dto/sales-return.dto';
 import { isStocktakeReferenceType } from './cash-account.utils';
 
-/** Bỏ các trường chỉ hệ thống được ghi (vd mã vận đơn COD do webhook ghi) khỏi body người dùng. */
-function stripSystemOnlyTransactionFields(body: any) {
+/** Bỏ các trường chỉ hệ thống được ghi (vd mã vận đơn COD do webhook ghi) và trường nội bộ có tiền tố "_" khỏi body người dùng. */
+export function stripSystemOnlyTransactionFields(body: any) {
   if (!body || typeof body !== 'object') return body;
   const { cod_tracking_code: _codTrackingCode, payment_return_reason: _reason, ...rest } = body;
-  return rest;
+  return Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith('_')));
 }
 
 const FINANCE_COST_KEYS = [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs'];

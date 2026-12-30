@@ -569,27 +569,32 @@ export class FinanceService {
             account_id: _accAlias,
             _autoAccount: _autoFlag,
             _autoAdjustClosedPeriod: autoAdjustFlag,
+            _resolvedPeriod: preResolvedPeriod,
             allow_overpayment: _allowOverpayment,
             order_codes: _orderCodes,
             ...restData
         } = data;
         let effectiveDate = restData.date !== undefined ? normalizeDateOnly(restData.date) : normalizeDateOnly();
         let adjustedNoteSuffix = '';
-        if (this.accountingPeriodService) {
-            const resolvedPeriod = await this.accountingPeriodService.resolveOpenAccountingDate(
-                effectiveDate,
-                manager,
-                {
-                    allowAutoAdjust: Boolean(autoAdjustFlag),
-                    contextLabel: 'tạo giao dịch',
-                },
-            );
+        const resolvedPeriod = preResolvedPeriod !== undefined
+            ? preResolvedPeriod
+            : (this.accountingPeriodService
+                ? await this.accountingPeriodService.resolveOpenAccountingDate(
+                    effectiveDate,
+                    manager,
+                    {
+                        allowAutoAdjust: Boolean(autoAdjustFlag),
+                        contextLabel: 'tạo giao dịch',
+                    },
+                )
+                : undefined);
+        if (resolvedPeriod) {
             effectiveDate = resolvedPeriod.date;
             if (resolvedPeriod.adjustedFromDate) {
                 adjustedNoteSuffix = ` [Điều chỉnh từ kỳ đã khóa ${resolvedPeriod.adjustedFromPeriod} (${resolvedPeriod.adjustedFromDate}) sang kỳ mở ${resolvedPeriod.date}]`;
             }
         }
-        if (restData.date !== undefined || this.accountingPeriodService) {
+        if (restData.date !== undefined || this.accountingPeriodService || resolvedPeriod) {
             restData.date = effectiveDate;
         }
         if (adjustedNoteSuffix) {
@@ -1944,6 +1949,10 @@ export class FinanceService {
             return null;
         }
 
+        const desiredDate = normalizeDateOnly(params.date);
+        const resolvedPeriod = await this.resolveAccountingDate(desiredDate, manager as EntityManager);
+        const accountingDate = resolvedPeriod?.date ?? desiredDate;
+
         const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
         const order = await lockFinanceRow(orderRepo, { id: params.orderId }, Boolean(manager));
         if (!order || !order.order_code || order.status === SalesOrderStatus.CANCELLED) {
@@ -1987,7 +1996,7 @@ export class FinanceService {
         }
 
         const receiptData = {
-            date: params.date || normalizeDateOnly(),
+            date: accountingDate,
             type: 'INCOME',
             status: 'DRAFT',
             amount: receiptAmount,
@@ -1999,6 +2008,7 @@ export class FinanceService {
             is_accounting: false,
             _autoAccount: true,
             _autoAdjustClosedPeriod: true,
+            ...(resolvedPeriod ? { _resolvedPeriod: resolvedPeriod } : {}),
         };
 
         // 3. Hai webhook đồng thời cùng mã vận đơn: bản ghi sau vi phạm unique index.
@@ -3157,18 +3167,17 @@ export class FinanceService {
             const retryWhere = idempotencyKey ? { customer_id: candidate.customer_id, idempotency_key: idempotencyKey } : null;
             const replay = retryWhere ? await creditRepo.findOne({ where: retryWhere }) : null;
             const assertOpen = replay ? undefined : await this.accountingPeriodService?.lockPeriodForDate(txDate, manager);
-            const customer = await lockFinanceRow(customerRepo, { id: candidate.customer_id }, !!manager);
             const order = await lockFinanceRow(orderRepo, orderWhere, !!manager);
-            if (order && order.customer_id !== candidate.customer_id) {
-                throw new BadRequestException('Khách hàng của đơn vừa thay đổi. Vui lòng thử lại.');
-            }
-
             if (!order) {
                 throw new NotFoundException('Không tìm thấy đơn hàng để cấn trừ Credit');
+            }
+            if (order.customer_id !== candidate.customer_id) {
+                throw new BadRequestException('Khách hàng của đơn vừa thay đổi. Vui lòng thử lại.');
             }
             if (data.customerId != null && Number(data.customerId) !== Number(order.customer_id)) {
                 throw new BadRequestException('Số dư Credit không thuộc cùng khách hàng của đơn hàng này');
             }
+            const customer = await lockFinanceRow(customerRepo, { id: order.customer_id }, !!manager);
 
             if (!customer) {
                 throw new NotFoundException(`Không tìm thấy khách hàng #${order.customer_id}`);
@@ -3363,14 +3372,17 @@ export class FinanceService {
             const retryWhere = idempotencyKey ? { customer_id: originalCredit.customer_id, idempotency_key: idempotencyKey } : null;
             const replay = retryWhere ? await creditRepo.findOne({ where: retryWhere }) : null;
             const assertOpen = replay ? undefined : await this.accountingPeriodService?.lockPeriodForDate(reversalDate, manager);
+            const order = originalCredit.sales_order_id || originalCredit.reference_code
+                ? await lockFinanceRow(
+                    orderRepo,
+                    originalCredit.sales_order_id
+                        ? { id: originalCredit.sales_order_id }
+                        : { order_code: originalCredit.reference_code },
+                    !!manager,
+                )
+                : null;
             const customer = await lockFinanceRow(customerRepo, { id: originalCredit.customer_id }, !!manager);
             if (!customer) throw new NotFoundException(`Không tìm thấy khách hàng #${originalCredit.customer_id}`);
-            const lockOriginalOrder = () => originalCredit.sales_order_id || originalCredit.reference_code
-                ? lockFinanceRow(orderRepo, originalCredit.sales_order_id
-                    ? { id: originalCredit.sales_order_id }
-                    : { order_code: originalCredit.reference_code }, !!manager)
-                : null;
-            let order = scope ? await lockOriginalOrder() : null;
             this.assertCreditOffsetScope(scope, customer, order);
             const fingerprint = this.creditRequestFingerprint(
                 ['reverse', originalCredit.id, data.date == null ? null : reversalDate, reason],
@@ -3411,7 +3423,6 @@ export class FinanceService {
 
             assertOpen?.({ contextLabel: 'lập bút toán bù đảo cấn trừ Credit' });
 
-            if (!scope) order = await lockOriginalOrder();
             if (order?.status === SalesOrderStatus.CANCELLED) {
                 throw new BadRequestException('Không thể đảo cấn trừ Credit cho đơn hàng đã hủy');
             }
