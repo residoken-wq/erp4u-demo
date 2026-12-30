@@ -737,15 +737,19 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         category: 'FINANCE',
         categoryName: 'Tài Chính & Thu Chi',
         tags: ["Cấn trừ Credit"],
-        summary: "Ghi Credit từ khoản thu dư, dùng số dư cho SO cùng khách và lập bút toán đảo bù khi cần.",
+        summary: "Ghi Credit từ khoản thu dư, xem nhắc Credit khi mở đơn mới, cấn trừ cho SO cùng khách và đảo bù khi cần.",
         estimatedReadTime: '4 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '30/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
                 image: '/help/screenshots/FIN-010-step-01-vi.webp',
                 title: "Tạo Credit từ khoản thu dư",
                 description: "Mở SO của Khách hàng Test 01 và vào tab “Thanh toán”. Khi lập khoản thu thực tế vượt số còn phải trả, chọn “Tạo Credit (cấn trừ đơn khác)”, chọn quỹ nhận tiền và bấm “Xác nhận đã thu”. Cần có khách hàng trên đơn và quyền FINANCE:create, SALES:create. Credit được ghi bằng phần thu dư.",
+            },
+            {
+                title: "Nhắc Credit khi mở đơn bán mới",
+                description: "Khi tạo đơn bán mới (không áp dụng cho báo giá hoặc đơn nội bộ) và chọn Khách hàng Test 01 đang có số dư Credit dương: nhân viên Kinh doanh (có quyền SALES:view) thấy thông báo “Khách còn Credit <số tiền> đ. Báo Kế toán nếu khách muốn dùng cho đơn này.”; người có quyền FINANCE:create thấy số dư kèm nút “Dùng Credit cho đơn này” (có thể bấm lại “Đã chọn dùng Credit (Bấm để huỷ)” nếu đổi ý). Sau khi lưu đơn mới, hệ thống tự chuyển sang tab Thanh toán và mở sẵn hộp thoại cấn trừ để Kế toán nhập số tiền và xác nhận.",
             },
             {
                 image: '/help/screenshots/FIN-010-step-02-vi.webp',
@@ -883,6 +887,39 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 title: '5. Kiểm tra công nợ và sổ chi tiết',
                 description: 'Số còn phải thu đầu kỳ được cộng vào cột “Công Nợ” của danh sách khách hàng, tổng công nợ trong Chân dung khách hàng, bảng “Công nợ phải thu” ở tab “Dòng tiền” (xem FIN-008) và báo cáo tuổi nợ (tuổi nợ tính từ ngày chuyển đổi). Chọn nút “Sổ chi tiết công nợ” để xem từng dòng đầu kỳ, đơn bán, phiếu thu, hoàn tiền và số dư lũy kế.',
+            },
+        ],
+    },
+    {
+        id: 'FIN-024',
+        type: 'howto',
+        packages: [PackageKey.FINANCE],
+        permissions: [
+            { module: 'FINANCE', action: 'view' },
+            { module: 'SYSTEM', action: 'update' },
+        ],
+        audience: ['Kế toán', 'Quản trị hệ thống'],
+        related: ['FIN-001', 'FIN-006'],
+        title: 'Chọn mẫu phiếu thu/chi theo Thông tư 99/2025 hoặc 133/2016',
+        category: 'FINANCE',
+        categoryName: 'Tài Chính & Thu Chi',
+        tags: ['Phiếu thu', 'Phiếu chi', 'Thông tư 99/2025', 'Thông tư 133/2016', '01-TT', '02-TT'],
+        summary: 'Cấu hình thông tư áp dụng khi in Phiếu thu (Mẫu số 01 - TT) và Phiếu chi (Mẫu số 02 - TT).',
+        estimatedReadTime: '2 phút',
+        updatedAt: '30/12/2026',
+        deepLink: { label: 'Cài đặt hệ thống', path: '/system/settings' },
+        steps: [
+            {
+                title: '1. Mở cấu hình mẫu phiếu thu/chi',
+                description: 'Vào “Cài đặt hệ thống” (/system/settings) → “Vận hành, kho & giao hàng” → “Quy trình & dòng tiền”, tìm thẻ “Mẫu Phiếu Thu / Chi Theo Thông Tư”.',
+            },
+            {
+                title: '2. Chọn thông tư áp dụng và lưu',
+                description: 'Ở mục “Thông tư áp dụng khi in Phiếu thu (01-TT) và Phiếu chi (02-TT)”, chọn “Thông tư 99/2025/TT-BTC ngày 27/10/2025 (Mặc định)” (thay thế Thông tư 200/2014/TT-BTC) hoặc “Thông tư 133/2016/TT-BTC ngày 26/8/2016” cho doanh nghiệp nhỏ và vừa, rồi bấm “Lưu mẫu phiếu thu/chi”.',
+            },
+            {
+                title: '3. Kiểm tra khi in phiếu',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance), bấm biểu tượng in (“In phiếu chứng từ A5”) trên một dòng Thu hoặc Chi. Hộp thoại “Xem & In PHIẾU THU / PHIẾU CHI” hiển thị đúng “Mẫu số 01 - TT” (phiếu thu) hoặc “Mẫu số 02 - TT” (phiếu chi) kèm dòng ban hành theo thông tư đã chọn; bấm “In Phiếu (A5)” để in.',
             },
         ],
     },
