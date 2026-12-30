@@ -40,7 +40,7 @@ describe('SalesService.findAll', () => {
             { ...orders[1], paid_amount: 0, remaining_amount: 10, payment_status: 'UNPAID', deposit_date: null },
             { ...orders[2], customer_name: null, paid_amount: 25, remaining_amount: 0, payment_status: 'PAID', deposit_date: '2026-01-01' },
         ]);
-        expect(orderRepo.query.orderBy).toHaveBeenCalledWith('CAST(owner.order_date AS date)', 'DESC');
+        expect(orderRepo.query.orderBy).toHaveBeenCalledWith(expect.stringMatching(/^CAST\(owner\.order_date \+ INTERVAL '-?\d+ minutes' AS date\)$/), 'DESC');
         expect(orderRepo.query.addOrderBy).toHaveBeenCalledWith('owner.id', 'DESC');
         expect(orderRepo.query.setFindOptions).toHaveBeenCalledWith({
             relations: ['customer', 'customer.assigned_to', 'assigned_to'],

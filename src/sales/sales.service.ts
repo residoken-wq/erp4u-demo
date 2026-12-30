@@ -33,7 +33,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { TENANT_REGISTRY, TenantRegistry } from '../common/tenancy/tenant-registry.interface';
 import { SalesOrder, SalesOrderStatus, PaymentStatus, VatInvoiceRecord } from './sales-order.entity';
-import { countSalesGroups, filterSalesOrders, salesListStatuses, SalesPageQuery, searchSalesOrders } from './sales-page';
+import { countSalesGroups, filterSalesOrders, orderDayVN, salesListStatuses, SalesPageQuery, searchSalesOrders } from './sales-page';
 import { SalesOrderItem, BookingStatus } from './sales-order-item.entity';
 import { calculateOrderTotals } from './sales-calculation.util';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
@@ -2327,7 +2327,7 @@ export class SalesService {
             // MANUFACTURING_COMPLETED có thể chưa có trong enum PostgreSQL.
             query.andWhere('CAST(owner.status AS text) IN (:...statuses)', { statuses });
         }
-        query.orderBy('CAST(owner.order_date AS date)', 'DESC').addOrderBy('owner.id', 'DESC');
+        query.orderBy(orderDayVN('owner'), 'DESC').addOrderBy('owner.id', 'DESC');
 
         if (opts?.lite) {
             const orders = await query.leftJoin('owner.customer', 'customer')
@@ -2451,7 +2451,7 @@ export class SalesService {
 
         const direction = filter.sort.endsWith(':asc') ? 'ASC' : 'DESC';
         const page = filtered.clone().select('owner.id', 'id');
-        if (filter.sort.startsWith('order_date:')) page.orderBy('CAST(owner.order_date AS date)', direction);
+        if (filter.sort.startsWith('order_date:')) page.orderBy(orderDayVN('owner'), direction);
         const ids = total === 0 ? [] : (await page.addOrderBy('owner.id', direction)
             .offset((filter.page - 1) * filter.pageSize).limit(filter.pageSize)
             .getRawMany<{ id: number }>()).map(row => Number(row.id));

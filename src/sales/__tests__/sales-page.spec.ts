@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { SalesController } from '../sales.controller';
-import { parseSalesPageQuery } from '../sales-page';
+import { orderDayVN, parseSalesPageQuery } from '../sales-page';
 import { SalesService } from '../sales.service';
 import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 import { salesPageFrontend } from './sales-page-frontend';
@@ -78,7 +78,7 @@ describe('SalesService.findPage vs SalesPage', () => {
             dayDirection?: string;
             orderBy(field: string, dir: string) {
                 if (field === 'owner.id') return this.addOrderBy(field, dir); // KPI batch
-                expect(field).toBe('CAST(owner.order_date AS date)');
+                expect(field).toBe(orderDayVN('owner'));
                 this.dayDirection = dir;
                 return this;
             }
@@ -202,5 +202,11 @@ describe('SalesService.findPage vs SalesPage', () => {
         const result = await service.findPage(filter, actor);
         expect(detailIds).toEqual([[1022, 1021, 1020, 1019]]);
         expect(result.kpi).toEqual(salesPageFrontend(rows, filter).kpi);
+    });
+});
+
+describe('orderDayVN', () => {
+    it.each([[0, 420], [420, 0]])('tiến trình lệch UTC %i phút thì cộng %i phút để ra ngày Việt Nam', (offset, added) => {
+        expect(orderDayVN('owner', offset)).toBe(`CAST(owner.order_date + INTERVAL '${added} minutes' AS date)`);
     });
 });

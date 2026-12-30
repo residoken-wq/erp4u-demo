@@ -16,6 +16,12 @@ const groups = [
 ] as const;
 export const salesListStatuses = new Set<string>([...Object.values(SalesOrderStatus), 'MANUFACTURING_COMPLETED']);
 const sorts = ['order_date:desc', 'order_date:asc', 'id:desc', 'id:asc'] as const;
+// order_date là timestamp không múi giờ, ghi theo giờ của tiến trình (máy chủ thường là UTC).
+// Quy về ngày Việt Nam để đơn lập tay (00:00 VN) nằm cùng ngày với đơn bán quầy.
+export function orderDayVN(alias: string, processOffsetMinutes = -new Date().getTimezoneOffset()) {
+    return `CAST(${alias}.order_date + INTERVAL '${7 * 60 - processOffsetMinutes} minutes' AS date)`;
+}
+
 type SalesGroup = typeof groups[number]['value'];
 
 export interface SalesPageQuery {
