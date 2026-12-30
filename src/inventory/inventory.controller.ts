@@ -283,9 +283,10 @@ export class InventoryController {
   async confirmDelivery(
     @Param('id') id: string,
     @Body('warehouse') warehouse: string,
-    @Req() req: any
+    @Req() req: any,
+    @Body('is_free_replacement') isFreeReplacement?: boolean,
   ) {
-    return this.inventoryService.confirmStockExport(Number(id), warehouse, req.user?.full_name || req.user?.username || 'System');
+    return this.inventoryService.confirmStockExport(Number(id), warehouse, req.user?.full_name || req.user?.username || 'System', { isFreeReplacement: isFreeReplacement === true });
   }
 
   // --- SHIPPING CARRIERS API ---

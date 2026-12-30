@@ -29,6 +29,10 @@ import { Repository, In, IsNull, Between, EntityManager, Not, Raw } from 'typeor
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
 import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
+import {
+  computeReplacementExcess, describeExcess, freeReplacementError, hasFreeReplacementNote,
+  isFreeReplacementFlag, RETURN_RECEIVED_STATUSES, withFreeReplacementNote,
+} from '../sales/free-replacement';
 import { GoodsReceipt, GoodsReceiptStatus } from './entities/goods-receipt.entity';
 import { GoodsReceiptItem } from './entities/goods-receipt-item.entity';
 import { ShippingCarrier } from './entities/shipping-carrier.entity';
@@ -2400,7 +2404,7 @@ export class InventoryService {
     return limitedIssues(rows);
   }
 
-  async confirmStockExport(deliveryId: number, warehouseCode: string = 'KHO_TP', updated_by: string = 'System') {
+  async confirmStockExport(deliveryId: number, warehouseCode: string = 'KHO_TP', updated_by: string = 'System', options: { isFreeReplacement?: boolean } = {}) {
     return this.deliveryRepo.manager.transaction(async manager => {
       const deliveries = manager.getRepository(SalesDelivery);
       const orders = manager.getRepository<any>('SalesOrder');
@@ -2447,6 +2451,33 @@ export class InventoryService {
         relations: ['items'],
       });
       const openByLine = await this.getOpenDeliveryQuantities(manager, order.id, orderItems, priorExports);
+
+      // Hàng đổi có tính tiền phải lập đơn mới: đơn đã có trả hàng thì phần xuất vượt số đặt cần cờ bảo hành miễn phí.
+      const returnRepo = manager.getRepository<any>('SalesReturn');
+      const receivedReturns = returnRepo?.count
+        ? await returnRepo.count({ where: { sales_order_id: order.id, status: In([...RETURN_RECEIVED_STATUSES]) } })
+        : 0;
+      if (receivedReturns > 0) {
+        const otherDeliveries = await deliveries.find({
+          where: { order_id: order.id, id: Not(deliveryId) },
+          relations: ['items'],
+        });
+        const excess = computeReplacementExcess(orderItems, otherDeliveries, delivery.items || []);
+        if (excess.length > 0) {
+          const authorized = isFreeReplacementFlag(options?.isFreeReplacement)
+            || hasFreeReplacementNote(delivery.note);
+          if (!authorized) throw freeReplacementError();
+          if (!hasFreeReplacementNote(delivery.note)) {
+            await deliveries.update(deliveryId, { note: withFreeReplacementNote(delivery.note) });
+          }
+          await this.systemService?.logAction(
+            'SALES_ORDERS', 'FREE_REPLACEMENT_DELIVERY',
+            `Xuất bảo hành miễn phí ${delivery.code} (đơn ${order.order_code}): ${describeExcess(excess)}`,
+            undefined, updated_by, String(order.id),
+            { new: { delivery: delivery.code, excess } }, undefined, undefined, manager,
+          );
+        }
+      }
 
       // C6: Resolve toàn bộ SKU / thành phần combo trước và khoá Master + InventoryStock theo thứ tự chuẩn
       const resolvedLines: Array<{
