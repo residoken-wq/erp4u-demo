@@ -18,6 +18,10 @@ import { DemoModeService } from '../../common/services/demo-mode.service';
 import { RateLimitModule, RateLimitService } from '../../common/security/rate-limit';
 import { configureCoreApp } from '../../bootstrap/configure-app';
 
+jest.mock('../../customers/customer-email-lookup', () => ({
+  findPortalCustomerId: jest.fn(async (_manager, email) => email === 'client@example.com' ? 1 : null),
+}));
+
 describe('Portal & Recruitment Rate Limiting E2E (Task P7c6a)', () => {
   let app: INestApplication;
   let rateLimitService: RateLimitService;
@@ -61,7 +65,7 @@ describe('Portal & Recruitment Rate Limiting E2E (Task P7c6a)', () => {
 
   const mockCustomerRepo = {
     findOne: jest.fn(async ({ where }) => {
-      if (where.email === 'client@example.com' || where.id === 1) {
+      if (where.id === 1) {
         return mockCustomer;
       }
       return null;

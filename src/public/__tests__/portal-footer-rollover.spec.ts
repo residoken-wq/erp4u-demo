@@ -1,5 +1,9 @@
 import { PortalController } from '../portal.controller';
 
+jest.mock('../../customers/customer-email-lookup', () => ({
+  findPortalCustomerId: jest.fn(async () => 1),
+}));
+
 describe('PortalController OTP email footer', () => {
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(new Date('2026-12-31T18:00:00Z')); // 2027-01-01 01:00 VN

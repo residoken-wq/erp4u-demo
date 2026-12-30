@@ -30,7 +30,8 @@ describe('CustomersService (COV21 extra coverage)', () => {
       manager: {
         transaction: jest.fn(async (cb: any) => cb({
           getRepository: (entity: any) => entity?.name === 'Customer' ? customerRepo
-            : entity?.name === 'CustomerContact' ? contactRepo : { delete: jest.fn() },
+            : entity?.name === 'CustomerContact' ? contactRepo
+            : entity?.name === 'PortalSession' ? sessionRepo : { delete: jest.fn() },
         })),
         getRepository: jest.fn(() => ({
           createQueryBuilder: jest.fn(() => qb),
@@ -163,10 +164,10 @@ describe('CustomersService (COV21 extra coverage)', () => {
       const existing = { id: 10, code: 'KH-10', name: 'Khách hàng Test 01', contacts: [] };
       const parent = { id: 2, code: 'KH-02', name: 'Khách hàng Cha Test' };
 
-      customerRepo.findOne.mockResolvedValueOnce(existing);
+      customerRepo.findOne.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce(existing);
       await expect(service.update(10, { parent_id: 10 })).rejects.toThrow(BadRequestException);
 
-      customerRepo.findOne.mockResolvedValueOnce({ ...existing }).mockResolvedValueOnce(parent);
+      customerRepo.findOne.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({ ...existing }).mockResolvedValueOnce(parent);
       qb.getOne.mockResolvedValue(null);
 
       const updated = await service.update(10, {
@@ -177,6 +178,9 @@ describe('CustomersService (COV21 extra coverage)', () => {
 
       expect(contactRepo.delete).toHaveBeenCalledWith({ customer: { id: 10 } });
       expect(contactRepo.create).toHaveBeenCalledTimes(1);
+      expect(customerRepo.findOne).toHaveBeenNthCalledWith(1, {
+        select: { id: true }, where: { id: 10 }, lock: { mode: 'pessimistic_write' },
+      });
       expect(updated.parent).toEqual(parent);
       expect(updated.email).toBe('testupdated@example.com');
     });
@@ -238,6 +242,16 @@ describe('CustomersService (COV21 extra coverage)', () => {
       customerRepo.findOne.mockResolvedValue(null);
 
       await expect(service.impersonate(404)).rejects.toThrow(NotFoundException);
+    });
+
+    it('locks the customer and refuses impersonation when inactive', async () => {
+      const { service, customerRepo, sessionRepo } = createDeps();
+      customerRepo.findOne.mockResolvedValue({ id: 42, is_active: false });
+      const result = service.impersonate(42);
+      await expect(result).rejects.toBeInstanceOf(BadRequestException);
+      await expect(result).rejects.toThrow('Khách hàng đã ngừng dùng, không mở được cổng khách');
+      expect(customerRepo.findOne).toHaveBeenCalledWith({ where: { id: 42 }, lock: { mode: 'pessimistic_write' } });
+      expect(sessionRepo.save).not.toHaveBeenCalled();
     });
 
     it('creates a 1-hour portal session with normalized Vietnamese slug', async () => {

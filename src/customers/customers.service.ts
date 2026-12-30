@@ -538,6 +538,11 @@ export class CustomersService {
                     .andWhere(scope.sql, scope.parameters)
                     .setLock('pessimistic_write').getOne();
                 if (!visible) throw new NotFoundException();
+            } else {
+                const locked = await customers.findOne({
+                    select: { id: true }, where: { id }, lock: { mode: 'pessimistic_write' },
+                });
+                if (!locked) throw new NotFoundException();
             }
             return this.updateCustomer(id, data, scope, customers, contacts, manager);
         });
@@ -818,22 +823,30 @@ export class CustomersService {
     }
 
     async impersonate(id: number) {
-        const customer = await this.customerRepo.findOne({ where: { id } });
-        if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
+        return this.customerRepo.manager.transaction(async manager => {
+            const customer = await manager.getRepository(Customer).findOne({
+                where: { id }, lock: { mode: 'pessimistic_write' },
+            });
+            if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
 
-        const token = crypto.randomUUID() + '-' + crypto.randomBytes(16).toString('hex');
-        const slug = this.generateSlug(customer.name, customer.id);
-        const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour for impersonation
+            if (customer.is_active === false) {
+                throw new BadRequestException('Khách hàng đã ngừng dùng, không mở được cổng khách');
+            }
+            const sessions = manager.getRepository(PortalSession);
+            const token = crypto.randomUUID() + '-' + crypto.randomBytes(16).toString('hex');
+            const slug = this.generateSlug(customer.name, customer.id);
+            const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour for impersonation
 
-        const session = this.sessionRepo.create({
-            customer_id: customer.id,
-            token,
-            slug,
-            expires_at: expiresAt,
+            const session = sessions.create({
+                customer_id: customer.id,
+                token,
+                slug,
+                expires_at: expiresAt,
+            });
+            await sessions.save(session);
+
+            return { token, slug };
         });
-        await this.sessionRepo.save(session);
-
-        return { token, slug };
     }
 
     // --- CUSTOMER CREDIT LOGIC ---
