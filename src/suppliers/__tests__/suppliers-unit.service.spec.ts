@@ -83,8 +83,8 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
 
   it('create and update delegate to supplierRepo', async () => {
     const { service, supplierRepo } = createHarness();
-    const created = await service.create({ name: 'NCC Test 01', phone: '0900000001' });
-    expect(created).toMatchObject({ id: 1, name: 'NCC Test 01' });
+    const created = await service.create({ code: 'NCC01', name: 'NCC Test 01', phone: '0900000001' });
+    expect(created).toMatchObject({ id: 1, code: 'NCC01', name: 'NCC Test 01' });
 
     supplierRepo.findOne.mockResolvedValueOnce({ id: 1, name: 'NCC Updated 01' });
     const updated = await service.update(1, { name: 'NCC Updated 01' });

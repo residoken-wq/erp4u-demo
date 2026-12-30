@@ -180,6 +180,7 @@ export class PurchasingService {
     }
 
     async createPO(data: any) {
+        if (!String(data?.po_code ?? '').trim()) throw new BadRequestException('Vui lòng nhập mã đơn mua hàng');
         await this.assertPoCatalogActive(data?.supplier_id, Array.isArray(data?.items) ? data.items : []);
         const vatRate =
             data.vat_rate !== undefined && data.vat_rate !== null

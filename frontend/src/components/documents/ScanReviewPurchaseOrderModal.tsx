@@ -302,10 +302,11 @@ export const ScanReviewPurchaseOrderModal: React.FC<ScanReviewPurchaseOrderModal
             <Form.Item
               label="Mã PO"
               name="po_code"
+              rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập mã đơn mua hàng' }]}
               help={markedFields['po_code']?.message}
               validateStatus={markedFields['po_code'] ? 'warning' : undefined}
             >
-              <Input placeholder="Tự sinh nếu để trống" style={getFieldStyle('po_code')} />
+              <Input placeholder="Nhập mã đơn mua hàng" style={getFieldStyle('po_code')} />
             </Form.Item>
 
             <Form.Item

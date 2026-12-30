@@ -47,7 +47,7 @@ export class ActivitySubscriber implements EntitySubscriberInterface {
         if (!this.shouldLog(event.metadata.targetName)) return;
 
         const user = UserContextService.getUser();
-        await this.logActivity(event.manager, 'CREATE', event.metadata.tableName, event.entity.id, user, null, event.entity);
+        await this.logActivity(event.manager, 'CREATE', event.metadata.tableName, this.entityId(event.metadata, event.entity), user, null, event.entity);
     }
 
     async afterUpdate(event: UpdateEvent<any>) {
@@ -59,14 +59,23 @@ export class ActivitySubscriber implements EntitySubscriberInterface {
         const diff = this.calculateDiff(event.databaseEntity, event.entity, event.updatedColumns);
 
         if (Object.keys(diff.new).length > 0) {
-            await this.logActivity(event.manager, 'UPDATE', event.metadata.tableName, event.databaseEntity.id, user, diff, null);
+            await this.logActivity(event.manager, 'UPDATE', event.metadata.tableName, this.entityId(event.metadata, event.databaseEntity), user, diff, null);
         }
     }
 
     async afterRemove(event: RemoveEvent<any>) {
         if (!this.shouldLog(event.metadata.targetName)) return;
         const user = UserContextService.getUser();
-        await this.logActivity(event.manager, 'DELETE', event.metadata.tableName, event.databaseEntity?.id, user, null, null);
+        const entityId = this.entityId(event.metadata, event.databaseEntity ?? event.entityId ?? event.entity);
+        await this.logActivity(event.manager, 'DELETE', event.metadata.tableName, entityId, user, null, null);
+    }
+
+    private entityId(metadata: InsertEvent<any>['metadata'], entity: any): string {
+        if (entity == null) return '?';
+        if (typeof entity !== 'object') return String(entity);
+        if (entity.id != null) return String(entity.id);
+        const parts = metadata.primaryColumns?.map(column => entity[column.propertyName] ?? '?');
+        return parts?.join('/') || '?';
     }
 
     private shouldLog(targetName: any): boolean {
@@ -106,6 +115,7 @@ export class ActivitySubscriber implements EntitySubscriberInterface {
     private async logActivity(manager: any, action: string, module: string, entityId: any, user: any, details: any, fullNewEntity: any) {
         try {
             const repo = manager.getRepository(ActivityLog);
+            const maxLength = Number(repo.metadata?.findColumnWithPropertyName('entity_id')?.length);
 
             // If Create, we might just store a summary or key fields
             let desc = '';
@@ -124,7 +134,7 @@ export class ActivitySubscriber implements EntitySubscriberInterface {
             await repo.save({
                 action,
                 module: module.toUpperCase(),
-                entity_id: String(entityId),
+                entity_id: maxLength > 0 ? Array.from(String(entityId)).slice(0, maxLength).join('') : entityId,
                 user_id: user?.id || null,
                 username: user?.username || 'System',
                 full_name: user?.full_name || user?.username || 'System',

@@ -1,6 +1,30 @@
 import { SuppliersController } from './suppliers.controller';
 import { SuppliersService } from './suppliers.service';
 
+describe('SuppliersService.create', () => {
+    const repo = { create: jest.fn(data => data), save: jest.fn() };
+    const service = new SuppliersService(repo as any, null, null, null, null);
+
+    it.each([undefined, null, '', '  '])('rejects missing or blank fields (%p)', async value => {
+        await expect(service.create({ code: value, name: 'Demo' })).rejects.toMatchObject({
+            status: 400, message: 'Vui lòng nhập mã nhà cung cấp',
+        });
+        await expect(service.create({ code: 'NCC01', name: value })).rejects.toMatchObject({
+            status: 400, message: 'Vui lòng nhập tên nhà cung cấp',
+        });
+        expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('reports duplicate codes and propagates unrelated errors', async () => {
+        const data = { code: 'NCC01', name: 'Demo' };
+        repo.save.mockRejectedValueOnce({ driverError: { code: '23505', detail: 'Key (code)=(NCC01) already exists.' } });
+        await expect(service.create(data)).rejects.toMatchObject({ status: 409, message: 'Mã nhà cung cấp đã tồn tại' });
+        const error = { code: '23505', detail: 'Key (id)=(1) already exists.' };
+        repo.save.mockRejectedValueOnce(error);
+        await expect(service.create(data)).rejects.toBe(error);
+    });
+});
+
 describe('SuppliersService.findAll', () => {
     function setup() {
         const qb = {
