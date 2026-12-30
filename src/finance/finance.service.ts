@@ -7,7 +7,7 @@ import { BadRequestException, ConflictException, Injectable, Inject, NotFoundExc
 import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { acquireClientRequestLock, canonicalClientRequestFingerprint, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
+import { Repository, Between, In, Raw, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
 import { NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { Transaction } from './transaction.entity';
@@ -2287,11 +2287,8 @@ export class FinanceService {
             where: { id: deliveryId },
             relations: ['sales_order', 'sales_order.customer']
         };
-        const preloaded = scope ? undefined : await this.deliveryRepo.findOne(criteria);
         return this.runInTransaction(async manager => {
-            const delivery = scope
-                ? await (manager?.getRepository(SalesDelivery) ?? this.deliveryRepo).findOne(criteria)
-                : preloaded;
+            let delivery = await (manager?.getRepository(SalesDelivery) ?? this.deliveryRepo).findOne(criteria);
             if (scope) {
                 const selected = delivery ? [delivery] : [];
                 if (selected.length !== 1 ||
@@ -2308,15 +2305,6 @@ export class FinanceService {
                 throw new BadRequestException('Đơn bán đã hủy, không thể lập phiếu chi cước.');
             }
 
-            const shippingCost = Number(delivery.shipping_cost) || 0;
-            if (shippingCost <= 0) {
-                return { success: false, message: `Phiếu xuất kho ${delivery.code} chưa có chi phí vận chuyển (cước = 0đ)` };
-            }
-
-            const so = delivery.sales_order;
-            const carrierName = delivery.shipping_carrier || delivery.shipping_provider || 'Đơn vị vận chuyển';
-            const trackingCode = delivery.tracking_code || '';
-
             const repo = manager?.getRepository(Transaction) ?? this.transRepo;
             // Kiểm tra xem đã tồn tại Transaction cho PXK này chưa
             const where = {
@@ -2325,7 +2313,8 @@ export class FinanceService {
                     { reference_code: `SHIPPING-${delivery.code}`, type: 'EXPENSE' }
                 ]
             } as const;
-            const candidate = await repo.findOne({ where: [...where.where] });
+            const activeReferences = where.where.map(ref => ({ ...ref, status: In(['DRAFT', 'COMPLETED'] as const) }));
+            const candidate = await repo.findOne({ where: activeReferences });
 
             const rawDeliveryDateStr = options?.date
                 ? normalizeDateOnly(options.date)
@@ -2352,12 +2341,22 @@ export class FinanceService {
                 }
             }
 
-            if (scope) {
-                await this.assertShippingParents([delivery], scope, manager);
-            } else if (so?.order_code && manager) {
-                await this.assertSalesReceiptParent({ reference_code: so.order_code }, manager);
+            const [current] = await this.assertShippingParents([delivery], scope, manager);
+            if (current.code !== delivery.code || (!options?.date && String(current.delivery_date) !== String(delivery.delivery_date))) {
+                throw new BadRequestException('Phiếu xuất vừa thay đổi. Vui lòng thử lại.');
             }
-            const latest = await repo.findOne({ where: [...where.where] });
+            delivery = current;
+            const latest = await repo.findOne({ where: activeReferences });
+            await this.assertNoShippingOverlap(repo, [delivery], latest?.status === 'DRAFT' ? latest.id : undefined);
+            const shippingCost = Number(delivery.shipping_cost) || 0;
+            if (shippingCost <= 0) {
+                return { success: false, message: `Phiếu xuất kho ${delivery.code} chưa có chi phí vận chuyển (cước = 0đ)` };
+            }
+
+            const so = delivery.sales_order;
+            const carrierName = delivery.shipping_carrier || delivery.shipping_provider || 'Đơn vị vận chuyển';
+            const trackingCode = delivery.tracking_code || '';
+
             if (latest?.id !== candidate?.id || latest?.date !== candidate?.date) {
                 throw new BadRequestException('Phiếu chi cước vừa thay đổi. Vui lòng thử lại.');
             }
@@ -2584,14 +2583,11 @@ export class FinanceService {
 
         const scope = actor === undefined ? null : await this.ownerScope?.predicate(actor, 'owner');
         const criteria = {
-            where: { id: In(deliveryIds) },
+            where: { id: In([...new Set(deliveryIds)]) },
             relations: ['sales_order']
         };
-        const preloaded = scope ? undefined : await this.deliveryRepo.find(criteria);
         return this.runInTransaction(async manager => {
-            const deliveries = scope
-                ? await (manager?.getRepository(SalesDelivery) ?? this.deliveryRepo).find(criteria)
-                : preloaded;
+            let deliveries = await (manager?.getRepository(SalesDelivery) ?? this.deliveryRepo).find(criteria);
             if (scope) {
                 const selected = deliveries;
                 if (selected.length !== new Set(deliveryIds).size ||
@@ -2608,6 +2604,15 @@ export class FinanceService {
             if (deliveries.some(delivery => delivery.sales_order?.status === SalesOrderStatus.CANCELLED)) {
                 throw new BadRequestException('Không thể lập phiếu chi cước cho đơn bán đã hủy.');
             }
+
+            const repo = manager?.getRepository(Transaction) ?? this.transRepo;
+            const transDate = normalizeDateOnly(options?.date);
+            await this.assertPeriodOpenForDate(transDate, manager, {
+                contextLabel: 'lập phiếu chi cước theo lô',
+            });
+
+            deliveries = await this.assertShippingParents(deliveries, scope, manager);
+            await this.assertNoShippingOverlap(repo, deliveries);
 
             let totalAmount = 0;
             const allocations: any[] = [];
@@ -2631,17 +2636,6 @@ export class FinanceService {
                 return { success: false, message: 'Tổng cước phí các vận đơn được chọn bằng 0đ' };
             }
 
-            const repo = manager?.getRepository(Transaction) ?? this.transRepo;
-            const transDate = normalizeDateOnly(options?.date);
-            await this.assertPeriodOpenForDate(transDate, manager, {
-                contextLabel: 'lập phiếu chi cước theo lô',
-            });
-
-            if (scope) {
-                await this.assertShippingParents(deliveries, scope, manager);
-            } else if (manager) {
-                await this.assertSalesReceiptParent({ allocations }, manager);
-            }
             const shippingCat = await this.ensureShippingCategory();
             const carrierList = Array.from(carriers).join(', ') || 'Đơn vị vận chuyển';
             const batchCode = `BATCH-SHIP-${Date.now().toString().slice(-6)}`;
@@ -2685,6 +2679,7 @@ export class FinanceService {
     // =========================================================================
 
     private async assertShippingParents(deliveries: SalesDelivery[], scope: OwnerPredicate, manager?: EntityManager) {
+        if (!manager && !scope) return deliveries;
         const orderIds = [...new Set(deliveries.map(delivery => delivery.order_id))];
         const orders = await lockFinanceRows(manager?.getRepository(SalesOrder) ?? this.orderRepo,
             orderIds.map(id => ({ id })), !!manager);
@@ -2692,11 +2687,41 @@ export class FinanceService {
             throw new NotFoundException();
         }
         if (orders.some(order => order.status === SalesOrderStatus.CANCELLED)) {
-            throw new BadRequestException('Kh?ng th? l?p phi?u chi c??c cho ??n b?n ?? h?y.');
+            throw new BadRequestException('Không thể lập phiếu chi cước cho đơn bán đã hủy.');
         }
         const locked = await lockFinanceRows(manager?.getRepository(SalesDelivery) ?? this.deliveryRepo,
             deliveries.map(({ id, order_id }) => ({ id, order_id })), !!manager);
         if (locked.length !== deliveries.length) throw new NotFoundException();
+        const byId = new Map(orders.map(order => [order.id, order]));
+        for (const row of locked) row.sales_order = byId.get(row.order_id)!;
+        return locked;
+    }
+
+    private async assertNoShippingOverlap(repo: Repository<Transaction>, deliveries: SalesDelivery[], draftId?: number) {
+        const codes = new Map(deliveries.map(row => [Number(row.id), row.code]));
+        const expenses = await repo.find({
+            select: ['id', 'status', 'allocations'],
+            where: {
+                reference_type: 'SHIPPING',
+                type: 'EXPENSE',
+                status: In(['DRAFT', 'COMPLETED']),
+                allocations: Raw(column => `EXISTS (
+                    SELECT 1 FROM jsonb_array_elements(
+                        CASE WHEN jsonb_typeof(${column}) = 'array' THEN ${column} ELSE '[]'::jsonb END
+                    ) AS item WHERE item->>'deliveryId' IN (:...shippingIds)
+                )`, { shippingIds: [...codes.keys()].map(String) }),
+            },
+            order: { id: 'ASC' },
+        });
+        for (const expense of expenses) {
+            if (expense.id === draftId && expense.status === 'DRAFT') continue;
+            const match = expense.allocations?.find(item => codes.has(Number(item?.deliveryId)));
+            if (!match) continue;
+            const label = expense.status === 'DRAFT' ? 'Nháp' : 'Hoàn thành';
+            throw new BadRequestException(
+                `Phiếu xuất ${codes.get(Number(match.deliveryId))} đã có phiếu chi cước #${expense.id} (${label}). Xoá hoặc huỷ phiếu đó trước khi lập phiếu mới.`,
+            );
+        }
     }
 
     async getCustomerCreditSummary(customerId: number, orderCode?: string, actor?: ScopeActor | null) {

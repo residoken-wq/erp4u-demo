@@ -46,13 +46,15 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
     };
 
     const ordersRepo: any = {
-      findOne: jest.fn().mockResolvedValue(null),
+      findOne: jest.fn(async ({ where }) => where.id === 20
+        ? { id: 20, order_code: 'SO-001', status: 'DELIVERED' } : null),
       save: jest.fn(),
     };
 
     const deliveryRepo: any = {
       findOne: jest.fn().mockResolvedValue({
         id: 10,
+        order_id: 20,
         code: 'PXK-001',
         shipping_cost: 50000,
         delivery_date: '2026-12-03',
@@ -61,6 +63,7 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
       find: jest.fn().mockResolvedValue([
         {
           id: 10,
+          order_id: 20,
           code: 'PXK-001',
           shipping_cost: 50000,
           shipping_carrier: 'GHTK',
@@ -76,6 +79,7 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
     const manager: any = {
       getRepository: jest.fn((entity: any) => {
         if (entity === Transaction) return transRepo;
+        if (entity?.name === 'SalesDelivery') return deliveryRepo;
         if (entity?.name === 'CashAccount') return accountRepo;
         return ordersRepo;
       }),

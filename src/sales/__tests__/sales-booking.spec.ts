@@ -97,12 +97,22 @@ describe('SalesService.bookItems (TEST-COV3)', () => {
 
     return {
       service,
+      txOrderRepo,
       txItemRepo,
       qbUpdate,
       inventoryService,
       productsService,
     };
   }
+
+  it.each(['CANCELLED', 'COMPLETED'])('rejects %s on the read after locking', async status => {
+    const { service, txOrderRepo, txItemRepo } = createHarness({ order: { id: 1, status, items: [] } });
+    txOrderRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'CONFIRMED' });
+    await expect(service.bookItems(1, [])).rejects.toMatchObject({
+      status: 400, message: 'Đơn hàng đã huỷ/hoàn thành, không thể giữ kho',
+    });
+    expect(txItemRepo.save).not.toHaveBeenCalled();
+  });
 
   it('throws NotFoundException when order does not exist', async () => {
     const { service } = createHarness({ order: null });
