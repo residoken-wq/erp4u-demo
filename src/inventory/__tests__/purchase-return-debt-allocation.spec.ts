@@ -1,3 +1,4 @@
+import { PurchasingService } from '../../purchasing/purchasing.service';
 import { allocatePurchaseDebtReduction } from '../../purchasing/purchase-payable.query';
 import { GoodsReceiptStatus } from '../entities/goods-receipt.entity';
 import { PurchaseReturnsService } from '../purchase-returns.service';
@@ -28,10 +29,11 @@ describe('Purchase return debt allocations', () => {
   const order = (id: number, total: number, paid: number, createdAt: string) => ({
     id, supplier_id: 1, type: 'MATERIAL', status: 'CONFIRMED', po_code: 'PO-TEST-0' + id,
     total_amount: total, paid_amount: paid, created_at: new Date(createdAt),
+    items: [{ id, quantity: total }],
   });
   const receipt = (poId: number, amount: number) => ({
     id: poId, po_id: poId, status: GoodsReceiptStatus.COMPLETED, shipping_fee: 0,
-    items: [{ id: poId, po_item_id: poId, quantity: 1, return_snapshot: { unit_price: amount, vat_rate: 0 } }],
+    items: [{ id: poId, po_item_id: poId, quantity: amount, return_snapshot: { unit_price: 1, vat_rate: 0 } }],
   });
 
   let repos: Record<string, ReturnType<typeof makeRepo>>;
@@ -41,6 +43,7 @@ describe('Purchase return debt allocations', () => {
   const setup = (orders: any[], returns: any[] = [], allocations: any[] = []) => {
     repos = {
       PurchaseOrder: makeRepo(orders),
+      GoodsIssue: makeRepo([]),
       GoodsReceipt: makeRepo(orders.map((po) => receipt(po.id, po.total_amount))),
       PurchaseReturn: makeRepo(returns),
       PurchaseReturnItem: makeRepo([]),
@@ -48,8 +51,18 @@ describe('Purchase return debt allocations', () => {
     };
     manager = { getRepository: (entity: any) => repos[entity?.name] };
     service = Object.assign(Object.create(PurchaseReturnsService.prototype), {
+      dataSource: { transaction: async (_level, work) => work(manager) },
+      financeService: { getTransactionsForPoReferences: async () => [] },
       getPurchaseVatBasis: async () => 'POST_VAT',
     });
+    const builder = (rows: any[]) => {
+      const qb: any = { getMany: async () => rows.filter(row => row.type !== 'POOLED') };
+      for (const method of ['leftJoin', 'leftJoinAndSelect', 'select', 'where', 'andWhere']) qb[method] = () => qb;
+      return qb;
+    };
+    for (const name of ['PurchaseOrder', 'GoodsReceipt', 'PurchaseReturn']) {
+      (repos[name] as any).createQueryBuilder = () => builder(repos[name].rows);
+    }
   };
 
   const settle = async (ret: any, returnAmount: number, debtReduced: number, paidReduced: number) => {
@@ -61,6 +74,79 @@ describe('Purchase return debt allocations', () => {
       ret, plan.po_breakdown, debtReduced, inputs, new Map([[ret.po_id, paidReduced]]), manager,
     );
   };
+
+  const checkBalances = async (expected: number[], pooledTotal?: number) => {
+    const purchasing = Object.assign(Object.create(PurchasingService.prototype), { purchaseReturnsService: service });
+    const balances = await service.getSupplierPurchaseBalances();
+    const individual = await Promise.all(repos.PurchaseOrder.rows.map(po => purchasing.getPoNetPayable(po, manager)));
+    expect([balances.map(row => row.remaining), individual]).toEqual([
+      expected, pooledTotal == null ? expected : [...expected, pooledTotal],
+    ]);
+  };
+
+  const completedReturn = (amount: number, shipping = 0, po_id = 1) => ({
+    id: 30, po_id, supplier_id: 1, status: 'COMPLETED', return_type: 'VENDOR_RETURN',
+    shipping_fee_refund: shipping, total_amount: amount + shipping,
+    items: [{ id: 1, po_item_id: po_id, quantity: amount, subtotal: amount, unit_price: 1, source_vat_rate: 0 }],
+  });
+
+  it.each([
+    [11006, 11006, 0, 0, 11006],
+    [11006, 0, 0, 0, 0],
+    [4000, 0, 2000, 0, 5006],
+    [4000, 2000, 2000, 0, 7006],
+    [4000, 4000, 2000, 100, 8906],
+    [4000, 0, 8000, 100, 0],
+  ])('returned %i, replaced %i, paid %i, refunded shipping %i => %i', async (goods, replacement, paid, shipping, expected) => {
+    setup([order(1, 11006, paid, '2026-01-01')], [completedReturn(goods, shipping)]);
+    if (replacement) repos.GoodsReceipt.rows.push({ ...receipt(1, replacement), id: 11 });
+    await checkBalances([expected]);
+  });
+
+  it('keeps the original cap for a discounted PO with no replacement', async () => {
+    const po = { ...order(1, 100, 0, '2026-01-01'), items: [{ id: 1, quantity: 120 }] };
+    setup([po], [completedReturn(60)]);
+    repos.GoodsReceipt.rows.splice(0, 1, receipt(1, 60), { ...receipt(1, 60), id: 11 });
+    await checkBalances([40]);
+  });
+
+  it('applies incoming credit after capping replacement receipts, including during allocation', async () => {
+    const credit = { ...completedReturn(30, 0, 2), id: 31 };
+    setup([order(1, 100, 0, '2026-01-01'), order(2, 100, 70, '2026-01-02')],
+      [completedReturn(40), credit], [{ purchase_return_id: 31, po_id: 1, amount: 30 }]);
+    repos.GoodsReceipt.rows.push({ ...receipt(1, 50), id: 11 });
+    await checkBalances([70, 0]);
+    await settle({ id: 32, po_id: 2, supplier_id: 1 }, 100, 100, 70);
+    expect(amounts().at(-1)).toEqual({ po_id: 1, amount: 70 });
+  });
+
+  it('reserves the source reduction when the replacement is returned again', async () => {
+    setup([order(1, 100, 0, '2026-01-01'), order(2, 100, 0, '2026-01-02')], [completedReturn(100)]);
+    repos.GoodsReceipt.rows.push({ ...receipt(1, 100), id: 11 });
+    await settle({ id: 32, po_id: 1, supplier_id: 1 }, 100, 100, 0);
+    expect(amounts()).toEqual([{ po_id: 1, amount: 100 }]);
+  });
+
+  it('reopens the paid source after its payment moved to another PO and goods were replaced', async () => {
+    setup([order(1, 11006, 11006, '2026-01-01'), order(2, 12000, 0, '2026-01-02')]);
+    const ret = completedReturn(11006);
+    await settle(ret, 11006, 11006, 11006);
+    repos.PurchaseReturn.rows.push(ret);
+    expect(amounts()).toEqual([{ po_id: 2, amount: 11006 }]);
+    await checkBalances([0, 994]);
+    repos.GoodsReceipt.rows.push({ ...receipt(1, 11006), id: 11 });
+    await checkBalances([11006, 994]);
+  });
+
+  it('counts a replacement on a pooled receipt only against its child', async () => {
+    const child = { ...order(1, 100, 0, '2026-01-01'), parent_po_id: 3 };
+    const pool = { ...order(3, 100, 0, '2026-01-01'), type: 'POOLED', child_pos: [child] };
+    const ret = completedReturn(100, 0, 3);
+    Object.assign(ret.items[0], { child_po_id: 1, po_item_id: 1 });
+    setup([child, pool], [ret]);
+    repos.GoodsReceipt.rows.splice(0, 2, ...[1, 2].map(id => ({ ...receipt(1, 100), po_id: 3, id })));
+    await checkBalances([100], 100);
+  });
 
   const amounts = () =>
     repos.PurchaseReturnDebtAllocation.rows.map(({ po_id, amount }) => ({ po_id, amount }));
@@ -119,8 +205,8 @@ describe('Purchase return debt allocations', () => {
 
     const ret = { id: 15, po_id: 1, supplier_id: 1, status: 'STOCK_CONFIRMED', items: [] };
     const inputs = await service.loadDebtAllocationInputs(ret, { po_breakdown: [{ po_id: 1 }] }, manager);
-    expect(inputs.reduced.get(1)).toBe(20);
-    expect(inputs.reduced.get(2)).toBe(0);
+    expect(inputs.returned.get(1)).toBe(20);
+    expect(inputs.returned.get(2) ?? 0).toBe(0);
   });
 
   it('subtracts stored allocations per receiving PO in supplier balances', async () => {
@@ -131,15 +217,7 @@ describe('Purchase return debt allocations', () => {
     setup([order(1, 100, 70, '2026-01-01'), order(2, 50, 0, '2026-01-02')], [settled], [
       { id: 1, purchase_return_id: 20, po_id: 2, amount: 30 },
     ]);
-    const builder = (rows: any[]) => {
-      const qb: any = { getMany: async () => rows };
-      for (const method of ['leftJoin', 'leftJoinAndSelect', 'select', 'where', 'andWhere']) qb[method] = () => qb;
-      return qb;
-    };
-    for (const name of ['PurchaseOrder', 'GoodsReceipt', 'PurchaseReturn']) {
-      (repos[name] as any).createQueryBuilder = () => builder(repos[name].rows);
-    }
-    const balances = await service.loadSupplierPurchaseBalances(manager, 'POST_VAT');
+    const balances = await service.getSupplierPurchaseBalances();
     expect(balances.map((row: any) => [row.po_code, row.remaining])).toEqual([
       ['PO-TEST-01', 0],
       ['PO-TEST-02', 20],

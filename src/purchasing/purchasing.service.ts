@@ -781,14 +781,17 @@ export class PurchasingService {
 
     private calculatePurchasePayable(po: PurchaseOrder, balance: {
         received_payable_amount?: number | null;
+        has_replacement_receipt?: boolean;
         returned_payable_amount?: number;
         debt_allocated_payable_amount?: number;
     }) {
+        const received = balance.received_payable_amount ?? po.delivery_info?.short_close?.received_payable_amount ?? null;
         return calculatePurchasePayable(
             po.total_amount,
             po.paid_amount,
-            balance.received_payable_amount ?? po.delivery_info?.short_close?.received_payable_amount ?? null,
-            Number(balance.returned_payable_amount || 0) + Number(balance.debt_allocated_payable_amount || 0),
+            balance.has_replacement_receipt || received == null ? received : Math.min(Number(po.total_amount), received),
+            Number(balance.returned_payable_amount || 0),
+            Number(balance.debt_allocated_payable_amount || 0),
         );
     }
 

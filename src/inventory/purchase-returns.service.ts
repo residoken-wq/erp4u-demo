@@ -4684,6 +4684,7 @@ export class PurchaseReturnsService {
         }
       }
     }
+    const receivedQty = new Map<number, number>();
     const received = new Map<number, number>();
     const returned = new Map<number, number>();
     const pooledShipping = new Map<number, number>();
@@ -4694,6 +4695,9 @@ export class PurchaseReturnsService {
       let subtotal = 0;
       let snapshotVatRate = 0;
       for (const item of items) {
+        if (item.po_item_id) {
+          receivedQty.set(item.po_item_id, (receivedQty.get(item.po_item_id) ?? 0) + Number(item.quantity));
+        }
         const price = item.return_snapshot?.unit_price;
         if (!item.po_item_id && price == null) continue;
         const weight = price == null ? NaN : Number(item.quantity) * Number(price);
@@ -4750,7 +4754,19 @@ export class PurchaseReturnsService {
       const recorded = order.delivery_info?.short_close?.received_payable_amount;
       if (Number.isNaN(received.get(order.id)) && recorded != null) received.set(order.id, Number(recorded));
     }
-    return { received, returned, pooledShipping };
+    // Phiếu nhập giá cao hơn PO cũng làm giá trị nhập vượt tổng PO dù không có nhập bù.
+    // Chỉ số lượng vượt dòng đặt mới chứng tỏ có nhập bù, khi đó không cắt về tổng PO trước khi trừ hàng trả.
+    const payableReceived = new Map(received);
+    for (const order of orders) {
+      const gross = received.get(order.id);
+      if (!(gross > Number(order.total_amount))) continue;
+      const replaced = (order.items || []).some(item => item.quantity != null &&
+        round3(receivedQty.get(item.id) ?? 0) > Number(item.quantity));
+      if (!replaced) {
+        payableReceived.set(order.id, Number(order.total_amount));
+      }
+    }
+    return { received, payableReceived, returned, pooledShipping };
   }
 
   private getDebtAllocationRepo(manager?: EntityManager): Repository<PurchaseReturnDebtAllocation> | null {
@@ -4814,9 +4830,8 @@ export class PurchaseReturnsService {
     if (!ids.length) return null;
     const paid = new Map(orders.map(order => [order.id, round2(Number(order.paid_amount || 0))]));
     const receiptPoIds = [...new Set([...ids, ...orders.map(order => order.parent_po_id).filter(Boolean)])];
-    const childIds = orders.filter(order => order.parent_po_id).map(order => order.id);
     const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
-    const [receipts, directReturns, childItems, crossAllocated, children] = await Promise.all([
+    const [receipts, directReturns, childItems, crossAllocated, ordersWithItems] = await Promise.all([
       this.getRepo(GoodsReceipt, this.receiptRepo, manager).find({
         where: { po_id: In(receiptPoIds), status: GoodsReceiptStatus.COMPLETED },
         relations: ['items', 'purchase_order'],
@@ -4830,7 +4845,7 @@ export class PurchaseReturnsService {
         relations: ['purchase_return', 'purchase_return.items'],
       }),
       this.loadDebtAllocationsByPo(ids, manager),
-      childIds.length ? poRepo.find({ where: { id: In(childIds) }, relations: ['items'] }) : [],
+      poRepo.find({ where: { id: In(ids) }, relations: ['items'] }),
     ]);
     const returns = new Map<number, PurchaseReturn>();
     for (const row of directReturns) returns.set(row.id, row);
@@ -4840,14 +4855,8 @@ export class PurchaseReturnsService {
       }
     }
     returns.delete(ret.id);
-    const childrenById = new Map<number, PurchaseOrder>(children.map(child => [child.id, child] as const));
-    const amounts = this.getPurchaseAmounts(receipts, Array.from(returns.values()),
-      orders.map(order => childrenById.get(order.id) ?? order), true);
-    const reduced = new Map<number, number>();
-    for (const id of ids) {
-      reduced.set(id, round2((amounts.returned.get(id) ?? 0) + (crossAllocated.get(id) ?? 0)));
-    }
-    return { orders, paid, received: amounts.received, reduced, pooledShipping: amounts.pooledShipping };
+    const amounts = this.getPurchaseAmounts(receipts, Array.from(returns.values()), ordersWithItems, true);
+    return { orders, paid, received: amounts.payableReceived, returned: amounts.returned, crossAllocated };
   }
 
   /**
@@ -4863,8 +4872,8 @@ export class PurchaseReturnsService {
       orders: PurchaseOrder[];
       paid: Map<number, number>;
       received: Map<number, number>;
-      reduced: Map<number, number>;
-      pooledShipping: Map<number, number>;
+      returned: Map<number, number>;
+      crossAllocated: Map<number, number>;
     },
     paidReducedByPo: Map<number, number>,
     manager: EntityManager,
@@ -4879,12 +4888,13 @@ export class PurchaseReturnsService {
       const order = byId.get(b.po_id);
       if (!order) return { po_id: b.po_id, capacity: 0 };
       const received = inputs.received.get(order.id) ?? 0;
-      const reduced = inputs.reduced.get(order.id) ?? 0;
+      const returned = inputs.returned.get(order.id) ?? 0;
+      const allocated = inputs.crossAllocated.get(order.id) ?? 0;
       const paidBefore = inputs.paid.get(order.id) ?? Number(order.paid_amount || 0);
       const paidAfter = round2(paidBefore - (paidReducedByPo.get(order.id) || 0));
-      const before = calculatePurchasePayable(order.total_amount, paidBefore, received, reduced);
+      const before = calculatePurchasePayable(order.total_amount, paidBefore, received, returned, allocated);
       const after = calculatePurchasePayable(
-        order.total_amount, paidAfter, received, round2(reduced + Number(b.return_amount || 0)),
+        order.total_amount, paidAfter, received, round2(returned + Number(b.return_amount || 0)), allocated,
       );
       return { po_id: order.id, capacity: Math.max(0, round2(before - after)) };
     });
@@ -4898,7 +4908,8 @@ export class PurchaseReturnsService {
         po_id: order.id,
         capacity: calculatePurchasePayable(
           order.total_amount, inputs.paid.get(order.id) ?? order.paid_amount,
-          inputs.received.get(order.id) ?? 0, inputs.reduced.get(order.id) ?? 0,
+          inputs.received.get(order.id) ?? 0, inputs.returned.get(order.id) ?? 0,
+          inputs.crossAllocated.get(order.id) ?? 0,
         ),
       }));
     const { allocations } = allocatePurchaseDebtReduction(debtReduced, sources, others);
@@ -4924,7 +4935,7 @@ export class PurchaseReturnsService {
       .leftJoinAndSelect('po.supplier', 'supplier')
       .leftJoinAndSelect('po.items', 'poItem')
       .select(['po.id', 'po.total_amount', 'po.paid_amount', 'po.supplier_id', 'po.po_code', 'po.created_at',
-        'po.vat_basis', 'po.vat_rate', 'po.parent_po_id', 'po.delivery_info', 'supplier.id', 'supplier.name', 'poItem.id'])
+        'po.vat_basis', 'po.vat_rate', 'po.parent_po_id', 'po.delivery_info', 'supplier.id', 'supplier.name', 'poItem.id', 'poItem.quantity'])
       .where('po.status NOT IN (:...excluded)', { excluded: nonPayablePurchaseStatuses })
       .andWhere('po.type <> :pooled', { pooled: pooledPurchaseType });
     if (forecast) {
@@ -4957,7 +4968,7 @@ export class PurchaseReturnsService {
         ))`, { ids, receiptPoIds })
         .getMany(),
     ]);
-    const { received, returned } = this.getPurchaseAmounts(receipts, returns, orders, true);
+    const { payableReceived, returned } = this.getPurchaseAmounts(receipts, returns, orders, true);
     const allocated = await this.loadDebtAllocationsByPo(ids, manager);
     return orders.map(order => {
       const committedAmount = Number(order.total_amount);
@@ -4970,8 +4981,8 @@ export class PurchaseReturnsService {
         paid_amount: Number(order.paid_amount),
         remaining: calculatePurchasePayable(
           committedAmount, order.paid_amount,
-          forecast ? committedAmount : received.get(order.id) ?? 0,
-          round2((returned.get(order.id) ?? 0) + (allocated.get(order.id) ?? 0)),
+          forecast ? committedAmount : payableReceived.get(order.id) ?? 0,
+          returned.get(order.id) ?? 0, allocated.get(order.id) ?? 0,
         ),
       };
     });
@@ -5085,7 +5096,7 @@ export class PurchaseReturnsService {
         }, 0),
     );
     const payableIds = targetPos.filter(isPayablePurchaseOrder).map(order => order.id);
-    const { received, returned, pooledShipping } = this.getPurchaseAmounts(
+    const { received, payableReceived, returned, pooledShipping } = this.getPurchaseAmounts(
       completedReceipts, returns, isPooled ? [po, ...targetPos] : targetPos, isPooled || includeParent,
     );
     const receivedPayable = payableIds.reduce((sum, id) => sum + (received.get(id) ?? 0), 0);
@@ -5296,6 +5307,8 @@ export class PurchaseReturnsService {
       unreturned_goods_quantity: unreturnedGoodsQty,
       received_payable_amount: Number.isFinite(receivedPayable) ? round2(receivedPayable) : null,
       pooled_receipt_shipping_amount: round2(pooledReceiptShipping),
+      ...(!isPooled && payableReceived.get(po.id) > Number(po.total_amount)
+        ? { has_replacement_receipt: true } : {}),
       returned_payable_amount: round2(returnedPayable),
       debt_allocated_payable_amount: round2(debtAllocatedPayable),
       total_issued_npl_quantity: totalIssuedNplQty,
