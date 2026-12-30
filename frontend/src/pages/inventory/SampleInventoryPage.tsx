@@ -5,7 +5,7 @@ import api from '../../utils/api';
 import { fetchLookup } from '../../utils/lookups';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
-import { formatVnLongDate } from '../../utils/dateUtils';
+import { formatVnLongDate, formatVnDateTime } from '../../utils/dateUtils';
 import { escapeHtml } from '../../utils/sanitizeHtml';
 import { companyHeaderHtml } from '../../utils/print/companyHeaderHtml';
 import { API_URL } from '../../config';
@@ -429,7 +429,7 @@ const SampleInventoryPage: React.FC = () => {
                 ))}
             </ul>
         )},
-        { title: 'Ngày tạo', dataIndex: 'created_at', render: (d:any) => dayjs(d).format('DD/MM/YY HH:mm') },
+        { title: 'Ngày tạo', dataIndex: 'created_at', render: (d:any) => formatVnDateTime(d, '-', 'DD/MM/YY HH:mm') },
         {
             title: 'Hành động',
             key: 'action',

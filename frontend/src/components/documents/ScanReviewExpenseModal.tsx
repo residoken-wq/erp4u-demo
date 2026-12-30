@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import { resolveVoucherAttempt, type VoucherAttempt } from '../../utils/paymentRequestId';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
@@ -73,7 +74,7 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
         partner_name: init.partner_name || '',
         supplier_id: init.supplier_id || undefined,
         category_id: init.category_id || undefined,
-        date: init.date ? dayjs(init.date) : dayjs(),
+        date: init.date ? dayjs(init.date) : vnCalendarDay(),
         reference_code: init.reference_code || '',
         vat_invoice_code: init.vat_invoice_code || '',
         description: init.description || '',
@@ -101,7 +102,7 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
         partner_name: safeString(values.partner_name),
         supplier_id: values.supplier_id ? Number(values.supplier_id) : undefined,
         category_id: values.category_id ? Number(values.category_id) : undefined,
-        date: values.date ? values.date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+        date: values.date ? values.date.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
         reference_code: safeString(values.reference_code),
         vat_invoice_code: safeString(values.vat_invoice_code),
         description: safeString(values.description),

@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -35,7 +36,7 @@ const PurchaseReturnConfirmStockModal: React.FC<Props> = ({
 }) => {
   const [headerWarehouse, setHeaderWarehouse] = useState('KHO_NPL');
   const [itemWarehouses, setItemWarehouses] = useState<Record<number, string>>({});
-  const [returnDate, setReturnDate] = useState<dayjs.Dayjs>(dayjs());
+  const [returnDate, setReturnDate] = useState<dayjs.Dayjs>(vnCalendarDay());
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -48,7 +49,7 @@ const PurchaseReturnConfirmStockModal: React.FC<Props> = ({
     });
     setItemWarehouses(map);
     setReturnDate(
-      returnRecord.return_date ? dayjs(returnRecord.return_date) : dayjs(),
+      returnRecord.return_date ? dayjs(returnRecord.return_date) : vnCalendarDay(),
     );
     setNote(returnRecord.note || '');
   }, [open, returnRecord]);
@@ -188,7 +189,7 @@ const PurchaseReturnConfirmStockModal: React.FC<Props> = ({
           <DatePicker
             style={{ width: '100%' }}
             value={returnDate}
-            onChange={(d) => setReturnDate(d || dayjs())}
+            onChange={(d) => setReturnDate(d || vnCalendarDay())}
             format="DD/MM/YYYY"
           />
         </div>

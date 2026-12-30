@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -17,7 +18,6 @@ import {
   ReloadOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import {
@@ -313,7 +313,7 @@ const InventorySalesReturnsTab: React.FC<Props> = ({
                 <div style={{ fontSize: 12 }}>
                   <div>{r.approved_by_name || '-'}</div>
                   <div style={{ color: '#888' }}>
-                    {dayjs(r.approved_at).format('DD/MM/YYYY HH:mm')}
+                    {formatVnDateTime(r.approved_at)}
                   </div>
                 </div>
               ) : (

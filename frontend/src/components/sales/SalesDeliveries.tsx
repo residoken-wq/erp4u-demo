@@ -28,7 +28,7 @@ import { PackageKey } from '../../config/packages';
 import { getDeliveryZnsActionState } from '../../utils/premiumGuards';
 import { API_URL } from '../../config';
 import dayjs from 'dayjs';
-import { formatVnLongDate } from '../../utils/dateUtils';
+import { formatVnLongDate, vnCalendarDay, formatVnDateTime } from '../../utils/dateUtils';
 import { escapeHtml } from '../../utils/sanitizeHtml';
 import { companyHeaderHtml } from '../../utils/print/companyHeaderHtml';
 import AttachmentUpload from '../common/AttachmentUpload';
@@ -154,7 +154,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [isDraft, setIsDraft] = useState<boolean>(false);
 
     // Additional Ship Info state
-    const [shipDate, setShipDate] = useState<any>(dayjs());
+    const [shipDate, setShipDate] = useState<any>(vnCalendarDay());
     const [shipAddress, setShipAddress] = useState<string>('');
     const [shipContactName, setShipContactName] = useState<string>('');
     const [shipContactPhone, setShipContactPhone] = useState<string>('');
@@ -1793,7 +1793,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         setShipNote('');
 
         // Auto-fill defaults
-        setShipDate(dayjs());
+        setShipDate(vnCalendarDay());
         setAttachments([]);
         setTrackingCode('');
         setShippingCost(0);
@@ -1922,9 +1922,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         setSelectedNoticeTemplateId(defaultTpl?.id || 'standard_b2b');
         const initNotice = formatDeliveryNotice(defaultTpl?.content || '', {
             order,
-            delivery: { code: `PXK-${dayjs().format('DDMMYY')}-XXXX` },
+            delivery: { code: `PXK-${vnCalendarDay().format('DDMMYY')}-XXXX` },
             shipItems: initialShipItems,
-            shipDate: dayjs(),
+            shipDate: vnCalendarDay(),
             shipAddress: initialAddress,
             shipContactName: initialContactName,
             shipContactPhone: initialContactPhone,
@@ -2119,7 +2119,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             const isGhtk = (shippingCarrier || '').toUpperCase().includes('GHTK');
             const payload = {
                 code: editingDeliveryId ? undefined : `PXK-${dayjs(shipDate).format('DDMMYY')}-${Math.floor(1000 + Math.random() * 9000)}`,
-                date: shipDate ? shipDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+                date: shipDate ? shipDate.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
                 note: shipNote,
                 delivery_address: shipAddress,
                 contact_name: shipContactName,
@@ -4444,7 +4444,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 {trackingData.timeline.map((t: any, idx: number) => (
                                     <div key={idx} style={{ display: 'flex', gap: 10, marginBottom: 12, borderLeft: '2px solid #008444', paddingLeft: 10 }}>
                                         <div style={{ fontSize: 11, color: '#888', minWidth: 120 }}>
-                                            {dayjs(t.time).format('DD/MM/YYYY HH:mm')}
+                                            {formatVnDateTime(t.time)}
                                         </div>
                                         <div style={{ fontSize: 12, fontWeight: 500 }}>
                                             {t.status}

@@ -1,3 +1,4 @@
+import { formatVnDate } from './dateUtils.ts';
 import dayjs from 'dayjs';
 
 export interface DeliveryNoticeTemplate {
@@ -213,7 +214,7 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
     const address = shipAddress || delivery.delivery_address || order.shipping_address || order.customer?.address || 'Theo địa chỉ đã thống nhất';
     const deliveryDateStr = shipDate 
         ? dayjs(shipDate).format('DD/MM/YYYY') 
-        : (delivery.delivery_date ? dayjs(delivery.delivery_date).format('DD/MM/YYYY') : dayjs().format('DD/MM/YYYY'));
+        : (delivery.delivery_date ? dayjs(delivery.delivery_date).format('DD/MM/YYYY') : formatVnDate(new Date()));
     const deliveryCode = delivery.code || 'PXK-ERP4U';
     const orderCode = order.order_code || '';
 

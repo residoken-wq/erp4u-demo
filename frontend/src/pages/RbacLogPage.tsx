@@ -10,7 +10,7 @@ import {
 } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
-import { formatVnDateTime } from '../utils/dateUtils';
+import { formatVnDateTime, vnCalendarDay } from '../utils/dateUtils';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { brandColors } from '../theme/brand';
@@ -124,8 +124,8 @@ const RbacLogPage: React.FC = () => {
     const [reportsTruncated, setReportsTruncated] = useState(false);
     const [reportsLoading, setReportsLoading] = useState(false);
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([
-        dayjs().subtract(7, 'day').startOf('day'),
-        dayjs().endOf('day')
+        vnCalendarDay().subtract(7, 'day').startOf('day'),
+        vnCalendarDay().endOf('day')
     ]);
     const [decisionFilter, setDecisionFilter] = useState<string>('ALL');
 
@@ -172,8 +172,8 @@ const RbacLogPage: React.FC = () => {
     const fetchReports = useCallback(async () => {
         setReportsLoading(true);
         try {
-            const from = dateRange[0].toISOString();
-            const to = dateRange[1].toISOString();
+            const from = dateRange[0].format('YYYY-MM-DD');
+            const to = dateRange[1].format('YYYY-MM-DD');
             const res = await api.get('/auth/rbac/report', {
                 params: {
                     from,

@@ -263,10 +263,10 @@ describe('RbacAccessLogService', () => {
       });
       expect(qb.limit).toHaveBeenCalledWith(1001);
       expect(qb.andWhere).toHaveBeenCalledWith('log.created_at >= :from', {
-        from: new Date('2026-12-01'),
+        from: new Date('2026-11-30T17:00:00Z'),
       });
-      expect(qb.andWhere).toHaveBeenCalledWith('log.created_at <= :to', {
-        to: new Date('2026-12-07T23:59:59.999Z'),
+      expect(qb.andWhere).toHaveBeenCalledWith('log.created_at < :to', {
+        to: new Date('2026-12-07T17:00:00Z'),
       });
       expect(qb.andWhere).toHaveBeenCalledWith('log.decision = :decision', {
         decision: 'DENY_NO_PERM',

@@ -70,8 +70,8 @@ describe('Supplier stocks transaction cap', () => {
 
     const res = await service.getSupplierStocks(7, '2026-01-01', '2026-12-31');
 
-    expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at >= :startDate', { startDate: '2026-01-01' });
-    expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at <= :endDate', { endDate: '2026-12-31' });
+    expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at >= :startDate', { startDate: new Date('2025-12-31T17:00:00Z') });
+    expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at < :endDate', { endDate: new Date('2026-12-31T17:00:00Z') });
     expect(qb.take).toHaveBeenCalledWith(SUPPLIER_TX_LIMIT + 1);
     expect(res.transactions).toHaveLength(SUPPLIER_TX_LIMIT);
     expect(res.transactions_truncated).toBe(true);

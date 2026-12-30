@@ -1,3 +1,4 @@
+import { toBusinessDate } from '../common/business-date';
 import { lockFinanceRow } from '../finance/finance-locks';
 import { SupplierAction } from './supplier-action.dto';
 import {
@@ -1657,7 +1658,8 @@ export class PurchasingService {
                     assertInspectionQuantities(totalQuantity, action.inspected_quantity, action.passed_quantity, action.defect_quantity);
 
                     const qcRepo = manager.getRepository('QualityInspection');
-                    const code = await getInspectionCode(manager, `QC-SUP-${timestamp.slice(2, 10).replace(/-/g, '')}-`);
+                    const inspectionDate = toBusinessDate(timestamp);
+                    const code = await getInspectionCode(manager, `QC-SUP-${inspectionDate.slice(2).replace(/-/g, '')}-`);
                     await qcRepo.save(qcRepo.create({
                         code,
                         type: 'OUTSOURCING',
@@ -1669,7 +1671,7 @@ export class PurchasingService {
                         inspected_quantity: action.inspected_quantity,
                         passed_quantity: action.passed_quantity,
                         defect_quantity: action.defect_quantity,
-                        inspection_date: timestamp.slice(0, 10),
+                        inspection_date: inspectionDate,
                         note: action.note ? `[NGC tự kiểm] ${action.note}` : '[NGC tự kiểm]',
                         inspector: po.supplier?.name || 'Nhà gia công',
                         created_at: new Date(),

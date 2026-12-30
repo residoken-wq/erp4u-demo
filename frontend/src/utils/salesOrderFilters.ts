@@ -1,3 +1,4 @@
+import { vnCalendarDay } from './dateUtils.ts';
 import { salesOrderStatus, salesOrderStatusOptions } from './salesOrderStatus.ts';
 import dayjs from 'dayjs';
 import isBetween from 'dayjs/plugin/isBetween.js';
@@ -57,7 +58,7 @@ export function searchOrders<T extends SalesOrder>(orders: T[], search: string,
     return orders.filter(order =>
         (!query || [order.order_code, order.customer_name, order.customer?.name]
             .some(value => value?.toLowerCase().includes(query))) &&
-        (!start || !end || dayjs(order.order_date).isBetween(start, end, 'day', '[]'))
+        (!start || !end || vnCalendarDay(order.order_date).isBetween(start, end, 'day', '[]'))
     );
 }
 

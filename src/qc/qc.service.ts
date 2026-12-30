@@ -1,10 +1,10 @@
+import { todayVN } from '../common/business-date';
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Not, Repository } from 'typeorm';
 import { QualityInspection, QCStatus, QCType } from './quality-inspection.entity';
 import { DefectSeverity, QCDefectItem } from './qc-defect-item.entity';
 import { assertInspectionQuantities, getInspectionCode, lockOpenInspection } from './qc-inspection.util';
-import * as dayjs from 'dayjs';
 
 const COMPLETION_STATUSES = [QCStatus.PASSED, QCStatus.FAILED, QCStatus.CONDITIONAL];
 const QC_LIST_LIMIT = 500;
@@ -20,7 +20,8 @@ export class QCService {
   async createInspection(data: any) {
     return this.qcRepo.manager.transaction(async manager => {
       const inspections = manager.getRepository(QualityInspection);
-      const code = await getInspectionCode(manager, `QC-${dayjs().format('YYMMDD')}-`, data.code);
+      const inspectionDate = todayVN();
+      const code = await getInspectionCode(manager, `QC-${inspectionDate.slice(2).replace(/-/g, '')}-`, data.code);
       const qc = inspections.create({
         code,
         type: data.type || QCType.OUTSOURCING,
@@ -34,7 +35,7 @@ export class QCService {
         defect_quantity: 0,
         defect_rate: 0,
         inspector: data.inspector || null,
-        inspection_date: data.inspection_date || dayjs().format('YYYY-MM-DD'),
+        inspection_date: data.inspection_date || inspectionDate,
         note: data.note || null,
       });
       return inspections.save(qc);
@@ -98,7 +99,7 @@ export class QCService {
       if (qc.status !== QCStatus.PENDING) throw new BadRequestException('Phiếu đã bắt đầu kiểm tra');
 
       qc.status = QCStatus.IN_PROGRESS;
-      qc.inspection_date = dayjs().format('YYYY-MM-DD');
+      qc.inspection_date = todayVN();
       return inspections.save(qc);
     });
   }

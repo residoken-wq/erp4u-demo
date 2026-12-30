@@ -1,6 +1,6 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Form, Input, InputNumber, List, Select, Space, message } from 'antd';
-import dayjs from 'dayjs';
 import api from '../../utils/api';
 import { usePermission } from '../../hooks/usePermission';
 import AttachmentUpload from '../common/AttachmentUpload';
@@ -138,7 +138,7 @@ export default function PfoQcPanel({ pfo }: {
                 <List.Item>
                     <Space direction="vertical" size={2}>
                         <strong>{stages[record.qc_stage]} · {results[record.result] || record.result || 'Chưa có kết quả'}</strong>
-                        <span>{dayjs(record.created_at).format('HH:mm DD/MM/YYYY')} · Kiểm {record.inspected_quantity} · Đạt {record.passed_quantity} · Loại {record.rejected_quantity}</span>
+                        <span>{formatVnDateTime(record.created_at, '-', 'HH:mm DD/MM/YYYY')} · Kiểm {record.inspected_quantity} · Đạt {record.passed_quantity} · Loại {record.rejected_quantity}</span>
                         {record.qc_stage === 'IN_PROCESS' && <span>Công đoạn {record.milestone_name || 'chưa ghi nhận'}</span>}
                         {Array.isArray(record.defects) && record.defects.length > 0 && <span>Lỗi: {record.defects.map(defect => defect?.defect_code).filter(Boolean).join(', ')}</span>}
                         {record.inspector_note && <span>{record.inspector_note}</span>}

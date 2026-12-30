@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../utils/dateUtils';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import usePermission from '../hooks/usePermission';
 import React, { useState } from 'react';
@@ -264,7 +265,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, assigneeNa
                                             {item.is_completed && item.completed_by && (
                                                 <span style={{ fontSize: 11, color: '#52c41a', marginLeft: 8 }}>
                                                     <CheckCircleOutlined /> {item.completed_by}
-                                                    {item.completed_at && ` (${dayjs(item.completed_at).format('DD/MM HH:mm')})`}
+                                                    {item.completed_at && ` (${formatVnDateTime(item.completed_at, '-', 'DD/MM HH:mm')})`}
                                                 </span>
                                             )}
                                             {item.due_date && (

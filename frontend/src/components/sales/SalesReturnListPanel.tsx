@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -24,7 +25,6 @@ import {
   SendOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import {
@@ -328,7 +328,7 @@ const SalesReturnListPanel: React.FC<Props> = ({
       title: 'Ngày tạo',
       dataIndex: 'created_at',
       width: 130,
-      render: (d: string) => dayjs(d).format('DD/MM/YYYY HH:mm'),
+      render: (d: string) => formatVnDateTime(d),
     },
     {
       title: 'Thao tác',

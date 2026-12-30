@@ -1,3 +1,4 @@
+import * as dateUtils from '../../../utils/dateUtils.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -217,6 +218,7 @@ async function loadInventoryPage(opts: {
         react: React,
         antd,
         '@ant-design/icons': icons,
+        '../../utils/dateUtils': dateUtils,
         dayjs,
         '../../utils/api': { default: opts.api, __esModule: true },
         '../../hooks/usePermission': { default: permProvider, __esModule: true },
@@ -242,6 +244,7 @@ async function loadInventoryPage(opts: {
         react: React,
         antd,
         '@ant-design/icons': icons,
+        '../utils/dateUtils': dateUtils,
         dayjs,
         'react-router-dom': {
             useSearchParams: () => [new URLSearchParams(opts.search.v)],

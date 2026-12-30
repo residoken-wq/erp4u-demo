@@ -27,7 +27,7 @@ import {
 } from './portal-write.dto';
 import { runPortalWrite } from './portal-write-request';
 import { getPortalSessionTtlMs } from '../common/security/session-ttl.util';
-import { toBusinessDate, todayVN } from '../common/business-date';
+import { toBusinessDate, todayVN, businessDateStartVN, businessFilterEndVN } from '../common/business-date';
 import { escapeBrandHtml, resolveEmailBrandName, stripEmailNewlines } from '../common/utils/company-brand.util';
 
 type PortalPromotion = Awaited<ReturnType<SalesService['getPromotionWithProducts']>>['promotion'];
@@ -856,10 +856,11 @@ export class PortalController {
                 .andWhere('order.status != :status', { status: 'CANCELLED' });
 
             if (fromDate) {
-                qb.andWhere('order.order_date >= :fromDate', { fromDate });
+                qb.andWhere('order.order_date >= :fromDate', { fromDate: businessDateStartVN(fromDate) });
             }
             if (toDate) {
-                qb.andWhere('order.order_date <= :toDate', { toDate: toDate + ' 23:59:59' });
+                const { operator, bound } = businessFilterEndVN(toDate);
+                qb.andWhere(`order.order_date ${operator} :toDate`, { toDate: bound });
             }
 
             const orders = await qb.getMany();

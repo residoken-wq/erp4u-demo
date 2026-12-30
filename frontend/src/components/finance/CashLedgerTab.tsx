@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -38,10 +39,10 @@ const CashLedgerTab: React.FC<Props> = ({ accounts, refreshKey }) => {
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [periodMode, setPeriodMode] = useState<'MONTH' | 'RANGE'>('MONTH');
-  const [month, setMonth] = useState<Dayjs>(dayjs());
+  const [month, setMonth] = useState<Dayjs>(vnCalendarDay());
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>([
-    dayjs().startOf('month'),
-    dayjs().endOf('month'),
+    vnCalendarDay().startOf('month'),
+    vnCalendarDay().endOf('month'),
   ]);
   const [selectedAccountId, setSelectedAccountId] = useState<number | undefined>(
     undefined,

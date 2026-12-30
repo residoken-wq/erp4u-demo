@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -166,7 +167,7 @@ const OpeningStockPage: React.FC = () => {
     editorForm.resetFields();
     editorForm.setFieldsValue({
       warehouse_code: activeWarehouses[0]?.code || 'KHO_TP',
-      effective_date: dayjs(),
+      effective_date: vnCalendarDay(),
       code: '',
       import_batch_key: '',
       note: '',
@@ -191,7 +192,7 @@ const OpeningStockPage: React.FC = () => {
     editorForm.setFieldsValue({
       code: voucher.code,
       warehouse_code: voucher.warehouse_code,
-      effective_date: voucher.effective_date ? dayjs(voucher.effective_date) : dayjs(),
+      effective_date: voucher.effective_date ? dayjs(voucher.effective_date) : vnCalendarDay(),
       import_batch_key: voucher.import_batch_key || '',
       note: voucher.note || '',
     });
@@ -374,7 +375,7 @@ const OpeningStockPage: React.FC = () => {
         warehouse_code: values.warehouse_code,
         effective_date: values.effective_date
           ? values.effective_date.format('YYYY-MM-DD')
-          : dayjs().format('YYYY-MM-DD'),
+          : vnCalendarDay().format('YYYY-MM-DD'),
         import_batch_key: values.import_batch_key ? values.import_batch_key.trim() : null,
         note: values.note ? values.note.trim() : null,
         items: validRows.map((l) => ({
@@ -595,14 +596,14 @@ const OpeningStockPage: React.FC = () => {
                   <div style={{ fontSize: 12 }}>
                     <div>Chốt: <b>{r.posted_by || '-'}</b></div>
                     <Text type="secondary">
-                      {r.posted_at ? dayjs(r.posted_at).format('DD/MM/YY HH:mm') : ''}
+                      {r.posted_at ? formatVnDateTime(r.posted_at, '-', 'DD/MM/YY HH:mm') : ''}
                     </Text>
                   </div>
                 ) : (
                   <div style={{ fontSize: 12 }}>
                     <div>Tạo: {r.created_by || '-'}</div>
                     <Text type="secondary">
-                      {r.created_at ? dayjs(r.created_at).format('DD/MM/YY HH:mm') : ''}
+                      {r.created_at ? formatVnDateTime(r.created_at, '-', 'DD/MM/YY HH:mm') : ''}
                     </Text>
                   </div>
                 ),

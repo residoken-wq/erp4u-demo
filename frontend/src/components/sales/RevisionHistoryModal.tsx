@@ -1,3 +1,4 @@
+import { formatVnDate, formatVnDateTime } from '../../utils/dateUtils';
 import React from 'react';
 import { Modal, Table, Button, Tag } from 'antd';
 import { HistoryOutlined } from '@ant-design/icons';
@@ -44,7 +45,7 @@ const RevisionHistoryModal: React.FC<Props> = ({
         const snapItems = snapshot.items || [];
 
         Modal.info({
-            title: `Chi tiết version ${r.version_number} - ${dayjs(r.created_at).format('DD/MM/YYYY HH:mm')}`,
+            title: `Chi tiết version ${r.version_number} - ${formatVnDateTime(r.created_at)}`,
             width: 900,
             icon: <HistoryOutlined />,
             content: (
@@ -52,7 +53,7 @@ const RevisionHistoryModal: React.FC<Props> = ({
                     <div style={{ marginBottom: 15, display: 'flex', gap: 20, flexWrap: 'wrap', background: '#f5f5f5', padding: 10, borderRadius: 6 }}>
                         <div><b>Mã:</b> {snapshot.order_code}</div>
                         <div><b>Khách hàng:</b> {customers.find(c => c.id === snapshot.customer_id)?.name || snapshot.customer_name || snapshot.customer_id}</div>
-                        <div><b>Ngày đặt:</b> {dayjs(snapshot.order_date).format('DD/MM/YYYY')}</div>
+                        <div><b>Ngày đặt:</b> {formatVnDate(snapshot.order_date)}</div>
                         <div><b>Ngày giao:</b> {snapshot.delivery_date ? dayjs(snapshot.delivery_date).format('DD/MM/YYYY') : 'N/A'}</div>
                     </div>
                     {snapshot.note && <div style={{ marginBottom: 6, fontStyle: 'italic' }}>Ghi chú gửi khách: {snapshot.note}</div>}
@@ -138,7 +139,7 @@ const RevisionHistoryModal: React.FC<Props> = ({
                 rowKey="id"
                 columns={[
                     { title: 'Version', dataIndex: 'version_number', render: (v) => <Tag>v{v}</Tag> },
-                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t) => dayjs(t).format('DD/MM/YYYY HH:mm') },
+                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t) => formatVnDateTime(t) },
                     { title: 'Người tạo', dataIndex: 'created_by', render: (v: any) => formatRevisionCreator(v) },
                     {
                         title: 'Action', render: (r) => (

@@ -1,7 +1,7 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Input, Modal, Segmented, Space, Table, Tag, Tooltip, message } from 'antd';
 import { CheckOutlined, CloseOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import api from '../../utils/api';
 
 export interface InventoryAdjustmentRequestRow {
@@ -174,7 +174,7 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
                 pagination={{ pageSize: 20 }}
                 columns={[
                     { title: 'Mã phiếu', dataIndex: 'code', width: 170 },
-                    { title: 'Ngày lập', dataIndex: 'created_at', width: 130, render: (v: string) => dayjs(v).format('DD/MM/YYYY HH:mm') },
+                    { title: 'Ngày lập', dataIndex: 'created_at', width: 130, render: (v: string) => formatVnDateTime(v) },
                     { title: 'Loại', dataIndex: 'adjust_type', width: 80, render: (v: string) => <Tag color={v === 'IMPORT' ? 'green' : 'volcano'}>{v === 'IMPORT' ? 'Tăng' : 'Giảm'}</Tag> },
                     { title: 'Mặt hàng', key: 'item', render: (_: any, r: InventoryAdjustmentRequestRow) => itemLabel(r.item_type, r.item_id) },
                     { title: 'Kho', dataIndex: 'warehouse_code', width: 100 },

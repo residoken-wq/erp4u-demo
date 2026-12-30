@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Card, Row, Col, Tag, Progress, Typography, Space, Divider, Alert, Spin, Table } from 'antd';
 import {
@@ -135,7 +136,7 @@ export const SubscriptionPage: React.FC = () => {
               <div style={{ marginBottom: 16 }}>
                 <Text type="secondary">Hạn dùng thử kết thúc:</Text>
                 <div style={{ fontWeight: 500, marginTop: 4 }}>
-                  {dayjs(subscription.trial_ends_at).format('DD/MM/YYYY HH:mm')} (
+                  {formatVnDateTime(subscription.trial_ends_at)} (
                   {Math.max(
                     0,
                     Math.ceil(

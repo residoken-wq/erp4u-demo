@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import { useLocation } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { 
@@ -20,7 +21,6 @@ import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from '../../utils/vietqr';
 import { buildVietQRImageSrc } from '../../utils/companyBankHelper';
 import ReactQuill from 'react-quill';
 import { API_URL } from '../../config';
-import dayjs from 'dayjs';
 import RichTextEditor from '../../components/common/RichTextEditor';
 import { DEFAULT_DELIVERY_NOTICE_TEMPLATES, PLACEHOLDER_GUIDE, DeliveryNoticeTemplate } from '../../utils/deliveryNoticeHelper';
 import { ZnsConfigTab } from '../../components/settings/ZnsConfigTab';
@@ -238,7 +238,7 @@ export const EmailTemplatesSubTab: React.FC = () => {
     const columns = [
         { title: 'Tên Mẫu', dataIndex: 'name', key: 'name', width: '25%', render: (t: string) => <b>{t}</b> },
         { title: 'Tiêu đề Email', dataIndex: 'subject', key: 'subject', width: '35%' },
-        { title: 'Cập nhật lần cuối', dataIndex: 'updated_at', key: 'updated_at', render: (t: string) => dayjs(t).format('DD/MM/YYYY HH:mm') },
+        { title: 'Cập nhật lần cuối', dataIndex: 'updated_at', key: 'updated_at', render: (t: string) => formatVnDateTime(t) },
         {
             title: 'Hành động', key: 'action', width: 150, render: (_: any, r: any) => (
                 <div style={{ display: 'flex', gap: 8 }}>

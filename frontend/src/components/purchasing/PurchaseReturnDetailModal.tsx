@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -165,7 +166,7 @@ const PurchaseReturnDetailModal: React.FC<Props> = ({
         <div>
           <b>Tạo phiếu nháp</b> — {detail.created_by || 'Hệ thống'}{' '}
           <span style={{ color: '#888' }}>
-            ({dayjs(detail.created_at).format('DD/MM/YYYY HH:mm')})
+            ({formatVnDateTime(detail.created_at)})
           </span>
         </div>
       ),
@@ -178,7 +179,7 @@ const PurchaseReturnDetailModal: React.FC<Props> = ({
         <div>
           <b>Gửi Kho xác nhận</b> — {detail.submitted_by || 'Hệ thống'}{' '}
           <span style={{ color: '#888' }}>
-            ({dayjs(detail.submitted_at).format('DD/MM/YYYY HH:mm')})
+            ({formatVnDateTime(detail.submitted_at)})
           </span>
         </div>
       ),
@@ -196,7 +197,7 @@ const PurchaseReturnDetailModal: React.FC<Props> = ({
           </b>{' '}
           — {detail.confirmed_by || 'Kho'}{' '}
           <span style={{ color: '#888' }}>
-            ({dayjs(detail.confirmed_at).format('DD/MM/YYYY HH:mm')})
+            ({formatVnDateTime(detail.confirmed_at)})
           </span>
         </div>
       ),
@@ -209,7 +210,7 @@ const PurchaseReturnDetailModal: React.FC<Props> = ({
         <div>
           <b>Kế toán chốt tất toán</b> — {detail.completed_by || 'Kế toán'}{' '}
           <span style={{ color: '#888' }}>
-            ({dayjs(detail.completed_at).format('DD/MM/YYYY HH:mm')})
+            ({formatVnDateTime(detail.completed_at)})
           </span>
         </div>
       ),
@@ -222,7 +223,7 @@ const PurchaseReturnDetailModal: React.FC<Props> = ({
         <div>
           <b>Đã hủy phiếu</b> — {detail.cancelled_by || 'Hệ thống'}{' '}
           <span style={{ color: '#888' }}>
-            ({dayjs(detail.cancelled_at).format('DD/MM/YYYY HH:mm')})
+            ({formatVnDateTime(detail.cancelled_at)})
           </span>
           {detail.cancel_reason && (
             <div style={{ color: '#cf1322', fontSize: 12 }}>

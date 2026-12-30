@@ -19,7 +19,7 @@ import { VIETQR_UNSUPPORTED_NOTE } from '../utils/vietqr';
 import { buildVietQRImageSrc, getCompanyBankInfo, roundVietQRAmount } from '../utils/companyBankHelper';
 import { resolveOrderDisplayTotals } from '../utils/orderMoneyDisplay';
 import { buildPortalQuotePrintHtml } from '../utils/portalPrintHtml';
-import { formatInvoiceDate } from '../utils/dateUtils';
+import { formatInvoiceDate, formatVnDate, formatVnDateTime } from '../utils/dateUtils';
 import { isSystemAdmin } from '../utils/permissions';
 import PackageLockedPage from './PackageLockedPage';
 import { createPortalRequestId } from '../utils/portalRequestId';
@@ -596,7 +596,7 @@ const PortalQuote: React.FC = () => {
                         <strong>{bankInfo.companyName || ''}</strong>
                         <h1>{header.title} #{data.order_code} {version}</h1>
                         <div>{data.customer_name || data.customer?.name || 'Khách lẻ'}</div>
-                        {data.order_date && <div>{header.dateLabel} {dayjs(data.order_date).format('DD/MM/YYYY')}</div>}
+                        {data.order_date && <div>{header.dateLabel} {formatVnDate(data.order_date)}</div>}
                     </div>
                     <strong className="portal-status">{portalStatus(data.status, decision)}</strong>
                 </header>
@@ -1038,7 +1038,7 @@ const PortalQuote: React.FC = () => {
                                         <Avatar style={{ backgroundColor: item.sender_type === 'CUSTOMER' ? '#87d068' : '#272F72' }} icon={item.sender_type === 'CUSTOMER' ? <UserOutlined /> : <SolutionOutlined />} />
                                         <div style={{ maxWidth: '80%' }}>
                                             <div style={{ fontSize: 11, color: '#999', marginBottom: 2, textAlign: item.sender_type === 'CUSTOMER' ? 'right' : 'left' }}>
-                                                {item.sender_name} • {dayjs(item.created_at).format('HH:mm DD/MM')}
+                                                {item.sender_name} • {formatVnDateTime(item.created_at, '-', 'HH:mm DD/MM')}
                                             </div>
                                             <div style={{
                                                 padding: '8px 12px',
@@ -1282,7 +1282,7 @@ const PortalQuote: React.FC = () => {
                                         return (
                                             <div style={{ padding: '10px 0', borderBottom: '1px dashed #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                                 <div>
-                                                    <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>{dayjs(r.date || r.created_at).format('DD/MM/YYYY')}</div>
+                                                    <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>{formatVnDate(r.date || r.created_at)}</div>
                                                     <Space size={4} wrap>
                                                         {renderPortalPaymentKind(r)}
                                                         {renderPortalPaymentStatus(r)}
@@ -1304,7 +1304,7 @@ const PortalQuote: React.FC = () => {
                                             { 
                                                 title: 'Ngày', 
                                                 width: 100,
-                                                render: (r: any) => dayjs(r.date || r.created_at).format('DD/MM/YYYY') 
+                                                render: (r: any) => formatVnDate(r.date || r.created_at) 
                                             },
                                             {
                                                 title: 'Loại',
@@ -1346,7 +1346,7 @@ const PortalQuote: React.FC = () => {
                                     pagination={{ pageSize: 5, hideOnSinglePage: true }}
                                     size="small"
                                     columns={[
-                                        { title: 'Thời gian', dataIndex: 'viewed_at', width: 130, render: (t) => <span style={{ color: '#888' }}>{dayjs(t).format('HH:mm DD/MM/YYYY')}</span> },
+                                        { title: 'Thời gian', dataIndex: 'viewed_at', width: 130, render: (t) => <span style={{ color: '#888' }}>{formatVnDateTime(t, '-', 'HH:mm DD/MM/YYYY')}</span> },
                                         { title: 'IP', dataIndex: 'ip', width: 140, render: (ip) => <Tag color="default">{ip}</Tag> },
                                         { title: 'Thiết bị', dataIndex: 'device', width: 100, render: (d) => <Tag color={d === 'Mobile' ? 'blue' : 'green'}>{d}</Tag> },
                                         { title: 'Trình duyệt', dataIndex: 'browser', width: 120 },

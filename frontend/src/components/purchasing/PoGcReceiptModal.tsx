@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Table, InputNumber, Input, DatePicker, Alert, Tag, Space, Typography, Button, message } from 'antd';
 import dayjs from 'dayjs';
@@ -30,7 +31,7 @@ const PoGcReceiptModal: React.FC<PoGcReceiptModalProps> = ({ open, po, items, re
     const rows = useMemo(() => buildPoGcReceiptRows(po, items, receipts), [po, items, receipts]);
     const [qty, setQty] = useState<Record<string, number | null>>({});
     const [note, setNote] = useState('');
-    const [receiveDate, setReceiveDate] = useState<dayjs.Dayjs | null>(dayjs());
+    const [receiveDate, setReceiveDate] = useState<dayjs.Dayjs | null>(vnCalendarDay());
     const [submitting, setSubmitting] = useState(false);
 
     // Mỗi lần mở: SL giao đợt này mặc định = Còn lại.
@@ -40,7 +41,7 @@ const PoGcReceiptModal: React.FC<PoGcReceiptModalProps> = ({ open, po, items, re
         buildPoGcReceiptRows(po, items, receipts).forEach((r) => { init[r.key] = r.remaining; });
         setQty(init);
         setNote('');
-        setReceiveDate(dayjs());
+        setReceiveDate(vnCalendarDay());
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, po?.id]);
 
@@ -141,7 +142,7 @@ const PoGcReceiptModal: React.FC<PoGcReceiptModalProps> = ({ open, po, items, re
                 columns={[
                     { title: 'Mã PNK', dataIndex: 'code', render: (t: string) => <b>{t}</b> },
                     { title: 'Trạng thái', dataIndex: 'status', render: statusTag },
-                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: string) => (t ? dayjs(t).format('DD/MM/YYYY HH:mm') : '-') },
+                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: string) => (t ? formatVnDateTime(t) : '-') },
                     { title: 'Ngày giao', dataIndex: 'actual_receive_date', render: (t: string) => (t ? dayjs(t).format('DD/MM/YYYY') : '-') },
                     { title: 'Tổng SL', align: 'right' as const, render: (_: any, r: any) => fmt((r.items || []).reduce((a: number, i: any) => a + Number(i.quantity || 0), 0)) },
                     { title: 'Ghi chú', dataIndex: 'note', ellipsis: true },

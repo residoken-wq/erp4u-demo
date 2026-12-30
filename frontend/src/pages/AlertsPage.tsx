@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../utils/dateUtils';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Card,
@@ -295,7 +296,7 @@ export const AlertsPage: React.FC = () => {
       render: (_: any, record: AlertItem) => (
         <div style={{ fontSize: 12, color: '#64748b' }}>
           <div>Lần đầu: {dayjs(record.first_seen_at).format('DD/MM/YYYY')}</div>
-          <div>Lần cuối: {dayjs(record.last_seen_at).format('DD/MM HH:mm')}</div>
+          <div>Lần cuối: {formatVnDateTime(record.last_seen_at, '-', 'DD/MM HH:mm')}</div>
         </div>
       ),
     },

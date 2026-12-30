@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDate, formatVnDateTime } from '../../utils/dateUtils';
 import React, { useMemo } from 'react';
 import { Card, Row, Col, Typography, Tag, Tabs, Table, Statistic, Divider, Button, Popconfirm, message, Space, InputNumber, Modal, Checkbox, Form, DatePicker, Input, Tooltip } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
@@ -305,7 +306,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                                 setIsPxkModalVisible(true);
                                 setTimeout(() => {
                                     pxkForm.setFieldsValue({
-                                        date: dayjs(),
+                                        date: vnCalendarDay(),
                                         quantity: record.booked_quantity,
                                         note: `Xuất kho thành phẩm cho SO ${selectedPfo?.sales_order?.order_code || ''}`
                                     });
@@ -382,7 +383,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
             if (val === 'DELIVERED') return <Tag color="green">Đã nhận (NCC)</Tag>;
             return <Tag color="orange">{val || 'N/A'}</Tag>;
         }},
-        { title: 'Ngày giao (Xuất)', dataIndex: 'issue_date', key: 'issue_date', render: (val: any, record: any) => val ? dayjs(val).format('DD/MM/YYYY') : (record?.created_at ? dayjs(record.created_at).format('DD/MM/YYYY') : '-') },
+        { title: 'Ngày giao (Xuất)', dataIndex: 'issue_date', key: 'issue_date', render: (val: any, record: any) => val ? formatVnDate(val) : (record?.created_at ? formatVnDate(record.created_at) : '-') },
         { title: 'Nhà GC / Nơi nhận', key: 'supplier', render: (_: any, record: any) => record.supplier?.name ? <Text strong>{record.supplier.name}</Text> : (record.from_inventory ? <Tag color="green">Từ Tồn Kho</Tag> : <Tag>Khác</Tag>) },
         {
             title: 'Thao tác',
@@ -733,7 +734,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
             }
 
             const payload = {
-                code: `PXK-${dayjs().format('YYMMDD-HHmmss')}`,
+                code: `PXK-${formatVnDateTime(new Date(), '-', 'YYMMDD-HHmmss')}`,
                 date: values.date.format('YYYY-MM-DD'),
                 note: values.note || '',
                 delivery_address: selectedPfo?.sales_order?.customer?.address || '',

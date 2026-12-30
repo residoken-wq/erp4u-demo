@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../utils/dateUtils';
 import usePendingActions from '../hooks/usePendingActions';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Layout, Row, Col, Card, Input, Button, Badge, message, Select, Typography, Divider, Empty, Tag, Drawer, Modal, InputNumber, Space, Alert, Tooltip } from 'antd';
@@ -663,7 +664,7 @@ const PosPage: React.FC = () => {
                                         Quầy: <Text strong>{currentShift.register_code}</Text>
                                     </Text>
                                     <Text type="secondary">
-                                        Mở lúc: <Text strong>{dayjs(currentShift.opened_at).format('DD/MM HH:mm')}</Text>
+                                        Mở lúc: <Text strong>{formatVnDateTime(currentShift.opened_at, '-', 'DD/MM HH:mm')}</Text>
                                     </Text>
                                     <Text type="secondary">
                                         Tiền đầu ca: <Text strong>{formatCurrencyVND(currentShift.opening_cash)}</Text>

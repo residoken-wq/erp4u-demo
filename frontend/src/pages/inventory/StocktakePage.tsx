@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDateTime } from '../../utils/dateUtils';
 import EmptyOptionsHint from '../../components/common/EmptyOptionsHint';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -268,7 +269,7 @@ const StocktakePage: React.FC = () => {
     createForm.resetFields();
     createForm.setFieldsValue({
       warehouse_code: activeWarehouses[0]?.code || 'KHO_TP',
-      effective_date: dayjs(),
+      effective_date: vnCalendarDay(),
       scope_type: 'ALL',
       only_in_stock: false,
       code: '',
@@ -334,7 +335,7 @@ const StocktakePage: React.FC = () => {
         warehouse_code: values.warehouse_code,
         effective_date: values.effective_date
           ? values.effective_date.format('YYYY-MM-DD')
-          : dayjs().format('YYYY-MM-DD'),
+          : vnCalendarDay().format('YYYY-MM-DD'),
         code: values.code ? values.code.trim() : undefined,
         scope_type: values.scope_type || 'ALL',
         scope_category: values.scope_type === 'CATEGORY' ? values.scope_category : undefined,
@@ -1218,13 +1219,13 @@ const StocktakePage: React.FC = () => {
                 <span>
                   Người đếm: <b>{activeVoucher.counted_by || '—'}</b>
                   {activeVoucher.counted_at
-                    ? ` (${dayjs(activeVoucher.counted_at).format('DD/MM HH:mm')})`
+                    ? ` (${formatVnDateTime(activeVoucher.counted_at, '-', 'DD/MM HH:mm')})`
                     : ''}
                 </span>
                 <span>
                   Người chốt: <b>{activeVoucher.posted_by || '—'}</b>
                   {activeVoucher.posted_at
-                    ? ` (${dayjs(activeVoucher.posted_at).format('DD/MM HH:mm')})`
+                    ? ` (${formatVnDateTime(activeVoucher.posted_at, '-', 'DD/MM HH:mm')})`
                     : ''}
                 </span>
               </Space>
@@ -1256,7 +1257,7 @@ const StocktakePage: React.FC = () => {
                 message={`Phiếu kiểm kê này đã bị đảo (${activeVoucher.reversed_by_voucher.code})`}
                 description={
                   activeVoucher.reversed_by
-                    ? `Người đảo: ${activeVoucher.reversed_by}${activeVoucher.reversed_at ? ` (${dayjs(activeVoucher.reversed_at).format('DD/MM/YYYY HH:mm')})` : ''}${activeVoucher.reversal_reason ? ` — Lý do: ${activeVoucher.reversal_reason}` : ''}`
+                    ? `Người đảo: ${activeVoucher.reversed_by}${activeVoucher.reversed_at ? ` (${formatVnDateTime(activeVoucher.reversed_at)})` : ''}${activeVoucher.reversal_reason ? ` — Lý do: ${activeVoucher.reversal_reason}` : ''}`
                     : undefined
                 }
                 action={

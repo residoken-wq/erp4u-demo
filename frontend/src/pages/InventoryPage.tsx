@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDateTime } from '../utils/dateUtils';
 import EmptyOptionsHint from '../components/common/EmptyOptionsHint';
 import { inventoryStockValue } from '../utils/inventoryStockValue';
 import {
@@ -746,7 +747,7 @@ const InventoryPage: React.FC = () => {
     const openConfirmReceiptModal = (receipt: any) => {
         setSelectedReceipt(receipt);
         const initialValues: any = {
-            actual_receive_date: dayjs(),
+            actual_receive_date: vnCalendarDay(),
             shipping_fee: 0,
             delivery_note_url: ''
         };
@@ -1146,7 +1147,7 @@ const InventoryPage: React.FC = () => {
     ];
 
     const historyColumns = [
-        { title: 'Thời gian', dataIndex: 'created_at', width: 140, render: (t: any) => <span style={{ fontSize: 12 }}>{dayjs(t).format('DD/MM/YY HH:mm')}</span> },
+        { title: 'Thời gian', dataIndex: 'created_at', width: 140, render: (t: any) => <span style={{ fontSize: 12 }}>{formatVnDateTime(t, '-', 'DD/MM/YY HH:mm')}</span> },
         { title: 'Kho', dataIndex: 'warehouse', width: 120, render: (w: string) => { const wh = warehouses.find(x => x.code === w); return <Tag color={wh?.color}>{wh?.name || w}</Tag> } },
         {
             title: 'GD', dataIndex: 'type', width: 105,
@@ -1555,7 +1556,7 @@ const InventoryPage: React.FC = () => {
                                     if (t === 'DELIVERED') return <Tag color="green">Đã nhận (NCC)</Tag>;
                                     return <Tag>{t}</Tag>;
                                 }},
-                                { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: any) => dayjs(t).format('DD/MM/YY HH:mm') },
+                                { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: any) => formatVnDateTime(t, '-', 'DD/MM/YY HH:mm') },
                                 { title: 'Ghi chú', dataIndex: 'note' },
                                 {
                                     title: 'Thao tác', render: (r: any) => {
@@ -1995,7 +1996,7 @@ const InventoryPage: React.FC = () => {
                                     title: 'Ngày tạo', 
                                     dataIndex: 'created_at', 
                                     width: 130,
-                                    render: (t: any) => dayjs(t).format('DD/MM/YY HH:mm') 
+                                    render: (t: any) => formatVnDateTime(t, '-', 'DD/MM/YY HH:mm') 
                                 },
                                 { 
                                     title: 'Ghi chú', 

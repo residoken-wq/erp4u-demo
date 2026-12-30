@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../utils/dateUtils';
 import React, { useState, useEffect } from 'react';
 import {
     Card, Tabs, Row, Col, Button, Table, Tag, Statistic, Space, Empty,
@@ -59,14 +60,14 @@ const ProfilePage: React.FC = () => {
             setEmployee(emp);
 
             if (emp) {
-                const now = dayjs();
+                const now = vnCalendarDay();
                 const [attRes, monthAttRes, leaveRes, payRes, assetRes, balRes] = await Promise.all([
                     api.get('/hr/me/attendances?limit=10'),
                     api.get(`/hr/me/attendances?month=${now.month() + 1}&year=${now.year()}`),
                     api.get('/hr/me/leaves'),
                     api.get('/hr/me/payslips'),
                     api.get('/hr/me/assets'),
-                    api.get(`/hr/me/balance?year=${new Date().getFullYear()}`).catch(() => ({ data: null })),
+                    api.get(`/hr/me/balance?year=${vnCalendarDay().year()}`).catch(() => ({ data: null })),
                 ]);
                 setAttendances(attRes.data || []);
                 setMonthAttendances(monthAttRes.data || []);
@@ -78,7 +79,7 @@ const ProfilePage: React.FC = () => {
                 if (balRes.data) {
                     setLeaveBalance(balRes.data);
                 } else {
-                    const currentYear = new Date().getFullYear();
+                    const currentYear = vnCalendarDay().year();
                     const approvedLeaves = myLeaves.filter((l: any) =>
                         l.status === 'APPROVED' && new Date(l.start_date).getFullYear() === currentYear
                     );
@@ -153,7 +154,7 @@ const ProfilePage: React.FC = () => {
 
     // Get ALL attendance records for today (supports multiple shifts per day)
     const todayAttendances = monthAttendances.filter(a =>
-        dayjs(a.date).format('YYYY-MM-DD') === dayjs().format('YYYY-MM-DD')
+        dayjs(a.date).format('YYYY-MM-DD') === vnCalendarDay().format('YYYY-MM-DD')
     );
     // The latest shift record determines current check-in/out state
     // attendances are ordered by date DESC, check_in DESC from backend
@@ -211,10 +212,10 @@ const ProfilePage: React.FC = () => {
                                         <CalendarOutlined /> HÔM NAY
                                     </div>
                                     <div style={{ fontSize: 32, fontWeight: 700, marginBottom: 16 }}>
-                                        {dayjs().format('DD/MM/YYYY')}
+                                        {vnCalendarDay().format('DD/MM/YYYY')}
                                     </div>
                                     <div style={{ fontSize: 13, opacity: 0.9 }}>
-                                        {dayjs().format('dddd').charAt(0).toUpperCase() + dayjs().format('dddd').slice(1)}
+                                        {vnCalendarDay().format('dddd').charAt(0).toUpperCase() + vnCalendarDay().format('dddd').slice(1)}
                                     </div>
                                 </div>
 

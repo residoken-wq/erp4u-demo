@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDate } from '../utils/dateUtils';
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
 import { isQuoteRow, quoteLabels, quoteViews } from '../utils/quoteViews';
 import type { MenuProps } from 'antd';
@@ -131,11 +132,11 @@ const CrmPage: React.FC = () => {
 
     // --- FILTER STATE ---
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
-    const [selectedYear, setSelectedYear] = useState(dayjs().year());
+    const [selectedYear, setSelectedYear] = useState(vnCalendarDay().year());
     const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
 
     // Generate years
-    const years = Array.from({ length: 5 }, (_, i) => dayjs().year() - 2 + i);
+    const years = Array.from({ length: 5 }, (_, i) => vnCalendarDay().year() - 2 + i);
 
     const handleMonthClick = (month: number) => {
         setSelectedMonth(month);
@@ -367,7 +368,7 @@ const CrmPage: React.FC = () => {
         return list.filter(item => {
             const rawDate = item.order_date || item.created_at;
             if (!rawDate) return false;
-            const date = dayjs(rawDate);
+            const date = vnCalendarDay(rawDate);
             return date.isValid() && date.isBetween(start, end, null, '[]');
         });
     };
@@ -412,7 +413,7 @@ const CrmPage: React.FC = () => {
         autoFilledFromSelectRef.current = false;
         setIsDirectLeadEdit(false);
         setEditingLeadId(null);
-        const autoCode = `LEAD-${dayjs().format('YYMMDD')}-${Math.floor(Math.random() * 1000)}`;
+        const autoCode = `LEAD-${vnCalendarDay().format('YYMMDD')}-${Math.floor(Math.random() * 1000)}`;
         formLead.setFieldsValue({ code: autoCode });
         formLead.resetFields(['name', 'phone', 'customer_id']);
         setIsNewCustomerMode(false);
@@ -854,7 +855,7 @@ const CrmPage: React.FC = () => {
         { key: 'customer', title: 'Khách hàng', width: 210, dataIndex: 'customer', render: (c: any, r: any) => <b>{c?.name || r.customer_name || 'Khách lẻ'}</b> },
         { key: 'amount', title: 'Giá trị', width: 145, dataIndex: 'total_amount', align: 'right' as const, render: (v: any) => <b style={{ color: '#cf1322' }}>{Number(v).toLocaleString()}</b> },
         { key: 'owner', title: 'Phụ trách', width: 165, dataIndex: 'assigned_to', ellipsis: true, render: (u: any) => u?.full_name || u?.username || '-' },
-        { key: 'date', title: 'Ngày tạo', width: 125, dataIndex: 'order_date', render: (t: any) => <small>{t ? dayjs(t).format('DD/MM/YYYY') : '-'}</small> },
+        { key: 'date', title: 'Ngày tạo', width: 125, dataIndex: 'order_date', render: (t: any) => <small>{t ? formatVnDate(t) : '-'}</small> },
         { key: 'actions', title: 'Thao tác', locked: true, align: 'center' as const, width: 175, render: (_: unknown, r: any) => quoteActions(r) },
     ];
     const { visibleColumns, pickerProps } = useColumnVisibility('crm_quotes_visible_columns', quoteColumns);
@@ -1062,7 +1063,7 @@ const CrmPage: React.FC = () => {
 
                                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 }}>
                                                             <span style={{ fontSize: 11, color: '#bfbfbf' }}>
-                                                                {r.created_at ? dayjs(r.created_at).format('DD/MM/YYYY') : '-'}
+                                                                {r.created_at ? formatVnDate(r.created_at) : '-'}
                                                             </span>
                                                             <Space size={4}>
                                                                 <Tooltip title="Chăm sóc">
@@ -1161,7 +1162,7 @@ const CrmPage: React.FC = () => {
                                                                     {r.assigned_to?.full_name || r.assigned_to?.username || 'Chưa gán'}
                                                                 </div>
                                                                 <div style={{ fontSize: 11, color: '#8c8c8c' }}>
-                                                                    {r.order_date ? dayjs(r.order_date).format('DD/MM/YYYY') : '-'}
+                                                                    {r.order_date ? formatVnDate(r.order_date) : '-'}
                                                                 </div>
                                                             </div>
                                                         </div>

@@ -1,3 +1,4 @@
+import { formatVnDate, formatVnDateTime } from '../utils/dateUtils';
 import PrivateImage from '../components/common/PrivateImage';
 import { isPrivateFileUrl, openFileUrl } from '../utils/privateFile';
 import React, { useEffect, useState } from 'react';
@@ -243,7 +244,7 @@ const PortalPurchasePage: React.FC = () => {
             <div style={{ background: '#fff', borderRadius: 12, padding: '24px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24 }}>
                 <Descriptions bordered column={2} size="small">
                     <Descriptions.Item label="Nhà cung cấp" span={2}><b>{data.supplier?.name || '-'}</b></Descriptions.Item>
-                    <Descriptions.Item label="Ngày đặt">{dayjs(data.created_at).format('DD/MM/YYYY')}</Descriptions.Item>
+                    <Descriptions.Item label="Ngày đặt">{formatVnDate(data.created_at)}</Descriptions.Item>
                     <Descriptions.Item label="Loại đơn"><Tag color={data.type === 'OUTSOURCING' ? 'purple' : 'blue'}>{data.type === 'OUTSOURCING' ? 'Gia công' : 'Mua NPL'}</Tag></Descriptions.Item>
                     {data.note && <Descriptions.Item label="Ghi chú" span={2}>{data.note}</Descriptions.Item>}
                 </Descriptions>
@@ -315,7 +316,7 @@ const PortalPurchasePage: React.FC = () => {
                         html={data.supplier.po_template
                             .replace(/\{\{poCode\}\}/g, data.po_code || '')
                             .replace(/\{\{supplierName\}\}/g, data.supplier?.name || '')
-                            .replace(/\{\{date\}\}/g, dayjs(data.created_at).format('DD/MM/YYYY'))
+                            .replace(/\{\{date\}\}/g, formatVnDate(data.created_at))
                             .replace(/\{\{totalAmount\}\}/g, Number(data.total_amount || 0).toLocaleString())
                             .replace(/\{\{itemsTable\}\}/g, `<table style="width: 100%; border-collapse: collapse; margin-top: 10px;" border="1">
                                 <thead><tr><th style="padding: 5px">STT</th><th style="padding: 5px">Mã SKU</th><th style="padding: 5px">Công đoạn</th><th style="padding: 5px">Số lượng</th><th style="padding: 5px">Đơn giá</th><th style="padding: 5px">Thành tiền</th></tr></thead>
@@ -426,7 +427,7 @@ const PortalPurchasePage: React.FC = () => {
                 <div style={{ background: '#fff2f0', borderRadius: 12, padding: '20px 32px', border: '1px solid #ffccc7', marginBottom: 24 }}>
                     <b style={{ color: '#ff4d4f' }}><CloseCircleOutlined /> Đơn hàng đã bị từ chối</b>
                     <div style={{ marginTop: 8 }}>Lý do: <i>{data.outsourcing_delivery_info.rejection.reason}</i></div>
-                    <div><Text type="secondary">{dayjs(data.outsourcing_delivery_info.rejection.rejected_at).format('DD/MM/YYYY HH:mm')}</Text></div>
+                    <div><Text type="secondary">{formatVnDateTime(data.outsourcing_delivery_info.rejection.rejected_at)}</Text></div>
                 </div>
             )}
 
@@ -437,7 +438,7 @@ const PortalPurchasePage: React.FC = () => {
                     {data.outsourcing_delivery_info.completion_note && (
                         <div style={{ marginTop: 8 }}>Ghi chú: <i>{data.outsourcing_delivery_info.completion_note}</i></div>
                     )}
-                    <div><Text type="secondary">{dayjs(data.outsourcing_delivery_info.completed_at).format('DD/MM/YYYY HH:mm')}</Text></div>
+                    <div><Text type="secondary">{formatVnDateTime(data.outsourcing_delivery_info.completed_at)}</Text></div>
                 </div>
             )}
 

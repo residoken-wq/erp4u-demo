@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDate } from '../../utils/dateUtils';
 import { isPrivateFileUrl, normalizeSignedUrlsForStorage } from '../../utils/privateFile';
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
@@ -532,8 +533,8 @@ const ContractEditor: React.FC<Props> = ({ open, onCancel, onSuccess, initialDat
             einvoice_email: initialData.customer?.einvoice_email || '...',
 
             order_code: initialData.order_code || '...',
-            contract_code: resolveContractCode(initialData, dayjs().format('YYYY')),
-            order_date: dayjs(initialData.order_date).format('DD/MM/YYYY'),
+            contract_code: resolveContractCode(initialData, vnCalendarDay().format('YYYY')),
+            order_date: formatVnDate(initialData.order_date),
             total_amount_text: formatVndAmount(resolveOrderDisplayTotals(initialData).totalAmount) + ' đ',
 
             // Seller info from settings

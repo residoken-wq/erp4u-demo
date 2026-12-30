@@ -1,3 +1,4 @@
+import * as dateUtils from '../../../utils/dateUtils.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -75,6 +76,7 @@ async function compileOpeningStockPage(api: any) {
     antd,
     '@ant-design/icons': icons,
     'react-router-dom': { Link: Box },
+    '../../utils/dateUtils': dateUtils,
     dayjs,
     '../../utils/api': { default: api, __esModule: true },
     '../../hooks/usePermission': {

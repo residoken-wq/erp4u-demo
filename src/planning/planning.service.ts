@@ -1679,7 +1679,7 @@ export class PlanningService {
         if (hasDeliveredMaterial) {
             nplCheckboxes.push('fabric');
             nplCheckboxes.push('quilt'); // Giả sử vải và gòn chung
-            nplNote += ` Đã giao nguyên liệu (PO cập nhật: ${new Date().toLocaleDateString()}).`;
+            nplNote += ` Đã giao nguyên liệu (PO cập nhật: ${new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}).`;
         }
 
         const hasCompletedWo = workOrders.some(wo => wo.status === WorkOrderStatus.COMPLETED);

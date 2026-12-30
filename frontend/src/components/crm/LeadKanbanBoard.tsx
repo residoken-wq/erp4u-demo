@@ -1,8 +1,8 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Avatar, Tooltip, Tag } from 'antd';
 import { UserOutlined, ClockCircleOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
 
 interface LeadKanbanBoardProps {
   leads: any[];
@@ -53,7 +53,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                              {lead.customer?.name || lead.name}
                          </span>
                       </div>
-                      <span className="text-xs text-gray-500">{dayjs(lead.created_at).format('DD/MM')}</span>
+                      <span className="text-xs text-gray-500">{vnCalendarDay(lead.created_at).format('DD/MM')}</span>
                     </div>
                     
                     <div className="text-sm text-gray-600 mb-3 truncate">

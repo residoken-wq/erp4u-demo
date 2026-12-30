@@ -62,6 +62,10 @@ export const toVnDateString = (d: unknown): string | null => {
     return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
+/** Calendar value for DatePicker and grouping. Keep user selections as calendar strings on save. */
+export const vnCalendarDay = (value: unknown = new Date()): dayjs.Dayjs =>
+    dayjs(toVnDateString(value));
+
 /**
  * Format a date or timestamp to DD/MM/YYYY in Asia/Ho_Chi_Minh timezone,
  * preserving date-only YYYY-MM-DD calendar strings.
@@ -85,9 +89,16 @@ const vnDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
 });
 
 export type VnDateTimeFormat =
+    | 'HH:mm DD/MM/YYYY'
+    | 'HH:mm DD/MM'
+    | 'DD/MM HH:mm'
+    | 'DD/MM/YY HH:mm'
     | 'DD/MM/YYYY HH:mm'
     | 'DD/MM/YYYY HH:mm:ss'
     | 'YYYY-MM-DD HH:mm:ss'
+    | 'HHmm'
+    | 'YYMMDD-HHmm'
+    | 'YYMMDD-HHmmss'
     | 'YYYYMMDD_HHmm'
     | 'YYYYMMDD_HHmmss';
 
@@ -143,12 +154,25 @@ export const formatVnDateTime = (
     if (!parts) return fallback;
     const { year, month, day, hour, minute, second } = parts;
     switch (format) {
+        case 'HH:mm DD/MM/YYYY':
+            return `${hour}:${minute} ${day}/${month}/${year}`;
+        case 'HH:mm DD/MM':
+            return `${hour}:${minute} ${day}/${month}`;
+        case 'DD/MM HH:mm':
+            return `${day}/${month} ${hour}:${minute}`;
+        case 'DD/MM/YY HH:mm':
+            return `${day}/${month}/${year.slice(-2)} ${hour}:${minute}`;
         case 'DD/MM/YYYY HH:mm':
             return `${day}/${month}/${year} ${hour}:${minute}`;
         case 'DD/MM/YYYY HH:mm:ss':
             return `${day}/${month}/${year} ${hour}:${minute}:${second}`;
         case 'YYYY-MM-DD HH:mm:ss':
             return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
+        case 'HHmm':
+            return `${hour}${minute}`;
+        case 'YYMMDD-HHmm':
+        case 'YYMMDD-HHmmss':
+            return `${year.slice(-2)}${month}${day}-${hour}${minute}${format.endsWith('ss') ? second : ''}`;
         case 'YYYYMMDD_HHmm':
             return `${year}${month}${day}_${hour}${minute}`;
         case 'YYYYMMDD_HHmmss':

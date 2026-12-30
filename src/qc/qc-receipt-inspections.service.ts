@@ -1,6 +1,6 @@
+import { todayVN } from '../common/business-date';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import * as dayjs from 'dayjs';
 import { EntityManager, ILike, In, Repository } from 'typeorm';
 import { QC_INSPECTION_REQUEST_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import {
@@ -145,7 +145,8 @@ export class QcReceiptInspectionsService {
 
       // Use all header parameters from the same line, with receipt order breaking ties.
       const largest = plans.reduce((best, plan) => plan.sampleSize > best.sampleSize ? plan : best);
-      const code = await getInspectionCode(manager, `QC-${dayjs().format('YYMMDD')}-`);
+      const inspectionDate = todayVN();
+      const code = await getInspectionCode(manager, `QC-${inspectionDate.slice(2).replace(/-/g, '')}-`);
       const inspection = await inspections.save(inspections.create({
         code,
         type: TYPES[data.scope],
@@ -154,7 +155,7 @@ export class QcReceiptInspectionsService {
         supplier_id: supplierId,
         pfo_id: receipt.pfo_id,
         total_quantity: totalQuantity,
-        inspection_date: dayjs().format('YYYY-MM-DD'),
+        inspection_date: inspectionDate,
         goods_receipt_id: receipt.id,
         client_request_id: clientRequestId,
         client_request_fingerprint: fingerprint,

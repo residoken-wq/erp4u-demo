@@ -1,3 +1,4 @@
+import { formatVnDate } from '../../utils/dateUtils';
 import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -174,7 +175,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState,
                         dataSource={orders}
                         columns={[
                             { title: 'Mã đơn', dataIndex: 'order_code' },
-                            { title: 'Ngày', dataIndex: 'order_date', render: (v: string) => dayjs(v).format('DD/MM/YYYY') },
+                            { title: 'Ngày', dataIndex: 'order_date', render: (v: string) => formatVnDate(v) },
                             { title: 'Còn phải thu', dataIndex: 'outstanding', align: 'right' as const, render: money },
                         ]}
                     />
