@@ -20,6 +20,7 @@ import { CreditTransactionType } from '../customers/customer-credit.entity';
 import { CustomersService } from '../customers/customers.service';
 import { FinanceService } from '../finance/finance.service';
 import { getOrderAllocatedAmount, isOrderReceipt } from '../finance/order-payment';
+import { isPosTransfer } from '../finance/pos-payment-method';
 import {
   MasterLockTarget,
   StockLockTarget,
@@ -132,6 +133,7 @@ export function vatDraftBusinessDate(raw: unknown): string {
   }
 }
 const SALES_RETURN_LIST_LIMIT = 500;
+const PENDING_TRANSFER_MESSAGE = 'Đơn còn khoản chuyển khoản chờ xác nhận. Vui lòng yêu cầu kế toán xử lý khoản này trước khi trả hàng.';
 const SALES_RETURN_OPEN_STATUSES: SalesReturnStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'];
 
 interface SalesReturnFilters {
@@ -757,7 +759,10 @@ export class SalesReturnService {
         sourceOrder, actor, items, { manager, shift, expectedCash, businessDate },
       );
       if (!preview.eligible || !receiptIds || !policy) {
-        throw new BadRequestException({ message: 'POS_RETURN_INELIGIBLE', blocking_reasons: preview.blocking_reasons });
+        throw new BadRequestException({
+          message: preview.blocking_reasons.includes('PENDING_TRANSFER') ? PENDING_TRANSFER_MESSAGE : 'POS_RETURN_INELIGIBLE',
+          blocking_reasons: preview.blocking_reasons,
+        });
       }
       if (dto.expected_refund_amount != null && dto.expected_refund_amount !== preview.refund_amount) {
         throw new ConflictException('POS_RETURN_AMOUNT_CHANGED');
@@ -947,8 +952,11 @@ export class SalesReturnService {
     else if (Number(transaction?.expectedCash ?? currentShift?.summary?.refund_available_cash ?? 0) < returnAmount) {
       reasons.push('INSUFFICIENT_SHIFT_CASH');
     }
-    const receiptIds = returnAmount > 0 ? await this.getPosCashRefundReceipts(order, returnAmount, manager) : null;
-    if (returnAmount > 0 && !receiptIds) {
+    const coverage = returnAmount > 0 ? await this.getPosCashRefundReceipts(order, returnAmount, manager) : null;
+    const receiptIds = coverage === 'PENDING_TRANSFER' ? null : coverage;
+    if (coverage === 'PENDING_TRANSFER') {
+      reasons.push(coverage);
+    } else if (returnAmount > 0 && !receiptIds) {
       reasons.push('INELIGIBLE_CASH_RECEIPT');
     }
     if (groups.length && returnAmount <= 0) reasons.push('NO_REFUND_AMOUNT');
@@ -970,7 +978,7 @@ export class SalesReturnService {
       refund_amount: returnAmount,
       eligible: reasons.length === 0,
       blocking_reasons: reasons,
-      guidance: reasons.length ? 'Sử dụng quy trình trả hàng hiện hành khi không thể hoàn nhanh tại quầy.' : null,
+      guidance: coverage === 'PENDING_TRANSFER' ? PENDING_TRANSFER_MESSAGE : reasons.length ? 'Sử dụng quy trình trả hàng hiện hành khi không thể hoàn nhanh tại quầy.' : null,
     };
     return { preview, summary, orderItems, policy, receiptIds, inputs };
   }
@@ -1000,6 +1008,8 @@ export class SalesReturnService {
     const receiptIds = new Set<number>();
     let directRefunds = 0;
     for (const tx of transactions ?? []) {
+      if (tx.type === 'INCOME' && tx.reference_type === 'SALES' &&
+        tx.status === 'DRAFT' && isPosTransfer(tx.payment_method)) return 'PENDING_TRANSFER' as const;
       if (tx.status !== 'COMPLETED') continue;
       const amount = getOrderAllocatedAmount(tx, order.order_code);
       if (tx.type === 'INCOME' && tx.reference_type !== 'SALES_RETURN_COGS_REVERSAL') {

@@ -69,6 +69,7 @@ export interface PosShiftSummary {
   revenue_by_method: {
     cash: number;
     transfer: number;
+    pending_transfer?: number;
     other: number;
     total: number;
   };

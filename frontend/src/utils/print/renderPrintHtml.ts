@@ -9,6 +9,7 @@ import { getCompanyBankInfo, buildVietQRImageSrc, roundVietQRAmount } from '../c
 import { getVietQRBankCode, VIETQR_UNSUPPORTED_NOTE } from '../vietqr.ts';
 import { sanitizePrintImageUrl, resolvePortalItemImageUrl } from '../portalPrintHtml.ts';
 import { buildQuoteBankInfoHtml } from '../printBankInfoHtml.ts';
+import { pendingTransferMessage } from '../posPayments.ts';
 import { posReceiptQr } from '../posReturn.ts';
 import { resolvePortalPaymentState } from '../portalQuote.ts';
 import { qrSvgDataUrl } from '../qr/qrEncoder.ts';
@@ -74,7 +75,9 @@ function counterDetails(data: any) {
       lookup = 'Tra biên nhận bằng mã đơn: ' + esc(data.order_code);
     }
   }
-  return `<div class="keep payment">${cash('Tiền khách đưa', data.tendered_amount)}
+  const pending = Number(data.pending_transfer_amount) || 0;
+  return `<div class="keep payment">${pending > 0 ? '<strong>' + pendingTransferMessage + '</strong>' + cash('Số tiền chờ xác nhận', pending) : ''}
+    ${cash('Tiền khách đưa', Number(data.tendered_amount) - pending)}
     ${cash('Tiền thừa', data.change_amount)}${lookup}</div>`;
 }
 
@@ -169,6 +172,7 @@ export function renderPrintHtml(schema: PrintTemplateSchema, data: any, branding
       }).join('');
       case 'notes': return line('Ghi chú', data.note) + line('Điều khoản & Quy định', data.terms_content);
       case 'vietqr':
+        if (counter && Number(data.pending_transfer_amount) > 0) return '';
         if (counter && !bank.hasBankInfo) return esc(bank.reminderMessage);
         if (!bank.bankAccount && !(deposit > 0)) return '';
         return `<div class="payment">

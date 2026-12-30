@@ -442,13 +442,16 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
   });
 
   describe('Idempotency with client_request_id does not re-check shift', () => {
-    it('returns cached order on repeat even after shift was closed', async () => {
+    it('returns the pending transfer on retry after closing without creating another receipt', async () => {
       const shifts: Partial<PosShift>[] = [
         { id: 51, cashier_id: 1, status: 'OPEN', business_date: todayVN() },
       ];
-      const { salesService, mockShiftRepo, savedOrders } = createHarness({ shifts });
+      const { salesService, mockShiftRepo, savedOrders, savedTransactions } = createHarness({ shifts });
 
-      const dto = baseDto({ client_request_id: 'SHIFT-IDEMP-01' });
+      const dto = baseDto({
+        client_request_id: 'SHIFT-IDEMP-01',
+        payments: [{ method: 'TRANSFER', amount: 100000, cash_account_id: 20 }],
+      });
       const first = await salesService.posCheckout(dto, { id: 1, username: 'cashier1' });
       expect(first.pos_shift_id).toBe(51);
 
@@ -459,6 +462,10 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
       const retry = await salesService.posCheckout(dto, { id: 1, username: 'cashier1' });
       expect(retry.id).toBe(first.id);
       expect(retry.pos_shift_id).toBe(51);
+      expect(retry).toMatchObject({ pending_transfer_amount: 100000, paid_amount: 0 });
+      expect(savedTransactions.filter(t => t.type === 'INCOME')).toEqual([expect.objectContaining({
+        status: 'DRAFT', payment_method: 'TRANSFER', cash_account_id: 20, pos_shift_id: 51,
+      })]);
       expect(mockShiftRepo.findOne).not.toHaveBeenCalled();
       expect(savedOrders).toHaveLength(1);
     });
@@ -530,9 +537,10 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
       expect(summary.sales_total).toBe(150000);
       expect(summary.revenue_by_method).toEqual({
         cash: 120000,
-        transfer: 30000,
+        transfer: 0,
+        pending_transfer: 30000,
         other: 0,
-        total: 150000,
+        total: 120000,
       });
       expect(summary.cash_sales_total).toBe(120000);
       expect(summary.expected_cash).toBe(420000); // 300,000 opening + 120,000 cash sales

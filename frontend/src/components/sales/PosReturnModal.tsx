@@ -27,6 +27,7 @@ const reasons: Record<string, string> = {
   VAT_INVOICE: 'Đơn có hóa đơn VAT cần xử lý.',
   NO_OPEN_SHIFT: 'Cần mở ca thu ngân trong ngày.',
   INSUFFICIENT_SHIFT_CASH: 'Tiền mặt trong ca không đủ để hoàn.',
+  PENDING_TRANSFER: 'Vui lòng yêu cầu kế toán xử lý khoản chuyển khoản chờ xác nhận trước khi trả hàng.',
   INELIGIBLE_CASH_RECEIPT: 'Khoản thu tiền mặt của đơn không đủ điều kiện hoàn.',
   NO_REFUND_AMOUNT: 'Số tiền hoàn phải lớn hơn 0.',
   ACCOUNTING_PERIOD_CLOSED: 'Kỳ kế toán đã khóa.',
@@ -370,10 +371,10 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
               <Alert type="warning" showIcon message="Chưa đủ điều kiện hoàn nhanh"
                 description={<>
                   <ul>{displayed.blocking_reasons.map(code => <li key={code}>{reasons[code] ?? code}</li>)}</ul>
-                  Nếu không thể xử lý tại quầy, mở đơn gốc trong Đơn Hàng (SO) và chọn Trả hàng theo quy trình B2B.
+                  {!displayed.blocking_reasons.includes('PENDING_TRANSFER') && 'Nếu không thể xử lý tại quầy, mở đơn gốc trong Đơn hàng và chọn Trả hàng.'}
                 </>} />
             )}
-            {preview && <Typography.Text strong>Tiền mặt hoàn khách {formatCurrencyVND(preview.data.refund_amount)}</Typography.Text>}
+            {preview?.data.eligible && <Typography.Text strong>Tiền mặt hoàn khách {formatCurrencyVND(preview.data.refund_amount)}</Typography.Text>}
           </>
         )}
       </Space>
