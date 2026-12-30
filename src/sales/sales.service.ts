@@ -3401,6 +3401,9 @@ export class SalesService {
         if (!comment || comment.sender_type !== 'CUSTOMER') {
             throw new NotFoundException('Comment not found');
         }
+        if (comment.deleted_at) {
+            return { success: true };
+        }
 
         comment.deleted_at = new Date();
         comment.deleted_by = 'Khách hàng';

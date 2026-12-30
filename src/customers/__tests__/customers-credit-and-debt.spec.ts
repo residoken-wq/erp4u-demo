@@ -540,6 +540,10 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
         });
 
         it('update validates self-parent, QUALIFIED potential_value > 0, and block duplicate phone', async () => {
+            mockTxCustomerRepo.findOne = mockCustomerRepo.findOne;
+            mockTxCustomerRepo.createQueryBuilder = mockCustomerRepo.createQueryBuilder;
+            mockTxCustomerRepo.save = mockCustomerRepo.save;
+
             mockCustomerRepo.findOne.mockResolvedValueOnce(null);
             await expect(service.update(1, {})).rejects.toThrow(NotFoundException);
 

@@ -34,7 +34,7 @@ describe('Public portal contracts', () => {
             }),
         };
         const manager = { getRepository: (entity: any) => entity === PurchaseOrder ? orders : { findBy: async () => [] } };
-        const repository = { manager: { transaction: (work: any) => work(manager) } };
+        const repository = { findOne: orders.findOne, manager: { transaction: (work: any) => work(manager) } };
         const service = new PurchasingService(repository as any, null, null, null, null, null, null, null);
 
         const res = await service.supplierAction('demo', { action: 'MARK_COMPLETED' });

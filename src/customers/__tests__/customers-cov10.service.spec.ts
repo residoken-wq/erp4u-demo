@@ -43,6 +43,10 @@ describe('CustomersService (TEST-COV10)', () => {
       remove: jest.fn(async (d) => d),
       createQueryBuilder: jest.fn(() => makeQueryBuilder()),
       manager: {
+        transaction: jest.fn(async (cb: any) => cb({
+          getRepository: (entity: any) => entity?.name === 'Customer' ? mockCustomerRepo
+            : entity?.name === 'CustomerContact' ? mockContactRepo : { delete: jest.fn() },
+        })),
         getRepository: jest.fn(() => ({
           createQueryBuilder: jest.fn(() => makeQueryBuilder()),
         })),

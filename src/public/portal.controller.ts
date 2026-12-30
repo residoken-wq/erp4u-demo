@@ -111,7 +111,27 @@ export class PortalController {
         if (!session) {
             throw new HttpException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
         }
+        const customer = await this.customerRepo.findOne({
+            where: { id: session.customer_id },
+            select: ['id', 'is_active'],
+        });
+        if (!customer || customer.is_active === false) {
+            throw new HttpException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
+        }
         return session;
+    }
+
+    private async customerHasEmail(customer: Customer, normalizedEmail: string): Promise<boolean> {
+        const normalize = (value?: string | null) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+        if (normalize(customer.email) === normalizedEmail) return true;
+        if (Array.isArray(customer.contacts)) {
+            return customer.contacts.some((c) => normalize(c?.email) === normalizedEmail);
+        }
+        if (typeof this.contactRepo?.find === 'function') {
+            const contacts = await this.contactRepo.find({ where: { customer: { id: customer.id } } });
+            return (contacts || []).some((c) => normalize(c?.email) === normalizedEmail);
+        }
+        return false;
     }
 
     // ============================================================
@@ -171,7 +191,7 @@ export class PortalController {
             }
         }
 
-        if (customer) {
+        if (customer && customer.is_active !== false) {
             // Generate 6-digit OTP
             const otpCode = String(crypto.randomInt(100000, 1000000));
             const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
@@ -312,9 +332,15 @@ export class PortalController {
             activeOtp.is_used = true;
 
             // Find customer
-            const customer = await this.customerRepo.findOne({ where: { id: activeOtp.customer_id } });
+            const customer = await this.customerRepo.findOne({
+                where: { id: activeOtp.customer_id },
+                relations: ['contacts'],
+            });
             if (!customer) {
                 throw new HttpException('Khách hàng không tồn tại', HttpStatus.NOT_FOUND);
+            }
+            if (customer.is_active === false || !(await this.customerHasEmail(customer, email))) {
+                throw new HttpException('Mã OTP không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
             }
 
             // Generate portal session token
@@ -584,7 +610,7 @@ export class PortalController {
                     where: { id: originalOrder.customer_id },
                     ...(manager ? { lock: { mode: 'pessimistic_write' } } : {}),
                 });
-                if (customer) {
+                if (customer && customer.is_active !== false) {
                     const history = customer.history || [];
                     history.push({
                         action: 'REORDER_FROM_PORTAL',

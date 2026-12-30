@@ -28,6 +28,10 @@ describe('CustomersService (COV21 extra coverage)', () => {
       remove: jest.fn(async (d) => d),
       createQueryBuilder: jest.fn(() => qb),
       manager: {
+        transaction: jest.fn(async (cb: any) => cb({
+          getRepository: (entity: any) => entity?.name === 'Customer' ? customerRepo
+            : entity?.name === 'CustomerContact' ? contactRepo : { delete: jest.fn() },
+        })),
         getRepository: jest.fn(() => ({
           createQueryBuilder: jest.fn(() => qb),
         })),
