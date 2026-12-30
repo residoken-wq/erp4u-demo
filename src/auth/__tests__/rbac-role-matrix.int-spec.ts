@@ -135,7 +135,8 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
             !!p.can_create,
             !!p.can_update,
             !!p.can_delete,
-            !!p.view_cost_price,
+            // Mặc định Kế toán không thấy giá vốn (30/12/2026); ở đây giả lập công ty đã bật.
+            !!p.view_cost_price || (t.name === 'Kế toán' && p.module_code !== 'COST_FORMULA'),
           ],
         );
       }
