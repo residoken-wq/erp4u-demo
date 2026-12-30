@@ -89,7 +89,7 @@ export const FormulaPreviewPanel: React.FC<FormulaPreviewPanelProps> = ({
           disabled={!canRunPreview || !canPreviewPermission}
           onClick={onRunPreview}
         >
-          Chạy xem trước
+          Chạy thử kết quả
         </Button>
       }
     >
@@ -113,7 +113,7 @@ export const FormulaPreviewPanel: React.FC<FormulaPreviewPanelProps> = ({
             value={roundingMode}
             onChange={onRoundingModeChange}
             options={[
-              { value: 'ROUND_VND', label: 'Làm tròn theo đồng VND (Math.round)' },
+              { value: 'ROUND_VND', label: 'Làm tròn đến đồng (VND)' },
               { value: 'NONE', label: 'Không làm tròn (giữ thập phân)' },
             ]}
           />
@@ -137,7 +137,7 @@ export const FormulaPreviewPanel: React.FC<FormulaPreviewPanelProps> = ({
       <Divider style={{ margin: '12px 0' }} />
 
       <Text strong style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
-        Dữ liệu biến đầu vào (mặt hàng mẫu: {sampleItemName || 'NVL Demo 01'})
+        Số liệu mẫu để tính thử (mặt hàng: {sampleItemName || 'NVL Demo 01'})
       </Text>
       <Row gutter={[12, 10]}>
         {variables.map((v) => {
@@ -201,7 +201,7 @@ export const FormulaPreviewPanel: React.FC<FormulaPreviewPanelProps> = ({
                 />
                 {previewResult.fallback_used && (
                   <Tag color="warning" style={{ marginTop: 6 }}>
-                    Đã dùng fallback giá vốn hiện tại (chia cho 0)
+                    Đã giữ nguyên giá vốn hiện tại (do mẫu số bằng 0)
                   </Tag>
                 )}
               </Card>

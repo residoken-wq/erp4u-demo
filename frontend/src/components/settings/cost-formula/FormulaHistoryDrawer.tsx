@@ -2,6 +2,7 @@ import React from 'react';
 import { Button, Drawer, Space, Table, Tag, Typography } from 'antd';
 import { HistoryOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import useResponsiveModalWidth from '../../../hooks/useResponsiveModalWidth';
 import type { CostFormulaDefinitionItem, CostFormulaVersionItem, CostFormulaVersionStatus } from './types';
 
 const { Text } = Typography;
@@ -29,16 +30,18 @@ export const FormulaHistoryDrawer: React.FC<FormulaHistoryDrawerProps> = ({
   onClose,
   onLoadVersionAst,
 }) => {
+  const drawerWidth = useResponsiveModalWidth(760);
+
   return (
     <Drawer
-      width={760}
+      width={drawerWidth}
       open={open}
       onClose={onClose}
       title={
         <Space>
           <HistoryOutlined />
           <span>
-            Lịch sử phiên bản: {formula ? `${formula.name} (${formula.code})` : ''}
+            Lịch sử phiên bản: {formula ? formula.name : ''}
           </span>
         </Space>
       }

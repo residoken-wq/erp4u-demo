@@ -120,6 +120,7 @@
     "src/utils/__tests__/fetchFallback.test.ts",
     "src/components/sales/__tests__/posShift.test.ts",
     "src/components/settings/cost-formula/__tests__/costFormula.test.ts",
+    "src/components/settings/cost-formula/__tests__/costMethodHelper.test.ts",
     "src/utils/__tests__/orderMoneyDisplay.test.ts",
     "src/components/sales/__tests__/lalamoveBooking.test.ts",
     "src/utils/__tests__/groupPermissionDiff.test.ts",

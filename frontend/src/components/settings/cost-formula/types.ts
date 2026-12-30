@@ -124,9 +124,9 @@ export interface CostFormulaHistoryResponse {
 }
 
 export const SCOPE_LABELS: Record<CostFormulaScope, string> = {
-  MATERIAL_PURCHASE: 'Nhập kho NPL / Hàng hóa',
-  PRODUCT_OUTSOURCING: 'Nhập kho gia công',
-  PRODUCT_PRODUCTION: 'Nhập thành phẩm SX',
+  MATERIAL_PURCHASE: 'Nguyên vật liệu mua vào',
+  PRODUCT_OUTSOURCING: 'Hàng gia công ngoài',
+  PRODUCT_PRODUCTION: 'Hàng tự sản xuất',
 };
 
 export const SCOPE_OPTIONS: { value: CostFormulaScope; label: string }[] = [
