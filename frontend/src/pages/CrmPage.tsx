@@ -175,6 +175,7 @@ const CrmPage: React.FC = () => {
 
     // Data
     const [allCustomers, setAllCustomers] = useState<any[]>([]);
+    const [customersFailed, setCustomersFailed] = useState(false);
     const [leads, setLeads] = useState<any[]>([]);
     const [quotes, setQuotes] = useState<any[]>([]);
     const [orders, setOrders] = useState<any[]>([]);
@@ -275,6 +276,7 @@ const CrmPage: React.FC = () => {
             if (!Array.isArray(resCust.data)) throw new Error('Invalid customer list');
             const custData = resCust.data;
             setAllCustomers(custData);
+            setCustomersFailed(false);
             setLeads(custData.filter((c: any) => c.type === 'LEAD').sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
 
             // Sales
@@ -293,6 +295,7 @@ const CrmPage: React.FC = () => {
         } catch (error) {
             if (!isCurrentRequest(turn, loadTurn.current)) return;
             console.error("Error fetching data:", error);
+            setCustomersFailed(true);
             message.error(errorMessage);
         } finally {
             if (isCurrentRequest(turn, loadTurn.current)) setLoading(false);
@@ -1204,7 +1207,8 @@ const CrmPage: React.FC = () => {
                 isQuotation={isQuotationMode} 
                 defaultCommentTab={deepLinkTab || undefined}
                 highlightCommentId={deepLinkHighlight || undefined}
-                customers={allCustomers} 
+                customers={allCustomers}
+                customerState={{ loading, error: customersFailed }}
                 products={products} 
                 productsLoading={productsLoading}
                 productsError={productsError}
