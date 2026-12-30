@@ -275,6 +275,8 @@ export class PurchasingService {
         });
         if (!po) return null;
         if (!po.items) return { ...po, remaining_amount: Math.max(0, await this.getPoNetPayable(po)) };
+        // Hai dòng cùng mã chỉ khác giá: thứ tự phải ổn định để người nhận hàng không nhầm dòng.
+        po.items.sort((a, b) => a.id - b.id);
 
         // --- MỚI: Recover Missing Product (Legacy Data Fix) ---
         // Some Outsourcing POs created before 02/01/2026 might miss product_id

@@ -60,6 +60,15 @@ export function findMatchingPOItem(items: any[], row: any) {
     });
 }
 
+/** Đơn giá để phân biệt khi đơn mua có nhiều dòng cùng tên; dòng không trùng thì không cần. */
+export function duplicateLinePrice(items: any[], row: any): number | null {
+    const item = findMatchingPOItem(items, row);
+    if (!item || item.unit_price == null) return null;
+    const name = getPoItemDisplayName(item);
+    const repeated = items.filter(other => getPoItemDisplayName(other) === name).length > 1;
+    return repeated ? Number(item.unit_price) : null;
+}
+
 function aggregatePackingMap(list: any[], baseTime: number) {
     const map = new Map<string, any>();
     (list || []).forEach((p: any, idx: number) => {

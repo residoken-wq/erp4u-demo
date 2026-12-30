@@ -34,6 +34,7 @@ import {
 import {
     buildMatrixReceiptItems,
     buildSyncedPackingList,
+    duplicateLinePrice,
     findMatchingPOItem,
 } from '../utils/poPackingList';
 
@@ -551,6 +552,16 @@ const PurchasingPage: React.FC = () => {
             */
         } catch (e) { console.error('Error fetching delivery', e); }
         setIsDeliveryLoading(false);
+    };
+
+    const renderPackingName = (row: any) => {
+        const price = duplicateLinePrice(editingItems, row);
+        return (
+            <span>
+                {row.material_name}
+                {price != null && <div style={{ fontSize: 12, color: '#64748b' }}>Đơn giá {price.toLocaleString('vi-VN')} đ</div>}
+            </span>
+        );
     };
 
     const canCreateReceipt = canCreateInventory || canUpdate;
@@ -1739,7 +1750,7 @@ const PurchasingPage: React.FC = () => {
                                             title: 'Mã PO Form', width: 100, align: 'center', render: (t: any, r: any, idx: number) => <b>{idx + 1}</b>
                                         },
                                         {
-                                            title: 'Tên NPL', width: 250, render: (t, r, idx) => <span>{r.material_name}</span>
+                                            title: 'Tên NPL', width: 250, render: (_t, r) => renderPackingName(r)
                                         },
                                         {
                                             title: 'Tổng SL', width: 100, align: 'right', render: (t, r, idx) => {
@@ -1970,7 +1981,7 @@ const PurchasingPage: React.FC = () => {
                                     scroll={{ x: 1200 }}
                                     columns={[
                                         { title: 'Mã PO Form', dataIndex: 'po_form_code', width: 80, align: 'center', render: (t: any, r: any, idx: number) => <b>{idx + 1}</b> },
-                                        { title: 'Tên NPL', dataIndex: 'material_name', width: 200 },
+                                        { title: 'Tên NPL', dataIndex: 'material_name', width: 200, render: (_t: any, r: any) => renderPackingName(r) },
                                         {
                                             title: 'Tổng SL ĐM', width: 80, align: 'right', render: (t, r, idx) => {
                                                 const matchingItem = findMatchingPOItem(editingItems, r);

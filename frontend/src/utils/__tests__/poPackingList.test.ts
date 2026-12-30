@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
     buildMatrixReceiptItems,
     buildSyncedPackingList,
+    duplicateLinePrice,
     findMatchingPOItem,
 } from '../poPackingList.ts';
 import { getReceiptItemDeliveryInfo } from '../receiptQuantity.ts';
@@ -157,4 +158,9 @@ test('dòng PO được tạo lại với id mới: số đóng gói đã lưu t
         [{ id: 11, material_id: 5, quantity: 50 }, { id: 12, material_id: 5, quantity: 80 }],
     );
     strictEqual(rows.map((r: any) => `${r.po_item_id}:${r.n1}`).join(), '11:50,12:80');
+});
+
+test('chỉ hiện đơn giá để phân biệt khi có nhiều dòng cùng tên', () => {
+    strictEqual(duplicateLinePrice(dupPoItems, { po_item_id: 102 }), 12000);
+    strictEqual(duplicateLinePrice([dupPoItems[0]], { po_item_id: 101 }), null);
 });
