@@ -3,7 +3,7 @@ import { Alert, Button, Input, Modal, Radio, Space, message } from 'antd';
 import api from '../../utils/api';
 import CashAccountSelect from './CashAccountSelect';
 import type { CashAccountOption } from '../../utils/cashAccountHelpers';
-import { resolveApprovalAccountState } from '../../utils/orderPayment';
+import { isMissingRequiredBankAccount, MISSING_BANK_ACCOUNT_MESSAGE, resolveApprovalAccountState } from '../../utils/orderPayment';
 
 export default function ReceiptActions({ row, accounts, onSuccess }: {
     row: {
@@ -30,6 +30,7 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
         () => resolveApprovalAccountState(row, accounts),
         [row, accounts],
     );
+    const missingBankAccount = isMissingRequiredBankAccount(approvalAccountState);
 
     const closeModal = () => {
         if (busy) return;
@@ -40,6 +41,7 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
 
     const submit = async () => {
         if (!action || lock.current) return;
+        if (approve && !isReturnStep && missingBankAccount) return;
         if (approve && overpaidExcess != null) {
             if (!overpaidChoice) return message.warning('Chọn cách xử lý phần tiền vượt');
             if (overpaidChoice === 'CREDIT' && !account) return message.warning('Chọn tài khoản nhận tiền');
@@ -89,11 +91,21 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
         <Button size="small" danger onClick={() => { setReason(''); setOverpaidExcess(undefined); setOverpaidChoice(undefined); setAction('return'); }}>Chưa nhận được tiền</Button>
         <Modal open={!!action} title={approve ? 'Đã nhận tiền' : 'Chưa nhận được tiền'}
             okText={isReturnStep ? 'Trả lại' : 'Xác nhận'} cancelText="Hủy" confirmLoading={busy}
+            okButtonProps={{ disabled: approve && !isReturnStep && missingBankAccount }}
             onCancel={closeModal} onOk={submit}>
             <p>Phiếu #{row.id} · {Number(row.amount).toLocaleString('vi-VN')} đ</p>
             {approve ? (
                 <Space direction="vertical" style={{ width: '100%' }} size={12}>
-                    <CashAccountSelect accounts={approvalAccountState.accounts} value={account} onChange={setAccount} autoSelectDefault={false} />
+                    {missingBankAccount && (
+                        <Alert type="warning" showIcon message={MISSING_BANK_ACCOUNT_MESSAGE} />
+                    )}
+                    <CashAccountSelect
+                        accounts={approvalAccountState.accounts}
+                        value={account}
+                        onChange={setAccount}
+                        autoSelectDefault={false}
+                        disabled={missingBankAccount}
+                    />
                     {overpaidExcess != null && (
                         <>
                             <Alert

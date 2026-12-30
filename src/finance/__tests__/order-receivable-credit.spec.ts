@@ -69,6 +69,8 @@ describe('CREDIT-AUDIT: Còn phải thu khi trả hàng có hoàn tiền mặt /
                 where: jest.fn().mockReturnThis(),
                 andWhere: jest.fn().mockReturnThis(),
                 orderBy: jest.fn().mockReturnThis(),
+                addOrderBy: jest.fn().mockReturnThis(),
+                setFindOptions: jest.fn().mockReturnThis(),
                 getMany: jest.fn(async () => [orderEntity]),
                 getOne: jest.fn(async () => orderEntity),
             })),
