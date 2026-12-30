@@ -128,32 +128,37 @@ export const FormulaPalette: React.FC<FormulaPaletteProps> = ({
 
       <div style={{ marginBottom: 10 }}>
         <Text strong style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
-          Biến hệ thống theo ngữ cảnh
+          Thông số lấy từ phiếu & kho
         </Text>
         <Space size={[6, 6]} wrap>
-          {variables.map((v) => (
-            <DraggablePaletteChip
-              key={v.code}
-              dragId={`palette-var-${v.code}`}
-              dragData={{
-                source: 'palette',
-                tokenInput: { kind: 'var', code: v.code },
-                label: v.label,
-              }}
-              onAdd={onInsertToken}
-              color="blue"
-              disabled={disabled}
-              title={`${v.code} (${v.unit}) — ${v.source}`}
-            >
-              <span>{v.label}</span>
-              <span style={{ opacity: 0.7, fontSize: 11 }}>({v.unit})</span>
-              {v.availability === 'ALLOCATED' && (
-                <Tag color="orange" style={{ margin: 0, fontSize: 10, lineHeight: '14px', padding: '0 4px' }}>
-                  Phân bổ
-                </Tag>
-              )}
-            </DraggablePaletteChip>
-          ))}
+          {variables.map((v) => {
+            const plainSource = v.source
+              .replace(/\bvat_rate\b/g, 'thuế suất VAT')
+              .replace(/\bsnapshot\b/gi, 'dữ liệu lưu lúc nhập');
+            return (
+              <DraggablePaletteChip
+                key={v.code}
+                dragId={`palette-var-${v.code}`}
+                dragData={{
+                  source: 'palette',
+                  tokenInput: { kind: 'var', code: v.code },
+                  label: v.label,
+                }}
+                onAdd={onInsertToken}
+                color="blue"
+                disabled={disabled}
+                title={`${v.label} (${v.unit}) — ${plainSource}`}
+              >
+                <span>{v.label}</span>
+                <span style={{ opacity: 0.7, fontSize: 11 }}>({v.unit})</span>
+                {v.availability === 'ALLOCATED' && (
+                  <Tag color="orange" style={{ margin: 0, fontSize: 10, lineHeight: '14px', padding: '0 4px' }}>
+                    Phân bổ
+                  </Tag>
+                )}
+              </DraggablePaletteChip>
+            );
+          })}
         </Space>
       </div>
 

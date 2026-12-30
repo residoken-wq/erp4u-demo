@@ -333,7 +333,7 @@ test('FormulaPreviewPanel submits preview via parent handler and renders steps +
   }
 });
 
-test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enforces COST_FORMULA permissions', async () => {
+test('CostFormulaSettingsTab enforces permissions, previews via API, preserves custom formulas, and handles partial save failures', async () => {
   const entryPath = new URL('../CostFormulaSettingsTab.tsx', import.meta.url);
   const bundled = await build({
     entryPoints: [entryPath.pathname.replace(/^\/([A-Za-z]:)/, '$1')],
@@ -353,7 +353,7 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
             path: args.path,
             external: true,
           }));
-          b.onResolve({ filter: /\/hooks\/usePermission$/ }, (args) => ({
+          b.onResolve({ filter: /\/hooks\/(usePermission|useResponsiveModalWidth)$/ }, (args) => ({
             path: args.path,
             external: true,
           }));
@@ -367,6 +367,60 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
   const Box = ({ children }: React.PropsWithChildren) => createElement('div', null, children);
   const apiCalls: Array<{ method: string; url: string; payload?: any }> = [];
   const templates = await loadBackendTemplates();
+  const wacTpl = templates.find((t) => t.code === 'WAC_EXCL_VAT')!;
+  const wacVatTpl = templates.find((t) => t.code === 'WAC_INCL_VAT')!;
+
+  let failNextVatSave = false;
+  let currentFormulas = [
+    {
+      id: 1,
+      code: 'WAC_DEFAULT_MATERIAL',
+      name: 'Bình quân gia quyền',
+      target_scope: 'MATERIAL_PURCHASE',
+      category_id: null,
+      current_version_id: 11,
+      is_active: true,
+      current_version: {
+        id: 11,
+        formula_id: 1,
+        version_no: 1,
+        ast_json: wacTpl.ast,
+        expression_text: 'round(...)',
+        rounding_mode: 'ROUND_VND',
+        zero_div_policy: 'FALLBACK_CURRENT',
+        effective_from: '2026-12-01T00:00:00.000Z',
+        status: 'ACTIVE',
+        created_by: 'system',
+        created_at: '2026-12-01T00:00:00.000Z',
+      },
+      created_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-01T00:00:00.000Z',
+    },
+    {
+      id: 2,
+      code: 'CUSTOM_OUT_VAT',
+      name: 'Gia công có VAT riêng',
+      target_scope: 'PRODUCT_OUTSOURCING',
+      category_id: null,
+      current_version_id: 21,
+      is_active: true,
+      current_version: {
+        id: 21,
+        formula_id: 2,
+        version_no: 1,
+        ast_json: wacVatTpl.ast,
+        expression_text: 'round(...)',
+        rounding_mode: 'ROUND_VND',
+        zero_div_policy: 'FALLBACK_CURRENT',
+        effective_from: '2026-12-01T00:00:00.000Z',
+        status: 'ACTIVE',
+        created_by: 'admin',
+        created_at: '2026-12-01T00:00:00.000Z',
+      },
+      created_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-01T00:00:00.000Z',
+    },
+  ];
 
   const mockApi = {
     get: async (url: string) => {
@@ -376,37 +430,64 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
           data: {
             scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING', 'PRODUCT_PRODUCTION'],
             variables: [
-              { code: 'unit_price', label: 'Đơn giá nhập lần này', source: 'PO', unit: 'đ', scopes: ['MATERIAL_PURCHASE'], availability: 'DIRECT' },
-              { code: 'receipt_qty', label: 'Số lượng nhập lần này', source: 'GR', unit: 'kg', scopes: ['MATERIAL_PURCHASE'], availability: 'DIRECT' },
-              { code: 'stock_before', label: 'Tồn kho trước nhập', source: 'Stock', unit: 'kg', scopes: ['MATERIAL_PURCHASE'], availability: 'DIRECT' },
-              { code: 'current_cost', label: 'Giá vốn hiện tại', source: 'Mat', unit: 'đ', scopes: ['MATERIAL_PURCHASE'], availability: 'DIRECT' },
-              { code: 'shipping_fee_allocated', label: 'Phí vận chuyển phân bổ', source: 'GR', unit: 'đ', scopes: ['MATERIAL_PURCHASE'], availability: 'ALLOCATED' },
-              { code: 'conversion_factor', label: 'Hệ số quy đổi', source: 'Mat', unit: 'hệ số', scopes: ['MATERIAL_PURCHASE'], availability: 'DIRECT' },
-              { code: 'vat_rate', label: 'Thuế suất VAT đầu vào', source: 'PO', unit: '%', scopes: ['MATERIAL_PURCHASE'], availability: 'DIRECT' },
+              { code: 'unit_price', label: 'Đơn giá nhập lần này', source: 'PO', unit: 'đ', scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING'], availability: 'DIRECT' },
+              { code: 'receipt_qty', label: 'Số lượng nhập lần này', source: 'GR', unit: 'kg', scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING', 'PRODUCT_PRODUCTION'], availability: 'DIRECT' },
+              { code: 'stock_before', label: 'Tồn kho trước nhập', source: 'Stock', unit: 'kg', scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING', 'PRODUCT_PRODUCTION'], availability: 'DIRECT' },
+              { code: 'current_cost', label: 'Giá vốn hiện tại', source: 'Mat', unit: 'đ', scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING', 'PRODUCT_PRODUCTION'], availability: 'DIRECT' },
+              { code: 'shipping_fee_allocated', label: 'Phí vận chuyển phân bổ', source: 'GR', unit: 'đ', scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING'], availability: 'ALLOCATED' },
+              { code: 'conversion_factor', label: 'Hệ số quy đổi', source: 'Mat', unit: 'hệ số', scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING'], availability: 'DIRECT' },
+              { code: 'vat_rate', label: 'Thuế suất VAT đầu vào', source: 'PO', unit: '%', scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING'], availability: 'DIRECT' },
             ],
             templates,
           },
         };
       }
-      if (url === '/settings/cost-formulas') return { data: [] };
+      if (url === '/settings/cost-formulas') return { data: currentFormulas };
+      if (url === '/settings/cost-formulas/1') return { data: { ...currentFormulas[0], versions: [currentFormulas[0].current_version] } };
       if (url === '/lookups/categories') return { data: [{ id: 1, code: 'CAT1', name: 'Vải' }] };
+      if (url === '/system/config/COST_FORMULA_VAT_MODE') return { data: { value: 'EXCLUDE' } };
       return { data: {} };
     },
     post: async (url: string, payload?: any) => {
       apiCalls.push({ method: 'POST', url, payload });
       if (url === '/settings/cost-formulas/preview') {
+        const isLast = payload.ast_json?.args?.[0]?.left?.op === '/';
         return {
           data: {
             valid: true,
             expression_text: 'round(...)',
-            result: 49000,
+            result: isLast ? 13000 : 11000,
             fallback_used: false,
             warnings: [],
             referenced_variables: ['unit_price'],
-            steps: [{ step: 1, node_type: 'call', expression: 'round(...)', value: 49000 }],
+            steps: [],
             dry_run_results: [],
           },
         };
+      }
+      if (url === '/settings/cost-formulas/1/drafts') {
+        return { data: { definition: currentFormulas[0], version: { id: 12, version_no: 2, status: 'DRAFT' } } };
+      }
+      if (url === '/settings/cost-formulas/1/activate') {
+        currentFormulas = [
+          {
+            ...currentFormulas[0],
+            name: 'Theo giá nhập gần nhất',
+            current_version_id: 12,
+            current_version: {
+              ...currentFormulas[0].current_version,
+              id: 12,
+              version_no: 2,
+              ast_json: templates.find((t) => t.code === 'LAST_PURCHASE_PRICE')!.ast,
+            },
+          },
+          currentFormulas[1],
+        ];
+        return { data: { definition: currentFormulas[0], activated_version: { id: 12, version_no: 2 } } };
+      }
+      if (url === '/system/config' && failNextVatSave) {
+        failNextVatSave = false;
+        throw { response: { data: { message: 'Lỗi lưu VAT thử nghiệm' } } };
       }
       return { data: {} };
     },
@@ -416,14 +497,25 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
     },
   };
 
-  const mockPerms = { canView: true, canCreate: false, canUpdate: false, canDelete: false, canViewCost: false };
+  let mockPerms = { canView: true, canCreate: false, canUpdate: false, canDelete: false, canViewCost: false };
   let canUpdateSystem = false;
+
+  const RadioContext = React.createContext<{
+    value: any;
+    disabled?: boolean;
+    onChange?: (e: { target: { value: any } }) => void;
+  }>({ value: undefined });
 
   const antd = {
     Alert: ({ message, description }: { message?: React.ReactNode; description?: React.ReactNode }) =>
-      createElement('div', null, message, description),
-    Button: ({ children, onClick, disabled }: React.PropsWithChildren<{ onClick?: () => void; disabled?: boolean }>) =>
-      createElement('button', { type: 'button', onClick, disabled }, children),
+      createElement('div', { role: 'alert' }, message, description),
+    Button: ({ children, onClick, disabled, 'aria-label': ariaLabel, 'aria-expanded': ariaExpanded }: React.PropsWithChildren<{
+      onClick?: () => void;
+      disabled?: boolean;
+      'aria-label'?: string;
+      'aria-expanded'?: boolean;
+    }>) =>
+      createElement('button', { type: 'button', onClick, disabled, 'aria-label': ariaLabel, 'aria-expanded': ariaExpanded }, children),
     Card: ({ title, extra, children }: React.PropsWithChildren<{ title?: React.ReactNode; extra?: React.ReactNode }>) =>
       createElement('div', null, title, extra, children),
     Col: Box,
@@ -433,10 +525,58 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
     Input: ({ value, disabled }: { value?: string; disabled?: boolean }) =>
       createElement('input', { value: value ?? '', disabled, readOnly: true }),
     InputNumber: ({ value }: { value?: number }) => createElement('input', { type: 'number', value: String(value ?? 0), readOnly: true }),
-    Modal: ({ open, children }: React.PropsWithChildren<{ open?: boolean }>) => (open ? createElement('div', null, children) : null),
+    Modal: ({ open, title, okText, cancelText, onOk, onCancel, children }: React.PropsWithChildren<{
+      open?: boolean;
+      title?: React.ReactNode;
+      okText?: string;
+      cancelText?: string;
+      onOk?: () => void;
+      onCancel?: () => void;
+    }>) =>
+      open
+        ? createElement(
+            'div',
+            { 'data-testid': 'modal' },
+            title,
+            children,
+            createElement('button', { type: 'button', onClick: onOk }, okText || 'OK'),
+            createElement('button', { type: 'button', onClick: onCancel }, cancelText || 'Huỷ'),
+          )
+        : null,
+    Radio: Object.assign(
+      ({ value, children }: React.PropsWithChildren<{ value: any }>) => {
+        const ctx = React.useContext(RadioContext);
+        return createElement(
+          'label',
+          null,
+          createElement('input', {
+            type: 'radio',
+            value: String(value),
+            checked: ctx.value === value,
+            disabled: ctx.disabled,
+            onChange: () => ctx.onChange?.({ target: { value } }),
+          }),
+          children,
+        );
+      },
+      {
+        Group: ({ value, disabled, onChange, 'aria-label': ariaLabel, children }: React.PropsWithChildren<{
+          value?: any;
+          disabled?: boolean;
+          onChange?: (e: { target: { value: any } }) => void;
+          'aria-label'?: string;
+        }>) =>
+          createElement(
+            RadioContext.Provider,
+            { value: { value, disabled, onChange } },
+            createElement('div', { role: 'radiogroup', 'aria-label': ariaLabel }, children),
+          ),
+      },
+    ),
     Row: Box,
     Select: ({ value }: { value?: string }) => createElement('span', null, value),
     Space: Object.assign(Box, { Compact: Box }),
+    Spin: Box,
     Statistic: ({ title, value }: { title?: React.ReactNode; value?: React.ReactNode }) =>
       createElement('div', null, title, ':', value),
     Switch: ({ checked, disabled, onChange, 'aria-label': label }: {
@@ -484,7 +624,6 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
       useSortable: fakeHook,
     },
     '@dnd-kit/utilities': { CSS: { Transform: { toString: () => undefined }, Translate: { toString: () => undefined } } },
-    // esbuild platform=node dùng ngữ nghĩa Node cho default import: default = cả module, nên mock phải tự dùng được.
     '../../../utils/api': Object.assign(Object.create(mockApi), { default: mockApi }),
     '../../../utils/alertsHelper': {
       formatCurrencyVND: (amount?: number | null) => `${(Number(amount) || 0).toLocaleString('vi-VN')} ₫`,
@@ -492,6 +631,7 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
     '../../../hooks/usePermission': (module: string) => module === 'SYSTEM'
       ? { ...mockPerms, canUpdate: canUpdateSystem }
       : mockPerms,
+    '../../../hooks/useResponsiveModalWidth': () => 760,
   };
 
   const compiled = { exports: { CostFormulaSettingsTab: null as unknown } };
@@ -515,47 +655,65 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
 
   try {
     await act(async () => root.render(createElement(CostFormulaSettingsTab)));
-    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
 
-    const buttons = Array.from(container.querySelectorAll('button'));
-    // View-only user: "Tạo công thức mới" is hidden, "Lưu công thức nháp" is disabled, "Chạy xem trước" is enabled
-    assert.equal(buttons.some((b) => b.textContent?.includes('Tạo công thức mới')), false);
-    const saveBtn = buttons.find((b) => b.textContent?.includes('Lưu công thức nháp'));
-    assert.ok(saveBtn?.disabled, 'Expected save draft button to be disabled for view-only user');
+    const text = container.textContent || '';
+    // View-only banner and disabled controls
+    assert.match(text, /Bạn chỉ có quyền xem/);
+    assert.match(text, /Công thức riêng: Gia công có VAT riêng/);
+    assert.match(text, /Xem trong Nâng cao/);
+    assert.match(text, /Giữ nguyên giá vốn hiện có/); // PRODUCT_PRODUCTION has no formula
 
-    const previewBtn = buttons.find((b) => b.textContent?.includes('Chạy xem trước'));
-    assert.ok(previewBtn && !previewBtn.disabled, 'Expected preview button to be enabled');
-    await act(async () => previewBtn!.click());
-    await act(async () => new Promise((r) => setTimeout(r, 10)));
+    // Ensure forbidden technical jargon does not appear on primary screen
+    for (const forbidden of ['WAC', 'scope', 'ngữ cảnh', 'snapshot', 'vat_rate', 'AST', 'effective_from', 'mã công thức', 'COST_FORMULA:view']) {
+      assert.equal(text.includes(forbidden), false, `Forbidden term found in UI: ${forbidden}`);
+    }
 
-    const previewCall = apiCalls.find((c) => c.method === 'POST' && c.url === '/settings/cost-formulas/preview');
-    assert.ok(previewCall, 'Expected POST /settings/cost-formulas/preview to be called');
-    assert.equal(previewCall.payload.target_scope, 'MATERIAL_PURCHASE');
-    assert.equal(previewCall.payload.variables.unit_price, 50000);
-    assert.equal(previewCall.payload.variables.receipt_qty, 100);
-    assert.equal(previewCall.payload.variables.stock_before, 50);
-    assert.equal(previewCall.payload.variables.current_cost, 45000);
-    assert.equal(previewCall.payload.variables.shipping_fee_allocated, 200000);
-    assert.equal(previewCall.payload.variables.vat_rate, 10);
-    assert.match(container.textContent!, /49\.000 ₫|49,000 ₫/);
+    // Preview API was called for expanded scope
+    assert.ok(apiCalls.some((c) => c.method === 'POST' && c.url === '/settings/cost-formulas/preview'));
 
-    const vatSwitch = container.querySelector<HTMLInputElement>('[aria-label="Tính VAT vào đơn giá nhập"]')!;
-    assert.ok(apiCalls.some((call) => call.method === 'GET' && call.url === '/system/config/COST_FORMULA_VAT_MODE'));
-    assert.equal(vatSwitch.checked, false);
-    assert.equal(vatSwitch.disabled, true);
+    // All radios & main save button disabled for view-only user
+    const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lưu, áp dụng cho phiếu nhập từ bây giờ'),
+    )!;
+    assert.equal(saveBtn.disabled, true);
+    const vatRadios = container.querySelectorAll<HTMLInputElement>('[aria-label="Giá vốn có gồm VAT?"] input[type="radio"]');
+    assert.equal(vatRadios[0].disabled, true);
 
+    // Enable update permissions & SYSTEM update permission
+    mockPerms = { canView: true, canCreate: true, canUpdate: true, canDelete: false, canViewCost: false };
     canUpdateSystem = true;
     await act(async () => root.render(createElement(CostFormulaSettingsTab)));
-    assert.equal(vatSwitch.disabled, false);
-    await act(async () => vatSwitch.click());
-    assert.equal(vatSwitch.checked, true);
-    await act(async () => vatSwitch.click());
-    assert.equal(vatSwitch.checked, false);
-    const vatSaves = apiCalls.filter((call) => call.method === 'POST' && call.url === '/system/config');
-    assert.deepEqual(vatSaves.map(({ payload }) => [payload.key, payload.value]), [
-      ['COST_FORMULA_VAT_MODE', 'INCLUDE'],
-      ['COST_FORMULA_VAT_MODE', 'EXCLUDE'],
-    ]);
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+
+    // Select LAST_PURCHASE_PRICE for MATERIAL_PURCHASE + INCLUDE VAT, then simulate partial failure on VAT
+    const lastPurchaseRadio = container.querySelector<HTMLInputElement>('input[type="radio"][value="LAST_PURCHASE_PRICE"]')!;
+    const includeVatRadio = container.querySelector<HTMLInputElement>('[aria-label="Giá vốn có gồm VAT?"] input[type="radio"][value="INCLUDE"]')!;
+    await act(async () => lastPurchaseRadio.click());
+    await act(async () => includeVatRadio.click());
+    assert.equal(saveBtn.disabled, false);
+
+    failNextVatSave = true;
+    await act(async () => saveBtn.click());
+
+    // Confirmation modal must show old -> new and "Chỉ áp dụng cho phiếu mới, không tính lại phiếu cũ."
+    const modal = container.querySelector('[data-testid="modal"]')!;
+    assert.ok(modal);
+    assert.match(modal.textContent!, /Chỉ áp dụng cho phiếu mới, không tính lại phiếu cũ/);
+    assert.match(modal.textContent!, /Bình quân tồn kho → Theo giá nhập gần nhất/);
+    assert.match(modal.textContent!, /Không \(chưa VAT\) → Có \(gồm VAT\)/);
+
+    const confirmBtn = Array.from(modal.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Xác nhận lưu & áp dụng'),
+    )!;
+    await act(async () => confirmBtn.click());
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+
+    // Partial failure report lists saved and failed items and reloaded data
+    assert.match(container.textContent!, /Đã lưu thành công:.*Nguyên vật liệu mua vào/);
+    assert.match(container.textContent!, /Chưa lưu được:.*Giá vốn có gồm VAT\?/);
+    // Custom formula on PRODUCT_OUTSOURCING was untouched
+    assert.match(container.textContent!, /Công thức riêng: Gia công có VAT riêng/);
   } finally {
     await act(async () => root.unmount());
     Reflect.deleteProperty(globals, 'window');

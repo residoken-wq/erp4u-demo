@@ -225,7 +225,7 @@ export const FormulaCanvas: React.FC<FormulaCanvasProps> = ({
           <span>Vùng lắp ghép công thức</span>
           {parseResult.valid ? (
             <Tag color="success" icon={<CheckCircleOutlined />}>
-              Hợp lệ ({parseResult.nodeCount} node · độ sâu {parseResult.maxDepth})
+              Hợp lệ ({parseResult.nodeCount} thành phần · {parseResult.maxDepth} lớp)
             </Tag>
           ) : (
             <Tag color="error" icon={<ExclamationCircleOutlined />}>
