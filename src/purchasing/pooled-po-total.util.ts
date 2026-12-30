@@ -1,6 +1,12 @@
 import { Repository } from 'typeorm';
 import { POStatus, PurchaseOrder } from './entities/purchase-order.entity';
 
+export function pooledParentTotal(children: Array<Pick<PurchaseOrder, 'status' | 'total_amount'>>): number {
+  return Math.round(children
+    .filter(child => child.status !== POStatus.CANCELLED)
+    .reduce((sum, child) => sum + Number(child.total_amount || 0), 0));
+}
+
 /**
  * PO gộp: tổng tiền PO cha = Σ total_amount của các PO con chưa huỷ.
  * Phí/ship đã được cộng vào total_amount của từng PO con nên không cộng thêm ở đây.
@@ -24,11 +30,6 @@ export async function recomputePooledParentTotal(
       : [];
   if (children.length === 0) return null;
   const overrides = new Map(updatedChildren.map((child) => [child.id, child]));
-  parentPo.total_amount = Math.round(
-    children
-      .map((child) => overrides.get(child.id) ?? child)
-      .filter((child) => child.status !== POStatus.CANCELLED)
-      .reduce((sum, child) => sum + Number(child.total_amount || 0), 0),
-  );
+  parentPo.total_amount = pooledParentTotal(children.map(child => overrides.get(child.id) ?? child));
   return poRepo.save(parentPo);
 }

@@ -170,6 +170,25 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
     });
   });
 
+  it('forecasts draft children and partly delivered orders net of payments, returns and offsets', async () => {
+    const service = createService({ summaryRaw: { expectedExpense: 10 } });
+    const { transRepo, purchaseReturns } = service as any;
+    const qb = transRepo.createQueryBuilder();
+    qb.getMany = async () => [
+      { id: 1, po_code: 'A', status: 'DRAFT', total_amount: 100, paid_amount: 20 },
+      { id: 2, po_code: 'B', status: 'PARTIAL_DELIVERED', total_amount: 200, paid_amount: 50 },
+      { id: 3, po_code: 'C', status: 'PARTIAL_DELIVERED', total_amount: 50, paid_amount: 60 },
+    ];
+    transRepo.manager = { createQueryBuilder: () => qb };
+    purchaseReturns.getPurchaseReversalBalance = jest.fn().mockResolvedValue({
+      returned_payable_amount: 15, debt_allocated_payable_amount: 5,
+    });
+    expect((await service.getCashFlowSummary()).forecast7Days).toBe(-220);
+    expect(qb.where.mock.calls[0][0]).toContain('po.type <>');
+    expect(qb.andWhere.mock.calls.flat().join(' ')).toContain('pool.status');
+    expect(qb.andWhere.mock.calls.flat().join(' ')).toContain('COALESCE(po.expected_delivery_date, pool.expected_delivery_date)');
+  });
+
   it('uses the Vietnam business day for cash flow and delivery cutoffs at 23:30 UTC', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-11-30T23:30:00Z'));
     try {

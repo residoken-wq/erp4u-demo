@@ -9,7 +9,7 @@ import {
 import { FilesService } from '../files/files.service';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull, Raw, EntityManager } from 'typeorm';
+import { Repository, In, IsNull, Raw, EntityManager, Not } from 'typeorm';
 import { PurchaseOrder, POType, POStatus } from './entities/purchase-order.entity';
 import { PurchaseOrderItem } from './entities/purchase-order-item.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
@@ -695,6 +695,25 @@ export class PurchasingService {
 
             if (updatesSupplier && Number(data.supplier_id) !== Number(po.supplier_id)) {
                 if (po.parent_po_id) throw new BadRequestException('Vui lòng đổi nhà cung cấp trên PO gộp.');
+                const outsourcing = (group ?? [po]).filter(order => order.type === POType.OUTSOURCING && order.status !== POStatus.CANCELLED);
+                if (outsourcing.length) {
+                    const status = In([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED]);
+                    const issues = await manager.getRepository(GoodsIssue).find({
+                        where: [
+                            { po_id: In([po.id, ...outsourcing.map(order => order.id)]), status },
+                            ...outsourcing.filter(order => order.pfo_id != null && order.supplier_id != null).map(order => ({
+                                pfo_id: order.pfo_id,
+                                po_id: IsNull(),
+                                supplier_id: order.supplier_id,
+                                status,
+                            })),
+                        ],
+                        relations: ['items'],
+                    });
+                    if (issues.some(issue => issue.items?.some(item => item.material_id != null && Number(item.quantity) > 0))) {
+                        throw new BadRequestException('Không thể đổi nhà cung cấp gia công khi NPL đã được xuất. Vui lòng xử lý lượng NPL đã xuất trước khi đổi.');
+                    }
+                }
                 if (po.type === POType.POOLED) {
                     if (!group) throw new BadRequestException('Nhà cung cấp vừa thay đổi, vui lòng tải lại PO.');
                     const receipts = await manager.getRepository(GoodsReceipt).count({
@@ -705,25 +724,6 @@ export class PurchasingService {
                     }
                     po.supplier_id = Number(data.supplier_id);
                     await poRepo.update({ parent_po_id: id }, { supplier_id: po.supplier_id });
-                }
-            }
-
-            if (updatesSupplier && po.type === POType.OUTSOURCING && Number(data.supplier_id) !== Number(po.supplier_id)) {
-                const status = In([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED]);
-                const issues = await manager.getRepository(GoodsIssue).find({
-                    where: [
-                        { po_id: po.id, status },
-                        ...(po.pfo_id != null && po.supplier_id != null ? [{
-                            pfo_id: po.pfo_id,
-                            po_id: IsNull(),
-                            supplier_id: po.supplier_id,
-                            status,
-                        }] : []),
-                    ],
-                    relations: ['items'],
-                });
-                if (issues.some(issue => issue.items?.some(item => item.material_id != null && Number(item.quantity) > 0))) {
-                    throw new BadRequestException('Không thể đổi nhà cung cấp gia công khi NPL đã được xuất. Vui lòng xử lý lượng NPL đã xuất trước khi đổi.');
                 }
             }
 
@@ -1049,6 +1049,15 @@ export class PurchasingService {
         if (data.packing_list_details) po.packing_list_details = data.packing_list_details;
         if (data.semi_finished_products !== undefined) po.semi_finished_products = data.semi_finished_products;
         if (data.excluded_outsourcing_materials !== undefined) po.excluded_outsourcing_materials = data.excluded_outsourcing_materials;
+        if (data.expected_delivery_date !== undefined) {
+            const day = data.expected_delivery_date;
+            try {
+                if (day !== null && typeof day !== 'string') throw new RangeError();
+                po.expected_delivery_date = day === null || day === '' ? null : toBusinessDate(day);
+            } catch {
+                throw new BadRequestException('Ngày giao dự kiến không hợp lệ');
+            }
+        }
         if (data.note !== undefined) po.note = data.note;
         if (data.supplier_id) po.supplier = { id: data.supplier_id } as any;
         if (data.vat_rate !== undefined) po.vat_rate = data.vat_rate;
@@ -1615,7 +1624,8 @@ export class PurchasingService {
     async getByUuid(uuid: string) {
         const po = await this.poRepo.findOne({
             where: { uuid },
-            relations: ['supplier', 'items', 'items.product', 'items.material', 'items.print_design']
+            relations: ['supplier', 'items', 'items.product', 'items.material', 'items.print_design',
+                'child_pos', 'child_pos.items', 'child_pos.items.product', 'child_pos.items.material', 'child_pos.items.print_design']
         });
         if (!po) throw new NotFoundException('Đơn hàng không tồn tại hoặc link đã hết hạn');
         return toSupplierPortalPo(po, false, this.filesService);
@@ -1630,7 +1640,11 @@ export class PurchasingService {
             const originalStatus = po.status;
             const awaitingConfirmation = [POStatus.DRAFT, POStatus.SENT].includes(originalStatus);
             const inProgress = [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED].includes(originalStatus);
-            const items = await manager.getRepository(PurchaseOrderItem).findBy({ purchase_order: { id: po.id } });
+            const items = await manager.getRepository(PurchaseOrderItem).findBy({
+                purchase_order: po.type === POType.POOLED
+                    ? { parent_po_id: po.id, status: Not(POStatus.CANCELLED) }
+                    : { id: po.id },
+            });
             const info = po.outsourcing_delivery_info ?? {};
             const timestamp = new Date().toISOString();
 
@@ -1689,12 +1703,13 @@ export class PurchasingService {
                         relations: ['items'],
                     });
                     const receivedItems = receipts.flatMap(receipt => receipt.items ?? []).filter(line => {
-                        if (action.item_id === undefined) return true;
+                        if (action.item_id === undefined && po.type !== POType.POOLED) return true;
+                        if (action.item_id === undefined && line.po_item_id != null) return items.some(item => item.id === line.po_item_id);
                         if (line.po_item_id != null) return line.po_item_id === action.item_id;
                         const matches = items.filter(item => line.material_id != null
                             ? item.material_id === line.material_id
                             : line.product_id != null && item.product_id === line.product_id);
-                        return matches.length === 1 && matches[0].id === action.item_id;
+                        return matches.length === 1 && (action.item_id === undefined || matches[0].id === action.item_id);
                     });
                     const totalQuantity = receivedItems.length
                         ? receivedItems.reduce((sum, line) => sum + Math.round(Number(line.quantity) * 100), 0) / 100
@@ -1735,7 +1750,7 @@ export class PurchasingService {
             return po;
         });
         if (saved.pfo_id) await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
-        return saved;
+        return saved.type === POType.POOLED ? this.getByUuid(uuid) : saved;
     }
 
     // --- MỚI: TỔNG HỢP NHU CẦU MUA HÀNG (PO GỘP) ---
@@ -2288,35 +2303,13 @@ export class PurchasingService {
             order: { created_at: 'DESC' }
         });
 
-        // Xử lý POOLED items
-        const portalOrders = pos.map((po) => {
-            if (po.type === 'POOLED' && po.child_pos && po.child_pos.length > 0) {
-                const aggregatedItems = new Map<string, any>();
-                for (const child of po.child_pos) {
-                    if (child.items) {
-                        for (const item of child.items) {
-                            const key = `${item.product_id || ''}-${item.material_id || ''}-${item.description || ''}`;
-                            if (aggregatedItems.has(key)) {
-                                const existing = aggregatedItems.get(key);
-                                existing.quantity = Number(existing.quantity) + Number(item.quantity);
-                            } else {
-                                aggregatedItems.set(key, { ...item });
-                            }
-                        }
-                    }
-                }
-                return { ...po, items: Array.from(aggregatedItems.values()) };
-            }
-            return po;
-        });
-
         // Lấy thông tin QC (Module Kiểm tra chất lượng) liên quan đến Supplier này
         const qcLogs = await this.poRepo.manager.find('QualityInspection', {
             where: { supplier_id: supplier.id },
             order: { created_at: 'DESC' } as any
         });
 
-        return toSupplierPortalDashboard(supplier, portalOrders, qcLogs);
+        return toSupplierPortalDashboard(supplier, pos, qcLogs);
     }
 
     async getSupplierPortalOutsourcingMaterials(uuid: string, poId: number) {

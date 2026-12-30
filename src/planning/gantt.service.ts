@@ -35,7 +35,7 @@ export class GanttService {
         if (pfoIds.length > 0) {
             allPos = await this.poRepo.find({
                 where: { pfo_id: In(pfoIds) },
-                relations: ['items'],
+                relations: ['items', 'parent_po'],
                 select: ['id', 'pfo_id', 'status', 'type']
             });
         }
@@ -51,7 +51,8 @@ export class GanttService {
 
             const orderedMaterialIds = new Set<number>();
             for (const po of materialPos) {
-                if (['ORDERED', 'CONFIRMED', 'DELIVERED', 'COMPLETED'].includes(po.status)) {
+                const status = po.status === 'DRAFT' ? po.parent_po?.status : po.status;
+                if (['ORDERED', 'CONFIRMED', 'PARTIAL_DELIVERED', 'DELIVERED', 'COMPLETED'].includes(status)) {
                     for (const item of (po.items || [])) {
                         if (item.material_id) orderedMaterialIds.add(item.material_id);
                     }

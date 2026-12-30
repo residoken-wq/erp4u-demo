@@ -244,8 +244,9 @@ const PortalPurchasePage: React.FC = () => {
             <div style={{ background: '#fff', borderRadius: 12, padding: '24px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24 }}>
                 <Descriptions bordered column={2} size="small">
                     <Descriptions.Item label="Nhà cung cấp" span={2}><b>{data.supplier?.name || '-'}</b></Descriptions.Item>
+                    <Descriptions.Item label="Ngày giao dự kiến">{formatVnDate(data.expected_delivery_date)}</Descriptions.Item>
                     <Descriptions.Item label="Ngày đặt">{formatVnDate(data.created_at)}</Descriptions.Item>
-                    <Descriptions.Item label="Loại đơn"><Tag color={data.type === 'OUTSOURCING' ? 'purple' : 'blue'}>{data.type === 'OUTSOURCING' ? 'Gia công' : 'Mua NPL'}</Tag></Descriptions.Item>
+                    <Descriptions.Item label="Loại đơn"><Tag color={data.type === 'OUTSOURCING' ? 'purple' : 'blue'}>{data.type === 'POOLED' ? 'PO gộp' : data.type === 'OUTSOURCING' ? 'Gia công' : 'Mua NPL'}</Tag></Descriptions.Item>
                     {data.note && <Descriptions.Item label="Ghi chú" span={2}>{data.note}</Descriptions.Item>}
                 </Descriptions>
 
@@ -295,7 +296,7 @@ const PortalPurchasePage: React.FC = () => {
                         });
                         return (
                             <Table.Summary.Row style={{ background: '#fafafa' }}>
-                                <Table.Summary.Cell index={0} colSpan={4} align="right"><b>TỔNG CỘNG</b></Table.Summary.Cell>
+                                <Table.Summary.Cell index={0} colSpan={6} align="right"><b>TỔNG CỘNG</b></Table.Summary.Cell>
                                 <Table.Summary.Cell index={1} align="right"><b style={{ fontSize: 16, color: '#272F72' }}>{total.toLocaleString()} ₫</b></Table.Summary.Cell>
                                 <Table.Summary.Cell index={2} colSpan={2} align="right"><b style={{ fontSize: 16, color: '#52c41a' }}>{actualTotal.toLocaleString()} ₫</b></Table.Summary.Cell>
                                 <Table.Summary.Cell index={3}></Table.Summary.Cell>

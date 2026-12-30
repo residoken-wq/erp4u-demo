@@ -605,6 +605,29 @@ describe('POOL-FIX-A: Chốt chặn nhập kho từ PO gộp', () => {
     expect(store.receiptItems.find((i) => i.id === 3012).allocated_quantity).toBe(0);
   });
 
+  it('4b. Phiếu PO gộp cũ chưa gắn dòng PO con vẫn đối chiếu được cho lệnh sản xuất', async () => {
+    const { store, manager, inventoryService } = createGuardsHarness();
+    store.products.push({ id: 100, sku: 'TP-CU', name: 'TP Cũ', quantity_in_stock: 0 });
+    store.pfos.push({ id: 10, code: 'PFO-A', status: PfoStatus.IN_PRODUCTION });
+    store.orders.push({ id: 1, code: 'LSX-A', product_id: 100, pfo_id: 10, quantity: 10, status: 'IN_PROGRESS' });
+    store.pos.push(
+      { id: 101, po_code: 'PO-CON-A', supplier_id: 1, type: POType.OUTSOURCING, pfo_id: 10, parent_po_id: 100, status: POStatus.ORDERED },
+      { id: 100, po_code: 'POOLED-A', supplier_id: 1, type: POType.POOLED, pfo_id: null, status: POStatus.ORDERED },
+    );
+    store.poItems.push({ id: 1001, po_id: 101, pfo_id: 10, product_id: 100, quantity: 10, unit_price: 50000 });
+    store.receipts.push({
+      id: 300, code: 'PNK-CU', po_id: 100, pfo_id: null, production_order_id: null, status: GoodsReceiptStatus.COMPLETED,
+    });
+    store.receiptItems.push({
+      id: 3001, receipt_id: 300, po_item_id: null, product_id: 100, production_order_id: null, quantity: 5, allocated_quantity: 0,
+    });
+    const target = { productionOrderId: 1, productionOrderCode: 'LSX-A', productId: 100, pfoId: 10 };
+    const found = await inventoryService.findReceiptsAndImportsForProductionOrder(target, manager);
+    expect(found.completedReceipts).toEqual([expect.objectContaining({ id: 300, product_quantity: 5 })]);
+    await inventoryService.claimReceiptForProductionOrder({ ...target, receiptId: 300, orderQuantity: 10 }, manager);
+    expect(store.receiptItems[0].allocated_quantity).toBe(5);
+  });
+
   it('5. PO con gia công có semi_finished_products: nhập dòng đặt qua PO gộp chưa đánh dấu DELIVERED trước khi BTP về, và chặn nhập nhầm dòng đặt khi không chỉ định po_item_id', async () => {
     const { store, inventoryService } = createGuardsHarness();
     store.products.push(

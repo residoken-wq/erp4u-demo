@@ -68,6 +68,16 @@ describe('GanttService', () => {
       );
     });
 
+    it('counts draft lines ordered via parent and partial deliveries only once', async () => {
+      mockPlanRepo.find.mockResolvedValue([{ id: 1, mrp_data: [1,2,3,4].map(material_id => ({ material_id, net_requirement: 1 })) }]);
+      mockPoRepo.find.mockResolvedValue(['DRAFT', 'PARTIAL_DELIVERED', 'CANCELLED', 'DRAFT'].map((status, i) => ({
+        status, type: 'MATERIAL', pfo_id: 1, parent_po: { status: i === 3 ? 'DRAFT' : 'ORDERED' },
+        items: [{ material_id: i + 1 }],
+      })));
+      expect((await service.getGanttData())[0].npl_status).toEqual({ total: 4, purchased: 2, status: 'PARTIAL' });
+      expect(mockPoRepo.find.mock.calls[0][0].relations).toContain('parent_po');
+    });
+
     it('computes FULL, PARTIAL, and NONE npl_status based on ordered MATERIAL POs', async () => {
       mockPlanRepo.find.mockResolvedValue([
         {

@@ -1,3 +1,4 @@
+import { calculatePurchasePayable } from '../purchasing/purchase-payable.query';
 import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
 import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
@@ -74,12 +75,42 @@ export class CashFlowService {
     constructor(
         @InjectRepository(Transaction) private transRepo: Repository<Transaction>,
         @InjectRepository(SalesOrder) private salesRepo: Repository<SalesOrder>,
-        @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
+        @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'> & Partial<Pick<PurchaseReturnsService, 'getPurchaseReversalBalance'>>,
         @Inject(forwardRef(() => SystemService)) private systemService: SystemService,
         @Optional() private readonly cashAccountsService?: CashAccountsService,
         @Optional() @Inject(forwardRef(() => SalesReturnService)) private readonly salesReturnService?: SalesReturnService,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
+
+    private async forecastPurchases(range: { start: string; end: string }) {
+        const balances = await this.purchaseReturns.getSupplierPurchaseBalances(range);
+        // The standard forecast covers CONFIRMED, ORDERED and DELIVERED only.
+        const manager = this.transRepo.manager;
+        if (!manager) return balances;
+        const extra = await manager.createQueryBuilder('PurchaseOrder', 'po')
+            .leftJoin('po.parent_po', 'pool')
+            .select(['po.id', 'po.po_code', 'po.status', 'po.total_amount', 'po.paid_amount'])
+            .where('po.type <> :pooled', { pooled: 'POOLED' })
+            .andWhere('(po.status = :partial OR (po.status = :draft AND pool.status IN (:...placed)))', {
+                partial: 'PARTIAL_DELIVERED', draft: 'DRAFT', placed: ['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED', 'DELIVERED'],
+            })
+            .andWhere('COALESCE(po.expected_delivery_date, pool.expected_delivery_date) BETWEEN :start AND :end', range)
+            .getMany();
+        const counted = new Set(balances.map(order => order.po_code));
+        const forecast: Array<{ remaining: number }> = [...balances];
+        for (const order of extra) {
+            if (counted.has(order.po_code)) continue;
+            const amount = Number(order.total_amount);
+            const adjustments = order.status === 'PARTIAL_DELIVERED' && amount > Number(order.paid_amount)
+                ? await this.purchaseReturns.getPurchaseReversalBalance!(order.id, undefined, true)
+                : undefined;
+            forecast.push({ remaining: calculatePurchasePayable(
+                amount, order.paid_amount, amount, adjustments?.returned_payable_amount ?? 0,
+                adjustments?.debt_allocated_payable_amount ?? 0,
+            ) });
+        }
+        return forecast;
+    }
 
     // --- Lấy ngưỡng cảnh báo từ Settings ---
     private async getThreshold(): Promise<number> {
@@ -139,7 +170,7 @@ export class CashFlowService {
         const next7Str = shiftBusinessDate(today, 7);
         const [receivables, committedOrders] = await Promise.all([
             precomputed?.receivables ?? this.getReceivables(actor),
-            this.purchaseReturns.getSupplierPurchaseBalances({ start: today, end: next7Str }),
+            this.forecastPurchases({ start: today, end: next7Str }),
         ]);
         const expectedIncome = receivables.flatMap(customer => customer.orders)
             .filter(order => {

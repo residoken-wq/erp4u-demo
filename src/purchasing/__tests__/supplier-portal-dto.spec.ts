@@ -120,6 +120,65 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     );
   });
 
+  it.each(['MATERIAL', 'POOLED'])('persists and clears the delivery day for %s', async type => {
+    const order = { id: 1, type, items: [] };
+    mockManager.getRepository.mockReturnValue({ findOne: async () => order, save: async (p: any) => p });
+    for (const day of ['2028-02-29', null, '2027-01-01', '']) {
+      expect(await service.updatePO(1, { expected_delivery_date: day })).toMatchObject({ expected_delivery_date: day || null });
+    }
+  });
+
+  it.each(['2027-02-29', '01/02/2027', 123])('rejects bad delivery day %s', async day => {
+    mockManager.getRepository.mockReturnValue({ findOne: async () => ({ id: 1, items: [] }), save: async (p: any) => p });
+    await expect(service.updatePO(1, { expected_delivery_date: day })).rejects.toMatchObject({ status: 400 });
+  });
+
+  function pooledOrder() {
+    return { type: 'POOLED', items: [], child_pos: [100,120,100,900].map((unit_price, id) => ({
+      status: id === 3 ? 'CANCELLED' : 'DRAFT',
+      items: [{ id, unit_price, quantity: 1, subtotal: unit_price, material_id: 5, internal: 'hidden' }],
+    })) };
+  }
+
+  it('serves active source IDs for UUID display and printing without internal fields', async () => {
+    mockPoRepo.findOne.mockResolvedValue(pooledOrder());
+    const result = await service.getByUuid('demo');
+    expect(result.items.map((i: any) => i.id)).toEqual([0,1,2]);
+    expect(result.items[0]).toEqual({ id: 0, unit_price: 100, quantity: 1, subtotal: 100 });
+    expect(result).not.toHaveProperty('child_pos');
+  });
+
+  it('accepts QC by active source ID and excludes cancelled receipts from the parent total', async () => {
+    const parent = { ...pooledOrder(), id: 10, status: 'ORDERED' };
+    mockPoRepo.findOne.mockResolvedValue(parent);
+    const qc = { find: async () => [], create: (row: any) => row, save: jest.fn() };
+    mockManager.getRepository.mockImplementation((entity: any) => {
+      if (entity.name === 'PurchaseOrder') return mockPoRepo;
+      if (entity.name === 'PurchaseOrderItem') return mockPoItemRepo;
+      if (entity.name === 'GoodsReceipt') return mockGrRepo;
+      return qc;
+    });
+    mockPoItemRepo.findBy.mockResolvedValue([{ id: 1, quantity: 3 }]);
+    mockGrRepo.find.mockResolvedValue([{ items: [{ po_item_id: 1, quantity: 2 }, { po_item_id: 3, quantity: 9 }] }]);
+    const action = { action: 'SUBMIT_QC' as const, inspected_quantity: 2, passed_quantity: 2, defect_quantity: 0 };
+    await service.supplierAction('demo', { ...action, item_id: 1 });
+    await service.supplierAction('demo', action);
+    expect(mockPoItemRepo.findBy).toHaveBeenCalledWith({
+      purchase_order: { parent_po_id: 10, status: expect.objectContaining({ _type: 'not', _value: 'CANCELLED' }) },
+    });
+    expect(qc.save.mock.calls.map(([row]) => row.total_quantity)).toEqual([2, 2]);
+    await expect(service.supplierAction('demo', { ...action, item_id: 3 })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('splits dashboard prices and sums only live lines', async () => {
+    mockManager.findOne.mockResolvedValue({ id: 1 });
+    mockPoRepo.find.mockResolvedValue([pooledOrder()]);
+    expect((await service.getSupplierPortalData('demo')).pos[0].items).toEqual([
+      { id: 0, unit_price: 100, quantity: 2, subtotal: 200 },
+      { id: 1, unit_price: 120, quantity: 1, subtotal: 120 },
+    ]);
+  });
+
   it('signs only SALES layout images for a PO resolved by UUID', async () => {
     const sales = '/api/files/m.sales/layout.png';
     const publicUrl = 'https://example.com/layout.png';

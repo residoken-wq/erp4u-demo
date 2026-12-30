@@ -259,6 +259,10 @@ describe('PfoSourcingService', () => {
                 ])
                 .mockResolvedValueOnce([
                     {
+                        id: 100, status: POStatus.CANCELLED, total_amount: 999,
+                        packing_list_details: [{ material_id: 5, quantity: 999 }],
+                    },
+                    {
                         id: 101,
                         po_code: 'PO-NPL-1',
                         total_amount: 50000,
