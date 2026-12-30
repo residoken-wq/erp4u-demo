@@ -2032,21 +2032,24 @@ export class PurchasingService {
         if (po.type !== POType.POOLED) throw new BadRequestException('PO này không phải Pooled PO');
 
         // Aggregate by material OR by product/description, AND unit_price (cùng giá gộp, khác giá tách dòng)
-        const targetPoIds = Array.from(new Set([po.id, ...(po.child_pos || []).map(c => c.id)]));
-        const completedReceipts = targetPoIds.length > 0 && typeof this.grRepo?.find === 'function'
+        const activeChildren = (po.child_pos || []).filter((c) => c.status !== POStatus.CANCELLED);
+        const targetPoIds = Array.from(new Set([po.id, ...activeChildren.map((c) => c.id)]));
+        const allReceipts = targetPoIds.length > 0 && typeof this.grRepo?.find === 'function'
             ? await this.grRepo.find({
-                where: { po_id: In(targetPoIds), status: GoodsReceiptStatus.COMPLETED },
+                where: { po_id: In(targetPoIds), status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
                 relations: ['items'],
             })
             : [];
-        const allChildItems = (po.child_pos || []).flatMap(c => (c.items || []).map(it => ({ childPoId: c.id, item: it })));
+        const allChildItems = activeChildren.flatMap((c) => (c.items || []).map((it) => ({ childPoId: c.id, item: it })));
         const deliveredByPoItem = new Map<number, number>();
-        for (const receipt of (completedReceipts || [])) {
+        const draftByPoItem = new Map<number, number>();
+        for (const receipt of (allReceipts || [])) {
+            const targetMap = receipt.status === GoodsReceiptStatus.DRAFT ? draftByPoItem : deliveredByPoItem;
             for (const ri of (receipt.items || [])) {
                 const qty = Number(ri.quantity || 0);
                 if (!qty) continue;
                 if (ri.po_item_id != null) {
-                    deliveredByPoItem.set(ri.po_item_id, (deliveredByPoItem.get(ri.po_item_id) || 0) + qty);
+                    targetMap.set(ri.po_item_id, (targetMap.get(ri.po_item_id) || 0) + qty);
                 } else if (ri.material_id || ri.product_id) {
                     const scope = receipt.po_id === po.id
                         ? allChildItems
@@ -2057,15 +2060,36 @@ export class PurchasingService {
                     );
                     if (matches.length === 1 && matches[0].item.id != null) {
                         const pid = matches[0].item.id;
-                        deliveredByPoItem.set(pid, (deliveredByPoItem.get(pid) || 0) + qty);
+                        targetMap.set(pid, (targetMap.get(pid) || 0) + qty);
                     }
                 }
+            }
+        }
+        const returnedItems = typeof this.inventoryService?.loadConfirmedReturnedPoItems === 'function'
+            ? await this.inventoryService.loadConfirmedReturnedPoItems(allChildItems.map((x) => x.item))
+            : [];
+        for (const retItem of returnedItems || []) {
+            const parent = retItem.purchase_return;
+            if (
+                !retItem.po_item_id ||
+                !parent ||
+                parent.return_type !== 'VENDOR_RETURN' ||
+                !['STOCK_CONFIRMED', 'COMPLETED'].includes(parent.status)
+            ) {
+                continue;
+            }
+            const retQty = Number(retItem.quantity || 0);
+            if (retQty > 0) {
+                deliveredByPoItem.set(
+                    retItem.po_item_id,
+                    Math.max(0, (deliveredByPoItem.get(retItem.po_item_id) || 0) - retQty),
+                );
             }
         }
 
         const itemMap = new Map<string, any>();
 
-        for (const childPO of (po.child_pos || [])) {
+        for (const childPO of activeChildren) {
             for (const item of (childPO.items || [])) {
                 // Khoá gồm mã hàng + đơn giá: cùng giá vẫn gộp, khác giá tách dòng
                 const baseKey = item.material_id
@@ -2101,7 +2125,12 @@ export class PurchasingService {
                 const itemDelivered = item.id != null
                     ? Math.round((deliveredByPoItem.get(item.id) || 0) * 1000) / 1000
                     : 0;
-                agg.total_ordered += Number(item.quantity || 0);
+                const itemDraft = item.id != null
+                    ? Math.round((draftByPoItem.get(item.id) || 0) * 1000) / 1000
+                    : 0;
+                const itemOrdered = Number(item.quantity || 0);
+                const itemRemaining = Math.max(0, Math.round((itemOrdered - itemDelivered - itemDraft) * 1000) / 1000);
+                agg.total_ordered += itemOrdered;
                 agg.total_subtotal += Number(item.subtotal || 0);
                 agg.total_delivered = Math.round((agg.total_delivered + itemDelivered) * 1000) / 1000;
 
@@ -2114,8 +2143,12 @@ export class PurchasingService {
                     po_code: childPO.po_code,
                     child_po_id: childPO.id,
                     po_item_id: item.id ?? null,
-                    quantity: Number(item.quantity || 0),
+                    material_id: item.material_id || null,
+                    product_id: item.product_id || null,
+                    quantity: itemOrdered,
                     delivered: itemDelivered,
+                    draft_quantity: itemDraft,
+                    remaining: itemRemaining,
                     unit_price: unitPrice,
                     subtotal: Number(item.subtotal || 0)
                 });
@@ -2130,7 +2163,7 @@ export class PurchasingService {
         // Tự động tổng hợp chi tiết đóng gói (packing_list_details) từ các PO con
         const childPackingMap = new Map<string, any>();
         let packIdx = 1;
-        for (const childPO of (po.child_pos || [])) {
+        for (const childPO of activeChildren) {
             if (Array.isArray(childPO.packing_list_details)) {
                 for (const p of childPO.packing_list_details) {
                     const nameKey = (p.material_name || '').trim().toLowerCase();

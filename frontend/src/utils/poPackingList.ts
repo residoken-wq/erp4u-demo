@@ -50,6 +50,10 @@ export function findMatchingPOItem(items: any[], row: any) {
         const matched = items.find((i: any) => i.id != null && String(i.id) === String(row.po_item_id));
         return matched || null;
     }
+    if (row.agg_item_id != null) {
+        const matched = items.find((i: any) => i.id != null && String(i.id) === String(row.agg_item_id));
+        if (matched) return matched;
+    }
     const rName = (row.material_name || '').trim().toLowerCase();
     const rId = row.material_id;
     return items.find((i: any) => {
@@ -118,7 +122,9 @@ export function buildSyncedPackingList(
             const saved = (idKey && savedMap.get(idKey)) || (nameKey && savedMap.get(nameKey));
             const child = (idKey && childMap.get(idKey)) || (nameKey && childMap.get(nameKey));
             const source = child || saved;
-            const poItemId = item?.id ?? null;
+            const rawIdNum = Number(item?.id);
+            const poItemId = Number.isInteger(rawIdNum) && rawIdNum > 0 ? rawIdNum : null;
+            const aggItemId = poItemId == null && item?.id != null ? item.id : null;
 
             let rowId: string | number = source?.id || (baseTime + idx);
             while (usedIds.has(rowId)) {
@@ -132,6 +138,7 @@ export function buildSyncedPackingList(
                     id: rowId,
                     po_form_code: source.po_form_code !== undefined ? source.po_form_code : (idx + 1),
                     ...(poItemId != null ? { po_item_id: poItemId } : {}),
+                    ...(aggItemId != null ? { agg_item_id: aggItemId } : {}),
                     material_name: matName || source.material_name,
                     material_id: matId || source.material_id,
                     quantity: item.quantity !== undefined ? item.quantity : source.quantity,
@@ -141,6 +148,7 @@ export function buildSyncedPackingList(
                 id: rowId,
                 po_form_code: idx + 1,
                 ...(poItemId != null ? { po_item_id: poItemId } : {}),
+                ...(aggItemId != null ? { agg_item_id: aggItemId } : {}),
                 material_name: matName,
                 material_id: matId,
                 quantity: item.quantity,
@@ -252,25 +260,97 @@ export function buildSyncedPackingList(
     });
 }
 
-export function buildMatrixReceiptItems(validRows: any[], poItems: any[], canCreateInventory: boolean) {
-    return validRows.map(r => {
+export function buildMatrixReceiptItems(
+    validRows: any[],
+    poItems: any[],
+    canCreateInventory: boolean,
+    options: { isPooled?: boolean } = {},
+) {
+    const items: any[] = [];
+    for (const r of validRows) {
         const poItem = findMatchingPOItem(poItems, r);
         const totalQty =
             Number(r.n1_input || 0) + Number(r.n2_input || 0) +
             Number(r.c1_input || 0) + Number(r.c2_input || 0) +
             Number(r.g1_input || 0) + Number(r.g2_input || 0) +
             Number(r.odd_input || 0) + Number(r.border_input || 0);
+        const quantity = canCreateInventory ? totalQty : Math.round(totalQty * 100) / 100;
+        const packingData = {
+            n1: Number(r.n1_input || 0), n2: Number(r.n2_input || 0),
+            c1: Number(r.c1_input || 0), c2: Number(r.c2_input || 0),
+            g1: Number(r.g1_input || 0), g2: Number(r.g2_input || 0),
+            odd: Number(r.odd_input || 0), border: Number(r.border_input || 0)
+        };
 
-        return {
+        const rawPoItemId = poItem?.id ?? r.po_item_id;
+        const hasFakeId = rawPoItemId != null && (!Number.isInteger(Number(rawPoItemId)) || Number(rawPoItemId) <= 0);
+        const isPooledRow = Boolean(options.isPooled || Array.isArray(poItem?.po_details) || hasFakeId);
+
+        if (isPooledRow) {
+            const details: any[] = Array.isArray(poItem?.po_details) ? poItem.po_details : [];
+            const validDetails = details.filter((d) => Number.isInteger(Number(d?.po_item_id)) && Number(d?.po_item_id) > 0);
+            if (!poItem || details.length === 0 || validDetails.length !== details.length) {
+                const label = r.material_name || poItem?.description || 'mặt hàng đã chọn';
+                throw new Error(`Không xác định được dòng PO con cho "${label}". Vui lòng kiểm tra lại hoặc nhập kho theo từng PO con.`);
+            }
+
+            if (validDetails.length === 1) {
+                const d = validDetails[0];
+                items.push({
+                    po_item_id: Number(d.po_item_id),
+                    material_id: d.material_id ?? (poItem?.material?.id || poItem?.material_id || r.material_id),
+                    ...(d.product_id ?? poItem?.product_id ? { product_id: d.product_id ?? poItem?.product_id } : {}),
+                    quantity,
+                    packing_data: packingData,
+                });
+                continue;
+            }
+
+            let remainingUnits = Math.round(quantity * 100);
+            const allocated: any[] = [];
+            for (const d of validDetails) {
+                if (remainingUnits <= 0) break;
+                const rawRem = d.remaining !== undefined && d.remaining !== null
+                    ? Number(d.remaining)
+                    : Number(d.quantity || 0) - Number(d.delivered || 0) - Number(d.draft_quantity || 0);
+                const capUnits = Math.max(0, Math.round(rawRem * 100));
+                const take = Math.min(remainingUnits, capUnits);
+                if (take > 0) {
+                    allocated.push({
+                        po_item_id: Number(d.po_item_id),
+                        material_id: d.material_id ?? (poItem?.material?.id || poItem?.material_id || r.material_id),
+                        ...(d.product_id ?? poItem?.product_id ? { product_id: d.product_id ?? poItem?.product_id } : {}),
+                        quantity: take / 100,
+                        packing_data: allocated.length === 0 ? packingData : null,
+                    });
+                    remainingUnits -= take;
+                }
+            }
+            if (remainingUnits > 0) {
+                if (allocated.length > 0) {
+                    const last = allocated[allocated.length - 1];
+                    last.quantity = Math.round((last.quantity * 100 + remainingUnits)) / 100;
+                } else {
+                    const lastDetail = validDetails[validDetails.length - 1];
+                    allocated.push({
+                        po_item_id: Number(lastDetail.po_item_id),
+                        material_id: lastDetail.material_id ?? (poItem?.material?.id || poItem?.material_id || r.material_id),
+                        ...(lastDetail.product_id ?? poItem?.product_id ? { product_id: lastDetail.product_id ?? poItem?.product_id } : {}),
+                        quantity,
+                        packing_data: packingData,
+                    });
+                }
+            }
+            items.push(...allocated);
+            continue;
+        }
+
+        items.push({
             po_item_id: poItem?.id ?? r.po_item_id,
             material_id: poItem?.material?.id || poItem?.material_id || r.material_id,
-            quantity: canCreateInventory ? totalQty : Math.round(totalQty * 100) / 100,
-            packing_data: {
-                n1: Number(r.n1_input || 0), n2: Number(r.n2_input || 0),
-                c1: Number(r.c1_input || 0), c2: Number(r.c2_input || 0),
-                g1: Number(r.g1_input || 0), g2: Number(r.g2_input || 0),
-                odd: Number(r.odd_input || 0), border: Number(r.border_input || 0)
-            }
-        };
-    });
+            quantity,
+            packing_data: packingData,
+        });
+    }
+    return items;
 }
