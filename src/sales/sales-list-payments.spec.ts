@@ -1,8 +1,20 @@
 import { BadRequestException } from '@nestjs/common';
-import { In } from 'typeorm';
 import { SalesOwnerScopeService } from '../system/sales-owner-scope.service';
 import { SalesController } from './sales.controller';
 import { SalesService } from './sales.service';
+
+function listRepo(rows: unknown[]) {
+    const query = {
+        setFindOptions: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnThis(),
+        leftJoin: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(rows),
+    };
+    return { createQueryBuilder: () => query, query };
+}
 
 describe('SalesService.findAll', () => {
     it('preserves order, customer fallbacks and payment summaries with one batch', async () => {
@@ -11,7 +23,7 @@ describe('SalesService.findAll', () => {
             { total_amount: 10, order_code: 'DEMO-02', customer_name: 'Demo 02' },
             { total_amount: 25, order_code: 'DEMO-01' },
         ];
-        const orderRepo = { find: jest.fn().mockResolvedValue(orders) };
+        const orderRepo = listRepo(orders);
         const transRepo = { find: jest.fn().mockResolvedValue([
             { reference_code: 'DEMO-01', date: '2026-01-01', amount: '15.50' },
             { reference_code: 'DEMO-03', date: '2026-01-02', amount: '5.50' },
@@ -28,8 +40,10 @@ describe('SalesService.findAll', () => {
             { ...orders[1], paid_amount: 0, remaining_amount: 10, payment_status: 'UNPAID', deposit_date: null },
             { ...orders[2], customer_name: null, paid_amount: 25, remaining_amount: 0, payment_status: 'PAID', deposit_date: '2026-01-01' },
         ]);
-        expect(orderRepo.find).toHaveBeenCalledWith({
-            order: { order_date: 'DESC' }, relations: ['customer', 'customer.assigned_to', 'assigned_to'],
+        expect(orderRepo.query.orderBy).toHaveBeenCalledWith(expect.stringMatching(/^CAST\(owner\.order_date \+ INTERVAL '-?\d+ minutes' AS date\)$/), 'DESC');
+        expect(orderRepo.query.addOrderBy).toHaveBeenCalledWith('owner.id', 'DESC');
+        expect(orderRepo.query.setFindOptions).toHaveBeenCalledWith({
+            relations: ['customer', 'customer.assigned_to', 'assigned_to'],
         });
         expect(transRepo.find).toHaveBeenCalledTimes(2);
         expect(transRepo.find).toHaveBeenCalledWith(expect.objectContaining({
@@ -67,7 +81,7 @@ describe('SalesService.findAll', () => {
                 },
             },
         ];
-        const orderRepo = { find: jest.fn().mockResolvedValue(orders) };
+        const orderRepo = listRepo(orders);
         const transRepo = { find: jest.fn().mockResolvedValue([]) };
         const service = Object.assign(Object.create(SalesService.prototype), { orderRepo, transRepo }) as SalesService;
 
@@ -84,7 +98,8 @@ describe('SalesService.findAll', () => {
     it('full mode without params calls payment & return progress computation; lite=1 skips both and drops customer.assigned_to', async () => {
         const orders = [
             {
-                id: 11,
+                id: 11, uuid: 'demo-11', customer_id: 101, assigned_to_id: 2, status: 'DEPOSITED',
+                order_date: new Date('2026-02-01'), delivery_date: '2026-02-04',
                 total_amount: 500,
                 order_code: 'SO-DEMO-11',
                 customer_name: 'Old Demo',
@@ -92,7 +107,7 @@ describe('SalesService.findAll', () => {
                 assigned_to: { id: 2, full_name: 'Nhân viên Demo 02', username: 'staff02' },
             },
         ];
-        const orderRepo = { find: jest.fn().mockResolvedValue(orders) };
+        const orderRepo = listRepo(orders);
         const transRepo = { find: jest.fn().mockResolvedValue([]) };
         const getOrderReturnProgressMap = jest.fn().mockResolvedValue(new Map());
         const service = Object.assign(Object.create(SalesService.prototype), {
@@ -109,14 +124,20 @@ describe('SalesService.findAll', () => {
 
         transRepo.find.mockClear();
         getOrderReturnProgressMap.mockClear();
-        orderRepo.find.mockClear();
 
         // Bản nhẹ (lite=1) bỏ tính công nợ & tiến độ trả hàng, chỉ join customer & assigned_to
+        orderRepo.query.getMany.mockResolvedValueOnce([{
+            ...orders[0], internal_note: 'demo', payment_status: 'UNPAID',
+            customer: { ...orders[0].customer, assigned_to_id: 2, address: 'Demo' },
+            assigned_to: { ...orders[0].assigned_to, email: 'demo@example.com' },
+        }]);
         const liteRows = await service.findAll(undefined, { lite: true }) as any[];
-        expect(orderRepo.find).toHaveBeenCalledWith({
-            order: { order_date: 'DESC' },
-            relations: ['customer', 'assigned_to'],
-        });
+        expect(orderRepo.query.select).toHaveBeenCalledWith([
+            'owner.id', 'owner.uuid', 'owner.order_code', 'owner.status', 'owner.order_date', 'owner.delivery_date',
+            'owner.total_amount', 'owner.customer_id', 'owner.customer_name', 'owner.assigned_to_id',
+            'customer.id', 'customer.name', 'customer.phone', 'customer.assigned_to_id',
+            'seller.id', 'seller.full_name', 'seller.username',
+        ]);
         expect(transRepo.find).not.toHaveBeenCalled();
         expect(getOrderReturnProgressMap).not.toHaveBeenCalled();
         expect(liteRows).toEqual([
@@ -144,7 +165,7 @@ describe('SalesService.findAll', () => {
                 order_code: 'SO-DEMO-B',
                 assigned_to_id: 20,
                 customer_id: 102,
-                customer: { id: 102, name: 'Khách hàng Demo B', assigned_to_id: 20 },
+                customer: { id: 102, name: 'Khách hàng Demo B', assigned_to_id: 10, phone: '0900000002' },
                 assigned_to: { id: 20, full_name: 'Nhân viên Demo B', username: 'sales_b' },
             },
         ];
@@ -155,7 +176,7 @@ describe('SalesService.findAll', () => {
         const createQueryBuilder = jest.fn(() => {
             let scopedActorId: number | undefined;
             const qb: any = {
-                setFindOptions: jest.fn().mockReturnThis(),
+                ...listRepo([]).query,
                 andWhere: jest.fn((_sql: string, params: Record<string, any>) => {
                     scopedActorId = params?.salesOwnerScopeActorId;
                     return qb;
@@ -181,20 +202,24 @@ describe('SalesService.findAll', () => {
         const sellerB = { id: 20, groupId: 2 };
         const rowsB = await service.findAll(sellerB, { lite: true }) as any[];
         expect(rowsB.map((r) => r.order_code)).toEqual(['SO-DEMO-B']);
+        expect(rowsB[0].customer).toEqual({ name: 'Khách hàng Demo B' });
+        expect(rowsB[0]).not.toHaveProperty('customer_id');
     });
 
     it('filters valid status list in SQL and throws 400 BadRequestException on invalid status', async () => {
-        const orderRepo = { find: jest.fn().mockResolvedValue([]) };
+        const orderRepo = listRepo([]);
         const transRepo = { find: jest.fn() };
         const service = Object.assign(Object.create(SalesService.prototype), { orderRepo, transRepo }) as SalesService;
         const controller = new SalesController(service);
 
         await controller.findAll({ user: { id: 1, groupId: 1 } }, '1', 'QUOTATION, SO_PENDING');
-        expect(orderRepo.find).toHaveBeenCalledWith({
-            where: { status: In(['QUOTATION', 'SO_PENDING']) },
-            order: { order_date: 'DESC' },
-            relations: ['customer', 'assigned_to'],
-        });
+        expect(orderRepo.query.andWhere).toHaveBeenCalledWith(
+            'CAST(owner.status AS text) IN (:...statuses)', { statuses: ['QUOTATION', 'SO_PENDING'] },
+        );
+        await controller.findAll({ user: null }, undefined, 'MANUFACTURING_COMPLETED');
+        expect(orderRepo.query.andWhere).toHaveBeenLastCalledWith(
+            'CAST(owner.status AS text) IN (:...statuses)', { statuses: ['MANUFACTURING_COMPLETED'] },
+        );
         expect(transRepo.find).not.toHaveBeenCalled();
 
         await expect(controller.findAll({ user: null }, '1', 'QUOTATION,INVALID_STATUS')).rejects.toThrow(

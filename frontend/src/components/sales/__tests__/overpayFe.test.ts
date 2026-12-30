@@ -94,25 +94,26 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
       },
     });
 
-  const RadioContext = React.createContext<{ value?: any; onChange?: (e: any) => void }>({});
+  const RadioContext = React.createContext<{ value?: any; onChange?: (e: any) => void; disabled?: boolean }>({});
   const Radio = Object.assign(
     ({ value, children, disabled }: any) => {
       const ctx = React.useContext(RadioContext);
+      const isDisabled = Boolean(disabled || ctx.disabled);
       return createElement(
         'label',
         null,
         createElement('input', {
           type: 'radio',
           checked: ctx.value === value,
-          disabled: Boolean(disabled),
-          onChange: () => !disabled && ctx.onChange?.({ target: { value } }),
+          disabled: isDisabled,
+          onChange: () => !isDisabled && ctx.onChange?.({ target: { value } }),
         }),
         children,
       );
     },
     {
-      Group: ({ value, onChange, children }: any) =>
-        createElement(RadioContext.Provider, { value: { value, onChange } }, createElement('div', null, children)),
+      Group: ({ value, onChange, disabled, children }: any) =>
+        createElement(RadioContext.Provider, { value: { value, onChange, disabled } }, createElement('div', null, children)),
       Button: ({ value, children }: any) => {
         const ctx = React.useContext(RadioContext);
         return createElement(
@@ -125,12 +126,13 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
   );
 
   const Select = Object.assign(
-    ({ children, value, onChange, options, placeholder }: any) =>
+    ({ children, value, onChange, options, placeholder, disabled }: any) =>
       createElement(
         'select',
         {
           'data-placeholder': placeholder,
           value: value ?? '',
+          disabled: Boolean(disabled),
           onChange: (e: any) => {
             const raw = e.target.value;
             onChange?.(raw === '' ? undefined : Number(raw));
@@ -148,7 +150,7 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
     },
   );
 
-  const Modal = ({ open, title, children, footer, okText, cancelText, onOk, onCancel }: any) =>
+  const Modal = ({ open, title, children, footer, okText, cancelText, okButtonProps, onOk, onCancel }: any) =>
     open
       ? createElement(
           'div',
@@ -157,7 +159,18 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
           children,
           footer ?? [
             cancelText ? createElement('button', { key: 'c', type: 'button', onClick: onCancel }, cancelText) : null,
-            okText ? createElement('button', { key: 'o', type: 'button', onClick: onOk }, okText) : null,
+            okText
+              ? createElement(
+                  'button',
+                  {
+                    key: 'o',
+                    type: 'button',
+                    disabled: Boolean(okButtonProps?.disabled),
+                    onClick: () => !okButtonProps?.disabled && onOk?.(),
+                  },
+                  okText,
+                )
+              : null,
           ],
         )
       : null;
@@ -200,7 +213,8 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
     Alert: ({ message, action }: any) => createElement('div', { role: 'alert' }, message, action),
     Button,
     Col: Box,
-    DatePicker: () => createElement('input', { type: 'text' }),
+    DatePicker: ({ disabled }: any) =>
+      createElement('input', { type: 'text', 'data-testid': 'date-input', disabled: Boolean(disabled) }),
     Divider: () => createElement('hr'),
     Dropdown: ({ children }: any) => createElement('div', null, children),
     Form,
@@ -373,6 +387,82 @@ test('ReceiptActions lọc chỉ tài khoản BANK và xoá lựa chọn tiền 
   }
 });
 
+test('ReceiptActions: danh sách BANK rỗng với phiếu CK POS -> hiện cảnh báo và khoá nút xác nhận', async () => {
+  const { container, root, cleanup } = await setupDom();
+  const { antd } = createAntdMocks();
+  const putCalls: { url: string; payload: any }[] = [];
+
+  const apiMock = {
+    get: async () => ({ data: [SAMPLE_ACCOUNTS[0]] }),
+    put: async (url: string, payload: any) => {
+      putCalls.push({ url, payload });
+      return { data: { success: true } };
+    },
+  };
+
+  const CashAccountSelect = await compileTsxModule(
+    new URL('../../finance/CashAccountSelect.tsx', import.meta.url),
+    {
+      react: React,
+      antd,
+      '../../utils/api': apiMock,
+      '../../utils/cashAccountHelpers': await import('../../../utils/cashAccountHelpers.ts'),
+    },
+  );
+
+  const ReceiptActions = await compileTsxModule(
+    new URL('../../finance/ReceiptActions.tsx', import.meta.url),
+    {
+      react: React,
+      antd,
+      '../../utils/api': apiMock,
+      './CashAccountSelect': CashAccountSelect,
+      '../../utils/cashAccountHelpers': await import('../../../utils/cashAccountHelpers.ts'),
+      '../../utils/orderPayment': await import('../../../utils/orderPayment.ts'),
+    },
+  );
+
+  try {
+    await act(async () => {
+      root.render(
+        React.createElement(ReceiptActions, {
+          row: {
+            id: 78,
+            amount: 300000,
+            cash_account_id: 1,
+            payment_method: 'TRANSFER',
+            pos_shift_id: 9,
+          },
+          accounts: [SAMPLE_ACCOUNTS[0]],
+          onSuccess: () => {},
+        }),
+      );
+    });
+
+    const approveBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Đã nhận tiền',
+    )!;
+    await act(async () => approveBtn.click());
+
+    const modal = container.querySelector('[data-modal="true"]')!;
+    assert.ok(modal);
+    assert.ok(
+      (modal.textContent || '').includes(
+        'Chưa có tài khoản ngân hàng. Vào Tài chính, mục Quỹ & Phân bổ để tạo.',
+      ),
+    );
+    const confirmBtn = Array.from(modal.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Xác nhận',
+    ) as HTMLButtonElement;
+    assert.ok(confirmBtn);
+    assert.equal(confirmBtn.disabled, true);
+    await act(async () => confirmBtn.click());
+    assert.equal(putCalls.length, 0);
+  } finally {
+    await cleanup();
+  }
+});
+
 test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 bước, lọc BANK khi duyệt, lập lại phiếu huỷ', async () => {
   const { dom, container, root, cleanup } = await setupDom();
   const messageCalls: { type: string; text: string }[] = [];
@@ -380,11 +470,13 @@ test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 
 
   const apiCalls: { method: string; url: string; payload?: any }[] = [];
   let failRefundStep = false;
+  let mockAccounts = SAMPLE_ACCOUNTS;
+  let fetchHistoryCount = 0;
 
   const apiMock = {
     get: async (url: string) => {
       apiCalls.push({ method: 'GET', url });
-      if (url === '/lookups/cash-accounts') return { data: SAMPLE_ACCOUNTS };
+      if (url === '/lookups/cash-accounts') return { data: mockAccounts };
       if (url.includes('/payment-summary')) {
         return { data: { total_amount: 100000, paid_amount: 0, remaining_amount: 100000 } };
       }
@@ -505,10 +597,11 @@ test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 
     pos_shift_id: null,
   };
 
-  const renderSalesPayments = async (opts?: { customerId?: number }) => {
+  const renderSalesPayments = async (opts?: { customerId?: number; mountKey?: number }) => {
     await act(async () => {
       root.render(
         React.createElement(SalesPayments, {
+          key: opts?.mountKey ?? 1,
           orderId: 1,
           orderCode: 'SO-DEMO-1',
           totalAmount: 100000,
@@ -523,12 +616,30 @@ test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 
             refundHistory: [],
             externalVouchers: [],
             setHistory: () => {},
-            fetchHistory: async () => {},
+            fetchHistory: async () => {
+              fetchHistoryCount += 1;
+            },
           },
           onSuccess: () => {},
         }),
       );
     });
+  };
+
+  const assertModalControlsLocked = (locked: boolean) => {
+    const modal = container.querySelector('[data-modal="true"]')!;
+    assert.ok(modal, 'Modal should be open');
+    const numInput = modal.querySelector('input[type="number"]') as HTMLInputElement;
+    const dateInput = modal.querySelector('[data-testid="date-input"]') as HTMLInputElement;
+    const select = modal.querySelector('select') as HTMLSelectElement;
+    const radios = Array.from(modal.querySelectorAll('input[type="radio"]')) as HTMLInputElement[];
+    assert.equal(numInput.disabled, locked);
+    assert.equal(dateInput.disabled, locked);
+    assert.equal(select.disabled, locked);
+    assert.ok(radios.length >= 2);
+    for (const radio of radios) {
+      assert.equal(radio.disabled, locked);
+    }
   };
 
   const clickButton = async (label: string, scope: ParentNode = container) => {
@@ -621,7 +732,7 @@ test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 
     assert.equal('allow_overpayment' in approveCreditPut.payload, false);
     assert.equal(apiCalls.some((c) => c.url.includes('/credits')), false);
 
-    // 5. Duyệt nháp với REFUND -> giữ nguyên 2 bước và approvedDraftRef (bước 2 lỗi -> bấm lại chỉ chạy bước hoàn tiền)
+    // 5. Duyệt nháp với REFUND -> bước 2 lỗi -> khoá lựa chọn, hiện Alert, bấm lại chỉ gọi bước hoàn với cùng client_request_id -> xong form đóng
     apiCalls.length = 0;
     failRefundStep = true;
     await act(async () => editBtn.click());
@@ -635,15 +746,25 @@ test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 
     const firstApprove = apiCalls.find((c) => c.method === 'PUT' && c.url === '/finance/transactions/101/approve')!;
     assert.equal(firstApprove.payload.allow_overpayment, true);
     assert.equal('overpayment_to_credit' in firstApprove.payload, false);
-    assert.equal(
-      apiCalls.filter((c) => c.method === 'POST' && c.url === '/finance/transactions').length,
-      1,
+    const firstApproveRefund = apiCalls.filter((c) => c.method === 'POST' && c.url === '/finance/transactions');
+    assert.equal(firstApproveRefund.length, 1);
+    assertModalControlsLocked(true);
+    const approveModal = container.querySelector('[data-modal="true"]')!;
+    assert.ok(
+      (approveModal.textContent || '').includes(
+        'Khoản thu đã ghi nhận. Còn bước hoàn tiền 50.000 ₫ cho khách. Bấm lại để làm nốt.',
+      ),
+    );
+    assert.ok(
+      Array.from(approveModal.querySelectorAll('button')).some((b) =>
+        (b.textContent || '').includes('Ghi nhận hoàn tiền'),
+      ),
     );
 
-    // Bấm lại lần 2 khi bước hoàn tiền hết lỗi: KHÔNG gọi lại /approve, chỉ gọi POST /finance/transactions
+    // Bấm lại lần 2 khi bước hoàn tiền hết lỗi: KHÔNG gọi lại /approve, chỉ gọi POST /finance/transactions với cùng client_request_id
     failRefundStep = false;
     apiCalls.length = 0;
-    await clickButton('Đã nhận tiền, ghi nhận luôn');
+    await clickButton('Ghi nhận hoàn tiền');
     assert.equal(
       apiCalls.filter((c) => c.method === 'PUT' && c.url === '/finance/transactions/101/approve').length,
       0,
@@ -652,6 +773,86 @@ test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 
     assert.ok(retryRefund);
     assert.equal(retryRefund.payload.reference_type, 'SALES_REFUND');
     assert.equal(retryRefund.payload.amount, 50000);
+    assert.equal(retryRefund.payload.cash_account_id, 3);
+    assert.equal(retryRefund.payload.client_request_id, firstApproveRefund[0].payload.client_request_id);
+    assert.equal(container.querySelector('[data-modal="true"]'), null);
+
+    // 5b. Tạo mới với REFUND -> bước 2 lỗi -> khoá lựa chọn -> bấm lại chỉ gọi bước hoàn với cùng client_request_id -> xong form đóng
+    apiCalls.length = 0;
+    failRefundStep = true;
+    await clickButton('Tạo thanh toán');
+    await setAmountInput(140000);
+    await selectModalAccount('2');
+    await clickRadio('Hoàn tiền mặt');
+    await clickButton('Đã nhận tiền, ghi nhận luôn');
+    assert.equal(apiCalls.filter((c) => c.method === 'POST' && c.url === '/finance/payment').length, 1);
+    const firstCreateRefund = apiCalls.filter((c) => c.method === 'POST' && c.url === '/finance/transactions');
+    assert.equal(firstCreateRefund.length, 1);
+    assertModalControlsLocked(true);
+    const createModal = container.querySelector('[data-modal="true"]')!;
+    assert.ok(
+      (createModal.textContent || '').includes(
+        'Khoản thu đã ghi nhận. Còn bước hoàn tiền 40.000 ₫ cho khách. Bấm lại để làm nốt.',
+      ),
+    );
+
+    failRefundStep = false;
+    apiCalls.length = 0;
+    await clickButton('Ghi nhận hoàn tiền');
+    assert.equal(apiCalls.filter((c) => c.method === 'POST' && c.url === '/finance/payment').length, 0);
+    const retryCreateRefund = apiCalls.find((c) => c.method === 'POST' && c.url === '/finance/transactions');
+    assert.ok(retryCreateRefund);
+    assert.equal(retryCreateRefund.payload.amount, 40000);
+    assert.equal(retryCreateRefund.payload.cash_account_id, 2);
+    assert.equal(retryCreateRefund.payload.client_request_id, firstCreateRefund[0].payload.client_request_id);
+    assert.equal(container.querySelector('[data-modal="true"]'), null);
+
+    // 5c. Đóng form ở trạng thái chờ hoàn tiền -> tải lại lịch sử, xoá state và cảnh báo
+    failRefundStep = true;
+    fetchHistoryCount = 0;
+    messageCalls.length = 0;
+    await clickButton('Tạo thanh toán');
+    await setAmountInput(130000);
+    await clickRadio('Hoàn tiền mặt');
+    await clickButton('Đã nhận tiền, ghi nhận luôn');
+    assertModalControlsLocked(true);
+    await clickButton('Hủy');
+    assert.equal(container.querySelector('[data-modal="true"]'), null);
+    assert.equal(fetchHistoryCount, 1);
+    assert.ok(
+      messageCalls.some(
+        (m) =>
+          m.type === 'warning' &&
+          m.text === 'Khoản hoàn tiền chưa ghi. Vào Tài chính để lập phiếu chi hoàn tiền.',
+      ),
+    );
+    // Mở lại form -> state cũ đã xoá, không còn bị khoá
+    await clickButton('Tạo thanh toán');
+    await setAmountInput(130000);
+    assertModalControlsLocked(false);
+    await clickButton('Hủy');
+    failRefundStep = false;
+
+    // 5d. SalesPayments: danh sách BANK rỗng khi duyệt phiếu CK POS -> hiện cảnh báo và khoá nút xác nhận
+    mockAccounts = [SAMPLE_ACCOUNTS[0]]; // Chỉ có CASH, không có BANK
+    await renderSalesPayments({ mountKey: 2 });
+    const row101EmptyBank = container.querySelector('tr[data-row-id="101"]')!;
+    const editBtnEmptyBank = row101EmptyBank.querySelector('span[title="Sửa và gửi lại"] button') as HTMLButtonElement;
+    await act(async () => editBtnEmptyBank.click());
+    const emptyBankModal = container.querySelector('[data-modal="true"]')!;
+    assert.ok(
+      (emptyBankModal.textContent || '').includes(
+        'Chưa có tài khoản ngân hàng. Vào Tài chính, mục Quỹ & Phân bổ để tạo.',
+      ),
+    );
+    const confirmEmptyBankBtn = Array.from(emptyBankModal.querySelectorAll('button')).find((b) =>
+      (b.textContent || '').includes('Đã nhận tiền, ghi nhận luôn'),
+    ) as HTMLButtonElement;
+    assert.ok(confirmEmptyBankBtn);
+    assert.equal(confirmEmptyBankBtn.disabled, true);
+    await clickButton('Hủy');
+    mockAccounts = SAMPLE_ACCOUNTS;
+    await renderSalesPayments({ mountKey: 3 });
 
     // 6. Đơn không có khách + thu dư chọn CREDIT -> báo lỗi trước khi gửi, không gọi API
     await renderSalesPayments({ customerId: undefined });

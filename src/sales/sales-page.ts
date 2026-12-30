@@ -14,8 +14,14 @@ const groups = [
     { value: 'DELIVERED', label: 'Đã giao', statuses: ['DELIVERED', 'PARTIAL_DELIVERY'] },
     { value: 'COMPLETED', label: 'Hoàn thành', statuses: ['COMPLETED'] },
 ] as const;
-const statuses = new Set<string>([...Object.values(SalesOrderStatus), 'MANUFACTURING_COMPLETED']);
+export const salesListStatuses = new Set<string>([...Object.values(SalesOrderStatus), 'MANUFACTURING_COMPLETED']);
 const sorts = ['order_date:desc', 'order_date:asc', 'id:desc', 'id:asc'] as const;
+// order_date là timestamp không múi giờ, ghi theo giờ của tiến trình (máy chủ thường là UTC).
+// Quy về ngày Việt Nam để đơn lập tay (00:00 VN) nằm cùng ngày với đơn bán quầy.
+export function orderDayVN(alias: string, processOffsetMinutes = -new Date().getTimezoneOffset()) {
+    return `CAST(${alias}.order_date + INTERVAL '${7 * 60 - processOffsetMinutes} minutes' AS date)`;
+}
+
 type SalesGroup = typeof groups[number]['value'];
 
 export interface SalesPageQuery {
@@ -64,7 +70,7 @@ export function parseSalesPageQuery(raw: Record<string, unknown>): SalesPageQuer
     const group = groups.find(g => g.value === groupName);
     if (!group) throw new BadRequestException('group không hợp lệ');
     const status = param('status')?.split(',').map(s => s.trim()) ?? [];
-    if (status.some(s => !statuses.has(s))) throw new BadRequestException('status không hợp lệ');
+    if (status.some(s => !salesListStatuses.has(s))) throw new BadRequestException('status không hợp lệ');
     const source = param('source', 'ALL');
     if (source !== 'ALL' && source !== 'WEBSITE') throw new BadRequestException('source không hợp lệ');
     const sortName = param('sort', 'order_date:desc');

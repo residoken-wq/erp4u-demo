@@ -129,6 +129,9 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
         where: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         getOne: jest.fn().mockResolvedValue(rawOrder),
+        setFindOptions: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([rawOrder]),
       };
       const orderRepo: any = {
         createQueryBuilder: jest.fn(() => qb),

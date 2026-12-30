@@ -119,6 +119,9 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
         andWhere: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         getOne: jest.fn().mockResolvedValue(order),
+        setFindOptions: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([order]),
       };
       const orderRepo: any = {
         find: jest.fn().mockResolvedValue([order]),
@@ -184,7 +187,7 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
 
       expect(order.paid_amount).toBe(500000);
       expect(order.payment_status).toBe(PaymentStatus.PARTIAL_PAID);
-      expect(salesList[0].paid_amount).toBe(500000);
+      expect(salesList[0]).toMatchObject({ paid_amount: 500000 });
       expect(salesOne.paid_amount).toBe(500000);
       expect(paymentSummary.paid_amount).toBe(500000);
       expect(paymentSummary.remaining_amount).toBe(200000);
@@ -219,6 +222,9 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
         andWhere: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
         getOne: jest.fn().mockResolvedValue(importedOrder),
+        setFindOptions: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([importedOrder]),
       };
       const orderRepo: any = {
         find: jest.fn().mockResolvedValue([importedOrder]),
@@ -255,7 +261,7 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       const [customerOrder] = await customersService.getOrders(2);
       const portrait = await customersService.getPortrait360Data(2);
 
-      expect(salesListRow.paid_amount).toBe(250000);
+      expect(salesListRow).toMatchObject({ paid_amount: 250000 });
       expect(salesOne.paid_amount).toBe(250000);
       expect(paymentSummary.paid_amount).toBe(250000);
       expect(paymentSummary.remaining_amount).toBe(350000);

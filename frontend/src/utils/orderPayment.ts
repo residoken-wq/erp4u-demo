@@ -151,3 +151,13 @@ export function resolveApprovalAccountState<T extends { id: number; type?: strin
     initialAccountId: isSavedBank ? savedId : undefined,
   };
 }
+
+export const MISSING_BANK_ACCOUNT_MESSAGE =
+  'Chưa có tài khoản ngân hàng. Vào Tài chính, mục Quỹ & Phân bổ để tạo.';
+
+export function isMissingRequiredBankAccount<
+  T extends { id: number; type?: string; is_active?: boolean; is_system?: boolean },
+>(approvalState: { requiresBankAccount: boolean; accounts: T[] } | null | undefined): boolean {
+  if (!approvalState?.requiresBankAccount) return false;
+  return !approvalState.accounts.some((a) => a.is_active !== false && !a.is_system);
+}

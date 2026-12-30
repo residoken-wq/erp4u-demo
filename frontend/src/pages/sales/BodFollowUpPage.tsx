@@ -18,6 +18,9 @@ import {
     BOD_ALL_TIME_LABEL,
     BOD_ALL_TIME_TOOLTIP,
     bodViews,
+    bodOrderStatuses,
+    bodLeadStatuses,
+    bodSalesParams,
     bodYearPeriodLabel,
     bodYearPeriodTooltip,
     buildBodFollowUpExportMetrics,
@@ -54,8 +57,6 @@ function initialView(): BodView {
 const { Title } = Typography;
 const { RangePicker } = DatePicker;
 
-// Status cho tab đơn hàng đang rớt vào phễu sản xuất
-const VALID_STATUSES = ['DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PLANNED', 'PARTIAL_DELIVERY', 'COMPLETED'];
 
 type FollowUpKey = FollowUpColumnKey;
 
@@ -95,15 +96,15 @@ export default function BodFollowUpPage() {
         const turn = ++fetchTurn.current;
         setLoading(true);
         try {
-            const resSales = await api.get('/sales');
+            const resSales = await api.get('/sales', { params: bodSalesParams });
             if (!isCurrentRequest(turn, fetchTurn.current)) return;
             const salesArr = Array.isArray(resSales.data) ? resSales.data : [];
 
             // Orders Tab Data
-            const activeOrders = salesArr.filter(o => VALID_STATUSES.includes(o.status));
+            const activeOrders = salesArr.filter(o => bodOrderStatuses.includes(o.status));
 
             // Leads Tab Data: Quotes and orders before sample approval or deposit
-            const quotesAndNew = salesArr.filter(o => ['QUOTATION', 'SO_PENDING', 'SO_CONFIRMED'].includes(o.status));
+            const quotesAndNew = salesArr.filter(o => bodLeadStatuses.includes(o.status));
 
             // Sort by Date
             const sortFn = (a: any, b: any) => new Date(b.order_date || b.created_at).getTime() - new Date(a.order_date || a.created_at).getTime();

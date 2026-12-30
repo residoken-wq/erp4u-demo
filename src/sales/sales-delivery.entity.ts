@@ -3,6 +3,7 @@ import { SalesOrder } from './sales-order.entity';
 import { SalesDeliveryItem } from './sales-delivery-item.entity';
 
 @Entity('sales_deliveries')
+@Index('IDX_sales_deliveries_tracking_code', ['tracking_code'])
 @Index('IDX_sales_deliveries_order_id_created_at', ['order_id', 'created_at'])
 export class SalesDelivery {
   @PrimaryGeneratedColumn()

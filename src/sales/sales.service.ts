@@ -25,7 +25,7 @@ import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-ba
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Not, Or, Raw, DataSource, EntityManager, IsNull, FindManyOptions, FindOptionsWhere, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Not, Or, Raw, DataSource, EntityManager, IsNull, FindOptionsWhere, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -33,7 +33,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { TENANT_REGISTRY, TenantRegistry } from '../common/tenancy/tenant-registry.interface';
 import { SalesOrder, SalesOrderStatus, PaymentStatus, VatInvoiceRecord } from './sales-order.entity';
-import { countSalesGroups, filterSalesOrders, SalesPageQuery, searchSalesOrders } from './sales-page';
+import { countSalesGroups, filterSalesOrders, orderDayVN, salesListStatuses, SalesPageQuery, searchSalesOrders } from './sales-page';
 import { SalesOrderItem, BookingStatus } from './sales-order-item.entity';
 import { calculateOrderTotals } from './sales-calculation.util';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
@@ -2312,56 +2312,50 @@ export class SalesService {
     /**
      * Tải danh sách đơn hàng/báo giá có áp dụng chung phạm vi người bán và lọc trạng thái SQL.
      */
-    private async loadScopedSalesOrders(
-        actor: ScopeActor | null | undefined,
-        relations: string[],
-        statuses?: string[],
-    ): Promise<{ orders: SalesOrder[]; scope: OwnerPredicate }> {
-        let where: FindOptionsWhere<SalesOrder> | undefined;
-        if (statuses && statuses.length) {
-            const valid = Object.values(SalesOrderStatus) as string[];
-            const bad = statuses.filter((st) => !valid.includes(st));
-            if (bad.length) {
-                throw new BadRequestException(`Trạng thái đơn hàng không hợp lệ: ${bad.join(', ')}`);
-            }
-            where = { status: In(statuses as SalesOrderStatus[]) };
+    async findAll(actor?: ScopeActor | null, opts?: { lite?: boolean; status?: string[] }) {
+        const statuses = opts?.status ?? [];
+        const bad = statuses.filter(st => !salesListStatuses.has(st));
+        if (bad.length) {
+            throw new BadRequestException(`Trạng thái đơn hàng không hợp lệ: ${bad.join(', ')}`);
         }
-
-        const scope: OwnerPredicate = actor !== undefined
+        const scope = actor !== undefined
             ? (await this.ownerScope?.predicate(actor, 'owner')) ?? null
             : null;
-        const options: FindManyOptions<SalesOrder> = {
-            ...(where ? { where } : {}),
-            order: { order_date: 'DESC' }, // Sắp xếp theo ngày tạo mới nhất
-            relations,
-        };
-        const orders = scope
-            ? await this.orderRepo.createQueryBuilder('owner').setFindOptions(options)
-                .andWhere(scope.sql, scope.parameters).getMany()
-            : await this.orderRepo.find(options);
+        const query = this.orderRepo.createQueryBuilder('owner');
+        if (scope) query.andWhere(scope.sql, scope.parameters);
+        if (statuses.length) {
+            // MANUFACTURING_COMPLETED có thể chưa có trong enum PostgreSQL.
+            query.andWhere('CAST(owner.status AS text) IN (:...statuses)', { statuses });
+        }
+        query.orderBy(orderDayVN('owner'), 'DESC').addOrderBy('owner.id', 'DESC');
 
-        return { orders, scope };
-    }
-
-    /**
-     * Danh sách đơn hàng/báo giá. Không tham số = hành vi cũ (đầy đủ công nợ, tiến độ trả hàng).
-     * lite: bỏ tính công nợ & tiến độ trả hàng, chỉ join customer & assigned_to.
-     */
-    async findAll(actor?: ScopeActor | null, opts?: { lite?: boolean; status?: string[] }) {
-        const lite = Boolean(opts?.lite);
-        const relations = lite
-            ? ['customer', 'assigned_to']
-            : ['customer', 'customer.assigned_to', 'assigned_to'];
-        const { orders, scope } = await this.loadScopedSalesOrders(actor, relations, opts?.status);
-
-        if (lite) {
-            return orders.map(order => ({
-                ...order,
-                ...this.scopedCustomerFields(order, scope ?? null),
-                customer_name: order.customer?.name || order.customer_name || null,
-            }));
+        if (opts?.lite) {
+            const orders = await query.leftJoin('owner.customer', 'customer')
+                .leftJoin('owner.assigned_to', 'seller')
+                .select([
+                    'owner.id', 'owner.uuid', 'owner.order_code', 'owner.status', 'owner.order_date', 'owner.delivery_date',
+                    'owner.total_amount', 'owner.customer_id', 'owner.customer_name', 'owner.assigned_to_id',
+                    'customer.id', 'customer.name', 'customer.phone', 'customer.assigned_to_id',
+                    'seller.id', 'seller.full_name', 'seller.username',
+                ]).getMany();
+            return orders.map(order => {
+                const { id, uuid, order_code, status, order_date, delivery_date, total_amount, assigned_to_id, customer } = order;
+                const restricted = customer && !matchesOwner(scope, customer);
+                return {
+                    id, uuid, order_code, status, order_date, delivery_date, total_amount, assigned_to_id,
+                    assigned_to: this.toSafeOwnerSummary(order.assigned_to),
+                    customer_name: customer?.name || order.customer_name || null,
+                    ...(restricted ? { customer: { name: customer.name } } : {
+                        customer_id: order.customer_id,
+                        customer: customer && { id: customer.id, name: customer.name, phone: customer.phone },
+                    }),
+                };
+            });
         }
 
+        const orders = await query.setFindOptions({
+            relations: ['customer', 'customer.assigned_to', 'assigned_to'],
+        }).getMany();
         return this.prepareSalesOrders(orders, scope);
     }
 
@@ -2457,7 +2451,7 @@ export class SalesService {
 
         const direction = filter.sort.endsWith(':asc') ? 'ASC' : 'DESC';
         const page = filtered.clone().select('owner.id', 'id');
-        if (filter.sort.startsWith('order_date:')) page.orderBy('owner.order_date', direction);
+        if (filter.sort.startsWith('order_date:')) page.orderBy(orderDayVN('owner'), direction);
         const ids = total === 0 ? [] : (await page.addOrderBy('owner.id', direction)
             .offset((filter.page - 1) * filter.pageSize).limit(filter.pageSize)
             .getRawMany<{ id: number }>()).map(row => Number(row.id));

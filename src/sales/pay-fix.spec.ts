@@ -135,7 +135,12 @@ describe('PAY-FIX sales & sales-return guards', () => {
                     .mockResolvedValueOnce(draftRows), // prepareSalesOrders drafts
             };
             const salesService = Object.assign(Object.create(SalesService.prototype), {
-                orderRepo: { find: jest.fn().mockResolvedValue(orders) },
+                orderRepo: { createQueryBuilder: () => ({
+                    orderBy() { return this; },
+                    addOrderBy() { return this; },
+                    setFindOptions() { return this; },
+                    getMany: async () => orders,
+                }) },
                 transRepo,
             }) as SalesService;
 

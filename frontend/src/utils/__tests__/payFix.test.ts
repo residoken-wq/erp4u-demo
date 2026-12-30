@@ -117,7 +117,7 @@ describe('PAY-FIX frontend helpers', () => {
     it('SalesPayments.tsx disables amount input and displays required multi-order guidance', () => {
       const sourcePath = path.resolve(import.meta.dirname, '../../components/sales/SalesPayments.tsx');
       const source = fs.readFileSync(sourcePath, 'utf8');
-      assert.match(source, /disabled=\{isMultiOrderEdit\}/);
+      assert.match(source, /disabled=\{isMultiOrderEdit \|\| !!pendingRefund\}/);
       assert.match(source, /Tổng phiếu:/);
       assert.match(source, /Phiếu thu nhiều đơn: muốn đổi số tiền, xoá phiếu này và tạo lại/);
     });

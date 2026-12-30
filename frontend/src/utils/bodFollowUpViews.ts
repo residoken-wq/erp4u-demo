@@ -2,6 +2,10 @@ import dayjs from 'dayjs';
 import { formatVnDate, toVnDateString } from './dateUtils.ts';
 import { calculateOrderDebt, calculateOrderNetAmount } from './orderMoneyDisplay.ts';
 
+export const bodOrderStatuses = ['DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PLANNED', 'PARTIAL_DELIVERY', 'COMPLETED'];
+export const bodLeadStatuses = ['QUOTATION', 'SO_PENDING', 'SO_CONFIRMED'];
+export const bodSalesParams = { status: [...bodOrderStatuses, ...bodLeadStatuses].join(',') };
+
 export const bodViews = {
     attention: 'Cần chú ý',
     all: 'Tất cả',

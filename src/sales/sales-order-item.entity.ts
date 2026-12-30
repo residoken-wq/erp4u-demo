@@ -1,5 +1,5 @@
 import type { CostSnapshot } from '../common/cost-snapshot/snapshot';
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { SalesOrder } from './sales-order.entity';
 import { Product } from '../products/product.entity'; // Import Product Entity
 
@@ -11,6 +11,7 @@ export enum BookingStatus {
 }
 
 @Entity('sales_order_items')
+@Index('IDX_sales_order_items_order_id_position', ['order_id', 'position'])
 export class SalesOrderItem {
   @PrimaryGeneratedColumn()
   id: number;
