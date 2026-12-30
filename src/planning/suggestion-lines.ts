@@ -1,8 +1,13 @@
 import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
 import { isExportedDeliveryStatus } from '../sales/delivery-status';
-import type { SalesOrder } from '../sales/sales-order.entity';
 
-export function suggestionOrders(orders: SalesOrder[], excludeDelivered: boolean) {
+interface OrderLike {
+    pfos?: unknown[];
+    items?: any[];
+    deliveries?: any[];
+}
+
+export function suggestionOrders<T extends OrderLike>(orders: T[], excludeDelivered: boolean): T[] {
     return orders.flatMap(order => {
         if (order.pfos?.length) return [];
         const items = order.items || [];
