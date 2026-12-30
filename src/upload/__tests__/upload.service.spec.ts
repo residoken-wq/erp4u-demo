@@ -379,7 +379,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     expect(productRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({ sku: 'SP-01', tags: ['moi', 'hot'], cost_price: 800000, profit_margin: 25 }),
     );
-    expect(productRepo.update).toHaveBeenCalledWith(5, expect.objectContaining({ sku: 'SP-02', profit_margin: null }));
+    expect(productRepo.update).toHaveBeenCalledWith(5, expect.objectContaining({ sku: 'SP-02', profit_margin: 0 }));
   });
 
   describe('FIX-INV4: catalog import does not overwrite existing stock', () => {

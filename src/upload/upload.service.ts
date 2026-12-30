@@ -77,8 +77,8 @@ interface SalesImportGroup {
   receiverName: string | null;
   receiverPhone: string | null;
   shippingAddress: string | null;
-  discountRate: number;
-  vatRate: number;
+  discountRate: number | null;
+  vatRate: number | null;
   notes: string;
   items: Array<Record<string, any>>;
   validRows: number[];
@@ -184,10 +184,18 @@ export class UploadService {
     return Number.isFinite(number) ? number : NaN;
   }
 
-  private parseNumber(value: unknown, defaultVal = 0): number {
+  private optionalNumber(value: unknown): number | undefined {
     const number = this.readNumber(value);
     if (Number.isNaN(number)) throw new BadRequestException(`Số "${value}" không đúng định dạng`);
-    return number ?? defaultVal;
+    return number ?? undefined;
+  }
+
+  private parseNumber(value: unknown, defaultVal = 0): number {
+    return this.optionalNumber(value) ?? defaultVal;
+  }
+
+  private filledFields<T extends object>(fields: T): Partial<T> {
+    return Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null && v !== '')) as Partial<T>;
   }
 
   private parseDate(val: any): Date {
@@ -942,23 +950,23 @@ export class UploadService {
       const row = this.normalizeRow(rawRow);
       try {
         if (cellError) throw new BadRequestException(cellError);
-        const code = row['code'] || row['ma'] || row['manl'] || row['manguyenlieu'] || row['materialcode'];
+        const code = row['code'] ?? row['ma'] ?? row['manl'] ?? row['manguyenlieu'] ?? row['materialcode'];
         if (!code) throw new BadRequestException('Thiếu mã (Code)');
 
-        const unit = (row['unit'] || row['dvt'] || row['dvttieuhao'] || row['donvitinh'] || 'pcs').toString().trim();
-        const purchaseUnit = (row['purchaseunit'] || row['purchase_unit'] || row['dvtmua'] || row['dvtmuahang'] || unit).toString().trim();
-        const conversionFactor = this.parseNumber(row['conversionfactor'] ?? row['conversion_factor'] ?? row['heso'] ?? row['hesoquydoi'] ?? row['quydoi'], 1);
-        const costPerUnit = this.parseNumber(row['costperunit'] ?? row['cost_per_unit'] ?? row['price'] ?? row['gia'] ?? row['dongia'] ?? row['giamua'], 0);
-        const costPrice = this.parseNumber(row['costprice'] || row['cost_price'] || row['giavon'] || row['gia_von'], costPerUnit);
+        const unit = (row['unit'] ?? row['dvt'] ?? row['dvttieuhao'] ?? row['donvitinh'] ?? '').toString().trim();
+        const purchaseUnit = (row['purchaseunit'] ?? row['purchase_unit'] ?? row['dvtmua'] ?? row['dvtmuahang'] ?? '').toString().trim();
+        const conversionFactor = this.optionalNumber(row['conversionfactor'] ?? row['conversion_factor'] ?? row['heso'] ?? row['hesoquydoi'] ?? row['quydoi']);
+        const costPerUnit = this.optionalNumber(row['costperunit'] ?? row['cost_per_unit'] ?? row['price'] ?? row['gia'] ?? row['dongia'] ?? row['giamua']);
+        const costPrice = this.optionalNumber(row['costprice'] ?? row['cost_price'] ?? row['giavon'] ?? row['gia_von']);
         const parsedQtyInStock = this.extractOptionalStockQty(row);
-        const supplierName = (row['supplier'] || row['suppliername'] || row['supplier_name'] || row['ncc'] || row['nhacungcap'] || '').toString().trim() || null;
+        const supplierName = (row['supplier'] ?? row['suppliername'] ?? row['supplier_name'] ?? row['ncc'] ?? row['nhacungcap'] ?? '').toString().trim() || null;
 
         const matCode = code.toString().trim();
         const matData: Partial<Material> = {
           code: matCode,
-          name: (row['name'] || row['ten'] || row['tennguyenlieu'] || 'No Name').toString().trim(),
-          category: (row['category'] || row['nhom'] || row['nhomnguyenlieu'] || 'General').toString().trim(),
-          material_type: (row['materialtype'] || row['material_type'] || row['type'] || row['loai'] || row['loainguyenlieu'] || 'General').toString().trim(),
+          name: (row['name'] ?? row['ten'] ?? row['tennguyenlieu'] ?? '').toString().trim(),
+          category: (row['category'] ?? row['nhom'] ?? row['nhomnguyenlieu'] ?? '').toString().trim(),
+          material_type: (row['materialtype'] ?? row['material_type'] ?? row['type'] ?? row['loai'] ?? row['loainguyenlieu'] ?? '').toString().trim(),
           unit: unit,
           purchase_unit: purchaseUnit,
           conversion_factor: conversionFactor,
@@ -979,7 +987,7 @@ export class UploadService {
             existingQtyInStock: existing.quantity_in_stock,
             warnings,
           });
-          await this.materialsService.materialRepo.update(existing.id, matData);
+          await this.materialsService.materialRepo.update(existing.id, this.filledFields(matData));
         } else {
           if (parsedQtyInStock !== null && parsedQtyInStock < 0) {
             throw new BadRequestException('Số lượng tồn ban đầu không được âm');
@@ -990,7 +998,17 @@ export class UploadService {
                 ? await this.resolveDefaultWarehouseCode('MATERIAL', undefined, manager)
                 : null;
             const matRepo = manager ? manager.getRepository(Material) : this.materialsService.materialRepo;
-            const saved = await matRepo.save({ ...matData, quantity_in_stock: 0 });
+            const saved = await matRepo.save({
+              ...matData,
+              name: matData.name || 'No Name',
+              category: matData.category || 'General',
+              material_type: matData.material_type || 'General',
+              unit: unit || 'pcs',
+              purchase_unit: purchaseUnit || unit || 'pcs',
+              conversion_factor: conversionFactor ?? 1,
+              ...(canWriteCost ? { cost_per_unit: costPerUnit ?? 0, cost_price: costPrice ?? costPerUnit ?? 0 } : {}),
+              quantity_in_stock: 0,
+            });
             await this.applyNewItemOpeningStock({
               itemType: 'MATERIAL',
               itemId: saved.id,
@@ -1022,16 +1040,16 @@ export class UploadService {
       const row = this.normalizeRow(rawRow);
       try {
         if (cellError) throw new BadRequestException(cellError);
-        const sku = row['sku'] || row['ma'] || row['masp'] || row['masanpham'] || row['productsku'];
+        const sku = row['sku'] ?? row['ma'] ?? row['masp'] ?? row['masanpham'] ?? row['productsku'];
         if (!sku) throw new BadRequestException('Thiếu SKU');
 
         const attributes = {
-          color: (row['color'] || row['mau'] || row['mausac'] || '').toString().trim(),
-          size: (row['size'] || row['kichthuoc'] || row['quycachsize'] || '').toString().trim(),
-          fabric: (row['fabric'] || row['chatlieu'] || row['vai'] || '').toString().trim()
+          color: (row['color'] ?? row['mau'] ?? row['mausac'] ?? '').toString().trim(),
+          size: (row['size'] ?? row['kichthuoc'] ?? row['quycachsize'] ?? '').toString().trim(),
+          fabric: (row['fabric'] ?? row['chatlieu'] ?? row['vai'] ?? '').toString().trim()
         };
 
-        const rawTags = row['tags'] || row['tag'] || row['the'];
+        const rawTags = row['tags'] ?? row['tag'] ?? row['the'];
         let tags: string[] = [];
         if (Array.isArray(rawTags)) {
           tags = rawTags;
@@ -1039,24 +1057,24 @@ export class UploadService {
           tags = rawTags.split(',').map(t => t.trim()).filter(Boolean);
         }
 
-        const basePrice = this.parseNumber(row['baseprice'] ?? row['base_price'] ?? row['price'] ?? row['gia'] ?? row['giaban'] ?? row['dongia'], 0);
-        const costPrice = this.parseNumber(row['costprice'] ?? row['cost_price'] ?? row['giavon'] ?? row['gia_von'], 0);
-        const profitMargin = this.parseNumber(row['profitmargin'] ?? row['profit_margin'] ?? row['loinhuan'] ?? row['margin'], 0);
+        const basePrice = this.optionalNumber(row['baseprice'] ?? row['base_price'] ?? row['price'] ?? row['gia'] ?? row['giaban'] ?? row['dongia']);
+        const costPrice = this.optionalNumber(row['costprice'] ?? row['cost_price'] ?? row['giavon'] ?? row['gia_von']);
+        const profitMargin = this.optionalNumber(row['profitmargin'] ?? row['profit_margin'] ?? row['loinhuan'] ?? row['margin']);
         const parsedQtyInStock = this.extractOptionalStockQty(row);
 
-        const customerDesc = (row['customerdescription'] || row['customer_description'] || row['motakhachhang'] || row['motabaogia'] || row['mota'] || '').toString().trim() || null;
-        const processingDesc = (row['processingdescription'] || row['processing_description'] || row['motagiacong'] || row['quycachgiacong'] || '').toString().trim() || null;
-        const vatDesc = (row['vatdescription'] || row['vat_description'] || row['motavat'] || row['tenvat'] || '').toString().trim() || null;
-        const imageUrl = (row['imageurl'] || row['image_url'] || row['image'] || row['hinhanh'] || row['anh'] || '').toString().trim() || null;
-        const websiteDisplayName = (row['websitedisplayname'] || row['website_display_name'] || row['tenwebsite'] || '').toString().trim() || null;
+        const customerDesc = (row['customerdescription'] ?? row['customer_description'] ?? row['motakhachhang'] ?? row['motabaogia'] ?? row['mota'] ?? '').toString().trim() || null;
+        const processingDesc = (row['processingdescription'] ?? row['processing_description'] ?? row['motagiacong'] ?? row['quycachgiacong'] ?? '').toString().trim() || null;
+        const vatDesc = (row['vatdescription'] ?? row['vat_description'] ?? row['motavat'] ?? row['tenvat'] ?? '').toString().trim() || null;
+        const imageUrl = (row['imageurl'] ?? row['image_url'] ?? row['image'] ?? row['hinhanh'] ?? row['anh'] ?? '').toString().trim() || null;
+        const websiteDisplayName = (row['websitedisplayname'] ?? row['website_display_name'] ?? row['tenwebsite'] ?? '').toString().trim() || null;
 
         const productSku = sku.toString().trim();
         const productData: any = {
           sku: productSku,
-          name: (row['name'] || row['ten'] || row['tensp'] || row['tensanpham'] || 'No Name').toString().trim(),
-          category: (row['category'] || row['nhom'] || row['nhomsp'] || 'General').toString().trim(),
-          product_type: (row['producttype'] || row['product_type'] || row['type'] || row['loai'] || row['loaisp'] || 'Finished').toString().trim(),
-          unit: (row['unit'] || row['dvt'] || row['donvitinh'] || 'cai').toString().trim(),
+          name: (row['name'] ?? row['ten'] ?? row['tensp'] ?? row['tensanpham'] ?? '').toString().trim(),
+          category: (row['category'] ?? row['nhom'] ?? row['nhomsp'] ?? '').toString().trim(),
+          product_type: (row['producttype'] ?? row['product_type'] ?? row['type'] ?? row['loai'] ?? row['loaisp'] ?? '').toString().trim(),
+          unit: (row['unit'] ?? row['dvt'] ?? row['donvitinh'] ?? '').toString().trim(),
           base_price: basePrice,
           customer_description: customerDesc,
           processing_description: processingDesc,
@@ -1064,12 +1082,11 @@ export class UploadService {
           image_url: imageUrl,
           tags: tags,
           attributes: attributes,
-          is_active: true
         };
 
         if (canWriteCost) {
           productData.cost_price = costPrice;
-          productData.profit_margin = profitMargin > 0 ? profitMargin : null;
+          productData.profit_margin = profitMargin;
         }
 
         if (websiteDisplayName) productData.website_display_name = websiteDisplayName;
@@ -1083,10 +1100,24 @@ export class UploadService {
             existingQtyInStock: existing.quantity_in_stock,
             warnings,
           });
-          await this.productRepo.update(existing.id, productData);
+          const changes = this.filledFields(attributes);
+          if (Object.keys(changes).length) productData.attributes = { ...existing.attributes, ...changes };
+          else delete productData.attributes;
+          if (!tags.length) delete productData.tags;
+          await this.productRepo.update(existing.id, this.filledFields(productData));
         } else {
           if (parsedQtyInStock !== null && parsedQtyInStock < 0) {
             throw new BadRequestException('Số lượng tồn ban đầu không được âm');
+          }
+          productData.name ||= 'No Name';
+          productData.category ||= 'General';
+          productData.product_type ||= 'Finished';
+          productData.unit ||= 'cai';
+          productData.base_price ??= 0;
+          productData.is_active = true;
+          if (canWriteCost) {
+            productData.cost_price ??= 0;
+            productData.profit_margin = profitMargin != null && profitMargin > 0 ? profitMargin : null;
           }
           await this.runRowTransaction(this.productRepo, async (manager) => {
             const defaultWarehouse =
@@ -1185,7 +1216,8 @@ export class UploadService {
         if (cellError) throw new BadRequestException(cellError);
         const parentSku = (row['parentsku'] || row['mabosp'] || row['maspcha'] || row['mame'] || row['mabocombo'] || '').toString().trim();
         const childSku = (row['childsku'] || row['maspcon'] || row['macon'] || row['mathanhphan'] || '').toString().trim();
-        const qty = this.parseNumber(row['quantity'] || row['sl'] || row['soluong'], 1);
+        const qty = this.parseNumber(row['quantity'] ?? row['sl'] ?? row['soluong']);
+        if (qty <= 0) throw new BadRequestException('Số lượng combo (Quantity) phải lớn hơn 0');
         const sortOrder = this.parseNumber(row['sortorder'] ?? row['sort_order'] ?? row['thutu'] ?? row['order'], 0);
 
         if (!parentSku || !childSku) {
@@ -1312,18 +1344,18 @@ export class UploadService {
       const row = this.normalizeRow(rawRow);
       try {
         if (cellError) throw new BadRequestException(cellError);
-        const code = (row['code'] || row['ma'] || row['makh'] || row['makhachhang'] || '').toString().trim();
+        const code = (row['code'] ?? row['ma'] ?? row['makh'] ?? row['makhachhang'] ?? '').toString().trim();
         if (!code) throw new BadRequestException('Thiếu mã (Code)');
 
         // Chuẩn hóa Type: LEAD hoặc CUSTOMER
         let type = CustomerType.LEAD;
-        const rawType = (row['type'] || row['loai'] || '').toString().toUpperCase();
-        if (rawType.includes('CUST') || rawType.includes('KHACH') || rawType.includes('KH')) {
+        const rawType = this.removeDiacritics(String(row['type'] ?? row['loai'] ?? '').trim()).toUpperCase();
+        if (/CUST|KH/.test(rawType) && !/LEAD|TIEM ?NANG/.test(rawType)) {
           type = CustomerType.CUSTOMER;
         }
 
-        const rawPhone = (row['phone'] || row['sdt'] || row['dienthoai'] || '').toString().trim() || null;
-        const rawEmail = (row['email'] || '').toString().trim() || null;
+        const rawPhone = (row['phone'] ?? row['sdt'] ?? row['dienthoai'] ?? '').toString().trim() || null;
+        const rawEmail = (row['email'] ?? '').toString().trim() || null;
         const normalizedPhone = normalizeCustomerPhone(rawPhone);
         const phoneHash = customerPhoneHash(rawPhone);
         const normalizedEmail = normalizeCustomerEmail(rawEmail);
@@ -1372,24 +1404,24 @@ export class UploadService {
 
         const customerData: Partial<Customer> = {
           code: code,
-          name: (row['name'] || row['ten'] || row['tenkh'] || row['tenkhachhang'] || 'No Name').toString().trim(),
-          type: type,
-          lead_status: (row['leadstatus'] || row['lead_status'] || row['trangthai'] || '').toString().trim() || null,
-          lead_source: (row['leadsource'] || row['lead_source'] || row['nguon'] || '').toString().trim() || null,
+          name: (row['name'] ?? row['ten'] ?? row['tenkh'] ?? row['tenkhachhang'] ?? '').toString().trim(),
+          type: rawType ? type : undefined,
+          lead_status: (row['leadstatus'] ?? row['lead_status'] ?? row['trangthai'] ?? '').toString().trim() || null,
+          lead_source: (row['leadsource'] ?? row['lead_source'] ?? row['nguon'] ?? '').toString().trim() || null,
           phone: normalizedPhone,
           phone_hash: phoneHash,
           email: normalizedEmail,
-          address: (row['address'] || row['diachi'] || '').toString().trim() || null,
-          province: (row['province'] || row['tinh'] || row['thanhpho'] || row['tinhthanh'] || '').toString().trim() || null,
-          district: (row['district'] || row['huyen'] || row['quanhuyen'] || row['quan'] || '').toString().trim() || null,
-          tax_code: (row['taxcode'] || row['tax_code'] || row['tax'] || row['mst'] || row['masothue'] || '').toString().trim() || null,
-          legal_name: (row['legalname'] || row['legal_name'] || row['tenphapnhan'] || row['tencongty'] || '').toString().trim() || null,
-          legal_address: (row['legaladdress'] || row['legal_address'] || row['diachiphapnhan'] || row['diachixuathd'] || '').toString().trim() || null,
-          legal_representative: (row['legalrepresentative'] || row['legal_representative'] || row['nguoidaidien'] || '').toString().trim() || null,
-          einvoice_email: (row['einvoiceemail'] || row['einvoice_email'] || row['emailhoadon'] || row['emailhd'] || '').toString().trim() || null,
-          credit_limit: this.parseNumber(row['creditlimit'] ?? row['credit_limit'] ?? row['limit'] ?? row['hanmuc'] ?? row['hanmucno'], 0),
-          facebook: (row['facebook'] || row['fb'] || '').toString().trim() || null,
-          website: (row['website'] || row['web'] || '').toString().trim() || null,
+          address: (row['address'] ?? row['diachi'] ?? '').toString().trim() || null,
+          province: (row['province'] ?? row['tinh'] ?? row['thanhpho'] ?? row['tinhthanh'] ?? '').toString().trim() || null,
+          district: (row['district'] ?? row['huyen'] ?? row['quanhuyen'] ?? row['quan'] ?? '').toString().trim() || null,
+          tax_code: (row['taxcode'] ?? row['tax_code'] ?? row['tax'] ?? row['mst'] ?? row['masothue'] ?? '').toString().trim() || null,
+          legal_name: (row['legalname'] ?? row['legal_name'] ?? row['tenphapnhan'] ?? row['tencongty'] ?? '').toString().trim() || null,
+          legal_address: (row['legaladdress'] ?? row['legal_address'] ?? row['diachiphapnhan'] ?? row['diachixuathd'] ?? '').toString().trim() || null,
+          legal_representative: (row['legalrepresentative'] ?? row['legal_representative'] ?? row['nguoidaidien'] ?? '').toString().trim() || null,
+          einvoice_email: (row['einvoiceemail'] ?? row['einvoice_email'] ?? row['emailhoadon'] ?? row['emailhd'] ?? '').toString().trim() || null,
+          credit_limit: this.optionalNumber(row['creditlimit'] ?? row['credit_limit'] ?? row['limit'] ?? row['hanmuc'] ?? row['hanmucno']),
+          facebook: (row['facebook'] ?? row['fb'] ?? '').toString().trim() || null,
+          website: (row['website'] ?? row['web'] ?? '').toString().trim() || null,
         };
 
         const existing = await this.customerRepo.findOne({ where: { code: customerData.code } });
@@ -1400,8 +1432,11 @@ export class UploadService {
               { date: new Date(), note: `Cảnh báo import: ${customerWarnings.join('; ')}`, user: 'Import' }
             ];
           }
-          await this.customerRepo.update(existing.id, customerData);
+          await this.customerRepo.update(existing.id, this.filledFields(customerData));
         } else {
+          customerData.name ||= 'No Name';
+          customerData.type ??= CustomerType.LEAD;
+          customerData.credit_limit ??= 0;
           customerData.current_debt = 0;
           if (customerWarnings.length > 0) {
             customerData.history = [
@@ -1420,6 +1455,15 @@ export class UploadService {
 
   // 6. IMPORT SUPPLIERS
   async importSuppliers(buffer: Buffer) {
+    const supplierTypes = new Map<string, SupplierType>([
+      ['MATERIAL', SupplierType.MATERIAL], ['VATTU', SupplierType.MATERIAL],
+      ['NGUYENLIEU', SupplierType.MATERIAL], ['NGUYENPHULIEU', SupplierType.MATERIAL], ['NPL', SupplierType.MATERIAL], ['NGUYENVATLIEU', SupplierType.MATERIAL],
+      ['PROCESSING', SupplierType.PROCESSING], ['PROCESS', SupplierType.PROCESSING], ['GIACONG', SupplierType.PROCESSING],
+      ['LOGISTICS', SupplierType.LOGISTICS], ['LOGISTIC', SupplierType.LOGISTICS], ['VANCHUYEN', SupplierType.LOGISTICS],
+      ['SERVICE', SupplierType.SERVICE], ['DICHVU', SupplierType.SERVICE],
+      ['MIX', SupplierType.MIX], ['HONHOP', SupplierType.MIX],
+      ['OTHER', SupplierType.OTHER], ['KHAC', SupplierType.OTHER],
+    ]);
     const { rows } = await this.readExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
@@ -1428,35 +1472,39 @@ export class UploadService {
       const row = this.normalizeRow(rawRow);
       try {
         if (cellError) throw new BadRequestException(cellError);
-        const code = (row['code'] || row['ma'] || row['mancc'] || row['manhacungcap'] || '').toString().trim();
+        const code = (row['code'] ?? row['ma'] ?? row['mancc'] ?? row['manhacungcap'] ?? '').toString().trim();
         if (!code) throw new BadRequestException('Thiếu mã (Code)');
 
-        let type = SupplierType.MATERIAL;
-        const rawType = (row['type'] || row['loai'] || '').toString().toUpperCase();
-        if (rawType.includes('PROCESS') || rawType.includes('GIA CONG') || rawType.includes('GIACONG')) type = SupplierType.PROCESSING;
-        else if (rawType.includes('LOGISTIC') || rawType.includes('VAN CHUYEN')) type = SupplierType.LOGISTICS;
-        else if (rawType.includes('SERVICE') || rawType.includes('DICH VU')) type = SupplierType.SERVICE;
-        else if (rawType.includes('MIX')) type = SupplierType.MIX;
-        else if (rawType.includes('OTHER') || rawType.includes('KHAC')) type = SupplierType.OTHER;
+        const rawType = this.removeDiacritics(String(row['type'] ?? row['loai'] ?? ''))
+          .toUpperCase().replace(/\s+/g, '');
+        // Khớp đúng trước, sau đó nhận cụm có kèm chữ khác như "Gia công in".
+        const type = supplierTypes.get(rawType)
+          ?? (rawType ? [...supplierTypes].find(([name]) => rawType.includes(name))?.[1] : undefined);
+        if (rawType && !type) {
+          throw new BadRequestException('Loại NCC hợp lệ: Vật tư (MATERIAL), Gia công (PROCESSING), Vận chuyển (LOGISTICS), Dịch vụ (SERVICE), Hỗn hợp (MIX), Khác (OTHER)');
+        }
 
         const supplierData: Partial<Supplier> = {
           code: code,
-          name: (row['name'] || row['ten'] || row['tenncc'] || row['tennhacungcap'] || 'No Name').toString().trim(),
-          type: type,
-          phone: (row['phone'] || row['sdt'] || row['dienthoai'] || '').toString().trim() || null,
-          email: (row['email'] || '').toString().trim() || null,
-          address: (row['address'] || row['diachi'] || '').toString().trim() || null,
-          tax_code: (row['taxcode'] || row['tax_code'] || row['tax'] || row['mst'] || row['masothue'] || '').toString().trim() || null,
-          legal_name: (row['legalname'] || row['legal_name'] || row['tenphapnhan'] || row['tencongty'] || '').toString().trim() || null,
-          vat_address: (row['vataddress'] || row['vat_address'] || row['diachivat'] || row['diachixuathd'] || '').toString().trim() || null,
-          note: (row['note'] || row['ghichu'] || row['ghi_chu'] || '').toString().trim() || null,
-          debt: this.parseNumber(row['debt'] ?? row['congno'] ?? row['du_no'], 0)
+          name: (row['name'] ?? row['ten'] ?? row['tenncc'] ?? row['tennhacungcap'] ?? '').toString().trim(),
+          type,
+          phone: (row['phone'] ?? row['sdt'] ?? row['dienthoai'] ?? '').toString().trim() || null,
+          email: (row['email'] ?? '').toString().trim() || null,
+          address: (row['address'] ?? row['diachi'] ?? '').toString().trim() || null,
+          tax_code: (row['taxcode'] ?? row['tax_code'] ?? row['tax'] ?? row['mst'] ?? row['masothue'] ?? '').toString().trim() || null,
+          legal_name: (row['legalname'] ?? row['legal_name'] ?? row['tenphapnhan'] ?? row['tencongty'] ?? '').toString().trim() || null,
+          vat_address: (row['vataddress'] ?? row['vat_address'] ?? row['diachivat'] ?? row['diachixuathd'] ?? '').toString().trim() || null,
+          note: (row['note'] ?? row['ghichu'] ?? row['ghi_chu'] ?? '').toString().trim() || null,
+          debt: this.optionalNumber(row['debt'] ?? row['congno'] ?? row['du_no'])
         };
 
         const existing = await this.supplierRepo.findOne({ where: { code: supplierData.code } });
         if (existing) {
-          await this.supplierRepo.update(existing.id, supplierData);
+          await this.supplierRepo.update(existing.id, this.filledFields(supplierData));
         } else {
+          supplierData.name ||= 'No Name';
+          supplierData.type ??= SupplierType.MATERIAL;
+          supplierData.debt ??= 0;
           await this.supplierRepo.save(supplierData);
         }
         count++;
@@ -1477,7 +1525,8 @@ export class UploadService {
    */
   private async analyzeSalesOrderImport(buffer: Buffer, actor: ScopeActor | null): Promise<SalesImportAnalysis> {
     const { date1904, rows } = await this.readExcelSheet(buffer);
-    const groups = new Map<string, SalesImportGroup>();
+    const groups: SalesImportGroup[] = [];
+    const groupsByKey = new Map<string, SalesImportGroup[]>();
     const errors: SalesImportError[] = [];
     const warnings: SalesImportWarning[] = [];
     const rowSignatures = new Map<string, number[]>();
@@ -1511,11 +1560,11 @@ export class UploadService {
         const qty = this.readNumber(rawQty) ?? 0;
         const price = this.readNumber(row['unitprice'] ?? row['dongia'] ?? row['gia'] ?? row['price']) ?? 0;
 
-        const receiverName = (row['receivername'] || row['nguoinhan'] || row['tennguoinhan'] || '').toString().trim() || null;
-        const receiverPhone = (row['receiverphone'] || row['sdtnhan'] || row['dienthoainhan'] || '').toString().trim() || null;
+        const receiverName = (row['receivername'] ?? row['nguoinhan'] ?? row['tennguoinhan'] ?? '').toString().trim() || null;
+        const receiverPhone = (row['receiverphone'] ?? row['sdtnhan'] ?? row['dienthoainhan'] ?? '').toString().trim() || null;
         const shippingAddress = (row['shippingaddress'] || row['diachigiao'] || row['diachi_giao'] || '').toString().trim() || null;
-        const discountRate = this.readNumber(row['discountrate'] ?? row['discount'] ?? row['chietkhau'] ?? row['ck']) ?? 0;
-        const vatRate = this.readNumber(row['vatrate'] ?? row['vat'] ?? row['thuevat'] ?? row['thue']) ?? 0;
+        const discountRate = this.readNumber(row['discountrate'] ?? row['discount'] ?? row['chietkhau'] ?? row['ck']);
+        const vatRate = this.readNumber(row['vatrate'] ?? row['vat'] ?? row['thuevat'] ?? row['thue']);
         const orderNotes = (row['ordernote'] || row['notes'] || row['ghichu'] || row['ghichudon'] || '').toString().trim();
 
         const variantColor = (row['variantcolor'] || row['color'] || row['mau'] || row['mausac'] || '').toString().trim() || null;
@@ -1523,35 +1572,51 @@ export class UploadService {
         const vatContent = (row['vatcontent'] || row['noidungvat'] || '').toString().trim() || null;
 
         const dateKey = orderDate ? toBusinessDate(orderDate) : `invalid:${String(rawOrderDate)}`;
-        const key = `${customerCode}_${dateKey}_${shippingAddress || ''}_${orderNotes}`;
+        const baseKey = JSON.stringify([customerCode, dateKey, shippingAddress, orderNotes]);
+        const sameKey = groupsByKey.get(baseKey) ?? [];
+        const latest = sameKey[sameKey.length - 1];
+        const differs = (a: unknown, b: unknown) =>
+          a != null && b != null && !Number.isNaN(a) && !Number.isNaN(b) && a !== b;
+        const matches = (g: SalesImportGroup) => !(
+          differs(g.receiverName, receiverName) || differs(g.receiverPhone, receiverPhone) ||
+          differs(g.deliveryDate && toBusinessDate(g.deliveryDate), deliveryDate && toBusinessDate(deliveryDate)) ||
+          differs(g.discountRate, discountRate) || differs(g.vatRate, vatRate)
+        );
+        // Ưu tiên đơn gần nhất, rồi tới đơn trước đó khớp thông tin (file ghi xen kẽ nhiều người nhận).
+        const matched = [...sameKey].reverse().find(matches);
+        const previous = matched ?? latest;
+        const split = !!latest && !matched;
+        // Người nhận mới thì không lấy SĐT của người nhận trước.
+        const newReceiver = differs(previous?.receiverName, receiverName);
+        // Kế thừa cả khi tách đơn. Giữ null để phân biệt ô trống với mức 0 đã nhập.
+        const shared = {
+          receiverName: receiverName ?? previous?.receiverName ?? null,
+          receiverPhone: receiverPhone ?? (newReceiver ? null : previous?.receiverPhone) ?? null,
+          deliveryDate: deliveryDate ?? previous?.deliveryDate ?? null,
+          discountRate: (Number.isNaN(discountRate) ? null : discountRate) ?? previous?.discountRate ?? null,
+          vatRate: (Number.isNaN(vatRate) ? null : vatRate) ?? previous?.vatRate ?? null,
+        };
+        let group: SalesImportGroup;
+        if (!previous || split) {
+          group = {
+            key: split ? `${baseKey}#${rowIdx}` : baseKey,
+            customerCode, orderDate, shippingAddress, notes: orderNotes, ...shared,
+            items: [], validRows: [], errorRows: [],
+          };
+          groups.push(group);
+          groupsByKey.set(baseKey, [...sameKey, group]);
+        } else {
+          group = Object.assign(previous, shared);
+        }
 
         // Dòng lặp y hệt trong file (so trên giá trị đã chuẩn hoá của mọi cột dùng để tạo đơn).
         const signature = JSON.stringify([
-          key, sku, qty, price, deliveryDate ? deliveryDate.toISOString() : String(deliveryDateVal ?? ''),
-          receiverName, receiverPhone, discountRate, vatRate, variantColor, itemNote, vatContent,
+          group.key, sku, qty, price, group.deliveryDate,
+          group.receiverName, group.receiverPhone, group.discountRate, group.vatRate, variantColor, itemNote, vatContent,
         ]);
         const sameRows = rowSignatures.get(signature);
         if (sameRows) sameRows.push(rowIdx);
         else rowSignatures.set(signature, [rowIdx]);
-
-        if (!groups.has(key)) {
-          groups.set(key, {
-            key,
-            customerCode,
-            orderDate,
-            deliveryDate: deliveryDate ?? null,
-            receiverName,
-            receiverPhone,
-            shippingAddress,
-            discountRate,
-            vatRate,
-            notes: orderNotes,
-            items: [],
-            validRows: [],
-            errorRows: [],
-          });
-        }
-        const group = groups.get(key)!;
 
         const rowProblems: string[] = cellError ? [cellError] : [];
         if ([price, discountRate, vatRate].some(Number.isNaN)) rowProblems.push('Đơn giá, chiết khấu hoặc VAT không đúng định dạng số');
@@ -1607,7 +1672,7 @@ export class UploadService {
     const ownerFilter = ownerId ? { assigned_to_id: ownerId } : {};
     const orders: SalesImportOrder[] = [];
     const customerCache = new Map<string, any>();
-    for (const group of groups.values()) {
+    for (const group of groups) {
       // Đơn không còn dòng hợp lệ: lỗi đã báo theo từng dòng.
       if (group.validRows.length === 0) continue;
       if (group.errorRows.length > 0) {
@@ -1639,8 +1704,8 @@ export class UploadService {
         // Cùng công thức createOrder dùng (giá theo file cho đơn ERP) ⇒ tổng tạm tính khớp tổng khi ghi.
         const totals = calculateOrderTotals({
           items: group.items,
-          discount_rate: group.discountRate,
-          vat_rate: group.vatRate,
+          discount_rate: group.discountRate ?? 0,
+          vat_rate: group.vatRate ?? 0,
           shipping_fee: 0,
         });
         const orderDate = group.orderDate as Date;
@@ -1672,8 +1737,8 @@ export class UploadService {
             receiver_name: group.receiverName || customer.name,
             receiver_phone: group.receiverPhone || customer.phone,
             shipping_address: group.shippingAddress || customer.address,
-            discount_rate: group.discountRate,
-            vat_rate: group.vatRate,
+            discount_rate: group.discountRate ?? 0,
+            vat_rate: group.vatRate ?? 0,
             note: group.notes,
             items: group.items,
           },
@@ -1859,22 +1924,26 @@ export class UploadService {
           ImageUrl: ''
         }
       ];
+      sampleData.push({
+        SKU: 'COMBO_MAU_01', Name: 'Bộ sản phẩm Demo 01', Category: 'Sản Phẩm Mẫu',
+        Type: 'Finished', Unit: 'bộ', BasePrice: 350000, Qty: 0,
+      });
     } else if (type === 'boms') {
       headers = ['ProductSKU', 'MaterialCode', 'Quantity', 'Waste', 'Note'];
       sampleData = [
         {
           ProductSKU: 'SP_MAU_A_01',
-          MaterialCode: 'VL_MAU_01',
+          MaterialCode: 'VAI_COTTON_TRANG',
           Quantity: 1.5,
           Waste: 2,
           Note: 'Nguyên liệu chính sản xuất mẫu'
         },
         {
           ProductSKU: 'SP_MAU_A_01',
-          MaterialCode: 'PK_MAU_02',
+          MaterialCode: 'GON_TAM_2P',
           Quantity: 1.0,
           Waste: 1,
-          Note: 'Phụ kiện lắp ráp sản phẩm mẫu'
+          Note: 'Gòn lót sản phẩm mẫu'
         }
       ];
     } else if (type === 'combos') {
@@ -1915,6 +1984,13 @@ export class UploadService {
           CreditLimit: 50000000,
           Facebook: '',
           Website: 'demo.local'
+        },
+        {
+          Code: 'KH002',
+          Name: 'Khách hàng Demo 02',
+          Type: 'CUSTOMER',
+          Phone: '0900000003',
+          Email: 'demo02@example.com',
         },
         {
           Code: 'LEAD001',
