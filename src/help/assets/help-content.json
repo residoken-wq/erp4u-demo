@@ -9706,8 +9706,8 @@
         "frontend/src/components/products/ProductVariantsTab.tsx:137",
         "frontend/src/components/products/ProductVariantsTab.tsx:194",
         "frontend/src/components/products/ProductVariantsTab.tsx:221",
-        "src/products/products.service.ts:1412",
-        "src/products/products.service.ts:1422"
+        "src/products/products.service.ts:1435",
+        "src/products/products.service.ts:1445"
       ],
       "related": [
         "PRD-001",
@@ -9771,7 +9771,7 @@
         "frontend/src/pages/ProductsPage.tsx:885",
         "frontend/src/pages/ProductsPage.tsx:1156",
         "frontend/src/pages/ProductsPage.tsx:1255",
-        "src/products/products.service.ts:1597"
+        "src/products/products.service.ts:1622"
       ],
       "related": [
         "PRD-001",
@@ -9839,10 +9839,10 @@
         "frontend/src/pages/ProductsPage.tsx:316",
         "frontend/src/pages/ProductsPage.tsx:1258",
         "frontend/src/pages/ProductsPage.tsx:1947",
-        "frontend/src/components/products/ProductRoutingTab.tsx:63",
-        "frontend/src/components/products/ProductRoutingTab.tsx:93",
-        "frontend/src/components/products/ProductRoutingTab.tsx:103",
-        "frontend/src/components/products/ProductRoutingTab.tsx:128",
+        "frontend/src/components/products/ProductRoutingTab.tsx:70",
+        "frontend/src/components/products/ProductRoutingTab.tsx:100",
+        "frontend/src/components/products/ProductRoutingTab.tsx:110",
+        "frontend/src/components/products/ProductRoutingTab.tsx:135",
         "src/processes/processes.controller.ts:8",
         "src/processes/processes.controller.ts:12"
       ],
@@ -10573,9 +10573,9 @@
         "src/products/products.controller.ts:474",
         "src/products/products.controller.ts:476",
         "frontend/src/pages/ProductionRoutePage.tsx:49",
-        "frontend/src/pages/ProductionRoutePage.tsx:100",
-        "frontend/src/pages/ProductionRoutePage.tsx:111",
-        "frontend/src/pages/ProductionRoutePage.tsx:123",
+        "frontend/src/pages/ProductionRoutePage.tsx:105",
+        "frontend/src/pages/ProductionRoutePage.tsx:116",
+        "frontend/src/pages/ProductionRoutePage.tsx:128",
         "frontend/src/pages/ProductionRoutePage.tsx:12"
       ],
       "related": [
@@ -25039,7 +25039,7 @@
         "frontend/src/components/designs/DesignOrderDetail.tsx:39",
         "frontend/src/components/designs/DesignOrderList.tsx:20",
         "src/auth/default-group-templates.ts:74",
-        "frontend/src/pages/ProductionRoutePage.tsx:111",
+        "frontend/src/pages/ProductionRoutePage.tsx:116",
         "frontend/src/pages/SuppliersPage.tsx:666",
         "frontend/src/pages/SuppliersPage.tsx:687",
         "frontend/src/pages/QCPage.tsx:113",

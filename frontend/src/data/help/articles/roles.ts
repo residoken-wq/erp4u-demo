@@ -337,7 +337,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/components/designs/DesignOrderDetail.tsx:39',
             'frontend/src/components/designs/DesignOrderList.tsx:20',
             'src/auth/default-group-templates.ts:74',
-            'frontend/src/pages/ProductionRoutePage.tsx:111',
+            'frontend/src/pages/ProductionRoutePage.tsx:116',
             'frontend/src/pages/SuppliersPage.tsx:666',
             'frontend/src/pages/SuppliersPage.tsx:687',
             'frontend/src/pages/QCPage.tsx:113',
