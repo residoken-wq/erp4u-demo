@@ -1,6 +1,7 @@
 import { PurchasingService } from '../purchasing.service';
 import { FilesService } from '../../files/files.service';
-import { POType } from '../entities/purchase-order.entity';
+import { POStatus, POType } from '../entities/purchase-order.entity';
+import { Not } from 'typeorm';
 import {
   toSupplierPortalMaterial,
   toSupplierPortalOutsourcingMaterial,
@@ -529,5 +530,41 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     expect(sanitizedNested.name).toBe('NPL Nested');
     expect(sanitizedNested.sku).toBe('NPL-1');
     expect(sanitizedNested.unit).toBe('Kg');
+  });
+
+  it('excludes DRAFT POs from supplier portal list while keeping direct DRAFT PO link behavior', async () => {
+    const supplier = { id: 7, uuid: 'sup-uuid-7', name: 'NCC Demo', code: 'NCC-07' };
+    const draftPo = {
+      id: 41,
+      uuid: 'po-draft-uuid',
+      po_code: 'PO-DRAFT-01',
+      status: POStatus.DRAFT,
+      type: POType.MATERIAL,
+      created_at: new Date('2026-12-01'),
+      total_amount: 100000,
+      items: [],
+    };
+    const sentPo = { ...draftPo, id: 42, uuid: 'po-sent-uuid', po_code: 'PO-SENT-01', status: POStatus.SENT };
+    const confirmedPo = { ...draftPo, id: 43, uuid: 'po-conf-uuid', po_code: 'PO-CONF-01', status: POStatus.CONFIRMED };
+
+    mockManager.findOne.mockResolvedValueOnce(supplier);
+    mockManager.find.mockResolvedValueOnce([]);
+    mockPoRepo.find.mockResolvedValueOnce([draftPo, sentPo, confirmedPo]);
+
+    const dashboard = await service.getSupplierPortalData('sup-uuid-7');
+
+    expect(mockPoRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          supplier_id: 7,
+          status: Not(POStatus.DRAFT),
+        }),
+      }),
+    );
+    expect(dashboard.pos.map((po: any) => po.po_code)).toEqual(['PO-SENT-01', 'PO-CONF-01']);
+
+    mockPoRepo.findOne.mockResolvedValueOnce(draftPo);
+    const direct = await service.getByUuid('po-draft-uuid');
+    expect(direct).toMatchObject({ po_code: 'PO-DRAFT-01', status: POStatus.DRAFT });
   });
 });

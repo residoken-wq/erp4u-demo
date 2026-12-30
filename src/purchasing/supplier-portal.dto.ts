@@ -150,7 +150,7 @@ export function toSupplierPortalPo(po: any, dashboard = false, files?: PortalSig
 export function toSupplierPortalDashboard(supplier: any, pos: any[], inspections: unknown[]) {
   return {
     supplier: fields(supplier, ['name', 'code']),
-    pos: pos.map(po => toSupplierPortalPo(po, true)),
+    pos: (pos || []).filter(po => po?.status !== 'DRAFT').map(po => toSupplierPortalPo(po, true)),
     qcLogs: inspections.map(row => fields(row, [
       'id', 'code', 'inspection_date', 'status', 'inspected_quantity', 'total_quantity',
       'passed_quantity', 'defect_quantity',

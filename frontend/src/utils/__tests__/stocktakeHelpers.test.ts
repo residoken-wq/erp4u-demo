@@ -292,3 +292,59 @@ it('stocktake CSV accepts a dropped trailing note but not a dropped count', () =
   const rows = parseStocktakeCsv('item_type,code,item_name,unit,book_quantity,counted_quantity,note\nPRODUCT,A,Hang,cai,5,4\nPRODUCT,B,Hang,cai,5');
   assert.deepEqual(rows.map((r) => [r.counted_quantity, Boolean(r.error)]), [[4, false], [null, true]]);
 });
+
+it('preserves leading-zero codes for Excel on export and re-imports both new and legacy CSVs', () => {
+  const lines = [
+    {
+      item_type: 'PRODUCT',
+      item_code: '00123',
+      item_name: 'Hàng mã số',
+      unit: 'cái',
+      book_quantity: 10,
+      counted_quantity: 8,
+      note: 'Kiểm đủ',
+      warehouse_code: '001',
+    },
+    {
+      item_type: 'MATERIAL',
+      item_code: '00045',
+      item_name: 'NPL mã số',
+      unit: 'kg',
+      book_quantity: 5,
+      counted_quantity: null,
+      note: '',
+      warehouse_code: 'KHO_A',
+    },
+  ];
+
+  const csv = buildStocktakeCsvSheet(lines);
+  assert.ok(csv.includes('"=""00123"""'));
+  assert.ok(csv.includes('"=""001"""'));
+  assert.ok(csv.includes('"=""00045"""'));
+
+  const reparsed = parseStocktakeCsv(csv);
+  assert.equal(reparsed[0].code, '00123');
+  assert.equal(reparsed[0].warehouse_code, '001');
+  assert.equal(reparsed[0].counted_quantity, 8);
+  assert.equal(reparsed[1].code, '00045');
+
+  const roundTrip = matchStocktakeCsvRows(reparsed, lines);
+  assert.deepEqual(roundTrip.errors, []);
+  assert.equal(roundTrip.matches.get(0)?.counted_quantity, 8);
+
+  // Legacy 4-col and 8-col CSVs without ="..." and Excel-saved plain text still work
+  const legacyCsv = [
+    'item_type,code,counted_quantity,note',
+    'PRODUCT,00123,7,File cũ',
+    'MATERIAL,"=""00045""",3,Dòng giữ công thức',
+  ].join('\n');
+  const legacyParsed = parseStocktakeCsv(legacyCsv);
+  assert.deepEqual(legacyParsed.map((r) => [r.code, r.counted_quantity, r.error]), [
+    ['00123', 7, undefined],
+    ['00045', 3, undefined],
+  ]);
+  const legacyMatched = matchStocktakeCsvRows(legacyParsed, lines);
+  assert.deepEqual(legacyMatched.errors, []);
+  assert.equal(legacyMatched.matches.get(0)?.counted_quantity, 7);
+  assert.equal(legacyMatched.matches.get(1)?.counted_quantity, 3);
+});

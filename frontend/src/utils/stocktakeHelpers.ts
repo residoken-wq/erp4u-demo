@@ -36,6 +36,23 @@ function restoreCsvText(value: string): string {
     : value;
 }
 
+const LEADING_ZERO_NUMERIC_CODE_RE = /^0\d+(?:[eE][+-]?\d+|\.\d+)?$/;
+const EXCEL_TEXT_CODE_FORMULA_RE = /^="(\d+(?:[eE][+-]?\d+|\.\d+)?)"$/;
+
+function formatStocktakeCsvCodeCell(value: unknown): string {
+  const raw = String(value ?? '');
+  if (LEADING_ZERO_NUMERIC_CODE_RE.test(raw)) {
+    return escapeCsvCell(`="${raw}"`);
+  }
+  return escapeCsvCell(value, { neutralizeFormula: true });
+}
+
+function restoreStocktakeCsvCode(rawCell: string, stripFormulaGuard: boolean): string {
+  const base = stripFormulaGuard ? restoreCsvText(rawCell) : rawCell.trim();
+  const match = EXCEL_TEXT_CODE_FORMULA_RE.exec(base.trim());
+  return match ? match[1] : base;
+}
+
 const STOCKTAKE_HEADER_TYPE_TOKENS = new Set([
   'item_type',
   'type',
@@ -113,7 +130,7 @@ export function parseStocktakeCsv(csvText: string): ParsedStocktakeCsvRow[] {
     const { text, lineNumber } = rawLines[i];
     const cells = splitCsvLine(text, delimiter);
     const itemType = parseCsvItemType(cells[0] || '');
-    const code = warehouseColIdx >= 0 ? restoreCsvText(cells[1] || '') : (cells[1] || '').trim();
+    const code = restoreStocktakeCsvCode(cells[1] || '', warehouseColIdx >= 0);
     const effectiveCountIdx =
       !looksLikeHeader && cells.length >= 6 ? 5 : countedColIdx;
     const effectiveNoteIdx =
@@ -122,7 +139,7 @@ export function parseStocktakeCsv(csvText: string): ParsedStocktakeCsvRow[] {
     const rawCountCell = (cells[effectiveCountIdx] ?? '').trim();
     const rawNote = cells[effectiveNoteIdx] ?? '';
     const note = warehouseColIdx >= 0 ? restoreCsvText(rawNote) : rawNote.trim();
-    const warehouseCode = restoreCsvText(cells[warehouseColIdx] ?? '');
+    const warehouseCode = restoreStocktakeCsvCode(cells[warehouseColIdx] ?? '', true);
 
     let countedQty: number | null = null;
     let error: string | undefined;
@@ -287,17 +304,18 @@ export function buildStocktakeCsvSheet(
   const header = 'item_type,code,item_name,unit,book_quantity,counted_quantity,note,warehouse_code';
   const rows = (lines || []).map((l) =>
     [
-      l.item_type,
-      l.item_code || '',
-      l.item_name || '',
-      l.unit || '',
-      l.book_quantity ?? 0,
-      l.counted_quantity === null || l.counted_quantity === undefined ? '' : l.counted_quantity,
-      l.note || '',
-      l.warehouse_code || '',
-    ]
-      .map((cell) => escapeCsvCell(cell, { neutralizeFormula: true }))
-      .join(','),
+      escapeCsvCell(l.item_type, { neutralizeFormula: true }),
+      formatStocktakeCsvCodeCell(l.item_code || ''),
+      escapeCsvCell(l.item_name || '', { neutralizeFormula: true }),
+      escapeCsvCell(l.unit || '', { neutralizeFormula: true }),
+      escapeCsvCell(l.book_quantity ?? 0, { neutralizeFormula: true }),
+      escapeCsvCell(
+        l.counted_quantity === null || l.counted_quantity === undefined ? '' : l.counted_quantity,
+        { neutralizeFormula: true },
+      ),
+      escapeCsvCell(l.note || '', { neutralizeFormula: true }),
+      formatStocktakeCsvCodeCell(l.warehouse_code || ''),
+    ].join(','),
   );
   return [header, ...rows].join('\n');
 }
