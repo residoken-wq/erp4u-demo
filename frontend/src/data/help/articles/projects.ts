@@ -209,7 +209,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
@@ -403,7 +403,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-011',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],

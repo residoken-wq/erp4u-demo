@@ -54,7 +54,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ['Kinh doanh và kế toán'],
@@ -760,7 +760,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-022',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],

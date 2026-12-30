@@ -584,7 +584,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-002",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ["Người mới đăng ký hoặc quản trị viên nhận email kích hoạt"],

@@ -2044,7 +2044,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-036',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Gửi thử ZNS báo lỗi / xem nhật ký',
         category: 'ALL',
         categoryName: 'Quản trị & tích hợp',

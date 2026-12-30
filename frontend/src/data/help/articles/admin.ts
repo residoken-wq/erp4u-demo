@@ -635,7 +635,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: 'ADM-027',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         title: 'Chọn cách tính giá vốn khi nhập kho',
         category: 'ALL',
         categoryName: 'Quản trị & Tích hợp',
