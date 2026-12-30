@@ -4754,8 +4754,8 @@ export class PurchaseReturnsService {
       const recorded = order.delivery_info?.short_close?.received_payable_amount;
       if (Number.isNaN(received.get(order.id)) && recorded != null) received.set(order.id, Number(recorded));
     }
-    // A discount can put gross receipts above the PO even without a replacement.
-    // Only quantities above the ordered line demonstrate use of the replacement allowance.
+    // Phiếu nhập giá cao hơn PO cũng làm giá trị nhập vượt tổng PO dù không có nhập bù.
+    // Chỉ số lượng vượt dòng đặt mới chứng tỏ có nhập bù, khi đó không cắt về tổng PO trước khi trừ hàng trả.
     const payableReceived = new Map(received);
     for (const order of orders) {
       const gross = received.get(order.id);
