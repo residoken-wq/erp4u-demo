@@ -152,24 +152,30 @@ export class GanttService {
             });
 
             for (const prod of products) {
-                // Tìm WO matching product SKU
-                const wo = workOrders.find(w => w.product_sku === prod.sku);
-                if (wo && wo.steps && wo.steps.length > 0) {
-                    const total = wo.steps.length;
-                    const completed = wo.steps.filter(s => s.status === 'COMPLETED').length;
-                    const inProgress = wo.steps.filter(s => s.status === 'IN_PROGRESS').length;
+                const matching = workOrders.filter(w => w.product_sku === prod.sku);
+                const steps = matching.flatMap(w => w.steps || []);
+                if (steps.length > 0) {
+                    const total = steps.length;
+                    const completed = steps.filter(s => s.status === 'COMPLETED').length;
+                    const inProgress = steps.filter(s => s.status === 'IN_PROGRESS').length;
                     prod.progress = total > 0 ? Math.round(((completed + inProgress * 0.5) / total) * 100) : 0;
-                    prod.wo_status = wo.status;
+                    prod.wo_status = matching.every(w => w.status === matching[0].status)
+                        ? matching[0].status : 'IN_PROGRESS';
 
                     // Merge live step status vào steps
                     for (const step of prod.steps) {
-                        const woStep = wo.steps.find(s => s.step_name === step.step_name);
+                        const related = matching.map(w => w.steps?.find(s => s.step_name === step.step_name)).filter(Boolean);
+                        const woStep = related[0];
                         if (woStep) {
-                            step.live_status = woStep.status;
-                            step.actual_start = woStep.actual_start;
-                            step.actual_end = woStep.actual_end;
-                            step.supplier_id = woStep.supplier_id;
-                            step.step_note = woStep.note;
+                            step.live_status = related.every(s => s.status === woStep.status)
+                                ? woStep.status : 'IN_PROGRESS';
+                            const starts = related.map(s => s.actual_start).filter(Boolean).sort();
+                            const ends = related.map(s => s.actual_end).filter(Boolean).sort();
+                            step.actual_start = starts[0] ?? woStep.actual_start;
+                            step.actual_end = related.length === 1 ? woStep.actual_end
+                                : ends.length === related.length ? ends[ends.length - 1] : null;
+                            step.supplier_id = related.every(s => s.supplier_id === woStep.supplier_id) ? woStep.supplier_id : null;
+                            step.step_note = related.length === 1 ? woStep.note : related.map(s => s.note).filter(Boolean).join('\n');
                         }
                     }
                 } else {

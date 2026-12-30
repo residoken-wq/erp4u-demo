@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import React, { useState, useMemo } from 'react';
 import { Table, Button, Modal, Form, Input, Select, DatePicker, InputNumber, Row, Col, Tag, message, Divider, Space, Popconfirm, Checkbox, Grid, Alert } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, DollarOutlined, CheckCircleOutlined } from '@ant-design/icons';
@@ -12,13 +13,14 @@ import { companyBrand } from '../../utils/companyBrandHelper';
 const { Option } = Select;
 
 interface Props {
+    employeeState?: OptionsState;
     employees: any[];
     payslips: any[];
     onRefresh: () => void;
     paymentOnly?: boolean;
 }
 
-const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOnly = false }) => {
+const PayslipTab: React.FC<Props> = ({ employees, employeeState, payslips, onRefresh, paymentOnly = false }) => {
     const canPayPayslip = usePermission('FINANCE', 'create');
     const { canCreate, canUpdate, canDelete } = usePermission('HR');
     const canUpdateHr = !paymentOnly && canUpdate;
@@ -304,7 +306,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                 />}
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
-                        <Select onChange={async (id) => {
+                        <Select notFoundContent={<EmptyOptionsHint {...employeeState} hasOptions={employees.length > 0} label="nhân viên" to="/hr" />} onChange={async (id) => {
                             const emp = employees.find(e => e.id === id);
                             if (emp) {
                                 form.setFieldsValue({ base_salary: emp.base_salary });

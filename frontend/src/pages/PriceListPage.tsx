@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../components/common/EmptyOptionsHint';
 import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography, Tooltip, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined, ExperimentOutlined } from '@ant-design/icons';
@@ -20,6 +21,7 @@ const { Title } = Typography;
 const PriceListsPage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [priceLists, setPriceLists] = useState<any[]>([]);
+    const [productState, setProductState] = useState<OptionsState>({ loading: true });
     const [products, setProducts] = useState<any[]>([]);
     const canViewGroups = usePermission('USERS', 'view');
     const canCreate = usePermission('SALES', 'create');
@@ -88,9 +90,12 @@ const PriceListsPage: React.FC = () => {
 
     useEffect(() => {
         if (!canCreate) return;
+        setProductState({ loading: true });
         api.get('/lookups/products').then(({ data }) => {
+            setProductState({});
             setProducts(data.map((p: any) => ({ id: p.id, label: p.sku + ' - ' + p.name, value: p.sku })));
         }).catch((e) => {
+            setProductState({ error: true });
             if (!isRequestTimeoutError(e)) message.error('Lỗi tải sản phẩm áp dụng');
         });
     }, [canCreate]);
@@ -356,6 +361,7 @@ const PriceListsPage: React.FC = () => {
                                 <Form.Item name="product_sku" label="Sản phẩm áp dụng" rules={[{ required: true }]}>
                                     <Select
                                         showSearch
+                                        notFoundContent={<EmptyOptionsHint {...productState} hasOptions={products.length > 0} label="sản phẩm" to="/products" />}
                                         options={products}
                                         placeholder="Tìm kiếm SKU hoặc tên sản phẩm..."
                                         optionFilterProp="label"

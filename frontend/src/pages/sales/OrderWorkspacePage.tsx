@@ -14,6 +14,7 @@ const catalogLabels = { products: 'sản phẩm', customers: 'khách hàng', use
 function useCatalog(name: keyof typeof catalogLabels) {
     const [items, setItems] = useState<any[]>([]);
     const [failed, setFailed] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
@@ -30,6 +31,7 @@ function useCatalog(name: keyof typeof catalogLabels) {
                 return;
             }
             setItems(name === 'products' ? mapSalesProductCatalog(data) : data);
+            setLoaded(true);
         }).catch(() => {
             if (!controller.signal.aborted) setFailed(true);
         });
@@ -40,7 +42,7 @@ function useCatalog(name: keyof typeof catalogLabels) {
         setFailed(false);
         setAttempt(value => value + 1);
     };
-    return { items, failed, retry, label: catalogLabels[name] };
+    return { items, loaded, failed, retry, label: catalogLabels[name] };
 }
 
 const OrderWorkspacePage: React.FC = () => {
@@ -144,6 +146,7 @@ const OrderWorkspace: React.FC<{ id: string }> = ({ id }) => {
                 }}
                 initialData={order}
                 customers={customers.items}
+                customerState={{ loading: !customers.loaded && !customers.failed, error: customers.failed }}
                 products={products.items}
                 users={users.items}
                 isQuotation={order.status === 'QUOTATION'}

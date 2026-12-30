@@ -27,6 +27,7 @@ const QuoteEditor: React.FC<{ id?: string }> = ({ id }) => {
     const [error, setError] = useState<LoadError>(null);
     const [products, setProducts] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]);
+    const [customersFailed, setCustomersFailed] = useState(false);
     const [users, setUsers] = useState<any[]>([]);
 
     const goBack = useCallback(() => {
@@ -60,13 +61,14 @@ const QuoteEditor: React.FC<{ id?: string }> = ({ id }) => {
             if (!initial) return true;
             const [resProd, resCust, resUsers] = await Promise.all([
                 api.get('/products').catch(() => ({ data: [] })),
-                api.get('/customers?lite=1').catch(() => ({ data: [] })),
+                api.get('/customers?lite=1').catch(() => ({ data: null })),
                 api.get('/lookups/users').catch(() => ({ data: [] })),
             ]);
             if (!current()) return false;
             if (Array.isArray(resProd.data)) {
                 setProducts(mapSalesProductCatalog(resProd.data));
             }
+            setCustomersFailed(!Array.isArray(resCust.data));
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);
             return true;
@@ -126,6 +128,7 @@ const QuoteEditor: React.FC<{ id?: string }> = ({ id }) => {
                 }}
                 initialData={order || undefined}
                 customers={customers}
+                customerState={{ error: customersFailed }}
                 products={products}
                 users={users}
                 isQuotation

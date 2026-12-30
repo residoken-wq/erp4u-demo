@@ -180,6 +180,7 @@ export class PurchasingService {
     }
 
     async createPO(data: any) {
+        if (!String(data?.po_code ?? '').trim()) throw new BadRequestException('Vui lòng nhập mã đơn mua hàng');
         await this.assertPoCatalogActive(data?.supplier_id, Array.isArray(data?.items) ? data.items : []);
         const vatRate =
             data.vat_rate !== undefined && data.vat_rate !== null
@@ -274,6 +275,8 @@ export class PurchasingService {
         });
         if (!po) return null;
         if (!po.items) return { ...po, remaining_amount: Math.max(0, await this.getPoNetPayable(po)) };
+        // Hai dòng cùng mã chỉ khác giá: thứ tự phải ổn định để người nhận hàng không nhầm dòng.
+        po.items.sort((a, b) => a.id - b.id);
 
         // --- MỚI: Recover Missing Product (Legacy Data Fix) ---
         // Some Outsourcing POs created before 02/01/2026 might miss product_id

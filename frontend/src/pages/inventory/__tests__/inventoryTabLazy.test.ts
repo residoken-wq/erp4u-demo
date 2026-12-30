@@ -288,6 +288,7 @@ async function loadInventoryPage(opts: {
             default: permProvider,
             __esModule: true,
         },
+        '../components/common/EmptyOptionsHint': { default: () => null, __esModule: true },
         '../components/common/catalogStatus': { CatalogInactiveTag: () => null },
         '../utils/stateGuards': stateGuards,
         './inventory/inventoryTabState': tabState,

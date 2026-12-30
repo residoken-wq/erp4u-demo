@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../components/common/EmptyOptionsHint';
 import { resolveVoucherAttempt, type VoucherAttempt } from '../utils/paymentRequestId';
 import { defaultExternalOrder, orderKind } from '../utils/orderVoucher';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
@@ -65,7 +66,9 @@ const FinancePage: React.FC = () => {
     const { isEnabled } = useEntitlements();
     const [transactions, setTransactions] = useState<any[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
+    const [customerState, setCustomerState] = useState<OptionsState>({ loading: true });
     const [customers, setCustomers] = useState<any[]>([]); // <--- New State
+    const [supplierState, setSupplierState] = useState<OptionsState>({ loading: true });
     const [suppliers, setSuppliers] = useState<any[]>([]); // <--- New State
     const [projects, setProjects] = useState<any[]>([]); 
     const [salesOrders, setSalesOrders] = useState<any[]>([]); 
@@ -196,6 +199,8 @@ const FinancePage: React.FC = () => {
 
     const fetchData = async () => {
         const request = ++badgeRequest.current;
+        setCustomerState({ loading: true });
+        setSupplierState({ loading: true });
         setLoading(true);
         try {
             const monthStr = filterMonth.format('YYYY-MM');
@@ -203,8 +208,8 @@ const FinancePage: React.FC = () => {
                 api.get(`/finance/transactions?month=${monthStr}`),
                 api.get(`/finance/categories`),
                 api.get(`/finance/summary`),
-                api.get(`/lookups/customers`).catch(() => ({ data: [] })),
-                api.get(`/lookups/suppliers`).catch(() => ({ data: [] })),
+                api.get(`/lookups/customers`).catch(() => ({ data: null })),
+                api.get(`/lookups/suppliers`).catch(() => ({ data: null })),
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
                 api.get('/sales?lite=1').catch(() => ({ data: [] })),
                 api.get('/finance/sales-returns?status=RECEIVED&count_only=1').catch(() => null),
@@ -221,6 +226,8 @@ const FinancePage: React.FC = () => {
             setLoadedMonth(monthStr);
             setCategories(Array.isArray(resCat.data) ? resCat.data : []);
             setSummary(resSum.data || { income: 0, expense: 0, balance: 0 });
+            setCustomerState({ error: !Array.isArray(resCust.data) });
+            setSupplierState({ error: !Array.isArray(resSup.data) });
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
             setProjects(Array.isArray(resProj.data) ? resProj.data : []);
@@ -237,7 +244,13 @@ const FinancePage: React.FC = () => {
             }
             setCashAccounts(Array.isArray(resAccounts.data) ? resAccounts.data : []);
             setLedgerRefreshKey(k => k + 1);
-        } catch (e) { if (!isRequestTimeoutError(e)) message.error('Lỗi tải dữ liệu'); }
+        } catch (e) {
+            if (request === badgeRequest.current) {
+                setCustomerState({ error: true });
+                setSupplierState({ error: true });
+            }
+            if (!isRequestTimeoutError(e)) message.error('Lỗi tải dữ liệu');
+        }
         setLoading(false);
     };
 
@@ -1722,6 +1735,7 @@ const FinancePage: React.FC = () => {
                             children: (
                                 <CustomerOpeningBalancesTab
                                     customers={customers}
+                                    customerState={customerState}
                                     cashAccounts={cashAccounts}
                                     canCreate={canCreate}
                                     canUpdate={canUpdate}
@@ -1779,7 +1793,7 @@ const FinancePage: React.FC = () => {
                                     </Form.Item>
                                 ) : (
                                     <Form.Item name="customer_id" label="Chọn khách hàng từ hệ thống" rules={[{ required: true, message: 'Chọn khách hàng' }]}>
-                                        <Select placeholder="Tìm kiếm khách hàng" showSearch optionFilterProp="children">
+                                        <Select notFoundContent={<EmptyOptionsHint {...customerState} hasOptions={customers.length > 0} label="khách hàng" to="/customers" />} placeholder="Tìm kiếm khách hàng" showSearch optionFilterProp="children">
                                             {customers.map(c => (
                                                 <Option key={c.id} value={c.id}>{c.name} ({c.phone})</Option>
                                             ))}
@@ -1803,7 +1817,7 @@ const FinancePage: React.FC = () => {
                                     </Form.Item>
                                 ) : (
                                     <Form.Item name="supplier_id" label="Chọn Nhà Cung Cấp / NGC" rules={[{ required: true, message: 'Chọn nhà cung cấp' }]}>
-                                        <Select placeholder="Tìm kiếm NCC" showSearch optionFilterProp="children">
+                                        <Select notFoundContent={<EmptyOptionsHint {...supplierState} hasOptions={suppliers.length > 0} label="nhà cung cấp" to="/suppliers" />} placeholder="Tìm kiếm NCC" showSearch optionFilterProp="children">
                                             {suppliers.map(s => (
                                                 <Option key={s.id} value={s.id}>
                                                     {s.name} - <Tag>{s.type}</Tag>

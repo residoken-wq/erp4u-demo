@@ -127,6 +127,12 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
   });
 
   describe('createPO & basic lookups', () => {
+    it.each([undefined, null, '', '  '])('rejects missing or blank po_code (%p)', async po_code => {
+      await expect(service.createPO({ supplier_id: 3, po_code })).rejects.toMatchObject({
+        status: 400, message: 'Vui lòng nhập mã đơn mua hàng',
+      });
+    });
+
     it('creates a DRAFT PO with calculated total_amount and zero paid_amount', async () => {
       const result = await service.createPO({
         po_code: 'PO-TEST-01',

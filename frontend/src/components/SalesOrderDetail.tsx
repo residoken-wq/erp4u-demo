@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from './common/EmptyOptionsHint';
 import { salesOrderStatus, salesOrderStatusOptions } from '../utils/salesOrderStatus';
 import { PrintButton } from './QuotationTemplate';
 import { splitSalesFooter } from '../utils/salesFooter';
@@ -68,6 +69,7 @@ interface Props {
     onClose: () => void;
     onSuccess: () => void | Promise<unknown>;
     initialData?: any;
+    customerState?: OptionsState;
     customers: any[];
     products: any[];
     productsLoading?: boolean;
@@ -135,7 +137,7 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
 };
 
 
-const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
+const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, customerState, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
     const productCatalogUnavailable = productsLoading || (productsError && products.length === 0);
     const navigate = useNavigate();
     const isPage = variant === 'page';
@@ -1840,6 +1842,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 <Form.Item name="customer_id" label="Khách hàng" rules={[{ required: true }]}>
                                     <Select
                                         showSearch
+                                        notFoundContent={<EmptyOptionsHint {...customerState} hasOptions={customers.length > 0} label="khách hàng" to="/customers" />}
                                         placeholder="Chọn KH"
                                         optionFilterProp="label"
                                         options={[

@@ -29,7 +29,19 @@ export class SuppliersService {
 
     // --- HÀM CRUD CƠ BẢN (KHÔNG THỂ THIẾU) ---
 
-    async create(data: any) { return this.supplierRepo.save(this.supplierRepo.create(data)); }
+    async create(data: any) {
+        if (!String(data?.code ?? '').trim()) throw new BadRequestException('Vui lòng nhập mã nhà cung cấp');
+        if (!String(data?.name ?? '').trim()) throw new BadRequestException('Vui lòng nhập tên nhà cung cấp');
+        try {
+            return await this.supplierRepo.save(this.supplierRepo.create(data));
+        } catch (error) {
+            const db = error?.driverError ?? error;
+            if (db?.code === '23505' && (!db.detail || /\(code\)/.test(db.detail))) {
+                throw new ConflictException('Mã nhà cung cấp đã tồn tại');
+            }
+            throw error;
+        }
+    }
     async findAll(options?: { includeInactive?: boolean; types?: string | string[]; lite?: boolean }) {
         const qb = this.supplierRepo.createQueryBuilder('s')
             .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active', 's.legal_name', 's.tax_code'])

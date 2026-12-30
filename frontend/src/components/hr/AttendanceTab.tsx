@@ -1,3 +1,4 @@
+import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import React, { useState } from 'react';
 import { Card, Row, Col, Button, Table, Tag, Space, Empty, Divider, List, Avatar, message, Modal, Form, DatePicker, TimePicker, Select, Popconfirm, Radio, Calendar, Badge, Tooltip } from 'antd';
 import { UserOutlined, LoginOutlined, LogoutOutlined, PlusOutlined, EditOutlined, DeleteOutlined, CalendarOutlined, UnorderedListOutlined } from '@ant-design/icons';
@@ -12,13 +13,14 @@ const { Option } = Select;
 interface Props {
     month: dayjs.Dayjs;
     onMonthChange: (month: dayjs.Dayjs) => void;
+    employeeState?: OptionsState;
     employees: any[];
     attendances: any[];
     payslips: any[];
     onRefresh: () => void;
 }
 
-const AttendanceTab: React.FC<Props> = ({ month, onMonthChange, employees, attendances, payslips, onRefresh }) => {
+const AttendanceTab: React.FC<Props> = ({ month, onMonthChange, employees, employeeState, attendances, payslips, onRefresh }) => {
     const [selectedEmp, setSelectedEmp] = useState<number | null>(null);
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
@@ -208,7 +210,7 @@ const AttendanceTab: React.FC<Props> = ({ month, onMonthChange, employees, atten
             <Modal title={editing ? 'Sửa chấm công' : 'Tạo chấm công thủ công'} open={modal} onCancel={() => setModal(false)} onOk={() => form.submit()} width={450}>
                 <Form form={form} layout="vertical" onFinish={handleSaveManual}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
-                        <Select>
+                        <Select notFoundContent={<EmptyOptionsHint {...employeeState} hasOptions={employees.length > 0} label="nhân viên" to="/hr" />}>
                             {employees.map(e => <Option key={e.id} value={e.id}>{e.full_name}</Option>)}
                         </Select>
                     </Form.Item>

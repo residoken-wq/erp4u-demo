@@ -12,6 +12,32 @@ describe('ActivitySubscriber', () => {
         subscriber = new ActivitySubscriber({ subscribers: [] } as unknown as DataSource);
     });
 
+    it('uses primary column order on insert, update and removal, including zero', async () => {
+        const databaseEntity = { request_key: 'demo', customer_id: 0, label: 'old' };
+        const event = {
+            manager, databaseEntity,
+            metadata: { ...metadata, primaryColumns: [{ propertyName: 'customer_id' }, { propertyName: 'request_key' }] },
+        };
+        await subscriber.afterInsert({ ...event, entity: databaseEntity } as any);
+        await subscriber.afterUpdate({ ...event, entity: { label: 'new' }, updatedColumns: [{ propertyName: 'label' }] } as any);
+        await subscriber.afterRemove(event as any);
+        expect(save.mock.calls.map(([row]) => [row.entity_id, row.description])).toEqual([
+            ['0/demo', 'Created demo_entities #0/demo'],
+            ['0/demo', 'Updated demo_entities #0/demo: label'],
+            ['0/demo', 'Deleted demo_entities #0/demo'],
+        ]);
+    });
+
+    it('limits entity_id to the configured column length', async () => {
+        const repo = { save, metadata: { findColumnWithPropertyName: () => ({ length: '4' }) } };
+        await subscriber.afterRemove({
+            manager: { getRepository: () => repo },
+            metadata: { ...metadata, primaryColumns: [{ propertyName: 'code' }] },
+            entityId: { code: 'DEMO123' },
+        } as any);
+        expect(save.mock.calls[0][0].entity_id).toBe('DEMO');
+    });
+
     it('omits credential keys from snapshots, including nested objects in arrays', async () => {
         const credentials = Object.fromEntries([
             'password', 'password_hash', 'password_reset_hash', 'token', 'api_token',
