@@ -550,7 +550,8 @@ const CrmPage: React.FC = () => {
             } else {
                 if (isNewCustomerMode) {
                     if (!name || !phone) { message.error('Nhập Tên và SĐT'); return; }
-                    await api.post('/customers', { code, type: 'LEAD', ...payload });
+                    const { data } = await api.post('/customers', { code, type: 'LEAD', ...payload });
+                    if (data?.warning) message.warning(data.warning, 8);
                 } else {
                     if (!customer_id) { message.error('Chọn khách hàng'); return; }
                     const selectedCust = allCustomers.find((c: any) => c.id === customer_id);
@@ -564,7 +565,7 @@ const CrmPage: React.FC = () => {
                 message.success('Tạo Lead thành công!');
             }
             setIsLeadModalOpen(false); setIsReturningCustomer(false); fetchData();
-        } catch (e: any) { message.error('Lỗi lưu Lead'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu Lead'); }
     };
 
     const handleFollowLead = async () => {

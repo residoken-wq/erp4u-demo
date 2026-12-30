@@ -178,8 +178,9 @@ const CustomersPage: React.FC = () => {
                 await api.put(`/customers/${editingItem.id}`, values);
                 message.success('Cập nhật thành công');
             } else {
-                await api.post('/customers', values);
+                const { data } = await api.post('/customers', values);
                 message.success('Thêm mới thành công');
+                if (data?.warning) message.warning(data.warning, 8);
             }
             setIsModalOpen(false);
             fetchData();
