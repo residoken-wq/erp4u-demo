@@ -39,7 +39,7 @@ describe('buildEInvoiceLines (EINV-MATCH)', () => {
     expect(res.lines.every((l) => Number.isInteger(l.total) && Number.isInteger(l.vatAmount))).toBe(true);
   });
 
-  it('có chiết khấu số tiền, không phí ship; lệch làm tròn VAT dồn vào dòng hàng có Total lớn nhất', () => {
+  it('có chiết khấu số tiền, không phí ship; lệch làm tròn VAT chia từng 1đ qua các dòng', () => {
     // 3 dòng 3.333đ: VAT từng dòng làm tròn 333 → 999, còn VAT trên tổng sau chiết khấu khác
     const order = {
       vat_rate: 10,
@@ -51,10 +51,8 @@ describe('buildEInvoiceLines (EINV-MATCH)', () => {
     expect(res.grandTotal).toBe(calc.totalAmount);
     expect(res.totalVatAmount).toBe(calc.vatAmount);
     const goodsLines = res.lines.filter((l) => l.kind === 'GOODS');
-    // Các dòng bằng nhau: chênh lệch dồn vào dòng có Total lớn nhất đứng đầu tiên
-    expect(goodsLines[1].vatAmount).toBe(334);
-    expect(goodsLines[2].vatAmount).toBe(334);
-    expect(goodsLines[0].vatAmount).not.toBe(334);
+    // Mục 7: chênh lệch −2đ chia từng 1đ cho hai dòng đứng đầu (trước đây dồn hết −2đ vào dòng 1)
+    expect(goodsLines.map((l) => l.vatAmount)).toEqual([333, 333, 334]);
     expect(goodsLines[0].amount).toBe(goodsLines[0].total + goodsLines[0].vatAmount);
   });
 
@@ -142,5 +140,65 @@ describe('buildEInvoiceLines: làm tròn và đối chiếu tổng đơn đã l�
     expect(() => assertWholeOrderTotalMatches({ ...order, total_amount: '10400.00' }, res)).not.toThrow();
     expect(() => assertWholeOrderTotalMatches({ ...order, total_amount: null }, res)).not.toThrow();
     expect(() => assertWholeOrderTotalMatches({ ...order, total_amount: 10401 }, res)).toThrow(EInvoiceValidationException);
+  });
+});
+
+describe('MONEY mục 7: chia phần bù thuế từng 1 đồng, không thuế âm', () => {
+  it('5 dòng 1 × 5đ VAT 10%: thuế 0,0,1,1,1, tổng 28đ, không dòng âm', () => {
+    const order = { vat_rate: 10, items: Array.from({ length: 5 }, (_, i) => goods(`SKU-N0${i + 1}`, 1, 5)) };
+    const res = buildEInvoiceLines(order, order.items, { includeOrderAdjustments: true });
+    expect(res.lines.map((l) => l.vatAmount)).toEqual([0, 0, 1, 1, 1]);
+    expect(res.grandTotal).toBe(calculateOrderTotals(order).totalAmount);
+    expect(res.grandTotal).toBe(28);
+  });
+
+  it('ca lẻ khác: 3 dòng 1 × 14đ VAT 8%, không dòng âm, tổng khớp đơn', () => {
+    const order = { vat_rate: 8, items: [goods('SKU-N01', 1, 14), goods('SKU-N02', 1, 14), goods('SKU-N03', 1, 14)] };
+    const res = buildEInvoiceLines(order, order.items, { includeOrderAdjustments: true });
+    expect(res.lines.every((l) => l.vatAmount >= 0)).toBe(true);
+    expect(res.grandTotal).toBe(calculateOrderTotals(order).totalAmount);
+  });
+
+  it('số chẵn không đổi: không cần bù thì thuế từng dòng giữ nguyên', () => {
+    const order = { vat_rate: 10, items: [goods('SKU-N01', 2, 15000), goods('SKU-N02', 1, 7000)] };
+    const res = buildEInvoiceLines(order, order.items, { includeOrderAdjustments: true });
+    expect(res.lines.map((l) => l.vatAmount)).toEqual([3000, 700]);
+  });
+});
+
+describe('MONEY mục 6: hoá đơn từng phần cuối bù về đúng tổng đơn', () => {
+  const order = { vat_rate: 10, total_amount: 22011, items: [goods('SKU-P01', 1, 10005), goods('SKU-P02', 1, 10005)] };
+
+  it('ví dụ tài liệu: 11.006 + 11.005 = 22.011', () => {
+    const first = buildEInvoiceLines(order, [order.items[0]], { includeOrderAdjustments: false });
+    expect(first.grandTotal).toBe(11006);
+    const last = buildEInvoiceLines(order, [order.items[1]], {
+      includeOrderAdjustments: false,
+      finalPartial: { orderTotal: 22011, priorGrandTotal: first.grandTotal },
+    });
+    expect(last.grandTotal).toBe(11005);
+    expect(first.grandTotal + last.grandTotal).toBe(22011);
+  });
+
+  it('ca lẻ khác: 3 dòng 1 × 5đ VAT 10%, hoá đơn 1 dòng + hoá đơn 2 dòng cuối', () => {
+    const o = { vat_rate: 10, total_amount: 17, items: [goods('S1', 1, 5), goods('S2', 1, 5), goods('S3', 1, 5)] };
+    const first = buildEInvoiceLines(o, [o.items[0]], { includeOrderAdjustments: false });
+    const last = buildEInvoiceLines(o, [o.items[1], o.items[2]], {
+      includeOrderAdjustments: false,
+      finalPartial: { orderTotal: 17, priorGrandTotal: first.grandTotal },
+    });
+    expect(first.grandTotal + last.grandTotal).toBe(17);
+    expect(last.lines.every((l) => l.vatAmount >= 0)).toBe(true);
+  });
+
+  it('số chẵn không đổi và không có finalPartial giữ cách cũ', () => {
+    const o = { vat_rate: 10, total_amount: 22000, items: [goods('S1', 1, 10000), goods('S2', 1, 10000)] };
+    const first = buildEInvoiceLines(o, [o.items[0]], { includeOrderAdjustments: false });
+    const last = buildEInvoiceLines(o, [o.items[1]], {
+      includeOrderAdjustments: false,
+      finalPartial: { orderTotal: 22000, priorGrandTotal: first.grandTotal },
+    });
+    expect(last.grandTotal).toBe(11000);
+    expect(buildEInvoiceLines(order, [order.items[1]], { includeOrderAdjustments: false }).grandTotal).toBe(11006);
   });
 });

@@ -59,13 +59,7 @@ export class SuppliersService {
 
         const { entities, raw } = await qb.getRawAndEntities();
 
-        const balances = await this.purchaseReturns.getSupplierPurchaseBalances();
-        const debtBySupplier = new Map<number, number>();
-        for (const order of balances) {
-            if (order.supplier_id == null) continue;
-            const id = Number(order.supplier_id);
-            debtBySupplier.set(id, (debtBySupplier.get(id) ?? 0) + Math.round(order.remaining * 100));
-        }
+        const debtBySupplier = await this.purchaseDebtInCents();
         const paymentsBySupplier = new Map(raw.map(row => [row.s_id, row]));
         return entities.map(e => {
             const r = paymentsBySupplier.get(e.id);
@@ -77,17 +71,30 @@ export class SuppliersService {
             };
         });
     }
+    private async purchaseDebtInCents() {
+        const balances = await this.purchaseReturns.getSupplierPurchaseBalances();
+        const debtBySupplier = new Map<number, number>();
+        for (const order of balances) {
+            if (order.supplier_id == null) continue;
+            const id = Number(order.supplier_id);
+            debtBySupplier.set(id, (debtBySupplier.get(id) ?? 0) + Math.round(order.remaining * 100));
+        }
+        return debtBySupplier;
+    }
+
     async findOne(id: number) {
         const supplier = await this.supplierRepo.findOne({
             where: { id },
             relations: ['price_list', 'price_list.material', 'routings', 'routings.product']
         });
         if (!supplier) throw new NotFoundException('Not found');
-        return supplier;
+        const debtBySupplier = await this.purchaseDebtInCents();
+        return { ...supplier, debt: (debtBySupplier.get(Number(supplier.id)) ?? 0) / 100 };
     }
     async update(id: number, data: any) {
         // DEL-SOFT: is_active chỉ đổi qua deactivate/reactivate (có ghi nhật ký)
-        const clean = stripCatalogActiveFlag(data);
+        // Công nợ và số dư tín dụng chỉ đổi qua chứng từ; bỏ qua số đang hiển thị mà form gửi kèm.
+        const { debt: _debt, credit_balance: _credit, ...clean } = stripCatalogActiveFlag(data) as any;
         if (Object.keys(clean).length > 0) await this.supplierRepo.update(id, clean);
         return this.findOne(id);
     }

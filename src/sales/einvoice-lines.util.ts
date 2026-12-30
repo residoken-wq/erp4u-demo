@@ -83,10 +83,41 @@ const vatOf = (net: number, rate: number) => (rate > 0 ? Math.round((net * rate)
 const largestLine = (lines: EInvoiceLine[]): EInvoiceLine | undefined =>
   lines.reduce<EInvoiceLine | undefined>((best, l) => (!best || l.total > best.total ? l : best), undefined);
 
+/**
+ * Chia `diff` đồng (có dấu) vào tiền thuế các dòng, mỗi lượt 1 đồng, ưu tiên dòng Total lớn hơn
+ * (bằng nhau thì dòng đứng trước). Diff âm không bao giờ đưa vatAmount của dòng nào xuống dưới 0.
+ * Phần không chia được (hết dòng còn thuế để trừ) giữ nguyên để bước đối chiếu tổng báo lỗi.
+ */
+function spreadVatDiff(targets: EInvoiceLine[], diff: number): void {
+  if (diff === 0 || targets.length === 0) return;
+  const ordered = targets
+    .map((l, i) => ({ l, i }))
+    .sort((a, b) => b.l.total - a.l.total || a.i - b.i)
+    .map((x) => x.l);
+  const step = diff > 0 ? 1 : -1;
+  let left = Math.abs(diff);
+  while (left > 0) {
+    let moved = false;
+    for (const l of ordered) {
+      if (left === 0) break;
+      if (step < 0 && l.vatAmount <= 0) continue;
+      l.vatAmount += step;
+      l.amount = l.total + l.vatAmount;
+      left -= 1;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+}
+
 export function buildEInvoiceLines(
   order: EInvoiceOrderInput,
   items: EInvoiceSourceItem[],
-  options: { includeOrderAdjustments: boolean },
+  options: {
+    includeOrderAdjustments: boolean;
+    /** Hoá đơn từng phần cuối của đơn: tổng các hoá đơn trước + hoá đơn này phải bằng orderTotal. */
+    finalPartial?: { orderTotal: number; priorGrandTotal: number };
+  },
 ): EInvoiceLinesResult {
   const orderVat = toNum(order.vat_rate);
   const lines: EInvoiceLine[] = [];
@@ -210,13 +241,18 @@ export function buildEInvoiceLines(
       const signed = (l: EInvoiceLine) => (l.kind === 'DISCOUNT' ? -1 : 1);
       const vatSum = lines.reduce((s, l) => s + signed(l) * l.vatAmount, 0);
       const vatTarget = calc.vatAmount + lines.filter((l) => l.kind === 'SHIPPING').reduce((s, l) => s + l.vatAmount, 0);
-      const diff = vatTarget - vatSum;
-      // Dồn chênh lệch vào dòng hàng có Total dương lớn nhất cùng thuế suất (không dồn vào hàng tặng 0 đồng)
-      const target = largestLine(goodsLines.filter((l) => l.vatRate === orderVat && l.total > 0));
-      if (diff !== 0 && target) {
-        target.vatAmount += diff;
-        target.amount = target.total + target.vatAmount;
-      }
+      // Chia chênh lệch từng 1 đồng qua các dòng hàng Total dương cùng thuế suất của đơn
+      // (không dồn vào hàng tặng 0 đồng, không làm tiền thuế dòng nào âm)
+      spreadVatDiff(goodsLines.filter((l) => l.vatRate === orderVat && l.total > 0), vatTarget - vatSum);
+    }
+  } else if (options.finalPartial && lines.length > 0) {
+    // Hoá đơn từng phần cuối cùng: bù để tổng các hoá đơn bằng đúng total_amount của đơn
+    const fp = options.finalPartial;
+    const gap = Math.round(fp.orderTotal) - fp.priorGrandTotal - lines.reduce((s, l) => s + l.amount, 0);
+    // Chỉ bù phần lệch làm tròn (không quá 1 đồng/dòng); lệch lớn hơn là dữ liệu khác (chiết khấu, phí ship...) nên giữ nguyên
+    if (gap !== 0 && Math.abs(gap) <= lines.length) {
+      // Không cộng thuế vào dòng 0% hoặc không chịu thuế
+      spreadVatDiff(lines.filter((l) => l.total > 0 && l.vatRate > 0), gap);
     }
   }
 
