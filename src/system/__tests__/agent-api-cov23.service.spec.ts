@@ -20,9 +20,12 @@ describe('AgentApiService (cov23)', () => {
   });
 
   beforeEach(() => {
+    const emptyRepo = { find: jest.fn().mockResolvedValue([]) };
     mockOrderRepo = {
       createQueryBuilder: jest.fn(() => createQb()),
       findOne: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
+      manager: { getRepository: jest.fn(() => emptyRepo) },
     };
     mockStockRepo = {
       createQueryBuilder: jest.fn(() => createQb()),

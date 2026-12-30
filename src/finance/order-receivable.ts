@@ -1,3 +1,4 @@
+import type { ModuleRef } from '@nestjs/core';
 import { Repository } from 'typeorm';
 import { findOrderPayments, orderPaymentCents, isNonSalesIncome, receiptCodes, summarizeOrderPayments } from './order-payment';
 import { Transaction } from './transaction.entity';
@@ -44,6 +45,22 @@ export type LoadReturns = (ids: number[]) => Promise<ReadonlyMap<number, ReturnA
 export interface OrderReturnSummaryServiceLike {
     getOrderReturnFinancialSummaryWithLinksMap?: (orderIds: number[]) => Promise<ReadonlyMap<number, ReturnAmounts>>;
     getOrderReturnFinancialSummaryMap?: (orderIds: number[]) => Promise<ReadonlyMap<number, ReturnAmounts>>;
+}
+
+export function resolveSalesReturnService(
+    moduleRef?: ModuleRef | OrderReturnSummaryServiceLike | null,
+): OrderReturnSummaryServiceLike | undefined {
+    const ref: any = moduleRef;
+    if (ref?.getOrderReturnFinancialSummaryWithLinksMap || ref?.getOrderReturnFinancialSummaryMap) {
+        return ref as OrderReturnSummaryServiceLike; // test truyền thẳng service
+    }
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { SalesReturnService: token } = require('../sales/sales-return.service');
+        return ref?.get?.(token, { strict: false });
+    } catch {
+        return undefined;
+    }
 }
 
 export function resolveOrderReturnSummaryLoader(

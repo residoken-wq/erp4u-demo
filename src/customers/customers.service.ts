@@ -16,10 +16,7 @@ import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
-import { loadOrderReceivables, resolveOrderReturnSummaryLoader } from '../finance/order-receivable';
-// Chỉ import kiểu: sales-return.service import ngược customers.service; import giá trị ở đây
-// tạo vòng nạp file làm SalesReturnService nhận CustomersService = undefined.
-import type { SalesReturnService } from '../sales/sales-return.service';
+import { loadOrderReceivables, resolveOrderReturnSummaryLoader, resolveSalesReturnService } from '../finance/order-receivable';
 import { loadCustomerOpeningOutstanding } from './customer-opening-balance.util';
 import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import { customerPhoneHash, normalizeCustomerPhone } from './customer-phone-hash';
@@ -61,16 +58,8 @@ export class CustomersService {
         @Optional() private readonly moduleRef?: ModuleRef,
     ) { }
 
-    private get salesReturns(): SalesReturnService | undefined {
-        const ref: any = this.moduleRef;
-        if (ref?.getOrderReturnFinancialSummaryMap) return ref as SalesReturnService; // test truyền thẳng service
-        try {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const { SalesReturnService: token } = require('../sales/sales-return.service');
-            return ref?.get?.(token, { strict: false });
-        } catch {
-            return undefined;
-        }
+    getOrderReturnSummaryLoader() {
+        return resolveOrderReturnSummaryLoader(resolveSalesReturnService(this.moduleRef));
     }
 
     async create(data: any, actor?: ScopeActor | null) {
@@ -381,7 +370,7 @@ export class CustomersService {
         return loadOrderReceivables(
             orders,
             this.transRepo,
-            resolveOrderReturnSummaryLoader(this.salesReturns),
+            this.getOrderReturnSummaryLoader(),
         );
     }
 
@@ -479,11 +468,24 @@ export class CustomersService {
             balances = new Map();
         }
 
-        const ordersWithPayment = orderList.map((order: any) => ({
-            ...order,
-            total_amount: Number(order.total_amount || 0),
-            paid_amount: balances.get(order)?.paidAmount ?? 0,
-        }));
+        const ordersWithPayment = orderList.map((order: any) => {
+            const totalAmount = Number(order.total_amount || 0);
+            const balance = balances.get(order);
+            const paidAmount = balance?.paidAmount ?? 0;
+            const netOrderAmount = balance ? balance.netAmount : totalAmount;
+            const returnedAmount = Math.max(0, Math.round((totalAmount - netOrderAmount) * 100) / 100);
+            const remainingAmount = balance
+                ? balance.remaining
+                : Math.max(0, Math.round((netOrderAmount - paidAmount) * 100) / 100);
+            return {
+                ...order,
+                total_amount: totalAmount,
+                net_order_amount: netOrderAmount,
+                returned_amount: returnedAmount,
+                paid_amount: paidAmount,
+                remaining_amount: remainingAmount,
+            };
+        });
 
         // Sắp xếp đơn mới nhất lên đầu
         return ordersWithPayment.sort((a: any, b: any) =>

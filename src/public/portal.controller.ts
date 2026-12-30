@@ -29,6 +29,7 @@ import { runPortalWrite } from './portal-write-request';
 import { getPortalSessionTtlMs } from '../common/security/session-ttl.util';
 import { toBusinessDate, todayVN, businessDateStartVN, businessFilterEndVN } from '../common/business-date';
 import { escapeBrandHtml, resolveEmailBrandName, stripEmailNewlines } from '../common/utils/company-brand.util';
+import { paymentStatus } from '../finance/order-payment';
 
 type PortalPromotion = Awaited<ReturnType<SalesService['getPromotionWithProducts']>>['promotion'];
 
@@ -407,6 +408,8 @@ export class PortalController {
             const supportPhone = await this.configRepo.findOne({ where: { key: 'COMPANY_PHONE' } });
             const supportEmail = await this.configRepo.findOne({ where: { key: 'COMPANY_EMAIL' } });
 
+            const receivables = await this.salesService.getOrderReceivableDetailsMap(orders);
+
             return {
                 customer: {
                     id: customer.id,
@@ -421,37 +424,43 @@ export class PortalController {
                     total_revenue: totalRevenue,
                     active_orders: activeOrders,
                 },
-                orders: orders.map(o => ({
-                    id: o.id,
-                    uuid: o.uuid,
-                    order_code: o.order_code,
-                    status: o.status,
-                    total_amount: Number(o.total_amount || 0),
-                    paid_amount: Number(o.paid_amount || 0),
-                    payment_status: o.payment_status,
-                    payment_note: o.payment_note,
-                    discount_amount: Number(o.discount_amount || 0),
-                    order_date: o.order_date,
-                    delivery_date: o.delivery_date,
-                    shipping_address: o.shipping_address,
-                    receiver_name: o.receiver_name,
-                    receiver_phone: o.receiver_phone,
-                    shipping_carrier: o.shipping_carrier,
-                    tracking_code: o.tracking_code,
-                    shipping_fee: Number(o.shipping_fee || 0),
-                    assigned_to: o.assigned_to ? { full_name: o.assigned_to.full_name } : null,
-                    items: (o.items || []).map(i => ({
-                        sku: i.sku,
-                        product_name: i.product?.name || i.sku,
-                        quantity: Number(i.quantity),
-                        unit_price: Number(i.unit_price),
-                        subtotal: Number(i.subtotal),
-                        image_url: i.image_url || i.product?.image_url,
-                        customer_description: i.product?.customer_description || '',
-                        product_type: i.product?.product_type || '',
-                        vat_content: i.vat_content || '',
-                    })),
-                })),
+                orders: orders.map(o => {
+                    const rec = receivables.get(o)!;
+                    return {
+                        id: o.id,
+                        uuid: o.uuid,
+                        order_code: o.order_code,
+                        status: o.status,
+                        total_amount: Number(o.total_amount || 0),
+                        net_order_amount: rec.netAmount,
+                        returned_amount: rec.returnedAmount,
+                        paid_amount: rec.paidAmount,
+                        remaining_amount: rec.remaining,
+                        payment_status: paymentStatus(rec.paidAmount, rec.netAmount, rec.basePaidAmount),
+                        payment_note: o.payment_note,
+                        discount_amount: Number(o.discount_amount || 0),
+                        order_date: o.order_date,
+                        delivery_date: o.delivery_date,
+                        shipping_address: o.shipping_address,
+                        receiver_name: o.receiver_name,
+                        receiver_phone: o.receiver_phone,
+                        shipping_carrier: o.shipping_carrier,
+                        tracking_code: o.tracking_code,
+                        shipping_fee: Number(o.shipping_fee || 0),
+                        assigned_to: o.assigned_to ? { full_name: o.assigned_to.full_name } : null,
+                        items: (o.items || []).map(i => ({
+                            sku: i.sku,
+                            product_name: i.product?.name || i.sku,
+                            quantity: Number(i.quantity),
+                            unit_price: Number(i.unit_price),
+                            subtotal: Number(i.subtotal),
+                            image_url: i.image_url || i.product?.image_url,
+                            customer_description: i.product?.customer_description || '',
+                            product_type: i.product?.product_type || '',
+                            vat_content: i.vat_content || '',
+                        })),
+                    };
+                }),
                 promotions: promotions.map(publicPromotion),
                 watermark_image: watermarkConfig?.value || '',
                 // Chỉ trả sau khi khách đã xác thực OTP; /system/company công khai không có SĐT/email.

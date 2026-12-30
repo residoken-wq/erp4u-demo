@@ -2237,6 +2237,11 @@ export class SalesService {
         return { receivables, hasReturnFinancialService: Boolean(loadReturns) };
     }
 
+    async getOrderReceivableDetailsMap(orders: SalesOrder[]) {
+        const { receivables } = await this.loadOrdersPaymentInfo(orders);
+        return receivables;
+    }
+
     private async calculatePaymentInfo(
         orderCode: string,
         orderId?: number,
@@ -2548,6 +2553,9 @@ export class SalesService {
                 ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
                 customer_name: order.customer?.name || order.customer_name || null,
                 paid_amount: rec.paidAmount,
+                net_order_amount: rec.netAmount,
+                returned_amount: rec.returnedAmount,
+                remaining_amount: rec.remaining,
                 payment_status: paymentStatus(rec.paidAmount, rec.netAmount, rec.basePaidAmount),
                 deposit_date: rec.depositDate
             };

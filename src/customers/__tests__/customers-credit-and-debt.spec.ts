@@ -553,5 +553,36 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             expect(session.token).toBeTruthy();
             expect(mockSessionRepo.save).toHaveBeenCalledTimes(1);
         });
+
+        it('getOrders returns net_order_amount, returned_amount and remaining_amount across no-return, refund and credit cases', async () => {
+            const orders = [
+                { id: 1, order_code: 'SO-NO-RET', total_amount: 1000, created_at: '2026-12-01T00:00:00Z' },
+                { id: 2, order_code: 'SO-REFUND', total_amount: 1000, created_at: '2026-12-02T00:00:00Z' },
+                { id: 3, order_code: 'SO-CREDIT', total_amount: 1000, created_at: '2026-12-03T00:00:00Z' },
+            ];
+            mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1, orders });
+            mockTransRepo.find.mockResolvedValueOnce([
+                { id: 11, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-NO-RET', amount: 400, date: '2026-12-01' },
+                { id: 12, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-REFUND', amount: 900, date: '2026-12-02' },
+                { id: 13, type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_RETURN_REFUND', reference_code: 'SO-REFUND', amount: 400, date: '2026-12-02' },
+                { id: 14, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-CREDIT', amount: 1000, date: '2026-12-03' },
+            ]);
+            const returnSvc = {
+                getOrderReturnFinancialSummaryMap: jest.fn(),
+                getOrderReturnFinancialSummaryWithLinksMap: jest.fn(async () => new Map([
+                    [2, { returned_amount: 400, refunded_amount: 400, credited_amount: 0, refund_transaction_ids: [13] }],
+                    [3, { returned_amount: 400, refunded_amount: 0, credited_amount: 400, refund_transaction_ids: [], credited_ids: [50] }],
+                ])),
+            };
+            const svc = new CustomersService(
+                mockCustomerRepo, mockContactRepo, mockCommentRepo, mockCreditRepo,
+                mockTransRepo, mockSessionRepo, mockSystemService, undefined, returnSvc as any,
+            );
+            const result = await svc.getOrders(1);
+            const byCode = new Map(result.map((o: any) => [o.order_code, o]));
+            expect(byCode.get('SO-NO-RET')).toMatchObject({ total_amount: 1000, net_order_amount: 1000, returned_amount: 0, paid_amount: 400, remaining_amount: 600 });
+            expect(byCode.get('SO-REFUND')).toMatchObject({ total_amount: 1000, net_order_amount: 600, returned_amount: 400, paid_amount: 500, remaining_amount: 100 });
+            expect(byCode.get('SO-CREDIT')).toMatchObject({ total_amount: 1000, net_order_amount: 600, returned_amount: 400, paid_amount: 600, remaining_amount: 0 });
+        });
     });
 });
