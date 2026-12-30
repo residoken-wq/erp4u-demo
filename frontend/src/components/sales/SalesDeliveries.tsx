@@ -64,6 +64,7 @@ import {
     sanitizePermissionMessage,
     summarizeDeliveryLines,
 } from '../../utils/salesPayStockHelpers';
+import { allocateSkuQuantities } from '../../utils/allocateSkuQuantities';
 import { freeReplacementMax, sumSkuQuantity, isFreeReplacementRequiredError, FREE_REPLACEMENT_RULE_TEXT } from '../../utils/freeReplacement';
 
 const warrantyPrefix = '[Bảo hành miễn phí]';
@@ -175,6 +176,23 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [manualCod, setManualCod] = useState<number | null>(null);
     const [warranty, setWarranty] = useState(false);
     const [returns, setReturns] = useState<ReturnedLine[]>([]);
+    const orderLines: any[] = order?.items || [];
+    const activeDeliveries = history.filter(d => !['DRAFT', 'CANCELLED', 'CANCELED'].includes(d.status));
+    const otherCommittedQuantities = (delivery: any) => allocateSkuQuantities(orderLines,
+        activeDeliveries.filter(d => d.id !== delivery.id).flatMap(d => d.items || []));
+    const deliveryQuantities = (delivery: any, occupied: number[]) => allocateSkuQuantities(
+        orderLines, delivery.items || [],
+        isDeliveryItemsEditLocked(undefined, delivery.status) ? [] : occupied,
+    );
+    const pricedDeliveryLines = (delivery: any) => {
+        if (!delivery.items?.length) return orderLines;
+        const quantities = deliveryQuantities(delivery, otherCommittedQuantities(delivery));
+        const priced = orderLines.map((line, index) => ({ ...line, quantity: quantities[index] }))
+            .filter(line => line.quantity > 0);
+        // Hàng đã gỡ khỏi đơn vẫn phải có tên và số lượng trên vận đơn.
+        const removed = delivery.items.filter((item: any) => !orderLines.some(line => line.sku === item.sku));
+        return [...priced, ...removed];
+    };
     const billableQty = (row: any) => warranty ? Math.min(row.quantity, row.max) : row.quantity;
     const pickMoney = manualCod ?? (warranty ? calculateDeliveryItemsValue(
         shipItems.map(row => ({ quantity: billableQty(row), unit_price: row.unitPrice })),
@@ -662,7 +680,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 weight: Number(packageWeight) || 500,
                 value: calculateGhtkDeclaredValue(shipItems.map(item => ({
                     quantity: item.quantity,
-                    unit_price: order?.items?.find((line: any) => line.sku === item.sku)?.unit_price,
+                    unit_price: item.unitPrice,
                 })), order),
                 pick_address_id: selectedPickAddressId || ghtkConfig?.defaultPickAddressId,
                 pick_option: ghtkPickOption,
@@ -757,27 +775,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             // Chuẩn hóa địa chỉ trực tiếp từ phiếu xuất kho này để không bị nhầm dữ liệu form
             const parsed = smartParseVietnameseAddress(delivery.delivery_address || '');
 
-            // Chuẩn bị danh sách sản phẩm từ delivery.items hoặc fallback sang order.items
-            const deliveryProducts = (delivery.items && delivery.items.length > 0)
-                ? delivery.items.map((it: any) => {
-                    const soItem = order?.items?.find((si: any) => si.sku === it.sku);
-                    const pInfo = products.find((p: any) => p.value === it.sku);
-                    return {
-                        name: soItem?.product?.name || pInfo?.label || it.sku,
-                        quantity: Number(it.quantity) || 0,
-                        product_code: it.sku,
-                        price: Number(soItem?.unit_price) || 0
-                    };
-                })
-                : (order?.items || []).map((si: any) => {
-                    const pInfo = products.find((p: any) => p.value === si.sku);
-                    return {
-                        name: si.product?.name || pInfo?.label || si.sku,
-                        quantity: Number(si.quantity) || 0,
-                        product_code: si.sku,
-                        price: Number(si.unit_price) || 0
-                    };
-                });
+            const deliveryProducts = pricedDeliveryLines(delivery).map((line: any) => ({
+                name: line.product?.name || products.find((p: any) => p.value === line.sku)?.label || line.sku,
+                quantity: Number(line.quantity) || 0,
+                product_code: line.sku,
+                price: Number(line.unit_price) || 0,
+            }));
 
             // Tính tổng tiền hàng của đợt giao này
             const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order ?? delivery.sales_order);
@@ -843,18 +846,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             ? `${delivery.package_length} x ${delivery.package_width} x ${delivery.package_height} cm`
             : (packageLength && packageWidth && packageHeight ? `${packageLength} x ${packageWidth} x ${packageHeight} cm` : 'Chưa nhập kích thước');
 
-        const deliveryProducts = (delivery.items && delivery.items.length > 0)
-            ? delivery.items
-            : (order?.items || []);
         const totalVal = calculateGhtkDeclaredValue(
-            deliveryProducts.map((it: any) => {
-                const soItem = order?.items?.find((si: any) => si.sku === it.sku);
-                return {
-                    quantity: Number(it.quantity) || 0,
-                    unit_price: Number(soItem?.unit_price || 0),
-                };
-            }),
-            order ?? delivery.sales_order,
+            pricedDeliveryLines(delivery), order ?? delivery.sales_order,
         );
 
         const isPostDelivery = (delivery.shipping_metadata?.pick_option === 'post') || ghtkPickOption === 'post';
@@ -1351,25 +1344,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         return () => { active = false; };
     }, [order?.id, order?.items, products, entitlementsLoading, canViewInventory, isInventoryEnabled]);
 
-    // Use order.items for ordered quantities
-    const summaryData = (order.items || []).map((item: any) => {
+    const deliveredByLine = allocateSkuQuantities(orderLines, activeDeliveries
+        .filter(d => isDeliveryItemsEditLocked(undefined, d.status)).flatMap(d => d.items || []));
+    const pendingByLine = allocateSkuQuantities(orderLines, activeDeliveries
+        .filter(d => !isDeliveryItemsEditLocked(undefined, d.status)).flatMap(d => d.items || []), deliveredByLine);
+    const summaryData = orderLines.map((item: any, index: number) => {
         const ordered = Number(item.quantity) || 0;
         const price = Number(item.unit_price) || 0;
-
-        let delivered = 0;
-        let pending = 0;
-        history.forEach((d: any) => {
-            if (['DRAFT', 'CANCELLED', 'CANCELED'].includes(d.status)) return;
-            const found = d.items?.find((di: any) => di.sku === item.sku);
-            if (found) {
-                if (isDeliveryItemsEditLocked(undefined, d.status)) {
-                    delivered += Number(found.quantity);
-                } else { // PENDING_EXPORT or others
-                    pending += Number(found.quantity);
-                }
-            }
-        });
-
+        const delivered = deliveredByLine[index];
+        const pending = pendingByLine[index];
         const remaining = Math.max(0, ordered - delivered - pending);
 
         // Lookup stock from products list
@@ -1448,6 +1431,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
         return {
             id: item.id,
+            lineKey: item.id ?? `${item.sku}-${index}`,
             sku: item.sku,
             name: item.product?.name || productInfo?.label || item.sku,
             unitPrice: price,
@@ -2032,12 +2016,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         setWebsiteOrderParsed(parsed);
 
         // Calculate Ship Items
-        // Merge Order Items (summaryData) with Delivery Items
-        const mergedItems = summaryData.map((d: any) => {
-            const deliveredItem = delivery.items?.find((i: any) => i.sku === d.sku);
-            const currentQtyInDelivery = deliveredItem ? Number(deliveredItem.quantity) : 0;
-            const included = delivery.status === 'DRAFT' ? 0 : currentQtyInDelivery;
-            const max = Math.max(0, d.ordered - d.delivered - d.pending + included);
+        const occupied = otherCommittedQuantities(delivery);
+        const quantities = deliveryQuantities(delivery, occupied);
+        const mergedItems = summaryData.map((d: any, index: number) => {
+            const currentQtyInDelivery = quantities[index];
+            const max = Math.max(0, d.ordered - occupied[index]);
 
             return {
                 sku: d.sku, 
@@ -2101,20 +2084,34 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }
     };
 
-    const deliveryRows = shipItems.map((row, index) => {
-        const line = summaryData[index];
-        if (!warranty || !line) return { ...row, limit: row.max };
-        // Phiếu giao chỉ ghi SKU nên hạn mức đổi tính theo SKU của cả đơn, giống máy chủ.
-        const ordered = sumSkuQuantity(order.items, row.sku);
-        const committed = history
-            .filter((entry: any) => entry.id !== editingDeliveryId && !['DRAFT', 'CANCELLED', 'CANCELED'].includes(entry.status))
-            .reduce((sum: number, entry: any) => sum + sumSkuQuantity(entry.items, row.sku), 0);
-        const returned = returns.reduce((sum, item) =>
-            item.sold_sku === row.sku ? sum + Number(item.returned_quantity) : sum, 0);
-        return { ...row, limit: freeReplacementMax(ordered, committed, returned) };
-    });
+    const warrantyTotals = new Map<string, number>();
+    if (warranty) {
+        for (const { sku } of shipItems) {
+            if (warrantyTotals.has(sku)) continue;
+            const ordered = sumSkuQuantity(order.items, sku);
+            const committed = activeDeliveries
+                .filter(entry => entry.id !== editingDeliveryId)
+                .reduce((sum, entry) => sum + sumSkuQuantity(entry.items, sku), 0);
+            const returned = returns.reduce((sum, item) =>
+                item.sold_sku === sku ? sum + Number(item.returned_quantity) : sum, 0);
+            warrantyTotals.set(sku, freeReplacementMax(ordered, committed, returned));
+        }
+    }
+    const warrantyLimits = warranty ? allocateSkuQuantities(
+        shipItems.map(row => ({ sku: row.sku, quantity: row.max })),
+        Array.from(warrantyTotals, ([sku, quantity]) => ({ sku, quantity })),
+    ) : null;
+    const deliveryRows = shipItems.map((row, index) => ({
+        ...row,
+        lineKey: summaryData[index]?.lineKey ?? `${row.sku}-${index}`,
+        limit: warrantyLimits?.[index] ?? row.max,
+    }));
 
     const executeShip = async (freeReplacement = warranty) => {
+        if (warranty && deliveryRows.some(row => Number(row.quantity) > row.limit)) {
+            message.error('Số lượng giao vượt hạn mức bảo hành. Vui lòng kiểm tra lại.');
+            return;
+        }
         if (!(editingDeliveryId ? canUpdateSales : canCreateSales) || savingDeliveryRef.current || !start('save-delivery')) return;
         savingDeliveryRef.current = true;
         try {
@@ -2171,13 +2168,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 if (newDeliveryId && isGhtk && ghtkAutoPushState.canAutoPush && pushToGhtkDirectly && !isDraft && start(deliveryId)) {
                     try {
                         const deliveryProducts = shipItems.filter(i => Number(i.quantity) > 0).map(i => {
-                            const soItem = order?.items?.find((si: any) => si.sku === i.sku);
                             const pInfo = products.find((p: any) => p.value === i.sku);
                             return {
-                                name: i.name || soItem?.product?.name || pInfo?.label || i.sku,
+                                name: i.name || pInfo?.label || i.sku,
                                 quantity: Number(i.quantity),
                                 product_code: i.sku,
-                                price: Number(soItem?.unit_price) || 0
+                                price: i.unitPrice
                             };
                         });
                         const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order);
@@ -2510,7 +2506,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             {historyAlert}
             <div style={{ marginBottom: 20, background: '#f0f5ff', padding: 10, borderRadius: 6, border: '1px solid #adc6ff' }}>
                 <div style={{ fontWeight: 'bold', marginBottom: 5, color: '#1d39c4' }}>Tiến độ giao hàng:</div>
-                <Table dataSource={summaryData} rowKey="sku" pagination={false} size="small" bordered scroll={{ x: 900 }}
+                <Table dataSource={summaryData} rowKey="lineKey" pagination={false} size="small" bordered scroll={{ x: 900 }}
                     expandable={{
                         expandedRowRender: (record: any) => {
                             if (!record.isCombo || !record.comboChildren?.length) return null;
@@ -4259,7 +4255,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 )}
                 <Table 
                     dataSource={deliveryRows}
-                    rowKey="sku" 
+                    rowKey="lineKey" 
                     pagination={false} 
                     size="small" 
                     columns={[
@@ -4302,9 +4298,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             disabled={isRestricted || isItemsLocked}
                                             style={{ width: '100%', fontVariantNumeric: 'tabular-nums' }}
                                             onChange={(v: any) => { 
-                                                const newItems = [...shipItems]; 
-                                                newItems[idx].quantity = v || 0; 
-                                                setShipItems(newItems); 
+                                                setShipItems(items => items.map((item, index) =>
+                                                    index === idx ? { ...item, quantity: v || 0 } : item
+                                                ));
                                             }} 
                                         />
                                     </Tooltip>

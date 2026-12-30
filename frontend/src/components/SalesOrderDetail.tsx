@@ -11,6 +11,7 @@ import {
     shouldResetDetailTab,
     type OrderHistorySegment,
 } from '../utils/salesOrderDetailHelpers';
+import { buildInvoiceDraftItems } from '../utils/invoiceDraft';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, Alert, Card, Space, Spin, Image, Segmented } from 'antd';
 import { Drawer, Collapse } from 'antd';
@@ -361,61 +362,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         return () => request.abort();
     }, [open, isQuotation, orderId, canViewSales, orderStatusForSummary, deliveryRevision]);
 
-    const getAlreadyInvoicedQuantityMap = (invoices: any[], currentItems: any[]) => {
-        const qtyMap: Record<string, number> = {};
-        invoices.forEach((inv) => {
-            if (inv.invoiceStatus === 5) return; // ignore cancelled
-            if (inv.items && Array.isArray(inv.items) && inv.items.length > 0) {
-                inv.items.forEach((item: any) => {
-                    const key = item.sku || item.productName;
-                    if (key) {
-                        qtyMap[key] = (qtyMap[key] || 0) + (Number(item.quantity) || 0);
-                    }
-                });
-            } else {
-                // Legacy invoice without items array: assume it exported the whole SO items
-                currentItems.forEach((item: any) => {
-                    const key = item.sku || item.vat_content || item.product?.name;
-                    if (key) {
-                        qtyMap[key] = (qtyMap[key] || 0) + (Number(item.quantity) || 0);
-                    }
-                });
-            }
-        });
-        return qtyMap;
-    };
-
     const handleIssueInvoiceDraft = () => {
         if (!canManageVatInvoices) return;
         const itemsToUse = (orderItems && orderItems.length > 0) 
             ? orderItems 
             : (initialData?.items || []);
 
-        const alreadyMap = getAlreadyInvoicedQuantityMap(vatDataList, itemsToUse);
-        const draftItems = itemsToUse.map((item: any, idx: number) => {
-            const key = item.sku || item.vat_content || item.product?.name;
-            const orderQty = Number(item.quantity) || 0;
-            const invoicedQty = key ? (alreadyMap[key] || 0) : 0;
-            const remainingQty = Math.max(0, orderQty - invoicedQty);
-            const unitPrice = Number(item.unit_price) || 0;
-            // Default to remaining quantity if > 0, else 0 (or orderQty if 1st invoice)
-            const defaultQty = (vatDataList.length === 0) ? orderQty : remainingQty;
-            const prodInfo = products.find(p => p.value === (item.product?.sku || item.sku));
-            const itemUnit = (item.unit && String(item.unit).trim()) || item.product?.unit || prodInfo?.unit || 'Cái';
-            return {
-                id: item.id || `draft-${idx}`,
-                key: item.key || `draft-${idx}`,
-                sku: item.sku || '',
-                productName: item.vat_content || item.product?.name || item.sku || 'Sản phẩm',
-                unit: itemUnit,
-                unit_price: unitPrice,
-                order_quantity: orderQty,
-                already_invoiced_quantity: invoicedQty,
-                remaining_quantity: remainingQty,
-                quantity: defaultQty,
-                total: defaultQty * unitPrice,
-            };
-        });
+        const draftItems = buildInvoiceDraftItems(itemsToUse, vatDataList, products);
         setInvoiceDraftItems(draftItems);
         setIssueInvoiceModalOpen(true);
     };

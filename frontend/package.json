@@ -11,6 +11,7 @@
     "test": "node scripts/run-node-tests.mjs"
   },
   "nodeTestFiles": [
+    "src/utils/__tests__/allocateSkuQuantities.test.ts",
     "src/utils/__tests__/pendingRequest.test.ts",
     "src/utils/__tests__/freeReplacement.test.ts",
     "src/utils/__tests__/financeSalesReturnsQuery.test.ts",
@@ -159,6 +160,7 @@
     "src/utils/__tests__/quoteViews.test.ts",
     "src/utils/__tests__/bodDashboardFormat.test.ts",
     "src/utils/__tests__/salesOrderDetailHelpers.test.ts",
+    "src/utils/__tests__/invoiceDraft.test.ts",
     "src/utils/__tests__/contractStatus.test.ts",
     "src/utils/__tests__/bodFollowUpViews.test.ts",
     "src/utils/__tests__/orderWorkspaceNav.test.ts",
