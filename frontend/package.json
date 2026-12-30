@@ -231,7 +231,6 @@
     "src/utils/__tests__/pooledReceipt.test.ts",
     "src/utils/__tests__/payFix.test.ts",
     "src/utils/__tests__/pooledPoDetail.test.ts",
-    "src/utils/__tests__/pooledPoDetail.test.ts",
     "src/utils/__tests__/poUpdatePayload.test.ts"
   ],
   "dependencies": {
