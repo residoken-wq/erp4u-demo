@@ -223,6 +223,7 @@
     "src/utils/__tests__/productsPaging.test.ts",
     "src/components/system/__tests__/ChatbotConfigTab.test.ts",
     "src/utils/__tests__/znsConfig.test.ts",
+    "src/utils/__tests__/znsWebhook.test.ts",
     "src/utils/__tests__/poPackingList.test.ts",
     "src/utils/__tests__/exportTotalsAndDates.test.ts",
     "src/utils/__tests__/printSheetHelpers.test.ts",
