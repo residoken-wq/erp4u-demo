@@ -175,8 +175,14 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
   });
 
   describe('POS Checkout Success Flow', () => {
-    it('locks all product masters and stock by ascending id before deducting cart items', async () => {
+    it('locks the SO prefix first, then products and stock by ascending id before deductions', async () => {
       const events: string[] = [];
+      mockDataSource.options.type = 'postgres';
+      mockManager.query.mockImplementation(async (sql: string, params: unknown[]) => {
+        if (sql.includes('pg_advisory_xact_lock') && /^SO-\d{4}-$/.test(String(params[1]))) {
+          events.push('SO');
+        }
+      });
       const originalGetRepository = mockManager.getRepository.getMockImplementation();
       mockManager.getRepository.mockImplementation(entity => entity === Product ? {
         findOne: jest.fn(async ({ where: { id }, lock }) => {
@@ -199,7 +205,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
         payments: [{ method: 'CASH', amount: 100000 }],
       });
 
-      expect(events).toEqual(['product:10', 'product:20', 'stock:10', 'stock:20', 'deduct:20', 'deduct:10']);
+      expect(events).toEqual(['SO', 'product:10', 'product:20', 'stock:10', 'stock:20', 'deduct:20', 'deduct:10']);
     });
 
     it('creates 1 order (COMPLETED, PAID) + receipts + inventory deducted', async () => {

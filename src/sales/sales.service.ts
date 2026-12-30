@@ -1303,7 +1303,7 @@ export class SalesService {
                 return { order: existingOrder, isExisting: true };
             }
 
-            // Lock POS shift row (pessimistic_write) BEFORE Promotion -> Warehouse -> Product -> InventoryStock locks
+            // Lock POS shift row before Promotion -> SO prefix -> Warehouse -> Product -> InventoryStock.
             const nowStr = todayVN();
             const posShiftId = await this.resolvePosShiftForCheckoutInTx(manager, dto, nowStr, actor);
 
@@ -1448,6 +1448,8 @@ export class SalesService {
                     if (component.child_product) stockProductIds.add(component.child_product.id);
                 }
             }
+            // Match createOrderCore: acquire the SO prefix lock before product locks.
+            const orderCode = await this.generateOrderCode('SO', manager);
             if (stockProductIds.size > 0) {
                 await this.inventoryService.assertWarehouseInTx?.('KHO_TP', 'PRODUCT', manager);
             }
@@ -1536,7 +1538,6 @@ export class SalesService {
                 await promoRepo.save(lockedPromotion);
             }
 
-            const orderCode = await this.generateOrderCode('SO', manager);
             const cashierId = Number(actor?.id ?? actor?.userId);
             const contractVariables: Record<string, any> = {
                 client_request_id: clientRequestId,
@@ -1712,7 +1713,7 @@ export class SalesService {
             }
         } catch (err: any) {
             this.logger.error(`POS Checkout thất bại: ${err.message}`);
-            if (err instanceof BadRequestException) throw err;
+            if (err instanceof BadRequestException || isDeadlockError(err)) throw err;
             // Keep 409 POS_TOTAL_CHANGED intact so the FE can refresh prices and show the server total.
             if (err instanceof ConflictException) throw err;
             throw new BadRequestException(err.message || 'Lỗi xử lý thanh toán POS');
@@ -2176,8 +2177,9 @@ export class SalesService {
             for (const invoice of invoices.filter(invoice => invoice.invoiceStatus === 0)) {
                 await this.removeDraftVatInvoice(order, invoices, invoice.ikey, orders);
             }
-            await this.releaseOrderBookings(order, manager);
+            // Match POS checkout: lock the promotion before the booked products.
             await this.releasePromotionUsageOnCancel(order, manager);
+            await this.releaseOrderBookings(order, manager);
             order.status = SalesOrderStatus.CANCELLED;
             order.cancel_reason = reason;
             await this.projectsService.cancelSOProject(order.id, manager);
@@ -3570,11 +3572,12 @@ export class SalesService {
                 );
             }
         } else {
-            await this.releaseOrderBookings(order, manager);
-            await this.projectsService.cancelSOProject(order.id, manager);
+            // Khuyến mãi trước, sản phẩm giữ chỗ sau: cùng thứ tự với bán tại quầy và huỷ đơn.
             if (await this.releasePromotionUsageOnCancel(order, manager)) {
                 await orders.update({ id: order.id }, { contract_variables: order.contract_variables });
             }
+            await this.releaseOrderBookings(order, manager);
+            await this.projectsService.cancelSOProject(order.id, manager);
         }
         return order;
     }
