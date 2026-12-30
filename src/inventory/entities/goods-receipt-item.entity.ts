@@ -51,6 +51,8 @@ export class GoodsReceiptItem {
         vat_rate: number;
         product_id: number | null;
         components?: { child_product_id: number; quantity: number }[];
+        /** PO gộp: số tiền đã chốt cho PO con của dòng này, ghi ở dòng đầu tiên của mỗi PO con. */
+        child_payable_amount?: number;
     } | null;
 
     @Column({ type: 'integer', nullable: true })

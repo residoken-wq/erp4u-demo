@@ -490,6 +490,32 @@ describe('POOL-LAST — Phần còn lại của PO gộp', () => {
     expect(await purchasingService.getPoNetPayable(store.pos[1])).toBe(1000);
   });
 
+  it('2c. Hai PO con cùng 2 x 105 VAT 10%: nhập B, nhập chung A + B, nhập A ra tổng đúng 462', async () => {
+    const { store, inventoryService } = createPoolLastHarness();
+    store.materials.push({ id: 10, code: 'NPL-A', name: 'NPL A' }, { id: 20, code: 'NPL-B', name: 'NPL B' });
+    const child = (id: number) => ({
+      id, po_code: `PO-CON-${id}`, supplier_id: 1, type: POType.MATERIAL,
+      status: POStatus.ORDERED, vat_rate: 10, vat_basis: 'POST_VAT', total_amount: 231, paid_amount: 0, parent_po_id: 100,
+    });
+    store.pos.push(child(1), child(2), {
+      id: 100, po_code: 'POOLED-TIE', supplier_id: 1, type: POType.POOLED,
+      status: POStatus.ORDERED, vat_rate: 10, total_amount: 462, paid_amount: 0,
+    });
+    store.poItems.push(
+      { id: 101, po_id: 1, material_id: 10, quantity: 2, unit_price: 105, subtotal: 210 },
+      { id: 102, po_id: 2, material_id: 20, quantity: 2, unit_price: 105, subtotal: 210 },
+    );
+    const receive = async (...items: any[]) => {
+      const draft = await inventoryService.createPurchaseReceiptDraft(100, { items });
+      return (await inventoryService.confirmReceipt(draft.id, {}, 'KHO_NPL', 'kho.demo')).receipt.payable_amount;
+    };
+    const lineA = { po_item_id: 101, material_id: 10, quantity: 1 };
+    const lineB = { po_item_id: 102, material_id: 20, quantity: 1 };
+
+    expect([await receive(lineB), await receive(lineA, lineB), await receive(lineA)]).toEqual([116, 231, 115]);
+    expect(store.suppliers[0].debt).toBe(462);
+  });
+
   it('2b. Phiếu cha cũ thiếu payable_amount (snapshot 105, VAT 10%): lần nhập còn lại của con A phải chốt 115 thay vì 116', async () => {
     const { store, inventoryService } = createPoolLastHarness();
     store.materials.push(

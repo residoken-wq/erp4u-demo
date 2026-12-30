@@ -426,8 +426,14 @@ export class PurchaseReturnsService {
     return `${prefix}-${yy}${mm}${dd}-${ms}${suffix}`;
   }
 
+  /**
+   * Khoá chứng từ nguồn theo thứ tự chung: NCC trước, rồi PO theo id tăng dần, rồi
+   * PNK/PXK. Phiếu trả có khoá ngoại tới NCC, nên ghi phiếu cũng cần khoá dòng NCC:
+   * khoá PO trước sẽ chờ vòng tròn với luồng xác nhận phiếu nhập (NCC → PO).
+   */
   private async lockSourceParents(
     params: {
+      supplierId?: number | null;
       poId?: number | null;
       childPoIds?: number[];
       goodsReceiptId?: number | null;
@@ -438,6 +444,25 @@ export class PurchaseReturnsService {
     const seedPoIds = [params.poId, ...(params.childPoIds || [])].filter(
       (id): id is number => Number.isInteger(id) && id > 0,
     );
+
+    const supplierIds = new Set<number>();
+    if (params.supplierId) supplierIds.add(Number(params.supplierId));
+    if (seedPoIds.length > 0) {
+      const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+      const sources = await poRepo.find({
+        select: ['id', 'supplier_id'] as any,
+        where: { id: In(seedPoIds) },
+      });
+      for (const po of sources || []) {
+        if (po?.supplier_id) supplierIds.add(Number(po.supplier_id));
+      }
+    }
+    for (const supplierId of [...supplierIds].sort((x, y) => x - y)) {
+      await this.getRepo(Supplier, this.supplierRepo, manager).findOne({
+        where: { id: supplierId },
+        lock: { mode: 'pessimistic_write' },
+      });
+    }
 
     if (seedPoIds.length > 0) {
       const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
@@ -497,7 +522,9 @@ export class PurchaseReturnsService {
     for (const row of related || []) {
       if (row?.id) ids.add(Number(row.id));
       if (row?.parent_po_id) {
+        // Khoá đủ cả nhóm PO gộp ngay lần đầu, để bước khoá sau không phải lấy thêm PO id nhỏ hơn.
         ids.add(Number(row.parent_po_id));
+        pooledParentIds.add(Number(row.parent_po_id));
       }
       if (row?.type === POType.POOLED && row?.id) {
         pooledParentIds.add(Number(row.id));
@@ -2108,6 +2135,7 @@ export class PurchaseReturnsService {
 
       await this.lockSourceParents(
         {
+          supplierId: snapshot.supplier_id,
           poId: snapshot.po_id,
           childPoIds: (snapshot.items || [])
             .map((i) => i.child_po_id)
@@ -2236,6 +2264,7 @@ export class PurchaseReturnsService {
       // Khóa pessimistic_write theo thứ tự nhất quán trên PO/PNK/PXK gốc trước khi kiểm hạn mức
       await this.lockSourceParents(
         {
+          supplierId: snapshot.supplier_id,
           poId: snapshot.po_id,
           childPoIds: (snapshot.items || [])
             .map((i) => i.child_po_id)
@@ -2924,6 +2953,7 @@ export class PurchaseReturnsService {
         .filter((cid): cid is number => Boolean(cid));
       await this.lockSourceParents(
         {
+          supplierId: snapshot.supplier_id,
           poId: snapshot.po_id,
           childPoIds,
           goodsReceiptId: snapshot.goods_receipt_id,
@@ -4237,6 +4267,7 @@ export class PurchaseReturnsService {
       );
       await this.lockSourceParents(
         {
+          supplierId: snapshot.supplier_id,
           poId: snapshot.po_id,
           childPoIds: settleChildPoIds,
           goodsReceiptId: snapshot.goods_receipt_id,
@@ -4576,6 +4607,7 @@ export class PurchaseReturnsService {
       );
       await this.lockSourceParents(
         {
+          supplierId: snapshot.supplier_id,
           poId: snapshot.po_id,
           childPoIds,
           goodsReceiptId: snapshot.goods_receipt_id,

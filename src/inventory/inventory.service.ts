@@ -446,6 +446,17 @@ function computePooledReceiptAmountsByChild(
     return { byChild, unmappedAmount: 0 };
   }
 
+  // Phiếu mới đã chốt số tiền từng PO con lúc xác nhận: dùng đúng số đó, không suy lại.
+  if (receipt.payable_amount != null) {
+    const settled = new Map<number, number>();
+    for (const item of receipt.items || []) {
+      const amount = item.return_snapshot?.child_payable_amount;
+      const childPo = item.po_item_id != null ? childPoByItemId.get(item.po_item_id) : undefined;
+      if (amount != null && childPo) settled.set(childPo.id, (settled.get(childPo.id) ?? 0) + Number(amount));
+    }
+    if (settled.size > 0) return { byChild: settled, unmappedAmount: 0 };
+  }
+
   type GroupEntry = {
     childPoId: number | null;
     preVat: number;
@@ -2245,6 +2256,10 @@ export class InventoryService {
               if (childLines.length === (gr.items || []).length && gr.payable_amount != null) {
                 return sum + Number(gr.payable_amount);
               }
+              const settledLines = childLines.filter((it) => it.return_snapshot?.child_payable_amount != null);
+              if (settledLines.length > 0) {
+                return sum + settledLines.reduce((s, it) => s + Number(it.return_snapshot!.child_payable_amount), 0);
+              }
               let childSubtotal = 0;
               for (const it of childLines) {
                 const price = it.return_snapshot?.unit_price ?? poItemById.get(it.po_item_id!)?.unit_price;
@@ -2723,6 +2738,7 @@ export class InventoryService {
     if (isPooledPo && pooledDebtGroups.size > 0) {
       totalAmount = 0;
       const groupBases = new Set<PurchaseVatBasis>();
+      const settledByChild = new Map<number, number>();
       let allHaveChildInfo = true;
       for (const group of pooledDebtGroups.values()) {
         groupBases.add(group.vatBasis);
@@ -2736,13 +2752,24 @@ export class InventoryService {
           const settlesChild =
             Math.abs(groupCalc - childInfo.remainingPayable) <= childInfo.tolerance &&
             (childInfo.fullyReceived || groupCalc > childInfo.remainingPayable);
-          totalAmount += settlesChild ? childInfo.remainingPayable : groupCalc;
+          const groupAmount = settlesChild ? childInfo.remainingPayable : groupCalc;
+          totalAmount += groupAmount;
+          settledByChild.set(group.childPoId!, (settledByChild.get(group.childPoId!) ?? 0) + groupAmount);
         } else {
           allHaveChildInfo = false;
           totalAmount += groupCalc;
         }
       }
       settledPerChild = allHaveChildInfo;
+      if (settledPerChild) {
+        for (const item of sortedItems) {
+          const childId = item.po_item_id != null ? childPoByItemId.get(item.po_item_id)?.id : undefined;
+          if (childId == null || !item.return_snapshot || !settledByChild.has(childId)) continue;
+          item.return_snapshot = { ...item.return_snapshot, child_payable_amount: settledByChild.get(childId)! };
+          settledByChild.delete(childId);
+          if (typeof receiptItemRepo?.save === 'function') await receiptItemRepo.save(item);
+        }
+      }
       vatBasis = groupBases.size === 1 ? groupBases.values().next().value! : null;
     } else {
       const vatRate = Number(receipt.purchase_order?.vat_rate || 0);

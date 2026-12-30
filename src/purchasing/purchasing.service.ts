@@ -1544,7 +1544,7 @@ export class PurchasingService {
                 return existing;
             }
 
-            const { locked } = await this.lockPaymentOrders([{ id: poId }], manager, { lockReceiptPlan: true });
+            const { locked } = await this.lockPaymentOrders([{ id: poId }], manager, { lockReceiptPlan: true, includeSiblings: true });
             const po = locked.get(Number(poId));
             if (!po) throw new NotFoundException('PO not found');
 
