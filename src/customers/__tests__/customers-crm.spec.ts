@@ -1,3 +1,4 @@
+import { emailQuery } from './email-query.stub';
 import { CustomersService, normalizeCustomerPhone, normalizeCustomerEmail } from '../customers.service';
 import { customerPhoneHash } from '../customer-phone-hash';
 import { CustomerType } from '../customer.entity';
@@ -24,6 +25,7 @@ describe('Customers CRM & Duplicate Checks (TASK SALES-R1)', () => {
         getOne: jest.fn().mockResolvedValue(null),
       })),
       manager: {
+        createQueryBuilder: () => emailQuery([{ id: 6, email: 'test@example.com' }]),
         getRepository: jest.fn(() => ({
           createQueryBuilder: jest.fn(() => ({
             where: jest.fn().mockReturnThis(),

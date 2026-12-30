@@ -21,6 +21,7 @@ import { BOM } from '../bom/bom.entity';
 import { ProductComponent } from '../products/product-component.entity';
 import { Customer, CustomerType } from '../customers/customer.entity';
 import { customerPhoneHash, normalizeCustomerPhone } from '../customers/customer-phone-hash';
+import { loadCustomerEmailIndex, revokePortalAuth } from '../customers/customer-email-lookup';
 import { normalizeCustomerEmail } from '../customers/customers.service';
 import { Supplier, SupplierType } from '../suppliers/supplier.entity';
 import { SystemConfig } from '../system/system-config.entity';
@@ -1340,6 +1341,9 @@ export class UploadService {
     const policyConfig = await this.configRepo.findOne({ where: { key: 'CUSTOMER_DUPLICATE_POLICY' } });
     const duplicatePolicy = (policyConfig?.value || 'warn').toLowerCase().trim();
 
+    const hasEmail = rows.some(({ values }) => String(this.normalizeRow(values)['email'] ?? '').trim());
+    const emails = hasEmail ? await loadCustomerEmailIndex(this.customerRepo.manager) : null;
+
     for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
@@ -1376,24 +1380,22 @@ export class UploadService {
           }
         }
 
-        let dupEmail = null;
-        if (normalizedEmail) {
-          dupEmail = await this.customerRepo.createQueryBuilder('c')
-            .where('c.email = :email AND c.code != :code', { email: normalizedEmail, code })
-            .getOne();
-          if (dupEmail && duplicatePolicy === 'block') {
-            errors.push({
-              row: rowIdx,
-              code,
-              error: `Trùng email với khách hàng ${dupEmail.code}`
-            });
-            continue;
-          }
+        const existing = await this.customerRepo.findOne({ where: { code } });
+        const previousEmail = normalizeCustomerEmail(existing?.email);
+        const emailChanged = !!normalizedEmail && normalizedEmail !== previousEmail;
+        const dupEmail = emailChanged ? emails.duplicateCode(normalizedEmail, existing?.id) : null;
+        if (dupEmail && duplicatePolicy === 'block') {
+          errors.push({
+            row: rowIdx,
+            code,
+            error: `Trùng email với khách hàng ${dupEmail}`
+          });
+          continue;
         }
 
         const customerWarnings: string[] = [];
         if (dupPhone) customerWarnings.push(`Trùng SĐT với ${dupPhone.code}`);
-        if (dupEmail) customerWarnings.push(`Trùng Email với ${dupEmail.code}`);
+        if (dupEmail) customerWarnings.push(`Trùng Email với ${dupEmail}`);
         if (customerWarnings.length > 0) {
           warnings.push({
             row: rowIdx,
@@ -1424,7 +1426,7 @@ export class UploadService {
           website: (row['website'] ?? row['web'] ?? '').toString().trim() || null,
         };
 
-        const existing = await this.customerRepo.findOne({ where: { code: customerData.code } });
+        let savedId = existing?.id;
         if (existing) {
           if (customerWarnings.length > 0) {
             customerData.history = [
@@ -1433,6 +1435,7 @@ export class UploadService {
             ];
           }
           await this.customerRepo.update(existing.id, this.filledFields(customerData));
+          if (emailChanged && previousEmail) await revokePortalAuth(this.customerRepo.manager, existing.id);
         } else {
           customerData.name ||= 'No Name';
           customerData.type ??= CustomerType.LEAD;
@@ -1443,8 +1446,9 @@ export class UploadService {
               { date: new Date(), note: `Cảnh báo import: ${customerWarnings.join('; ')}`, user: 'Import' }
             ];
           }
-          await this.customerRepo.save(customerData);
+          savedId = (await this.customerRepo.save(customerData)).id;
         }
+        if (emailChanged) emails.record(savedId, code, previousEmail, normalizedEmail);
         count++;
       } catch (e: any) {
         errors.push({ row: rowIdx, code: rawRow['Code'] || rawRow['Mã'] || rawRow['code'], error: e.message });

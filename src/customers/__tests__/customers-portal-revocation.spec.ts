@@ -1,3 +1,4 @@
+import { emailQuery } from './email-query.stub';
 import { CustomersService } from '../customers.service';
 import { Customer } from '../customer.entity';
 import { CustomerContact } from '../customer-contact.entity';
@@ -60,6 +61,7 @@ describe('CustomersService transactional portal session/OTP cleanup', () => {
     };
 
     const manager: any = {
+      createQueryBuilder: () => emailQuery(),
       getRepository: jest.fn((entity: any) => {
         if (entity === Customer) return txCustomerRepo;
         if (entity === CustomerContact) return txContactRepo;

@@ -1,3 +1,4 @@
+import { customerImportManager } from './__tests__/customer-import.stub';
 import * as ExcelJS from 'exceljs';
 import { UploadService } from './upload.service';
 import { customerPhoneHash } from '../customers/customer-phone-hash';
@@ -29,7 +30,7 @@ function setup() {
   const service: UploadService = Object.assign(Object.create(UploadService.prototype), {
     materialsService: { materialRepo: material, findOneByCode: material.lookup },
     productsService: { findOneBySku: product.lookup }, productRepo: product,
-    customerRepo: customer, supplierRepo: supplier, configRepo: { findOne: jest.fn() },
+    customerRepo: Object.assign(customer, { manager: customerImportManager() }), supplierRepo: supplier, configRepo: { findOne: jest.fn() },
     componentRepo: { findOne: jest.fn(), save: jest.fn() },
     bomRepo: { findOne: jest.fn(), save: jest.fn() },
     customerOpeningBalancesService: {

@@ -1,3 +1,4 @@
+import { emailQuery } from './email-query.stub';
 jest.mock('sanitize-html', () => jest.fn((html: string) => html));
 
 import { BadRequestException, NotFoundException } from '@nestjs/common';
@@ -43,6 +44,7 @@ describe('CustomersService (TEST-COV10)', () => {
       remove: jest.fn(async (d) => d),
       createQueryBuilder: jest.fn(() => makeQueryBuilder()),
       manager: {
+        createQueryBuilder: jest.fn(() => emailQuery([{ id: 6, email: 'test01@example.com' }])),
         transaction: jest.fn(async (cb: any) => cb({
           getRepository: (entity: any) => entity?.name === 'Customer' ? mockCustomerRepo
             : entity?.name === 'CustomerContact' ? mockContactRepo : { delete: jest.fn() },
@@ -318,10 +320,9 @@ describe('CustomersService (TEST-COV10)', () => {
     it('checkDuplicate handles empty params and excludes excludeId on email lookup', async () => {
       expect(await service.checkDuplicate({ phone: '   ', email: '' })).toEqual({ hasDuplicate: false });
 
-      const qb = makeQueryBuilder({
-        getOne: jest.fn().mockResolvedValueOnce({ id: 8, code: 'KH-008' }),
-      });
-      mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(qb);
+      const qb = emailQuery([{ id: 8, email: 'test01@example.com' }]);
+      mockCustomerRepo.manager.createQueryBuilder.mockReturnValueOnce(qb);
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 8, code: 'KH-008' });
 
       const res = await service.checkDuplicate({ email: ' Test01@Example.com ', excludeId: 5 });
       expect(qb.andWhere).toHaveBeenCalledWith('c.id != :id', { id: 5 });
