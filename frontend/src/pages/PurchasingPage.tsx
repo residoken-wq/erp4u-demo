@@ -38,6 +38,34 @@ import {
     duplicateLinePrice,
     findMatchingPOItem,
 } from '../utils/poPackingList';
+import { buildPooledReceiptItems } from '../utils/pooledReceipt';
+
+const mapPooledAggregatedItems = (aggregatedItems: any[]) =>
+    (aggregatedItems || []).map((item: any, idx: number) => ({
+        id: `agg-${idx}`,
+        material: item.material_id
+            ? {
+                  id: item.material_id,
+                  name: item.material_name,
+                  code: item.material_code,
+                  unit: item.unit,
+                  conversion_factor: item.conversion_factor,
+                  purchase_unit: item.purchase_unit,
+              }
+            : null,
+        material_id: item.material_id,
+        product: item.product || null,
+        product_id: item.product_id || null,
+        description: item.material_name,
+        quantity: item.total_ordered,
+        raw_quantity: item.total_ordered,
+        total_quantity: item.total_ordered,
+        unit_price: item.unit_price || 0,
+        subtotal: item.total_subtotal || (item.total_ordered * (item.unit_price || 0)),
+        note: `Từ ${item.po_sources?.length || 0} PO: ${(item.po_sources || []).join(', ')}`,
+        po_details: item.po_details || [],
+        wastage_rate: 0,
+    }));
 
 const { RangePicker } = DatePicker;
 
@@ -375,29 +403,7 @@ const PurchasingPage: React.FC = () => {
                 try {
                     const aggRes = await api.get(`/purchasing/pooled/${poDetail.id}/aggregate`);
                     aggData = aggRes.data;
-                    const aggItems = (aggData.aggregated_items || []).map((item: any, idx: number) => ({
-                        id: `agg-${idx}`,
-                        material: item.material_id ? { 
-                            id: item.material_id, 
-                            name: item.material_name, 
-                            code: item.material_code, 
-                            unit: item.unit,
-                            conversion_factor: item.conversion_factor,
-                            purchase_unit: item.purchase_unit
-                        } : null,
-                        material_id: item.material_id,
-                        product: item.product || null,
-                        product_id: item.product_id || null,
-                        description: item.material_name,
-                        quantity: item.total_ordered,
-                        raw_quantity: item.total_ordered,
-                        total_quantity: item.total_ordered,
-                        unit_price: item.unit_price || 0,
-                        subtotal: item.total_subtotal || (item.total_ordered * (item.unit_price || 0)),
-                        note: `Từ ${item.po_sources?.length || 0} PO: ${(item.po_sources || []).join(', ')}`,
-                        po_details: item.po_details || [],
-                        wastage_rate: 0,
-                    }));
+                    const aggItems = mapPooledAggregatedItems(aggData.aggregated_items || []);
                     setEditingItems(aggItems);
 
                     // Đồng bộ packing list cho PO Gộp: lấy từ chính PO hoặc fallback từ các PO con
@@ -610,10 +616,11 @@ const PurchasingPage: React.FC = () => {
         savingMatrix.current = true;
         setIsSavingMatrix(true);
         try {
-            const poItems = canCreateInventory ? editingItems : currentPO.items;
+            const isPooled = currentPO.type === 'POOLED';
+            const poItems = (isPooled || canCreateInventory) ? editingItems : currentPO.items;
             await postReceiptDraft(
                 currentPO.id,
-                buildMatrixReceiptItems(validRows, poItems, canCreateInventory),
+                buildMatrixReceiptItems(validRows, poItems, canCreateInventory, { isPooled }),
                 `Nhập kho (Matrix) từ PO ${currentPO.po_code}`,
             );
             message.success('Đã tạo phiếu nhập kho (Draft)');
@@ -622,12 +629,18 @@ const PurchasingPage: React.FC = () => {
                 Object.entries(row).filter(([key]) => !key.endsWith('_input')),
             )));
             await fetchDeliveryMatrix(currentPO.id);
+            if (isPooled) {
+                try {
+                    const aggRes = await api.get(`/purchasing/pooled/${currentPO.id}/aggregate`);
+                    setEditingItems(mapPooledAggregatedItems(aggRes.data?.aggregated_items || []));
+                } catch (e) { console.error('Error refreshing pooled aggregate', e); }
+            }
             if (!canCreateInventory) {
                 void api.get(`/inventory/goods-receipt/po/${currentPO.id}`)
                     .then(({ data }) => setPoReceipts(Array.isArray(data) ? data : []))
                     .catch(console.error);
             }
-        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi tạo phiếu nhập'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || e?.message || 'Lỗi tạo phiếu nhập'); }
         finally {
             savingMatrix.current = false;
             setIsSavingMatrix(false);
@@ -841,85 +854,105 @@ const PurchasingPage: React.FC = () => {
 
     const handleCreateReceipt = async () => {
         if (!canCreateReceipt || !currentPO || receiptStatusBlocked) return;
-        
+
         let receiptItems: any[] = [];
         let hasConfiguredOutputs = false;
 
-        // Ưu tiên nhập kho Bán Thành Phẩm nếu PO là loại Gia Công và có cấu hình BTP
-        if (currentPO.type === 'OUTSOURCING' && currentPO.semi_finished_products) {
-            let btpList = [];
+        if (currentPO.type === 'POOLED') {
             try {
-                btpList = typeof currentPO.semi_finished_products === 'string' 
-                    ? JSON.parse(currentPO.semi_finished_products) 
-                    : currentPO.semi_finished_products;
-            } catch (e) {}
+                receiptItems = buildPooledReceiptItems(editingItems);
+            } catch (err: any) {
+                return message.error(err?.message || 'Không xác định được dòng PO con');
+            }
+            if (receiptItems.length === 0) {
+                const hasChildBtp = (currentPO.child_pos || []).some(
+                    (c: any) =>
+                        c?.status !== 'CANCELLED' &&
+                        Array.isArray(c?.semi_finished_products) &&
+                        c.semi_finished_products.length > 0,
+                );
+                if (hasChildBtp && editingItems.length === 0) {
+                    return message.warning('PO gộp gia công có thành phẩm cấu hình riêng: hãy nhập kho theo từng PO con');
+                }
+                return message.info('Đơn hàng này đã được tạo phiếu nhập kho cho toàn bộ số lượng!');
+            }
+        } else {
+            // Ưu tiên nhập kho Bán Thành Phẩm nếu PO là loại Gia Công và có cấu hình BTP
+            if (currentPO.type === 'OUTSOURCING' && currentPO.semi_finished_products) {
+                let btpList = [];
+                try {
+                    btpList = typeof currentPO.semi_finished_products === 'string'
+                        ? JSON.parse(currentPO.semi_finished_products)
+                        : currentPO.semi_finished_products;
+                } catch (e) {}
 
-            if (Array.isArray(btpList) && btpList.length > 0) {
-                hasConfiguredOutputs = true;
-                receiptItems = btpList.map((btp: any) => ({
-                    product_id: btp.product_id,
-                    quantity: btp.output_quantity !== undefined ? btp.output_quantity : (btp.quantity || 1)
-                }));
-                if (!canCreateInventory) {
-                    const remaining = new Map<number, number>();
-                    receiptItems.forEach(({ product_id, quantity }) => {
-                        if (product_id) {
-                            const id = Number(product_id);
-                            remaining.set(id, (remaining.get(id) ?? 0) + Math.round(Number(quantity) * 100));
-                        }
-                    });
-                    poReceipts.filter(r => r.status !== 'CANCELLED').forEach(r => {
-                        r.items?.forEach((line: any) => {
-                            if (!line.po_item_id && !line.material_id && remaining.has(line.product_id)) {
-                                remaining.set(line.product_id, remaining.get(line.product_id)! - Math.round(Number(line.quantity) * 100));
+                if (Array.isArray(btpList) && btpList.length > 0) {
+                    hasConfiguredOutputs = true;
+                    receiptItems = btpList.map((btp: any) => ({
+                        product_id: btp.product_id,
+                        quantity: btp.output_quantity !== undefined ? btp.output_quantity : (btp.quantity || 1)
+                    }));
+                    if (!canCreateInventory) {
+                        const remaining = new Map<number, number>();
+                        receiptItems.forEach(({ product_id, quantity }) => {
+                            if (product_id) {
+                                const id = Number(product_id);
+                                remaining.set(id, (remaining.get(id) ?? 0) + Math.round(Number(quantity) * 100));
                             }
                         });
-                    });
-                    receiptItems = Array.from(remaining)
-                        .filter(([, units]) => units > 0)
-                        .map(([product_id, units]) => ({ product_id, quantity: units / 100 }));
+                        poReceipts.filter(r => r.status !== 'CANCELLED').forEach(r => {
+                            r.items?.forEach((line: any) => {
+                                if (!line.po_item_id && !line.material_id && remaining.has(line.product_id)) {
+                                    remaining.set(line.product_id, remaining.get(line.product_id)! - Math.round(Number(line.quantity) * 100));
+                                }
+                            });
+                        });
+                        receiptItems = Array.from(remaining)
+                            .filter(([, units]) => units > 0)
+                            .map(([product_id, units]) => ({ product_id, quantity: units / 100 }));
+                    }
                 }
             }
-        }
 
-        // Tính tổng số lượng đã nhập từ các PNK trước (dựa vào poReceipts)
-        const poItems: any[] = currentPO.items || [];
-        const receivedQtyMap: Record<number, number> = {};
-        poReceipts.forEach(receipt => {
-            if (!canCreateInventory && receipt.status === 'CANCELLED') return;
-            (receipt.items || []).forEach((ri: any) => {
-                let itemId = ri.po_item_id;
-                if (!itemId && !canCreateInventory) {
-                    const matches = poItems.filter(i => ri.material_id
-                        ? i.material_id === ri.material_id
-                        : ri.product_id && i.product_id === ri.product_id);
-                    if (matches.length === 1) itemId = matches[0].id;
-                }
-                if (itemId) {
-                    receivedQtyMap[itemId] = (receivedQtyMap[itemId] || 0) + Number(ri.quantity || 0);
-                }
+            // Tính tổng số lượng đã nhập từ các PNK trước (dựa vào poReceipts)
+            const poItems: any[] = currentPO.items || [];
+            const receivedQtyMap: Record<number, number> = {};
+            poReceipts.forEach(receipt => {
+                if (!canCreateInventory && receipt.status === 'CANCELLED') return;
+                (receipt.items || []).forEach((ri: any) => {
+                    let itemId = ri.po_item_id;
+                    if (!itemId && !canCreateInventory) {
+                        const matches = poItems.filter(i => ri.material_id
+                            ? i.material_id === ri.material_id
+                            : ri.product_id && i.product_id === ri.product_id);
+                        if (matches.length === 1) itemId = matches[0].id;
+                    }
+                    if (itemId) {
+                        receivedQtyMap[itemId] = (receivedQtyMap[itemId] || 0) + Number(ri.quantity || 0);
+                    }
+                });
             });
-        });
 
-        // Nếu không có BTP, thì lấy theo danh sách items của PO, chỉ lấy số lượng còn thiếu
-        if (receiptItems.length === 0 && !hasConfiguredOutputs) {
-            const items = canCreateInventory && editingItems?.length > 0 ? editingItems : poItems;
-            if (items.length === 0) return message.warning('Không có hàng hóa nào');
-            
-            items.forEach((i: any) => {
-                const orderedQty = Number(i.quantity || 0);
-                const receivedQty = receivedQtyMap[i.id] || 0;
-                const remainingQty = Math.max(0, canCreateInventory ? orderedQty - receivedQty : Math.round((orderedQty - receivedQty) * 100) / 100);
+            // Nếu không có BTP, thì lấy theo danh sách items của PO, chỉ lấy số lượng còn thiếu
+            if (receiptItems.length === 0 && !hasConfiguredOutputs) {
+                const items = canCreateInventory && editingItems?.length > 0 ? editingItems : poItems;
+                if (items.length === 0) return message.warning('Không có hàng hóa nào');
 
-                if (remainingQty > 0) {
-                    receiptItems.push({
-                        po_item_id: i.id,
-                        material_id: i.material?.id || i.material_id,
-                        product_id: i.product?.id || i.product_id,
-                        quantity: remainingQty
-                    });
-                }
-            });
+                items.forEach((i: any) => {
+                    const orderedQty = Number(i.quantity || 0);
+                    const receivedQty = receivedQtyMap[i.id] || 0;
+                    const remainingQty = Math.max(0, canCreateInventory ? orderedQty - receivedQty : Math.round((orderedQty - receivedQty) * 100) / 100);
+
+                    if (remainingQty > 0) {
+                        receiptItems.push({
+                            po_item_id: i.id,
+                            material_id: i.material?.id || i.material_id,
+                            product_id: i.product?.id || i.product_id,
+                            quantity: remainingQty
+                        });
+                    }
+                });
+            }
         }
         if (receiptItems.length === 0) {
             return message.info('Đơn hàng này đã được tạo phiếu nhập kho cho toàn bộ số lượng!');

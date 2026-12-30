@@ -731,6 +731,10 @@ export class PurchaseReturnsService {
         ? Number(receiptItem.po_item?.unit_price ?? poItemUnitPriceMap.get(receiptItem.po_item_id) ?? 0)
         : 0;
 
+      const sourceVatBasis = isPooled && resolvedChildPo && receipt.po_id !== resolvedChildPo.id
+        ? (parseStoredPurchaseVatBasis(resolvedChildPo.vat_basis) ?? parseStoredPurchaseVatBasis(receipt.vat_basis))
+        : parseStoredPurchaseVatBasis(receipt.vat_basis);
+
       return {
         goods_receipt_id: receipt.id,
         goods_receipt_code: receipt.code,
@@ -742,7 +746,7 @@ export class PurchaseReturnsService {
             : null),
         goods_receipt_item_id: receiptItem.id,
         source_vat_rate: snapshot?.vat_rate ?? null,
-        source_vat_basis: parseStoredPurchaseVatBasis(receipt.vat_basis),
+        source_vat_basis: sourceVatBasis,
         child_po_id: resolvedChildPo?.id || null,
         child_po_code: resolvedChildPo?.po_code || null,
         po_item_id: receiptItem.po_item_id || null,
@@ -4759,7 +4763,20 @@ export class PurchaseReturnsService {
     for (const receipt of receipts) {
       if (receipt.status !== GoodsReceiptStatus.COMPLETED) continue;
       const items = [...(receipt.items || [])].sort((a, b) => a.id - b.id);
+      const po = poById.get(receipt.po_id);
+      const isDirectReceipt = po && po.type !== POType.POOLED;
+      const isPooledReceipt =
+        po?.type === POType.POOLED ||
+        receipt.purchase_order?.type === POType.POOLED ||
+        items.some((item) => item.po_item_id && childByItem.get(item.po_item_id)?.parent_po_id === receipt.po_id);
       const weightsByItem = new Map<number, number>();
+      const pooledGroupItems = new Map<string, {
+        childPoId: number | null;
+        isOwn: boolean;
+        preVat: number;
+        vatRate: number;
+        vatBasis: PurchaseVatBasis;
+      }>();
       let subtotal = 0;
       let snapshotVatRate = 0;
       for (const item of items) {
@@ -4774,24 +4791,74 @@ export class PurchaseReturnsService {
         subtotal += weight;
         const key = item.po_item_id ?? 0;
         weightsByItem.set(key, (weightsByItem.get(key) ?? 0) + weight);
-        if (item.return_snapshot?.vat_rate != null) snapshotVatRate = Number(item.return_snapshot.vat_rate);
+        const itemVatRate = item.return_snapshot?.vat_rate != null ? Number(item.return_snapshot.vat_rate) : 0;
+        if (item.return_snapshot?.vat_rate != null) snapshotVatRate = itemVatRate;
+        if (isPooledReceipt) {
+          const childPo = item.po_item_id ? childByItem.get(item.po_item_id) : undefined;
+          const isOwn = Boolean(childPo && childPo.parent_po_id === receipt.po_id);
+          const groupVatBasis = pickPurchaseVatBasis(
+            [childPo?.vat_basis, receipt.vat_basis, receipt.purchase_order?.vat_basis],
+            'POST_VAT',
+          );
+          const groupKey = childPo
+            ? `po:${childPo.id}:${itemVatRate}:${groupVatBasis}`
+            : `item:${key}:${itemVatRate}:${groupVatBasis}`;
+          const existing = pooledGroupItems.get(groupKey);
+          if (existing) {
+            existing.preVat += weight;
+          } else {
+            pooledGroupItems.set(groupKey, {
+              childPoId: childPo?.id ?? null,
+              isOwn,
+              preVat: weight,
+              vatRate: itemVatRate,
+              vatBasis: groupVatBasis,
+            });
+          }
+        }
+      }
+      const pooledGroupAmounts = new Map<string, {
+        childPoId: number | null;
+        isOwn: boolean;
+        amount: number;
+        rawAmount: number;
+      }>();
+      let pooledCalculatedTotal = 0;
+      if (isPooledReceipt && Number.isFinite(subtotal)) {
+        for (const [groupKey, group] of pooledGroupItems) {
+          const calc = calculatePurchaseAmountByVatBasis({
+            preVatGoodsAmount: group.preVat,
+            vatRate: group.vatRate,
+            vatBasis: group.vatBasis,
+          });
+          const rawVat = group.vatBasis === 'POST_VAT'
+            ? (calc.preVatAmount * Math.max(0, group.vatRate)) / 100
+            : 0;
+          pooledGroupAmounts.set(groupKey, {
+            childPoId: group.childPoId,
+            isOwn: group.isOwn,
+            amount: calc.totalAmount,
+            rawAmount: calc.preVatAmount + rawVat,
+          });
+          pooledCalculatedTotal += calc.totalAmount;
+        }
       }
       let amount: number;
       if (receipt.payable_amount != null) {
         amount = Number(receipt.payable_amount);
       } else {
-        const po = poById.get(receipt.po_id);
-        const isDirectReceipt = po && po.type !== POType.POOLED;
         const vatBasis = pickPurchaseVatBasis(
           [receipt.vat_basis, po?.vat_basis, isDirectReceipt ? undefined : receipt.purchase_order?.vat_basis],
           'POST_VAT',
         );
         amount = Number.isFinite(subtotal)
-          ? calculatePurchaseAmountByVatBasis({
-            preVatGoodsAmount: subtotal,
-            vatRate: isDirectReceipt ? Number(po.vat_rate || 0) : snapshotVatRate,
-            vatBasis,
-          }).totalAmount
+          ? (isPooledReceipt
+            ? pooledCalculatedTotal
+            : calculatePurchaseAmountByVatBasis({
+              preVatGoodsAmount: subtotal,
+              vatRate: isDirectReceipt ? Number(po.vat_rate || 0) : snapshotVatRate,
+              vatBasis,
+            }).totalAmount)
           : NaN;
       }
       received.set(receipt.po_id, (received.get(receipt.po_id) ?? 0) + amount);
@@ -4801,10 +4868,60 @@ export class PurchaseReturnsService {
       const ownWeights = weights.filter(({ key }) => childByItem.get(key)?.parent_po_id === receipt.po_id);
       if (!ownWeights.length) continue;
       // Phí vận chuyển trên phiếu nhập kho không tính vào công nợ NCC, chỉ phân bổ giá trị hàng (+ VAT).
+      if (!Number.isFinite(subtotal)) {
+        for (const { key } of ownWeights) {
+          const id = childByItem.get(key)!.id;
+          received.set(id, (received.get(id) ?? 0) + NaN);
+        }
+        continue;
+      }
+      if (isPooledReceipt && pooledGroupAmounts.size > 0) {
+        const diff = amount - pooledCalculatedTotal;
+        if (diff === 0) {
+          for (const group of pooledGroupAmounts.values()) {
+            if (!group.isOwn || group.childPoId == null) continue;
+            received.set(group.childPoId, (received.get(group.childPoId) ?? 0) + group.amount);
+          }
+        } else {
+          const groupEntries = Array.from(pooledGroupAmounts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+          if (Number.isInteger(diff) && Math.abs(diff) <= groupEntries.length) {
+            const step = diff > 0 ? 1 : -1;
+            const adjusted = groupEntries.map(([, group]) => ({ ...group, finalAmount: group.amount }));
+            // Bù lệch làm tròn 1đ/nhóm vào nhóm có phần lẻ làm tròn lớn nhất theo hướng bù.
+            const ranked = adjusted
+              .map((g, idx) => ({
+                idx,
+                bias: diff < 0 ? g.amount - g.rawAmount : g.rawAmount - g.amount,
+              }))
+              .sort((a, b) => (b.bias - a.bias) || (a.idx - b.idx));
+            let remainingDiff = Math.abs(diff);
+            for (const { idx } of ranked) {
+              if (remainingDiff <= 0) break;
+              if (adjusted[idx].finalAmount + step < 0) continue;
+              adjusted[idx].finalAmount += step;
+              remainingDiff -= 1;
+            }
+            for (const group of adjusted) {
+              if (!group.isOwn || group.childPoId == null) continue;
+              received.set(group.childPoId, (received.get(group.childPoId) ?? 0) + group.finalAmount);
+            }
+          } else {
+            const groupByIdx = this.distributeAmountProportionally(
+              amount,
+              groupEntries.map(([, group], idx) => ({ key: idx, weight: group.amount })),
+            );
+            groupEntries.forEach(([, group], idx) => {
+              if (!group.isOwn || group.childPoId == null) return;
+              received.set(group.childPoId, (received.get(group.childPoId) ?? 0) + (groupByIdx.get(idx) ?? 0));
+            });
+          }
+        }
+        continue;
+      }
       const goodsByItem = this.distributeAmountProportionally(amount, weights);
       for (const { key } of ownWeights) {
         const id = childByItem.get(key)!.id;
-        const share = Number.isFinite(subtotal) ? (goodsByItem.get(key) ?? 0) : NaN;
+        const share = goodsByItem.get(key) ?? 0;
         received.set(id, (received.get(id) ?? 0) + share);
       }
     }
