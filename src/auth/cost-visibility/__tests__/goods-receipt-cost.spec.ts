@@ -13,7 +13,7 @@ describe('InventoryController goods-receipt cost visibility', () => {
     items: [{
       id: 1, quantity: 5, product_id: 3,
       po_item: poItem(),
-      return_snapshot: { unit_price: 120, vat_rate: 8, product_id: 3 },
+      return_snapshot: { unit_price: 120, vat_rate: 8, product_id: 3, child_payable_amount: 1296 },
       receipt_cost_snapshot: { unit_price: 120, shipping_fee: 2 },
     }],
     purchase_order: { id: 9, total_amount: 600, items: [poItem()] },
@@ -49,6 +49,7 @@ describe('InventoryController goods-receipt cost visibility', () => {
       expect(json).not.toContain('subtotal');
       expect(json).not.toContain('total_amount');
       expect(res.receipt.items[0].return_snapshot.vat_rate).toBe(8);
+      expect(res.receipt.items[0].return_snapshot.child_payable_amount).toBeUndefined();
       expect(res.receipt.items[0].receipt_cost_snapshot).toBeUndefined();
     },
   );
