@@ -89,7 +89,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:221).",
+                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
             },
             {
                 title: "Fit/gap — Tối ưu sơ đồ cắt theo khổ vải",
@@ -327,7 +327,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:221).",
+                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
             },
             {
                 title: "Fit/gap — Hệ thống thông tin học viên (SIS)",
@@ -416,7 +416,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:221).",
+                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
             },
             {
                 title: "Fit/gap — Tự lập chứng từ tính phí theo giờ từ bộ đếm thời gian công việc",
@@ -494,7 +494,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:221).",
+                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
             },
             {
                 title: "Fit/gap — Bán tại POS khi mất mạng và đồng bộ lại giao dịch",
@@ -573,7 +573,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:221).",
+                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
             },
             {
                 title: "Fit/gap — Checkout công khai và đối soát cổng thanh toán từ đầu đến cuối trong Core",
