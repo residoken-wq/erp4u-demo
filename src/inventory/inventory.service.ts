@@ -1974,6 +1974,10 @@ export class InventoryService {
       }
     }
 
+    // Phiếu cũ thiếu po_item_id: dùng loại của PO con khi mọi con còn hiệu lực cùng loại.
+    const activeChildTypes = new Set(pooledChildPos.filter((c) => c.status !== POStatus.CANCELLED).map((c) => c.type));
+    const pooledChildType = activeChildTypes.size === 1 ? [...activeChildTypes][0] : undefined;
+
     const overrideById = new Map<number, number>();
     if (Array.isArray(data?.items) && data.items.length > 0) {
       const receiptItemIds = new Set((receipt.items || []).map((i) => Number(i.id)));
@@ -2207,7 +2211,7 @@ export class InventoryService {
       const poItem = poItemByReceiptItem.get(item) ?? null;
       const childPo = isPooledPo && poItem ? (childPoByItemId.get(poItem.id) ?? null) : null;
       const sourcePoType = isPooledPo
-        ? (childPo?.type ?? linkedPo?.type)
+        ? (childPo?.type ?? pooledChildType ?? linkedPo?.type)
         : linkedPo?.type;
       const receiptPrice = poItem ? poItem.unit_price : item.return_snapshot?.unit_price;
       const lineVatRate = Number(
@@ -5657,7 +5661,8 @@ export class InventoryService {
           return params.productionOrderId == null || Number(receipt.production_order_id) === Number(params.productionOrderId);
         }
         if (isPooledReceiptOnly) {
-          return it.po_item_id != null && pfoPoItemIds.has(Number(it.po_item_id));
+          // Phiếu cũ chưa gắn dòng PO con: giữ cách đối chiếu theo PO gộp.
+          return it.po_item_id == null || pfoPoItemIds.has(Number(it.po_item_id));
         }
         return true;
       });
@@ -5780,7 +5785,8 @@ export class InventoryService {
         return Number(receipt.production_order_id) === Number(params.productionOrderId);
       }
       if (isPooledReceiptOnly) {
-        return it.po_item_id != null && pfoPoItemIds.has(Number(it.po_item_id));
+        // Phiếu cũ chưa gắn dòng PO con: giữ cách đối chiếu theo PO gộp.
+        return it.po_item_id == null || pfoPoItemIds.has(Number(it.po_item_id));
       }
       return true;
     });
@@ -5807,8 +5813,7 @@ export class InventoryService {
       (receipt.pfo_id == null || Number(receipt.pfo_id) === Number(params.pfoId));
     const linkedByPooledPo =
       isPooledReceiptOnly &&
-      (receipt.pfo_id == null || Number(receipt.pfo_id) === Number(params.pfoId)) &&
-      matchingItems.some((it) => it.po_item_id != null && pfoPoItemIds.has(Number(it.po_item_id)));
+      (receipt.pfo_id == null || Number(receipt.pfo_id) === Number(params.pfoId));
     const explicitLegacyMatch =
       receipt.po_id == null &&
       receipt.production_order_id == null &&

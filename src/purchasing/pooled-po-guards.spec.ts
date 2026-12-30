@@ -78,6 +78,14 @@ it.each(['nhập', 'chi'])('chặn đổi NCC khi có phiếu %s trong nhóm', a
     await expect(service.updatePO(3, { supplier_id: 8 })).rejects.toMatchObject({ status: 400 });
 });
 
+it('chặn đổi NCC PO gộp khi PO con gia công đã xuất nguyên liệu', async () => {
+    const { service, a, other, orders } = fixture();
+    a.type = 'OUTSOURCING';
+    other.find = async () => [{ items: [{ material_id: 5, quantity: 2 }] }] as any;
+    await expect(service.updatePO(3, { supplier_id: 8 })).rejects.toThrow(/NPL đã được xuất/);
+    expect(orders.update).not.toHaveBeenCalled();
+});
+
 it('tách phí và VAT theo mức, loại con huỷ, giữ tổng cha', async () => {
     const { service, parent, a } = fixture();
     parent.child_pos.push({ ...a, id: 4, status: 'CANCELLED' });
