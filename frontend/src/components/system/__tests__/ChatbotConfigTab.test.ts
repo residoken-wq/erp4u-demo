@@ -287,3 +287,160 @@ test('ChatbotConfigTab retention_days UI & deepMerge preservation', async (t) =>
     }
   });
 });
+
+test('ChatbotConfigTab hidden limits fields & deepMerge preservation', async (t) => {
+  await t.test('deepMerge preserves hidden limits fields when updating active limits', async () => {
+    const { deepMerge } = await loadChatbotConfigTabModule();
+    const base = {
+      display_name: 'Trợ lý AI',
+      limits: {
+        session_per_ip_hour: 20,
+        msg_per_session_5m: 30,
+        msg_per_ip_5m: 60,
+        submit_per_session_hour: 5,
+        upload_per_session_hour: 12,
+        llm_concurrency: 6,
+        unassigned_alert_min: 45,
+        max_message_chars: 1000,
+      },
+    };
+
+    const overOmitted = {
+      limits: {
+        session_per_ip_hour: 25,
+      },
+    };
+    assert.deepEqual(deepMerge(base, overOmitted), {
+      display_name: 'Trợ lý AI',
+      limits: {
+        session_per_ip_hour: 25,
+        msg_per_session_5m: 30,
+        msg_per_ip_5m: 60,
+        submit_per_session_hour: 5,
+        upload_per_session_hour: 12,
+        llm_concurrency: 6,
+        unassigned_alert_min: 45,
+        max_message_chars: 1000,
+      },
+    });
+
+    const overUndefined = {
+      limits: {
+        msg_per_session_5m: 40,
+        upload_per_session_hour: undefined,
+        llm_concurrency: undefined,
+        unassigned_alert_min: undefined,
+      },
+    };
+    assert.deepEqual(deepMerge(base, overUndefined), {
+      display_name: 'Trợ lý AI',
+      limits: {
+        session_per_ip_hour: 20,
+        msg_per_session_5m: 40,
+        msg_per_ip_5m: 60,
+        submit_per_session_hour: 5,
+        upload_per_session_hour: 12,
+        llm_concurrency: 6,
+        unassigned_alert_min: 45,
+        max_message_chars: 1000,
+      },
+    });
+  });
+
+  await t.test('hides unassigned_alert_min, upload_per_session_hour, and llm_concurrency and preserves them on save', async () => {
+    const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>');
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    globalThis.window = dom.window as unknown as Window & typeof globalThis;
+    globalThis.document = dom.window.document;
+
+    let savedUrl = '';
+    let savedPayload: unknown = null;
+
+    const { ChatbotConfigTab, formItems, triggerSubmit } = await loadChatbotConfigTabModule({
+      initialConfig: {
+        display_name: 'Trợ lý AI Demo',
+        limits: {
+          session_per_ip_hour: 20,
+          msg_per_session_5m: 30,
+          msg_per_ip_5m: 60,
+          submit_per_session_hour: 5,
+          upload_per_session_hour: 15,
+          llm_concurrency: 4,
+          unassigned_alert_min: 45,
+          max_message_chars: 1000,
+        },
+        retention_days: { chat: 90, attachment: 180, request: 365 },
+      },
+      formValuesToSubmit: {
+        display_name: 'Trợ lý AI Demo Mới',
+        limits: {
+          session_per_ip_hour: 35,
+          msg_per_session_5m: 30,
+          msg_per_ip_5m: 60,
+          submit_per_session_hour: 8,
+        },
+      },
+      onPut: (url, payload) => {
+        savedUrl = url;
+        savedPayload = payload;
+      },
+    });
+
+    const container = dom.window.document.getElementById('root')!;
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(React.createElement(ChatbotConfigTab));
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+
+      const html = container.innerHTML;
+      assert.ok(!html.includes('Thời gian cảnh báo yêu cầu chưa xử lý'), 'unassigned_alert_min label should be hidden');
+      assert.ok(!html.includes('Tải file / giờ'), 'upload_per_session_hour label should be hidden');
+      assert.ok(!html.includes('LLM đồng thời'), 'llm_concurrency label should be hidden');
+
+      for (const hiddenKey of ['unassigned_alert_min', 'upload_per_session_hour', 'llm_concurrency']) {
+        const item = formItems.find(
+          (entry) => Array.isArray(entry.name) && entry.name[0] === 'limits' && entry.name[1] === hiddenKey,
+        );
+        assert.equal(item, undefined, `limits.${hiddenKey} Form.Item should not be rendered`);
+      }
+
+      for (const activeKey of ['session_per_ip_hour', 'msg_per_session_5m', 'msg_per_ip_5m', 'submit_per_session_hour']) {
+        const item = formItems.find(
+          (entry) => Array.isArray(entry.name) && entry.name[0] === 'limits' && entry.name[1] === activeKey,
+        );
+        assert.ok(item, `limits.${activeKey} Form.Item should remain rendered`);
+      }
+
+      await act(async () => {
+        await triggerSubmit();
+      });
+
+      assert.equal(savedUrl, '/chatbot/admin/config');
+      const saved = savedPayload as { display_name?: string; limits?: Record<string, unknown> };
+      assert.equal(saved.display_name, 'Trợ lý AI Demo Mới');
+      assert.deepEqual(saved.limits, {
+        session_per_ip_hour: 35,
+        msg_per_session_5m: 30,
+        msg_per_ip_5m: 60,
+        submit_per_session_hour: 8,
+        upload_per_session_hour: 15,
+        llm_concurrency: 4,
+        unassigned_alert_min: 45,
+        max_message_chars: 1000,
+      });
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      dom.window.close();
+      globalThis.window = prevWindow;
+      globalThis.document = prevDocument;
+    }
+  });
+});

@@ -88,9 +88,9 @@ export const EmailSettingsTab: React.FC = () => {
     return (
         <div>
             <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Cấu Hình Máy Chủ Email & Mẫu Thư Tự Động</h3>
+                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Cấu Hình Máy Chủ Email (SMTP)</h3>
                 <p style={{ color: '#888', margin: 0, fontSize: 13 }}>
-                    Cấu hình tài khoản SMTP gửi mail và các biểu mẫu email gửi Báo Giá / Thông báo tiến độ cho khách hàng.
+                    Cấu hình tài khoản SMTP gửi mail thông báo cho khách hàng và ứng viên.
                 </p>
             </div>
 
@@ -102,11 +102,6 @@ export const EmailSettingsTab: React.FC = () => {
                         key: 'smtp_config',
                         label: 'Cấu Hình Máy Chủ SMTP',
                         children: <><CandidateEmailSetting /><SmtpConfigSubTab /></>
-                    },
-                    {
-                        key: 'email_templates',
-                        label: 'Mẫu Email Gửi Khách Hàng',
-                        children: <EmailTemplatesSubTab />
                     }
                 ]}
             />
@@ -192,96 +187,6 @@ export const SmtpConfigSubTab: React.FC = () => {
                 </Form>
             )}
         </Card>
-    );
-};
-
-
-export const EmailTemplatesSubTab: React.FC = () => {
-    const canUpdateSystem = usePermission('SYSTEM', 'update');
-    const [templates, setTemplates] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [modalOpen, setModalOpen] = useState(false);
-    const [editingTemplate, setEditingTemplate] = useState<any>(null);
-    const [form] = Form.useForm();
-
-    const fetchTemplates = async () => {
-        setLoading(true);
-        try {
-            const res = await api.get(`/system/email-templates`);
-            setTemplates(res.data);
-        } catch (e) { message.error('Lỗi tải danh sách mẫu email'); }
-        setLoading(false);
-    };
-
-    useEffect(() => { 
-        fetchTemplates(); 
-    }, []);
-
-    const handleSave = async (values: any) => {
-        if (!canUpdateSystem) return;
-        try {
-            await api.post(`/system/email-templates`, { ...values, id: editingTemplate?.id });
-            message.success('Đã lưu mẫu email');
-            setModalOpen(false);
-            fetchTemplates();
-        } catch (e) { message.error('Lỗi lưu mẫu email'); }
-    };
-
-    const handleDelete = async (id: number) => {
-        try {
-            await api.delete(`/system/email-templates/${id}`);
-            message.success('Đã xóa mẫu email');
-            fetchTemplates();
-        } catch (e) { message.error('Lỗi xóa mẫu email'); }
-    };
-
-    const columns = [
-        { title: 'Tên Mẫu', dataIndex: 'name', key: 'name', width: '25%', render: (t: string) => <b>{t}</b> },
-        { title: 'Tiêu đề Email', dataIndex: 'subject', key: 'subject', width: '35%' },
-        { title: 'Cập nhật lần cuối', dataIndex: 'updated_at', key: 'updated_at', render: (t: string) => dayjs(t).format('DD/MM/YYYY HH:mm') },
-        {
-            title: 'Hành động', key: 'action', width: 150, render: (_: any, r: any) => (
-                <div style={{ display: 'flex', gap: 8 }}>
-                    <Button disabled={!canUpdateSystem} icon={<EditOutlined />} size="small" onClick={() => { setEditingTemplate(r); form.setFieldsValue(r); setModalOpen(true); }}>Sửa</Button>
-                    <Popconfirm title="Xóa mẫu này?" onConfirm={() => handleDelete(r.id)}>
-                        <Button icon={<DeleteOutlined />} danger size="small">Xóa</Button>
-                    </Popconfirm>
-                </div>
-            )
-        }
-    ];
-
-    return (
-        <div style={{ paddingTop: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-                <span style={{ fontSize: 13, color: '#666' }}>Quản lý các kịch bản email tự động gửi báo giá, xác nhận cọc, thông báo hoàn thành đơn.</span>
-                <Button disabled={!canUpdateSystem} type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTemplate(null); form.resetFields(); setModalOpen(true); }}>Tạo Mẫu Mới</Button>
-            </div>
-
-            <Table dataSource={templates} columns={columns} rowKey="id" loading={loading} pagination={false} size="small" />
-
-            <Modal
-                title={editingTemplate ? "Chỉnh Sửa Mẫu Email" : "Tạo Mẫu Email Mới"}
-                open={modalOpen && canUpdateSystem}
-                onCancel={() => setModalOpen(false)}
-                onOk={form.submit}
-                width={1100}
-                style={{ top: 20 }}
-                maskClosable={false}
-            >
-                <Form form={form} layout="vertical" onFinish={handleSave}>
-                    <Form.Item name="name" label={<span style={{fontWeight: 600}}>Tên mẫu (Quản lý nội bộ)</span>} rules={[{ required: true, message: 'Nhập tên mẫu' }]}>
-                        <Input placeholder="VD: Gửi Báo Giá Khách Hàng B2B" size="large" />
-                    </Form.Item>
-                    <Form.Item name="subject" label={<span style={{fontWeight: 600}}>Tiêu đề Email</span>} rules={[{ required: true, message: 'Nhập tiêu đề email' }]}>
-                        <Input placeholder="VD: Báo giá dịch vụ từ ERP4U - {{order_code}}" size="large" />
-                    </Form.Item>
-                    <Form.Item name="content" label={<span style={{fontWeight: 600}}>Nội dung Email (HTML trực quan)</span>} rules={[{ required: true }]}>
-                        <RichTextEditor uploadModule="SYSTEM" minHeight={350} />
-                    </Form.Item>
-                </Form>
-            </Modal>
-        </div>
     );
 };
 

@@ -134,7 +134,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Tạo mẫu email gửi khách hàng","Quản trị"],
-        summary: "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”.",
+        summary: "Tab con “Mẫu Email Gửi Khách Hàng” trong “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” hiện đang ẩn; hệ thống dùng cấu hình SMTP và mẫu email tích hợp sẵn.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -163,13 +163,13 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): ADM-004-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
-                title: "1. Soạn mẫu",
-                description: "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”. Điền “Tên mẫu (Quản lý nội bộ)”, “Tiêu đề Email” và “Nội dung Email (HTML trực quan)”.",
+                title: "1. Trạng thái màn hình mẫu email",
+                description: "Trong “Cài đặt hệ thống” → “Thông báo khách hàng” → “Email (SMTP) & mẫu thư”, tab con “Mẫu Email Gửi Khách Hàng” hiện đang ẩn trên giao diện nên chưa hỗ trợ tạo hoặc sửa mẫu email tùy chỉnh tại đây.",
             },
             // TODO(KH-014 screenshot): ADM-004-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
-                title: "2. Kiểm tra mẫu đã lưu",
-                description: "Xác nhận hộp thoại. Khi thấy “Đã lưu mẫu email”, kiểm tra mẫu xuất hiện trong danh sách. Chọn “Sửa” ở dòng mẫu để mở lại và đối chiếu nội dung.",
+                title: "2. Cấu hình gửi email đang dùng",
+                description: "Các luồng gửi email thông báo giao hàng, hóa đơn hoặc ứng viên sử dụng biểu mẫu tích hợp sẵn của hệ thống và gửi qua máy chủ SMTP cấu hình ở tab “Cấu Hình Máy Chủ SMTP” (xem ADM-005).",
             },
         ],
     },

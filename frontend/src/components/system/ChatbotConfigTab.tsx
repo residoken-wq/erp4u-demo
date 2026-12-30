@@ -564,13 +564,6 @@ export const ChatbotConfigTab: React.FC = () => {
                   ))}
                 </Select>
               </Form.Item>
-
-              <Form.Item
-                name={['limits', 'unassigned_alert_min']}
-                label="Thời gian cảnh báo yêu cầu chưa xử lý (phút)"
-              >
-                <InputNumber min={5} max={1440} style={{ width: 160 }} />
-              </Form.Item>
             </Card>
 
             {/* 6. Nút & Tự Mở Chat (Widget) */}
@@ -767,22 +760,6 @@ export const ChatbotConfigTab: React.FC = () => {
                             label="Gửi yêu cầu / giờ"
                           >
                             <InputNumber min={1} max={100} style={{ width: '100%' }} />
-                          </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                          <Form.Item
-                            name={['limits', 'upload_per_session_hour']}
-                            label="Tải file / giờ"
-                          >
-                            <InputNumber min={1} max={100} style={{ width: '100%' }} />
-                          </Form.Item>
-                        </Col>
-                        <Col span={8}>
-                          <Form.Item
-                            name={['limits', 'llm_concurrency']}
-                            label="LLM đồng thời"
-                          >
-                            <InputNumber min={1} max={50} style={{ width: '100%' }} />
                           </Form.Item>
                         </Col>
                       </Row>

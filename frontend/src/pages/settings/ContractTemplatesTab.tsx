@@ -50,21 +50,6 @@ export const ContractTemplatesTab: React.FC = () => {
     const [editingTemplate, setEditingTemplate] = useState<any>(null);
     const [form] = Form.useForm();
 
-    const [customPlaceholders, setCustomPlaceholders] = useState<{key: string, desc: string}[]>([]);
-    const [placeholderModalOpen, setPlaceholderModalOpen] = useState(false);
-    const [placeholderForm] = Form.useForm();
-
-    const fetchPlaceholders = async () => {
-        try {
-            const res = await api.get(`/system/config/CONTRACT_CUSTOM_PLACEHOLDERS`);
-            if (res.data && res.data.value) {
-                const parsed = JSON.parse(res.data.value);
-                setCustomPlaceholders(parsed);
-                placeholderForm.setFieldsValue({ placeholders: parsed });
-            }
-        } catch (e) { }
-    };
-
     const fetchTemplates = async () => {
         setLoading(true);
         try {
@@ -74,25 +59,9 @@ export const ContractTemplatesTab: React.FC = () => {
         setLoading(false);
     };
 
-    useEffect(() => { 
-        fetchTemplates(); 
-        fetchPlaceholders();
+    useEffect(() => {
+        fetchTemplates();
     }, []);
-
-    const handleSavePlaceholders = async (values: any) => {
-        try {
-            await api.post(`/system/config`, {
-                key: 'CONTRACT_CUSTOM_PLACEHOLDERS',
-                value: JSON.stringify(values.placeholders || []),
-                description: 'Danh sách Placeholder Hợp đồng tự tạo'
-            });
-            message.success('Đã lưu danh sách Placeholder');
-            setPlaceholderModalOpen(false);
-            fetchPlaceholders();
-        } catch (e) {
-            message.error('Lỗi khi lưu Placeholder');
-        }
-    };
 
     const handleSave = async (values: any) => {
         if (!canUpdateSystem) return;
@@ -134,10 +103,7 @@ export const ContractTemplatesTab: React.FC = () => {
                     <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Danh Sách Mẫu Hợp Đồng Kinh Tế</h3>
                     <p style={{ color: '#888', margin: 0, fontSize: 13 }}>Soạn thảo và quản lý các biểu mẫu Hợp đồng nguyên tắc, Hợp đồng gia công, Đơn hàng B2B.</p>
                 </div>
-                <Space>
-                    <Button icon={<SettingOutlined />} onClick={() => setPlaceholderModalOpen(true)}>Cấu Hình Nhãn (Placeholders)</Button>
-                    <Button disabled={!canUpdateSystem} type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTemplate(null); form.resetFields(); setModalOpen(true); }}>Tạo Mẫu Mới</Button>
-                </Space>
+                <Button disabled={!canUpdateSystem} type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTemplate(null); form.resetFields(); setModalOpen(true); }}>Tạo Mẫu Mới</Button>
             </div>
 
             <Table dataSource={templates} columns={columns} rowKey="id" loading={loading} pagination={false} size="small" />
@@ -224,57 +190,6 @@ export const ContractTemplatesTab: React.FC = () => {
                         </div>
                     </Col>
                 </Row>
-            </Modal>
-
-            {/* Placeholder Config Modal */}
-            <Modal
-                title="Cấu Hình Danh Sách Nhãn (Placeholders)"
-                open={placeholderModalOpen}
-                onCancel={() => setPlaceholderModalOpen(false)}
-                onOk={placeholderForm.submit}
-                width={600}
-                destroyOnClose
-            >
-                <Form form={placeholderForm} layout="vertical" onFinish={handleSavePlaceholders}>
-                    <Form.List name="placeholders">
-                        {(fields, { add, remove }) => (
-                            <>
-                                {fields.map(({ key, name, ...restField }) => (
-                                    <Row key={key} gutter={8} align="middle" style={{ marginBottom: 8 }}>
-                                        <Col flex="180px">
-                                            <Form.Item
-                                                {...restField}
-                                                name={[name, 'key']}
-                                                rules={[{ required: true, message: 'Nhập key' }]}
-                                                style={{ marginBottom: 0 }}
-                                            >
-                                                <Input addonBefore="{{" addonAfter="}}" placeholder="chi_nhanh" />
-                                            </Form.Item>
-                                        </Col>
-                                        <Col flex="auto">
-                                            <Form.Item
-                                                {...restField}
-                                                name={[name, 'desc']}
-                                                rules={[{ required: true, message: 'Nhập ghi chú' }]}
-                                                style={{ marginBottom: 0 }}
-                                            >
-                                                <Input placeholder="Chi nhánh văn phòng" />
-                                            </Form.Item>
-                                        </Col>
-                                        <Col>
-                                            <MinusCircleOutlined onClick={() => remove(name)} style={{ color: '#ff4d4f', fontSize: 16 }} />
-                                        </Col>
-                                    </Row>
-                                ))}
-                                <Form.Item style={{ marginTop: 16 }}>
-                                    <Button type="dashed" onClick={() => add()} block icon={<PlusOutlined />}>
-                                        Thêm Placeholder tùy chỉnh
-                                    </Button>
-                                </Form.Item>
-                            </>
-                        )}
-                    </Form.List>
-                </Form>
             </Modal>
         </div>
     );
