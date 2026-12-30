@@ -244,8 +244,9 @@ const PortalPurchasePage: React.FC = () => {
             <div style={{ background: '#fff', borderRadius: 12, padding: '24px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24 }}>
                 <Descriptions bordered column={2} size="small">
                     <Descriptions.Item label="Nhà cung cấp" span={2}><b>{data.supplier?.name || '-'}</b></Descriptions.Item>
+                    <Descriptions.Item label="Ngày giao dự kiến">{formatVnDate(data.expected_delivery_date)}</Descriptions.Item>
                     <Descriptions.Item label="Ngày đặt">{formatVnDate(data.created_at)}</Descriptions.Item>
-                    <Descriptions.Item label="Loại đơn"><Tag color={data.type === 'OUTSOURCING' ? 'purple' : 'blue'}>{data.type === 'OUTSOURCING' ? 'Gia công' : 'Mua NPL'}</Tag></Descriptions.Item>
+                    <Descriptions.Item label="Loại đơn"><Tag color={data.type === 'OUTSOURCING' ? 'purple' : 'blue'}>{data.type === 'POOLED' ? 'PO gộp' : data.type === 'OUTSOURCING' ? 'Gia công' : 'Mua NPL'}</Tag></Descriptions.Item>
                     {data.note && <Descriptions.Item label="Ghi chú" span={2}>{data.note}</Descriptions.Item>}
                 </Descriptions>
 

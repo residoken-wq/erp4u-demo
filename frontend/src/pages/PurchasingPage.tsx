@@ -1,3 +1,4 @@
+import { poUpdatePayload } from '../utils/poUpdatePayload';
 import { vnCalendarDay, formatVnDate, formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, Card, Tabs, Space, Tooltip, Popconfirm, message, Modal, Descriptions, Divider, Input, Statistic, Row, Col, InputNumber, Select, DatePicker, Form, Alert, AutoComplete, Checkbox } from 'antd';
@@ -795,17 +796,8 @@ const PurchasingPage: React.FC = () => {
 
     const handleSavePOChanges = async () => {
         if (!canUpdate) return;
-        const isPooled = currentPO?.type === 'POOLED';
         try {
-            const res = await api.put(`/purchasing/${currentPO.id}`, {
-                items: isPooled ? undefined : editingItems, // FIX: POOLED PO không có items riêng
-                packing_list_details: packingList,
-                supplier_id: currentPO.supplier?.id, // Include Supplier ID
-                project_id: currentPO.project_id, // Include project
-                task_id: currentPO.task_id, // Include task
-                note: currentPO.note,
-                vat_rate: isPooled ? undefined : currentPO.vat_rate
-            });
+            const res = await api.put(`/purchasing/${currentPO.id}`, poUpdatePayload(currentPO, editingItems, packingList));
             message.success('Đã lưu thay đổi PO');
             fetchData(); // Refresh global list
             fetchRequirements(); // Refresh requirements list
@@ -1406,8 +1398,8 @@ const PurchasingPage: React.FC = () => {
                     <Descriptions.Item label="Ngày giao hàng">
                         <DatePicker
                             style={{ width: '100%' }}
-                            value={currentPO?.expected_delivery_date ? dayjs(currentPO.expected_delivery_date) : null}
-                            onChange={(d) => setCurrentPO({ ...currentPO, expected_delivery_date: d ? d.toDate() : null })}
+                            value={currentPO?.expected_delivery_date ? vnCalendarDay(currentPO.expected_delivery_date) : null}
+                            onChange={(d) => setCurrentPO({ ...currentPO, expected_delivery_date: d ? d.format('YYYY-MM-DD') : null })}
                             format="DD/MM/YYYY"
                         />
                     </Descriptions.Item>

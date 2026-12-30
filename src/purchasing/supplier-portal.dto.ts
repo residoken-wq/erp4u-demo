@@ -113,6 +113,27 @@ function deliveryInfo(info: any, dashboard: boolean) {
   return dto;
 }
 
+function portalLines(po: any, dashboard: boolean): any[] {
+  if (po.type !== 'POOLED') return Array.isArray(po.items) ? po.items : [];
+  const lines = (po.child_pos ?? [])
+    .filter((child: any) => child.status !== 'CANCELLED')
+    .flatMap((child: any) => child.items ?? []);
+  // Keep source IDs for progress and QC on the individual link.
+  if (!dashboard) return lines;
+  const groups = new Map<string, any>();
+  for (const line of lines) {
+    const key = JSON.stringify([line.product_id, line.material_id, line.description ?? '', Number(line.unit_price)]);
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, { ...line });
+    } else {
+      group.quantity = (Math.round(Number(group.quantity) * 100) + Math.round(Number(line.quantity) * 100)) / 100;
+      group.subtotal = (Math.round(Number(group.subtotal ?? 0) * 100) + Math.round(Number(line.subtotal ?? 0) * 100)) / 100;
+    }
+  }
+  return [...groups.values()];
+}
+
 export function toSupplierPortalPo(po: any, dashboard = false, files?: PortalSigner) {
   const dto = fields(po, ['po_code', 'status', 'type', 'created_at', 'expected_delivery_date', 'total_amount']);
   if (dashboard) {
@@ -121,7 +142,7 @@ export function toSupplierPortalPo(po: any, dashboard = false, files?: PortalSig
     Object.assign(dto, fields(po, ['note']));
     if (po.supplier) dto.supplier = fields(po.supplier, ['name', 'legal_name', 'po_template']);
   }
-  dto.items = Array.isArray(po.items) ? po.items.map((item: any) => portalItem(item, dashboard, files)) : [];
+  dto.items = portalLines(po, dashboard).map(item => portalItem(item, dashboard, files));
   if (po.outsourcing_delivery_info) dto.outsourcing_delivery_info = deliveryInfo(po.outsourcing_delivery_info, dashboard);
   return dto;
 }

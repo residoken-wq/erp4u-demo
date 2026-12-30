@@ -1,3 +1,4 @@
+import { pooledParentTotal } from '../purchasing/pooled-po-total.util';
 import { SystemService } from '../system/system.service';
 import { calculatePurchaseAmountByVatBasis, getPurchaseVatBasis } from '../purchasing/purchase-vat-basis.util';
 import { Injectable, NotFoundException, BadRequestException, Inject, Optional, Logger } from '@nestjs/common';
@@ -494,11 +495,12 @@ export class PfoSourcingService {
             }
 
             // 5. TỰ ĐỘNG CẬP NHẬT LẠI TỔNG TIỀN VÀ THÔNG TIN CÁC PO GỘP (POOLED POS)
-            const affectedParentIds = Array.from(new Set(Array.from(draftParentPoMap.values()).filter(Boolean)));
+            const affectedParentIds = Array.from(new Set(existingDraftPos.map(po => po.parent_po_id).filter(Boolean)));
             for (const parentId of affectedParentIds) {
-                const childPos = await this.poRepo.find({ where: { parent_po_id: parentId } });
-                if (childPos.length > 0) {
-                    const total = childPos.reduce((s, c) => s + Number(c.total_amount || 0), 0);
+                const children = await this.poRepo.find({ where: { parent_po_id: parentId } });
+                if (children.length > 0) {
+                    const childPos = children.filter(child => child.status !== POStatus.CANCELLED);
+                    const total = pooledParentTotal(childPos);
                     
                     // Gộp packing_list_details từ các PO con, dedup theo material_id/name
                     const packMap = new Map<string, any>();

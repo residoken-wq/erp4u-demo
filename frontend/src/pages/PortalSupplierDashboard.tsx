@@ -166,13 +166,15 @@ const PortalSupplierDashboard: React.FC = () => {
             { title: 'Sản phẩm/NPL', render: (_: any, r: any) => record.type === 'OUTSOURCING' ? r.product?.sku || r.material?.sku || '-' : r.product?.name || r.material?.name || r.description || '-' },
             { title: 'Công đoạn', render: (_: any, r: any) => r.description ? r.description.replace(/^Gia công:\s*/i, '') : '-' },
             { title: 'ĐVT', render: (_: any, r: any) => r.material?.unit || r.product?.unit || 'Cái' },
-            { title: 'Số lượng', dataIndex: 'quantity', render: (val: any) => Number(val).toLocaleString() }
+            { title: 'Số lượng', dataIndex: 'quantity', render: (val: any) => Number(val).toLocaleString() },
+            { title: 'Đơn giá', dataIndex: 'unit_price', render: (val: any) => Number(val).toLocaleString() },
+            { title: 'Thành tiền', dataIndex: 'subtotal', render: (val: any) => Number(val).toLocaleString() }
         ];
         return <Table columns={columns} dataSource={record.items || []} pagination={false} size="small" rowKey="id" />;
     };
 
     // TABS 2: Items
-    const allItems = pos.filter((po: any) => po.type !== 'POOLED').flatMap((po: any) => (po.items || []).map((item: any) => ({ ...item, po_code: po.po_code, po_status: po.status, po_uuid: po.uuid, po_type: po.type, expected_delivery_date: po.expected_delivery_date })));
+    const allItems = pos.filter((po: any) => po.type !== 'POOLED' && po.status !== 'CANCELLED').flatMap((po: any) => (po.items || []).map((item: any) => ({ ...item, po_code: po.po_code, po_status: po.status, po_uuid: po.uuid, po_type: po.type, expected_delivery_date: po.expected_delivery_date })));
     
     // Tạo danh sách filter cho công đoạn
     const uniqueSteps = Array.from(new Set(allItems.map((i: any) => i.description ? i.description.replace(/^Gia công:\s*/i, '').replace(/\s*\[.*?\]$/, '').trim() : '-').filter((v:any) => v !== '-')));
