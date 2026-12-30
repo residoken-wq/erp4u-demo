@@ -65,7 +65,7 @@ it('counts search matches across both inclusive date boundaries before source an
     const matches = searchOrders([
         { ...orders[0], order_code: 'DEMO', order_date: '2026-01-01' },
         { ...orders[1], customer_name: 'Demo 01', order_date: '2026-01-02' },
-        { ...orders[7], customer: { name: 'Demo 02' }, order_date: '2026-01-03T22:00' },
+        { ...orders[7], customer: { name: 'Demo 02' }, order_date: '2026-01-03T22:00:00+07:00' },
         { ...orders[8], order_code: 'Demo', order_date: '2026-01-04' },
         { ...orders[9], order_code: 'SO', order_date: '2026-01-02' },
     ], 'demo', [dayjs('2026-01-01'), dayjs('2026-01-03')]);
