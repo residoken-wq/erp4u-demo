@@ -559,6 +559,70 @@ describe('LalamoveService', () => {
 
         });
 
+        it.each([
+            ['ORD-1', 'Chưa cấu hình Lalamove'],
+            ['LLM_1', 'mô phỏng'],
+        ])('blocks production sync, driver lookup and priority fee for %s', async (tracking_code, error) => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'false';
+            if (tracking_code === 'LLM_1') configureKeys();
+            const prod = createLalamoveWithRealDemo();
+            const delivery = { id: 1, tracking_code, shipping_status_text: 'ASSIGNING_DRIVER', shipping_cost: 0 };
+            mockDeliveryRepo.findOne.mockResolvedValue(delivery);
+            await expect(prod.syncDeliveryStatus(1)).rejects.toThrow(error);
+            await expect(prod.getDeliveryDriverDetails(1, 'D1')).rejects.toThrow(error);
+            await expect(prod.addPriorityFee(1, 10000)).rejects.toThrow(error);
+            expect(delivery).toMatchObject({ shipping_status_text: 'ASSIGNING_DRIVER', shipping_cost: 0 });
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockDeliveryRepo.update).not.toHaveBeenCalled();
+            expect(mockedAxios.get).not.toHaveBeenCalled();
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it.each([true, false])('cancels legacy LLM_ locally in production with credentials = %s', async configured => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'false';
+            if (configured) configureKeys();
+            const delivery = { id: 1, tracking_code: 'LLM_1', shipping_metadata: { lalamove: {} } };
+            mockDeliveryRepo.findOne.mockResolvedValue(delivery);
+            await expect(createLalamoveWithRealDemo().cancelOrder(1)).resolves.toMatchObject({
+                success: true, message: expect.stringContaining('tại chỗ'),
+            });
+            expect(delivery).toMatchObject({ shipping_status_text: 'CANCELED', shipping_metadata: { lalamove: { status: 'CANCELED' } } });
+            expect(mockDeliveryRepo.save).toHaveBeenCalledTimes(1);
+            expect(mockedAxios.delete).not.toHaveBeenCalled();
+        });
+
+        it('keeps simulated sync, driver and fee in production demo mode', async () => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'true';
+            const demo = createLalamoveWithRealDemo();
+            mockDeliveryRepo.findOne.mockResolvedValue({ id: 1, tracking_code: 'LLM_1', shipping_status_text: 'ASSIGNING_DRIVER' });
+            await expect(demo.syncDeliveryStatus(1)).resolves.toMatchObject({ is_mock: true, cost: 180000, status: 'COMPLETED' });
+            await expect(demo.getDeliveryDriverDetails(1, 'D1')).resolves.toMatchObject({ is_mock: true });
+            await expect(demo.addPriorityFee(1, 10000)).resolves.toMatchObject({ success: true });
+        });
+
+        it.each([undefined, '   '])('does not save or retry a successful order with orderId %p', async orderId => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'false';
+            configureKeys();
+            const delivery = {
+                id: 1, code: 'PXK-1', status: 'SHIPPED', delivery_address: 'Kho Demo 01',
+                contact_phone: '0900000001', sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            };
+            mockDeliveryRepo.findOne.mockResolvedValue(delivery);
+            mockedAxios.post.mockResolvedValueOnce({ data: { data: {
+                quotationId: 'Q1', stops: [{ stopId: 'A' }, { stopId: 'B' }],
+            } } }).mockResolvedValueOnce({ data: { data: { orderId } } });
+            await expect(createLalamoveWithRealDemo().pushDeliveryToLalamove(1, {
+                recipientLat: '10.78', recipientLng: '106.69',
+            })).rejects.toThrow(new BadRequestException('Hãng đã nhận yêu cầu nhưng không trả mã đơn. Kiểm tra trên trang của hãng trước khi tạo lại.'));
+            expect(delivery).not.toHaveProperty('tracking_code');
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+        });
+
         it('rejects quotations and order details before any external lookup without production credentials', async () => {
             process.env.NODE_ENV = 'production';
             process.env.DEMO_MODE = 'false';
