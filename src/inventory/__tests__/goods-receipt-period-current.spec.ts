@@ -197,6 +197,17 @@ describe('InventoryService.confirmReceipt — Locked Accounting Period Current B
     expect(stocks[0].quantity).toBe(15);
   });
 
+  it('xác nhận lúc 02:00 giờ Việt Nam ghi ngày nhập theo ngày Việt Nam', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-31T19:00:00Z')); // 02:00 01/01 VN
+    try {
+      const { service } = createHarness();
+      const result = await service.confirmReceipt(90, {}, 'KHO_NPL', 'tester');
+      expect(result.receipt.delivery_date).toBe('2027-01-01');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it.skip('BUG: confirmReceipt phải kiểm tra khóa kỳ kế toán cho actual_receive_date và từ chối nếu thuộc kỳ đã khóa', async () => {
     const { service, stocks, assertPeriodOpenForDate } = createHarness();
 

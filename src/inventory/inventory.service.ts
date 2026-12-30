@@ -2808,7 +2808,7 @@ export class InventoryService {
     // 3. Update Receipt Status
     receipt.vat_basis = vatBasis;
     receipt.payable_amount = totalDebt;
-    receipt.delivery_date = new Date().toISOString();
+    receipt.delivery_date = todayVN();
     receipt.status = GoodsReceiptStatus.COMPLETED;
     await receiptRepo.save(receipt);
 

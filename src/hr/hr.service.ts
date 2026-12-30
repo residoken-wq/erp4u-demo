@@ -417,8 +417,7 @@ export class HrService {
 
     private toPayrollMonthKey(date: Date | string): number {
         // TypeORM returns date columns as YYYY-MM-DD strings.
-        if (date instanceof Date) return date.getFullYear() * 12 + date.getMonth() + 1;
-        const [year, month] = String(date).split('-').map(Number);
+        const [year, month] = (date instanceof Date ? toBusinessDate(date) : String(date)).split('-').map(Number);
         return year * 12 + month;
     }
 
@@ -510,8 +509,7 @@ export class HrService {
         let month: number;
         try {
             if (date instanceof Date && Number.isFinite(date.getTime())) {
-                year = date.getFullYear();
-                month = date.getMonth() + 1;
+                [year, month] = toBusinessDate(date).split('-').map(Number);
             } else {
                 // PostgreSQL stores the calendar date from date strings.
                 [year, month] = toBusinessDate(String(date).slice(0, 10)).split('-').map(Number);
