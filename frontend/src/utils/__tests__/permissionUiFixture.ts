@@ -148,6 +148,7 @@ export function apiKeysUi(user: User) {
         '../hooks/usePermission': permissionHook,
         '../hooks/useEntitlements': { useEntitlements: () => ({ isEnabled: () => false, loading: false }) },
         '../config/packages': load('../../config/packages.ts', {}),
+        '../utils/systemSettingsAccess': load('../systemSettingsAccess.ts', {}),
         '../components/settings/ZnsConfigTab': { ZnsConfigTab: component },
         '../components/system/ChatbotConfigTab': { ChatbotConfigTab: component },
         '../utils/premiumGuards': { canRenderSystemSettingsPackageTab: () => false },

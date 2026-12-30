@@ -44,6 +44,7 @@ import DashboardLayoutTab from '../components/settings/dashboard-layout/Dashboar
 import OpeningConversionDateCard from '../components/settings/OpeningConversionDateCard';
 import { generateShippingWebhookToken, shippingWebhookTokenError, shippingWebhookTokenPayload, shippingWebhookTokenStatus } from '../utils/shippingWebhookToken';
 import { usePermission } from '../hooks/usePermission';
+import { isCostFormulaOnlyAccess, resolveSettingsTab, COST_FORMULA_TAB } from '../utils/systemSettingsAccess';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
 import { canRenderSystemSettingsPackageTab } from '../utils/premiumGuards';
@@ -58,13 +59,22 @@ const SystemSettingsPage: React.FC = () => {
     const navigate = useNavigate();
     const screens = Grid.useBreakpoint();
     const isMobile = screens.md === false;
-    const [activeTab, setActiveTab] = useState(requestedTab || 'company');
+    const canViewSystem = usePermission('SYSTEM', 'view');
+    const costFormulaPerm = usePermission('COST_FORMULA');
+    const accessInput = {
+        canViewSystem,
+        canViewCostFormula: costFormulaPerm.canView || costFormulaPerm.canCreate || costFormulaPerm.canUpdate,
+    };
+    const costOnly = isCostFormulaOnlyAccess(accessInput);
+    const [activeTab, setActiveTab] = useState(resolveSettingsTab(requestedTab, accessInput));
 
     useEffect(() => {
-        if (requestedTab) setActiveTab(requestedTab);
-    }, [requestedTab]);
+        if (requestedTab || costOnly) setActiveTab(resolveSettingsTab(requestedTab, accessInput));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [requestedTab, costOnly]);
 
     const changeTab = (key: string) => {
+        if (costOnly) key = COST_FORMULA_TAB;
         setActiveTab(key);
         navigate({ search: `?tab=${encodeURIComponent(key)}` }, { replace: true });
     };
@@ -87,7 +97,6 @@ const SystemSettingsPage: React.FC = () => {
         entitlementsLoading,
         isEnabled,
     });
-    const costFormulaPerm = usePermission('COST_FORMULA');
     const showCostFormulaTab =
         canRenderSystemSettingsPackageTab({
             pkg: PackageKey.INVENTORY,
@@ -192,7 +201,10 @@ const SystemSettingsPage: React.FC = () => {
             ],
         },
     ].filter(g => g.sections.length > 0);
-    const allSections = groups.flatMap(g => g.sections);
+    const visibleGroups = costOnly
+        ? groups.map(g => ({ ...g, sections: g.sections.filter(x => x.key === COST_FORMULA_TAB) })).filter(g => g.sections.length > 0)
+        : groups;
+    const allSections = visibleGroups.flatMap(g => g.sections);
     const current = allSections.find(x => x.key === activeTab) ?? allSections.find(x => x.key === 'company') ?? allSections[0];
     const currentKey = current?.key;
 
@@ -244,7 +256,7 @@ const SystemSettingsPage: React.FC = () => {
                             value={currentKey}
                             onChange={changeTab}
                             style={{ width: '100%' }}
-                            options={groups.map(g => ({
+                            options={visibleGroups.map(g => ({
                                 label: g.title,
                                 options: g.sections.map(sec => ({ value: sec.key, label: sec.label })),
                             }))}
@@ -259,7 +271,7 @@ const SystemSettingsPage: React.FC = () => {
                                 selectedKeys={[currentKey]}
                                 onClick={({ key }) => changeTab(String(key))}
                                 style={{ background: 'transparent', borderInlineEnd: 'none' }}
-                                items={groups.map(g => ({
+                                items={visibleGroups.map(g => ({
                                     type: 'group' as const,
                                     key: `group-${g.title}`,
                                     label: g.title,

@@ -12,6 +12,7 @@
   },
   "nodeTestFiles": [
     "src/utils/__tests__/vnCalendarDay.test.ts",
+    "src/utils/__tests__/systemSettingsAccess.test.ts",
     "src/utils/__tests__/printGhtkLabel.test.ts",
     "src/utils/__tests__/allocateSkuQuantities.test.ts",
     "src/components/common/EmptyOptionsHint.test.mjs",

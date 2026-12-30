@@ -485,14 +485,14 @@ const AppShell: React.FC<AppShellProps> = ({
         }
 
         // 12. Hệ thống
-        if (hasPerm('USERS') || hasPerm('SYSTEM')) {
+        if (hasPerm('USERS') || hasPerm('SYSTEM') || hasPerm('COST_FORMULA')) {
             const systemChildren: MenuItem[] = [];
             if (hasPerm('USERS')) {
                 systemChildren.push(getItem(<Link to="/users">Danh sách User</Link>, 'user_list'));
                 systemChildren.push(getItem(<Link to="/users/groups">Nhóm & Phân quyền</Link>, 'group_perm'));
                 systemChildren.push(getItem(<Link to="/announcements">Thông báo nội bộ</Link>, 'announcements'));
             }
-            if (hasPerm('SYSTEM')) {
+            if (hasPerm('SYSTEM') || hasPerm('COST_FORMULA')) {
                 systemChildren.push(getItem(<Link to="/system/settings">Cài đặt hệ thống</Link>, 'sys_smtp'));
             }
             if (hasPerm('USERS')) {
@@ -805,7 +805,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                                     </>
                                                 )}
 
-                                                {hasPerm('SYSTEM') && (
+                                                {(hasPerm('SYSTEM') || hasPerm('COST_FORMULA')) && (
                                                     <Route path="/system/settings" element={renderRoute('/system/settings', <SystemSettingsPage />)} />
                                                 )}
                                                 {canAccessRbacLog(currentUser) && (
