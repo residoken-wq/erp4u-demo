@@ -16880,7 +16880,7 @@
         "frontend/src/App.tsx:657",
         "frontend/src/App.tsx:661",
         "src/customers/customers.controller.ts:223",
-        "src/customers/customers.service.ts:827",
+        "src/customers/customers.service.ts:847",
         "frontend/src/pages/CustomersPage.tsx:271",
         "frontend/src/pages/CustomersPage.tsx:506",
         "frontend/src/components/crm/CustomerPortrait360Tab.tsx:90"
@@ -16966,7 +16966,7 @@
         "frontend/src/App.tsx:623",
         "frontend/src/components/SalesOrderDetail.tsx:2439",
         "src/customers/customers.controller.ts:167",
-        "src/customers/customers.service.ts:797",
+        "src/customers/customers.service.ts:802",
         "frontend/src/components/sales/SalesPayments.tsx:237",
         "frontend/src/components/sales/SalesPayments.tsx:292",
         "frontend/src/components/sales/SalesPayments.tsx:703",
@@ -16976,7 +16976,7 @@
         "src/finance/finance.controller.ts:99",
         "src/finance/finance.controller.ts:114",
         "src/customers/customers.controller.ts:167",
-        "src/customers/customers.service.ts:797"
+        "src/customers/customers.service.ts:802"
       ],
       "related": [
         "COR-012",
