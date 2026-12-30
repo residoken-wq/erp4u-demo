@@ -1,11 +1,19 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Alert, Button, Input, Modal, Radio, Space, message } from 'antd';
 import api from '../../utils/api';
 import CashAccountSelect from './CashAccountSelect';
 import type { CashAccountOption } from '../../utils/cashAccountHelpers';
+import { resolveApprovalAccountState } from '../../utils/orderPayment';
 
 export default function ReceiptActions({ row, accounts, onSuccess }: {
-    row: { id: number; amount: number; cash_account_id?: number };
+    row: {
+        id: number;
+        amount: number;
+        cash_account_id?: number;
+        payment_method?: string | null;
+        pos_shift_id?: number | string | null;
+        cash_account?: { id?: number; type?: string | null; is_system?: boolean } | null;
+    };
     accounts: CashAccountOption[];
     onSuccess: () => void;
 }) {
@@ -18,6 +26,10 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
     const lock = useRef(false);
     const approve = action === 'approve';
     const isReturnStep = !approve || overpaidChoice === 'RETURN';
+    const approvalAccountState = useMemo(
+        () => resolveApprovalAccountState(row, accounts),
+        [row, accounts],
+    );
 
     const closeModal = () => {
         if (busy) return;
@@ -73,7 +85,7 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
         }
     };
     return <Space wrap>
-        <Button size="small" type="primary" onClick={() => { setAccount(row.cash_account_id); setOverpaidExcess(undefined); setOverpaidChoice(undefined); setAction('approve'); }}>Đã nhận tiền</Button>
+        <Button size="small" type="primary" onClick={() => { setAccount(approvalAccountState.initialAccountId); setOverpaidExcess(undefined); setOverpaidChoice(undefined); setAction('approve'); }}>Đã nhận tiền</Button>
         <Button size="small" danger onClick={() => { setReason(''); setOverpaidExcess(undefined); setOverpaidChoice(undefined); setAction('return'); }}>Chưa nhận được tiền</Button>
         <Modal open={!!action} title={approve ? 'Đã nhận tiền' : 'Chưa nhận được tiền'}
             okText={isReturnStep ? 'Trả lại' : 'Xác nhận'} cancelText="Hủy" confirmLoading={busy}
@@ -81,7 +93,7 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
             <p>Phiếu #{row.id} · {Number(row.amount).toLocaleString('vi-VN')} đ</p>
             {approve ? (
                 <Space direction="vertical" style={{ width: '100%' }} size={12}>
-                    <CashAccountSelect accounts={accounts} value={account} onChange={setAccount} autoSelectDefault={false} />
+                    <CashAccountSelect accounts={approvalAccountState.accounts} value={account} onChange={setAccount} autoSelectDefault={false} />
                     {overpaidExcess != null && (
                         <>
                             <Alert

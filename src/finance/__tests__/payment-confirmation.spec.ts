@@ -8,6 +8,7 @@ import { SalesService } from '../../sales/sales.service';
 import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 import { FinanceController } from '../finance.controller';
 import { FinanceService } from '../finance.service';
+import { CashAccount } from '../entities/cash-account.entity';
 import { Transaction } from '../transaction.entity';
 
 type PermFlags = {
@@ -135,6 +136,9 @@ function fixture(
     const manager = {
         getRepository: (entity: any) => {
             if (entity === Transaction) return transactions;
+            if (entity === CashAccount) return {
+                findOne: async ({ where }: any) => ({ id: where.id, type: where.id === 2 ? 'BANK' : 'CASH' }),
+            };
             if (entity === Customer) return customersRepo;
             if (entity === CustomerCredit) return creditRepo;
             return orders;
@@ -242,6 +246,50 @@ function fixture(
 
 const receipt = { refCode: 'SO-DEMO', amount: 300, date: '2026-12-30' };
 const account = { cash_account_id: 1 };
+
+describe('REV-FIX-BE', () => {
+    it.each([{}, { draftChanges: account }, account])('kiểm tra tài khoản cuối của chuyển khoản %j', async changes => {
+        const f = fixture(true, true);
+        f.draft({ payment_method: 'QR', cash_account_id: Object.keys(changes).length ? 2 : 1 });
+        await expect(f.call('approveTransaction', 1, changes)).rejects.toMatchObject({
+            status: 400, response: { code: 'TRANSFER_NEEDS_BANK_ACCOUNT',
+                message: 'Khoản chuyển khoản phải ghi vào tài khoản ngân hàng. Vui lòng chọn lại tài khoản nhận tiền.' },
+        });
+        expect(f.current().status).toBe('DRAFT');
+        await expect(f.call('approveTransaction', 1, { cash_account_id: 2 })).resolves.toMatchObject({ success: true });
+    });
+
+    const over = { ...receipt, ...account, status: 'COMPLETED', amount: 1250, overpayment_to_credit: true };
+    it('ghi Credit đúng phần dư sau lần thu trước và không ghi lại khi gửi lại yêu cầu', async () => {
+        const f = fixture(true, true);
+        await f.call('createPayment', { ...receipt, ...account });
+        const body = { ...over, client_request_id: 'demo-01' };
+        const first = await f.call('createPayment', body);
+        expect((await f.call('createPayment', body)).id).toBe(first.id);
+        expect(f.creditRows).toMatchObject([{ amount: 550, transaction_id: first.id }]);
+        expect(f.customer.credit_balance).toBe(550);
+    });
+
+    it('tạo qua transactions cũng ghi phần dư', async () => {
+        const f = fixture(true, true);
+        await f.call('createTransaction', { ...over, type: 'INCOME', reference_type: 'SALES', reference_code: receipt.refCode });
+        expect(f.customer.credit_balance).toBe(250);
+    });
+
+    it('thiếu khách thì từ chối trước khi lưu', async () => {
+        const f = fixture(true, true, { customerId: null });
+        await expect(f.call('createPayment', over)).rejects.toMatchObject({ status: 400 });
+        expect(f.current()).toBeUndefined();
+        expect(f.creditRows).toHaveLength(0);
+    });
+
+    it.each([true, false])('phiếu nháp bỏ qua cờ Credit, financeUpdate=%s', async finance => {
+        const f = fixture(true, finance);
+        await f.call('createPayment', { ...over, status: finance ? 'DRAFT' : 'COMPLETED' });
+        expect(f.current().status).toBe('DRAFT');
+        expect(f.creditRows).toHaveLength(0);
+    });
+});
 
 describe.each([[true, false], [false, true], [true, true], [false, false]])('SALES %s FINANCE %s', (sales, finance) => {
     it.each(['COMPLETED', 'DRAFT'])('tạo %s và kiểm tra đường tạo chung', async status => {
@@ -393,6 +441,7 @@ it('SALES:view chỉ xem được khoản thu SALES của đơn, không lộ phi
 
     const orders = await salesService.findAll() as any[];
     expect(orders[0].has_pending_payment).toBe(true);
+    expect(orders[0].remaining_amount).toBe(1000);
 });
 
 describe('PAY-CONFIRM-2: chuyển thừa, phiếu COD, nhãn trả lại và nhánh quyền', () => {

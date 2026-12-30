@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { PaymentAccess, prepareReceipt } from './payment-access';
+import { CashAccount } from './entities/cash-account.entity';
 import { isPosTransfer } from './pos-payment-method';
 import { computeOrderReceivableFromPayments, resolveOrderReturnSummaryLoader } from './order-receivable';
 import { isInternalProductionOrder } from '../sales/internal-production-order';
@@ -11,7 +12,7 @@ import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys
 import { acquireClientRequestLock, canonicalClientRequestFingerprint, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Raw, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
-import { NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isNonSalesIncome, isOrderReceipt as isOrderReceiptRow, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
+import { COD_NOTE_PREFIX, matchesLegacyCodReceipt, NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isNonSalesIncome, isOrderReceipt as isOrderReceiptRow, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
@@ -46,6 +47,10 @@ type ProfitTransaction = {
     amount: number;
     subtotal: number;
     partial: boolean;
+};
+
+export type CreatePaymentDto = Record<string, any> & {
+    overpayment_to_credit?: boolean;
 };
 
 type TransactionApproval = {
@@ -485,6 +490,8 @@ export class FinanceService {
         this.assertNoStocktakeFields(data);
         this.assertNoOpeningReference(data);
         if (rights && this.isOrderReceipt(data)) data = prepareReceipt(data, rights);
+        if (data.overpayment_to_credit === true && this.isOrderReceipt(data) &&
+            (data.status ?? 'COMPLETED') === 'COMPLETED' && !rights?.financeUpdate) throw new ForbiddenException();
         const allowDraftOverpayment = Boolean(rights?.salesWrite) && data?.status === 'DRAFT' && this.isOrderReceipt(data);
         if (data.id != null) throw new BadRequestException('Mã giao dịch được hệ thống cấp');
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
@@ -572,6 +579,7 @@ export class FinanceService {
             _autoAdjustClosedPeriod: autoAdjustFlag,
             _resolvedPeriod: preResolvedPeriod,
             allow_overpayment: _allowOverpayment,
+            overpayment_to_credit: toCredit,
             order_codes: _orderCodes,
             ...restData
         } = data;
@@ -611,11 +619,14 @@ export class FinanceService {
         const isSalesReceipt = this.isSalesReceiptPayload(data);
         let lockedPurchase: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>> | undefined;
         let purchaseSplits: any[] = [];
+        let excess: { order: SalesOrder; amount: number } | undefined;
         if (isSalesReceipt) {
             this.assertReceiptAllocationTotal(data);
-            await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager, {
-                allowOverpayment: _allowOverpayment === true || allowDraftOverpayment,
+            const credit = toCredit === true && this.isOrderReceipt(data) && (data.status ?? 'COMPLETED') === 'COMPLETED';
+            const parents = await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager, {
+                allowOverpayment: credit || _allowOverpayment === true || allowDraftOverpayment,
             });
+            if (credit) excess = await this.resolveReceiptExcess(data, parents, manager, true);
         } else if (isOrderRefundTransaction(data)) {
             this.assertReceiptAllocationTotal(data);
             await this.assertSalesRefundWithinNetPaid(data, manager);
@@ -656,6 +667,7 @@ export class FinanceService {
         }
 
         let saved = await repo.save(repo.create(payload as Partial<Transaction>));
+        if (excess) await this.recordReceiptOverpaymentCredit(excess.order, saved, excess.amount, actor, manager);
         if (manager && saved.status === 'COMPLETED') {
             if (this.isPurchasePayment(saved)) {
                 const applied = await this.applyPurchasePaymentSplits(purchaseSplits, manager, lockedPurchase);
@@ -711,7 +723,19 @@ export class FinanceService {
     }
 
     // Payment Sales (Thu tiền)
-    async createPayment(data: any, clientRequestIdHeader?: string, actor?: ScopeActor | null) {
+    private async assertTransferAccount(trans: Partial<Transaction>, accountId: number | null, manager: EntityManager) {
+        if (trans.type !== 'INCOME' || trans.reference_type !== 'SALES' || !isPosTransfer(trans.payment_method)) return;
+        const account = accountId && await manager.getRepository(CashAccount).findOne({ where: { id: accountId } });
+        if (!account || account.type !== 'BANK') {
+            throw new BadRequestException({
+                statusCode: 400,
+                code: 'TRANSFER_NEEDS_BANK_ACCOUNT',
+                message: 'Khoản chuyển khoản phải ghi vào tài khoản ngân hàng. Vui lòng chọn lại tài khoản nhận tiền.',
+            });
+        }
+    }
+
+    async createPayment(data: CreatePaymentDto, clientRequestIdHeader?: string, actor?: ScopeActor | null, rights?: PaymentAccess) {
         const clientRequestId = this.resolveClientRequestId(data, clientRequestIdHeader);
         const amountNum = Number(data?.amount);
         if (
@@ -729,11 +753,14 @@ export class FinanceService {
             throw new BadRequestException('Loại giao dịch không hợp lệ');
         }
         const status = data?.status || 'COMPLETED';
+        const credit = type === 'INCOME' && status === 'COMPLETED' && data.overpayment_to_credit === true;
+        if (credit && !rights?.financeUpdate) throw new ForbiddenException();
         const rawAccountId = data?.cash_account_id ?? data?.account_id;
         const refCode = data?.refCode != null ? String(data.refCode).trim() : null;
         const fingerprint = clientRequestId
             ? this.paymentRequestFingerprint({
                 scope: 'SO_PAYMENT',
+                ...(credit ? { overpayment_to_credit: true } : {}),
                 type,
                 status,
                 amountCents,
@@ -755,7 +782,7 @@ export class FinanceService {
                     clientRequestId,
                     fingerprint,
                     (existing) =>
-                        existing.reference_type === 'SALES' &&
+                        !credit && existing.reference_type === 'SALES' &&
                         existing.type === type &&
                         existing.status === status &&
                         Math.round(Number(existing.amount) * 100) === amountCents &&
@@ -793,9 +820,13 @@ export class FinanceService {
                 ...(clientRequestId ? { client_request_id: clientRequestId, client_request_fingerprint: fingerprint } : {}),
             });
             this.assertReceiptAllocationTotal({ ...trans, order_codes: data.order_codes });
-            await this.assertSalesReceiptParent(trans, manager, { allowOverpayment: data.allow_overpayment === true });
+            const parents = await this.assertSalesReceiptParent(trans, manager, {
+                allowOverpayment: credit || data.allow_overpayment === true,
+            });
             await this.assertTransactionVisible(trans, actor, manager);
+            const excess = credit ? await this.resolveReceiptExcess(trans, parents, manager, true) : undefined;
             const savedTrans = await repo.save(trans);
+            if (excess) await this.recordReceiptOverpaymentCredit(excess.order, savedTrans, excess.amount, actor, manager);
 
             // Sync SO Payment Status
             if (savedTrans.type === 'INCOME' && savedTrans.status === 'COMPLETED') {
@@ -963,6 +994,7 @@ export class FinanceService {
             throw new BadRequestException('Không thể tạo phiếu thu cho đơn hàng đã hủy');
         }
         await this.assertSalesReceiptWithinReceivable(trans, parents, manager, options);
+        return parents;
     }
 
     private async assertSalesReceiptWithinReceivable(
@@ -1018,12 +1050,11 @@ export class FinanceService {
         }
     }
 
-    private async resolveSalesReceiptReceivableOnApprove(
-        trans: Transaction,
+    private async resolveReceiptExcess(
+        trans: Partial<Transaction>,
         parents: SalesOrder[],
         manager: EntityManager,
-        data: TransactionApproval,
-        actor?: ScopeActor | null,
+        toCredit: boolean,
     ) {
         const parentByCode = new Map(parents.map(order => [order.order_code, order]));
         const allocations = Array.isArray(trans.allocations) ? trans.allocations : [];
@@ -1074,7 +1105,7 @@ export class FinanceService {
         const excessCents = receiptCents - Math.round(remaining * 100);
         if (excessCents <= 0) return;
         const excess = excessCents / 100;
-        if (!data.overpayment_to_credit) {
+        if (!toCredit) {
             throw new BadRequestException({
                 statusCode: 400,
                 message: `Số tiền thu cho đơn ${code} vượt quá số còn phải thu ${excess.toLocaleString('vi-VN')} đ`,
@@ -1086,7 +1117,7 @@ export class FinanceService {
         if (!order.customer_id) {
             throw new BadRequestException('Đơn hàng chưa gắn khách hàng nên không thể ghi phần dư thành Credit');
         }
-        await this.recordReceiptOverpaymentCredit(order, trans, excess, actor, manager);
+        return { order, amount: excess };
     }
 
     private async recordReceiptOverpaymentCredit(
@@ -1968,7 +1999,7 @@ export class FinanceService {
         }
 
         const txRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
-        const codNote = `Đối soát COD GHTK ${trackingCode}`;
+        const codNote = COD_NOTE_PREFIX + trackingCode;
 
         // 1. Chống trùng chính: cột cod_tracking_code (unique index một phần)
         const existingByTracking = await txRepo.findOne({ where: { cod_tracking_code: trackingCode } });
@@ -1980,18 +2011,8 @@ export class FinanceService {
         const existingReceipts = await txRepo.find({
             where: { reference_code: order.order_code, type: 'INCOME' },
         });
-        const legacyReceipt = existingReceipts.find(tx => {
-            if (tx.is_external_order || tx.type !== 'INCOME' || tx.reference_code !== order.order_code) {
-                return false;
-            }
-            const desc = String(tx.description || '').trim();
-            return (
-                desc === codNote ||
-                desc.startsWith(`${codNote} `) ||
-                desc.startsWith(`${codNote} [`) ||
-                desc.startsWith(`${codNote} |`)
-            );
-        });
+        const legacyReceipt = existingReceipts.find(tx =>
+            matchesLegacyCodReceipt(tx, order.order_code, trackingCode));
         if (legacyReceipt) {
             // Phiếu cũ đã huỷ: không tạo lại (quyết định chủ — giống nhánh cod_tracking_code)
             return legacyReceipt.status === 'CANCELLED' ? null : legacyReceipt;
@@ -2836,11 +2857,13 @@ export class FinanceService {
                     });
                 }
             }
+            await this.assertTransferAccount(trans, nextCashAccountId, manager);
             if (this.isSalesReceiptPayload(trans) && trans.amount != null) {
                 this.assertSingleSalesReferenceCode(trans);
                 this.assertReceiptAllocationTotal(trans);
                 if (this.isOrderReceipt(trans) && !(data.allow_overpayment === true && !data.overpayment_to_credit)) {
-                    await this.resolveSalesReceiptReceivableOnApprove(trans, locked?.salesOrders ?? [], manager, data, actor);
+                    const excess = await this.resolveReceiptExcess(trans, locked?.salesOrders ?? [], manager, data.overpayment_to_credit === true);
+                    if (excess) await this.recordReceiptOverpaymentCredit(excess.order, trans, excess.amount, actor, manager);
                 } else {
                     await this.assertSalesReceiptWithinReceivable(trans, locked?.salesOrders ?? [], manager, {
                         allowOverpayment: data.allow_overpayment === true,

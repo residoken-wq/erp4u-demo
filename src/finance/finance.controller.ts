@@ -159,14 +159,14 @@ export class FinanceController {
   @AnyPerm(['SALES', 'create'], ['SALES', 'update'], ['FINANCE', 'create'])
   @RequireAnyPermission(['SALES', 'can_create'], ['SALES', 'can_update'], ['FINANCE', 'can_create'])
   @Post('payment')
-  createPayment(@Body() b: any, @Req() req?: any) {
+  createPayment(@Body() b: Parameters<FinanceService['createPayment']>[0], @Req() req?: any) {
     const rights = paymentAccess(req);
     if ((b.type || 'INCOME') === 'INCOME') {
       b = prepareReceipt(b, rights);
       if (!String(b.refCode ?? '').trim() && !b.allocations?.length) throw new BadRequestException('Cần chọn đơn bán');
       if (b.status === 'DRAFT' && rights.salesWrite) b = { ...b, allow_overpayment: true };
     } else if (!rights.financeCreate) throw new ForbiddenException('Cần quyền tạo phiếu tài chính');
-    return this.s.createPayment(b, extractClientRequestId(b, req), req?.user ?? null);
+    return this.s.createPayment(b, extractClientRequestId(b, req), req?.user ?? null, rights);
   }
 
   @Perm('FINANCE', 'create')

@@ -19,6 +19,10 @@ export interface OrderPaymentHistoryItem {
   type?: string;
   status?: string;
   payment_return_reason?: string | null;
+  payment_method?: string | null;
+  pos_shift_id?: number | string | null;
+  cash_account_id?: number | null;
+  cash_account?: { id?: number; type?: string | null; is_system?: boolean } | null;
   cod_tracking_code?: string | null;
   is_cod_receipt?: boolean;
   is_external_order?: boolean;
@@ -100,4 +104,50 @@ export function isPendingReceipt(row: OrderPaymentHistoryItem) {
 
 export function isReturnedReceipt(row: OrderPaymentHistoryItem) {
   return isSalesDraft(row) && Boolean(row.payment_return_reason);
+}
+
+export function isTransferPaymentMethod(method?: string | null): boolean {
+  const normalized = String(method || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .trim()
+    .toUpperCase();
+  if (!normalized) return false;
+  return /(TRANSFER|BANK|QR|CHUYEN)/.test(normalized);
+}
+
+export function isPosTransferReceipt(
+  row?: Pick<OrderPaymentHistoryItem, 'payment_method' | 'pos_shift_id'> | null,
+): boolean {
+  if (!row) return false;
+  const shiftId = Number(row.pos_shift_id);
+  const hasShift = row.pos_shift_id != null && row.pos_shift_id !== '' && Number.isFinite(shiftId) && shiftId > 0;
+  return hasShift && isTransferPaymentMethod(row.payment_method);
+}
+
+export function resolveApprovalAccountState<T extends { id: number; type?: string }>(
+  row: Pick<OrderPaymentHistoryItem, 'payment_method' | 'pos_shift_id' | 'cash_account_id' | 'cash_account'> | null | undefined,
+  accounts: T[],
+): { requiresBankAccount: boolean; accounts: T[]; initialAccountId: number | undefined } {
+  const requiresBankAccount = isPosTransferReceipt(row);
+  if (!requiresBankAccount) {
+    return {
+      requiresBankAccount: false,
+      accounts,
+      initialAccountId: row?.cash_account_id ?? undefined,
+    };
+  }
+  const bankAccounts = accounts.filter((a) => a.type === 'BANK');
+  const savedId = row?.cash_account_id ?? undefined;
+  const isSavedBank = savedId != null && (
+    accounts.length > 0
+      ? bankAccounts.some((a) => a.id === savedId)
+      : row?.cash_account?.type === 'BANK'
+  );
+  return {
+    requiresBankAccount: true,
+    accounts: bankAccounts,
+    initialAccountId: isSavedBank ? savedId : undefined,
+  };
 }

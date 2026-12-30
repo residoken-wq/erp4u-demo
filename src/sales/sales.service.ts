@@ -2218,6 +2218,7 @@ export class SalesService {
     private toOrderPaymentInfo(rec: OrderReceivableDetails, includeReturnBreakdown: boolean) {
         return {
             paid_amount: rec.paidAmount,
+            remaining_amount: rec.remaining,
             payment_status: paymentStatus(rec.paidAmount, rec.netAmount, rec.basePaidAmount),
             deposit_date: rec.depositDate,
             ...(includeReturnBreakdown
@@ -2272,7 +2273,7 @@ export class SalesService {
         };
         const balances = await loadOrderReceivableDetails([syntheticOrder], this.transRepo, singleLoadReturns);
         const rec = balances.get(syntheticOrder)!;
-        return { ...this.toOrderPaymentInfo(rec, Boolean(singleLoadReturns)), remaining_amount: rec.remaining };
+        return this.toOrderPaymentInfo(rec, Boolean(singleLoadReturns));
     }
 
     private toSafeOwnerSummary(user: any) {
@@ -3969,9 +3970,9 @@ export class SalesService {
         if (!receiptsOnly) return history;
         return history.filter(row => row.type === 'INCOME' && !row.is_external_order &&
             (isOrderReceipt({ ...row, cod_tracking_code: null }) || String(row.reference_type || '').toUpperCase() === 'CUSTOMER_CREDIT_OFFSET'))
-            .map(({ id, date, type, reference_type, created_at, status, allocated_amount, description, attachments, payment_return_reason, cod_tracking_code }) => ({
+            .map(({ id, date, type, reference_type, created_at, status, allocated_amount, description, attachments, payment_return_reason, cod_tracking_code, payment_method, pos_shift_id }) => ({
                 id, date, type, reference_type, reference_code: orderCode, created_at, status, amount: allocated_amount,
-                allocated_amount, description, attachments, payment_return_reason,
+                allocated_amount, description, attachments, payment_return_reason, payment_method, pos_shift_id,
                 ...(cod_tracking_code ? { is_cod_receipt: true } : {}),
             }));
     }

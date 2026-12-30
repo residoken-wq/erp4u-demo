@@ -81,6 +81,12 @@ describe('AccountingPeriodService.lockPeriod — pending sales receipts guard (R
         if (entity === AccountingPeriod) return periodRepo;
         if (entity === AccountingPeriodReconciliation) return reconRepo;
         if (entity === Transaction) return transRepo;
+        if (entity === 'SalesOrder') return {
+          find: async () => [{ id: 1, order_code: 'SO-DEMO', tracking_code: 'DEMO-1' }, { id: 2, order_code: 'SO-OTHER' }],
+        };
+        if (entity === 'SalesDelivery') return {
+          find: async () => [{ order_id: 2, tracking_code: 'DEMO-2', shipping_carrier: 'GHTK' }],
+        };
         if (entity === ActivityLog) return activityLogRepo;
         return periodRepo;
       }),
@@ -157,6 +163,21 @@ describe('AccountingPeriodService.lockPeriod — pending sales receipts guard (R
     expect(lockIdx).toBeGreaterThan(txStartIdx);
     expect(periodLockIdx).toBeGreaterThan(lockIdx);
     expect(transFindIdx).toBeGreaterThan(periodLockIdx);
+  });
+
+  it('chỉ loại COD cũ khi mã vận đơn khớp chính đơn đó', async () => {
+    const row = { date: '2026-11-04', type: 'INCOME', status: 'DRAFT', amount: 100,
+      reference_type: 'SALES', reference_code: 'SO-DEMO', description: 'Đối soát COD GHTK DEMO-1' };
+    const { service } = createHarness([
+      { ...row, id: 1 }, { ...row, id: 2, description: row.description + ' [ghi chú]' },
+      { ...row, id: 6, reference_code: 'SO-OTHER', description: 'Đối soát COD GHTK DEMO-2' },
+      { ...row, id: 3, description: row.description + '0' },
+      { ...row, id: 4, reference_code: 'SO-OTHER' },
+      { ...row, id: 5, allocations: [{ refCode: 'SO-OTHER', amount: 100 }] },
+    ]);
+    await expect(service.lockPeriod('2026-11', {})).rejects.toMatchObject({
+      response: { total: 3, items: [{ id: 3 }, { id: 4 }, { id: 5 }] },
+    });
   });
 
   it('caps the returned list at 20 items while reporting exact total', async () => {

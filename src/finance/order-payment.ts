@@ -24,6 +24,16 @@ export function isNonSalesIncome(payment: Partial<Transaction>): boolean {
     return NON_SALES_INCOME_REFERENCE_TYPES.has(String(normalizeReferenceType(payment.reference_type)));
 }
 
+export const COD_NOTE_PREFIX = 'Đối soát COD GHTK ';
+
+export function matchesLegacyCodReceipt(tx: Partial<Transaction>, orderCode: string, trackingCode?: string | null) {
+    const code = trackingCode?.trim();
+    if (!code || !orderCode || tx.is_external_order || tx.type !== 'INCOME' || tx.reference_code !== orderCode) return false;
+    const desc = String(tx.description ?? '').trim();
+    const note = COD_NOTE_PREFIX + code;
+    return desc === note || desc.startsWith(note + ' ');
+}
+
 export function isOrderReceipt(row: Partial<Transaction>): boolean {
     if (
         row.is_external_order ||
