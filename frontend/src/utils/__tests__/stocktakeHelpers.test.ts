@@ -288,7 +288,7 @@ describe('stocktakeHelpers (INV-021)', () => {
   });
 });
 
-test('stocktake CSV accepts a dropped trailing note but not a dropped count', () => {
+it('stocktake CSV accepts a dropped trailing note but not a dropped count', () => {
   const rows = parseStocktakeCsv('item_type,code,item_name,unit,book_quantity,counted_quantity,note\nPRODUCT,A,Hang,cai,5,4\nPRODUCT,B,Hang,cai,5');
   assert.deepEqual(rows.map((r) => [r.counted_quantity, Boolean(r.error)]), [[4, false], [null, true]]);
 });

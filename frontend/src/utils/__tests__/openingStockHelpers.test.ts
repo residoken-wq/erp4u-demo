@@ -207,7 +207,7 @@ describe('openingStockHelpers', () => {
   });
 });
 
-test('opening CSV accepts trailing cells dropped by Excel but rejects extra values', () => {
+it('opening CSV accepts trailing cells dropped by Excel but rejects extra values', () => {
   const rows = parseOpeningStockCsv('item_type,code,quantity,unit_cost,note\nSP,A,2,1000\nNPL,B,3\nSP,C,1,5,1000,x,y\nSP,D,4,1000,,,');
   assert.deepEqual(rows.map((r) => [r.quantity, r.unit_cost, Boolean(r.error)]), [
     [2, 1000, false], [3, 0, false], [0, 0, true], [4, 1000, false],
