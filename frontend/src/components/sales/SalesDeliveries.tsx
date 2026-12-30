@@ -12,6 +12,7 @@ import {
     PictureOutlined, GlobalOutlined, StarOutlined, DollarOutlined, EyeOutlined, RollbackOutlined
 } from '@ant-design/icons';
 import api from '../../utils/api';
+import { printGhtkLabel } from '../../utils/printGhtkLabel';
 import { buildDriverNote, defaultShippingRemarks } from '../../utils/shippingNotes';
 import usePermission from '../../hooks/usePermission';
 import usePendingActions from '../../hooks/usePendingActions';
@@ -724,8 +725,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             message.warning('Phiếu xuất kho này chưa có mã vận đơn GHTK để in nhãn');
             return;
         }
-        const printUrl = `${API_URL}/shipping/delivery/${delivery.id}/print-label?pageSize=A6`;
-        window.open(printUrl, '_blank');
+        void printGhtkLabel(delivery.id, api, message);
     };
 
     const handleViewTracking = async (delivery: any) => {

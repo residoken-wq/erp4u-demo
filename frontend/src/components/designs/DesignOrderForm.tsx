@@ -15,16 +15,18 @@ interface DesignOrderFormProps {
 
 // Ô chọn đơn bán (tìm theo mã đơn/khách). Không có quyền xem đơn bán -> quay về ô nhập ID như cũ.
 const SalesOrderPicker: React.FC<{ value?: any; onChange?: (v: any) => void }> = ({ value, onChange }) => {
+    const canViewSales = usePermission('SALES', 'view');
     const [orders, setOrders] = useState<any[] | null>(null);
     const [failed, setFailed] = useState(false);
     useEffect(() => {
+        if (!canViewSales) return;
         let alive = true;
         api.get('/sales?lite=1')
             .then(res => { if (alive) setOrders(Array.isArray(res.data) ? res.data : (res.data?.data ?? [])); })
             .catch(() => { if (alive) setFailed(true); });
         return () => { alive = false; };
-    }, []);
-    if (failed) {
+    }, [canViewSales]);
+    if (!canViewSales || failed) {
         return <Input value={value ?? ''} onChange={e => onChange?.(e.target.value)} placeholder="Nhập ID đơn bán" />;
     }
     const options = (orders || []).map((o: any) => ({
