@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { SystemService } from '../system/system.service';
 import { SalesOrder } from './sales-order.entity';
@@ -386,27 +386,26 @@ export class EasyInvoiceService {
         };
 
         const result = await this.requestApi('api/publish/getInvoicePdf', payload, 'post', 'arraybuffer');
-        const contentType = String(result.headers['content-type'] || '');
-        
-        if (contentType.includes('application/json')) {
-            // Có thể API trả về lỗi dạng JSON hoặc chuỗi base64 trong JSON
-            const jsonStr = Buffer.from(result.data).toString('utf8');
+        const invalidPdf = (reason?: unknown) => new BadGatewayException(
+            `EasyInvoice không trả về tệp PDF hợp lệ${typeof reason === 'string' && reason.trim() ? ` (${reason.trim()})` : ''}. Vui lòng kiểm tra trạng thái hóa đơn và thử lại.`,
+        );
+        // Chuẩn PDF cho phép vài byte đứng trước dấu hiệu %PDF-.
+        const isPdf = (data: Buffer) => data.subarray(0, 1024).includes('%PDF-');
+        let pdf = Buffer.from(result.data ?? '');
+        if (!isPdf(pdf) && String(result.headers['content-type']).toLowerCase().includes('json')) {
+            let response: { Status?: unknown; Data?: unknown; Message?: unknown };
             try {
-                const jsonObj = JSON.parse(jsonStr);
-                if (jsonObj.Status === 2 || jsonObj.Status === '2') {
-                    // Nếu trả về Data là chuỗi base64
-                    if (typeof jsonObj.Data === 'string') {
-                        return Buffer.from(jsonObj.Data, 'base64');
-                    }
-                }
-                throw new Error(jsonObj.Message || 'Lỗi lấy file PDF');
-            } catch (e: any) {
-                if (e.message.includes('Lỗi lấy file PDF') || e.message.includes('Lỗi tạo HĐ')) throw e;
-                // Nếu parse fail hoặc ko có status thì return raw
+                response = JSON.parse(pdf.toString('utf8'));
+            } catch {
+                throw invalidPdf();
             }
+            if ((response?.Status !== 2 && response?.Status !== '2') || typeof response.Data !== 'string') {
+                throw invalidPdf(response?.Message);
+            }
+            pdf = Buffer.from(response.Data, 'base64');
         }
-        
-        return Buffer.from(result.data); 
+        if (!isPdf(pdf)) throw invalidPdf();
+        return pdf;
     }
     
     private buildDemoInvoicePdf(): Buffer {

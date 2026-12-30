@@ -31,6 +31,23 @@ describe('EasyInvoice draft totals', () => {
         request.mockReset().mockReturnValue(of({ data: { Status: 2, Data: { Ikey: 'TEST-SO-01' } } }));
     });
 
+    it('does not mark an invoice as emailed when delivery to the customer fails', async () => {
+        const invoice = { ikey: 'demo-1' };
+        const sales = Object.assign(Object.create(SalesService.prototype), {
+            orderRepo: {
+                findOne: jest.fn().mockResolvedValue({ id: 1, vat_invoice_data: [invoice] }),
+                update: jest.fn(),
+            },
+            easyInvoiceService: { downloadInvoicePdf: jest.fn().mockResolvedValue(Buffer.from('%PDF-1.4')) },
+            systemService: { getEasyInvoiceConfig: jest.fn().mockResolvedValue({}), logAction: jest.fn() },
+            emailService: { sendMail: jest.fn().mockResolvedValue(false) },
+        });
+        await expect(sales.sendVatInvoiceEmail(1, 'client@example.com')).rejects.toThrow('SMTP');
+        expect(sales.orderRepo.update).not.toHaveBeenCalled();
+        expect(sales.systemService.logAction).not.toHaveBeenCalled();
+        expect(invoice).not.toHaveProperty('lastEmailSentAt');
+    });
+
     it('rejects a deletion response without EasyInvoice confirmation', async () => {
         request.mockReturnValue(of({ data: { Status: 0, Message: 'Test deletion declined' } }));
 

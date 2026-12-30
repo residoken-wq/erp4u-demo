@@ -948,6 +948,9 @@ export class LalamoveService {
             });
 
             const orderData = orderRes.data?.data;
+            if (!String(orderData?.orderId ?? '').trim()) {
+                throw new BadRequestException('Hãng đã nhận yêu cầu nhưng không trả mã đơn. Kiểm tra trên trang của hãng trước khi tạo lại.');
+            }
             const totalCost = Number(orderData?.priceBreakdown?.total) || Number(quotationData.priceBreakdown?.total) || 0;
 
             // Bước 3.3: Cập nhật phiếu xuất kho
@@ -984,6 +987,7 @@ export class LalamoveService {
                 message: `Đã tạo cuốc xe Lalamove thành công! Mã đơn: ${orderData.orderId}`,
             };
         } catch (e: any) {
+            if (e instanceof BadRequestException) throw e;
             this.logger.error(`Lalamove push order failed: ${e.message}`);
             const errorMsg = e.response?.data?.message || e.response?.data?.errors?.[0]?.detail || e.message;
             throw new BadRequestException(`Lỗi tạo cuốc xe Lalamove: ${errorMsg}`);
@@ -1105,6 +1109,10 @@ export class LalamoveService {
      */
     async getDriverDetails(orderId: string, driverId: string) {
         const config = await this.getConfig();
+        this.requireProductionCredentials(config);
+        if (orderId.startsWith('LLM_') && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Không thể tra cứu tài xế cho mã cuốc xe mô phỏng.');
+        }
         if ((!config.apiKey || !config.apiSecret) && !orderId.startsWith('LLM_')) {
             throw new BadRequestException('Chưa cấu hình Lalamove (API key/secret) nên không thể lấy chi tiết đơn.');
         }
@@ -1155,6 +1163,9 @@ export class LalamoveService {
         if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
             throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
         }
+        if (orderId.startsWith('LLM_') && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Không thể thêm phí ưu tiên cho mã cuốc xe mô phỏng.');
+        }
         if (isDemoGuarded || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             return { success: true, message: `[Demo] Đã thêm ${priorityFee.toLocaleString()}đ phí ưu tiên cho tài xế.` };
         }
@@ -1190,15 +1201,19 @@ export class LalamoveService {
         const orderId = delivery.tracking_code;
 
         const isDemoGuarded = this.demoModeService.guard('Lalamove (cancel)', orderId);
-        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+        const localOnly = orderId.startsWith('LLM_');
+        if (!localOnly && !isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
             throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
         }
-        if (isDemoGuarded || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret || localOnly) {
             delivery.shipping_status_text = 'CANCELED';
             if (delivery.shipping_metadata?.lalamove) {
                 delivery.shipping_metadata.lalamove.status = 'CANCELED';
             }
             await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
+            if (localOnly && isProductionWithoutDemo(this.demoModeService)) {
+                return { success: true, message: 'Đã hủy cuốc xe mô phỏng tại chỗ, không gửi yêu cầu tới Lalamove.' };
+            }
             return { success: true, message: 'Đã hủy cuốc xe Lalamove thành công (Chế độ Demo)' };
         }
 
@@ -1340,6 +1355,11 @@ export class LalamoveService {
 
         const orderId = delivery.tracking_code;
         const config = await this.getConfig();
+
+        this.requireProductionCredentials(config);
+        if (orderId.startsWith('LLM_') && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Không thể đồng bộ mã cuốc xe mô phỏng trên Lalamove.');
+        }
 
         // 1. Đơn demo mô phỏng
         if (!config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {

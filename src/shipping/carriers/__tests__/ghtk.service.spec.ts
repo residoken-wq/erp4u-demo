@@ -618,6 +618,69 @@ describe('GhtkService', () => {
 
         });
 
+        it.each([
+            ['S123', 'Chưa cấu hình GHTK'],
+            ['GHTK-DEMO-1', 'mô phỏng'],
+            ['DEMO-GHTK-1', 'mô phỏng'],
+        ])('blocks production tracking, sync and labels for %s', async (tracking_code, error) => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'false';
+            if (tracking_code !== 'S123') configureToken();
+            const prod = createGhtkWithRealDemo();
+            const delivery = { id: 1, tracking_code, shipping_status_id: 2 };
+            mockDeliveryRepo.findOne.mockResolvedValue(delivery);
+            if (tracking_code === 'S123') await expect(prod.cancelGhtkOrder(1)).rejects.toThrow(error);
+            await expect(prod.getTracking(1)).rejects.toThrow(error);
+            await expect(prod.syncDeliveryStatus(1)).rejects.toThrow(error);
+            await expect(prod.getLabelUrl(1)).rejects.toThrow(error);
+            await expect(prod.getLabelBuffer(1)).rejects.toThrow(error);
+            expect(() => prod.renderDemoLabelHtml(delivery as any)).toThrow('mô phỏng');
+            expect(delivery).toEqual({ id: 1, tracking_code, shipping_status_id: 2 });
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockDeliveryRepo.update).not.toHaveBeenCalled();
+            expect(mockedAxios.get).not.toHaveBeenCalled();
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it.each([true, false])('cancels old simulated tracking locally in production (token configured: %p)', async hasToken => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'false';
+            if (hasToken) configureToken();
+            mockDeliveryRepo.findOne.mockResolvedValue({ id: 1, tracking_code: 'GHTK-DEMO-1', shipping_status_id: 2 });
+            await expect(createGhtkWithRealDemo().cancelGhtkOrder(1)).resolves.toMatchObject({ success: true });
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('keeps simulated tracking, sync and labels in production demo mode', async () => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'true';
+            const demo = createGhtkWithRealDemo();
+            mockDeliveryRepo.findOne.mockResolvedValue({ id: 1, tracking_code: 'DEMO-GHTK-1' });
+            await expect(demo.getTracking(1)).resolves.toMatchObject({ is_mock: true });
+            await expect(demo.syncDeliveryStatus(1)).resolves.toMatchObject({ success: true, tracking: { is_mock: true } });
+            await expect(demo.getLabelBuffer(1)).resolves.toMatchObject({ isHtml: true });
+        });
+
+        it.each([undefined, {}, { label: '   ' }])('does not save or retry success without tracking in %p', async order => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'false';
+            configureToken();
+            mockedAxios.get.mockResolvedValueOnce({ data: { success: true, data: [] } });
+            const delivery = {
+                id: 1, code: 'PXK-1', status: 'SHIPPED', delivery_address: 'Kho Demo, Quận 1, TP. Hồ Chí Minh',
+                contact_phone: '0900000001', items: [{ sku: 'SKU-01', quantity: 1 }],
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION, items: [], total_amount: 100000 },
+            };
+            mockDeliveryRepo.findOne.mockResolvedValue(delivery);
+            mockedAxios.post.mockResolvedValueOnce({ data: { success: true, order } });
+            await expect(createGhtkWithRealDemo().pushDeliveryToGhtk(1, {
+                pick_address: 'Kho Demo 01', pick_tel: '0900000002',
+            })).rejects.toThrow(new BadRequestException('Hãng đã nhận yêu cầu nhưng không trả mã đơn. Kiểm tra trên trang của hãng trước khi tạo lại.'));
+            expect(delivery).not.toHaveProperty('tracking_code');
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+        });
+
         it('rejects pickup addresses and fees without a production token', async () => {
             process.env.NODE_ENV = 'production';
             process.env.DEMO_MODE = 'false';

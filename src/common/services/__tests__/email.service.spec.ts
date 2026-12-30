@@ -321,8 +321,24 @@ describe('EmailService (TEST-COV16)', () => {
       await expect(service.sendMail('a@example.com', 'Hi', '<p>Hi</p>')).resolves.toBe(true);
     });
 
+    it('does not report delivery when SMTP accepts only the copy or no recipient', async () => {
+      tenantConfigService.getMany.mockResolvedValue({
+        SMTP_HOST: 'smtp.example.com', SMTP_PORT: '587', SMTP_USER: 'mailer@example.com', SMTP_PASS: 'test',
+      });
+      const sendMail = jest.fn()
+        .mockResolvedValueOnce({ accepted: ['cc@example.com'], rejected: ['client@example.com'] })
+        .mockResolvedValueOnce({ accepted: [] })
+        .mockResolvedValueOnce({ accepted: ['client@example.com'], rejected: ['cc@example.com'] });
+      (nodemailer.createTransport as jest.Mock).mockReturnValue({ sendMail });
+      const service = new EmailService(configService, dataSource, demoModeService, tenantConfigService);
+      const send = () => service.sendMail('client@example.com', 'Demo', 'Demo', [], 'cc@example.com');
+      await expect(send()).resolves.toBe(false);
+      await expect(send()).resolves.toBe(false);
+      await expect(send()).resolves.toBe(true);
+    });
+
     it('sends mail with cc and fromOverride, and returns false when transport throws', async () => {
-      const sendMail = jest.fn().mockResolvedValueOnce({ messageId: 'id-1' });
+      const sendMail = jest.fn().mockResolvedValueOnce({ messageId: 'id-1', accepted: ['to@example.com', 'cc@example.com'] });
       (nodemailer.createTransport as jest.Mock).mockReturnValue({ sendMail });
       tenantConfigService.getMany.mockResolvedValue({
         SMTP_HOST: 'smtp.example.com',

@@ -1129,9 +1129,13 @@ export class GhtkService {
                 }
             }
 
-            if (res.data?.success && res.data?.order) {
+            if (res.data?.success) {
                 const ghtkOrder = res.data.order;
-                const finalTrackingCode = ghtkOrder.label || ghtkOrder.label_id || ghtkOrder.tracking_id;
+                const finalTrackingCode = [ghtkOrder?.label, ghtkOrder?.label_id, ghtkOrder?.tracking_id]
+                    .find(code => code && String(code).trim());
+                if (!finalTrackingCode) {
+                    throw new BadRequestException('Hãng đã nhận yêu cầu nhưng không trả mã đơn. Kiểm tra trên trang của hãng trước khi tạo lại.');
+                }
                 delivery.shipping_carrier = 'GHTK';
                 delivery.shipping_provider = 'GHTK';
                 delivery.tracking_code = finalTrackingCode;
@@ -1162,6 +1166,7 @@ export class GhtkService {
 
             throw new BadRequestException(res.data?.message || 'GHTK từ chối tiếp nhận đơn hàng');
         } catch (err: any) {
+            if (err instanceof BadRequestException) throw err;
             this.logger.error(`Error pushing to GHTK: ${err.response?.data?.message || err.message}`);
             throw new BadRequestException(err.response?.data?.message || 'Lỗi khi tạo vận đơn GHTK: ' + err.message);
         }
@@ -1169,6 +1174,12 @@ export class GhtkService {
 
     private isDemoTrackingCode(trackingCode?: string | null): boolean {
         return !!trackingCode && (trackingCode.startsWith('GHTK-DEMO') || trackingCode.startsWith('DEMO-GHTK'));
+    }
+
+    private requireProductionTrackingCode(trackingCode: string) {
+        if (this.isDemoTrackingCode(trackingCode) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Không thể sử dụng mã vận đơn GHTK mô phỏng.');
+        }
     }
 
     /**
@@ -1191,11 +1202,13 @@ export class GhtkService {
 
         const { headers, cfg } = await this.getHeaders();
 
-        if (!cfg.token && isProductionWithoutDemo(this.demoModeService)) {
+        // Mã mô phỏng cũ không có đơn thật ở hãng: cho huỷ tại chỗ để phiếu không bị kẹt.
+        const localOnly = this.isDemoTrackingCode(delivery.tracking_code);
+        if (!localOnly && !cfg.token && isProductionWithoutDemo(this.demoModeService)) {
             throw new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị');
         }
 
-        if (!cfg.token || this.isDemoTrackingCode(delivery.tracking_code)) {
+        if (!cfg.token || localOnly) {
             delivery.shipping_status_id = -1;
             delivery.shipping_status_text = 'Đã hủy đơn GHTK (Mô phỏng)';
             await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
@@ -1235,6 +1248,10 @@ export class GhtkService {
         }
         if (!delivery.tracking_code) throw new BadRequestException('Phiếu xuất kho chưa có mã vận đơn');
 
+        if (isProductionWithoutDemo(this.demoModeService)) {
+            this.requireProductionToken(await this.getConfig());
+            this.requireProductionTrackingCode(delivery.tracking_code);
+        }
         // Trả về URL proxy nội bộ của ERP (đã tự động đính kèm Token GHTK bí mật)
         return `/api/shipping/delivery/${deliveryId}/print-label?pageSize=${pageSize}`;
     }
@@ -1260,6 +1277,8 @@ export class GhtkService {
 
         const { headers, cfg } = await this.getHeaders();
         const trackingCode = delivery.tracking_code;
+        this.requireProductionToken(cfg);
+        this.requireProductionTrackingCode(trackingCode);
 
         // Nếu là đơn hàng chạy mô phỏng (demo) hoặc chưa cấu hình Token GHTK
         if (!cfg.token || this.isDemoTrackingCode(trackingCode)) {
@@ -1326,6 +1345,9 @@ export class GhtkService {
      * Tạo nhãn in HTML mô phỏng A6 khi chạy demo hoặc chưa có token GHTK
      */
     renderDemoLabelHtml(delivery: SalesDelivery, pageSize: string = 'A6'): string {
+        if (isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Không thể in nhãn GHTK mô phỏng.');
+        }
         const so = delivery.sales_order;
         const customer = so?.customer;
         const items = delivery.items || [];
@@ -1537,6 +1559,8 @@ export class GhtkService {
 
         const { headers, cfg } = await this.getHeaders();
 
+        this.requireProductionToken(cfg);
+        this.requireProductionTrackingCode(delivery.tracking_code);
         if (!cfg.token || this.isDemoTrackingCode(delivery.tracking_code)) {
             return {
                 success: true,
