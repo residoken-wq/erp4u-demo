@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { PurchaseReturnsService } from '../purchase-returns.service';
 
 describe('PurchaseReturnsService.settleReturn — lock order', () => {
@@ -76,5 +77,29 @@ describe('PurchaseReturnsService.settleReturn — lock order', () => {
     expect(readWhere).toHaveLength(1);
     expect(readWhere[0].id.value).toEqual([20]);
     expect(lockCalls[0].where.id.value).toEqual([20]);
+  });
+
+  it.each([
+    ['settleReturn', { status: 'STOCK_CONFIRMED', settlement_method: 'DEBT_OFFSET' }],
+    ['convertRefundToDebtOffset', { status: 'COMPLETED', settlement_method: 'CASH_REFUND' }],
+  ])('%s khoá kỳ kế toán trước NCC, kỳ đã khoá chưa báo lỗi khi chưa ghi sổ', async (method, state) => {
+    const steps: string[] = [];
+    const repos: Record<string, any> = {
+      PurchaseReturn: { findOne: jest.fn(async () => ({ id: 3, po_id: 20, supplier_id: 7, items: [], ...state })) },
+      PurchaseReturnItem: {},
+      Supplier: { findOne: jest.fn(async () => { steps.push('supplier'); return { id: 7 }; }) },
+      PurchaseOrder: { find: jest.fn(async () => [{ id: 20, parent_po_id: null }]) },
+    };
+    const sentinel = new Error('stop');
+    const service: any = Object.assign(Object.create(PurchaseReturnsService.prototype), {
+      runInTransaction: (work: any) => work({ getRepository: (entity: any) => repos[entity?.name] }),
+      financeService: {
+        assertPeriodOpenForDate: jest.fn(async () => { steps.push('period'); throw new BadRequestException('Kỳ đã khoá'); }),
+      },
+      lockSourceParents: jest.fn(async () => { throw sentinel; }),
+    });
+
+    await expect(service[method](3, {})).rejects.toBe(sentinel);
+    expect(steps).toEqual(['period', 'supplier']);
   });
 });

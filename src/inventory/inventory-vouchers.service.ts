@@ -1,3 +1,4 @@
+import { isDeadlockError } from '../common/deadlock.filter';
 import { randomCodeSuffix } from '../common/utils/document-code.util';
 import {
   BadRequestException,
@@ -1029,7 +1030,8 @@ export class InventoryVouchersService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests without Category repository
       }
     }
@@ -2957,6 +2959,22 @@ export class InventoryVouchersService {
         manager?.connection?.options?.type,
       );
 
+      const finance = this.financeService;
+      const before = await vRepo.findOne({
+        where: { id },
+        select: ['id', 'voucher_type', 'status', 'effective_date'],
+      });
+      // Khóa tháng tăng dần, giữ thứ tự kiểm tra lỗi kỳ gốc trước kỳ đảo bên dưới.
+      const originalDate = before?.voucher_type === InventoryVoucherType.COUNT &&
+        before.status === InventoryVoucherStatus.POSTED ? before.effective_date : null;
+      if (finance && originalDate) {
+        const dates = [originalDate, reversalEffectiveDate].sort();
+        await finance.lockTransactionPeriod(dates[0], manager);
+        if (dates[1].slice(0, 7) !== dates[0].slice(0, 7)) {
+          await finance.lockTransactionPeriod(dates[1], manager);
+        }
+      }
+
       const voucher = await vRepo.findOne({
         where: { id },
         lock: { mode: 'pessimistic_write' },
@@ -2985,9 +3003,11 @@ export class InventoryVouchersService {
         throw new ConflictException(`Phiếu ${voucher.code} đã được đánh dấu đã đảo`);
       }
 
-      const finance = this.financeService;
       if (!finance) {
         throw new ServiceUnavailableException('Không thể kiểm tra kỳ kế toán và đảo bút toán kiểm kê');
+      }
+      if (voucher.effective_date !== originalDate) {
+        throw new ConflictException(`Phiếu ${voucher.code} vừa thay đổi. Vui lòng thử lại.`);
       }
       await finance.assertPeriodOpenForDate(voucher.effective_date, manager, {
         contextLabel: 'đảo phiếu kiểm kê (kỳ phiếu gốc)',

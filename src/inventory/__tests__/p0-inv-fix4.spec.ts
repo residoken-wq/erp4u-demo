@@ -360,8 +360,14 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
       {} as any, {} as any, { find: jest.fn(async () => []), findOne: jest.fn(async () => null) } as any,
       {} as any, {} as any, giRepo, giItemRepo, supplierStockRepo, supplierTxRepo,
       { getProductBOM: jest.fn(async () => []) } as any,
-      { createTransaction: jest.fn() } as any,
-      { findOne: jest.fn(async () => null) } as any,
+      {
+        resolveAccountingDate: jest.fn(async (date: string) => {
+          locks.push(`Period:${date}`);
+          return { date: '2026-06-01', adjustedFromDate: date, adjustedFromPeriod: '2026-05' };
+        }),
+        createTransaction: jest.fn(),
+      } as any,
+      { findOne: jest.fn(async () => ({ code: 'PFO-5', sales_order: { order_code: 'SO-50' } })) } as any,
       warehouseRepo,
     );
 
@@ -372,6 +378,25 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
 
     return { state, locks, invService, prodService, manager };
   }
+
+  it('xuất từ yêu cầu khóa kỳ trước kế hoạch, đơn bán, yêu cầu và nguyên liệu', async () => {
+    const h = createF1Harness({});
+    const getRepo = h.manager.getRepository.getMockImplementation();
+    const reqRepo = {
+      findOne: async ({ lock }: any) => {
+        if (lock) h.locks.push('requirement');
+        return { id: 8, pfo_id: 5, material_id: 50, planned_quantity: 10, issued_quantity: 0 };
+      },
+    };
+    h.manager.getRepository.mockImplementation(entity =>
+      entity === 'PfoMaterialRequirement' ? reqRepo : getRepo(entity),
+    );
+    await h.invService.issueMaterialForPfoRequirement({ reqId: 8, issueQty: 1, client_request_id: 'demo-8' });
+    expect(h.locks.slice(0, 5)).toEqual([
+      `Period:${h.state.issues[0].issue_date}`, 'PFO:5', 'SalesOrder:50', 'SalesOrderItem:50', 'requirement',
+    ]);
+    expect(h.locks.indexOf('Material:50')).toBeGreaterThan(4);
+  });
 
   it('F1: direct PXK confirmed before startProduction covers BOM without issuing NPL a second time, and locks in canonical order', async () => {
     const h = createF1Harness({
@@ -389,6 +414,7 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     h.state.issues.push({
       id: 101,
       code: 'PXK-DIRECT-01',
+      issue_date: '2026-05-20',
       type: GoodsIssueType.PRODUCTION,
       delivery_mode: GoodsIssueDeliveryMode.PER_ORDER,
       status: GoodsIssueStatus.DRAFT,
@@ -405,7 +431,11 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
       allocated_quantity: 0,
     });
 
+    h.state.materials[0].cost_price = 10;
     await h.invService.confirmGoodsIssue(101, 'Thu kho');
+    expect((h.invService as any).financeService.createTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({ date: '2026-06-01', business_date: '2026-05-20', amount: 50 }), h.manager,
+    );
 
     expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(95);
     expect(h.state.issueItems[0].allocated_quantity).toBe(5);
@@ -420,6 +450,7 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     ]);
     // Verify canonical lock order during confirmGoodsIssue
     expect(h.locks).toEqual([
+      'Period:2026-05-20',
       'PFO:5',
       'ProductionOrder:1',
       'SalesOrder:50',
@@ -495,6 +526,7 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     await h.invService.confirmGoodsIssue(101, 'Thu kho');
     expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(96);
 
+    h.locks.length = 0;
     const started = await h.prodService.startProduction(1, { name: 'Planner' });
     expect(started.status).toBe('IN_PROGRESS');
 
@@ -502,6 +534,8 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(93);
     expect(h.state.issues).toHaveLength(3);
     const autoIssue = h.state.issues[2];
+    expect(h.locks.slice(0, 2)).toEqual([`Period:${autoIssue.issue_date}`, 'PFO:5']);
+    expect(h.locks.filter(lock => lock.startsWith('Period:'))).toHaveLength(1);
     const autoItems = h.state.issueItems.filter((it) => it.issue_id === autoIssue.id);
     expect(autoItems).toHaveLength(1);
     expect(autoItems[0]).toMatchObject({ material_id: 50, quantity: 3, allocated_quantity: 3 });

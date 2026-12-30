@@ -1,3 +1,4 @@
+import { isDeadlockError } from '../common/deadlock.filter';
 import { closedCost, reportOrders } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
 import { freezeStandardCost } from '../common/cost-snapshot/freeze-standard';
@@ -594,9 +595,11 @@ export class ProductionService {
       const pfoRepo = manager.getRepository(ProductionFulfillmentOrder);
 
       // C3 & C7: Khoá theo thứ tự chuẩn toàn hệ thống:
-      // PFO -> ProductionOrder (tất cả sibling cùng PFO theo id ASC) -> SalesOrder/SalesOrderItem -> GoodsIssue -> Warehouse -> Material -> InventoryStock
+      // Kỳ -> PFO -> ProductionOrder (tất cả sibling cùng PFO theo id ASC) -> SalesOrder/SalesOrderItem -> GoodsIssue -> Warehouse -> Material -> InventoryStock
       const refOrder = await prodRepo.findOne({ where: { id } });
       if (!refOrder) throw new NotFoundException('Order not found');
+      const issueDate = todayVN();
+      const issueAccounting = await this.inventoryService?.prepareIssueAccounting?.(issueDate, refOrder.pfo_id, manager);
 
       let lockedPfo: ProductionFulfillmentOrder | null = null;
       if (refOrder.pfo_id != null) {
@@ -625,6 +628,9 @@ export class ProductionService {
         lock: { mode: 'pessimistic_write' },
       }));
       if (!order) throw new NotFoundException('Order not found');
+      if (order.pfo_id !== refOrder.pfo_id) {
+        throw new ConflictException('Liên kết phiếu xuất kho vừa thay đổi. Vui lòng thử lại.');
+      }
       if (lockedPfo?.sales_order_id) {
         try {
           await lockRowsByIdInOrder('SalesOrder', [lockedPfo.sales_order_id], manager);
@@ -636,7 +642,8 @@ export class ProductionService {
               lock: { mode: 'pessimistic_write' },
             });
           }
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated production unit tests without SalesOrder/SalesOrderItem metadata
         }
       }
@@ -800,7 +807,8 @@ export class ProductionService {
               pfoId: order.pfo_id ?? null,
               supplierId: order.assigned_supplier_id ?? null,
               type: (order.assigned_supplier_id ? 'OUTSOURCING' : 'PRODUCTION') as any,
-              issueDate: todayVN(),
+              issueDate,
+              issueAccounting,
               note: `Xuất kho NPL khi bắt đầu lệnh ${order.code}`,
               updatedBy: actorName,
               items: itemsToIssue,
@@ -879,6 +887,7 @@ export class ProductionService {
       const prodRepo = manager.getRepository(ProductionOrder);
       const reference = await prodRepo.findOne({ where: { id } });
       if (!reference) throw new NotFoundException('Lệnh sản xuất không tồn tại');
+      const period = await this.inventoryService.prepareMaterialAccounting(todayVN(), manager);
       await lockRowsByIdInOrder(ProductionFulfillmentOrder, [reference.pfo_id], manager);
       const order = await prodRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!order) throw new NotFoundException('Lệnh sản xuất không tồn tại');
@@ -914,7 +923,7 @@ export class ProductionService {
       }
 
       await this.inventoryService.returnCancelledProductionMaterials(
-        order, consumedByIssueItem, actor?.name || 'System', manager,
+        order, consumedByIssueItem, actor?.name || 'System', manager, period,
       );
       order.status = 'CANCELLED';
       order.cancellation_reason = reason;
@@ -2278,7 +2287,8 @@ export class ProductionService {
             where: { id: order.product_id },
           });
           orderSku = prodEntity?.sku;
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated tests
         }
       }
@@ -2305,7 +2315,8 @@ export class ProductionService {
               return items.length === 0 || items.some((it) => Number(it?.quantity || 0) > 0);
             });
           }
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated tests without ProductionConsumption metadata
         }
         if (canCheckConsumption && !hasConsumption) {

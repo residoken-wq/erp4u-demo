@@ -126,6 +126,12 @@ import {
 
 class GoodsIssueContextChanged extends Error {}
 
+interface IssueAccounting {
+  businessDate: string;
+  accounting?: Awaited<ReturnType<FinanceService['resolveAccountingDate']>>;
+  periodError?: BadRequestException;
+}
+
 interface ReceiptProductionOrder {
   id: number;
   product_id: number;
@@ -3743,11 +3749,12 @@ export class InventoryService {
     extraPfoIds: Array<number | null | undefined> = [],
     extraPoIds: Array<number | null | undefined> = [],
     extraOrderIds: Array<number | null | undefined> = [],
+    confirmationRef?: GoodsIssue,
   ): Promise<GoodsIssue> {
     const giRepo = manager.getRepository(GoodsIssue);
     const poRepo = manager.getRepository(PurchaseOrder);
 
-    const refGi = await giRepo.findOne({
+    const refGi = confirmationRef ?? await giRepo.findOne({
       where: { id: giId },
       select: ['id', 'pfo_id', 'po_id', 'production_order_id'],
     });
@@ -3782,7 +3789,8 @@ export class InventoryService {
             });
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests without SalesOrder/SalesOrderItem repository
       }
     }
@@ -3799,7 +3807,8 @@ export class InventoryService {
       lock: { mode: 'pessimistic_write' },
     });
     if (!lockedGi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
-    if ((lockedGi.pfo_id ?? null) !== (refGi.pfo_id ?? null) ||
+    if ((confirmationRef && lockedGi.issue_date !== refGi.issue_date) ||
+        (lockedGi.pfo_id ?? null) !== (refGi.pfo_id ?? null) ||
         (lockedGi.po_id ?? null) !== (refGi.po_id ?? null) ||
         (lockedGi.production_order_id ?? null) !== (refGi.production_order_id ?? null)) {
       throw new GoodsIssueContextChanged();
@@ -4041,8 +4050,27 @@ export class InventoryService {
     return gi;
   }
 
+  async prepareIssueAccounting(
+    businessDate: string, pfoId?: number | null, manager?: EntityManager,
+  ): Promise<IssueAccounting> {
+    if (!pfoId) return { businessDate };
+    return this.prepareMaterialAccounting(businessDate, manager);
+  }
+
+  async prepareMaterialAccounting(businessDate: string, manager?: EntityManager): Promise<IssueAccounting> {
+    try {
+      const accounting = await this.financeService?.resolveAccountingDate?.(businessDate, manager);
+      return { businessDate, accounting };
+    } catch (error) {
+      // Chỉ báo lỗi kỳ nếu chi phí sau khi khóa hàng thực sự phải ghi sổ.
+      if (!(error instanceof BadRequestException)) throw error;
+      return { businessDate, periodError: error };
+    }
+  }
+
   private async applyGoodsIssueConfirmationEffects(
     gi: GoodsIssue,
+    period: IssueAccounting,
     updated_by: string = 'System',
     manager?: EntityManager,
   ): Promise<GoodsIssue> {
@@ -4134,8 +4162,8 @@ export class InventoryService {
     if (totalNplCost > 0 && gi.pfo_id) {
       const plan = await this.planningService?.findOne?.(gi.pfo_id);
       if (plan?.sales_order) {
-        const businessDate = gi.issue_date || todayVN();
-        const accounting = await this.financeService.resolveAccountingDate?.(businessDate, manager);
+        if (period.periodError) throw period.periodError;
+        const { businessDate, accounting } = period;
         let partnerName = gi.supplier?.name;
         if (!partnerName && gi.supplier_id && typeof supplierRepo?.findOne === 'function') {
           const sup = await supplierRepo.findOne({ where: { id: gi.supplier_id } });
@@ -4176,7 +4204,8 @@ export class InventoryService {
             where: { id: gi.production_order_id },
           });
           if (orderForPfo?.pfo_id) effectivePfoId = orderForPfo.pfo_id;
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated tests without ProductionOrder metadata
         }
       }
@@ -4202,7 +4231,8 @@ export class InventoryService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated inventory unit tests without PfoMaterialRequirement metadata
       }
 
@@ -4229,7 +4259,7 @@ export class InventoryService {
   }
 
   async confirmGoodsIssue(id: number, updated_by: string = 'System', body?: any, manager?: EntityManager) {
-    // C9: Bọc transaction, khoá theo thứ tự chuẩn PFO -> SO/SOItem -> PO -> GoodsIssue (không relations) và kiểm lại DRAFT
+    // Kỳ -> PFO -> SO/SOItem -> PO -> GoodsIssue (không relations) và kiểm lại DRAFT.
     if (!manager && typeof this.goodsIssueRepo?.manager?.transaction === 'function') {
       return this.withGoodsIssueTransaction((txManager) =>
         this.confirmGoodsIssue(id, updated_by, body, txManager),
@@ -4239,8 +4269,16 @@ export class InventoryService {
     const giRepo = manager ? manager.getRepository(GoodsIssue) : this.goodsIssueRepo;
     const giItemRepo = manager ? manager.getRepository(GoodsIssueItem) : this.giItemRepo;
 
+    let period: IssueAccounting | undefined;
     if (manager) {
-      const lockedHeader = await this.lockGoodsIssueContext(id, manager);
+      const ref = await giRepo.findOne({
+        where: { id },
+        select: ['id', 'pfo_id', 'po_id', 'production_order_id', 'issue_date', 'status'],
+      });
+      if (!ref) throw new BadRequestException('Phiếu xuất kho không tồn tại');
+      if (ref.status !== GoodsIssueStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
+      period = await this.prepareIssueAccounting(ref.issue_date || todayVN(), ref.pfo_id, manager);
+      const lockedHeader = await this.lockGoodsIssueContext(id, manager, [], [], [], ref);
       if (lockedHeader.status !== GoodsIssueStatus.DRAFT) {
         throw new BadRequestException('Phiếu đã xử lý');
       }
@@ -4318,7 +4356,8 @@ export class InventoryService {
       await giRepo.save(gi);
     }
 
-    const confirmed = await this.applyGoodsIssueConfirmationEffects(gi, updated_by, manager);
+    period ??= await this.prepareIssueAccounting(gi.issue_date || todayVN(), gi.pfo_id, manager);
+    const confirmed = await this.applyGoodsIssueConfirmationEffects(gi, period, updated_by, manager);
     if (manager) {
       await this.allocateDirectGoodsIssue(confirmed, manager);
       if (confirmed.production_order_id != null) {
@@ -4358,7 +4397,8 @@ export class InventoryService {
             effectivePfoId = linkedOrder.pfo_id;
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests without ProductionOrder metadata
       }
     }
@@ -4366,7 +4406,8 @@ export class InventoryService {
       try {
         const poForPfo = await txManager.getRepository(PurchaseOrder).findOne({ where: { id: gi.po_id } });
         if (poForPfo?.pfo_id) effectivePfoId = poForPfo.pfo_id;
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests
       }
     }
@@ -4391,7 +4432,8 @@ export class InventoryService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests without PfoMaterialRequirement metadata
       }
     }
@@ -4472,7 +4514,8 @@ export class InventoryService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests
       }
     }
@@ -4556,6 +4599,7 @@ export class InventoryService {
       supplierId?: number | null;
       type?: GoodsIssueType;
       issueDate?: string;
+      issueAccounting?: IssueAccounting;
       note?: string;
       updatedBy?: string;
       items: Array<{ material_id: number; quantity: number; note?: string | null }>;
@@ -4566,6 +4610,10 @@ export class InventoryService {
       (i) => Number(i.material_id) > 0 && Number(i.quantity) > 0,
     );
     if (validItems.length === 0) return null;
+
+    const period = params.issueAccounting ?? await this.prepareIssueAccounting(
+      params.issueDate || todayVN(), params.pfoId, manager,
+    );
 
     const giRepo = manager ? manager.getRepository(GoodsIssue) : this.goodsIssueRepo;
     const giItemRepo = manager ? manager.getRepository(GoodsIssueItem) : this.giItemRepo;
@@ -4584,7 +4632,7 @@ export class InventoryService {
       production_order_id: params.productionOrderId,
       pfo_id: params.pfoId ?? null,
       supplier_id: params.supplierId ?? null,
-      issue_date: params.issueDate || todayVN(),
+      issue_date: period.businessDate,
       note: params.note || `Xuất kho NPL khi bắt đầu lệnh ${params.productionOrderCode}`,
     });
     const savedGi = await giRepo.save(gi);
@@ -4599,7 +4647,7 @@ export class InventoryService {
     );
     savedGi.items = await giItemRepo.save(giItems);
 
-    const confirmedGi = await this.applyGoodsIssueConfirmationEffects(savedGi, params.updatedBy || 'System', manager);
+    const confirmedGi = await this.applyGoodsIssueConfirmationEffects(savedGi, period, params.updatedBy || 'System', manager);
 
     await this.allocateDirectGoodsIssue(confirmedGi, manager);
     if (manager) {
@@ -4633,7 +4681,7 @@ export class InventoryService {
       note: fingerprintText(params.note),
     });
 
-    return this.goodsIssueRepo.manager.transaction(async (manager) => {
+    return this.withGoodsIssueTransaction(async (manager) => {
       await acquireClientRequestLock(
         manager,
         GOODS_ISSUE_CREATE_LOCK_NAMESPACE,
@@ -4672,6 +4720,7 @@ export class InventoryService {
         throw new BadRequestException('Yêu cầu vật tư chưa gắn mã nguyên phụ liệu (material_id)');
       }
 
+      const period = await this.prepareIssueAccounting(todayVN(), reqRef.pfo_id, manager);
       const lockedPfo = reqRef.pfo_id
         ? await pfoRepo.findOne({ where: { id: reqRef.pfo_id }, lock: { mode: 'pessimistic_write' } })
         : null;
@@ -4686,7 +4735,8 @@ export class InventoryService {
               lock: { mode: 'pessimistic_write' },
             });
           }
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated tests
         }
       }
@@ -4696,6 +4746,9 @@ export class InventoryService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!req) throw new NotFoundException('Yêu cầu vật tư không tồn tại');
+      if (req.pfo_id !== reqRef.pfo_id || req.material_id !== reqRef.material_id) {
+        throw new GoodsIssueContextChanged();
+      }
       if (lockedPfo && InventoryService.BLOCKED_GI_PFO_STATUSES.includes(lockedPfo.status)) {
         throw new BadRequestException(
           `Không thể thao tác phiếu xuất NPL: Lệnh SX (PFO) đã qua giai đoạn sản xuất (${lockedPfo.status})`,
@@ -4718,7 +4771,7 @@ export class InventoryService {
         status: GoodsIssueStatus.DRAFT,
         pfo_id: req.pfo_id,
         supplier_id: supplierId,
-        issue_date: todayVN(),
+        issue_date: period.businessDate,
         note: params.note || `Xuất kho NPL theo yêu cầu #${req.id}`,
         client_request_id: clientRequestId,
         client_request_fingerprint: fingerprint,
@@ -4736,6 +4789,7 @@ export class InventoryService {
 
       const confirmedGi = await this.applyGoodsIssueConfirmationEffects(
         savedGi,
+        period,
         params.updated_by || 'System',
         manager,
       );
@@ -5467,6 +5521,7 @@ export class InventoryService {
     consumedByIssueItem: ReadonlyMap<number, number>,
     actor: string,
     manager: EntityManager,
+    period: IssueAccounting,
   ): Promise<void> {
     const issues = await this.getProductionOrderAllocatedIssues(
       { productionOrderId: order.id, pfoId: order.pfo_id }, manager,
@@ -5563,7 +5618,7 @@ export class InventoryService {
       }
     }
 
-    const businessDate = todayVN();
+    const { businessDate, accounting } = period;
     for (const source of expenses) {
       const returnedAmount = transactions.filter((tx) => tx.reference_code === source.reference_code &&
         tx.reference_type === 'GOODS_RETURN_NPL' && tx.status === 'COMPLETED')
@@ -5572,9 +5627,11 @@ export class InventoryService {
       if (amount <= 0) continue;
       const allocations = (source.allocations || []).filter((allocation) => allocation.refCode && Number(allocation.amount) > 0);
       const shares = allocateShippingFee(amount, allocations.map((allocation) => ({ value: Number(allocation.amount), quantity: 0 })));
+      if (period.periodError) throw period.periodError;
       await this.financeService.createTransaction({
         date: businessDate,
         business_date: businessDate,
+        _resolvedPeriod: accounting,
         type: 'INCOME',
         status: 'COMPLETED',
         amount,
@@ -5772,7 +5829,8 @@ export class InventoryService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated inventory unit tests without ProductionOrder metadata
       }
     }

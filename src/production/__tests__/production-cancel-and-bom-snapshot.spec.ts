@@ -787,6 +787,11 @@ describe('GOLIVE-FIX8 — Cancellation & BOM Snapshot with Waste Percent (33-01 
         items: [{ goods_issue_item_id: h.state.issueItems[0].id, quantity: 25 }],
       });
 
+      const resolve = h.financeService.resolveAccountingDate.mockClear();
+      const pfo = h.manager.getRepository('ProductionFulfillmentOrder').findOne.mockClear();
+      const prod = h.manager.getRepository('ProductionOrder').findOne.mockClear();
+      const period = { date: '2027-01-01' };
+      resolve.mockResolvedValueOnce(period);
       await h.prodService.cancelProduction(
         order.id,
         { reason: 'Dừng sản xuất giữa chừng', return_materials: true },
@@ -797,6 +802,12 @@ describe('GOLIVE-FIX8 — Cancellation & BOM Snapshot with Waste Percent (33-01 
       expect(h.state.stocks.find((s) => s.item_id === 50).quantity).toBe(75);
       const reversalTx = h.state.transactions.find((tx) => tx.reference_type === 'GOODS_RETURN_NPL');
       expect(reversalTx?.amount).toBe(700000);
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(reversalTx?._resolvedPeriod).toBe(period);
+      expect(resolve).toHaveBeenCalledWith(reversalTx?.business_date, h.manager);
+      const lockTime = (fn: jest.Mock) => fn.mock.invocationCallOrder[fn.mock.calls.findIndex(([opts]) => opts.lock)];
+      expect(resolve.mock.invocationCallOrder[0]).toBeLessThan(lockTime(pfo));
+      expect(lockTime(pfo)).toBeLessThan(lockTime(prod));
     });
 
     it('blocks cancellation when finished goods were already partially received (400 with received qty)', async () => {
@@ -853,6 +864,7 @@ describe('GOLIVE-FIX8 — Cancellation & BOM Snapshot with Waste Percent (33-01 
         h.prodService.cancelProduction(internal.id, { reason: 'Hủy', return_materials: false }),
       ).rejects.toThrow(BadRequestException);
 
+      h.financeService.resolveAccountingDate.mockRejectedValueOnce(new BadRequestException('Kỳ đóng'));
       await h.prodService.cancelProduction(internal.id, { reason: 'Không làm nữa', return_materials: true });
 
       h.state.issues.push({
