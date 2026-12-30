@@ -107,6 +107,12 @@ describe('Configurable Session TTL (41-13)', () => {
         phone: '0900000001',
       }),
     };
+    mockCustomerRepo.manager = {
+      transaction: async (work: any) => work({
+        getRepository: (entity: any) => entity?.name === 'Customer' ? mockCustomerRepo
+          : entity?.name === 'PortalSession' ? mockSessionRepo : { find: async () => [] },
+      }),
+    };
     const mockRateLimitService: any = {
       buildKey: jest.fn((p: string, id: string) => `${p}:${id}`),
       getPortalOtpVerifyMax: jest.fn().mockReturnValue(5),
