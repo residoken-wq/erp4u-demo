@@ -559,7 +559,8 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
           group_id: 1,
           tid: 'tenant_sse_a',
         },
-        { expiresIn: '1s' },
+        // exp làm tròn xuống giây: '1s' có thể hết hạn gần như ngay khi ký ở cuối giây.
+        { expiresIn: '3s' },
       );
 
       // Decode token to extract exact expiration timestamp (exp in seconds)

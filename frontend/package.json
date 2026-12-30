@@ -46,6 +46,7 @@
     "src/components/documents/__tests__/documentScan.test.ts",
     "src/utils/__tests__/chartHelpers.test.ts",
     "src/utils/__tests__/shippingNotes.test.ts",
+    "src/utils/__tests__/carrierUiState.test.ts",
     "src/utils/__tests__/nginxSpaFallback.test.ts",
     "src/components/common/__tests__/richTextEditorPlugins.test.ts",
     "src/utils/__tests__/revisionCreator.test.ts",

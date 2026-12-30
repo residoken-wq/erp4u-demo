@@ -19,8 +19,10 @@ describe('shouldResetDetailTab', () => {
     assert.equal(shouldResetDetailTab({ id: 1, open: true }, { id: 1, open: true }, true), false);
     assert.equal(shouldResetDetailTab({ id: 1, open: true }, { id: 2, open: true }, true), true);
   });
-  it('ngăn kéo: luôn reset', () => {
-    assert.equal(shouldResetDetailTab({ id: 1, open: true }, { id: 1, open: true }, false), true);
+  it('ngăn kéo: giữ tab khi tải lại cùng id, reset khi mở mới (prev null) hoặc đổi id', () => {
+    assert.equal(shouldResetDetailTab({ id: 1, open: true }, { id: 1, open: true }, false), false);
+    assert.equal(shouldResetDetailTab(null, { id: 1, open: true }, false), true);
+    assert.equal(shouldResetDetailTab({ id: 1, open: true }, { id: 2, open: true }, false), true);
   });
 });
 

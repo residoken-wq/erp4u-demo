@@ -286,6 +286,12 @@ function resolveLalamoveSandbox(apiKey: string, storedSandbox?: string): boolean
 
 @Injectable()
 export class LalamoveService {
+    private requireProductionCredentials(config: LalamoveConfig) {
+        if ((!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove. Vào Cài đặt hệ thống > Vận chuyển để nhập khoá.');
+        }
+    }
+
     private readonly logger = new Logger(LalamoveService.name);
 
     private getExportProgress(status?: string) {
@@ -705,6 +711,7 @@ export class LalamoveService {
      */
     async getQuotation(dto: LalamoveQuotationDto) {
         const config = await this.getConfig();
+        this.requireProductionCredentials(config);
 
         if (this.demoModeService.guard('Lalamove (quotation)') || !config.apiKey || !config.apiSecret) {
             // Chế độ mô phỏng (Demo / Chưa có key)
@@ -1066,16 +1073,20 @@ export class LalamoveService {
 
     async getOrderDetails(orderId: string) {
         const config = await this.getConfig();
-        if ((!config.apiKey || !config.apiSecret) && !orderId.startsWith('LLM_')) {
-            throw new BadRequestException('Chưa cấu hình Lalamove (API key/secret) nên không thể lấy chi tiết đơn.');
-        }
-        if (!config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
+        this.requireProductionCredentials(config);
+        if (orderId.startsWith('LLM_')) {
+            if (isProductionWithoutDemo(this.demoModeService)) {
+                throw new BadRequestException('Không thể tra cứu mã cuốc xe mô phỏng trên Lalamove.');
+            }
             return {
                 orderId,
                 status: 'ON_GOING',
                 shareLink: `https://share.sandbox.lalamove.com/?VN_${orderId}`,
                 is_mock: true,
             };
+        }
+        if (!config.apiKey || !config.apiSecret) {
+            throw new BadRequestException('Chưa cấu hình Lalamove (API key/secret) nên không thể lấy chi tiết đơn.');
         }
 
         try {
@@ -1233,6 +1244,7 @@ export class LalamoveService {
 
         const config = await this.getConfig();
 
+        this.requireProductionCredentials(config);
         // 1. Điểm lấy hàng. Chế độ thật: bắt buộc đã cấu hình; mô phỏng: nhãn trung tính.
         const isRealMode = !this.demoModeService.guard('Lalamove (estimate-fee)') && !!config.apiKey && !!config.apiSecret;
         const numOrUndef = (v: unknown): number | undefined => {

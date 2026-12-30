@@ -30,9 +30,11 @@ export function shouldShowOrderDetailFooter(activeTab: string): boolean {
 
 export interface DetailTabKey { id: number | string | null; open: boolean }
 
-/** Đặt lại tab về 1 chỉ khi mở mới: ngăn kéo (luôn), trang chỉ khi lần đầu hoặc đổi id đơn. */
-export function shouldResetDetailTab(prev: DetailTabKey | null, next: DetailTabKey, isPage: boolean): boolean {
-  if (!isPage) return true;
+/**
+ * Đặt lại tab về 1 chỉ khi mở mới (prev = null, do đóng/khởi tạo) hoặc đổi id đơn — cho cả ngăn kéo lẫn trang.
+ * Tải lại CÙNG đơn (initialData đổi object sau lưu thanh toán...) thì giữ tab.
+ */
+export function shouldResetDetailTab(prev: DetailTabKey | null, next: DetailTabKey, _isPage?: boolean): boolean {
   return prev === null || prev.id !== next.id;
 }
 
