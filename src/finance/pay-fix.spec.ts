@@ -485,5 +485,13 @@ describe('PAY-FIX finance guards', () => {
                 expect(transRepo.save).not.toHaveBeenCalled();
             },
         );
+
+        it.each(['CASH', 'income'])('rejects unknown type %p before writing', async type => {
+            const { service, transRepo } = buildService();
+            await expect(
+                service.createPayment({ refCode: 'SO-OPEN', amount: 1000, type, date: '2026-12-30' }),
+            ).rejects.toThrow('Loại giao dịch không hợp lệ');
+            expect(transRepo.save).not.toHaveBeenCalled();
+        });
     });
 });
