@@ -815,7 +815,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-023',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [
             { module: 'FINANCE', action: 'view' },

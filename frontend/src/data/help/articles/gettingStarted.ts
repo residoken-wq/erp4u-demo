@@ -453,7 +453,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-012",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ["Người quản trị hệ thống hoặc người dùng cần kiểm tra gói"],

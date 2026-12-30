@@ -1996,7 +1996,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-051',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Nhóm Sản xuất có thể tạo, sửa và xóa thiết kế không?',
         category: 'DESIGN',
         categoryName: 'Thiết Kế & In Thêu',
@@ -2097,7 +2097,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-052',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Vì sao không thấy nút thêm/sửa mốc, không xoá được công việc hoặc không xem được nhật ký công việc?',
         category: 'ALL',
         categoryName: 'Dự án',

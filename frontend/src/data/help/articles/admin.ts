@@ -662,11 +662,11 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Mở mục Cách tính giá vốn',
-                description: 'Vào “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Cách tính giá vốn”. Màn hình hiển thị cách hệ thống đang tính cho 3 loại hàng: Nguyên vật liệu mua vào, Hàng gia công ngoài và Hàng tự sản xuất.',
+                description: 'Vào “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Cách tính giá vốn”. Tài khoản chỉ có quyền công thức giá vốn (ví dụ Kế toán) vẫn thấy menu “Cài đặt hệ thống” nhưng chỉ có mục này. Màn hình hiển thị cách hệ thống đang tính cho 3 loại hàng: Nguyên vật liệu mua vào, Hàng gia công ngoài và Hàng tự sản xuất.',
             },
             {
                 title: 'Chọn cách tính cho từng loại hàng',
-                description: 'Với mỗi loại hàng, chọn cách tính phù hợp (như Bình quân tồn kho, Theo giá nhập gần nhất hoặc Theo giá thành định mức) kèm ví dụ số minh hoạ trực tiếp. Bấm “Đổi” để mở tuỳ chọn cho Hàng gia công ngoài hoặc Hàng tự sản xuất. Nếu chưa cài công thức, hệ thống giữ nguyên giá vốn hiện có.',
+                description: 'Với mỗi loại hàng, chọn cách tính phù hợp (như Bình quân tồn kho, Theo giá nhập gần nhất hoặc Theo giá thành định mức) kèm ví dụ số minh hoạ trực tiếp. Bấm “Đổi” ở loại hàng muốn chỉnh để mở các tuỳ chọn, bấm “Thu gọn” để đóng lại. Loại “Nguyên vật liệu mua vào” áp dụng cả cho hàng hoá mua từ nhà cung cấp. Nếu chưa cài công thức, hệ thống giữ nguyên giá vốn hiện có.',
                 tip: 'Nếu loại hàng đang dùng công thức tự soạn trước đó, màn hình hiển thị “Công thức riêng” kèm nút “Xem trong Nâng cao” và không tự ghi đè khi bạn chưa chọn cách khác.',
             },
             {

@@ -120,7 +120,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '3 phút',
         updatedAt: '07/12/2026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.DESIGN],
         permissions: [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
@@ -215,12 +215,12 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-007-step-01-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Mở đơn và chọn gửi demo",
-                description: "Từ tab “Đơn Thiết Kế”, bấm “Chi tiết” trên đơn của Khách hàng Test 01. Tại khung “Cập nhật Tiến độ”, bấm nút “Gửi Demo cho Khách”. Trạng thái đơn được chuyển sang DEMO_SENT (Gửi Demo).",
+                description: "Từ tab “Đơn Thiết Kế”, bấm “Chi tiết” trên đơn của Khách hàng Test 01. Tại khung “Cập nhật Tiến độ”, bấm nút “Gửi Demo cho Khách”. Trạng thái đơn được chuyển sang DEMO_SENT (Gửi Demo); hộp link chỉ mở ra khi hệ thống đã cập nhật trạng thái thành công.",
             },
             // TODO(KH-014 screenshot): DES-007-step-02-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Sao chép link Portal gửi khách hàng",
-                description: "Hộp “Tạo Link Gửi Khách Duyệt Mẫu” cho phép sao chép link Portal. Kiểm tra đơn có liên kết với đơn bán và mở thử link trước khi chia sẻ.",
+                description: "Hộp “Tạo Link Gửi Khách Duyệt Mẫu” cho phép sao chép link Portal. Nếu hộp hiện cảnh báo đơn chưa gắn khách hàng thì khách chưa duyệt được qua link, hãy gắn khách hàng trước khi gửi. Nếu hiện “Chưa lấy được mã link của đơn thiết kế”, tải lại trang. Mở thử link trước khi chia sẻ.",
             },
         ],
     },
@@ -234,7 +234,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '2 phút',
         updatedAt: '07/12/2026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.DESIGN],
         permissions: [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
@@ -331,7 +331,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '2 phút',
         updatedAt: '07/12/2026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.DESIGN],
         permissions: [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
