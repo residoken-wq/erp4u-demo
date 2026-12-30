@@ -56,6 +56,36 @@ describe('GET /system/config/:key read permissions', () => {
         await expect(controller.getConfig('ALLOW_NEGATIVE_STOCK_POS', req)).resolves.toMatchObject({ key: 'ALLOW_NEGATIVE_STOCK_POS' });
     });
 
+    it('allows HR:view or SYSTEM:view to read leave carryover settings', async () => {
+        expect(getConfigReadPerms('HR_LEAVE_CARRYOVER_ENABLED')).toEqual([
+            { module: 'HR', action: 'view' },
+            { module: 'SYSTEM', action: 'view' },
+        ]);
+        expect(getConfigReadPerms('HR_LEAVE_CARRYOVER_MAX_DAYS')).toEqual([
+            { module: 'HR', action: 'view' },
+            { module: 'SYSTEM', action: 'view' },
+        ]);
+        const hr = makeController(['HR:view']);
+        await expect(hr.controller.getConfig('HR_LEAVE_CARRYOVER_ENABLED', req)).resolves.toMatchObject({ key: 'HR_LEAVE_CARRYOVER_ENABLED' });
+    });
+
+    it('allows FINANCE:view or SYSTEM:view to read PAYMENT_VOUCHER_CIRCULAR and rejects others', async () => {
+        expect(getConfigReadPerms('PAYMENT_VOUCHER_CIRCULAR')).toEqual([
+            { module: 'FINANCE', action: 'view' },
+            { module: 'SYSTEM', action: 'view' },
+        ]);
+        const finance = makeController(['FINANCE:view']);
+        await expect(finance.controller.getConfig('PAYMENT_VOUCHER_CIRCULAR', req)).resolves.toEqual({
+            key: 'PAYMENT_VOUCHER_CIRCULAR',
+            value: 'demo-value',
+        });
+
+        const sales = makeController(['SALES:view']);
+        await expect(sales.controller.getConfig('PAYMENT_VOUCHER_CIRCULAR', req)).rejects.toMatchObject({
+            status: HttpStatus.FORBIDDEN,
+        });
+    });
+
     it('still hides secret keys', async () => {
         const { controller, getValue } = makeController(['SYSTEM:view', 'SALES:view']);
         await expect(controller.getConfig('DEMO_API_KEY', req)).rejects.toMatchObject({ status: HttpStatus.NOT_FOUND });

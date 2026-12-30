@@ -22,6 +22,7 @@ type ConfigReadPerm = { module: string; action: PermAction };
 const SALES_VIEW: ConfigReadPerm = { module: 'SALES', action: 'view' };
 const PRODUCT_VIEW: ConfigReadPerm = { module: 'PRODUCT', action: 'view' };
 const HR_VIEW: ConfigReadPerm = { module: 'HR', action: 'view' };
+const FINANCE_VIEW: ConfigReadPerm = { module: 'FINANCE', action: 'view' };
 const SYSTEM_VIEW: ConfigReadPerm = { module: 'SYSTEM', action: 'view' };
 
 /**
@@ -39,6 +40,9 @@ export const CONFIG_KEY_READ_PERMS: Record<string, ConfigReadPerm[]> = {
     DELIVERY_NOTICE_TEMPLATES: [SALES_VIEW],
     SALES_SHARED_DRIVE_LINK: [SALES_VIEW, PRODUCT_VIEW],
     HR_CANDIDATE_EMAIL_ENABLED: [HR_VIEW],
+    HR_LEAVE_CARRYOVER_ENABLED: [HR_VIEW],
+    HR_LEAVE_CARRYOVER_MAX_DAYS: [HR_VIEW],
+    PAYMENT_VOUCHER_CIRCULAR: [FINANCE_VIEW],
 };
 
 export function getConfigReadPerms(key: string): ConfigReadPerm[] | null {

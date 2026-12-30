@@ -36,7 +36,7 @@ import { PackageKey } from '../../config/packages';
 import { canRenderSystemSettingsPackageTab } from '../../utils/premiumGuards';
 import { getAiAdminSettings, AiAdminSettings } from '../../components/copilot/voice/voiceApi';
 import { canAccessAiAdminSettings } from '../../components/copilot/voice/voiceStateMachine';
-import { LinkConfigItem, NumberConfigItem, BooleanConfigItem, SwitchConfigItem, PurchaseVatBasisConfigCard } from './configItems';
+import { LinkConfigItem, NumberConfigItem, BooleanConfigItem, SwitchConfigItem, PurchaseVatBasisConfigCard, LeaveCarryoverConfigCard, PaymentVoucherCircularConfigCard } from './configItems';
 const { Title, Text, Paragraph } = Typography;
 
 // =========================================================================
@@ -111,6 +111,10 @@ export const OperationsConfigTab: React.FC = () => {
             </Card>
 
             <PurchaseVatBasisConfigCard />
+
+            <PaymentVoucherCircularConfigCard />
+
+            <LeaveCarryoverConfigCard />
 
             <OpeningConversionDateCard />
 

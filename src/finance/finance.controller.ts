@@ -3,7 +3,7 @@ import { Controller, Get, Post, Put, Delete, Body, Param, ParseIntPipe, Query, R
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { RequirePermission, Perm } from '../auth/permissions.decorator';
+import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
@@ -262,10 +262,11 @@ export class FinanceController {
   }
 
   // --- FIN-010: CẤN TRỪ SỐ DƯ CREDIT KHÁCH HÀNG VÀO SO & ĐẢO BÚT TOÁN BÙ ---
-  @Perm('FINANCE', 'view')
+  // Kinh doanh xem số dư Credit của khách mình phụ trách khi mở đơn (30/12/2026); cấn trừ vẫn cần FINANCE.
+  @AnyPerm(['FINANCE', 'view'], ['SALES', 'view'])
   @Get('credit-offsets/customer/:customerId')
   @RequireSalesOwnerScope({ resource: 'customer', param: 'customerId' })
-  @RequirePermission('FINANCE', 'can_view')
+  @RequireAnyPermission(['FINANCE', 'can_view'], ['SALES', 'can_view'])
   getCustomerCreditSummary(
     @Param('customerId') customerId: string,
     @Query('orderCode') orderCode?: string,

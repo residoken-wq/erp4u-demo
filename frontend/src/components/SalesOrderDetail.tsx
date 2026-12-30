@@ -63,6 +63,11 @@ import { contractStatus } from '../utils/contractStatus';
 import { isCurrentRequest } from '../utils/requestGuard';
 import { waitWithTimeout } from '../utils/contractSaveState';
 import { FLOATING_ACTION_RIGHT, FLOATING_ACTION_SIZE } from '../config/layout';
+import {
+    getNewOrderCreditBannerState,
+    getNewOrderCreditPermissions,
+    shouldFetchNewOrderCredit,
+} from '../utils/newOrderCreditHelper';
 
 const { Option } = Select;
 
@@ -70,6 +75,7 @@ interface Props {
     open: boolean;
     onClose: () => void;
     onSuccess: () => void | Promise<unknown>;
+    onOrderCreated?: (order: any) => void;
     initialData?: any;
     customerState?: OptionsState;
     customers: any[];
@@ -139,7 +145,7 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
 };
 
 
-const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialData, customers, customerState, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
+const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCreated, initialData, customers, customerState, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
     const productCatalogUnavailable = productsLoading || (productsError && products.length === 0);
     const navigate = useNavigate();
     const isPage = variant === 'page';
@@ -224,11 +230,25 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const canUpdateSales = usePermission('SALES', 'update');
     const canUpdateFinance = usePermission('FINANCE', 'update');
     const canViewFinance = usePermission('FINANCE', 'view');
+    const canViewSales = usePermission('SALES', 'view');
+    const canCreateFinance = usePermission('FINANCE', 'create');
+    const [createdOrderForCredit, setCreatedOrderForCredit] = useState<any>(null);
+    const activeInitialData = initialData?.id ? initialData : (createdOrderForCredit ?? initialData);
+    const [newOrderCreditBalance, setNewOrderCreditBalance] = useState<number>(0);
+    const [rememberCreditOffset, setRememberCreditOffset] = useState<boolean>(false);
+    const [pendingCreditModalAfterCreate, setPendingCreditModalAfterCreate] = useState<boolean>(false);
+    const openCreditAfterCreateRef = React.useRef<number | null>(null);
+    const newOrderCreditReqRef = React.useRef(0);
+    const creditPermissions = getNewOrderCreditPermissions({
+        entitlementsLoading,
+        isFinancePackageEnabled: isEnabled(PackageKey.FINANCE),
+        canViewFinance: canViewFinance || canViewSales,
+        canCreateFinance,
+    });
     const payments = useOrderPaymentHistory(
-        open && !isQuotation && initialData?.id && canViewFinance ? initialData.order_code : undefined,
+        open && !isQuotation && activeInitialData?.id && canViewFinance ? activeInitialData.order_code : undefined,
     );
     const depositReceived = payments.loaded ? collectedDeposit(payments.history) : undefined;
-    const canViewSales = usePermission('SALES', 'view');
     const canFetchZnsLog = canFetchOrderZnsLog({
         open,
         orderId: initialData?.id,
@@ -1018,7 +1038,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 setOrderItems([]);
                 setTotalAmount(0);
             }
-            if (shouldResetDetailTab(prevDetailKey.current, { id: initialData?.id ?? null, open: !!open }, isPage)) setActiveTab('1');
+            if (openCreditAfterCreateRef.current && openCreditAfterCreateRef.current === initialData?.id) {
+                setActiveTab('2');
+                openCreditAfterCreateRef.current = null;
+            } else if (shouldResetDetailTab(prevDetailKey.current, { id: initialData?.id ?? null, open: !!open }, isPage)) {
+                setActiveTab('1');
+            }
             prevDetailKey.current = { id: initialData?.id ?? null, open: !!open };
             quoteDirty.current = false;
             setHistorySegment('quotation');
@@ -1026,6 +1051,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         } else {
             // Đóng: lần mở sau coi như mở mới (về tab 1).
             prevDetailKey.current = null;
+            setCreatedOrderForCredit(null);
+            setNewOrderCreditBalance(0);
+            setRememberCreditOffset(false);
+            setPendingCreditModalAfterCreate(false);
+            openCreditAfterCreateRef.current = null;
+            newOrderCreditReqRef.current += 1;
         }
         return () => { ++configTurn.current; };
     }, [open, initialData, isQuotation]);
@@ -1095,6 +1126,44 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const currentCustomerId = Form.useWatch('customer_id', form);
+    const isNewSalesOrder = !activeInitialData?.id && !isQuotation && !initialData?.isInternal;
+    useEffect(() => {
+        setRememberCreditOffset(false);
+        setNewOrderCreditBalance(0);
+        const shouldFetch = shouldFetchNewOrderCredit({
+            open,
+            isNewOrder: isNewSalesOrder,
+            isQuotation,
+            isInternal: Boolean(initialData?.isInternal),
+            customerId: currentCustomerId,
+            canViewCredit: creditPermissions.canViewCredit,
+        });
+        if (!shouldFetch) {
+            newOrderCreditReqRef.current += 1;
+            return;
+        }
+        const reqId = ++newOrderCreditReqRef.current;
+        api.get(`/finance/credit-offsets/customer/${Number(currentCustomerId)}`)
+            .then((res) => {
+                if (reqId !== newOrderCreditReqRef.current) return;
+                const bal = Number(res?.data?.credit_balance || 0);
+                setNewOrderCreditBalance(Number.isFinite(bal) && bal > 0 ? bal : 0);
+            })
+            .catch(() => {
+                if (reqId !== newOrderCreditReqRef.current) return;
+                setNewOrderCreditBalance(0);
+            });
+    }, [open, isNewSalesOrder, isQuotation, initialData?.isInternal, currentCustomerId, creditPermissions.canViewCredit]);
+
+    const newOrderCreditBanner = isNewSalesOrder
+        ? getNewOrderCreditBannerState({
+            creditBalance: newOrderCreditBalance,
+            canViewCredit: creditPermissions.canViewCredit,
+            canApplyCredit: creditPermissions.canApplyCredit,
+            isQuotation,
+            rememberCredit: rememberCreditOffset,
+        })
+        : null;
     const currentContactName = Form.useWatch('contact_name', form);
     const currentContactPhone = Form.useWatch('contact_phone', form);
     const currentShippingAddress = Form.useWatch('shipping_address', form);
@@ -1318,8 +1387,22 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             };
 
             if (aiDraftId) {
-                await confirmDraft(aiDraftId, { ...payload, is_quotation: isQuotation });
+                const draftResult = await confirmDraft(aiDraftId, { ...payload, is_quotation: isQuotation });
                 message.success(isQuotation ? 'Xác nhận nháp báo giá thành công' : 'Xác nhận nháp đơn hàng thành công');
+                if (!isQuotation && rememberCreditOffset && creditPermissions.canApplyCredit && draftResult?.result_ref?.id) {
+                    const detailRes = await api.get(`/sales/${draftResult.result_ref.id}`).catch(() => null);
+                    const createdOrder = detailRes?.data;
+                    if (createdOrder?.id && createdOrder?.order_code) {
+                        openCreditAfterCreateRef.current = createdOrder.id;
+                        setPendingCreditModalAfterCreate(true);
+                        setRememberCreditOffset(false);
+                        setCreatedOrderForCredit(createdOrder);
+                        onOrderCreated?.(createdOrder);
+                        void safeOnSuccess();
+                        setActiveTab('2');
+                        return;
+                    }
+                }
                 if (await safeOnSuccess()) onClose();
                 return;
             }
@@ -1335,6 +1418,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 const response = await api.post('/sales', { ...payload, is_quotation: isQuotation });
                 if (composer) createdPath = buildQuoteComposerPath(response.data?.id);
                 message.success(isQuotation ? 'Tạo báo giá thành công' : 'Tạo đơn hàng thành công');
+                if (!isQuotation && rememberCreditOffset && creditPermissions.canApplyCredit && response.data?.id && response.data?.order_code) {
+                    const detailRes = await api.get(`/sales/${response.data.order_code}`).catch(() => null);
+                    const createdOrder = detailRes?.data || response.data;
+                    openCreditAfterCreateRef.current = createdOrder.id;
+                    setPendingCreditModalAfterCreate(true);
+                    setRememberCreditOffset(false);
+                    setCreatedOrderForCredit(createdOrder);
+                    onOrderCreated?.(createdOrder);
+                    void safeOnSuccess();
+                    setActiveTab('2');
+                    return;
+                }
             }
             quoteDirty.current = false;
             if (beforeRevision) return true;
@@ -1877,6 +1972,27 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             </Col>
                             <Col xs={24} sm={8}><Form.Item name="order_date" label="Ngày đặt" rules={[{ required: true }]}><DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item></Col>
                         </Row>
+                        {newOrderCreditBanner && (
+                            <Alert
+                                type="info"
+                                showIcon
+                                style={{ marginBottom: 12 }}
+                                message={
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                        <span>{newOrderCreditBanner.messageText}</span>
+                                        {newOrderCreditBanner.showApplyButton && (
+                                            <Button
+                                                size="small"
+                                                type={newOrderCreditBanner.applied ? 'default' : 'primary'}
+                                                onClick={() => setRememberCreditOffset((prev) => !prev)}
+                                            >
+                                                {newOrderCreditBanner.applied ? 'Đã chọn dùng Credit (Bấm để huỷ)' : 'Dùng Credit cho đơn này'}
+                                            </Button>
+                                        )}
+                                    </div>
+                                }
+                            />
+                        )}
                         <Row gutter={[16, isMobile ? 0 : 16]}>
                             <Col xs={24} sm={8}>
                                 <Form.Item name="status" label="Trạng thái">
@@ -2574,21 +2690,23 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         </div>
                     </Form>
                 </Tabs.TabPane>
-                {initialData?.id && !isQuotation && (
+                {activeInitialData?.id && !isQuotation && (
                     <>
                         {canViewFinance && (
                             <Tabs.TabPane tab={isMobile ? 'TT' : 'Thanh toán'} key="2">
                                 <SalesPayments
-                                    key={initialData.id}
+                                    key={activeInitialData.id}
                                     payments={payments}
-                                    orderId={initialData.id}
-                                    orderCode={initialData.order_code}
-                                    totalAmount={totalAmount}
-                                    paidAmount={initialData.paid_amount || 0}
-                                    customerName={initialData?.customer?.name || initialData?.customer_name}
-                                    customerId={initialData?.customer_id ?? initialData?.customer?.id}
-                                    orderStatus={orderStatus}
-                                    order={initialData}
+                                    orderId={activeInitialData.id}
+                                    orderCode={activeInitialData.order_code}
+                                    totalAmount={totalAmount || Number(activeInitialData.total_amount) || 0}
+                                    paidAmount={activeInitialData.paid_amount || 0}
+                                    customerName={activeInitialData?.customer?.name || activeInitialData?.customer_name}
+                                    customerId={activeInitialData?.customer_id ?? activeInitialData?.customer?.id}
+                                    orderStatus={activeInitialData.status ?? orderStatus}
+                                    order={activeInitialData}
+                                    autoOpenCreditOffset={pendingCreditModalAfterCreate}
+                                    onAutoOpenCreditOffsetHandled={() => setPendingCreditModalAfterCreate(false)}
                                     onSuccess={safeOnSuccess}
                                 />
                             </Tabs.TabPane>

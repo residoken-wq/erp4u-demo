@@ -256,6 +256,20 @@ export class HrController {
         return this.hrService.getLeaveBalance(+employeeId, y);
     }
 
+    @RequirePermission('HR', 'can_view')
+    @Perm('HR', 'view')
+    @Get('leave-carryover-config')
+    getLeaveCarryoverConfig() {
+        return this.hrService.getLeaveCarryoverConfig();
+    }
+
+    @RequirePermission('HR', 'can_update')
+    @Perm('HR', 'update')
+    @Put('leave-carryover-config')
+    saveLeaveCarryoverConfig(@Body() data: { enabled?: boolean; max_days?: number }) {
+        return this.hrService.saveLeaveCarryoverConfig(data);
+    }
+
     // ==================== ASSET ASSIGNMENT ====================
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')

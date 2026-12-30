@@ -6,6 +6,12 @@ import { PrinterOutlined, CloseOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { numberToWords } from '../../utils/numberToWords';
 import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
+import {
+    DEFAULT_PAYMENT_VOUCHER_CIRCULAR,
+    getPaymentVoucherCircularText,
+    normalizePaymentVoucherCircular,
+    type PaymentVoucherCircular,
+} from '../../utils/paymentVoucherTemplate';
 
 const { Text } = Typography;
 
@@ -22,6 +28,7 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
 }) => {
     const printAreaRef = useRef<HTMLDivElement>(null);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
+    const [circular, setCircular] = useState<PaymentVoucherCircular>(DEFAULT_PAYMENT_VOUCHER_CIRCULAR);
 
     useEffect(() => {
         if (!open) return;
@@ -29,6 +36,13 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
         api.get('/system/company/internal')
             .then((res) => { if (!cancelled) setCompanyConfig(res.data); })
             .catch(() => { if (!cancelled) setCompanyConfig(null); });
+        api.get('/system/config/PAYMENT_VOUCHER_CIRCULAR')
+            .then((res) => {
+                if (!cancelled) setCircular(normalizePaymentVoucherCircular(res?.data?.value));
+            })
+            .catch(() => {
+                if (!cancelled) setCircular(DEFAULT_PAYMENT_VOUCHER_CIRCULAR);
+            });
         return () => { cancelled = true; };
     }, [open]);
     const brand = companyBrand(companyConfig);
@@ -214,7 +228,7 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
                     </div>
                     <div className="pv-template-info">
                         <b>Mẫu số {isExpense ? '02 - TT' : '01 - TT'}</b>
-                        <span>(Ban hành theo TT số 200/2014/TT-BTC)</span>
+                        <span>{getPaymentVoucherCircularText(circular)}</span>
                         <div style={{ marginTop: 4, fontWeight: 'bold' }}>
                             Số: <span style={{ color: '#eb6100' }}>{voucherNumber}</span>
                         </div>

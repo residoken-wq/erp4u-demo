@@ -50,10 +50,12 @@ interface Props {
     orderStatus?: string; // NEW: order status to control delete/upload
     order?: any;
     payments: ReturnType<typeof useOrderPaymentHistory>;
+    autoOpenCreditOffset?: boolean;
+    onAutoOpenCreditOffsetHandled?: () => void;
     onSuccess: () => void;
 }
 
-const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidAmount, customerName, customerId, orderStatus, order, payments, onSuccess }) => {
+const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidAmount, customerName, customerId, orderStatus, order, payments, autoOpenCreditOffset, onAutoOpenCreditOffsetHandled, onSuccess }) => {
     const rawFinancePermissions = usePermission('FINANCE');
     const { isEnabled: isPackageEnabled, loading: entitlementsLoading } = useEntitlements();
     const financeLocked = !entitlementsLoading && !isPackageEnabled(PackageKey.FINANCE);
@@ -366,6 +368,21 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         setCreditRequestKey(`offset-${orderId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
         setIsCreditModalOpen(true);
     };
+
+    const autoOpenCreditConsumedRef = useRef(false);
+    useEffect(() => {
+        if (!autoOpenCreditOffset) {
+            autoOpenCreditConsumedRef.current = false;
+            return;
+        }
+        if (autoOpenCreditConsumedRef.current) return;
+        if (!canCreate || isCancelled || !customerId) return;
+        if (creditSummary.credit_balance > 0 && remainingAmount > 0) {
+            autoOpenCreditConsumedRef.current = true;
+            openCreditOffsetModal();
+            onAutoOpenCreditOffsetHandled?.();
+        }
+    }, [autoOpenCreditOffset, canCreate, isCancelled, customerId, creditSummary.credit_balance, remainingAmount]);
 
     const handleApplyCreditOffset = async () => {
         if (!canCreate) return;

@@ -1,8 +1,9 @@
 import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
 import React, { useState, useEffect } from 'react';
-import { Table, Button, Modal, Form, Select, DatePicker, Row, Col, Tag, Space, message, Popconfirm, Input, Card, Statistic, InputNumber, Divider, Checkbox, Alert, Tooltip } from 'antd';
+import { Table, Button, Modal, Form, Select, DatePicker, Row, Col, Tag, Space, message, Popconfirm, Input, Statistic, InputNumber, Divider, Checkbox, Alert, Tooltip, Radio } from 'antd';
 import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, DeleteOutlined, CalendarOutlined, SettingOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 
 const { Option } = Select;
@@ -17,12 +18,19 @@ interface Props {
 }
 
 const LeaveTab: React.FC<Props> = ({ employees, employeeState, leaves, lockedIds, onRefresh }) => {
+    const canUpdateHr = usePermission('HR', 'update');
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
+    const canEditCarryoverPolicy = canUpdateHr || canUpdateSystem;
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [selectedEmpId, setSelectedEmpId] = useState<number | null>(null);
     const [balance, setBalance] = useState<any>(null);
     const [entitlementModal, setEntitlementModal] = useState(false);
     const [entForm] = Form.useForm();
+    const [policyModal, setPolicyModal] = useState(false);
+    const [policyEnabled, setPolicyEnabled] = useState(false);
+    const [policyMaxDays, setPolicyMaxDays] = useState<number>(5);
+    const [savingPolicy, setSavingPolicy] = useState(false);
     const [isHalfDay, setIsHalfDay] = useState(false);
     const [computedDays, setComputedDays] = useState<number>(1);
 
@@ -33,11 +41,59 @@ const LeaveTab: React.FC<Props> = ({ employees, employeeState, leaves, lockedIds
         }
     }, [selectedEmpId]);
 
+    useEffect(() => {
+        loadPolicy();
+    }, []);
+
+    const loadPolicy = async () => {
+        try {
+            const res = await api.get('/hr/leave-carryover-config');
+            if (res.data) {
+                setPolicyEnabled(Boolean(res.data.enabled));
+                setPolicyMaxDays(Number(res.data.max_days ?? 0) || 5);
+            }
+        } catch {
+            // Keep defaults if unavailable
+        }
+    };
+
     const loadBalance = async (empId: number) => {
         try {
             const res = await api.get(`/hr/balance/${empId}?year=${new Date().getFullYear()}`);
             setBalance(res.data);
         } catch (e) { setBalance(null); }
+    };
+
+    const handleSavePolicy = async () => {
+        if (!canEditCarryoverPolicy) return;
+        const maxDays = policyEnabled ? Math.max(0, Math.round(Number(policyMaxDays || 0) * 10) / 10) : 0;
+        setSavingPolicy(true);
+        try {
+            if (canUpdateHr) {
+                await api.put('/hr/leave-carryover-config', { enabled: policyEnabled, max_days: maxDays });
+            } else {
+                await Promise.all([
+                    api.post('/system/config', {
+                        key: 'HR_LEAVE_CARRYOVER_ENABLED',
+                        value: policyEnabled ? 'true' : 'false',
+                        description: 'Bật chuyển phép năm còn lại sang năm sau (hạn dùng 31/03)',
+                    }),
+                    api.post('/system/config', {
+                        key: 'HR_LEAVE_CARRYOVER_MAX_DAYS',
+                        value: String(maxDays),
+                        description: 'Số ngày phép năm tối đa được chuyển sang năm sau',
+                    }),
+                ]);
+            }
+            message.success('Đã lưu chính sách chuyển phép cuối năm');
+            setPolicyModal(false);
+            await loadPolicy();
+            if (selectedEmpId) await loadBalance(selectedEmpId);
+        } catch {
+            message.error('Lỗi lưu chính sách chuyển phép');
+        } finally {
+            setSavingPolicy(false);
+        }
     };
 
     const handleSaveEntitlement = async (values: any) => {
@@ -168,12 +224,23 @@ const LeaveTab: React.FC<Props> = ({ employees, employeeState, leaves, lockedIds
                                 employee_id: selectedEmpId,
                                 year: new Date().getFullYear(),
                                 annual_days: balance?.annual_days || 12,
-                                carried_days: balance?.carried_days || 0
+                                carried_days: balance?.carried_is_manual === false ? 0 : (balance?.carried_days || 0),
                             });
                         }}
                     >
                         Thiết lập ngày phép
                     </Button>
+                    {canEditCarryoverPolicy && (
+                        <Button
+                            icon={<SettingOutlined />}
+                            onClick={() => {
+                                void loadPolicy();
+                                setPolicyModal(true);
+                            }}
+                        >
+                            Chuyển phép cuối năm
+                        </Button>
+                    )}
                 </Space>
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); setModal(true); }}>
                     Đăng ký nghỉ phép
@@ -182,11 +249,29 @@ const LeaveTab: React.FC<Props> = ({ employees, employeeState, leaves, lockedIds
 
             {balance && (
                 <div style={{ marginBottom: 16 }}>
-                    <Row gutter={16}>
-                        <Col span={6}><Statistic title="Phép năm" value={Number(balance.annual_days)} precision={balance.annual_days % 1 !== 0 ? 1 : 0} prefix={<CalendarOutlined />} /></Col>
-                        <Col span={6}><Statistic title="Tồn năm trước" value={Number(balance.carried_days)} precision={balance.carried_days % 1 !== 0 ? 1 : 0} /></Col>
-                        <Col span={6}><Statistic title="Đã sử dụng" value={Number(balance.used_days)} precision={balance.used_days % 1 !== 0 ? 1 : 0} valueStyle={{ color: '#cf1322' }} /></Col>
-                        <Col span={6}><Statistic title="Còn lại" value={Number(balance.remaining_days)} precision={balance.remaining_days % 1 !== 0 ? 1 : 0} valueStyle={{ color: '#3f8600' }} suffix="ngày" /></Col>
+                    <Row gutter={[16, 12]}>
+                        <Col xs={12} sm={6} md={4}>
+                            <Statistic title="Phép năm" value={Number(balance.annual_days)} precision={balance.annual_days % 1 !== 0 ? 1 : 0} prefix={<CalendarOutlined />} />
+                        </Col>
+                        <Col xs={12} sm={6} md={5}>
+                            <Statistic title="Phép chuyển" value={Number(balance.carried_days)} precision={balance.carried_days % 1 !== 0 ? 1 : 0} />
+                            {Number(balance.carried_expired_days || 0) > 0 && (
+                                <div style={{ fontSize: 12, color: '#8c8c8c' }}>Hết hạn: {Number(balance.carried_expired_days)} ngày</div>
+                            )}
+                        </Col>
+                        <Col xs={12} sm={6} md={5}>
+                            <Statistic
+                                title="Hạn dùng phép chuyển"
+                                value={balance.carryover_enabled ? `31/03/${balance.year}` : 'Không chuyển'}
+                                valueStyle={{ fontSize: 18 }}
+                            />
+                        </Col>
+                        <Col xs={12} sm={6} md={5}>
+                            <Statistic title="Đã dùng" value={Number(balance.used_days)} precision={balance.used_days % 1 !== 0 ? 1 : 0} valueStyle={{ color: '#cf1322' }} />
+                        </Col>
+                        <Col xs={12} sm={6} md={5}>
+                            <Statistic title="Còn lại" value={Number(balance.remaining_days)} precision={balance.remaining_days % 1 !== 0 ? 1 : 0} valueStyle={{ color: '#3f8600' }} suffix="ngày" />
+                        </Col>
                     </Row>
                     <Divider style={{ margin: '12px 0' }} />
                 </div>
@@ -266,7 +351,51 @@ const LeaveTab: React.FC<Props> = ({ employees, employeeState, leaves, lockedIds
                     </Form.Item>
                     <Form.Item name="year" label="Năm" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} /></Form.Item>
                     <Form.Item name="annual_days" label="Phép năm được cấp"><InputNumber style={{ width: '100%' }} min={0} step={0.5} precision={1} addonAfter="ngày" /></Form.Item>
-                    <Form.Item name="carried_days" label="Phép tồn năm trước"><InputNumber style={{ width: '100%' }} min={0} step={0.5} precision={1} addonAfter="ngày" /></Form.Item>
+                    <Form.Item
+                        name="carried_days"
+                        label="Phép tồn năm trước (nhập tay)"
+                        extra="Để 0 để tự động tính theo chính sách chuyển phép cuối năm; nhập > 0 để dùng số nhập tay."
+                    >
+                        <InputNumber style={{ width: '100%' }} min={0} step={0.5} precision={1} addonAfter="ngày" />
+                    </Form.Item>
+                </Form>
+            </Modal>
+
+            <Modal
+                title="Chính sách phép còn lại cuối năm"
+                open={policyModal}
+                onCancel={() => setPolicyModal(false)}
+                onOk={handleSavePolicy}
+                confirmLoading={savingPolicy}
+                okText="Lưu chính sách"
+                width={500}
+            >
+                <Form layout="vertical">
+                    <Form.Item label="Phép còn lại cuối năm">
+                        <Radio.Group
+                            value={policyEnabled ? 'CARRY' : 'NONE'}
+                            onChange={(e) => setPolicyEnabled(e.target.value === 'CARRY')}
+                        >
+                            <Space direction="vertical">
+                                <Radio value="NONE">Không chuyển (Mặc định)</Radio>
+                                <Radio value="CARRY">Chuyển tối đa N ngày, dùng đến hết 31/03</Radio>
+                            </Space>
+                        </Radio.Group>
+                    </Form.Item>
+                    {policyEnabled && (
+                        <Form.Item label="Số ngày chuyển tối đa (N)">
+                            <InputNumber
+                                min={0}
+                                max={365}
+                                step={0.5}
+                                precision={1}
+                                value={policyMaxDays}
+                                onChange={(v) => setPolicyMaxDays(Number(v ?? 0))}
+                                addonAfter="ngày"
+                                style={{ width: 180 }}
+                            />
+                        </Form.Item>
+                    )}
                 </Form>
             </Modal>
         </>
