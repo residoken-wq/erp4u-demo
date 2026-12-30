@@ -57,8 +57,9 @@ const SalesPage: React.FC = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const isMobile = useMobile();
     const { canCreate, canUpdate } = usePermission('SALES');
-    const { isEnabled } = useEntitlements();
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
     const copilotVisible = isEnabled(PackageKey.AI);
+    const isProductionEnabled = !entitlementsLoading && isEnabled(PackageKey.PRODUCTION);
     const [saved] = useState(() => {
         try {
             return parseSalesListState(sessionStorage.getItem(listStorageKey));
@@ -519,7 +520,7 @@ const SalesPage: React.FC = () => {
                             <Dropdown
                                 menu={{
                                     items: [
-                                        ...(canCreate ? [{ key: 'internal', label: 'Tạo Nhập Kho (NB)', icon: <AppstoreAddOutlined />, onClick: () => openDetailModal({ isInternal: true }) }] : []),
+                                        ...(canCreate && isProductionEnabled ? [{ key: 'internal', label: 'Tạo Nhập Kho (NB)', icon: <AppstoreAddOutlined />, onClick: () => openDetailModal({ isInternal: true }) }] : []),
                                         { key: 'refresh', label: 'Làm mới', icon: <ReloadOutlined />, onClick: fetchData }
                                     ]
                                 }}
@@ -531,7 +532,7 @@ const SalesPage: React.FC = () => {
                         </Space>
                     ) : (
                         <Space wrap>
-                            {canCreate && <Button type="dashed" icon={<AppstoreAddOutlined />} onClick={() => openDetailModal({ isInternal: true })} style={{ borderColor: '#722ed1', color: '#722ed1' }}>Tạo Đơn Nhập Kho (Nội Bộ)</Button>}
+                            {canCreate && isProductionEnabled && <Button type="dashed" icon={<AppstoreAddOutlined />} onClick={() => openDetailModal({ isInternal: true })} style={{ borderColor: '#722ed1', color: '#722ed1' }}>Tạo Đơn Nhập Kho (Nội Bộ)</Button>}
                             <Button type="default" icon={<ShopOutlined />} onClick={() => navigate('/sales/pos')} style={{ borderColor: '#52c41a', color: '#52c41a' }}>Bán Lẻ (POS)</Button>
                             {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => openDetailModal(null)}>Tạo Đơn Mới</Button>}
                             <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>

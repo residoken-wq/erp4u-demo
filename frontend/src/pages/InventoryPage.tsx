@@ -32,6 +32,8 @@ import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnList
 import InventoryAdjustmentRequestsPanel from '../components/inventory/InventoryAdjustmentRequestsPanel';
 import useAiScan from '../hooks/useAiScan';
 import usePermission from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
 import { CatalogInactiveTag } from '../components/common/catalogStatus';
 import {
     getGoodsReceiptConfirmBlockReason,
@@ -206,7 +208,11 @@ const InventoryPage: React.FC = () => {
     const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('INVENTORY');
     const { canUpdate: canApproveAdjustment } = usePermission('INVENTORY_ADJ_APPROVE');
     const { canView: canViewPurchasing, canCreate: canCreatePurchase } = usePermission('PURCHASE');
-    const { canView: canViewPlanning, canCreate: canCreateProduction } = usePermission('PRODUCTION');
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const isProductionEnabled = !entitlementsLoading && isEnabled(PackageKey.PRODUCTION);
+    const { canView: canViewPlanningPerm, canCreate: canCreateProductionPerm } = usePermission('PRODUCTION');
+    const canViewPlanning = isProductionEnabled && canViewPlanningPerm;
+    const canCreateProduction = isProductionEnabled && canCreateProductionPerm;
     const canViewBooking = canViewPlanning && products.some(p => p?.booking_stock != null || p?.approved_booking_stock != null);
     const [purchaseLookupError, setPurchaseLookupError] = useState('');
     const [planningLookupError, setPlanningLookupError] = useState('');
@@ -362,6 +368,12 @@ const InventoryPage: React.FC = () => {
                     setRecentPurchaseReferences(rows);
                     setPurchaseReferenceError(false);
                 } else if (key === 'productionPlans') {
+                    if (!isProductionEnabled) {
+                        setProductionPlans([]);
+                        setPlanningLookupError('');
+                        updateResourceStatus('productionPlans', { loaded: false, loading: false, stale: false, error: null });
+                        return;
+                    }
                     const { data } = await api.get('/planning?lite=1');
                     if (reqSeq !== seqRef.current.productionPlans) return;
                     setProductionPlans(Array.isArray(data) ? data : []);
@@ -404,7 +416,7 @@ const InventoryPage: React.FC = () => {
 
         inFlightRef.current[key] = run;
         return run;
-    }, [loadBadge, updateBadgeCount, updateResourceStatus]);
+    }, [isProductionEnabled, loadBadge, updateBadgeCount, updateResourceStatus]);
 
     const ensureTabResources = useCallback((tab: string, force = false): Promise<void> => {
         const tasks: Promise<void>[] = [];
@@ -417,12 +429,12 @@ const InventoryPage: React.FC = () => {
                 setPanelSignals(prev => ({ ...prev, [tab]: prev[tab] + 1 }));
             }
         }
-        const keys = getTabRequiredResources(tab, { canViewPurchasing, canViewPlanning });
+        const keys = getTabRequiredResources(tab, { canViewPurchasing, canViewPlanning, isProductionEnabled });
         for (const key of keys) {
             tasks.push(loadResource(key, force));
         }
         return Promise.all(tasks).then(() => undefined);
-    }, [canViewPlanning, canViewPurchasing, loadResource]);
+    }, [canViewPlanning, canViewPurchasing, isProductionEnabled, loadResource]);
 
     const refreshAfterAction = useCallback(async (options?: {
         skipActivePanelSignal?: boolean;
@@ -434,7 +446,7 @@ const InventoryPage: React.FC = () => {
             return;
         }
         const currentTab = activeTabRef.current;
-        const activeKeys = new Set(getTabRequiredResources(currentTab, { canViewPurchasing, canViewPlanning }));
+        const activeKeys = new Set(getTabRequiredResources(currentTab, { canViewPurchasing, canViewPlanning, isProductionEnabled }));
 
         for (const key of ALL_RESOURCE_KEYS) {
             if (key === 'shared' || activeKeys.has(key)) continue;
@@ -463,7 +475,7 @@ const InventoryPage: React.FC = () => {
             loadBadges(getBadgesToFetchForTab(currentTab)),
             shouldReloadActiveTab ? ensureTabResources(currentTab, true) : Promise.resolve(),
         ]);
-    }, [canViewPlanning, canViewPurchasing, ensureTabResources, loadBadges, loadResource, updateResourceStatus]);
+    }, [canViewPlanning, canViewPurchasing, ensureTabResources, isProductionEnabled, loadBadges, loadResource, updateResourceStatus]);
 
     const fetchData = useCallback(() => refreshAfterAction(), [refreshAfterAction]);
 
@@ -1472,11 +1484,11 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB PHIẾU XUẤT NPL (GIA CÔNG) */}
                     <Tabs.TabPane tab={<span><AppstoreOutlined /> Xuất NPL gia công {badgeCounts.GOODS_ISSUE != null && badgeCounts.GOODS_ISSUE > 0 && <Tag color="blue" style={{ borderRadius: 10, marginLeft: 4 }}>{badgeCounts.GOODS_ISSUE}</Tag>}</span>} key="GOODS_ISSUE">
-                        {getResourceErrorMessage(resourceStatus, getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing, canViewPlanning })) && (
+                        {getResourceErrorMessage(resourceStatus, getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing, canViewPlanning, isProductionEnabled })) && (
                             <Alert
                                 type="error"
                                 showIcon
-                                message={getResourceErrorMessage(resourceStatus, getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing, canViewPlanning }))}
+                                message={getResourceErrorMessage(resourceStatus, getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing, canViewPlanning, isProductionEnabled }))}
                                 action={<Button size="small" onClick={() => ensureTabResources('GOODS_ISSUE', true)}>Thử lại</Button>}
                                 style={{ marginBottom: 12 }}
                             />
@@ -1639,11 +1651,11 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB PHIẾU NHẬP KHO CHỜ DUYỆT */}
                     <Tabs.TabPane tab={<span><InboxOutlined /> Nhập chờ duyệt <Badge count={badgeCounts.RECEIPTS ?? 0} offset={[5, 0]} /></span>} key="RECEIPTS">
-                        {getResourceErrorMessage(resourceStatus, getTabRequiredResources('RECEIPTS', { canViewPurchasing, canViewPlanning })) && (
+                        {getResourceErrorMessage(resourceStatus, getTabRequiredResources('RECEIPTS', { canViewPurchasing, canViewPlanning, isProductionEnabled })) && (
                             <Alert
                                 type="error"
                                 showIcon
-                                message={getResourceErrorMessage(resourceStatus, getTabRequiredResources('RECEIPTS', { canViewPurchasing, canViewPlanning }))}
+                                message={getResourceErrorMessage(resourceStatus, getTabRequiredResources('RECEIPTS', { canViewPurchasing, canViewPlanning, isProductionEnabled }))}
                                 action={<Button size="small" onClick={() => ensureTabResources('RECEIPTS', true)}>Thử lại</Button>}
                                 style={{ marginBottom: 12 }}
                             />
@@ -2547,7 +2559,7 @@ const InventoryPage: React.FC = () => {
             >
                 {canViewPurchasing && purchaseLookupError && <p>{purchaseLookupError}</p>}
                 {!canViewPurchasing && purchaseReferenceError && <p>Lỗi tra cứu PO.</p>}
-                {(!canViewPlanning || planningLookupError) && <p>{planningLookupError || 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.'}</p>}
+                {isProductionEnabled && (!canViewPlanning || planningLookupError) && <p>{planningLookupError || 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.'}</p>}
                 <Form form={editGiForm} layout="vertical">
                     <Row gutter={16}>
                         <Col span={8}>

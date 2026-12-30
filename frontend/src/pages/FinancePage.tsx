@@ -69,7 +69,8 @@ const FinancePage: React.FC = () => {
     const canLinkReceipt = sales.canCreate || sales.canUpdate;
     const [pendingOnly, setPendingOnly] = useState(false);
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
-    const { isEnabled } = useEntitlements();
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const isProjectsEnabled = !entitlementsLoading && isEnabled(PackageKey.PROJECTS);
     const [transactions, setTransactions] = useState<any[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
     const [customerState, setCustomerState] = useState<OptionsState>({ loading: true });
@@ -111,7 +112,7 @@ const FinancePage: React.FC = () => {
     const [params, setParams] = useSearchParams();
     const canViewFinance = hasPerm('FINANCE');
     const canViewLedger = canViewFinance && summary.balance !== null;
-    const canViewPayroll = canCreate && isEnabled(PackageKey.HR);
+    const canViewPayroll = canCreate && !entitlementsLoading && isEnabled(PackageKey.HR);
     const activeTab = selectFinanceTab(params.get('tab'), [
         'INCOME', 'EXPENSE', 'REPORT', 'CATEGORIES', 'SO_PROFIT',
         ...(canViewPayroll ? ['PAYROLL'] : []),
@@ -151,7 +152,7 @@ const FinancePage: React.FC = () => {
     const [projectTasks, setProjectTasks] = useState<any[]>([]);
 
     const loadProjectTasks = async (projectId?: number | string) => {
-        if (!projectId) {
+        if (!projectId || !isProjectsEnabled) {
             setProjectTasks([]);
             return;
         }
@@ -164,12 +165,12 @@ const FinancePage: React.FC = () => {
     };
 
     useEffect(() => {
-        if (selectedProjectId) {
+        if (selectedProjectId && isProjectsEnabled) {
             loadProjectTasks(selectedProjectId);
         } else {
             setProjectTasks([]);
         }
-    }, [selectedProjectId]);
+    }, [selectedProjectId, isProjectsEnabled]);
 
     // --- REPORT STATE ---
     const [reportData, setReportData] = useState<any>({ transactions: [], summary: { income: 0, expense: 0, profit: 0 } });
@@ -221,13 +222,12 @@ const FinancePage: React.FC = () => {
         setLoading(true);
         try {
             const monthStr = filterMonth.format('YYYY-MM');
-            const [resTrans, resCat, resSum, resCust, resSup, resProj, resSO, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
+            const [resTrans, resCat, resSum, resCust, resSup, resSO, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
                 api.get(`/finance/transactions?month=${monthStr}`),
                 api.get(`/finance/categories`),
                 api.get(`/finance/summary`),
                 api.get(`/lookups/customers`).catch(() => ({ data: null })),
                 api.get(`/lookups/suppliers`).catch(() => ({ data: null })),
-                api.get(`/lookups/projects`).catch(() => ({ data: [] })),
                 sales.canView ? api.get('/sales?lite=1').catch(() => ({ data: [] })) : { data: [] },
                 api.get('/finance/sales-returns?status=RECEIVED&count_only=1').catch(() => null),
                 api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED&count_only=1`)
@@ -247,7 +247,6 @@ const FinancePage: React.FC = () => {
             setSupplierState({ error: !Array.isArray(resSup.data) });
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
-            setProjects(Array.isArray(resProj.data) ? resProj.data : []);
             setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
             if (request === badgeRequest.current) {
                 const sales = parseCountResponse(resRet?.data);
@@ -293,6 +292,16 @@ const FinancePage: React.FC = () => {
     }
 
     useEffect(() => { fetchData(); }, [filterMonth]);
+    useEffect(() => {
+        if (!isProjectsEnabled) {
+            setProjects([]);
+            setProjectTasks([]);
+            return;
+        }
+        api.get(`/lookups/projects`).then((res) => {
+            setProjects(Array.isArray(res.data) ? res.data : []);
+        }).catch(() => {});
+    }, [isProjectsEnabled]);
     useEffect(() => { if (activeTab === 'REPORT') fetchReport(); }, [activeTab, reportType, reportFilter]);
     useEffect(() => { if (activeTab === 'SO_PROFIT') fetchSOProfit(); }, [activeTab, filterMonth]);
 
@@ -1899,6 +1908,7 @@ const FinancePage: React.FC = () => {
                     )}
 
                     {/* --- PROJECT & TASK LINKING --- */}
+                    {isProjectsEnabled && (
                     <div style={{ background: '#e6f7ff', padding: 12, borderRadius: 6, marginBottom: 16 }}>
                         <div style={{ fontWeight: 600, marginBottom: 8, color: '#272F72' }}>Gán chi phí / doanh thu (Tùy chọn)</div>
                         <Row gutter={16}>
@@ -1920,6 +1930,7 @@ const FinancePage: React.FC = () => {
                             </Col>
                         </Row>
                     </div>
+                    )}
 
                     <Form.Item
                         name="category_id"

@@ -8,6 +8,7 @@ import dayjs from 'dayjs';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as tabState from '../inventoryTabState.ts';
+import { PackageKey } from '../../../config/packages.ts';
 import * as stateGuards from '../../../utils/stateGuards.ts';
 import * as lookups from '../../../utils/lookups.ts';
 import * as receiptQuantity from '../../../utils/receiptQuantity.ts';
@@ -44,6 +45,10 @@ test('inventoryTabState helpers handle tab resources, badge skipping, and count 
     assert.deepEqual(
         tabState.getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing: true, canViewPlanning: true }),
         ['goodsIssues', 'suppliers', 'purchaseOrders', 'productionPlans'],
+    );
+    assert.deepEqual(
+        tabState.getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing: true, canViewPlanning: true, isProductionEnabled: false }),
+        ['goodsIssues', 'suppliers', 'purchaseOrders'],
     );
     assert.deepEqual(
         tabState.getTabRequiredResources('GOODS_ISSUE', { canViewPurchasing: false, canViewPlanning: false }),
@@ -86,6 +91,7 @@ async function loadInventoryPage(opts: {
     api: any;
     search: { v: string };
     perms: { inventory: any; purchase: any; production: any };
+    productionEnabled?: boolean;
     keepVisitedMounted?: boolean;
     useRealPanels?: boolean;
     onCreatePurchaseReturnTrigger?: { trigger?: () => void };
@@ -291,6 +297,16 @@ async function loadInventoryPage(opts: {
             default: permProvider,
             __esModule: true,
         },
+        '../hooks/useEntitlements': {
+            useEntitlements: () => ({
+                loading: false,
+                mode: opts.productionEnabled === false ? 'db' : 'all',
+                isEnabled: (pkg: PackageKey) => (pkg === PackageKey.PRODUCTION ? opts.productionEnabled !== false : true),
+                isAddonInstalled: () => false,
+                addons: {},
+            }),
+        },
+        '../config/packages': { PackageKey },
         '../components/common/EmptyOptionsHint': { default: () => null, __esModule: true },
         '../components/common/catalogStatus': { CatalogInactiveTag: () => null },
         '../utils/stateGuards': stateGuards,
@@ -874,6 +890,52 @@ test('InventoryPage: lazy tab loading, badge counts, race safety, error preserva
             poPayload = [{ id: 10, status: 'ORDERED', pfo_id: 20, pfo: { id: 20, status: 'IN_PRODUCTION' } }];
             await act(async () => { refreshBtn.click(); });
             assert.equal(getConfirmBtn().disabled, false, 'fresh attached po.pfo with valid status unlocks GI confirm');
+        });
+
+        await t.test('Starter package (without PRODUCTION) skips GET /planning?lite=1 in GOODS_ISSUE tab and still works normally', async () => {
+            const getCalls: string[] = [];
+            const api = {
+                get: async (url: string) => {
+                    getCalls.push(url);
+                    if (url.includes('count_only=1')) return { data: { count: 1 } };
+                    if (url === '/inventory/warehouses') return { data: [{ code: 'KHO_TP', name: 'Kho TP', is_active: true }] };
+                    if (url === '/inventory/goods-issue?limit_mode=1') {
+                        return {
+                            data: {
+                                items: [{ id: 1, code: 'PXK-NPL-01', po_id: 10, pfo_id: 20, status: 'DRAFT', items: [] }],
+                                truncated: false,
+                                draft_count: 1,
+                            },
+                        };
+                    }
+                    if (url === '/purchasing?lite=1') return { data: [{ id: 10, status: 'ORDERED', pfo_id: 20 }] };
+                    if (url === '/planning?lite=1') throw new Error('Should not call /planning when PRODUCTION package is disabled');
+                    return { data: [] };
+                },
+                post: async () => ({ data: {} }),
+                put: async () => ({ data: {} }),
+                delete: async () => ({ data: {} }),
+            };
+
+            const Page = await loadInventoryPage({
+                api,
+                search: { v: '?tab=GOODS_ISSUE' },
+                productionEnabled: false,
+                perms: {
+                    inventory: { canView: true, canCreate: true, canUpdate: true, canDelete: true, canViewCost: true },
+                    purchase: { canView: true, canCreate: true },
+                    production: { canView: true, canCreate: true },
+                },
+            });
+            await act(async () => { root.render(h(Page, { key: 'starter-no-prod' })); });
+
+            assert.ok(!getCalls.includes('/planning?lite=1'), 'must not call GET /planning?lite=1 without PRODUCTION package');
+            assert.ok(getCalls.includes('/inventory/goods-issue?limit_mode=1'), 'must still load goods issues');
+            const confirmBtn = [...dom.window.document.querySelectorAll('[data-tab-panel="GOODS_ISSUE"] button')]
+                .find(b => (b.textContent || '').includes('Xác nhận xuất')) as HTMLButtonElement;
+            assert.ok(confirmBtn, 'Xác nhận xuất button renders');
+            assert.equal(confirmBtn.disabled, false, 'GOODS_ISSUE actions remain usable without PRODUCTION package');
+            assert.equal(dom.window.document.querySelector('[data-tab-panel="GOODS_ISSUE"] [data-alert]'), null, 'no planning error alert shown');
         });
     } finally {
         await act(async () => { root.unmount(); });
