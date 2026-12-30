@@ -41,6 +41,11 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
       save: jest.fn(async (d) => d),
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
     };
+    routingRepo.manager = {
+      transaction: async (work: any) => work({
+        getRepository: (entity: any) => entity?.name === 'ProductRouting' ? routingRepo : { findOne: jest.fn() },
+      }),
+    };
     const logisticRepo: any = {
       find: jest.fn().mockResolvedValue([]),
       create: jest.fn((d) => ({ ...d })),

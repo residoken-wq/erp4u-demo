@@ -80,7 +80,7 @@ const ProductionRoutePage: React.FC = () => {
           await api.post(`/products/${currentProduct.id}/routings`, routings);
           message.success('Đã lưu quy trình sản xuất');
           setIsModalOpen(false);
-      } catch(e) { message.error('Lỗi lưu'); }
+      } catch(e: any) { message.error(e.response?.data?.message || 'Lỗi lưu'); }
   };
 
   const columns = [

@@ -57,8 +57,6 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
                 message.error(duplicate);
                 return;
             }
-            setRoutings(items);
-
             const payload = items.map(i => ({
                 step_name: i.step_name, // Gửi về Backend
                 process_id: i.process_id,
@@ -68,10 +66,11 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
             }));
 
             await api.post(`/products/${editingItem.id}/routings`, payload);
+            setRoutings(items);
             message.success('Đã lưu Quy trình');
             fetchDetailData(editingItem.id);
             routingForm.resetFields();
-        } catch (e) { message.error('Lỗi lưu Quy trình'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu Quy trình'); }
     };
 
     const handleRemoveRouting = async (idToRemove: number) => {

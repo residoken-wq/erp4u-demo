@@ -1364,6 +1364,25 @@ export class ProductsService implements OnModuleInit {
         }
     }
 
+    private rethrowRoutingConflict(error: any): never {
+        const failure = error?.driverError ?? error;
+        if (failure?.code === '23505' &&
+            (!failure.constraint || failure.constraint === 'UQ_product_routings_product_process')) {
+            throw new ConflictException('Công đoạn của sản phẩm vừa được người khác lưu. Tải lại rồi thử lại.');
+        }
+        throw error;
+    }
+
+    /** Thay toàn bộ quy trình của sản phẩm đích; lỗi giữa chừng thì giữ nguyên quy trình cũ. */
+    private async replaceRoutings(productId: number, items: DeepPartial<ProductRouting>[]) {
+        await this.routingRepo.manager.transaction(async manager => {
+            const routings = manager.getRepository(ProductRouting);
+            await manager.getRepository(Product).findOne({ where: { id: productId }, lock: { mode: 'pessimistic_write' } });
+            await routings.delete({ product_id: productId });
+            if (items.length) await routings.save(items.map(item => routings.create({ ...item, product_id: productId })));
+        }).catch(error => this.rethrowRoutingConflict(error));
+    }
+
     async saveRoutings(productId: number, items: any[]) {
         if (!items || !Array.isArray(items)) return [];
         this.assertUniqueProcesses(items);
@@ -1401,14 +1420,7 @@ export class ProductsService implements OnModuleInit {
             }
 
             return routingRepo.save(newItems as ProductRouting[]);
-        }).catch(error => {
-            const failure = error?.driverError ?? error;
-            if (failure?.code === '23505' &&
-                (!failure.constraint || failure.constraint === 'UQ_product_routings_product_process')) {
-                throw new ConflictException('Công đoạn của sản phẩm vừa được người khác lưu. Tải lại rồi thử lại.');
-            }
-            throw error;
-        });
+        }).catch(error => this.rethrowRoutingConflict(error));
         const product = await this.productRepo.findOne({ where: { id: pId } });
         if (product) await this.calculateCostPrice(product.sku);
         return saved;
@@ -1459,11 +1471,7 @@ export class ProductsService implements OnModuleInit {
             await this.bomRepo.delete({ product_id: target.id });
             if (sourceBoms.length) await this.bomRepo.save(sourceBoms.map(b => this.bomRepo.create({ ...b, id: undefined, product_id: target.id })) as any);
 
-            await this.routingRepo.delete({ product_id: target.id });
-            if (sourceRoutings.length) {
-                const newRoutings = sourceRoutings.map(r => this.routingRepo.create({ ...r, id: undefined, product_id: target.id }));
-                await this.routingRepo.save(newRoutings as any);
-            }
+            await this.replaceRoutings(target.id, sourceRoutings.map(r => ({ ...r, id: undefined })));
 
             await this.logisticRepo.delete({ product_id: target.id });
             if (sourceLogistics.length) await this.logisticRepo.save(sourceLogistics.map(l => this.logisticRepo.create({ ...l, id: undefined, product_id: target.id })) as any);
@@ -1527,10 +1535,7 @@ export class ProductsService implements OnModuleInit {
         this.assertUniqueProcesses(sourceRoutings);
         if (!sourceRoutings.length) throw new BadRequestException(`Sản phẩm nguồn ${sourceSku} chưa có Quy trình gia công.`);
 
-        await this.routingRepo.delete({ product_id: target.id });
-
-        const newItems = sourceRoutings.map(r => this.routingRepo.create({
-            product_id: target.id,
+        const newItems = sourceRoutings.map(r => ({
             process_id: r.process_id,
             supplier_id: r.supplier_id,
             step_name: r.step_name,
@@ -1538,7 +1543,7 @@ export class ProductsService implements OnModuleInit {
             is_required: r.is_required
         }));
 
-        await this.routingRepo.save(newItems as any);
+        await this.replaceRoutings(target.id, newItems);
         await this.calculateCostPrice(target.sku);
 
         return { message: `Đã sao chép ${newItems.length} bước gia công từ ${sourceSku} sang ${targetSku}` };
