@@ -351,12 +351,33 @@ export class InventoryAdjustmentRequestsService {
   async approve(id: number, actor: AdjustActor, note?: string | null) {
     return this.repo.manager.transaction(async (manager) => {
       const repo = manager.getRepository(InventoryAdjustmentRequest);
+      const before = await repo.findOne({ where: { id: Number(id) } });
+      if (!before) throw new NotFoundException(`Không tìm thấy phiếu điều chỉnh #${id}`);
+      const approvedAt = new Date();
+      const approvalDate = todayVN(approvedAt);
+      const sourceId = Number(before.source_stocktake_voucher_id);
+      let voucher: InventoryVoucher | null = null;
+      if (this.financeService && Number.isInteger(sourceId) && sourceId > 0) {
+        // Chỉ khóa kỳ, không từ chối dòng không phát sinh bút toán khi kỳ đã đóng.
+        await this.financeService.lockTransactionPeriod(approvalDate, manager);
+        voucher = await manager.getRepository(InventoryVoucher).findOne({
+          where: {
+            id: sourceId,
+            voucher_type: InventoryVoucherType.COUNT,
+            status: InventoryVoucherStatus.POSTED,
+          },
+          lock: { mode: 'pessimistic_write' },
+        });
+      }
       const request = await repo.findOne({ where: { id: Number(id) }, lock: { mode: 'pessimistic_write' } });
       if (!request) throw new NotFoundException(`Không tìm thấy phiếu điều chỉnh #${id}`);
       if (request.status !== 'PENDING') {
         throw new ConflictException(`Phiếu ${request.code} đã được xử lý (${request.status})`);
       }
       this.assertNotSelf(request, actor);
+      if (request.source_stocktake_voucher_id !== before.source_stocktake_voucher_id) {
+        throw new ConflictException(`Liên kết phiếu ${request.code} vừa thay đổi. Vui lòng thử lại.`);
+      }
 
       const currentStock = await this.readStockQuantity(
         manager,
@@ -379,8 +400,7 @@ export class InventoryAdjustmentRequestsService {
         { rejectCombo: true },
       );
 
-      const approvedAt = new Date();
-      await this.postStocktakeVariance(request, approvedAt, manager);
+      if (voucher) await this.postStocktakeVariance(request, voucher, approvalDate, manager);
 
       request.status = 'APPROVED';
       request.decided_by_user_id = actor.id ?? null;
@@ -401,21 +421,11 @@ export class InventoryAdjustmentRequestsService {
 
   private async postStocktakeVariance(
     request: InventoryAdjustmentRequest,
-    approvedAt: Date,
+    voucher: InventoryVoucher,
+    approvalDate: string,
     manager: EntityManager,
   ) {
-    // Chỉ phiếu do chốt kiểm kê sinh ra (có source_stocktake_voucher_id); phiếu nhập tay ghi ref trùng mã kiểm kê thì bỏ qua.
-    const sourceVoucherId = Number(request.source_stocktake_voucher_id);
-    if (!this.financeService || !Number.isInteger(sourceVoucherId) || sourceVoucherId <= 0) return;
-
-    const voucher = await manager.getRepository(InventoryVoucher).findOne({
-      where: {
-        id: sourceVoucherId,
-        voucher_type: InventoryVoucherType.COUNT,
-        status: InventoryVoucherStatus.POSTED,
-      },
-    });
-    if (!voucher) return;
+    if (!this.financeService) return;
 
     const line = await manager.getRepository(InventoryVoucherItem).findOne({
       where: {
@@ -440,7 +450,7 @@ export class InventoryAdjustmentRequestsService {
       stocktake_voucher_id: voucher.id,
       reference_code: request.code,
       reference_type: isShortage ? STOCKTAKE_SHORTAGE_REFERENCE_TYPE : STOCKTAKE_SURPLUS_REFERENCE_TYPE,
-      date: todayVN(approvedAt),
+      date: approvalDate,
       amount,
       description: `Giá trị hàng ${isShortage ? 'thiếu' : 'thừa'} khi kiểm kê ${voucher.code} (${voucher.effective_date})`,
       allocations: [{

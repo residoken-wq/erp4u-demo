@@ -64,6 +64,7 @@ describe('GOLIVE-FIX16', () => {
         });
       };
 
+      const locks: string[] = [];
       const voucherRepo: any = {
         create: jest.fn((data: any) => ({ ...data })),
         save: jest.fn(async (data: any) => {
@@ -83,7 +84,8 @@ describe('GOLIVE-FIX16', () => {
         find: jest.fn(async ({ where }: any = {}) =>
           state.vouchers.filter((v) => matchesWhere(v, where)).map((v) => ({ ...v })),
         ),
-        findOne: jest.fn(async ({ where, relations }: any) => {
+        findOne: jest.fn(async ({ where, relations, lock }: any) => {
+          if (lock) locks.push('voucher');
           const found = state.vouchers.find((v) => matchesWhere(v, where));
           if (!found) return null;
           const copy = { ...found };
@@ -167,9 +169,10 @@ describe('GOLIVE-FIX16', () => {
       };
 
       const adjRepo: any = {
-        find: jest.fn(async ({ where }: any) =>
-          state.adjRequests.filter((r) => matchesWhere(r, where)),
-        ),
+        find: jest.fn(async ({ where, lock }: any) => {
+          if (lock) locks.push('requests');
+          return state.adjRequests.filter((r) => matchesWhere(r, where));
+        }),
       };
 
       const manager: any = {
@@ -251,6 +254,7 @@ describe('GOLIVE-FIX16', () => {
       };
 
       const financeService = options?.financeService ?? {
+        lockTransactionPeriod: jest.fn(async (date: string) => locks.push(date)),
         assertPeriodOpenForDate: jest.fn(async () => '2026-12-15'),
         createStocktakeTransaction: jest.fn(async (data: any) => ({ id: 500, ...data })),
       };
@@ -324,8 +328,16 @@ describe('GOLIVE-FIX16', () => {
         },
       );
 
-      return { service, state, inventoryService, financeService, systemService };
+      return { service, state, inventoryService, financeService, systemService, locks };
     }
+
+    it('đảo lùi tháng khóa kỳ tăng dần trước phiếu và yêu cầu đang chờ', async () => {
+      const { service, state, locks } = setupReverseHarness();
+      state.adjRequests.push({ source_stocktake_voucher_id: 1, status: 'PENDING' });
+      await expect(service.reverse(1, { reason: 'Đảo kiểm kê', effective_date: '2026-11-30' }))
+        .rejects.toThrow(/chờ duyệt/);
+      expect(locks).toEqual(['2026-11-30', '2026-12-15', 'voucher', 'requests']);
+    });
 
     it('reverses POSTED COUNT voucher accurately (quantities, unit_cost, reversal_of_id, keeps POSTED, logs action)', async () => {
       const { service, state, inventoryService, financeService, systemService } = setupReverseHarness();
@@ -454,6 +466,7 @@ describe('GOLIVE-FIX16', () => {
 
     it('blocks reversal when inventory/accounting period is locked', async () => {
       const financeService = {
+        lockTransactionPeriod: jest.fn(),
         assertPeriodOpenForDate: jest.fn(async () => {
           throw new BadRequestException('Kỳ kế toán 2026-12 đã khoá');
         }),

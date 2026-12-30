@@ -32,6 +32,7 @@ interface HarnessOptions {
 function createHarness(opts: HarnessOptions | string | null = {}) {
   const o: HarnessOptions = typeof opts === 'string' || opts === null ? { flag: opts as string | null } : opts;
   const rows: any[] = [];
+  const locks: string[] = [];
   let nextId = 1;
   const repo: any = {
     create: jest.fn((d: any) => ({ ...d })),
@@ -46,7 +47,8 @@ function createHarness(opts: HarnessOptions | string | null = {}) {
       return rows[i];
     }),
     find: jest.fn(async ({ where }: any) => rows.filter((r) => !where?.status || r.status === where.status)),
-    findOne: jest.fn(async ({ where }: any) => {
+    findOne: jest.fn(async ({ where, lock }: any) => {
+      if (lock) locks.push('request');
       if (where.client_request_id !== undefined) {
         return rows.find((r) => r.client_request_id === where.client_request_id) ?? null;
       }
@@ -64,8 +66,10 @@ function createHarness(opts: HarnessOptions | string | null = {}) {
     find: jest.fn(async ({ where }: any) => stocks.filter((s) => (where as any[]).some((w) => matchStock(w)(s)))),
   };
   const matchingRepo = (records: object[]) => ({
-    findOne: async ({ where }: { where: Record<string, unknown> }) =>
-      records.find((record) => Object.entries(where).every(([key, value]) => record[key] === value)) ?? null,
+    findOne: async ({ where, lock }: { where: Record<string, unknown>; lock?: unknown }) => {
+      if (lock) locks.push('voucher');
+      return records.find((record) => Object.entries(where).every(([key, value]) => record[key] === value)) ?? null;
+    },
   });
   const transactionRepo = {
     create: (data: Partial<Transaction>) => ({ ...data }),
@@ -82,7 +86,10 @@ function createHarness(opts: HarnessOptions | string | null = {}) {
   ]);
   const manager: any = { getRepository: (t: any) => repos.get(t) };
   repo.manager = { transaction: jest.fn(async (cb: any) => cb(manager)), getRepository: manager.getRepository };
-  const inventoryService: any = { adjustStock: jest.fn().mockResolvedValue({ ok: true }) };
+  const inventoryService: any = { adjustStock: jest.fn(async () => {
+    locks.push('adjustStock');
+    return { ok: true };
+  }) };
   const systemService: any = {
     getValue: o.flagError
       ? jest.fn().mockRejectedValue(new Error('config read failed'))
@@ -92,7 +99,7 @@ function createHarness(opts: HarnessOptions | string | null = {}) {
     null, null, null, null, null, null, null, undefined, o.accountingPeriodService,
   );
   const service = new InventoryAdjustmentRequestsService(repo, inventoryService, systemService, financeService);
-  return { service, rows, inventoryService, manager, stocks, transactionRepo };
+  return { service, rows, inventoryService, manager, stocks, transactionRepo, locks, financeService };
 }
 
 const input = { type: 'EXPORT' as const, itemType: 'MATERIAL' as const, itemId: 5, quantity: 3, warehouse: 'KHO_NPL', note: 'Kiểm đếm', ref: 'REF-TEST' };
@@ -159,6 +166,30 @@ describe('InventoryAdjustmentRequestsService (duyệt điều chỉnh tồn)', (
       quantity: '-3.00',
       unit_cost: '12.50',
     };
+
+    it('khóa kỳ trước điều chỉnh tồn và dùng lại ngày khi ghi sổ', async () => {
+      const { service, manager, locks, financeService, transactionRepo } = createHarness({
+        stocktakeVouchers: [voucher], stocktakeLines: [line],
+      });
+      const request = await service.createPendingInTransaction(manager, {
+        ...input, reason: 'Kiểm kê', sourceStocktakeVoucherId: voucher.id,
+      }, creator);
+      jest.spyOn(financeService, 'lockTransactionPeriod').mockImplementation(async date => { locks.push(date); });
+      await service.approve(request.id, approver);
+      expect(locks).toEqual([transactionRepo.save.mock.calls[0][0].date, 'voucher', 'request', 'adjustStock']);
+    });
+
+    it('khóa phiếu nguồn trước yêu cầu kể cả khi chênh lệch không có giá trị', async () => {
+      const { service, manager, locks, transactionRepo } = createHarness({
+        stocktakeVouchers: [voucher], stocktakeLines: [{ ...line, unit_cost: '0' }],
+      });
+      const request = await service.createPendingInTransaction(manager, {
+        ...input, reason: 'Kiểm kê', sourceStocktakeVoucherId: voucher.id,
+      }, creator);
+      await service.approve(request.id, approver);
+      expect(locks).toEqual(['voucher', 'request', 'adjustStock']);
+      expect(transactionRepo.save).not.toHaveBeenCalled();
+    });
 
     it.each([
       ['EXPORT', '-3.00', 'STOCKTAKE_SHORTAGE', 'EXPENSE'],
@@ -241,7 +272,7 @@ describe('InventoryAdjustmentRequestsService (duyệt điều chỉnh tồn)', (
       const { service, manager, inventoryService, transactionRepo } = createHarness({
         stocktakeVouchers: [voucher],
         stocktakeLines: [line],
-        accountingPeriodService: { resolveOpenAccountingDate } as unknown as AccountingPeriodService,
+        accountingPeriodService: { lockPeriodForDate: jest.fn(), resolveOpenAccountingDate } as unknown as AccountingPeriodService,
       });
       const request = await service.createPendingInTransaction(manager, {
         ...input, ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
