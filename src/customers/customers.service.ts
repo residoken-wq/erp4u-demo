@@ -20,6 +20,7 @@ import { loadOrderReceivables, resolveOrderReturnSummaryLoader, resolveSalesRetu
 import { loadCustomerOpeningOutstanding } from './customer-opening-balance.util';
 import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import { customerPhoneHash, normalizeCustomerPhone } from './customer-phone-hash';
+import { findCustomerIdsByEmail, revokePortalAuth } from './customer-email-lookup';
 import * as crypto from 'crypto';
 import {
     CatalogActor,
@@ -135,7 +136,7 @@ export class CustomersService {
         }
         let existingEmail: Customer | null = null;
         if (normalizedEmail) {
-            existingEmail = await this.customerRepo.findOne({ where: { email: normalizedEmail } });
+            existingEmail = await this.emailDuplicate(this.customerRepo.manager, this.customerRepo, normalizedEmail);
             if (existingEmail && policy === 'block') {
                 throw new BadRequestException(`Email đã tồn tại ở khách hàng khác${matchesOwner(scope, existingEmail) ? `: ${existingEmail.code}` : ''}`);
             }
@@ -184,6 +185,12 @@ export class CustomersService {
         }
 
         return saved;
+    }
+
+    private async emailDuplicate(manager: EntityManager, customers: Repository<Customer>, email: string, excludeId?: number) {
+        const [id] = await findCustomerIdsByEmail(manager, email, excludeId);
+        if (id == null) return null;
+        return customers.findOne({ select: { id: true, code: true, assigned_to_id: true }, where: { id } });
     }
 
     private async getDuplicatePolicy(): Promise<string> {
@@ -521,12 +528,6 @@ export class CustomersService {
     }
     // --------------------------------------
 
-    private async revokePortalAuth(customerId: number, manager: EntityManager): Promise<void> {
-        for (const entity of ['PortalSession', 'PortalOtp']) {
-            await manager.getRepository<any>(entity).delete({ customer_id: customerId });
-        }
-    }
-
     async update(id: number, data: any, actor?: ScopeActor | null) {
         const scope = await this.customerScope(actor);
         return this.customerRepo.manager.transaction(async manager => {
@@ -605,10 +606,8 @@ export class CustomersService {
 
         if (info.email !== undefined) {
             info.email = normalizeCustomerEmail(info.email);
-            if (info.email) {
-                const dupEmail = await customers.createQueryBuilder('c')
-                    .where('c.email = :email AND c.id != :id', { email: info.email, id })
-                    .getOne();
+            if (info.email && info.email !== normalizeCustomerEmail(customer.email)) {
+                const dupEmail = await this.emailDuplicate(manager, customers, info.email, id);
                 if (dupEmail) {
                     const policy = await this.getDuplicatePolicy();
                     if (policy === 'block') {
@@ -622,7 +621,7 @@ export class CustomersService {
         const saved = await customers.save(customer);
         const nextEmails = collectCustomerEmails(saved.email, saved.contacts ?? customer.contacts);
         if (Array.from(previousEmails).some((email) => !nextEmails.has(email))) {
-            await this.revokePortalAuth(id, manager);
+            await revokePortalAuth(manager, id);
         }
         delete saved.phone_hash;
         return scope ? this.filterRelatedCustomers(saved, scope) : saved;
@@ -674,7 +673,7 @@ export class CustomersService {
             notFoundMessage: 'Khách hàng không tồn tại',
             subject: (c) => `khách hàng ${c.code || `#${c.id}`}`,
             afterChange: async (row, nextActive, manager) => {
-                if (!nextActive) await this.revokePortalAuth(row.id, manager);
+                if (!nextActive) await revokePortalAuth(manager, row.id);
             },
             actor,
             reason,
@@ -709,9 +708,7 @@ export class CustomersService {
             }
         }
         if (email) {
-            const query = this.customerRepo.createQueryBuilder('c').where('c.email = :email', { email });
-            if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
-            const existing = await query.getOne();
+            const existing = await this.emailDuplicate(this.customerRepo.manager, this.customerRepo, email, params.excludeId);
             if (existing) {
                 return { hasDuplicate: true, duplicateType: 'email' as const, ...(matchesOwner(scope, existing) ? { customer: { id: existing.id, code: existing.code } } : {}) };
             }

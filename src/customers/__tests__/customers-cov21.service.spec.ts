@@ -1,3 +1,4 @@
+import { emailQuery } from './email-query.stub';
 jest.mock('sanitize-html', () =>
   jest.fn((html: string) =>
     typeof html === 'string' ? html.replace(/<[^>]+>/g, '').trim() : '',
@@ -13,6 +14,7 @@ import * as orderPaymentUtil from '../../finance/order-payment';
 describe('CustomersService (COV21 extra coverage)', () => {
   const createDeps = () => {
     const qb = {
+      ...emailQuery(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
@@ -28,7 +30,9 @@ describe('CustomersService (COV21 extra coverage)', () => {
       remove: jest.fn(async (d) => d),
       createQueryBuilder: jest.fn(() => qb),
       manager: {
+        createQueryBuilder: () => qb,
         transaction: jest.fn(async (cb: any) => cb({
+          createQueryBuilder: () => qb,
           getRepository: (entity: any) => entity?.name === 'Customer' ? customerRepo
             : entity?.name === 'CustomerContact' ? contactRepo
             : entity?.name === 'PortalSession' ? sessionRepo : { delete: jest.fn() },
@@ -111,6 +115,7 @@ describe('CustomersService (COV21 extra coverage)', () => {
       const parentEntity = { id: 5, code: 'KH-2612-0001', name: 'Khách hàng Cha Test' };
       const dupEmailCustomer = { id: 9, code: 'KH-2612-0002', email: 'test01@example.com' };
 
+      customerRepo.manager.createQueryBuilder().getRawMany.mockResolvedValueOnce([dupEmailCustomer]);
       customerRepo.findOne
         .mockResolvedValueOnce(null) // code uniqueness
         .mockResolvedValueOnce(dupEmailCustomer) // email duplicate
@@ -135,6 +140,7 @@ describe('CustomersService (COV21 extra coverage)', () => {
     it('rejects duplicate email when duplicate policy is block', async () => {
       const { service, customerRepo, systemService } = createDeps();
       systemService.getValue.mockResolvedValue('block');
+      customerRepo.manager.createQueryBuilder().getRawMany.mockResolvedValueOnce([{ id: 9, email: 'dup@example.com' }]);
       customerRepo.findOne
         .mockResolvedValueOnce(null) // code
         .mockResolvedValueOnce({ id: 9, code: 'KH-DUP-01' }); // email
@@ -189,7 +195,9 @@ describe('CustomersService (COV21 extra coverage)', () => {
       const { service, customerRepo, systemService, qb } = createDeps();
       systemService.getValue.mockResolvedValue('block');
       customerRepo.findOne.mockResolvedValue({ id: 10, code: 'KH-10', name: 'Khách hàng Test 01' });
-      qb.getOne.mockResolvedValue({ id: 11, code: 'KH-11' });
+      qb.getRawMany.mockResolvedValueOnce([{ id: 11, email: 'taken@example.com' }]);
+      customerRepo.findOne.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({ id: 10, code: 'KH-10' })
+        .mockResolvedValueOnce({ id: 11, code: 'KH-11' });
 
       await expect(
         service.update(10, { email: 'taken@example.com' }),
@@ -199,8 +207,9 @@ describe('CustomersService (COV21 extra coverage)', () => {
 
   describe('checkDuplicate', () => {
     it('returns duplicate email info and excludes current id when specified', async () => {
-      const { service, qb } = createDeps();
-      qb.getOne.mockResolvedValueOnce({ id: 77, code: 'KH-077' });
+      const { service, qb, customerRepo } = createDeps();
+      qb.getRawMany.mockResolvedValueOnce([{ id: 77, email: 'test01@example.com' }]);
+      customerRepo.findOne.mockResolvedValueOnce({ id: 77, code: 'KH-077' });
 
       const hit = await service.checkDuplicate({
         email: '  TEST01@EXAMPLE.COM ',
@@ -214,7 +223,7 @@ describe('CustomersService (COV21 extra coverage)', () => {
         customer: { id: 77, code: 'KH-077' },
       });
 
-      qb.getOne.mockResolvedValueOnce(null);
+      qb.getRawMany.mockResolvedValueOnce([{ id: 77, email: 'test01@example.com' }]);
       const miss = await service.checkDuplicate({ email: 'unique@example.com' });
       expect(miss).toEqual({ hasDuplicate: false });
     });

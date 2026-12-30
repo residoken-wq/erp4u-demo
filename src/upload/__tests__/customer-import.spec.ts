@@ -1,3 +1,7 @@
+import { randomBytes } from 'crypto';
+import { EncryptionTransformer } from '../../common/encryption/encryption.transformer';
+import { emailQuery } from '../../customers/__tests__/email-query.stub';
+import { customerImportManager } from './customer-import.stub';
 import { UploadService } from '../upload.service';
 import * as ExcelJS from 'exceljs';
 import { customerPhoneHash } from '../../customers/customer-phone-hash';
@@ -18,6 +22,7 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
       })),
     };
 
+    mockCustomerRepo.manager = customerImportManager();
     mockConfigRepo = {
       findOne: jest.fn().mockResolvedValue({ key: 'CUSTOMER_DUPLICATE_POLICY', value: 'warn' }),
     };
@@ -46,6 +51,44 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
     for (const row of rows) ws.addRow(headers.map((h) => row[h] ?? null));
     return Buffer.from(await wb.xlsx.writeBuffer());
   }
+
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it.each(['warn', 'block'])('nạp một lần và theo dõi thay đổi email trong file (%s)', async policy => {
+    jest.spyOn(EncryptionTransformer.prototype as any, 'getKey').mockReturnValue(randomBytes(32));
+    const transformer = new EncryptionTransformer();
+    const records = [
+      { id: 1, code: 'A', email: 'Old@example.com' },
+      { id: 2, code: 'B', email: 'old@example.com' },
+    ];
+    const query = emailQuery(records.map(r => ({ ...r, email: transformer.to(r.email)! })));
+    mockCustomerRepo.manager = customerImportManager(query);
+    mockCustomerRepo.findOne.mockImplementation(({ where }) => records.find(r => r.code === where.code));
+    mockCustomerRepo.save.mockImplementation(async data => {
+      const saved = { ...data, id: records.length + 1 };
+      records.push(saved);
+      return saved;
+    });
+    mockCustomerRepo.update.mockImplementation(async (id, data) => Object.assign(records[id - 1], data));
+    mockConfigRepo.findOne.mockResolvedValue({ value: policy });
+    const result = await service.importCustomers(await createWorkbookBuffer([
+      { Code: 'A', Email: ' OLD@example.com ' },
+      { Code: 'A', Email: 'new@example.com' },
+      { Code: 'C', Email: 'old@example.com' },
+      { Code: 'D', Email: 'NEW@example.com' },
+      { Code: 'E', Email: 'free@example.com' },
+      { Code: 'F', Email: 'free@example.com' },
+    ]));
+    // Chỉ dòng đổi email A sang địa chỉ mới thu hồi phiên và mã đăng nhập cổng.
+    const revoked = mockCustomerRepo.manager.getRepository().delete;
+    expect(revoked.mock.calls).toEqual([[{ customer_id: 1 }], [{ customer_id: 1 }]]);
+    expect(query.getRawMany).toHaveBeenCalledTimes(1);
+    expect(result.count).toBe(policy === 'block' ? 3 : 6);
+    const issues = policy === 'block' ? result.errors : result.warnings;
+    expect(issues.map(i => i.code)).toEqual(['C', 'D', 'F']);
+    expect(issues.map(i => (i.error || i.warning).split(' ').pop())).toEqual(['B', 'A', 'E']);
+    expect(policy === 'block' ? result.warnings : result.errors).toEqual([]);
+  });
 
   it('normalizes phone and email and imports with warnings in warn mode', async () => {
     mockConfigRepo.findOne.mockResolvedValueOnce({ key: 'CUSTOMER_DUPLICATE_POLICY', value: 'warn' });
@@ -101,15 +144,10 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
       where: jest.fn().mockReturnThis(),
       getOne: jest.fn().mockResolvedValueOnce(null),
     };
-    const qbClean2 = {
-      where: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValueOnce(null),
-    };
 
     mockCustomerRepo.createQueryBuilder
       .mockReturnValueOnce(qbPhoneDup) // Row 1 phone check
-      .mockReturnValueOnce(qbClean1)   // Row 2 phone check
-      .mockReturnValueOnce(qbClean2);  // Row 2 email check
+      .mockReturnValueOnce(qbClean1);  // Row 2 phone check
 
     const rows = [
       {

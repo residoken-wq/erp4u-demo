@@ -1,5 +1,6 @@
 ﻿import * as ExcelJS from 'exceljs';
 import { UploadService } from './upload.service';
+import { customerImportManager } from './__tests__/customer-import.stub';
 
 async function workbook(headers: string[], rows: ExcelJS.CellValue[][], date1904 = false) {
   const book = new ExcelJS.Workbook();
@@ -21,7 +22,7 @@ function setup() {
     configRepo: { findOne: jest.fn() },
     customerOpeningBalancesService: { importRows },
     productsService: { findOneBySku: jest.fn().mockResolvedValue({ is_active: true }) },
-    customerRepo: { findOne: jest.fn().mockResolvedValue({ id: 1, name: 'Khách hàng Demo 01' }) },
+    customerRepo: { manager: customerImportManager(), findOne: jest.fn().mockResolvedValue({ id: 1, name: 'Khách hàng Demo 01' }) },
     ownerScope: { predicate: jest.fn().mockResolvedValue(null) },
     salesService: { orderRepo: { find: jest.fn().mockResolvedValue([]) } },
   });
