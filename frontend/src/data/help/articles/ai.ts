@@ -55,6 +55,9 @@ export const AI_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:710",
             "frontend/src/App.tsx:718",
+            "frontend/src/pages/SystemSettingsPage.tsx:179",
+            "frontend/src/pages/SystemSettingsPage.tsx:181",
+            "frontend/src/components/system/ChatbotConfigTab.tsx:355",
         ],
         related: ["AI-004","AI-016","AI-018","GLO-001","GLO-002"],
         deepLink: { label: "Mở trang ERP", path: "/" },
@@ -67,6 +70,10 @@ export const AI_ARTICLES: HelpTopic[] = [
             {
                 title: "2. Đọc chế độ nhà cung cấp",
                 description: "Dùng GET /ai/settings với SYSTEM:view để xem chế độ nhà cung cấp và trạng thái OCR, giọng nói. Hai tính năng này mặc định tắt. Quản trị viên có SYSTEM:update có thể bật từng tính năng qua PUT /ai/settings. Xem AI-018 để biết phạm vi che thông tin.",
+            },
+            {
+                title: "3. Kiểm tra ảnh đại diện của trợ lý",
+                description: "Mở “Cài đặt hệ thống” → “Trợ lý AI & cảnh báo” → “Trợ lý AI website”. Từ v0.31.30, trường “Ảnh đại diện (Avatar)” không bắt buộc.",
             },
         ],
     },

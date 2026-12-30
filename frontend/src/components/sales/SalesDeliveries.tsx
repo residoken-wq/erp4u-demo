@@ -64,6 +64,10 @@ import {
     sanitizePermissionMessage,
     summarizeDeliveryLines,
 } from '../../utils/salesPayStockHelpers';
+import { freeReplacementMax, sumSkuQuantity, isFreeReplacementRequiredError, FREE_REPLACEMENT_RULE_TEXT } from '../../utils/freeReplacement';
+
+const warrantyPrefix = '[Bảo hành miễn phí]';
+type ReturnedLine = { sales_order_item_id: number | null; sold_sku: string; returned_quantity: number };
 
 const extractAddressString = (val: any, fallback = ''): string => {
     if (!val) return fallback;
@@ -167,7 +171,34 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
     // GHTK & Website Shipping state
     const [websiteOrderParsed, setWebsiteOrderParsed] = useState<ParsedShippingInfo | null>(null);
-    const [pickMoney, setPickMoney] = useState<number>(0);
+    const [defaultCod, setPickMoney] = useState<number>(0);
+    const [manualCod, setManualCod] = useState<number | null>(null);
+    const [warranty, setWarranty] = useState(false);
+    const [returns, setReturns] = useState<ReturnedLine[]>([]);
+    const billableQty = (row: any) => warranty ? Math.min(row.quantity, row.max) : row.quantity;
+    const pickMoney = manualCod ?? (warranty ? calculateDeliveryItemsValue(
+        shipItems.map(row => ({ quantity: billableQty(row), unit_price: row.unitPrice })),
+    ) : defaultCod);
+
+    useEffect(() => {
+        if (!isModalOpen || !order?.id || (editingDeliveryId && !['DRAFT', 'PENDING_EXPORT'].includes(shipStatus))) return;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 15000);
+        // Tra cứu tùy chọn: tránh thông báo 403 và timeout từ interceptor chung.
+        api.get(`/sales/${order.id}/returnable`, {
+            signal: controller.signal,
+            validateStatus: status => status !== 401,
+        }).then(({ status, data }) => {
+            if (controller.signal.aborted || status !== 200 || !Array.isArray(data?.items)) return;
+            setReturns(data.items.filter((line: ReturnedLine) => Number(line.returned_quantity) > 0));
+        }).catch(() => {
+            if (!controller.signal.aborted) setReturns([]);
+        }).finally(() => window.clearTimeout(timer));
+        return () => {
+            window.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [isModalOpen, order?.id, editingDeliveryId, shipStatus]);
     const [isCod, setIsCod] = useState<boolean>(false);
     const [isFreeship, setIsFreeship] = useState<number>(1); // 1: Shop trả cước, 0: Khách trả
     const [packageWeight, setPackageWeight] = useState<number>(500); // grams
@@ -1249,6 +1280,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     useEffect(() => {
         if (historyOrder.current !== order?.id) {
             historyOrder.current = order?.id;
+            setIsModalOpen(false);
+            setReturns([]);
             setHistory([]);
             setHistoryLoadedOrderId(null);
             setHistoryErrorOrderId(null);
@@ -1326,7 +1359,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         let delivered = 0;
         let pending = 0;
         history.forEach((d: any) => {
-            if (d.status === 'DRAFT') return; // Bỏ qua phiếu nháp
+            if (['DRAFT', 'CANCELLED', 'CANCELED'].includes(d.status)) return;
             const found = d.items?.find((di: any) => di.sku === item.sku);
             if (found) {
                 if (isDeliveryItemsEditLocked(undefined, d.status)) {
@@ -1751,6 +1784,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
     const openCreateModal = (preset: 'none' | 'chanh_xe' | 'direct' = 'none') => {
         if (!canCreateSales) return;
+        setReturns([]);
+        setWarranty(false);
+        setManualCod(null);
         setExpandedOptionalPanels([]);
         setEditingDeliveryId(null);
         setIsDraft(false);
@@ -1938,6 +1974,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
     const openEditModal = (delivery: any) => {
         if (!canUpdateSales) return;
+        setReturns([]);
+        setWarranty(['DRAFT', 'PENDING_EXPORT'].includes(delivery.status) && !!delivery.note?.startsWith(warrantyPrefix));
+        setManualCod(null);
         setExpandedOptionalPanels([]);
         setEditingDeliveryId(delivery.id);
         setIsDraft(delivery.status === 'DRAFT');
@@ -1997,7 +2036,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         const mergedItems = summaryData.map((d: any) => {
             const deliveredItem = delivery.items?.find((i: any) => i.sku === d.sku);
             const currentQtyInDelivery = deliveredItem ? Number(deliveredItem.quantity) : 0;
-            const max = d.remaining + currentQtyInDelivery;
+            const included = delivery.status === 'DRAFT' ? 0 : currentQtyInDelivery;
+            const max = Math.max(0, d.ordered - d.delivered - d.pending + included);
 
             return {
                 sku: d.sku, 
@@ -2061,7 +2101,20 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }
     };
 
-    const executeShip = async () => {
+    const deliveryRows = shipItems.map((row, index) => {
+        const line = summaryData[index];
+        if (!warranty || !line) return { ...row, limit: row.max };
+        // Phiếu giao chỉ ghi SKU nên hạn mức đổi tính theo SKU của cả đơn, giống máy chủ.
+        const ordered = sumSkuQuantity(order.items, row.sku);
+        const committed = history
+            .filter((entry: any) => entry.id !== editingDeliveryId && !['DRAFT', 'CANCELLED', 'CANCELED'].includes(entry.status))
+            .reduce((sum: number, entry: any) => sum + sumSkuQuantity(entry.items, row.sku), 0);
+        const returned = returns.reduce((sum, item) =>
+            item.sold_sku === row.sku ? sum + Number(item.returned_quantity) : sum, 0);
+        return { ...row, limit: freeReplacementMax(ordered, committed, returned) };
+    });
+
+    const executeShip = async (freeReplacement = warranty) => {
         if (!(editingDeliveryId ? canUpdateSales : canCreateSales) || savingDeliveryRef.current || !start('save-delivery')) return;
         savingDeliveryRef.current = true;
         try {
@@ -2089,7 +2142,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 packing_spec_name: packingSpecName || null,
                 shipping_legs: shippingLegs,
                 delivery_notice: deliveryNotice,
-                status: editingDeliveryId ? undefined : (isDraft ? 'DRAFT' : 'PENDING_EXPORT')
+                status: editingDeliveryId ? undefined : (isDraft ? 'DRAFT' : 'PENDING_EXPORT'),
+                is_free_replacement: freeReplacement ? true : undefined,
             };
 
             if (editingDeliveryId) {
@@ -2210,7 +2264,17 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             refreshAfterDeliveryChange();
             onSuccess();
         } catch (e: any) { 
-            message.error(sanitizePermissionMessage(e.response?.data?.message, 'Lỗi lưu phiếu xuất kho')); 
+            if (isFreeReplacementRequiredError(e)) {
+                Modal.confirm({
+                    title: 'Hàng đổi có tính tiền không?',
+                    content: FREE_REPLACEMENT_RULE_TEXT,
+                    okText: 'Xuất bảo hành miễn phí',
+                    cancelText: 'Đóng, tôi sẽ lập đơn mới',
+                    onOk: () => executeShip(true),
+                });
+            } else {
+                message.error(sanitizePermissionMessage(e.response?.data?.message, 'Lỗi lưu phiếu xuất kho')); 
+            }
         } finally {
             savingDeliveryRef.current = false;
             finish('save-delivery');
@@ -3921,7 +3985,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             size="small"
                                             style={{ width: 140 }}
                                             value={pickMoney}
-                                            onChange={(v: any) => setPickMoney(v || 0)}
+                                            onChange={(v: any) => setManualCod(v || 0)}
                                             formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                                             placeholder="Tiền COD"
                                         />
@@ -4144,9 +4208,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             type="dashed"
                             disabled={Boolean(editingDeliveryId) && isDeliveryItemsEditLocked(order?.status, shipStatus)}
                             onClick={() => {
-                                const filled = shipItems.map(item => ({
+                                const filled = shipItems.map((item, index) => ({
                                     ...item,
-                                    quantity: item.max > 0 ? item.max : 0
+                                    quantity: deliveryRows[index].limit
                                 }));
                                 setShipItems(filled);
                                 message.success('Đã điền toàn bộ số lượng cần giao');
@@ -4177,8 +4241,24 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 )}
                 {isDraft && <div style={{ fontSize: 12, color: '#272F72', marginBottom: 10, fontStyle: 'italic' }}>* Đang tạo Phiếu Nháp: Có thể điền số lượng tự do không cần giữ kho. Tồn kho sẽ KHÔNG bị trừ.</div>}
 
+                {returns.length > 0 && (
+                    <div style={{ marginBottom: 10 }}>
+                        <Checkbox checked={warranty} onChange={event => {
+                            setWarranty(event.target.checked);
+                            if (!event.target.checked) {
+                                setShipItems(items => items.map(item => ({
+                                    ...item, quantity: Math.min(item.quantity, item.max),
+                                })));
+                                setShipNote(note => note.startsWith(warrantyPrefix) ? note.slice(warrantyPrefix.length).trimStart() : note);
+                            }
+                        }}>
+                            Xuất bảo hành miễn phí (đổi hàng khách đã trả, không tính tiền)
+                        </Checkbox>
+                        <div style={{ fontSize: 12, color: '#64748b' }}>Hàng đổi có tính tiền: lập đơn bán mới.</div>
+                    </div>
+                )}
                 <Table 
-                    dataSource={shipItems} 
+                    dataSource={deliveryRows}
                     rowKey="sku" 
                     pagination={false} 
                     size="small" 
@@ -4203,7 +4283,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 return <Tag style={{ margin: 0 }}>Chưa giữ kho</Tag>;
                             }
                         },
-                        { title: 'SL Cần giao', dataIndex: 'max', width: 100, align: 'right', render: (v: number, r: any) => (
+                        { title: 'SL Cần giao', dataIndex: 'limit', width: 100, align: 'right', render: (v: number, r: any) => (
                             <span style={{ fontVariantNumeric: 'tabular-nums' }}>{Number(v || 0).toLocaleString('vi-VN')}{r.unit ? ` ${r.unit}` : ''}</span>
                         )},
                         { 
@@ -4216,7 +4296,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 return (
                                     <Tooltip title={isItemsLocked ? 'Không thể sửa SL hàng khi phiếu đã xuất kho hoặc đơn đã giao đủ' : ''}>
                                         <InputNumber 
-                                            max={r.max} 
+                                            max={r.limit}
                                             min={0} 
                                             value={r.quantity} 
                                             disabled={isRestricted || isItemsLocked}
@@ -4236,7 +4316,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             width: 135,
                             align: 'right',
                             render: (_: any, r: any) => {
-                                const lineTotal = calculateDeliveryLineValue(r.quantity, r.unitPrice);
+                                const lineTotal = calculateDeliveryLineValue(billableQty(r), r.unitPrice);
                                 return <span style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{formatCurrencyVND(lineTotal)}</span>;
                             }
                         }
@@ -4244,7 +4324,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     summary={(pageData) => {
                         const totalQty = pageData.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
                         const totalAmt = calculateDeliveryItemsValue(
-                            pageData.map((r) => ({ quantity: r.quantity, unit_price: r.unitPrice })),
+                            pageData.map((r) => ({ quantity: billableQty(r), unit_price: r.unitPrice })),
                         );
                         return (
                             <Table.Summary fixed>

@@ -39,6 +39,10 @@ import { PosCheckoutDto } from './dto/pos-checkout.dto';
 import { ProductSample } from './product-sample.entity';
 import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus, UNEXPORTED_DELIVERY_STATUSES } from './delivery-status';
 import { SalesDelivery } from './sales-delivery.entity';
+import {
+    computeReplacementExcess, describeExcess, freeReplacementError, hasFreeReplacementNote, isFreeReplacementFlag,
+    assertWithinReturned, loadReturnedQuantities, withFreeReplacementNote, ReplacementExcess,
+} from './free-replacement';
 import { SalesComment } from './sales-comment.entity';
 import { SalesChecklist } from './sales-checklist.entity';
 import { SalesChecklistItem } from './sales-checklist-item.entity';
@@ -3871,6 +3875,44 @@ export class SalesService {
             ...info,
         };
     }
+    /**
+     * Hàng đổi có tính tiền phải lập đơn mới. Khi đơn đã có phiếu trả hàng kho đã nhận,
+     * phần giao vượt số đặt chỉ được xuất nếu đánh dấu bảo hành miễn phí và không quá số khách đã trả.
+     * Trả về phần vượt đã được cho phép (rỗng nếu không có).
+     */
+    private async checkFreeReplacement(
+        manager: EntityManager | undefined,
+        order: { id: number; order_code?: string; items?: { sku: string; quantity: number }[] },
+        excludeDeliveryId: number | null,
+        requested: { sku?: string; quantity?: number | string }[],
+        isFree: boolean,
+    ): Promise<ReplacementExcess[]> {
+        const em = manager ?? this.deliveryRepo?.manager;
+        if (!em?.getRepository) return [];
+        const returned = await loadReturnedQuantities(em, order.id);
+        if (!returned) return [];
+        const orderLines = order.items ?? await em.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
+        const others = await em.getRepository(SalesDelivery).find({
+            where: { order_id: order.id },
+            relations: ['items'],
+        });
+        const prior = others.filter(d => d.id !== excludeDeliveryId);
+        const excess = computeReplacementExcess(orderLines, prior, requested);
+        if (excess.length === 0) return [];
+        if (!isFree) throw freeReplacementError();
+        assertWithinReturned(excess, returned);
+        return excess;
+    }
+
+    private async logFreeReplacement(order: { id: number; order_code?: string }, deliveryCode: string, excess: ReplacementExcess[], manager?: EntityManager) {
+        await this.systemService.logAction(
+            'SALES_ORDERS', 'FREE_REPLACEMENT_DELIVERY',
+            `Xuất bảo hành miễn phí ${deliveryCode} (đơn ${order.order_code ?? order.id}): ${describeExcess(excess)}`,
+            undefined, undefined, String(order.id),
+            { new: { delivery: deliveryCode, excess } }, undefined, undefined, manager,
+        );
+    }
+
     async createDelivery(orderId: number, data: any) {
         const status = data.status === undefined ? 'PENDING_EXPORT' : data.status;
         if (!UNEXPORTED_DELIVERY_STATUSES.some(allowed => allowed === status)) {
@@ -3952,6 +3994,10 @@ export class SalesService {
             throw new BadRequestException(`Không thể xuất kho:\n${errors.join('\n')}`);
         }
 
+        const isFreeReplacement = isFreeReplacementFlag(data.is_free_replacement);
+        // Nháp không bị chặn, nhưng nếu đã đánh dấu bảo hành thì ghi vào phiếu để lúc duyệt còn biết.
+        if (isDraft && isFreeReplacement) data.note = withFreeReplacementNote(data.note);
+
         let deliveryCode = data.code;
         const existingCode = await this.deliveryRepo.findOne({ where: { code: deliveryCode } });
         if (existingCode) {
@@ -4011,9 +4057,17 @@ export class SalesService {
                 if (!locked || locked.status === SalesOrderStatus.CANCELLED) {
                     throw new BadRequestException('Đơn bán đã hủy hoặc không tồn tại');
                 }
-                return manager.getRepository(SalesDelivery).save(delivery);
+                // Kiểm sau khi khoá đơn: hai phiếu lập cùng lúc không cùng lọt qua hạn mức.
+                const freeExcess = isDraft
+                    ? []
+                    : await this.checkFreeReplacement(manager, order, null, delivery.items || [], isFreeReplacement);
+                if (freeExcess.length > 0) delivery.note = withFreeReplacementNote(delivery.note);
+                const saved = await manager.getRepository(SalesDelivery).save(delivery);
+                if (freeExcess.length > 0) await this.logFreeReplacement(order, saved.code, freeExcess, manager);
+                return saved;
             });
         } catch (e) {
+            if (e instanceof BadRequestException) throw e;
             this.logger.error('Lỗi khi tạo phiếu xuất kho:', e.stack);
             throw new BadRequestException('Lỗi hệ thống khi tạo phiếu xuất kho: ' + e.message);
         }
@@ -4088,6 +4142,7 @@ export class SalesService {
             }
 
             if (data.date !== undefined) delivery.delivery_date = data.date;
+            const wasFreeReplacement = hasFreeReplacementNote(delivery.note);
             if (data.note !== undefined) delivery.note = data.note;
             if (data.delivery_address !== undefined) delivery.delivery_address = data.delivery_address;
             if (data.contact_name !== undefined) delivery.contact_name = data.contact_name;
@@ -4124,6 +4179,23 @@ export class SalesService {
                     quantity: Math.round(Number(i.quantity)),
                     note: i.note
                 }));
+            }
+
+            // Kiểm hàng đổi khi phiếu chưa xuất và là phiếu chính thức (hoặc đang duyệt từ nháp).
+            // Chỉ sửa ghi chú thì phiếu bảo hành vẫn là phiếu bảo hành; sửa số lượng thì phải đánh dấu lại.
+            const isFreeReplacement = isFreeReplacementFlag(data.is_free_replacement) || hasFreeReplacementNote(delivery.note)
+                || (wasFreeReplacement && data.items === undefined);
+            if (isFreeReplacement && delivery.status === 'DRAFT') delivery.note = withFreeReplacementNote(delivery.note);
+            const becomesFormal = delivery.status === 'PENDING_EXPORT' || approveDraft;
+            if (becomesFormal && !isExportedDelivery && (approveDraft || data.items !== undefined || data.note !== undefined)) {
+                const freeExcess = await this.checkFreeReplacement(
+                    manager, { id: order.id, order_code: order.order_code, items: order.items },
+                    delivery.id, delivery.items || [], isFreeReplacement,
+                );
+                if (freeExcess.length > 0) {
+                    delivery.note = withFreeReplacementNote(delivery.note);
+                    await this.logFreeReplacement(order, delivery.code, freeExcess, manager);
+                }
             }
 
             if (approveDraft) delivery.status = 'PENDING_EXPORT';
