@@ -54,7 +54,7 @@ import { PackageKey } from '../config/packages';
 import { canFetchOrderZnsLog } from '../utils/premiumGuards';
 import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
 import { cleanComboDescription } from '../utils/productDescription';
-import { formatInvoiceDate, formatVnDate, toVnDateString } from '../utils/dateUtils';
+import { formatInvoiceDate, formatVnDate, toVnDateString, vnCalendarDay, formatVnDateTime } from '../utils/dateUtils';
 import { orderDateForSave } from '../utils/orderDate';
 import { confirmDraft } from './copilot/draftApi';
 import { mapDraftValidationErrors } from './copilot/draftRoutes';
@@ -949,8 +949,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
                 form.setFieldsValue({
                     order_code: '', // Let backend generate
-                    order_date: dayjs(),
-                    delivery_date: dayjs().add(25, 'day'), // Default: +25 days from order date
+                    order_date: vnCalendarDay(),
+                    delivery_date: vnCalendarDay().add(25, 'day'), // Default: +25 days from order date
                     status: isQuotation ? 'QUOTATION' : 'SO_PENDING',
                     discount_rate: 0,
                     discount_amount: 0,
@@ -1702,19 +1702,19 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     {!isQuotation && confirmedOrder?.confirmed_at && (
                         <Tooltip title="Xác nhận nội bộ và chốt ước tính chi phí ban đầu.">
                             <Tag color="cyan" icon={<CheckCircleOutlined />}>
-                                Xác nhận nội bộ · {confirmedOrder.confirmed_by_name} · {dayjs(confirmedOrder.confirmed_at).format('HH:mm DD/MM/YYYY')}
+                                Xác nhận nội bộ · {confirmedOrder.confirmed_by_name} · {formatVnDateTime(confirmedOrder.confirmed_at, '-', 'HH:mm DD/MM/YYYY')}
                             </Tag>
                         </Tooltip>
                     )}
                     {isMarketingEnabled && latestZnsLog && (
                         latestZnsLog.status === 'SUCCESS' ? (
-                            <Tooltip title={`ZNS Xác nhận đã gửi lúc ${dayjs(latestZnsLog.created_at).format('HH:mm DD/MM/YYYY')} đến ${latestZnsLog.phone} (Mã tin: ${latestZnsLog.msg_id || 'OK'})`}>
+                            <Tooltip title={`ZNS Xác nhận đã gửi lúc ${formatVnDateTime(latestZnsLog.created_at, '-', 'HH:mm DD/MM/YYYY')} đến ${latestZnsLog.phone} (Mã tin: ${latestZnsLog.msg_id || 'OK'})`}>
                                 <Tag color="blue" icon={<CheckCircleOutlined />} style={{ cursor: 'pointer' }}>
                                     ZNS: Đã xác nhận
                                 </Tag>
                             </Tooltip>
                         ) : (
-                            <Tooltip title={`Lỗi gửi ZNS: ${latestZnsLog.error_message} (${dayjs(latestZnsLog.created_at).format('HH:mm DD/MM')})`}>
+                            <Tooltip title={`Lỗi gửi ZNS: ${latestZnsLog.error_message} (${formatVnDateTime(latestZnsLog.created_at, '-', 'HH:mm DD/MM')})`}>
                                 <Tag color="red" icon={<CloseCircleOutlined />} style={{ cursor: 'pointer' }}>
                                     ZNS: Thất bại
                                 </Tag>
@@ -2561,7 +2561,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                 <InfoCircleOutlined style={{ marginRight: 5, color: '#272F72' }} />
                                                 Lịch sử gửi email gần nhất: {vatDataList.filter(inv => inv.lastEmailSentAt).map(inv => (
                                                     <span key={inv.ikey} style={{ marginRight: 15 }}>
-                                                        <b>{inv.ikey}</b>: {dayjs(inv.lastEmailSentAt).format('HH:mm DD/MM/YYYY')} tới <i>{inv.lastEmailSentTo}</i>
+                                                        <b>{inv.ikey}</b>: {formatVnDateTime(inv.lastEmailSentAt, '-', 'HH:mm DD/MM/YYYY')} tới <i>{inv.lastEmailSentTo}</i>
                                                     </span>
                                                 ))}
                                             </div>

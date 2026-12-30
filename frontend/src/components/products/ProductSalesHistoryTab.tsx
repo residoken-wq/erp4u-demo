@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 // frontend/src/components/products/ProductSalesHistoryTab.tsx
 
 import { salesOrderStatus } from '../../utils/salesOrderStatus';
@@ -78,7 +79,7 @@ const ProductSalesHistoryTab: React.FC<ProductSalesHistoryTabProps> = ({ editing
                     </Space>
                     {record.order_date && (
                         <div style={{ fontSize: 11, color: '#8c8c8c' }}>
-                            {dayjs(record.order_date).format('DD/MM/YYYY HH:mm')}
+                            {formatVnDateTime(record.order_date)}
                         </div>
                     )}
                 </div>

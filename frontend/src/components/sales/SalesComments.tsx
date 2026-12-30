@@ -1,8 +1,8 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import SignedHtml, { signHtml } from '../common/SignedHtml';
 import { List, Avatar, Button, message, Tabs, Tag, Empty, Mentions } from 'antd';
 import { UserOutlined, MessageOutlined, EyeInvisibleOutlined, EyeOutlined, TeamOutlined, CustomerServiceOutlined, SendOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 
@@ -389,7 +389,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                                         </Tag>
                                     </span>
                                     <span className="comment-time">
-                                        {dayjs(item.created_at).format('DD/MM HH:mm')}
+                                        {formatVnDateTime(item.created_at, '-', 'DD/MM HH:mm')}
                                         {item.edited_at && <span style={{ marginLeft: 6, fontStyle: 'italic', fontSize: 11, color: '#888' }}>(đã sửa)</span>}
                                     </span>
                                 </div>

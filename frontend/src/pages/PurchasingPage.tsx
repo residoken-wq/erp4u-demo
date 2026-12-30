@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDate, formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, Card, Tabs, Space, Tooltip, Popconfirm, message, Modal, Descriptions, Divider, Input, Statistic, Row, Col, InputNumber, Select, DatePicker, Form, Alert, AutoComplete, Checkbox } from 'antd';
 import { ReloadOutlined, EyeOutlined, DeleteOutlined, SendOutlined, CheckCircleOutlined, ShopOutlined, ScissorOutlined, PrinterOutlined, SearchOutlined, DollarOutlined, CarOutlined, LinkOutlined, ImportOutlined, FileExcelOutlined, RollbackOutlined, ClockCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
@@ -668,7 +669,7 @@ const PurchasingPage: React.FC = () => {
         { title: 'Mã PO', dataIndex: 'po_code', render: (t: any, r: any) => <Space><a onClick={() => viewDetail(r)}><b>{t}</b></a>{r.parent_po_id && <Tooltip title="PO này đã được gộp chung"><Tag color="purple" style={{ margin: 0, fontSize: 10, lineHeight: '16px' }}>Đã gộp</Tag></Tooltip>}</Space> },
         { title: 'Khách hàng', key: 'customer', render: (r: any) => getCustomerName(r) },
         { title: 'Loại', dataIndex: 'type', align: 'center' as const, width: 100, render: (t: string) => t === 'MATERIAL' ? <Tag color="blue">NPL</Tag> : t === 'POOLED' ? <Tag color="purple">Gộp</Tag> : <Tag color="orange">Gia công</Tag> },
-        { title: 'Ngày', dataIndex: 'created_at', render: (t: any) => dayjs(t).format('DD/MM/YYYY') },
+        { title: 'Ngày', dataIndex: 'created_at', render: (t: any) => formatVnDate(t) },
         { title: 'Đối tác', dataIndex: 'supplier', render: (s: any, r: any) => s?.name || (r.note?.split('NCC: ')[1] || '-') },
         { title: 'Tổng tiền', dataIndex: 'total_amount', align: 'right' as const, render: (v: number) => <b>{Number(v).toLocaleString()}</b> },
         { title: 'Trạng thái', dataIndex: 'status', align: 'center' as const, render: (t: string) => <Tag color={t === 'COMPLETED' ? 'green' : t === 'DELIVERED' ? 'cyan' : t === 'PARTIAL_DELIVERED' ? 'orange' : t === 'ORDERED' ? 'geekblue' : t === 'SENT' ? 'blue' : t === 'CONFIRMED' ? 'purple' : 'default'}>{t === 'DELIVERED' ? 'Đã giao đủ' : t === 'PARTIAL_DELIVERED' ? 'Giao 1 phần' : t === 'ORDERED' ? 'Đã đặt' : t === 'CONFIRMED' ? 'Đã xác nhận' : t === 'SENT' ? 'Đã gửi' : t === 'COMPLETED' ? 'Hoàn thành' : t}</Tag> },
@@ -702,7 +703,7 @@ const PurchasingPage: React.FC = () => {
         if (!tabMatch) return false;
 
         if (dateRange && dateRange.length === 2) {
-            const poDate = dayjs(d.created_at || d.order_date);
+            const poDate = vnCalendarDay(d.created_at || d.order_date);
             if (poDate.isBefore(dateRange[0], 'day') || poDate.isAfter(dateRange[1], 'day')) {
                 return false;
             }
@@ -1127,7 +1128,7 @@ const PurchasingPage: React.FC = () => {
                             { title: 'Số mặt hàng', width: 100, align: 'center' as const, render: (r: any) => r.items?.length || 0 },
                             { title: 'Tổng tiền', dataIndex: 'total_amount', align: 'right' as const, render: (v: number) => <b>{Number(v).toLocaleString(undefined, { style: 'currency', currency: 'VND' })}</b> },
                             { title: 'Trạng thái', dataIndex: 'status', width: 100, align: 'center' as const, render: (t: string) => <Tag color={t === 'COMPLETED' ? 'green' : t === 'DELIVERED' ? 'cyan' : t === 'PARTIAL_DELIVERED' ? 'orange' : t === 'ORDERED' ? 'blue' : 'default'}>{t === 'PARTIAL_DELIVERED' ? 'Giao 1 phần' : t === 'DELIVERED' ? 'Đã giao đủ' : t}</Tag> },
-                            { title: 'Ngày tạo', dataIndex: 'created_at', width: 100, align: 'right' as const, render: (t: any) => dayjs(t).format('DD/MM/YY') }
+                            { title: 'Ngày tạo', dataIndex: 'created_at', width: 100, align: 'right' as const, render: (t: any) => vnCalendarDay(t).format('DD/MM/YY') }
                         ];
 
                         if (sortedSuppliers.length === 0) return <Alert message="Không có dữ liệu tổng hợp nhu cầu" type="info" />;
@@ -1327,7 +1328,7 @@ const PurchasingPage: React.FC = () => {
                         type="warning"
                         showIcon
                         style={{ marginBottom: 12 }}
-                        message={`Đơn đã đóng giao thiếu lúc ${dayjs(currentPO.delivery_info.short_close.closed_at).format('DD/MM/YYYY HH:mm')}${currentPO.delivery_info.short_close.closed_by?.username ? ` bởi ${currentPO.delivery_info.short_close.closed_by.username}` : ''}`}
+                        message={`Đơn đã đóng giao thiếu lúc ${formatVnDateTime(currentPO.delivery_info.short_close.closed_at)}${currentPO.delivery_info.short_close.closed_by?.username ? ` bởi ${currentPO.delivery_info.short_close.closed_by.username}` : ''}`}
                         description={`Lý do: ${currentPO.delivery_info.short_close.reason}`}
                     />
                 )}
@@ -1939,7 +1940,7 @@ const PurchasingPage: React.FC = () => {
                                                         </Tag>
                                                     ) 
                                                 },
-                                                { title: 'Ngày tạo', dataIndex: 'created_at', render: (t) => dayjs(t).format('DD/MM/YYYY HH:mm') },
+                                                { title: 'Ngày tạo', dataIndex: 'created_at', render: (t) => formatVnDateTime(t) },
                                                 { 
                                                     title: 'Tổng SL', 
                                                     render: (_, r) => {
@@ -2172,7 +2173,7 @@ const PurchasingPage: React.FC = () => {
                                                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                                                                     <span style={{ fontSize: '12px', color: '#888' }}>{pd.code}</span>
                                                                     <Tag color={pd.type === 'PRINT' ? 'blue' : 'purple'} style={{ margin: 0, fontSize: 10, lineHeight: '14px' }}>{pd.type}</Tag>
-                                                                    {pd.created_at && <span style={{ fontSize: '11px', color: '#bfbfbf' }}>{new Date(pd.created_at).toLocaleDateString('vi-VN')}</span>}
+                                                                    {pd.created_at && <span style={{ fontSize: '11px', color: '#bfbfbf' }}>{formatVnDate(pd.created_at)}</span>}
                                                                 </div>
                                                             </div>
                                                         </Select.Option>

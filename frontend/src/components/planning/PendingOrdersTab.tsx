@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import usePermission from '../../hooks/usePermission';
 import React, { useState } from 'react';
 import { Table, Button, Tag, Space, Modal, message, DatePicker, Input, Tooltip, Progress } from 'antd';
@@ -84,7 +85,7 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
                         note: 'Xuất kho từ Lập Kế Hoạch'
                     }));
                     const payload = {
-                        code: `PX-${order.order_code}-${dayjs().format('HHmm')}`,
+                        code: `PX-${order.order_code}-${formatVnDateTime(new Date(), '-', 'HHmm')}`,
                         date: new Date().toISOString(),
                         note: 'Xuất nhanh từ Planning Center',
                         delivery_address: order.shipping_address,

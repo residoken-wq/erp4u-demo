@@ -1,3 +1,4 @@
+import { formatVnDate } from '../../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Row, Col, Card, Statistic, Table, Tag, Alert } from 'antd';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
@@ -139,7 +140,7 @@ const DesignDashboard: React.FC = () => {
                                 { title: 'Đơn vị', dataIndex: 'school_name' },
                                 { title: 'Sản phẩm', dataIndex: 'product_type' },
                                 { title: 'Trạng thái', dataIndex: 'status', render: (t: string) => <Tag color="blue">{t}</Tag> },
-                                { title: 'Deadline', dataIndex: 'design_deadline', render: (t: string) => t ? new Date(t).toLocaleDateString() : '-' }
+                                { title: 'Deadline', dataIndex: 'design_deadline', render: (t: string) => t ? formatVnDate(t) : '-' }
                             ]}
                         />
                     </Card>

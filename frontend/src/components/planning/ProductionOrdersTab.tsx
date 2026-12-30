@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDateTime } from '../../utils/dateUtils';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -154,13 +155,13 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     if (isModalOpen) {
       form.resetFields();
       form.setFieldsValue({
-        code: prefillData?.code || `LSX-${dayjs().format('YYMMDD-HHmm')}`,
+        code: prefillData?.code || `LSX-${formatVnDateTime(new Date(), '-', 'YYMMDD-HHmm')}`,
         product_id: prefillData?.product_id ?? undefined,
         quantity: prefillData?.quantity ?? 1,
         pfo_id: prefillData?.pfo_id ?? undefined,
         so_code: prefillData?.so_code || '',
         assigned_supplier_id: prefillData?.assigned_supplier_id ?? undefined,
-        dateRange: [dayjs(), dayjs().add(7, 'day')],
+        dateRange: [vnCalendarDay(), vnCalendarDay().add(7, 'day')],
       });
     }
   }, [isModalOpen, prefillData, form]);
@@ -210,7 +211,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   };
 
   const handleSubmitCreate = async (values: any) => {
-    const startDate = values.dateRange?.[0]?.format('YYYY-MM-DD') || dayjs().format('YYYY-MM-DD');
+    const startDate = values.dateRange?.[0]?.format('YYYY-MM-DD') || vnCalendarDay().format('YYYY-MM-DD');
     const dueDate = values.dateRange?.[1]?.format('YYYY-MM-DD') || startDate;
 
     const validationError = getProductionOrderCreateValidationError({
@@ -317,7 +318,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     setConsumptionIdemKey('');
     consumptionForm.resetFields();
     consumptionForm.setFieldsValue({
-      consumption_date: dayjs(),
+      consumption_date: vnCalendarDay(),
     });
     fetchOrderConsumptions(order.id);
     await fetchOrderDetail(order.id);
@@ -353,7 +354,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       await api.post(`/production/orders/${orderId}/consumptions`, {
         consumption_date: values.consumption_date
           ? dayjs(values.consumption_date).format('YYYY-MM-DD')
-          : dayjs().format('YYYY-MM-DD'),
+          : vnCalendarDay().format('YYYY-MM-DD'),
         idempotency_key: idemKey,
         note: values.note ? String(values.note).trim() : undefined,
         items: [
@@ -368,7 +369,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       // Drawer đã đóng hoặc chuyển sang lệnh khác trong lúc gửi: không đụng form/dữ liệu của lệnh mới.
       if (detailSeqRef.current !== openSeq || detailOrderIdRef.current !== orderId) return;
       consumptionForm.resetFields();
-      consumptionForm.setFieldsValue({ consumption_date: dayjs() });
+      consumptionForm.setFieldsValue({ consumption_date: vnCalendarDay() });
       await fetchOrderConsumptions(orderId);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không thể ghi nhận tiêu hao NPL');
@@ -1047,7 +1048,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                           </Descriptions.Item>
                           <Descriptions.Item label="Thời điểm hoàn tất">
                             {detailOrder.completed_at
-                              ? dayjs(detailOrder.completed_at).format('DD/MM/YYYY HH:mm')
+                              ? formatVnDateTime(detailOrder.completed_at)
                               : '—'}
                           </Descriptions.Item>
                           {canViewCost && detailOrder.closed_cost && (
@@ -1107,7 +1108,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                           </Descriptions.Item>
                           <Descriptions.Item label="Thời điểm huỷ">
                             {detailOrder.cancelled_at
-                              ? dayjs(detailOrder.cancelled_at).format('DD/MM/YYYY HH:mm')
+                              ? formatVnDateTime(detailOrder.cancelled_at)
                               : '—'}
                           </Descriptions.Item>
                         </>

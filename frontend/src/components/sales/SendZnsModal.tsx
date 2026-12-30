@@ -1,3 +1,4 @@
+import { formatVnDate, formatVnDateTime } from '../../utils/dateUtils';
 import React, { useState, useEffect } from 'react';
 import { Modal, Input, Button, message, Alert, Card, Tag, Space, Spin, Radio } from 'antd';
 import { SendOutlined, CheckCircleOutlined, CloseCircleOutlined, MessageOutlined, LinkOutlined, PhoneOutlined, UserOutlined } from '@ant-design/icons';
@@ -6,7 +7,6 @@ import usePermission from '../../hooks/usePermission';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
 import { canFetchOrderZnsLog, canSendOrderZns } from '../../utils/premiumGuards';
-import dayjs from 'dayjs';
 
 interface Props {
   open: boolean;
@@ -269,7 +269,7 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
           <div><b>Khách hàng (name):</b> <b>{recipientName || 'Quý khách'}</b></div>
           <div><b>Số điện thoại (phone_number):</b> {phone || '-'}</div>
           <div><b>Tổng tiền (price):</b> <b style={{ color: '#cf1322' }}>{Number(order.total_amount || 0).toLocaleString()} ₫</b></div>
-          <div><b>Ngày đặt/xác nhận (date):</b> {dayjs(order.order_date || new Date()).format('DD/MM/YYYY')}</div>
+          <div><b>Ngày đặt/xác nhận (date):</b> {formatVnDate(order.order_date || new Date())}</div>
           <div><b>Trạng thái (status):</b> <Tag color="green">Giao dịch thành công</Tag></div>
           <div>
             <LinkOutlined /> <b>Link đơn hàng (order_id):</b>{' '}
@@ -300,7 +300,7 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
               )}
             </span>
             <span style={{ color: '#8c8c8c' }}>
-              {dayjs(latestLog.created_at).format('HH:mm DD/MM/YYYY')} ({latestLog.sent_by || 'System'})
+              {formatVnDateTime(latestLog.created_at, '-', 'HH:mm DD/MM/YYYY')} ({latestLog.sent_by || 'System'})
             </span>
           </div>
           {latestLog.msg_id && (

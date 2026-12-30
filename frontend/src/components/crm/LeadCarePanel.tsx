@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import { normalizeSignedUrlsForStorage } from '../../utils/privateFile';
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState } from 'react';
@@ -10,7 +11,6 @@ import { getAiErrorMessage } from '../../utils/aiErrorMessages';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
 import { getAiActionState } from '../../utils/premiumGuards';
-import dayjs from 'dayjs';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 
@@ -163,9 +163,9 @@ const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName 
                                                             {item.sender_type === 'STAFF' ? 'NV' : 'KH'}
                                                         </Tag>
                                                     </span>
-                                                    <Tooltip title={dayjs(item.created_at).format('DD/MM/YYYY HH:mm')}>
+                                                    <Tooltip title={formatVnDateTime(item.created_at)}>
                                                         <span style={{ fontSize: 11, color: '#999' }}>
-                                                            {dayjs(item.created_at).format('DD/MM HH:mm')}
+                                                            {formatVnDateTime(item.created_at, '-', 'DD/MM HH:mm')}
                                                         </span>
                                                     </Tooltip>
                                                 </div>

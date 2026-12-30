@@ -1,4 +1,4 @@
-import { timestampVN, todayVN } from '../common/business-date';
+import { timestampVN, todayVN, businessDateStartVN, businessFilterEndVN } from '../common/business-date';
 import { price as snapshotPrice } from '../common/cost-snapshot/snapshot';
 import { settleProductionCost } from './production-cost';
 import type { Charge } from '../common/cost-snapshot/settlement';
@@ -92,7 +92,6 @@ const PfoStatus = {
   RECONCILIATION: 'RECONCILIATION',
   CLOSED: 'CLOSED',
 } as const;
-import * as dayjs from 'dayjs';
 
 import { SystemService } from '../system/system.service';
 import {
@@ -1354,8 +1353,13 @@ export class InventoryService {
       .addOrderBy('tx.id', 'DESC')
       .take(SUPPLIER_TX_LIMIT + 1);
 
-    if (startDate) query.andWhere('tx.created_at >= :startDate', { startDate });
-    if (endDate) query.andWhere('tx.created_at <= :endDate', { endDate });
+    if (startDate) {
+      query.andWhere('tx.created_at >= :startDate', { startDate: businessDateStartVN(startDate) });
+    }
+    if (endDate) {
+      const { operator, bound } = businessFilterEndVN(endDate);
+      query.andWhere(`tx.created_at ${operator} :endDate`, { endDate: bound });
+    }
 
     const rows = await query.getMany();
     const transactions_truncated = rows.length > SUPPLIER_TX_LIMIT;
@@ -2861,7 +2865,7 @@ export class InventoryService {
       supplier_id: data.supplier_id || null,
       pfo_id: effectivePfoId,
       production_order_id: productionOrderId,
-      issue_date: data.issue_date || dayjs().format('YYYY-MM-DD'),
+      issue_date: data.issue_date || todayVN(),
       vehicle: data.vehicle || null,
       note: data.note || null,
       status: GoodsIssueStatus.DRAFT,
@@ -3324,7 +3328,7 @@ export class InventoryService {
     if (totalNplCost > 0 && gi.pfo_id) {
       const plan = await this.planningService?.findOne?.(gi.pfo_id);
       if (plan?.sales_order) {
-        const businessDate = gi.issue_date || dayjs().format('YYYY-MM-DD');
+        const businessDate = gi.issue_date || todayVN();
         const accounting = await this.financeService.resolveAccountingDate?.(businessDate, manager);
         let partnerName = gi.supplier?.name;
         if (!partnerName && gi.supplier_id && typeof supplierRepo?.findOne === 'function') {
@@ -3774,7 +3778,7 @@ export class InventoryService {
       production_order_id: params.productionOrderId,
       pfo_id: params.pfoId ?? null,
       supplier_id: params.supplierId ?? null,
-      issue_date: params.issueDate || dayjs().format('YYYY-MM-DD'),
+      issue_date: params.issueDate || todayVN(),
       note: params.note || `Xuất kho NPL khi bắt đầu lệnh ${params.productionOrderCode}`,
     });
     const savedGi = await giRepo.save(gi);
@@ -3908,7 +3912,7 @@ export class InventoryService {
         status: GoodsIssueStatus.DRAFT,
         pfo_id: req.pfo_id,
         supplier_id: supplierId,
-        issue_date: dayjs().format('YYYY-MM-DD'),
+        issue_date: todayVN(),
         note: params.note || `Xuất kho NPL theo yêu cầu #${req.id}`,
         client_request_id: clientRequestId,
         client_request_fingerprint: fingerprint,
@@ -4697,7 +4701,7 @@ export class InventoryService {
       }
     }
 
-    const businessDate = dayjs().format('YYYY-MM-DD');
+    const businessDate = todayVN();
     for (const source of expenses) {
       const returnedAmount = transactions.filter((tx) => tx.reference_code === source.reference_code &&
         tx.reference_type === 'GOODS_RETURN_NPL' && tx.status === 'COMPLETED')

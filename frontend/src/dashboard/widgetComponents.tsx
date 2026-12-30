@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Row, Col, Card, Statistic, Button, Typography, List, Avatar, Empty, Badge, Spin } from 'antd';
 import {
@@ -45,7 +46,7 @@ export const HeaderWidget: React.FC = () => {
                     Xin chào, {user?.full_name || 'User'}!
                 </Title>
                 <Text type="secondary">
-                    <ClockCircleOutlined /> {dayjs().format('dddd, DD/MM/YYYY')}
+                    <ClockCircleOutlined /> {vnCalendarDay().format('dddd, DD/MM/YYYY')}
                 </Text>
             </Col>
             <Col xs={24} sm={8} md={6} style={{ textAlign: 'right' }}>

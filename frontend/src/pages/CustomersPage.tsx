@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDate } from '../utils/dateUtils';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Alert, Table, Button, message, Card, Modal, Form, Input, InputNumber, Popconfirm, Space, Tag, Row, Col, Select, Tabs, Divider, DatePicker, Statistic, Tooltip } from 'antd';
 import { ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, SearchOutlined, AuditOutlined, MinusCircleOutlined, BranchesOutlined, HistoryOutlined, DollarOutlined, MessageOutlined, RobotOutlined } from '@ant-design/icons';
@@ -149,7 +150,7 @@ const CustomersPage: React.FC = () => {
     // Logic Filter & Calculate Revenue theo Năm
     const { filteredOrders, revenueStats } = useMemo(() => {
         // Nếu không chọn năm (null) => hiển thị ALL
-        const list = filterYear ? historyOrders.filter(o => dayjs(o.order_date).year() === filterYear.year()) : historyOrders;
+        const list = filterYear ? historyOrders.filter(o => vnCalendarDay(o.order_date).year() === filterYear.year()) : historyOrders;
 
         const stats = list.reduce((acc, curr) => ({
             total: acc.total + (Number(curr.total_amount) || 0),
@@ -307,7 +308,7 @@ const CustomersPage: React.FC = () => {
     ];
 
     const historyColumns = [
-        { title: 'Ngày Đơn', dataIndex: 'order_date', render: (t: any) => dayjs(t).format('DD/MM/YYYY') },
+        { title: 'Ngày Đơn', dataIndex: 'order_date', render: (t: any) => formatVnDate(t) },
         { title: 'Mã Đơn', dataIndex: 'order_code', render: (t: any) => <b>{t}</b> },
         { title: 'Trạng Thái', dataIndex: 'status', render: (t: any) => <Tag>{t}</Tag> },
         { title: 'Tổng Tiền', dataIndex: 'total_amount', align: 'right' as const, render: (v: any) => <b>{Number(v).toLocaleString()}</b> },

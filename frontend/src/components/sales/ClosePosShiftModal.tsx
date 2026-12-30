@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -280,10 +281,10 @@ const ClosePosShiftModal: React.FC<Props> = ({
               {summary.shift.cashier?.full_name || summary.shift.cashier?.username || `#${summary.shift.cashier_id}`}
             </Descriptions.Item>
             <Descriptions.Item label="Giờ mở ca">
-              {dayjs(summary.shift.opened_at).format('DD/MM/YYYY HH:mm')}
+              {formatVnDateTime(summary.shift.opened_at)}
             </Descriptions.Item>
             <Descriptions.Item label="Giờ đóng ca">
-              {summary.shift.closed_at ? dayjs(summary.shift.closed_at).format('DD/MM/YYYY HH:mm') : 'Chưa đóng'}
+              {summary.shift.closed_at ? formatVnDateTime(summary.shift.closed_at) : 'Chưa đóng'}
             </Descriptions.Item>
           </Descriptions>
 

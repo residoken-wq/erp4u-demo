@@ -1,3 +1,4 @@
+import { formatVnDate } from '../utils/dateUtils';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -643,7 +644,7 @@ const PortalDashboardPage: React.FC = () => {
                                                 </span>
                                             </div>
                                             <div style={S.orderDate}>
-                                                {new Date(order.order_date).toLocaleDateString('vi-VN')}
+                                                {formatVnDate(order.order_date)}
                                             </div>
                                         </div>
 

@@ -1,3 +1,4 @@
+import { formatVnDate } from '../utils/dateUtils';
 import usePendingActions from '../hooks/usePendingActions';
 import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Drawer, List, DatePicker, InputNumber, Checkbox, Radio, Typography, Tooltip, Tabs, Statistic, Avatar, Segmented, Dropdown, Menu } from 'antd';
@@ -709,7 +710,7 @@ const SuppliersPage: React.FC = () => {
                                                     dataSource={supplierPOs}
                                                     scroll={{ y: 400 }}
                                                     columns={[
-                                                        { title: 'Ngày', dataIndex: 'created_at', render: t => dayjs(t).format('DD/MM/YYYY') },
+                                                        { title: 'Ngày', dataIndex: 'created_at', render: t => formatVnDate(t) },
                                                         { title: 'PO Code', dataIndex: 'po_code', render: t => <b>{t}</b> },
                                                         { title: 'Trạng Thái', dataIndex: 'status', render: t => <Tag>{t}</Tag> },
                                                         { title: 'Tổng Tiền', dataIndex: 'total_amount', align: 'right', render: v => Number(v).toLocaleString() },
@@ -802,7 +803,7 @@ const SuppliersPage: React.FC = () => {
                             }}
                             columns={[
                                 { title: 'PO', dataIndex: 'po_code' },
-                                { title: 'Ngày', dataIndex: 'created_at', render: t => dayjs(t).format('DD/MM/YYYY') },
+                                { title: 'Ngày', dataIndex: 'created_at', render: t => formatVnDate(t) },
                                 { title: 'Tổng tiền', dataIndex: 'total_amount', align: 'right', render: v => Number(v).toLocaleString() },
                                 { title: 'Đã trả', dataIndex: 'paid_amount', align: 'right', render: v => Number(v).toLocaleString() },
                                 { title: 'Còn nợ', align: 'right', render: (t, r: any) => <b style={{ color: 'red' }}>{(Number(r.total_amount) - Number(r.paid_amount || 0)).toLocaleString()}</b> },

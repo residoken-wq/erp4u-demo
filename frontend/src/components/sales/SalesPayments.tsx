@@ -19,7 +19,7 @@ import { isOrderRefundItem, summarizeOrderPaymentHistory } from '../../utils/ord
 import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId.ts';
 import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { parseOverpaymentNote, buildOverpaymentNote } from '../../utils/overpaymentNote';
-import { formatInvoiceDate } from '../../utils/dateUtils';
+import { formatInvoiceDate, vnCalendarDay, formatVnDateTime } from '../../utils/dateUtils';
 import {
     computePaymentTransactionPreview,
     sanitizePermissionMessage,
@@ -74,7 +74,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const [amount, setAmount] = useState<number>(0);
     const [type, setType] = useState('DEPOSIT');
     const [note, setNote] = useState('');
-    const [date, setDate] = useState(dayjs());
+    const [date, setDate] = useState(vnCalendarDay());
     const [attachments, setAttachments] = useState<string[]>([]);
     const [overpaymentAction, setOverpaymentAction] = useState<'REFUND' | 'CREDIT'>('CREDIT');
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
@@ -88,7 +88,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     );
     const [isCreditModalOpen, setIsCreditModalOpen] = useState(false);
     const [creditAmount, setCreditAmount] = useState<number>(0);
-    const [creditDate, setCreditDate] = useState(dayjs());
+    const [creditDate, setCreditDate] = useState(vnCalendarDay());
     const [creditNote, setCreditNote] = useState('');
     const [creditRequestKey, setCreditRequestKey] = useState('');
     const [submittingCredit, setSubmittingCredit] = useState(false);
@@ -105,7 +105,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const attachmentSessionRef = useRef(0);
     const attachmentTxSeqRef = useRef<Map<number, number>>(new Map());
     const [reversingTx, setReversingTx] = useState<any>(null);
-    const [reverseDate, setReverseDate] = useState(dayjs());
+    const [reverseDate, setReverseDate] = useState(vnCalendarDay());
     const [reverseReason, setReverseReason] = useState('');
     const [reverseRequestKey, setReverseRequestKey] = useState('');
     const [submittingReverse, setSubmittingReverse] = useState(false);
@@ -277,7 +277,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     client_request_id: `${baseRequestId.slice(-57)}-refund`,
                     description: `[HOÀN TIỀN] Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
                     partner_name: customerName,
-                    date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+                    date: date ? date.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
                     cash_account_id: cashAccountId,
                 });
                 message.success(`Đã ghi nhận hoàn tiền ${formatCurrencyVND(excess)}!`);
@@ -294,7 +294,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             if (editingPayment) {
                 const draftChanges = {
                     amount,
-                    date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+                    date: date ? date.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
                     description: finalNote,
                     attachments,
                     cash_account_id: cashAccountId,
@@ -325,7 +325,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     refCode: orderCode,
                     note: finalNote,
                     customerName: customerName,
-                    date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+                    date: date ? date.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
                     attachments: attachments,
                     status: targetStatus,
                     cash_account_id: cashAccountId,
@@ -343,7 +343,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             setEditingPayment(null);
             setAmount(0);
             setNote('');
-            setDate(dayjs());
+            setDate(vnCalendarDay());
             setAttachments([]);
 
             await fetchHistory(); // Load lại history -> Tự động update realTimePaidAmount
@@ -361,7 +361,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const openCreditOffsetModal = () => {
         const maxAllow = Math.max(0, Math.min(creditSummary.credit_balance, remainingAmount));
         setCreditAmount(maxAllow);
-        setCreditDate(dayjs());
+        setCreditDate(vnCalendarDay());
         setCreditNote('');
         setCreditRequestKey(`offset-${orderId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
         setIsCreditModalOpen(true);
@@ -377,7 +377,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 orderCode,
                 customerId,
                 amount: Number(creditAmount),
-                date: creditDate ? creditDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+                date: creditDate ? creditDate.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
                 note: creditNote,
                 idempotencyKey: creditRequestKey,
             });
@@ -396,7 +396,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
     const openReverseModal = (tx: any) => {
         setReversingTx(tx);
-        setReverseDate(dayjs());
+        setReverseDate(vnCalendarDay());
         setReverseReason('');
         setReverseRequestKey(`reverse-${tx.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     };
@@ -407,7 +407,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         setSubmittingReverse(true);
         try {
             await api.post(`/finance/credit-offsets/by-transaction/${reversingTx.id}/reverse`, {
-                date: reverseDate ? reverseDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+                date: reverseDate ? reverseDate.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
                 reason: reverseReason.trim(),
                 idempotencyKey: reverseRequestKey,
             });
@@ -463,7 +463,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const handleOpenEdit = (item: any) => {
         setEditingPayment(item);
         setAmount(Number(item.allocated_amount ?? item.amount) || 0);
-        setDate(item.date ? dayjs(item.date) : (item.created_at ? dayjs(item.created_at) : dayjs()));
+        setDate(item.date ? dayjs(item.date) : (item.created_at ? vnCalendarDay(item.created_at) : vnCalendarDay()));
         setAttachments(item.attachments || []);
 
         const desc = item.description || '';
@@ -493,7 +493,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         setAmount(remain > 0 ? remain : 0);
         setNote('');
         setType('DEPOSIT');
-        setDate(dayjs());
+        setDate(vnCalendarDay());
         setAttachments([]);
         setCashAccountId(pickDefaultCashAccountId(cashAccounts));
         setPaymentRequestId(createPaymentRequestId(`so-pay-${orderId}`));
@@ -742,7 +742,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 size="small"
                 bordered
                 columns={[
-                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: any) => t ? `${formatInvoiceDate(t)} ${dayjs(t).isValid() ? dayjs(t).format('HH:mm') : ''}`.trim() : '-', width: 145 },
+                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: any) => t ? formatVnDateTime(t) : '-', width: 145 },
                     { title: 'Ngày TT', dataIndex: 'date', render: (t: any) => t ? formatInvoiceDate(t) : '-', width: 105 },
                     { 
                         title: 'Số tiền', 
@@ -1012,7 +1012,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             showTime
                             format="DD/MM/YYYY HH:mm"
                             value={date}
-                            onChange={(d) => setDate(d || dayjs())}
+                            onChange={(d) => setDate(d || vnCalendarDay())}
                             style={{ width: '100%' }}
                         />
                     </Form.Item>

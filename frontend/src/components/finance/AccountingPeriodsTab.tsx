@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -45,9 +46,9 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
   refreshKey,
   onChanged,
 }) => {
-  const [selectedYear, setSelectedYear] = useState<number>(dayjs().year());
+  const [selectedYear, setSelectedYear] = useState<number>(vnCalendarDay().year());
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string>(
-    dayjs().format('YYYY-MM'),
+    vnCalendarDay().format('YYYY-MM'),
   );
   const [periods, setPeriods] = useState<any[]>([]);
   const [detail, setDetail] = useState<any>(null);
@@ -273,7 +274,7 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
               <b>{r.locked_by || '—'}</b>
             </div>
             <div style={{ color: '#888' }}>
-              {dayjs(r.locked_at).format('DD/MM/YYYY HH:mm')}
+              {formatVnDateTime(r.locked_at)}
             </div>
           </div>
         ) : (
@@ -287,7 +288,7 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
           <div style={{ fontSize: 12 }}>
             <div>
               <b>{r.reopened_by || '—'}</b> (
-              {dayjs(r.reopened_at).format('DD/MM/YYYY HH:mm')})
+              {formatVnDateTime(r.reopened_at)})
             </div>
             {r.reopen_reason && (
               <div style={{ color: '#cf1322' }}>Lý do: {r.reopen_reason}</div>
@@ -570,7 +571,7 @@ const AccountingPeriodsTab: React.FC<AccountingPeriodsTabProps> = ({
                     style={{ marginBottom: 12 }}
                     message={`Kỳ ${selectedPeriodKey} đã bị khóa bởi ${detail.period.locked_by || '—'} lúc ${
                       detail.period.locked_at
-                        ? dayjs(detail.period.locked_at).format('DD/MM/YYYY HH:mm')
+                        ? formatVnDateTime(detail.period.locked_at)
                         : '—'
                     }`}
                     description={

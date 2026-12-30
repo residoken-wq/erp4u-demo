@@ -800,7 +800,7 @@ export class ProductionService {
               pfoId: order.pfo_id ?? null,
               supplierId: order.assigned_supplier_id ?? null,
               type: (order.assigned_supplier_id ? 'OUTSOURCING' : 'PRODUCTION') as any,
-              issueDate: dayjs().format('YYYY-MM-DD'),
+              issueDate: todayVN(),
               note: `Xuất kho NPL khi bắt đầu lệnh ${order.code}`,
               updatedBy: actorName,
               items: itemsToIssue,
@@ -2411,7 +2411,7 @@ export class ProductionService {
 
   async createAssignment(data: any) {
     const assignment = this.assignRepo.create({
-      code: data.code || `GC-${dayjs().format('YYMMDD')}-${randomCodeSuffix()}`,
+      code: data.code || `GC-${timestampVN().slice(2, 8)}-${randomCodeSuffix()}`,
       production_order_id: data.production_order_id || null,
       step_id: data.step_id || null,
       supplier_id: data.supplier_id,

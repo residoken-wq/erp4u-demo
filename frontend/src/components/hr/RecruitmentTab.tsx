@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import { listNotice, useTabList, type LimitedList } from './useTabList';
 import React, { useState, useEffect } from 'react';
 import { portalLink } from '../../utils/deepLink';
@@ -5,7 +6,6 @@ import { Tabs, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Selec
 import { PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, SendOutlined, CalendarOutlined, LoadingOutlined, CheckCircleOutlined, CloseCircleOutlined, RobotOutlined, PaperClipOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import { openFileUrl } from '../../utils/privateFile';
-import dayjs from 'dayjs';
 import RichTextEditor from '../common/RichTextEditor';
 import usePermission from '../../hooks/usePermission';
 
@@ -365,7 +365,7 @@ const RecruitmentTab: React.FC = () => {
                         rowKey="id"
                         columns={[
                             { title: 'Tên', dataIndex: 'name', key: 'name' },
-                            { title: 'Ngày tạo', dataIndex: 'applied_at', key: 'applied_at', render: val => val ? dayjs(val).format('DD/MM/YYYY HH:mm') : '-' },
+                            { title: 'Ngày tạo', dataIndex: 'applied_at', key: 'applied_at', render: val => val ? formatVnDateTime(val) : '-' },
                             { title: 'Vị trí', key: 'job', render: (_, record) => record.job_post?.title },
                             { title: 'Điểm chính thức', dataIndex: 'overall_score', key: 'score', render: val => val != null ? <Tag color={val >= 7 ? 'green' : 'red'}>{val}</Tag> : '-' },
                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: val => <Tag color="geekblue">{val}</Tag> },
@@ -423,7 +423,7 @@ const RecruitmentTab: React.FC = () => {
                         rowKey="id"
                         columns={[
                             { title: 'Ứng viên', key: 'candidate', render: (_, record) => record.candidate?.name },
-                            { title: 'Thời gian', dataIndex: 'scheduled_at', key: 'scheduled_at', render: val => dayjs(val).format('HH:mm DD/MM/YYYY') },
+                            { title: 'Thời gian', dataIndex: 'scheduled_at', key: 'scheduled_at', render: val => formatVnDateTime(val, '-', 'HH:mm DD/MM/YYYY') },
                             { title: 'Hình thức', key: 'loc', render: (_, record) => record.meeting_link ? <a href={record.meeting_link} target="_blank" rel="noreferrer">Online</a> : record.location },
                             { title: 'Người PV', dataIndex: 'hr_interviewer', key: 'hr' },
                             { title: 'Ket quả', dataIndex: 'result_status', key: 'status', render: val => <Tag color={val === 'PASS' ? 'green' : (val === 'FAIL' ? 'red' : 'default')}>{val}</Tag> }
@@ -618,7 +618,7 @@ const RecruitmentTab: React.FC = () => {
                 {emailPreview && (
                     <Space direction="vertical" style={{ width: '100%' }}>
                         {emailPreview.lastSentAt && (
-                            <Alert type="warning" showIcon message={`Đã gửi email cho ứng viên này lúc ${dayjs(emailPreview.lastSentAt).format('DD/MM/YYYY HH:mm')}. Kiểm tra trước khi gửi lại.`} />
+                            <Alert type="warning" showIcon message={`Đã gửi email cho ứng viên này lúc ${formatVnDateTime(emailPreview.lastSentAt)}. Kiểm tra trước khi gửi lại.`} />
                         )}
                         <div><Text strong>Người nhận</Text> {emailPreview.to}</div>
                         <div><Text strong>Tiêu đề</Text> {emailPreview.subject}</div>

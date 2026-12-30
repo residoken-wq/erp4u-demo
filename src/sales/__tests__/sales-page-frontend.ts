@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { compileFunction } from 'node:vm';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 import dayjs = require('dayjs');
-import { toBusinessDate } from '../../common/business-date';
 import type { SalesPageQuery } from '../sales-page';
 
 // tsconfig CommonJS của BE không hỗ trợ import có đuôi .ts như các hàm FE.
@@ -18,13 +17,14 @@ function frontend(file: string, dependencies: Record<string, unknown>) {
     return exports;
 }
 
-const filters = frontend('salesOrderFilters.ts', { './salesOrderStatus.ts': frontend('salesOrderStatus.ts', {}) });
+const filters = frontend('salesOrderFilters.ts', {
+    './salesOrderStatus.ts': frontend('salesOrderStatus.ts', {}),
+    './dateUtils.ts': frontend('dateUtils.ts', {}),
+});
 const { calculateSalesKpiMetrics } = frontend('salesKpi.ts', { './salesOrderFilters.ts': filters });
 
 export function salesPageFrontend(orders: any[], filter: SalesPageQuery) {
-    // CI có thể dùng UTC. Đưa ngày lịch hiển thị tại Việt Nam cho dayjs.
-    const rows = orders.map(o => ({ ...o, order_date: toBusinessDate(o.order_date) }));
-    const matches = filters.searchOrders(rows, filter.q, [
+    const matches = filters.searchOrders(orders, filter.q, [
         filter.from ? dayjs(filter.from) : null, filter.to ? dayjs(filter.to) : null,
     ]);
     const groups = filters.countGroups(matches);

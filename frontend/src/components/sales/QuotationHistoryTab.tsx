@@ -1,3 +1,4 @@
+import { formatVnDate, formatVnDateTime } from '../../utils/dateUtils';
 import React from 'react';
 import { Table, Tag } from 'antd';
 import dayjs from 'dayjs';
@@ -32,7 +33,7 @@ const QuotationHistoryTab: React.FC<Props> = ({ revisions, products, customers }
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
                                 <div><b>Mã:</b> <Tag color="blue">{firstQuote.order_code}</Tag></div>
                                 <div><b>Khách hàng:</b> {customers.find((c: any) => c.id === firstQuote.customer_id)?.name || firstQuote.customer_name || '-'}</div>
-                                <div><b>Ngày:</b> {firstQuote.order_date ? dayjs(firstQuote.order_date).format('DD/MM/YYYY') : '-'}</div>
+                                <div><b>Ngày:</b> {firstQuote.order_date ? formatVnDate(firstQuote.order_date) : '-'}</div>
                                 <div><b>Tổng tiền:</b> <span style={{ color: 'red', fontWeight: 600 }}>{Number(firstQuote.total_amount || 0).toLocaleString()} ₫</span></div>
                             </div>
                         );
@@ -55,7 +56,7 @@ const QuotationHistoryTab: React.FC<Props> = ({ revisions, products, customers }
                             <div style={{ padding: 10, background: '#fafafa' }}>
                                 <div style={{ marginBottom: 10, display: 'flex', gap: 15, flexWrap: 'wrap' }}>
                                     <span><b>Mã:</b> {snapshot.order_code}</span>
-                                    <span><b>Ngày đặt:</b> {snapshot.order_date ? dayjs(snapshot.order_date).format('DD/MM/YYYY') : '-'}</span>
+                                    <span><b>Ngày đặt:</b> {snapshot.order_date ? formatVnDate(snapshot.order_date) : '-'}</span>
                                     <span><b>Ngày giao:</b> {snapshot.delivery_date ? dayjs(snapshot.delivery_date).format('DD/MM/YYYY') : '-'}</span>
                                 </div>
                                 {snapshot.note && <div style={{ marginBottom: 10, fontStyle: 'italic', color: '#666' }}>Ghi chú: {snapshot.note}</div>}
@@ -90,7 +91,7 @@ const QuotationHistoryTab: React.FC<Props> = ({ revisions, products, customers }
                 }}
                 columns={[
                     { title: 'Version', dataIndex: 'version_number', width: 80, render: (v: number) => <Tag color="geekblue">v{v}</Tag> },
-                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: string) => dayjs(t).format('DD/MM/YYYY HH:mm') },
+                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: string) => formatVnDateTime(t) },
                     { title: 'Người tạo', dataIndex: 'created_by', render: (v: any) => formatRevisionCreator(v) },
                     {
                         title: 'Tổng tiền',

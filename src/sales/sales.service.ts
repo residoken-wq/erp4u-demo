@@ -11,7 +11,7 @@ import { loadParts } from '../common/cost-snapshot/load-parts';
 import { computeContractOrderHash, isContractStale, resolveContractCode } from './contract.helper';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { businessDateStartVN, dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
+import { businessDateStartVN, dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN, yearBoundsVN } from '../common/business-date';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, orderPaymentCents, receiptCodes, matchOrderAllocation, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import {
     computeOrderReceivableFromPayments,
@@ -2454,11 +2454,15 @@ export class SalesService {
             .leftJoinAndSelect('order.customer', 'customer')
             .leftJoinAndSelect('order.assigned_to', 'assigned_to');
 
+        const month = Number(filters.month);
+        const hasMonth = Number.isInteger(month) && month >= 1 && month <= 12;
         if (filters.year) {
-            query.andWhere('EXTRACT(YEAR FROM order.order_date) = :year', { year: filters.year });
-        }
-        if (filters.month && filters.month > 0 && filters.month <= 12) {
-            query.andWhere('EXTRACT(MONTH FROM order.order_date) = :month', { month: filters.month });
+            const { start, end } = hasMonth
+                ? monthBoundsVN(Number(filters.year), month)
+                : yearBoundsVN(filters.year);
+            query.andWhere('order.order_date >= :start AND order.order_date < :nextStart', {
+                start, nextStart: new Date(end.getTime() + 1),
+            });
         }
         if (filters.paymentStatus) {
             query.andWhere('order.payment_status = :paymentStatus', { paymentStatus: filters.paymentStatus });
@@ -2471,7 +2475,11 @@ export class SalesService {
         }
 
         query.orderBy('order.order_date', 'DESC');
-        const orders = await query.getMany();
+        const rows = await query.getMany();
+        // Without a year the same calendar month may span multiple reporting years.
+        const orders = hasMonth && !filters.year
+            ? rows.filter(order => Number(toBusinessDate(order.order_date).slice(5, 7)) === month)
+            : rows;
 
         // Map over orders to include payment info via unified receivable helper
         const { receivables } = await this.loadOrdersPaymentInfo(orders);
@@ -4668,7 +4676,7 @@ export class SalesService {
                 
                 <div style="background: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0;">
                     <p><b>Mã Phiếu Xuất:</b> ${esc(delivery.code)}</p>
-                    <p><b>Ngày Giao:</b> ${esc(new Date(delivery.delivery_date).toLocaleDateString('vi-VN'))}</p>
+                    <p><b>Ngày Giao:</b> ${esc(new Date(delivery.delivery_date).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }))}</p>
                     <p><b>Người Nhận:</b> ${esc(delivery.contact_name)} (${esc(delivery.contact_phone)})</p>
                     <p><b>Địa Chỉ:</b> ${esc(delivery.delivery_address)}</p>
                 </div>
@@ -6389,6 +6397,13 @@ export class SalesService {
         const ddmmyyyy = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
         if (ddmmyyyy) {
             return `${ddmmyyyy[1].padStart(2, '0')}/${ddmmyyyy[2].padStart(2, '0')}/${ddmmyyyy[3]}`;
+        }
+        if (d instanceof Date || /T.*(?:Z|[+-]\d{2}:?\d{2})$/.test(trimmed)) {
+            try {
+                return toBusinessDate(d instanceof Date ? d : trimmed).split('-').reverse().join('/');
+            } catch {
+                return trimmed;
+            }
         }
         const yyyymmdd = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
         if (yyyymmdd) {

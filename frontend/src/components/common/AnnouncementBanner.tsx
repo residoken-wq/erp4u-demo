@@ -1,9 +1,9 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useState, useEffect, useRef } from 'react';
 import { pendingRequest } from '../../utils/pendingRequest';
 import SafeHtml from './SafeHtml';
 import { Alert, Button, Modal, List, Typography, Tag, Space, Badge } from 'antd';
 import { NotificationOutlined, CheckOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import api from '../../utils/api';
 import { brandColors } from '../../theme/brand';
 
@@ -190,7 +190,7 @@ const AnnouncementBanner: React.FC = () => {
                                 {TYPE_LABELS[selectedAnnouncement.type]}
                             </Tag>
                             <span style={{ color: '#999' }}>
-                                {dayjs(selectedAnnouncement.created_at).format('DD/MM/YYYY HH:mm')}
+                                {formatVnDateTime(selectedAnnouncement.created_at)}
                             </span>
                         </Space>
                         <SafeHtml
@@ -226,7 +226,7 @@ const AnnouncementBanner: React.FC = () => {
                                     }
                                     description={
                                         <span style={{ color: '#999', fontSize: 12 }}>
-                                            {dayjs(item.created_at).format('DD/MM/YYYY HH:mm')}
+                                            {formatVnDateTime(item.created_at)}
                                         </span>
                                     }
                                 />

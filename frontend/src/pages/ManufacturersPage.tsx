@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
@@ -577,7 +578,7 @@ const ManufacturersPage: React.FC = () => {
                                             dataSource={supplierTransactions} 
                                             rowKey="id"
                                             columns={[
-                                                { title: 'Thời gian', dataIndex: 'created_at', render: v => dayjs(v).format('DD/MM/YYYY HH:mm') },
+                                                { title: 'Thời gian', dataIndex: 'created_at', render: v => formatVnDateTime(v) },
                                                 { title: 'Mã NPL', dataIndex: ['material', 'code'] },
                                                 { title: 'Giao dịch', dataIndex: 'type', render: v => {
                                                     if (v === 'RECEIVE_NPL') return <Tag color="green">Nhận NPL</Tag>;

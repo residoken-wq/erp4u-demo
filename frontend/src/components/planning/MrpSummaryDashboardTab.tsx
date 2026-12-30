@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import React, { useState, useEffect } from 'react';
 import { Card, Table, Select, DatePicker, Button, Tabs, Row, Col, Typography, Space, Tag, message } from 'antd';
 import { SearchOutlined, AppstoreOutlined, ScissorOutlined } from '@ant-design/icons';
@@ -19,7 +20,7 @@ const MrpSummaryDashboardTab: React.FC<MrpSummaryDashboardTabProps> = ({ isMobil
     const [customerList, setCustomerList] = useState<string[]>([]);
     
     // Filters
-    const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([dayjs().startOf('month'), dayjs().endOf('month')]);
+    const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([vnCalendarDay().startOf('month'), vnCalendarDay().endOf('month')]);
     const [selectedCustomers, setSelectedCustomers] = useState<string[]>([]);
 
     const fetchData = async () => {

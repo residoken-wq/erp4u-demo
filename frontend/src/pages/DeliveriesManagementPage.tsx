@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDateTime } from '../utils/dateUtils';
 import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import { 
@@ -202,13 +203,13 @@ const DeliveriesManagementPage: React.FC = () => {
     // Quick Date Presets
     const handleSetDatePreset = (preset: 'today' | 'week' | 'month' | 'last_month' | 'all') => {
         if (preset === 'today') {
-            setDateRange([dayjs().startOf('day'), dayjs().endOf('day')]);
+            setDateRange([vnCalendarDay().startOf('day'), vnCalendarDay().endOf('day')]);
         } else if (preset === 'week') {
-            setDateRange([dayjs().subtract(7, 'day').startOf('day'), dayjs().endOf('day')]);
+            setDateRange([vnCalendarDay().subtract(7, 'day').startOf('day'), vnCalendarDay().endOf('day')]);
         } else if (preset === 'month') {
-            setDateRange([dayjs().startOf('month'), dayjs().endOf('month')]);
+            setDateRange([vnCalendarDay().startOf('month'), vnCalendarDay().endOf('month')]);
         } else if (preset === 'last_month') {
-            const lastMonth = dayjs().subtract(1, 'month');
+            const lastMonth = vnCalendarDay().subtract(1, 'month');
             setDateRange([lastMonth.startOf('month'), lastMonth.endOf('month')]);
         } else if (preset === 'all') {
             setDateRange(null);
@@ -450,7 +451,7 @@ const DeliveriesManagementPage: React.FC = () => {
                         <b style={{ color: '#0f172a' }}>{r.delivery_date ? dayjs(r.delivery_date).format('DD/MM/YYYY') : '-'}</b>
                     </div>
                     <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                        Tạo: {dayjs(r.created_at).format('DD/MM/YY HH:mm')}
+                        Tạo: {formatVnDateTime(r.created_at, '-', 'DD/MM/YY HH:mm')}
                     </div>
                 </div>
             )
@@ -970,7 +971,7 @@ const DeliveriesManagementPage: React.FC = () => {
                                 {ghtkTimelineData.timeline.map((t: any, idx: number) => (
                                     <div key={idx} style={{ display: 'flex', gap: 12, marginBottom: 12, borderLeft: '2px solid #008444', paddingLeft: 10 }}>
                                         <div style={{ fontSize: 11, color: '#888', minWidth: 110 }}>
-                                            {dayjs(t.time).format('DD/MM/YYYY HH:mm')}
+                                            {formatVnDateTime(t.time)}
                                         </div>
                                         <div style={{ fontSize: 12, fontWeight: 500, color: '#1e293b' }}>
                                             {t.status}

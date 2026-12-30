@@ -1,3 +1,4 @@
+import { formatVnDate } from '../../utils/dateUtils';
 import React, { useState } from 'react';
 import { Steps, Card, Button, Divider, Upload, message, Typography, Descriptions, Row, Col, Tag, Modal, Input, Alert } from 'antd';
 import { UploadOutlined, CheckCircleOutlined, SyncOutlined } from '@ant-design/icons';
@@ -154,7 +155,7 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
                             <Descriptions.Item label="Màu nền">{order.background_color}</Descriptions.Item>
                             <Descriptions.Item label="Màu chữ in">{order.print_text_color}</Descriptions.Item>
                             <Descriptions.Item label="Nguồn Logo">{order.logo_source}</Descriptions.Item>
-                            <Descriptions.Item label="Deadline TK">{order.design_deadline ? new Date(order.design_deadline).toLocaleDateString() : '-'}</Descriptions.Item>
+                            <Descriptions.Item label="Deadline TK">{order.design_deadline ? formatVnDate(order.design_deadline) : '-'}</Descriptions.Item>
                             <Descriptions.Item label="Nội dung cần in" span={2}>{order.print_content?.details || '-'}</Descriptions.Item>
                             <Descriptions.Item label="Ghi chú" span={2}>{order.notes || '-'}</Descriptions.Item>
                         </Descriptions>

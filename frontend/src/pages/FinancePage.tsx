@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../utils/dateUtils';
 import EmptyOptionsHint, { type OptionsState } from '../components/common/EmptyOptionsHint';
 import { resolveVoucherAttempt, type VoucherAttempt } from '../utils/paymentRequestId';
 import { defaultExternalOrder, orderKind } from '../utils/orderVoucher';
@@ -122,7 +123,7 @@ const FinancePage: React.FC = () => {
     const [pendingPurchaseReturnCount, setPendingPurchaseReturnCount] = useState<number>();
     const badgeRequest = useRef(0);
     const [purchaseReturnsUnavailableMessage, setPurchaseReturnsUnavailableMessage] = useState<string | null>(null);
-    const [filterMonth, setFilterMonth] = useState(dayjs());
+    const [filterMonth, setFilterMonth] = useState(vnCalendarDay());
     const [pageSize, setPageSize] = useState<number>(10); // <--- State for Page Size
 
     const [formTrans] = Form.useForm();
@@ -168,7 +169,7 @@ const FinancePage: React.FC = () => {
     // --- REPORT STATE ---
     const [reportData, setReportData] = useState<any>({ transactions: [], summary: { income: 0, expense: 0, profit: 0 } });
     const [reportType, setReportType] = useState<'MONTH' | 'YEAR'>('MONTH');
-    const [reportFilter, setReportFilter] = useState(dayjs());
+    const [reportFilter, setReportFilter] = useState(vnCalendarDay());
     const [isAccountingModalOpen, setIsAccountingModalOpen] = useState(false);
     const [accountingTrans, setAccountingTrans] = useState<any>(null);
     const [formAccounting] = Form.useForm();
@@ -474,7 +475,7 @@ const FinancePage: React.FC = () => {
             record.cash_account?.type === 'UNCLASSIFIED' ||
             record.cash_account?.is_system;
         formApprove.setFieldsValue({
-            date: dayjs(),
+            date: vnCalendarDay(),
             paymentMethod: 'TIỀN MẶT',
             cash_account_id: isUnclassifiedAcc
                 ? pickDefaultCashAccountId(cashAccounts)
@@ -1323,7 +1324,7 @@ const FinancePage: React.FC = () => {
                                             <Card title="Biểu đồ Thu / Chi theo Tháng" bordered={false} style={{ borderRadius: 12 }}>
                                                 <Column
                                                     data={reportData.transactions.reduce((acc: any[], t: any) => {
-                                                        const month = dayjs(t.date).format('MM/YYYY');
+                                                        const month = vnCalendarDay(t.date).format('MM/YYYY');
                                                         const type = t.type === 'INCOME' ? 'Thu' : 'Chi';
 
                                                         // Chart expects array of objects
@@ -1762,7 +1763,7 @@ const FinancePage: React.FC = () => {
                     form={formTrans}
                     layout="vertical"
                     onValuesChange={changes => Object.keys(changes).forEach(key => changedTransactionFields.current.add(key))}
-                    onFinish={handleSaveTrans} initialValues={{ date: dayjs(), type: activeTab === 'EXPENSE' ? 'EXPENSE' : 'INCOME' }}>
+                    onFinish={handleSaveTrans} initialValues={{ date: vnCalendarDay(), type: activeTab === 'EXPENSE' ? 'EXPENSE' : 'INCOME' }}>
 
                     <Form.Item name="type" label="Loại phiếu" rules={[{ required: true }]}>
                         <Radio.Group

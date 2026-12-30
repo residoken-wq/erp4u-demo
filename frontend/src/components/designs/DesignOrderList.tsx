@@ -1,3 +1,4 @@
+import { formatVnDate } from '../../utils/dateUtils';
 import React, { useState, useEffect } from 'react';
 import { Table, Button, Space, Tag, Input, Select, Modal, message, Popconfirm, Alert } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
@@ -85,7 +86,7 @@ const DesignOrderList: React.FC = () => {
                 return <Tag color={color}>{t}</Tag>;
             }
         },
-        { title: 'Deadline TK', dataIndex: 'design_deadline', render: (t: string) => t ? new Date(t).toLocaleDateString() : '-' },
+        { title: 'Deadline TK', dataIndex: 'design_deadline', render: (t: string) => t ? formatVnDate(t) : '-' },
         { title: 'Người phụ trách', dataIndex: ['designer', 'full_name'], render: (t: string) => t || '-' },
         {
             title: 'Thao tác',

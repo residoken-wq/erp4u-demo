@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Select, Space, Spin, message } from 'antd';
 import api from '../../utils/api';
@@ -16,11 +17,11 @@ export default function SalesTargetEditor({ users, onSaved }: {
     users: SalesUser[];
     onSaved: (year: number, month: number) => void;
 }) {
-    const today = new Date();
+    const today = vnCalendarDay();
     const [open, setOpen] = useState(false);
     const [userId, setUserId] = useState<number>();
-    const [year, setYear] = useState<number | null>(today.getFullYear());
-    const [month, setMonth] = useState(today.getMonth() + 1);
+    const [year, setYear] = useState<number | null>(today.year());
+    const [month, setMonth] = useState(today.month() + 1);
     const [result, setResult] = useState<{ year: number; targets: SalesTarget[] }>();
     const [error, setError] = useState(false);
     const [attempt, setAttempt] = useState(0);

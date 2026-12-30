@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useState } from 'react';
 import { List, Button, Input, Popconfirm, Typography, Tooltip, Empty, Spin } from 'antd';
 import {
@@ -8,7 +9,6 @@ import {
   CheckOutlined,
   CloseOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import type { ConversationItem } from './copilotApi';
 
 const { Text } = Typography;
@@ -143,7 +143,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
                             {item.title || 'Hội thoại không tên'}
                           </Text>
                           <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                            {dayjs(item.updated_at).format('DD/MM/YYYY HH:mm')}
+                            {formatVnDateTime(item.updated_at)}
                           </div>
                         </div>
                       </div>

@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   Modal,
@@ -14,7 +15,6 @@ import {
   Typography,
 } from 'antd';
 import { RobotOutlined, PlusOutlined, DeleteOutlined, ShoppingCartOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import usePermission from '../../hooks/usePermission';
 import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { confirmDraft } from '../copilot/draftApi';
@@ -52,7 +52,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
         supplier_id: initialPayload.supplier_id || undefined,
         note: initialPayload.note || '',
         expected_delivery_date: initialPayload.expected_delivery_date
-          ? dayjs(initialPayload.expected_delivery_date)
+          ? vnCalendarDay(initialPayload.expected_delivery_date)
           : undefined,
       });
 

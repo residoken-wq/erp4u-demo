@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../utils/dateUtils';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Card, Table, Typography, DatePicker, Select, Space, Row, Col, Statistic, Button, message } from 'antd';
 import { PrinterOutlined, DollarOutlined, AreaChartOutlined, FallOutlined } from '@ant-design/icons';
@@ -9,7 +10,7 @@ const { RangePicker } = DatePicker;
 const PrintReportDashboard: React.FC = () => {
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
-    const [dateRange, setDateRange] = useState<any>([dayjs().startOf('month'), dayjs().endOf('month')]);
+    const [dateRange, setDateRange] = useState<any>([vnCalendarDay().startOf('month'), vnCalendarDay().endOf('month')]);
 
     useEffect(() => {
         fetchData();

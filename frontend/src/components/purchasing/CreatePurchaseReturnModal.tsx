@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -107,7 +108,7 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
 
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
-  const [returnDate, setReturnDate] = useState<dayjs.Dayjs>(dayjs());
+  const [returnDate, setReturnDate] = useState<dayjs.Dayjs>(vnCalendarDay());
   const [settlementMethod, setSettlementMethod] =
     useState<PurchaseReturnSettlementMethod>(
       returnType === 'OUTSOURCING_MATERIAL_RETURN'
@@ -125,7 +126,7 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
       setReason('');
       setNote('');
       setVatAdjustCode('');
-      setReturnDate(dayjs());
+      setReturnDate(vnCalendarDay());
       return;
     }
 
@@ -906,7 +907,7 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
             <DatePicker
               style={{ width: '100%' }}
               value={returnDate}
-              onChange={(d) => setReturnDate(d || dayjs())}
+              onChange={(d) => setReturnDate(d || vnCalendarDay())}
               format="DD/MM/YYYY"
             />
           </div>

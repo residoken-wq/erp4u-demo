@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Form, Input, Button, Card, message, Alert, Row, Col, Tag, Table, Switch, Checkbox, Space, Tooltip, Typography, Divider } from 'antd';
 import { ReloadOutlined, SaveOutlined, SendOutlined, CheckCircleOutlined, CloseCircleOutlined, MessageOutlined, KeyOutlined, ApiOutlined, HistoryOutlined } from '@ant-design/icons';
@@ -8,7 +9,6 @@ import {
   isZnsSecretKeyRequired,
   resolveZnsSecretState,
 } from '../../utils/znsConfig';
-import dayjs from 'dayjs';
 
 const { Text } = Typography;
 
@@ -386,7 +386,7 @@ export const ZnsConfigTab: React.FC = () => {
               title: 'Thời gian',
               dataIndex: 'created_at',
               width: 130,
-              render: (d: string) => dayjs(d).format('DD/MM/YYYY HH:mm'),
+              render: (d: string) => formatVnDateTime(d),
             },
             {
               title: 'Loại tin / Mẫu',

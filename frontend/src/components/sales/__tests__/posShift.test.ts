@@ -1,3 +1,4 @@
+import * as dateUtils from '../../../utils/dateUtils.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -487,6 +488,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     antd,
     '@ant-design/icons': icons,
     'react-router-dom': { useNavigate: () => () => {} },
+    '../utils/dateUtils': dateUtils,
     dayjs: (d?: any) => ({ format: () => (d ? '09/12 08:00' : '09/12/2026 08:00') }),
     '../utils/api': apiMock,
     '../hooks/usePendingActions': () => ({
@@ -748,6 +750,7 @@ test('ClosePosShiftModal calculates difference from denominations, sends close_r
       react: React,
       antd,
       '@ant-design/icons': icons,
+      '../../utils/dateUtils': dateUtils,
       dayjs: () => ({ format: () => '09/12/2026 08:00' }),
       '../../utils/api': {
         get: async () => ({ data: summaryPayload }),

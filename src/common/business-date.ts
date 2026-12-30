@@ -202,3 +202,11 @@ export function yearBoundsVN(year: number | string): BusinessDateBounds {
   const yyyy = String(y).padStart(4, '0');
   return dateBoundsVN(`${yyyy}-01-01`, `${yyyy}-12-31`);
 }
+
+/** A calendar end date includes the entire VN day. Explicit instants stay inclusive. */
+export function businessFilterEndVN(value: string): { operator: '<' | '<='; bound: Date } {
+  if (DATE_PATTERN.test(value)) {
+    return { operator: '<', bound: dayBoundsVN(shiftBusinessDate(value, 1)).start };
+  }
+  return { operator: '<=', bound: businessDateStartVN(value) };
+}

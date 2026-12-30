@@ -1,3 +1,4 @@
+import { businessDateStartVN, businessFilterEndVN } from '../common/business-date';
 import { Injectable, OnModuleInit, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -199,11 +200,11 @@ export class RbacAccessLogService implements OnModuleInit {
       .addSelect('(ARRAY_AGG(DISTINCT log.ip) FILTER (WHERE log.ip IS NOT NULL))[1:5]', 'ips');
 
     if (from) {
-      query = query.andWhere('log.created_at >= :from', { from: new Date(from) });
+      query = query.andWhere('log.created_at >= :from', { from: businessDateStartVN(from) });
     }
     if (to) {
-      const toDate = to.length <= 10 ? new Date(`${to}T23:59:59.999Z`) : new Date(to);
-      query = query.andWhere('log.created_at <= :to', { to: toDate });
+      const { operator, bound } = businessFilterEndVN(to);
+      query = query.andWhere(`log.created_at ${operator} :to`, { to: bound });
     }
     if (decision && decision !== 'ALL') {
       query = query.andWhere('log.decision = :decision', { decision });

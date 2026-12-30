@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import {
   Button,
@@ -14,7 +15,6 @@ import {
   ReloadOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import {
@@ -137,7 +137,7 @@ const FinanceSalesReturnsTab: React.FC<Props> = ({
       title: 'Ngày nhận kho',
       dataIndex: 'received_at',
       width: 135,
-      render: (d: string) => (d ? dayjs(d).format('DD/MM/YYYY HH:mm') : '—'),
+      render: (d: string) => (d ? formatVnDateTime(d) : '—'),
     },
     {
       title: 'Thao tác',

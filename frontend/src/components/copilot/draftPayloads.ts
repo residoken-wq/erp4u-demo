@@ -1,3 +1,4 @@
+import { toVnDateString } from '../../utils/dateUtils.ts';
 /**
  * Hàm thuần chuẩn hoá và xây dựng payload xác nhận nháp AI (Task P9c1-r2)
  *
@@ -30,12 +31,10 @@ export function buildPurchaseOrderDraftPayload(values: any): Record<string, any>
 
   if (values?.expected_delivery_date) {
     const raw = values.expected_delivery_date;
-    if (typeof raw === 'string') {
-      result.expected_delivery_date = raw.slice(0, 10);
-    } else if (raw && typeof raw.format === 'function') {
+    if (typeof raw.format === 'function') {
       result.expected_delivery_date = raw.format('YYYY-MM-DD');
     } else {
-      result.expected_delivery_date = String(raw).slice(0, 10);
+      result.expected_delivery_date = toVnDateString(raw);
     }
   }
 
@@ -148,12 +147,12 @@ export function buildQuotationDraftPayload(
     order_date: formValues?.order_date
       ? (typeof formValues.order_date.format === 'function'
           ? formValues.order_date.format('YYYY-MM-DD')
-          : String(formValues.order_date).slice(0, 10))
+          : toVnDateString(formValues.order_date))
       : null,
     delivery_date: formValues?.delivery_date
       ? (typeof formValues.delivery_date.format === 'function'
           ? formValues.delivery_date.format('YYYY-MM-DD')
-          : String(formValues.delivery_date).slice(0, 10))
+          : toVnDateString(formValues.delivery_date))
       : null,
     total_amount: totalAmount,
     is_quotation: true,

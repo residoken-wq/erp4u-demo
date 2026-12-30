@@ -123,8 +123,8 @@ describe('InventoryService (cov18 rejection & boundary cases)', () => {
     const svc = makeService({ supplierStockRepo, supplierTxRepo });
 
     const res = await svc.getSupplierStocks(3, '2026-01-01', '2026-12-31');
-    expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at >= :startDate', { startDate: '2026-01-01' });
-    expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at <= :endDate', { endDate: '2026-12-31' });
+    expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at >= :startDate', { startDate: new Date('2025-12-31T17:00:00Z') });
+    expect(qb.andWhere).toHaveBeenCalledWith('tx.created_at < :endDate', { endDate: new Date('2026-12-31T17:00:00Z') });
     expect(res).toEqual({
       stocks: [{ supplier_id: 3 }],
       transactions: [{ id: 9 }],

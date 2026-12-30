@@ -9,7 +9,7 @@ import { PlusOutlined, ReloadOutlined, DollarOutlined, SearchOutlined, BellOutli
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
-import { formatVnDate } from '../utils/dateUtils';
+import { formatVnDate, vnCalendarDay } from '../utils/dateUtils';
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
 import { salesGroups, statusOptions, type SalesGroup } from '../utils/salesOrderFilters';
 import { createSalesPageGate, salesPageFallback, salesPageParams, type SalesPageFilters, type SalesPageResponse } from '../utils/salesPage';
@@ -103,7 +103,7 @@ const SalesPage: React.FC = () => {
     const [deepLinkHighlight, setDeepLinkHighlight] = useState<string | null>(null);
 
     // --- STATS FILTER STATE ---
-    const [selectedYear, setSelectedYear] = useState(saved?.selectedYear ?? dayjs().year());
+    const [selectedYear, setSelectedYear] = useState(saved?.selectedYear ?? vnCalendarDay().year());
     const [selectedMonth, setSelectedMonth] = useState<number | null>(saved?.selectedMonth ?? null);
 
     useEffect(() => {
@@ -163,12 +163,12 @@ const SalesPage: React.FC = () => {
     }, [searchParams]);
 
     // Generate years (e.g., current year - 2 to current year + 2)
-    const years = Array.from({ length: 5 }, (_, i) => dayjs().year() - 2 + i);
+    const years = Array.from({ length: 5 }, (_, i) => vnCalendarDay().year() - 2 + i);
 
     const handleMonthClick = (month: number) => {
         setSelectedMonth(month);
-        const start = dayjs().year(selectedYear).month(month - 1).startOf('month');
-        const end = dayjs().year(selectedYear).month(month - 1).endOf('month');
+        const start = vnCalendarDay().year(selectedYear).month(month - 1).startOf('month');
+        const end = vnCalendarDay().year(selectedYear).month(month - 1).endOf('month');
         changeFilters({ dateRange: [start, end] });
     };
 
@@ -176,8 +176,8 @@ const SalesPage: React.FC = () => {
         setSelectedYear(val);
         // If a month is already selected, update range for new year
         if (selectedMonth !== null) {
-            const start = dayjs().year(val).month(selectedMonth - 1).startOf('month');
-            const end = dayjs().year(val).month(selectedMonth - 1).endOf('month');
+            const start = vnCalendarDay().year(val).month(selectedMonth - 1).startOf('month');
+            const end = vnCalendarDay().year(val).month(selectedMonth - 1).endOf('month');
             changeFilters({ dateRange: [start, end] });
         }
     };
@@ -462,8 +462,8 @@ const SalesPage: React.FC = () => {
                                 <div
                                     onClick={() => {
                                         setSelectedMonth(null);
-                                        const start = dayjs().year(selectedYear).startOf('year');
-                                        const end = dayjs().year(selectedYear).endOf('year');
+                                        const start = vnCalendarDay().year(selectedYear).startOf('year');
+                                        const end = vnCalendarDay().year(selectedYear).endOf('year');
                                         changeFilters({ dateRange: [start, end] });
                                     }}
                                     style={{

@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Alert, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, message, Card, Statistic, Row, Col, Divider, Popconfirm, Empty, Tabs, Descriptions, Upload, Image } from 'antd';
 import type { UploadProps, UploadFile } from 'antd';
@@ -76,7 +77,7 @@ const QCPage: React.FC = () => {
             po_id: po.id,
             supplier_id: po.supplier_id,
             total_quantity: totalQty,
-            inspection_date: dayjs()
+            inspection_date: vnCalendarDay()
         });
         setIsCreateOpen(true);
     };
@@ -84,7 +85,7 @@ const QCPage: React.FC = () => {
     const handleCreateQC = () => {
         setSelectedPO(null);
         form.resetFields();
-        form.setFieldsValue({ type: 'OUTSOURCING', inspection_date: dayjs() });
+        form.setFieldsValue({ type: 'OUTSOURCING', inspection_date: vnCalendarDay() });
         setIsCreateOpen(true);
     };
 
@@ -295,7 +296,7 @@ const QCPage: React.FC = () => {
                                     const qty = (r.items || []).reduce((sum: number, i: any) => sum + (Number(i.quantity) || 0), 0);
                                     return <b>{qty.toLocaleString()}</b>;
                                 }, width: 100, align: 'right' as const },
-                                { title: 'Ngày tạo', dataIndex: 'created_at', width: 100, render: (t: any) => t ? dayjs(t).format('DD/MM/YY') : '-' },
+                                { title: 'Ngày tạo', dataIndex: 'created_at', width: 100, render: (t: any) => t ? vnCalendarDay(t).format('DD/MM/YY') : '-' },
                                 {
                                     title: '', key: 'act', width: 120, align: 'right' as const,
                                     render: (r: any) => (

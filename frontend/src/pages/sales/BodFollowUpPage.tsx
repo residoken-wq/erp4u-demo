@@ -7,13 +7,12 @@ import { isCurrentRequest } from '../../utils/requestGuard';
 import { classifyListError } from '../../utils/fetchFallback';
 import OrderReferenceLookup from '../../components/common/OrderReferenceLookup';
 import usePermission from '../../hooks/usePermission';
-import dayjs from 'dayjs';
 import RichTextEditor from '../../components/common/RichTextEditor';
 import useMobile from '../../hooks/useMobile';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { calculateOrderDebt, calculateOrderNetAmount } from '../../utils/orderMoneyDisplay';
-import { formatVnDate, formatVnDateTime, toVnDateString } from '../../utils/dateUtils';
+import { formatVnDate, formatVnDateTime, toVnDateString, vnCalendarDay } from '../../utils/dateUtils';
 
 import {
     BOD_ALL_TIME_LABEL,
@@ -80,7 +79,7 @@ export default function BodFollowUpPage() {
     const [activeTab, setActiveTab] = useState('ORDERS');
 
     // Date Filter State
-    const [period, setPeriod] = useState(() => createInitialBodPeriod(dayjs().year()));
+    const [period, setPeriod] = useState(() => createInitialBodPeriod(vnCalendarDay().year()));
     const dateRange = period.range;
 
     const [drawerOpen, setDrawerOpen] = useState(false);
@@ -90,7 +89,7 @@ export default function BodFollowUpPage() {
 
     const [form] = Form.useForm();
 
-    const years = Array.from({ length: 5 }, (_, i) => dayjs().year() - 2 + i);
+    const years = Array.from({ length: 5 }, (_, i) => vnCalendarDay().year() - 2 + i);
 
     const fetchData = async () => {
         const turn = ++fetchTurn.current;
@@ -154,7 +153,7 @@ export default function BodFollowUpPage() {
     };
 
     const currentData = activeTab === 'ORDERS' ? ordersData : leadsData;
-    const today = toVnDateString(new Date()) || dayjs().format('YYYY-MM-DD');
+    const today = toVnDateString(new Date()) || vnCalendarDay().format('YYYY-MM-DD');
     const rows = filterByDateAndSearch(currentData).map(row => ({
         row, groups: classifyFollowUp(row, today),
     }));

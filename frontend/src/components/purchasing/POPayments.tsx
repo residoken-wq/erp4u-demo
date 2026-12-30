@@ -1,3 +1,4 @@
+import { vnCalendarDay, formatVnDate } from '../../utils/dateUtils';
 import ExternalOrderVouchers from '../ExternalOrderVouchers';
 import usePendingActions from '../../hooks/usePendingActions';
 import React, { useEffect, useState, useMemo } from 'react';
@@ -33,7 +34,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     const [type, setType] = useState('PAYMENT');
     const [note, setNote] = useState('');
     const [vatCode, setVatCode] = useState('');
-    const [date, setDate] = useState(dayjs());
+    const [date, setDate] = useState(vnCalendarDay());
     const [attachments, setAttachments] = useState<string[]>([]);
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
@@ -165,7 +166,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
         setType(realTimePaidAmount === 0 ? 'DEPOSIT' : remainingAmount <= 0 ? 'FINAL' : 'PAYMENT');
         setNote('');
         setVatCode('');
-        setDate(dayjs());
+        setDate(vnCalendarDay());
         setAttachments([]);
         setCashAccountId(pickDefaultCashAccountId(cashAccounts));
         setPaymentRequestId(crypto.randomUUID());
@@ -186,7 +187,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 poCode: po.po_code,
                 amount,
                 note: finalNote,
-                date: (date || dayjs()).format('YYYY-MM-DD'),
+                date: (date || vnCalendarDay()).format('YYYY-MM-DD'),
                 vatCode: vatCode || undefined,
                 attachments: attachments,
                 supplier_id: po.supplier?.id,
@@ -229,7 +230,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
             title: 'Ngày GD',
             dataIndex: 'date',
             width: 110,
-            render: (v: any, r: any) => <span>{dayjs(v || r.created_at).format('DD/MM/YYYY')}</span>
+            render: (v: any, r: any) => <span>{formatVnDate(v || r.created_at)}</span>
         },
         {
             title: 'Nguồn',
@@ -578,7 +579,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                     <Form.Item label="Ngày thanh toán" required>
                         <DatePicker
                             value={date}
-                            onChange={(d) => setDate(d || dayjs())}
+                            onChange={(d) => setDate(d || vnCalendarDay())}
                             format="DD/MM/YYYY"
                             style={{ width: '100%' }}
                             allowClear={false}

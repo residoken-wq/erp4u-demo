@@ -1432,7 +1432,7 @@ export class GhtkService {
             <div>${delivery.note || 'Cho xem hàng, không cho thử.'}</div>
         </div>
         <div class="footer">
-            ERP4U System • Ngày in: ${new Date().toLocaleDateString('vi-VN')}
+            ERP4U System • Ngày in: ${new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
         </div>
     </div>
     <script>

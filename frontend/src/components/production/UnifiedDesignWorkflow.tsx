@@ -1,3 +1,4 @@
+import { formatVnDate } from '../../utils/dateUtils';
 import React, { useState, useEffect, useRef } from 'react';
 import { Steps, Card, Table, Button, Select, InputNumber, Row, Col, Space, message, Upload, Divider, Switch, Tabs, Input, Tag, Alert, Modal, List, Tooltip } from 'antd';
 import { UploadOutlined, FilePdfOutlined, FileImageOutlined, PlusOutlined, DeleteOutlined, SaveOutlined, CopyOutlined, LockOutlined, UnlockOutlined, SearchOutlined } from '@ant-design/icons';
@@ -1853,7 +1854,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                         >
                             <List.Item.Meta
                                 title={<b>{item.name}</b>}
-                                description={`Mã: ${item.code} | Ngày lưu: ${new Date(item.created_at).toLocaleDateString()}`}
+                                description={`Mã: ${item.code} | Ngày lưu: ${formatVnDate(item.created_at)}`}
                             />
                         </List.Item>
                     )}

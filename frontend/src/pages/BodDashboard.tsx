@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../utils/dateUtils';
 import { periodChange, targetProgress } from '../utils/salesKpiDefinitions';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Row, Col, Card, Statistic, Table, Button, Select, DatePicker, Tag, Progress, Spin, Empty, Space, Tooltip } from 'antd';
@@ -27,7 +28,7 @@ const BodDashboard: React.FC = () => {
     const [data, setData] = useState<any>(null);
     const [fetchedAt, setFetchedAt] = useState<Date | null>(null);
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([
-        dayjs().startOf('year'), dayjs()
+        vnCalendarDay().startOf('year'), vnCalendarDay()
     ]);
     const [salesRepFilter, setSalesRepFilter] = useState<number | undefined>(undefined);
     const [users, setUsers] = useState<any[]>([]);

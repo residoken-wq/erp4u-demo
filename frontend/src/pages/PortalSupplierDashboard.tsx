@@ -1,3 +1,4 @@
+import { formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -116,7 +117,7 @@ const PortalSupplierDashboard: React.FC = () => {
     // TABS 1: POs
     const poColumns = [
         { title: 'Mã Đơn', dataIndex: 'po_code', key: 'po_code', render: (text: string, record: any) => <a onClick={() => window.open(`/portal/po/${record.uuid}`, '_blank')}>{text}</a> },
-        { title: 'Ngày tạo', dataIndex: 'created_at', key: 'created_at', render: (val: any) => dayjs(val).format('DD/MM/YYYY HH:mm') },
+        { title: 'Ngày tạo', dataIndex: 'created_at', key: 'created_at', render: (val: any) => formatVnDateTime(val) },
         { 
             title: 'Trạng thái', dataIndex: 'status', key: 'status', 
             render: (status: string) => {

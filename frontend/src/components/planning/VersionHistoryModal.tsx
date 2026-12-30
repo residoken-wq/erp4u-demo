@@ -1,7 +1,7 @@
+import { formatVnDateTime } from '../../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { Modal, Table, Tag, Typography } from 'antd';
 import api from '../../utils/api';
-import dayjs from 'dayjs';
 
 const { Text } = Typography;
 
@@ -35,7 +35,7 @@ const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({ planId, open,
 
     const columns = [
         { title: 'Version', dataIndex: 'version', width: 80, render: (v: any) => <b>V{v}</b> },
-        { title: 'Thời gian', dataIndex: 'created_at', width: 160, render: (v: any) => dayjs(v).format('DD/MM/YYYY HH:mm') },
+        { title: 'Thời gian', dataIndex: 'created_at', width: 160, render: (v: any) => formatVnDateTime(v) },
         { title: 'Người thực hiện', dataIndex: 'created_by', width: 150 },
         { 
             title: 'Tóm tắt', 

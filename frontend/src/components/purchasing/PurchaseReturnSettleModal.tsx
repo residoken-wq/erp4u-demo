@@ -1,3 +1,4 @@
+import { vnCalendarDay } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -48,7 +49,7 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
   const [shippingFeeRefund, setShippingFeeRefund] = useState<number>(0);
   const [vatAdjustCode, setVatAdjustCode] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('BANK_TRANSFER');
-  const [settleDate, setSettleDate] = useState<dayjs.Dayjs>(dayjs());
+  const [settleDate, setSettleDate] = useState<dayjs.Dayjs>(vnCalendarDay());
   const [note, setNote] = useState('');
   const [documentPrices, setDocumentPrices] = useState<Record<number, {
     unit_price?: number; vat_rate?: number; document?: string;
@@ -78,7 +79,7 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
         setVatAdjustCode('');
         setNote('');
         setDocumentPrices({});
-        setSettleDate(dayjs());
+        setSettleDate(vnCalendarDay());
         if (data?.return_type === 'OUTSOURCING_MATERIAL_RETURN') {
           setSettlementMethod('NPL_RETURN_ONLY');
         } else if (Number(data?.total_overpaid_amount || 0) > 0) {
@@ -376,7 +377,7 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
                   <DatePicker
                     style={{ width: '100%' }}
                     value={settleDate}
-                    onChange={(d) => setSettleDate(d || dayjs())}
+                    onChange={(d) => setSettleDate(d || vnCalendarDay())}
                     format="DD/MM/YYYY"
                   />
                 </div>
