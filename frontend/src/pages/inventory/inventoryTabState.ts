@@ -37,6 +37,7 @@ export type PanelSignalMap = Record<PanelKey, number>;
 export interface InventoryTabPermissions {
     canViewPurchasing: boolean;
     canViewPlanning: boolean;
+    isProductionEnabled?: boolean;
 }
 
 export const ALL_BADGE_KEYS: BadgeKey[] = [
@@ -135,7 +136,7 @@ export function getTabRequiredResources(tab: string, perms: InventoryTabPermissi
         case 'RECEIPTS':
             return ['pendingReceipts', poKey];
         case 'GOODS_ISSUE':
-            return perms.canViewPlanning
+            return perms.canViewPlanning && perms.isProductionEnabled !== false
                 ? ['goodsIssues', 'suppliers', poKey, 'productionPlans']
                 : ['goodsIssues', 'suppliers', poKey];
         default:

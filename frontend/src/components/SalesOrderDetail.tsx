@@ -225,6 +225,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
     // Zalo ZNS State & Permissions (requires MARKETING package + SALES:view/update)
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
     const isMarketingEnabled = !entitlementsLoading && isEnabled(PackageKey.MARKETING);
+    const isProjectsEnabled = !entitlementsLoading && isEnabled(PackageKey.PROJECTS);
+    const isProductionEnabled = !entitlementsLoading && isEnabled(PackageKey.PRODUCTION);
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
     const { canUpdate: canRevertStatus } = usePermission('DOC_STATUS_REVERT');
@@ -1509,6 +1511,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
 
     const handleOrderTransition = (action: 'convert' | 'mark-deposited' | 'start-production' | 'production-sample-approval', approved?: boolean) => confirmUnsavedChanges(async () => {
         if (!initialData?.id || !(action === 'convert' ? canCreateSales : canUpdateSales)) return;
+        if (action === 'start-production' && !isProductionEnabled) return;
         try {
             const id = initialData.id;
             if (action === 'convert') await api.post(`/sales/${id}/convert`, { accepted: true });
@@ -1614,7 +1617,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
     };
 
     const handleCreateProject = async () => {
-        if (!canCreateProject) return;
+        if (!isProjectsEnabled || !canCreateProject) return;
         if (!initialData?.id) return;
         try {
             setLoading(true);
@@ -1741,7 +1744,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                 onClick: canUpdateSales ? () => setSendZnsModalOpen(true) : undefined,
             });
         }
-        if (canCreateProject) actions.push({ key: 'proj', label: 'Tạo Dự án', icon: <AppstoreAddOutlined />, onClick: handleCreateProject });
+        if (isProjectsEnabled && canCreateProject) actions.push({ key: 'proj', label: 'Tạo Dự án', icon: <AppstoreAddOutlined />, onClick: handleCreateProject });
     }
     if (!isMobile || initialData) {
         actions.push({ key: 'copy_q', label: isMobile ? 'Copy từ Báo giá / Đơn cũ' : 'Copy Báo Giá Cũ', icon: <CopyOutlined />, onClick: handleOpenCopyModal });
@@ -2021,7 +2024,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                                     ['PARTIAL_PAID', 'PAID'].includes(initialData?.payment_status) && (
                                     <Button onClick={() => handleOrderTransition('mark-deposited')}>Ghi nhận đặt cọc</Button>
                                 )}
-                                {!lockedQuote && canUpdateSales && ['SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(orderStatus) &&
+                                {!lockedQuote && isProductionEnabled && canUpdateSales && ['SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(orderStatus) &&
                                     initialData?.is_production_sample_approved && (
                                     <Button onClick={() => handleOrderTransition('start-production')}>Bắt đầu sản xuất</Button>
                                 )}

@@ -85,6 +85,9 @@ const PurchasingPage: React.FC = () => {
     // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
     const { canView: canViewDesign } = usePermission('PRODUCT');
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const isDesignEnabled = !entitlementsLoading && isEnabled(PackageKey.DESIGN);
+    const isProjectsEnabled = !entitlementsLoading && isEnabled(PackageKey.PROJECTS);
+    const isProductionEnabled = !entitlementsLoading && isEnabled(PackageKey.PRODUCTION);
     const canFetchDesignMarkers = canFetchProductDesignMarkers({
         entitlementsLoading,
         isDesignEnabled: isEnabled(PackageKey.DESIGN),
@@ -128,7 +131,7 @@ const PurchasingPage: React.FC = () => {
     const [projectTasks, setProjectTasks] = useState<any[]>([]);
 
     const loadProjectTasks = async (projectId?: number | string) => {
-        if (!projectId) {
+        if (!projectId || !isProjectsEnabled) {
             setProjectTasks([]);
             return;
         }
@@ -141,12 +144,12 @@ const PurchasingPage: React.FC = () => {
     };
 
     useEffect(() => {
-        if (currentPO?.project_id) {
+        if (currentPO?.project_id && isProjectsEnabled) {
             loadProjectTasks(currentPO.project_id);
         } else {
             setProjectTasks([]);
         }
-    }, [currentPO?.project_id]);
+    }, [currentPO?.project_id, isProjectsEnabled]);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
 
     // --- MỚI: Print Designs ---
@@ -187,9 +190,17 @@ const PurchasingPage: React.FC = () => {
         fetchData();
         api.get(`/products`).then(res => setProducts(res.data)).catch(console.error);
         api.get(`/lookups/suppliers`).then(res => setSuppliers(res.data)).catch(console.error);
-        api.get(`/lookups/projects`).then(res => setProjects(res.data)).catch(console.error);
         api.get(`/system/company`).then(res => setCompanyConfig(res.data)).catch(console.error);
     }, []);
+
+    useEffect(() => {
+        if (!isProjectsEnabled) {
+            setProjects([]);
+            setProjectTasks([]);
+            return;
+        }
+        api.get(`/lookups/projects`).then(res => setProjects(res.data)).catch(console.error);
+    }, [isProjectsEnabled]);
 
     useEffect(() => {
         if (!canFetchDesignMarkers) {
@@ -270,7 +281,7 @@ const PurchasingPage: React.FC = () => {
 
     // --- HÀM TẢI THÔNG TIN SẢN PHẨM & ĐỊNH MỨC NPL TỪ KẾ HOẠCH (PFO) ---
     const loadPlanProductsData = async (pfoIds: number[], targetMaterialIds: Set<number>, targetMaterialNames: Set<string>) => {
-        if (!pfoIds || pfoIds.length === 0) return [];
+        if (!isProductionEnabled || !pfoIds || pfoIds.length === 0) return [];
         try {
             const prods = new Map<string, any>();
 
@@ -1412,6 +1423,7 @@ const PurchasingPage: React.FC = () => {
                             <span style={{ color: '#999' }}>Chưa có KHSX</span>
                         )}
                     </Descriptions.Item>
+                    {isProjectsEnabled && (
                     <Descriptions.Item label="Dự án & Task" span={1}>
                         <div style={{ display: 'flex', gap: 5, flexDirection: 'column' }}>
                             <Select 
@@ -1437,7 +1449,8 @@ const PurchasingPage: React.FC = () => {
                             </Select>
                         </div>
                     </Descriptions.Item>
-                    <Descriptions.Item label="Ghi chú chung" span={2}>
+                    )}
+                    <Descriptions.Item label="Ghi chú chung" span={isProjectsEnabled ? 2 : 3}>
                         <Input.TextArea
                             rows={2}
                             value={currentPO?.note}
@@ -2102,7 +2115,7 @@ const PurchasingPage: React.FC = () => {
                         )
                     }] : []),
                     // --- MỚI: Tab Thiết kế & In ấn cho Gia công, PO NPL và PO Gộp ---
-                    {
+                    ...(isDesignEnabled ? [{
                         key: 'design_tab',
                         label: 'Thiết kế & In ấn',
                         children: (
@@ -2187,21 +2200,21 @@ const PurchasingPage: React.FC = () => {
                                                 </Select>
                                             )
                                         },
-                                        {
-                                            title: 'Trạng thái Sơ đồ',
-                                            render: (r: any) => {
-                                                if (!r.print_design_id && !r.print_design) return <Tag color="default">Chưa liên kết</Tag>;
-                                                return <Tag color="blue">Đã liên kết sơ đồ</Tag>;
-                                            }
-                                        }
-                                    ]}
-                                />
-                            </div>
-                        )
-                    },
-                    // --- MỚI: Tab Sơ đồ rập cho Gia công, PO NPL và PO Gộp ---
-                    {
-                        key: 'sodo_tab',
+                                {
+                                    title: 'Trạng thái Sơ đồ',
+                                    render: (r: any) => {
+                                        if (!r.print_design_id && !r.print_design) return <Tag color="default">Chưa liên kết</Tag>;
+                                        return <Tag color="blue">Đã liên kết sơ đồ</Tag>;
+                                    }
+                                }
+                            ]}
+                        />
+                    </div>
+                )
+            },
+            // --- MỚI: Tab Sơ đồ rập cho Gia công, PO NPL và PO Gộp ---
+            {
+                key: 'sodo_tab',
                         label: 'Sơ đồ rập',
                         children: (
                             <div style={{ maxHeight: 600, overflowY: 'auto' }}>
@@ -2258,7 +2271,7 @@ const PurchasingPage: React.FC = () => {
                                 )}
                             </div>
                         )
-                    },
+                    }] : []),
                     // --- MỚI: Tab Bán Thành Phẩm cho PO Gia công (OUTSOURCING) ---
                     ...(currentPO?.type === 'OUTSOURCING' ? [{
                         key: 'btp_tab',
