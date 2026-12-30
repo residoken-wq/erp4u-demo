@@ -279,7 +279,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-004",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [],
         audience: ["Khách hàng có liên kết Portal"],

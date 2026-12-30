@@ -512,7 +512,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-007',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ yêu cầu thiết kế đến duyệt mẫu và chuyển in',
         category: 'DESIGN',
         categoryName: 'Thiết Kế & In Thêu',
