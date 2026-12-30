@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { QueryFailedError } from 'typeorm';
 import { HrService } from '../hr.service';
 import { Attendance, AttendanceStatus } from '../entities/attendance.entity';
-import { LeaveStatus, LeaveType } from '../entities/leave-request.entity';
+import { LeaveRequest, LeaveStatus, LeaveType } from '../entities/leave-request.entity';
 import { AttendanceCalcType } from '../entities/work-shift.entity';
 import { Employee } from '../entities/employee.entity';
 import { PAYSLIP_PERIOD_UNIQUE_INDEX } from '../entities/payslip.entity';
@@ -38,6 +38,7 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
       query: payrollLock,
       getRepository: entity => {
         if (entity === Attendance) return mockAttendanceRepo;
+        if (entity === LeaveRequest) return mockLeaveRepo;
         if (entity === Employee) return mockEmployeeRepo;
         return mockPayslipRepo;
       },
@@ -45,6 +46,7 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
     };
     mockPayslipRepo.manager = manager;
     mockAttendanceRepo.manager = manager;
+    mockLeaveRepo.manager = manager;
     mockShiftRepo = makeRepo();
 
     service = new HrService(

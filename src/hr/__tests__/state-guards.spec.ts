@@ -1,5 +1,7 @@
 ﻿import { HrService } from '../hr.service';
-import { LeaveStatus } from '../entities/leave-request.entity';
+import { Attendance } from '../entities/attendance.entity';
+import { LeaveRequest, LeaveStatus } from '../entities/leave-request.entity';
+import { Payslip } from '../entities/payslip.entity';
 import { ReviewStatus } from '../entities/employee-review.entity';
 import { CampaignStatus } from '../entities/review-campaign.entity';
 
@@ -26,9 +28,19 @@ describe('HR state guards', () => {
         attendance = repository();
         leave = repository();
         payslip = repository();
-        Object.assign(payslip, {
-            manager: { transaction: (callback: any) => callback({ getRepository: () => payslip }) },
-        });
+        const manager = {
+            query: jest.fn(),
+            getRepository: (entity: any) => {
+                if (entity === Attendance) return attendance;
+                if (entity === LeaveRequest) return leave;
+                if (entity === Payslip) return payslip;
+                return payslip;
+            },
+            transaction: (callback: any) => callback(manager),
+        };
+        Object.assign(attendance, { manager });
+        Object.assign(leave, { manager });
+        Object.assign(payslip, { manager });
         review = repository();
         service = Object.assign(Object.create(HrService.prototype), {
             defaultedPayslipIds: new Set<number>(),
@@ -55,7 +67,7 @@ describe('HR state guards', () => {
 
     it('blocks attendance updates, deletions and checkout in a paid month', async () => {
         attendance.findOne.mockResolvedValue(workday);
-        payslip.find.mockResolvedValue([{ month: 12, year: 2026 }]);
+        payslip.find.mockResolvedValue([{ month: 12, year: 2026, is_paid: true }]);
         await expect(service.updateAttendance(1, {})).rejects.toThrow();
         await expect(service.deleteAttendance(1)).rejects.toThrow();
         await expect(service.checkOut(1)).rejects.toThrow();
@@ -66,7 +78,7 @@ describe('HR state guards', () => {
 
     it('allows attendance changes in an open month and blocks moves into a paid month', async () => {
         attendance.findOne.mockResolvedValue(workday);
-        payslip.find.mockResolvedValue([{ month: 1, year: 2027 }]);
+        payslip.find.mockResolvedValue([{ month: 1, year: 2027, is_paid: true }]);
         await service.updateAttendance(1, { work_hours: 2 });
         await service.deleteAttendance(1);
         expect(attendance.update).toHaveBeenCalledTimes(1);
@@ -77,10 +89,14 @@ describe('HR state guards', () => {
 
     it('checks every calendar month spanned by leave before processing or deleting it', async () => {
         leave.findOne.mockResolvedValue(request);
-        payslip.find.mockResolvedValue([{ month: 12, year: 2026 }]);
+        payslip.find.mockResolvedValue([{ month: 12, year: 2026, is_paid: true }]);
         await expect(service.approveLeave(1, 2, true)).rejects.toThrow();
         await expect(service.deleteLeave(1)).rejects.toThrow();
-        expect(payslip.find).toHaveBeenCalledWith({ where: { employee_id: 1, is_paid: true } });
+        expect(payslip.find).toHaveBeenCalledWith({
+            where: { employee_id: 1 },
+            lock: { mode: 'pessimistic_write' },
+            order: { id: 'ASC' },
+        });
         expect(leave.save).not.toHaveBeenCalled();
         expect(leave.delete).not.toHaveBeenCalled();
     });
