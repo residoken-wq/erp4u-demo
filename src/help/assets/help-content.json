@@ -4886,10 +4886,10 @@
         "frontend/src/pages/SystemSettingsPage.tsx:74",
         "frontend/src/pages/SystemSettingsPage.tsx:171",
         "frontend/src/utils/premiumGuards.ts:77",
-        "frontend/src/components/settings/ZnsConfigTab.tsx:94",
-        "frontend/src/components/settings/ZnsConfigTab.tsx:347",
-        "frontend/src/components/settings/ZnsConfigTab.tsx:400",
-        "frontend/src/components/settings/ZnsConfigTab.tsx:420"
+        "frontend/src/components/settings/ZnsConfigTab.tsx:106",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:368",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:421",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:441"
       ],
       "related": [
         "GS-012",
