@@ -4182,6 +4182,21 @@ export class PurchaseReturnsService {
     return { ...plan, reconciliation_items: reconciliationItems };
   }
 
+  /**
+   * Khoá kỳ kế toán trước NCC và PO, cùng thứ tự với luồng chi tiền NCC.
+   * Kỳ đã khoá chỉ báo lỗi khi thực sự phải ghi sổ, nên giữ lỗi lại tới lúc tạo giao dịch.
+   */
+  private async prepareSettlementPeriod(txDate: string, manager: EntityManager) {
+    if (!this.financeService?.assertPeriodOpenForDate) return () => undefined;
+    try {
+      const date = await this.financeService.assertPeriodOpenForDate(txDate, manager, { contextLabel: 'tạo giao dịch' });
+      return () => ({ date, adjustedFromDate: null, adjustedFromPeriod: null });
+    } catch (error) {
+      if (!(error instanceof BadRequestException)) throw error;
+      return (): never => { throw error; };
+    }
+  }
+
   async settleReturn(
     id: number,
     dto: SettlePurchaseReturnDto = {},
@@ -4253,6 +4268,7 @@ export class PurchaseReturnsService {
         return;
       }
 
+      const postingPeriod = await this.prepareSettlementPeriod(txDate, manager);
       const settleChildPoIds = (snapshot.items || [])
         .map((i) => i.child_po_id)
         .filter((cid): cid is number => Boolean(cid));
@@ -4371,6 +4387,7 @@ export class PurchaseReturnsService {
           const nplTx = await this.financeService.createTransaction(
             {
               date: txDate,
+              _resolvedPeriod: postingPeriod(),
               type: 'INCOME',
               status: 'COMPLETED',
               amount: plan.total_goods_amount,
@@ -4445,6 +4462,7 @@ export class PurchaseReturnsService {
             const offsetTx = await this.financeService.createTransaction(
               {
                 date: txDate,
+                _resolvedPeriod: postingPeriod(),
                 type: 'INCOME',
                 status: 'COMPLETED',
                 amount: offsetAmount,
@@ -4503,6 +4521,7 @@ export class PurchaseReturnsService {
           const refundTx = await this.financeService.createTransaction(
             {
               date: txDate,
+              _resolvedPeriod: postingPeriod(),
               type: 'INCOME',
               status: 'DRAFT',
               amount: ret.refund_amount,
@@ -4594,6 +4613,7 @@ export class PurchaseReturnsService {
         return;
       }
 
+      const postingPeriod = await this.prepareSettlementPeriod(txDate, manager);
       const childPoIds = (snapshot.items || [])
         .map((i) => i.child_po_id)
         .filter((cid): cid is number => Boolean(cid));
@@ -4731,6 +4751,7 @@ export class PurchaseReturnsService {
         const offsetTx = await this.financeService.createTransaction(
           {
             date: txDate,
+            _resolvedPeriod: postingPeriod(),
             type: 'INCOME',
             status: 'COMPLETED',
             amount: offsetAmount,

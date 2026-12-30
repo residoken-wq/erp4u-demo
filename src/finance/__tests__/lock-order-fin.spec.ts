@@ -219,6 +219,40 @@ function buildLockEnv() {
 }
 
 describe('LOCK-FIN lock ordering', () => {
+    const params = { orderId: 101, trackingCode: 'COD-DEMO', pickMoney: 100, date: '2026-12-01' };
+
+    it('defers a closed-period error until a new COD receipt is needed', async () => {
+        const env = buildLockEnv();
+        const closed = new BadRequestException('Kỳ đóng');
+        jest.spyOn(env.periodService, 'resolveOpenAccountingDate').mockRejectedValue(closed);
+        const create = (orderId = 101) => env.financeService.createCodReconciliationDraftReceipt({ ...params, orderId }, env.manager);
+        await expect(create(999)).resolves.toBeNull();
+        await expect(create()).rejects.toBe(closed);
+        jest.spyOn(env.financeService, 'getOrderRemainingReceivable').mockResolvedValueOnce(0);
+        await expect(create()).resolves.toBeNull();
+        const existing = { id: 9, cod_tracking_code: params.trackingCode, status: 'DRAFT' } as any;
+        env.transactions.push(existing);
+        await expect(create()).resolves.toBe(existing);
+        existing.status = 'CANCELLED';
+        await expect(create()).resolves.toBeNull();
+        env.transactions.pop();
+        const legacy = { reference_code: env.orders[0].order_code, type: 'INCOME', description: 'Đối soát COD GHTK COD-DEMO' } as any;
+        env.transactions.push(legacy);
+        await expect(create()).resolves.toBe(legacy);
+        env.transactions.pop();
+        env.orders[0].status = SalesOrderStatus.CANCELLED;
+        await expect(create()).resolves.toBeNull();
+    });
+
+    it('defers invalid COD dates but propagates database failures even when the order is missing', async () => {
+        const env = buildLockEnv();
+        const missing = { ...params, orderId: 999 };
+        await expect(env.financeService.createCodReconciliationDraftReceipt({ ...missing, date: 'bad' }, env.manager)).resolves.toBeNull();
+        const failure = new Error('query failed');
+        jest.spyOn(env.periodService, 'resolveOpenAccountingDate').mockRejectedValue(failure);
+        await expect(env.financeService.createCodReconciliationDraftReceipt(missing, env.manager)).rejects.toBe(failure);
+    });
+
     it('Pair 2: COD reconciliation resolves accounting period before locking SalesOrder, matching manual receipt', async () => {
         const env = buildLockEnv();
         const resolveSpy = jest.spyOn(env.periodService, 'resolveOpenAccountingDate');

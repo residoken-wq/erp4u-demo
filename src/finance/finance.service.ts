@@ -1949,9 +1949,16 @@ export class FinanceService {
             return null;
         }
 
-        const desiredDate = normalizeDateOnly(params.date);
-        const resolvedPeriod = await this.resolveAccountingDate(desiredDate, manager as EntityManager);
-        const accountingDate = resolvedPeriod?.date ?? desiredDate;
+        let desiredDate: string | undefined;
+        let resolvedPeriod: Awaited<ReturnType<FinanceService['resolveAccountingDate']>>;
+        let periodError: BadRequestException | undefined;
+        try {
+            desiredDate = normalizeDateOnly(params.date);
+            resolvedPeriod = await this.resolveAccountingDate(desiredDate, manager as EntityManager);
+        } catch (error) {
+            if (!(error instanceof BadRequestException)) throw error;
+            periodError = error;
+        }
 
         const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
         const order = await lockFinanceRow(orderRepo, { id: params.orderId }, Boolean(manager));
@@ -1995,8 +2002,9 @@ export class FinanceService {
             return null;
         }
 
+        if (periodError) throw periodError;
         const receiptData = {
-            date: accountingDate,
+            date: resolvedPeriod?.date ?? desiredDate,
             type: 'INCOME',
             status: 'DRAFT',
             amount: receiptAmount,

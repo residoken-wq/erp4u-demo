@@ -4054,6 +4054,10 @@ export class InventoryService {
     businessDate: string, pfoId?: number | null, manager?: EntityManager,
   ): Promise<IssueAccounting> {
     if (!pfoId) return { businessDate };
+    return this.prepareMaterialAccounting(businessDate, manager);
+  }
+
+  async prepareMaterialAccounting(businessDate: string, manager?: EntityManager): Promise<IssueAccounting> {
     try {
       const accounting = await this.financeService?.resolveAccountingDate?.(businessDate, manager);
       return { businessDate, accounting };
@@ -5517,6 +5521,7 @@ export class InventoryService {
     consumedByIssueItem: ReadonlyMap<number, number>,
     actor: string,
     manager: EntityManager,
+    period: IssueAccounting,
   ): Promise<void> {
     const issues = await this.getProductionOrderAllocatedIssues(
       { productionOrderId: order.id, pfoId: order.pfo_id }, manager,
@@ -5613,7 +5618,7 @@ export class InventoryService {
       }
     }
 
-    const businessDate = todayVN();
+    const { businessDate, accounting } = period;
     for (const source of expenses) {
       const returnedAmount = transactions.filter((tx) => tx.reference_code === source.reference_code &&
         tx.reference_type === 'GOODS_RETURN_NPL' && tx.status === 'COMPLETED')
@@ -5622,9 +5627,11 @@ export class InventoryService {
       if (amount <= 0) continue;
       const allocations = (source.allocations || []).filter((allocation) => allocation.refCode && Number(allocation.amount) > 0);
       const shares = allocateShippingFee(amount, allocations.map((allocation) => ({ value: Number(allocation.amount), quantity: 0 })));
+      if (period.periodError) throw period.periodError;
       await this.financeService.createTransaction({
         date: businessDate,
         business_date: businessDate,
+        _resolvedPeriod: accounting,
         type: 'INCOME',
         status: 'COMPLETED',
         amount,

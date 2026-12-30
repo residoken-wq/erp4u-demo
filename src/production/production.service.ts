@@ -887,6 +887,7 @@ export class ProductionService {
       const prodRepo = manager.getRepository(ProductionOrder);
       const reference = await prodRepo.findOne({ where: { id } });
       if (!reference) throw new NotFoundException('Lệnh sản xuất không tồn tại');
+      const period = await this.inventoryService.prepareMaterialAccounting(todayVN(), manager);
       await lockRowsByIdInOrder(ProductionFulfillmentOrder, [reference.pfo_id], manager);
       const order = await prodRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!order) throw new NotFoundException('Lệnh sản xuất không tồn tại');
@@ -922,7 +923,7 @@ export class ProductionService {
       }
 
       await this.inventoryService.returnCancelledProductionMaterials(
-        order, consumedByIssueItem, actor?.name || 'System', manager,
+        order, consumedByIssueItem, actor?.name || 'System', manager, period,
       );
       order.status = 'CANCELLED';
       order.cancellation_reason = reason;
