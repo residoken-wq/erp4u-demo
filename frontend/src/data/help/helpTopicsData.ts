@@ -309,7 +309,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         audience: ["Nhân viên bán hàng","Kế toán"],
         verifiedAt: {"sha":"730bc11","date":"2026-12-07"},
         evidence: [
-            "src/sales/sales.service.ts:4504",
+            "src/sales/sales.service.ts:4513",
             "frontend/src/components/SalesOrderDetail.tsx:2829",
             "frontend/src/components/SalesOrderDetail.tsx:2434",
             "frontend/src/components/SalesOrderDetail.tsx:2376",
@@ -331,7 +331,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             "frontend/src/components/SalesOrderDetail.tsx:2310",
             "frontend/src/components/SalesOrderDetail.tsx:2818",
             "frontend/src/components/SalesOrderDetail.tsx:3086",
-            "src/sales/sales.service.ts:4506",
+            "src/sales/sales.service.ts:4515",
             "frontend/src/components/SalesOrderDetail.tsx:2602",
             "frontend/src/components/SalesOrderDetail.tsx:2619",
             "frontend/src/components/SalesOrderDetail.tsx:2851",
