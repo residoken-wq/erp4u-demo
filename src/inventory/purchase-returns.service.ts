@@ -5509,7 +5509,9 @@ export class PurchaseReturnsService {
     }
     if (draftReceiptsCount > 0) {
       blockingReasons.push(
-        `Còn ${draftReceiptsCount} phiếu nhập kho DRAFT chưa xử lý`,
+        includeParent
+          ? `Còn ${draftReceiptsCount} phiếu nhập kho nháp của đơn này hoặc PO gộp có dòng thuộc đơn này. Vui lòng xử lý phiếu trước khi huỷ hoặc xoá.`
+          : `Còn ${draftReceiptsCount} phiếu nhập kho DRAFT chưa xử lý`,
       );
     }
     if (draftIssuesCount > 0) {
