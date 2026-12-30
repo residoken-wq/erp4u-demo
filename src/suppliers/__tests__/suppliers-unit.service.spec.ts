@@ -226,6 +226,38 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
         h.supplierRepo.findOne.mockResolvedValue(supplier);
       }
 
+      it('applies the requested price to the concurrent insert after a routing unique violation (same supplier)', async () => {
+        const h = createHarness({ hasProductUpdate: true });
+        setupBaseEntities(h);
+        const existing = { id: 34, product_id: 12, process_id: 1, supplier_id: 12, cost: 1 };
+        h.routingRepo.find.mockResolvedValue([]);
+        h.routingRepo.save.mockRejectedValueOnce({
+          driverError: { code: '23505', constraint: 'UQ_product_routings_product_process' },
+        });
+        h.routingRepo.findOne.mockResolvedValueOnce(existing);
+
+        await expect(h.service.addSupplierPrice({
+          supplierId: 12, itemId: 1, itemType: 'PROCESS', productId: 12, price: 25000, confirmRouting: true,
+        }, adminUser)).resolves.toMatchObject({ id: 34, cost: 25000 });
+        expect(h.routingRepo.findOne).toHaveBeenCalledWith({ where: { product_id: 12, process_id: 1 } });
+        expect(h.routingRepo.save).toHaveBeenCalledTimes(2);
+      });
+
+      it('returns 409 when the concurrent insert belongs to another supplier', async () => {
+        const h = createHarness({ hasProductUpdate: true });
+        setupBaseEntities(h);
+        h.routingRepo.find.mockResolvedValue([]);
+        h.routingRepo.save.mockRejectedValueOnce({
+          driverError: { code: '23505', constraint: 'UQ_product_routings_product_process' },
+        });
+        h.routingRepo.findOne.mockResolvedValueOnce({ id: 34, product_id: 12, process_id: 1, supplier_id: 99 });
+
+        await expect(h.service.addSupplierPrice({
+          supplierId: 12, itemId: 1, itemType: 'PROCESS', productId: 12, price: 25000, confirmRouting: true,
+        }, adminUser)).rejects.toMatchObject({ status: 409 });
+        expect(h.routingRepo.save).toHaveBeenCalledTimes(1);
+      });
+
       it('branch 1: updates cost when (supplier, product, process) routing already exists', async () => {
         const h = createHarness();
         setupBaseEntities(h);

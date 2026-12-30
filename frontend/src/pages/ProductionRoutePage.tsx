@@ -3,7 +3,7 @@ import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, I
 import { ReloadOutlined, ExperimentOutlined, NodeIndexOutlined, DeleteOutlined, PlusOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
-import { routingPayload } from '../utils/productionRoute';
+import { duplicateProcessMessage, routingPayload } from '../utils/productionRoute';
 
 // usePermission theo dõi tham chiếu mảng này trong useEffect.
 const COST_MODULES = ['PRODUCTION', 'PRODUCT', 'FINANCE'];
@@ -72,6 +72,11 @@ const ProductionRoutePage: React.FC = () => {
       if (!canUpdate) return;
       try {
           const routings = routingPayload(values.routings, canViewCost);
+          const duplicate = duplicateProcessMessage(routings);
+          if (duplicate) {
+              message.error(duplicate);
+              return;
+          }
           await api.post(`/products/${currentProduct.id}/routings`, routings);
           message.success('Đã lưu quy trình sản xuất');
           setIsModalOpen(false);

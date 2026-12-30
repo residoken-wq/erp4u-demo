@@ -253,11 +253,13 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
       const harness = createHarness();
       const txRouting = { delete: jest.fn(), save: jest.fn(async rows => rows) };
       const txPrice = { find: jest.fn() };
+      const txProduct = { findOne: jest.fn().mockResolvedValue({ id: 1 }) };
       const rollback = jest.fn();
       const manager = {
         getRepository: (entity: Function) => {
           if (entity.name === 'ProductRouting') return txRouting;
           if (entity.name === 'SupplierMaterial') return txPrice;
+          if (entity.name === 'Product') return txProduct;
           throw new Error(entity.name);
         },
       };
@@ -270,8 +272,31 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
         }
       });
       harness.routingRepo.manager = { transaction };
-      return { ...harness, txRouting, txPrice, rollback, transaction };
+      return { ...harness, txRouting, txPrice, txProduct, rollback, transaction };
     }
+
+    it('rejects repeated processes before deleting the old routing', async () => {
+      const { service, transaction, txRouting, routingRepo } = routingHarness();
+      await expect(service.saveRoutings(1, [
+        { process_id: 7, supplier_id: 1 },
+        { process_id: '7', supplier_id: 2, step_name: 'May' },
+      ])).rejects.toMatchObject({
+        status: 400,
+        message: 'Công đoạn "May" bị lặp trong quy trình. Mỗi công đoạn chỉ xuất hiện một lần.',
+      });
+      expect(transaction).not.toHaveBeenCalled();
+      expect(txRouting.delete).not.toHaveBeenCalled();
+      expect(routingRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('saves distinct processes alongside steps without process IDs', async () => {
+      const { service, txRouting } = routingHarness();
+      const saved = await service.saveRoutings(1, [
+        { process_id: 1 }, { process_id: 2 }, { process_id: null }, { step_name: 'Kiểm tra' },
+      ]);
+      expect(saved.map(row => row.process_id)).toEqual([1, 2, null, null]);
+      expect(txRouting.save).toHaveBeenCalledWith(saved);
+    });
 
     it.each(['price', 'save'])('rolls back routing replacement on %s failure', async failure => {
       const { service, routingRepo, priceRepo, productRepo, txRouting, txPrice, rollback, transaction } = routingHarness();
@@ -288,6 +313,18 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
       expect(routingRepo.save).not.toHaveBeenCalled();
       expect(priceRepo.find).not.toHaveBeenCalled();
       expect(productRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('locks the product row and maps a routing unique violation to 409', async () => {
+      const { service, txRouting, txProduct } = routingHarness();
+      txRouting.save.mockRejectedValueOnce({
+        driverError: { code: '23505', constraint: 'UQ_product_routings_product_process' },
+      });
+      await expect(service.saveRoutings(1, [{ process_id: 1 }])).rejects.toMatchObject({
+        status: 409,
+        message: 'Công đoạn của sản phẩm vừa được người khác lưu. Tải lại rồi thử lại.',
+      });
+      expect(txProduct.findOne).toHaveBeenCalledWith({ where: { id: 1 }, lock: { mode: 'pessimistic_write' } });
     });
 
     it('saveBoms, saveRoutings (with price fallback) and saveLogistics handle empty arrays and persistence', async () => {
