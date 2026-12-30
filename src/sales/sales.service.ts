@@ -3938,55 +3938,66 @@ export class SalesService {
         const isDraft = status === 'DRAFT';
         // --- Ràng buộc: CONFIRMED booking HOẶC tồn kho khả dụng đủ ---
         const errors: string[] = [];
-        for (const reqItem of data.items || []) {
-            const soItem = order.items.find(i => i.sku === reqItem.sku);
-            if (!soItem) continue;
-
-            if (isDraft) {
-                // Phiếu nháp không cần kiểm tra tồn kho hoặc booking
-                continue;
+        if (!isDraft) {
+            // Gộp số lượng yêu cầu theo SKU để kiểm tổng xuất với tồn khả dụng (tránh qua mặt khi gửi nhiều dòng cùng SKU)
+            const requestedBySku = new Map<string, number>();
+            for (const reqItem of data.items || []) {
+                const sku = reqItem.sku;
+                requestedBySku.set(sku, (requestedBySku.get(sku) || 0) + Number(reqItem.quantity));
             }
 
-            if (soItem.booking_status === BookingStatus.CONFIRMED) {
-                // Đã duyệt booking → cho phép xuất
-                continue;
-            }
+            for (const [sku, totalRequestedQty] of requestedBySku.entries()) {
+                const matchingOrderLines = (order.items || []).filter(i => i.sku === sku);
+                if (matchingOrderLines.length === 0) continue;
 
-            // Chưa có booking CONFIRMED → kiểm tra tồn kho khả dụng
-            const product = soItem.product;
-            if (!product) {
-                errors.push(`Sản phẩm ${reqItem.sku}: không tìm thấy thông tin sản phẩm`);
-                continue;
-            }
-
-            let realStock = stockMap.get(product.id) || 0;
-            let approvedBooking = Number(product.approved_booking_stock || 0);
-            let availableStock = Math.max(0, realStock - approvedBooking);
-
-            if (product.product_type === 'COMBO' && product.components && product.components.length > 0) {
-                let minAvailableStock = Infinity;
-                let minRealStock = Infinity;
-                let minApprovedBooking = Infinity;
-                for (const c of product.components) {
-                    const childStock = c.child_product ? (stockMap.get(c.child_product.id) || 0) : 0;
-                    const childApproved = Number(c.child_product?.approved_booking_stock || 0);
-                    const childAvailable = Math.max(0, childStock - childApproved);
-                    const possibleAvailable = Math.floor(childAvailable / Number(c.quantity));
-                    const possibleReal = Math.floor(childStock / Number(c.quantity));
-                    const possibleApproved = Math.floor(childApproved / Number(c.quantity));
-                    if (possibleAvailable < minAvailableStock) minAvailableStock = possibleAvailable;
-                    if (possibleReal < minRealStock) minRealStock = possibleReal;
-                    if (possibleApproved < minApprovedBooking) minApprovedBooking = possibleApproved;
+                // Mọi dòng đơn của SKU đều đã duyệt booking → cho phép xuất (giữ nguyên hành vi đơn 1 dòng)
+                if (matchingOrderLines.every(i => i.booking_status === BookingStatus.CONFIRMED)) {
+                    continue;
                 }
-                realStock = minRealStock === Infinity ? 0 : minRealStock;
-                approvedBooking = minApprovedBooking === Infinity ? 0 : minApprovedBooking;
-                availableStock = minAvailableStock === Infinity ? 0 : minAvailableStock;
-            }
 
-            const requestedQty = Number(reqItem.quantity);
+                // Trạng thái giữ kho / số đã giữ CONFIRMED tính trên tất cả dòng đơn cùng SKU
+                const confirmedBookedQty = matchingOrderLines
+                    .filter(i => i.booking_status === BookingStatus.CONFIRMED)
+                    .reduce((sum, i) => sum + Number(i.booked_quantity ?? i.quantity ?? 0), 0);
+                const needFromAvailable = Math.max(0, totalRequestedQty - confirmedBookedQty);
+                if (needFromAvailable <= 0) {
+                    continue;
+                }
 
-            if (availableStock < requestedQty) {
-                errors.push(`${reqItem.sku}: TK khả dụng = ${availableStock} (Thực tế: ${realStock}, Đã duyệt booking: ${approvedBooking}), cần ${requestedQty}`);
+                // Phần chưa có booking CONFIRMED → kiểm tra tồn kho khả dụng
+                const product = matchingOrderLines.find(i => i.product)?.product;
+                if (!product) {
+                    errors.push(`Sản phẩm ${sku}: không tìm thấy thông tin sản phẩm`);
+                    continue;
+                }
+
+                let realStock = stockMap.get(product.id) || 0;
+                let approvedBooking = Number(product.approved_booking_stock || 0);
+                let availableStock = Math.max(0, realStock - approvedBooking);
+
+                if (product.product_type === 'COMBO' && product.components && product.components.length > 0) {
+                    let minAvailableStock = Infinity;
+                    let minRealStock = Infinity;
+                    let minApprovedBooking = Infinity;
+                    for (const c of product.components) {
+                        const childStock = c.child_product ? (stockMap.get(c.child_product.id) || 0) : 0;
+                        const childApproved = Number(c.child_product?.approved_booking_stock || 0);
+                        const childAvailable = Math.max(0, childStock - childApproved);
+                        const possibleAvailable = Math.floor(childAvailable / Number(c.quantity));
+                        const possibleReal = Math.floor(childStock / Number(c.quantity));
+                        const possibleApproved = Math.floor(childApproved / Number(c.quantity));
+                        if (possibleAvailable < minAvailableStock) minAvailableStock = possibleAvailable;
+                        if (possibleReal < minRealStock) minRealStock = possibleReal;
+                        if (possibleApproved < minApprovedBooking) minApprovedBooking = possibleApproved;
+                    }
+                    realStock = minRealStock === Infinity ? 0 : minRealStock;
+                    approvedBooking = minApprovedBooking === Infinity ? 0 : minApprovedBooking;
+                    availableStock = minAvailableStock === Infinity ? 0 : minAvailableStock;
+                }
+
+                if (availableStock < needFromAvailable) {
+                    errors.push(`${sku}: TK khả dụng = ${availableStock} (Thực tế: ${realStock}, Đã duyệt booking: ${approvedBooking}), cần ${needFromAvailable}`);
+                }
             }
         }
 

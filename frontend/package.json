@@ -160,6 +160,7 @@
     "src/utils/__tests__/quoteViews.test.ts",
     "src/utils/__tests__/bodDashboardFormat.test.ts",
     "src/utils/__tests__/salesOrderDetailHelpers.test.ts",
+    "src/utils/__tests__/invoiceDraft.test.ts",
     "src/utils/__tests__/contractStatus.test.ts",
     "src/utils/__tests__/bodFollowUpViews.test.ts",
     "src/utils/__tests__/orderWorkspaceNav.test.ts",
