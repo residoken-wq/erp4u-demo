@@ -678,10 +678,10 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           description: 'Kinh doanh không được cấu hình hãng vận chuyển (SYSTEM:update)',
         },
         {
-          method: 'post',
-          path: '/api/finance/payment',
-          payload: { orderCode: 'SO-MTRX-01', amount: 100000 },
-          description: 'Kinh doanh không được ghi nhận thanh toán đơn hàng (FINANCE:create, Q02=A)',
+          method: 'put',
+          path: '/api/finance/transactions/1/approve',
+          payload: { cash_account_id: 1 },
+          description: 'Kinh doanh không được tự xác nhận khoản thu (FINANCE:update)',
         },
         {
           method: 'delete',
@@ -1295,7 +1295,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           method: 'post',
           path: '/api/finance/payment',
           payload: { orderCode: 'SO-MTRX-01', refCode: 'SO-MTRX-01', amount: 500000, type: 'CASH', note: 'Thanh toan test KT W01' },
-          description: 'Kế toán ghi nhận thanh toán cho đơn bán hàng',
+          description: 'Kế toán vào được API khoản thu (khoản thu đơn bán do Kinh doanh tạo)',
         },
         {
           method: 'post',

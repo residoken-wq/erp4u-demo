@@ -247,17 +247,17 @@ export class SalesController {
         return this.s.sendDeliveryEmail(deliveryId);
     }
 
-    @Perm('FINANCE', 'view')
-    @RequirePermission('FINANCE', 'can_view')
+    @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
     @Get(':code/payments')
     @RequireSalesOwnerScope({ resource: 'order', param: 'code', lookup: 'code' })
-    getPayments(@Param('code') code: string, @Req() req?: any) { return this.s.getPaymentHistory(code, req?.user ?? null); }
+    getPayments(@Param('code') code: string, @Req() req?: any) { return this.s.getPaymentHistory(code, req?.user ?? null, !req?.hasGroupPermission?.('FINANCE', 'can_view')); }
 
-    @Perm('FINANCE', 'view')
-    @RequirePermission('FINANCE', 'can_view')
+    @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
     @Get(':code/payment-history')
     @RequireSalesOwnerScope({ resource: 'order', param: 'code', lookup: 'code' })
-    getPaymentHistory(@Param('code') code: string, @Req() req?: any) { return this.s.getPaymentHistory(code, req?.user ?? null); }
+    getPaymentHistory(@Param('code') code: string, @Req() req?: any) { return this.s.getPaymentHistory(code, req?.user ?? null, !req?.hasGroupPermission?.('FINANCE', 'can_view')); }
 
     @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
     @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])

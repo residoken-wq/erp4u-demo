@@ -1,3 +1,4 @@
+import { isPendingReceipt, isReturnedReceipt } from '../utils/orderPayment';
 import EmptyOptionsHint, { type OptionsState } from './common/EmptyOptionsHint';
 import { salesOrderStatus, salesOrderStatusOptions } from '../utils/salesOrderStatus';
 import { PrintButton } from './QuotationTemplate';
@@ -246,7 +247,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
         canCreateFinance,
     });
     const payments = useOrderPaymentHistory(
-        open && !isQuotation && activeInitialData?.id && canViewFinance ? activeInitialData.order_code : undefined,
+        open && !isQuotation && activeInitialData?.id && (canViewFinance || canViewSales) ? activeInitialData.order_code : undefined,
     );
     const depositReceived = payments.loaded ? collectedDeposit(payments.history) : undefined;
     const canFetchZnsLog = canFetchOrderZnsLog({
@@ -1770,6 +1771,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
     // Ẩn ô Tiến độ giao khi không có nguồn dữ liệu (báo giá, đơn chưa lưu, tải phiếu giao lỗi).
     const showDeliveryProgress = !isQuotation && Boolean(initialData?.id) && summaryDeliveries !== null;
     const summaryColumns = showDeliveryProgress ? 4 : 3;
+    const pendingReceiptAmount = Math.round(
+        payments.history
+            .filter(isPendingReceipt)
+            .reduce((sum, item) => sum + Math.max(0, Number(item.allocated_amount ?? item.amount) || 0), 0),
+    );
     const handleTabChange = (key: string) => {
         const normalized = normalizeSalesOrderTabKey(key);
         setActiveTab(normalized.tabKey);
@@ -1789,6 +1795,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
             title={
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: isMobile ? 14 : 16 }}>
+                        {payments.history.some(isPendingReceipt) && <Tag color="warning">Chờ kế toán xác nhận</Tag>}
+                        {(payments.loaded ? payments.history.some(isReturnedReceipt) : Boolean(initialData?.has_returned_payment)) && <Tag color="error">Kế toán trả lại khoản thu</Tag>}
                         {initialData?.order_code ? `${isQuotation ? 'Báo Giá' : 'Đơn Hàng'} #${initialData.order_code}` : (isQuotation ? 'Báo giá mới' : 'Đơn hàng mới')}
                         {initialData?.version > 1 && <Tag color="orange" style={{ marginLeft: 5 }}>v{initialData?.version}</Tag>}
                         {initialData?.status === 'COMPLETED' && <Tag color="green" style={{ marginLeft: 5 }}>Hoàn tất</Tag>}
@@ -1884,6 +1892,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                         <div style={{ fontSize: isMobile ? 13 : 14, fontWeight: 600, color: orderSummary.remainingAmount && orderSummary.remainingAmount > 0 ? '#cf1322' : '#595959', whiteSpace: 'nowrap' }}>
                             {orderSummary.remainingAmountText}
                         </div>
+                        {pendingReceiptAmount > 0 && (
+                            <div style={{ fontSize: 11, color: '#d48806', lineHeight: '16px' }}>
+                                Đang chờ xác nhận: {formatCurrencyVND(pendingReceiptAmount)}
+                            </div>
+                        )}
                     </div>
                     {showDeliveryProgress && (
                         <div style={{ minWidth: 0 }}>
@@ -2692,7 +2705,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                 </Tabs.TabPane>
                 {activeInitialData?.id && !isQuotation && (
                     <>
-                        {canViewFinance && (
+                        {(canViewFinance || canViewSales) && (
                             <Tabs.TabPane tab={isMobile ? 'TT' : 'Thanh toán'} key="2">
                                 <SalesPayments
                                     key={activeInitialData.id}

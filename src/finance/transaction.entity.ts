@@ -147,4 +147,7 @@ export class Transaction {
 
   @Column({ type: 'boolean', default: false })
   is_external_order: boolean;
+
+  @Column({ type: 'text', nullable: true })
+  payment_return_reason: string | null;
 }

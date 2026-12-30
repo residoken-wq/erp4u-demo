@@ -14,6 +14,7 @@ export interface ReturnAmounts {
     refunded_amount: number;
     credited_amount: number;
     refund_transaction_ids?: number[];
+    credited_ids?: number[];
 }
 
 export interface OrderReceivableResult {

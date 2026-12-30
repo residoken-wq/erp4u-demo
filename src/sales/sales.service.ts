@@ -12,7 +12,7 @@ import { computeContractOrderHash, isContractStale, resolveContractCode } from '
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { businessDateStartVN, dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN, yearBoundsVN } from '../common/business-date';
-import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, orderPaymentCents, receiptCodes, matchOrderAllocation, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, isOrderReceipt, orderPaymentCents, receiptCodes, matchOrderAllocation, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import {
     computeOrderReceivableFromPayments,
     loadOrderReceivableDetails,
@@ -2346,6 +2346,47 @@ export class SalesService {
 
     private async prepareSalesOrders(orders: SalesOrder[], scope: OwnerPredicate) {
         const { receivables, hasReturnFinancialService } = await this.loadOrdersPaymentInfo(orders);
+        const codes = orders.map(order => order.order_code);
+        const pending = new Set<string>();
+        const returned = new Set<string>();
+        const draft = {
+            type: 'INCOME',
+            status: 'DRAFT',
+            is_external_order: false,
+            customer_opening_balance_id: IsNull(),
+            cod_tracking_code: IsNull(),
+        } as const;
+        if (codes.length && this.transRepo?.find) {
+            for (let i = 0; i < codes.length; i += 1000) {
+                const batch = codes.slice(i, i + 1000);
+                const rows = await this.transRepo.find({
+                    select: [
+                        'reference_code',
+                        'reference_type',
+                        'allocations',
+                        'type',
+                        'status',
+                        'payment_return_reason',
+                        'cod_tracking_code',
+                        'is_external_order',
+                        'customer_opening_balance_id',
+                    ],
+                    where: [{ ...draft, reference_code: In(batch) }, { ...draft, allocations: matchOrderAllocation(batch) }],
+                }) ?? [];
+                for (const row of rows) {
+                    const candidate = {
+                        type: 'INCOME' as const,
+                        is_external_order: false,
+                        customer_opening_balance_id: null,
+                        cod_tracking_code: null,
+                        ...row,
+                    };
+                    if (row.status !== 'DRAFT' || !isOrderReceipt(candidate)) continue;
+                    const target = row.payment_return_reason ? returned : pending;
+                    receiptCodes(row).forEach(code => target.add(code));
+                }
+            }
+        }
 
         let returnProgressMap = new Map<number, OrderReturnProgress>();
         const hasReturnService = Boolean(
@@ -2367,6 +2408,8 @@ export class SalesService {
                 ...this.scopedCustomerFields(order, scope ?? null),
                 customer_name: order.customer?.name || order.customer_name || null,
                 ...payInfo,
+                ...(pending.has(order.order_code) ? { has_pending_payment: true } : {}),
+                ...(returned.has(order.order_code) ? { has_returned_payment: true } : {}),
                 ...(hasReturnFinancialService ? { net_order_amount: netOrderAmount } : {}),
                 ...(hasReturnService
                     ? {
@@ -3840,7 +3883,7 @@ export class SalesService {
         await this.orderRepo.update(id, { portal_view_logs: logs });
     }
     async getDeliveryHistory(orderId: number) { return this.deliveryRepo.find({ where: { order_id: orderId }, relations: ['items'], order: { created_at: 'DESC' } }); }
-    async getPaymentHistory(orderCode: string, actor?: ScopeActor | null) {
+    async getPaymentHistory(orderCode: string, actor?: ScopeActor | null, receiptsOnly = false) {
         const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'order') : null;
         const rows = await this.transRepo.find({
             where: [
@@ -3856,15 +3899,22 @@ export class SalesService {
             relations: ['cash_account'],
             order: { created_at: 'DESC' },
         });
-        if (scope) {
-            const actorId = scope.parameters.salesOwnerScopeActorId;
-            return actorId ? this.financeService?.projectOrderTransactions(rows, orderCode, actorId) ?? [] : [];
-        }
-        return rows.map(row => ({
-            ...row,
-            allocated_amount: getOrderAllocatedAmount(row, orderCode),
-            ...(row.cash_account ? { cash_account: toSafeCashAccountDto(row.cash_account) as any } : {}),
-        }));
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        const history: any[] = scope
+            ? (actorId && this.financeService ? await this.financeService.projectOrderTransactions(rows, orderCode, actorId) : [])
+            : rows.map(row => ({
+                ...row,
+                allocated_amount: getOrderAllocatedAmount(row, orderCode),
+                ...(row.cash_account ? { cash_account: toSafeCashAccountDto(row.cash_account) as any } : {}),
+            }));
+        if (!receiptsOnly) return history;
+        return history.filter(row => row.type === 'INCOME' && !row.is_external_order &&
+            (isOrderReceipt({ ...row, cod_tracking_code: null }) || String(row.reference_type || '').toUpperCase() === 'CUSTOMER_CREDIT_OFFSET'))
+            .map(({ id, date, type, reference_type, created_at, status, allocated_amount, description, attachments, payment_return_reason, cod_tracking_code }) => ({
+                id, date, type, reference_type, reference_code: orderCode, created_at, status, amount: allocated_amount,
+                allocated_amount, description, attachments, payment_return_reason,
+                ...(cod_tracking_code ? { is_cod_receipt: true } : {}),
+            }));
     }
 
     async getPaymentSummary(orderCode: string) {

@@ -1,3 +1,5 @@
+import ReceiptActions from '../finance/ReceiptActions';
+import { buildSalesPaymentDraftChanges, isMultiOrderReceipt, isPendingReceipt, isSalesDraft } from '../../utils/orderPayment';
 import ExternalOrderVouchers from '../ExternalOrderVouchers';
 import usePendingActions from '../../hooks/usePendingActions';
 import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
@@ -64,10 +66,11 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         : rawFinancePermissions), [financeLocked, rawFinancePermissions]);
     const canCreateCredit = financePermissions.canCreate;
     const isCancelled = orderStatus === 'CANCELLED';
-    const isCompleted = orderStatus === 'COMPLETED';
-    const canCreate = financePermissions.canCreate && !isCancelled;
+    const sales = usePermission('SALES');
+    const canCreate = !financeLocked && (sales.canCreate || sales.canUpdate) && !isCancelled;
     const canUpdate = financePermissions.canUpdate && !isCancelled;
-    const canDelete = financePermissions.canDelete && !isCancelled && !isCompleted;
+    const canEdit = !financeLocked && sales.canUpdate && !isCancelled;
+    const canDelete = canEdit;
     const { history, refundHistory, setHistory, fetchHistory, loaded: historyLoaded } = payments;
     const [paymentSummary, setPaymentSummary] = useState<OrderPaymentSummaryApi | null>(null);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
@@ -98,7 +101,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const paymentKey = editingPayment?.id ?? 'new';
     const paymentAction = pending.get(paymentKey);
     const paymentSubmitLockRef = useRef(false);
-    const approveLockRef = useRef<Set<number>>(new Set());
+
     const paymentSummaryRequestRef = useRef(0);
     const activePaymentSummaryCodeRef = useRef<string | undefined>(undefined);
     const creditSummaryRequestRef = useRef(0);
@@ -149,7 +152,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     useEffect(() => {
         let active = true;
         fetchCompanyConfig();
-        if (!financePermissions.canView) {
+        if (!financePermissions.canView && !canUpdate) {
             setCashAccounts([]);
             return;
         }
@@ -163,7 +166,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         return () => {
             active = false;
         };
-    }, [financePermissions.canView]);
+    }, [financePermissions.canView, canUpdate]);
 
     useEffect(() => {
         setCreditSummaryState(createEmptyScopedCreditSummary(customerId, orderCode));
@@ -220,11 +223,11 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         paymentSummary,
         history,
         historyLoaded,
-        financeCanView: financePermissions.canView,
+        financeCanView: financePermissions.canView || sales.canView,
         returnedOrderAmount,
         returnRefundAmount,
         creditedOrderAmount,
-    }), [orderStatus, totalAmount, paymentSummary, history, historyLoaded, financePermissions.canView, returnedOrderAmount, returnRefundAmount, creditedOrderAmount]);
+    }), [orderStatus, totalAmount, paymentSummary, history, historyLoaded, financePermissions.canView, sales.canView, returnedOrderAmount, returnRefundAmount, creditedOrderAmount]);
 
     const realTimePaidAmount = paymentDisplay.paidCompletedAmount ?? 0;
     const remainingAmount = paymentDisplay.remainingAmount ?? 0;
@@ -235,11 +238,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         txAmount: amount,
     }), [paymentDisplay.paidCompletedAmount, paymentDisplay.remainingAmount, amount]);
 
+    const isMultiOrderEdit = isMultiOrderReceipt(editingPayment);
     const approvedDraftRef = useRef<{ id: number; excess: number } | null>(null);
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
-        if (!(editingPayment ? canUpdate : canCreate) || paymentAction || paymentSubmitLockRef.current) return;
-        if (amount <= 0) return message.warning('Nhập số tiền hợp lệ');
-        if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền');
+        if (!(editingPayment ? canEdit : canCreate) || paymentAction || paymentSubmitLockRef.current) return;
+        if (!isMultiOrderEdit && amount <= 0) return message.warning('Nhập số tiền hợp lệ');
+        if (targetStatus === 'COMPLETED' && !cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền');
 
         const overpayment = amount - remainingAmount;
         const isOverpaying = overpayment > 0;
@@ -247,12 +251,14 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             return message.warning('Đơn chưa gắn khách hàng nên không tạo được Credit. Chọn "Hoàn tiền mặt" hoặc gắn khách hàng cho đơn.');
         }
 
-        if (isOverpaying && targetStatus === 'COMPLETED' && !canCreateCredit && (editingPayment || overpaymentAction === 'CREDIT')) {
+        if (isOverpaying && targetStatus === 'COMPLETED' && !canCreateCredit) {
             return message.warning('Số tiền vượt phần còn phải thu. Cần quyền tạo phiếu Tài chính để tạo Credit hoặc hoàn tiền dư.');
         }
 
         const prefix = type === 'DEPOSIT' ? '[ĐẶT CỌC]' : type === 'FINAL' ? '[TẤT TOÁN]' : '[THANH TOÁN]';
-        const finalNote = buildOverpaymentNote(`${prefix} ${note}`, overpayment, overpaymentAction);
+        const finalNote = targetStatus === 'COMPLETED' && canUpdate
+            ? buildOverpaymentNote(`${prefix} ${note}`, overpayment, overpaymentAction)
+            : `${prefix} ${note}`;
 
         // Phần khách trả dư: tạo Credit hoặc phiếu hoàn. Mã cố định theo lần thu nên gửi lại không tạo đôi.
         const settleOverpayment = async (baseRequestId: string, excess: number) => {
@@ -294,13 +300,15 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         }
         try {
             if (editingPayment) {
-                const draftChanges = {
+                const draftChanges = buildSalesPaymentDraftChanges({
+                    editingPayment,
                     amount,
                     date: date ? date.format('YYYY-MM-DD') : vnCalendarDay().format('YYYY-MM-DD'),
                     description: finalNote,
                     attachments,
-                    cash_account_id: cashAccountId,
-                };
+                    canUpdate,
+                    cashAccountId,
+                });
                 if (targetStatus === 'COMPLETED') {
                     // Đã duyệt nhưng bước Credit/hoàn tiền lỗi: lần bấm sau chỉ làm nốt bước đó.
                     if (approvedDraftRef.current?.id !== editingPayment.id) {
@@ -315,10 +323,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 } else {
                     await api.put(`/finance/transactions/${editingPayment.id}`, {
                         ...draftChanges,
-                        ...(isOverpaying ? { allow_overpayment: true } : {}),
+                        ...(isOverpaying && canUpdate ? { allow_overpayment: true } : {}),
                     });
                 }
-                message.success(targetStatus === 'DRAFT' ? 'Đã cập nhật thanh toán nháp!' : 'Đã xác nhận đã thu tiền thành công!');
+                message.success(targetStatus === 'DRAFT' ? 'Đã gửi lại cho kế toán xác nhận' : 'Đã xác nhận đã thu tiền thành công!');
             } else {
                 // 1. Tạo thanh toán mới
                 await api.post(`/finance/payment`, {
@@ -337,7 +345,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
                 if (isOverpaying && targetStatus === 'COMPLETED') await settleOverpayment(requestId, overpayment);
 
-                message.success(targetStatus === 'DRAFT' ? 'Đã lưu khoản thu nháp (chưa ghi sổ)!' : 'Đã xác nhận đã thu tiền!');
+                message.success(targetStatus === 'DRAFT' ? 'Đã gửi kế toán xác nhận' : 'Đã xác nhận đã thu tiền!');
                 setPaymentRequestId(createPaymentRequestId(`so-pay-${orderId}`));
             }
 
@@ -376,16 +384,16 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             return;
         }
         if (autoOpenCreditConsumedRef.current) return;
-        if (!canCreate || isCancelled || !customerId) return;
+        if (!canCreateCredit || isCancelled || !customerId) return;
         if (creditSummary.credit_balance > 0 && remainingAmount > 0) {
             autoOpenCreditConsumedRef.current = true;
             openCreditOffsetModal();
             onAutoOpenCreditOffsetHandled?.();
         }
-    }, [autoOpenCreditOffset, canCreate, isCancelled, customerId, creditSummary.credit_balance, remainingAmount]);
+    }, [autoOpenCreditOffset, canCreateCredit, isCancelled, customerId, creditSummary.credit_balance, remainingAmount]);
 
     const handleApplyCreditOffset = async () => {
-        if (!canCreate) return;
+        if (!canCreateCredit) return;
         if (!creditAmount || creditAmount <= 0) return message.warning('Nhập số tiền cấn trừ hợp lệ');
         setSubmittingCredit(true);
         try {
@@ -441,22 +449,6 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         }
     };
 
-    const handleConfirmPayment = async (transactionId: number) => {
-        if (!canUpdate || approveLockRef.current.has(transactionId) || !start(transactionId, 'approve')) return;
-        approveLockRef.current.add(transactionId);
-        try {
-            await api.put(`/finance/transactions/${transactionId}/approve`, {});
-            message.success('Đã xác nhận đã thu tiền thành công!');
-            await fetchHistory();
-            await fetchPaymentSummary();
-            onSuccess();
-        } catch (error: any) {
-            message.error(sanitizePermissionMessage(error?.response?.data?.message, 'Lỗi khi xác nhận thanh toán!'));
-        } finally {
-            approveLockRef.current.delete(transactionId);
-            finish(transactionId);
-        }
-    };
 
     const handleDeleteDraft = async (id: number) => {
         if (!canDelete || !start(id, 'delete')) return;
@@ -518,7 +510,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     const handleUpdateAttachments = async (transactionId: number, newAttachments: string[]) => {
-        if (!canUpdate || !orderCode) return;
+        if (!canEdit || !orderCode) return;
         const targetOrderCode = orderCode;
         const sessionId = attachmentSessionRef.current;
         const txSeq = (attachmentTxSeqRef.current.get(transactionId) ?? 0) + 1;
@@ -655,7 +647,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         <Statistic
                             title={
                                 <span style={{ fontSize: isMobile ? 11 : 13 }}>
-                                    Nháp chờ xác nhận
+                                    Đang chờ xác nhận
                                     {paymentDisplay.draftCount > 0 ? ` (${paymentDisplay.draftCount})` : ''}
                                 </span>
                             }
@@ -710,7 +702,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                     (Cấn trừ chỉ giảm công nợ đơn hàng, không ghi vào Sổ quỹ)
                                 </span>
                             </span>
-                            {canCreate && !isCancelled && remainingAmount > 0 && creditSummary.credit_balance > 0 && (
+                            {canCreateCredit && !isCancelled && remainingAmount > 0 && creditSummary.credit_balance > 0 && (
                                 <Button
                                     size="small"
                                     type="primary"
@@ -732,7 +724,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                 <b>Lịch sử thanh toán & cấn trừ công nợ:</b>
                 <Space>
-                    {canCreate && !isCancelled && customerId && remainingAmount > 0 && creditSummary.credit_balance > 0 && (
+                    {canCreateCredit && !isCancelled && customerId && remainingAmount > 0 && creditSummary.credit_balance > 0 && (
                         <Button
                             icon={<SwapOutlined />}
                             onClick={openCreditOffsetModal}
@@ -747,7 +739,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         onClick={openModal}
                         size={isMobile ? 'small' : 'middle'}
                     >
-                        {isMobile ? 'Thêm TT' : 'Thêm thanh toán'}
+                        Tạo thanh toán
                     </Button>}
                 </Space>
             </div>
@@ -823,7 +815,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                     ) : isOrderRefundItem(r) ? (
                                         <Tag color="red">Hoàn tiền</Tag>
                                     ) : status === 'DRAFT' ? (
-                                        <Tag color="warning">Nháp — chưa ghi sổ</Tag>
+                                        <Tag color="warning">{isSalesDraft(r) ? (r.payment_return_reason ? 'Đã trả lại: ' + r.payment_return_reason : 'Chờ kế toán xác nhận') : 'Nháp — chưa ghi sổ'}</Tag>
                                     ) : (
                                         <Tag color="success">Đã ghi sổ</Tag>
                                     )}
@@ -867,26 +859,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                             <Tooltip title="Xem QR VietQR">
                                                 <Button size="small" icon={<QrcodeOutlined />} onClick={() => showQR(r)} />
                                             </Tooltip>
-                                            {canUpdate && !isCompleted && <Tooltip title="Sửa thanh toán nháp">
+                                            {canEdit && isSalesDraft(r) && <Tooltip title="Sửa và gửi lại">
                                                 <Button size="small" icon={<EditOutlined />} disabled={pending.has(r.id)} onClick={() => handleOpenEdit(r)} />
                                             </Tooltip>}
-                                            {canUpdate && <Tooltip title="Xác nhận đã thu">
-                                                <Popconfirm
-                                                    title={`Duyệt phiếu thu ${paymentVoucherNumber(r.id, 'INCOME')} với số tiền ${formatCurrencyVND(Number(r.amount))}?`}
-                                                    onConfirm={() => {
-                                                        if (paymentDisplay.remainingAmount != null && Number(r.allocated_amount ?? r.amount) > remainingAmount) {
-                                                            message.info('Phiếu này vượt số còn phải thu. Chọn cách xử lý phần dư rồi bấm "Xác nhận đã thu".');
-                                                            handleOpenEdit(r);
-                                                            return;
-                                                        }
-                                                        return handleConfirmPayment(r.id);
-                                                    }}
-                                                    disabled={pending.has(r.id)}
-                                                >
-                                                    <Button size="small" type="primary" icon={<CheckCircleOutlined />} loading={pending.get(r.id) === 'approve'} disabled={pending.has(r.id)} />
-                                                </Popconfirm>
-                                            </Tooltip>}
-                                            {canDelete && <Tooltip title="Xóa nháp">
+                                            {canUpdate && isPendingReceipt(r) && <ReceiptActions row={r} accounts={cashAccounts}
+                                                onSuccess={() => { void fetchHistory(); void fetchPaymentSummary(); void fetchCreditSummary(); onSuccess(); }} />}
+                                            {canDelete && isSalesDraft(r) && <Tooltip title="Xóa nháp">
                                                 <Popconfirm
                                                     title={`Xóa phiếu thu nháp ${paymentVoucherNumber(r.id, 'INCOME')} với số tiền ${formatCurrencyVND(Number(r.amount))}?`}
                                                     disabled={pending.has(r.id)}
@@ -917,11 +895,11 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     },
                     {
                         title: 'Chứng từ', render: (r: any) => {
-                            const canEditAttachments = canUpdate && r.status !== 'COMPLETED';
+                            const canEditAttachments = canEdit && isPendingReceipt(r);
                             return (
-                                <AttachmentUpload module="FINANCE"
+                                <AttachmentUpload module="SALES"
                                     value={r.attachments || []}
-                                    allowDelete={canEditAttachments && !isCompleted}
+                                    allowDelete={canEditAttachments}
                                     allowUpload={canEditAttachments}
                                     maxFiles={5}
                                     onChange={(newFiles) => handleUpdateAttachments(r.id, newFiles)}
@@ -934,7 +912,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
             <Modal 
                 title={editingPayment ? `Chỉnh Sửa Đợt Thanh Toán Nháp (#${editingPayment.id})` : "Thêm Đợt Thanh Toán"} 
-                open={isModalOpen && (editingPayment ? canUpdate : canCreate)}
+                open={isModalOpen && (editingPayment ? canEdit : canCreate)}
                 onCancel={() => { if (!paymentAction && !paymentSubmitLockRef.current) { setIsModalOpen(false); setEditingPayment(null); } }}
                 footer={[
                     canDelete && editingPayment && (
@@ -978,16 +956,24 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     <Button key="cancel" disabled={!!paymentAction || paymentSubmitLockRef.current} onClick={() => { setIsModalOpen(false); setEditingPayment(null); }}>
                         Hủy
                     </Button>,
-                    <Tooltip key="draft" title="Lưu nháp (chưa ghi sổ công nợ, có thể sửa hoặc tạo mã QR)">
-                        <Button type="dashed" loading={paymentAction === 'DRAFT'} disabled={!!paymentAction || paymentSubmitLockRef.current} onClick={() => handlePayment('DRAFT')}>
-                            Lưu nháp
+                    <Tooltip key="draft" title="Chưa ghi sổ hoặc trừ công nợ">
+                        <Button type={canUpdate ? 'default' : 'primary'} loading={paymentAction === 'DRAFT'} disabled={!!paymentAction || paymentSubmitLockRef.current} onClick={() => handlePayment('DRAFT')}>
+                            Gửi kế toán xác nhận
                         </Button>
                     </Tooltip>,
-                    <Button key="submit" type="primary" icon={<CheckCircleOutlined />} loading={paymentAction === 'COMPLETED'} disabled={!!paymentAction || paymentSubmitLockRef.current || (!editingPayment && amount > remainingAmount && overpaymentAction === 'CREDIT' && !canCreateCredit)} onClick={() => handlePayment('COMPLETED')}>
-                        Xác nhận đã thu
+                    canUpdate && !editingPayment?.payment_return_reason && <Button key="submit" type="primary" icon={<CheckCircleOutlined />} loading={paymentAction === 'COMPLETED'} disabled={!!paymentAction || paymentSubmitLockRef.current || (!editingPayment && amount > remainingAmount && overpaymentAction === 'CREDIT' && !canCreateCredit)} onClick={() => handlePayment('COMPLETED')}>
+                        Đã nhận tiền, ghi nhận luôn
                     </Button>
                 ]}
             >
+                {editingPayment?.payment_return_reason && (
+                    <Alert
+                        type="warning"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        message={`Kế toán đã trả lại: ${editingPayment.payment_return_reason}`}
+                    />
+                )}
                 <div style={{ marginBottom: 14, padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                         <div>
@@ -1019,7 +1005,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             <span style={{ color: '#64748b' }}>Chưa đủ dữ liệu tổng đơn/đã thu để tính chênh lệch sau giao dịch.</span>
                         )}
                         <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                            Lưu ý: Chọn "Lưu nháp" sẽ chưa ghi sổ và không làm thay đổi số đã thu / công nợ.
+                    Gửi kế toán xác nhận chưa làm thay đổi số đã thu hoặc công nợ.
                         </div>
                     </div>
                 </div>
@@ -1041,27 +1027,41 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                             addonAfter="₫"
                             min={0}
+                            disabled={isMultiOrderEdit}
                         />
+                        {isMultiOrderEdit && (
+                            <div style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>
+                                <div>Tổng phiếu: <b>{formatCurrencyVND(Number(editingPayment?.amount) || 0)}</b></div>
+                                <div style={{ color: '#d46b08' }}>Phiếu thu nhiều đơn: muốn đổi số tiền, xoá phiếu này và tạo lại</div>
+                            </div>
+                        )}
                         {amount > remainingAmount && remainingAmount >= 0 && (
                             <div style={{ marginTop: 8, padding: 10, background: '#fff7e6', borderRadius: 6, border: '1px solid #ffd591' }}>
-                                <div style={{ color: '#d46b08', marginBottom: 8 }}>
-                                    <b><WarningOutlined /> Số tiền dư: {formatCurrencyVND(amount - remainingAmount)}</b>
+                                <div style={{ color: '#d46b08', marginBottom: canUpdate ? 8 : 0 }}>
+                                    <b>
+                                        <WarningOutlined />{' '}
+                                        {canUpdate
+                                            ? `Số tiền dư: ${formatCurrencyVND(amount - remainingAmount)}`
+                                            : `Số tiền vượt ${formatCurrencyVND(amount - remainingAmount)}, Kế toán sẽ xử lý phần dư khi xác nhận`}
+                                    </b>
                                 </div>
-                                <Radio.Group value={overpaymentAction} onChange={e => setOverpaymentAction(e.target.value)} size="small">
-                                    <Radio value="CREDIT" disabled={!canCreateCredit}>Tạo Credit (cấn trừ đơn khác)</Radio>
-                                    <Radio value="REFUND">Hoàn tiền mặt</Radio>
-                                </Radio.Group>
+                                {canUpdate && (
+                                    <Radio.Group value={overpaymentAction} onChange={e => setOverpaymentAction(e.target.value)} size="small">
+                                        <Radio value="CREDIT" disabled={!canCreateCredit}>Tạo Credit (cấn trừ đơn khác)</Radio>
+                                        <Radio value="REFUND">Hoàn tiền mặt</Radio>
+                                    </Radio.Group>
+                                )}
                             </div>
                         )}
                     </Form.Item>
-                    <Form.Item label="Quỹ / Tài khoản nhận" required>
+                    {canUpdate && <Form.Item label="Quỹ / Tài khoản nhận (khi ghi nhận ngay)">
                         <CashAccountSelect
                             accounts={cashAccounts}
                             value={cashAccountId}
                             onChange={setCashAccountId}
                             autoSelectDefault
                         />
-                    </Form.Item>
+                    </Form.Item>}
                     <Form.Item label="Loại">
                         <Radio.Group value={type} onChange={e => setType(e.target.value)} buttonStyle="solid">
                             <Radio.Button value="DEPOSIT">Đặt Cọc</Radio.Button>
@@ -1080,7 +1080,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         <Input.TextArea rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="Nhập ghi chú..." />
                     </Form.Item>
                     <Form.Item label="Chứng từ kèm theo">
-                        <AttachmentUpload module="FINANCE" value={attachments} onChange={setAttachments} />
+                        <AttachmentUpload module="SALES" value={attachments} onChange={setAttachments} />
                     </Form.Item>
                 </Form>
             </Modal>

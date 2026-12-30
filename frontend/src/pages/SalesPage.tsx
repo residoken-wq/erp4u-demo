@@ -369,6 +369,8 @@ const SalesPage: React.FC = () => {
                                 <Progress percent={pct} size="small" steps={5} strokeColor={pct >= 100 ? '#52c41a' : '#272F72'} showInfo={false} />
                                 <span style={{ fontSize: 11, color: pct >= 100 ? 'green' : '#666' }}>{pct}%</span>
                             </div>
+                            {r.has_pending_payment && <Tag color="warning">Chờ kế toán xác nhận</Tag>}
+                            {r.has_returned_payment && <Tag color="error">Kế toán trả lại khoản thu</Tag>}
                             {r.require_invoice && (() => {
                                 const inv = getInvoiceSummary(r.vat_invoice_data);
                                 return (
@@ -602,6 +604,8 @@ const SalesPage: React.FC = () => {
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
                                             <div onClick={() => openDetailModal(r)} style={{ flex: 1 }}>
                                                 <div style={{ fontWeight: 600, fontSize: 14, color: '#272F72' }}>{r.order_code}</div>
+                                    {r.has_pending_payment && <Tag color="warning">Chờ kế toán xác nhận</Tag>}
+                                    {r.has_returned_payment && <Tag color="error">Kế toán trả lại khoản thu</Tag>}
                                                 <div style={{ fontSize: 13, color: '#333' }}>{r.customer?.name || r.customer_name || '-'}</div>
                                             </div>
                                             <Tag color={color}>{label}</Tag>

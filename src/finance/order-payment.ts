@@ -24,6 +24,24 @@ export function isNonSalesIncome(payment: Partial<Transaction>): boolean {
     return NON_SALES_INCOME_REFERENCE_TYPES.has(String(normalizeReferenceType(payment.reference_type)));
 }
 
+export function isOrderReceipt(row: Partial<Transaction>): boolean {
+    if (
+        row.is_external_order ||
+        row.type !== 'INCOME' ||
+        row.customer_opening_balance_id != null ||
+        row.cod_tracking_code != null
+    ) {
+        return false;
+    }
+    const kind = normalizeReferenceType(row.reference_type);
+    if (kind === 'SALES') return true;
+    const codes = [
+        row.reference_code,
+        ...(Array.isArray(row.allocations) ? row.allocations.flatMap(a => [a?.refCode, a?.poCode]) : []),
+    ].flatMap(r => String(r ?? '').split(',').map(s => s.trim()).filter(Boolean));
+    return codes.length > 0 && !NON_SALES_INCOME_REFERENCE_TYPES.has(kind ?? '');
+}
+
 export interface SafePortalPaymentDto {
     id: number;
     date: string;
@@ -143,7 +161,7 @@ export function findPortalOrderPayments(repo: Repository<Transaction>, code: str
             { reference_type, allocations: matchOrderAllocation([code]) },
         ],
         order: { date: 'DESC', id: 'DESC' },
-    }).then(rows => rows.filter(row => !row.is_external_order));
+    }).then(rows => rows.filter(row => !row.is_external_order && !(row.status === 'DRAFT' && Boolean(row.payment_return_reason))));
 }
 
 export async function findOrderPayments(
