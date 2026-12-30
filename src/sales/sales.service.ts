@@ -4377,6 +4377,10 @@ export class SalesService {
             });
             if (!order) throw new NotFoundException('Order not found');
 
+            if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
+                throw new BadRequestException('Đơn hàng đã huỷ/hoàn thành, không thể giữ kho');
+            }
+
             const errors = [];
             let bookedCount = 0;
 

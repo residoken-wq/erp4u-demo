@@ -6,6 +6,7 @@ describe('Shipping expense state guards', () => {
         const delivery = { id: 1, code: 'PXK-DEMO', shipping_cost: 100, sales_order: { status } };
         const deliveryRepo = { findOne: jest.fn().mockResolvedValue(delivery), find: jest.fn().mockResolvedValue([delivery]) };
         const transRepo = {
+            find: jest.fn().mockResolvedValue([]),
             findOne: jest.fn().mockResolvedValue(existing),
             create: jest.fn(value => value),
             save: jest.fn(async value => ({ id: 1, ...value })),

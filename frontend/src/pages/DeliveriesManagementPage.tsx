@@ -14,7 +14,7 @@ import {
     GlobalOutlined, PictureOutlined, CompassOutlined, DollarOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
-import { API_URL } from '../config';
+import { printGhtkLabel } from '../utils/printGhtkLabel';
 import dayjs from 'dayjs';
 
 const { Text, Title } = Typography;
@@ -244,9 +244,7 @@ const DeliveriesManagementPage: React.FC = () => {
             message.warning('Phiếu xuất kho này chưa có mã vận đơn GHTK để in nhãn');
             return;
         }
-        // Mở trực tiếp link proxy in nhãn PDF từ backend (đã tự động đính kèm Token GHTK bí mật)
-        const printUrl = `${API_URL}/shipping/delivery/${record.id}/print-label?pageSize=A6`;
-        window.open(printUrl, '_blank');
+        void printGhtkLabel(record.id, api, message);
     };
 
     // Lalamove Details & POD View

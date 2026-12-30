@@ -29,7 +29,8 @@ function setupFinance() {
         order_code: where.order_code,
         status: 'DELIVERED',
     })) };
-    const manager = { getRepository: jest.fn((entity): unknown => entity === Transaction ? repo : orders) };
+    const manager = { getRepository: jest.fn((entity): unknown =>
+        entity === Transaction ? repo : entity.name === 'SalesDelivery' ? deliveries : orders) };
     repo.manager.transaction.mockImplementation(callback => callback(manager));
     const periods = {
         assertPeriodOpenForDate: jest.fn(async date => normalizeDateOnly(date)),

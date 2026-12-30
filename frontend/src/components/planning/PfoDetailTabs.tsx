@@ -40,6 +40,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
     const canCreateDelivery = usePermission('SALES', 'create');
     const canDeleteIssue = usePermission('INVENTORY', 'delete');
     const canUpdateProduction = usePermission('PRODUCTION', 'update');
+    const canUpdatePurchase = usePermission('PURCHASE', 'update');
     const canViewProduction = usePermission('PRODUCTION', 'view');
     const canCreateProduction = usePermission('PRODUCTION', 'create');
     const { canViewCost } = usePermission(costModules);
@@ -350,7 +351,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
         { title: 'Tổng tiền', dataIndex: 'total_amount', key: 'total_amount', render: (val: any) => <b>{Number(val).toLocaleString()} ₫</b> }
     ];
 
-    const columnsPoGc = [
+    const columnsPoGc = !canUpdatePurchase ? columnsPo : [
         ...columnsPo,
         {
             title: 'Thao tác',
@@ -772,12 +773,13 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
             {/* Modal Chọn BTP (Existing) */}
             <Modal
                 title={`Chọn Bán Thành Phẩm (Giao cho: ${selectedPoGc?.supplier?.name})`}
-                open={isBtpModalOpen}
+                open={canUpdatePurchase && isBtpModalOpen}
                 onCancel={() => {
                     setIsBtpModalOpen(false);
                     setSelectedBtpIds([]);
                 }}
                 onOk={async () => {
+                    if (!canUpdatePurchase) return;
                     try {
                         const semiFinishedProducts = buildPoSemiFinishedProductsPayload(
                             selectedBtpIds,

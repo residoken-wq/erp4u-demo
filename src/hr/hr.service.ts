@@ -415,19 +415,87 @@ export class HrService {
         return this.attendanceRepo.save(attendance);
     }
 
-    private async assertPayrollOpen(employeeId: number, start: Date | string, end: Date | string = start) {
+    private toPayrollMonthKey(date: Date | string): number {
         // TypeORM returns date columns as YYYY-MM-DD strings.
-        const monthKey = (date: Date | string) => {
-            if (date instanceof Date) return date.getFullYear() * 12 + date.getMonth() + 1;
-            const [year, month] = date.split('-').map(Number);
-            return year * 12 + month;
-        };
-        const first = monthKey(start);
-        const last = monthKey(end);
-        const paid = await this.payslipRepo.find({ where: { employee_id: employeeId, is_paid: true } });
-        if (paid.some(({ month, year }) => year * 12 + month >= first && year * 12 + month <= last)) {
-            throw new ConflictException('Kỳ lương đã được thanh toán.');
+        if (date instanceof Date) return date.getFullYear() * 12 + date.getMonth() + 1;
+        const [year, month] = String(date).split('-').map(Number);
+        return year * 12 + month;
+    }
+
+    private async assertPayrollRangesOpen(
+        ranges: Array<{ employeeId: number; start: Date | string; end?: Date | string }>,
+        manager?: EntityManager,
+    ) {
+        const parsed = ranges.map((range) => ({
+            employeeId: range.employeeId,
+            first: this.toPayrollMonthKey(range.start),
+            last: this.toPayrollMonthKey(range.end ?? range.start),
+        }));
+
+        if (!manager) {
+            const employeeIds = Array.from(new Set(parsed.map((item) => item.employeeId)));
+            for (const employeeId of employeeIds) {
+                const paid = await this.payslipRepo.find({ where: { employee_id: employeeId, is_paid: true } });
+                const empRanges = parsed.filter((item) => item.employeeId === employeeId);
+                if (paid.some(({ month, year }) => {
+                    const key = year * 12 + month;
+                    return empRanges.some((r) => key >= r.first && key <= r.last);
+                })) {
+                    throw new ConflictException('Kỳ lương đã được thanh toán.');
+                }
+            }
+            return;
         }
+
+        // Khoá kỳ lương theo (employee_id, year, month) tăng dần để không deadlock khi đổi nhân viên/ngày.
+        const periodMap = new Map<string, PayrollPeriod>();
+        for (const item of parsed) {
+            if (!Number.isFinite(item.first) || !Number.isFinite(item.last) || item.last < item.first) continue;
+            if (item.last - item.first > 24) continue;
+            for (let key = item.first; key <= item.last; key++) {
+                const year = Math.floor((key - 1) / 12);
+                const month = ((key - 1) % 12) + 1;
+                periodMap.set(`${item.employeeId}:${year}:${month}`, {
+                    employee_id: item.employeeId,
+                    month,
+                    year,
+                });
+            }
+        }
+        const sortedPeriods = Array.from(periodMap.values()).sort(
+            (a, b) => a.employee_id - b.employee_id || a.year - b.year || a.month - b.month,
+        );
+        for (const period of sortedPeriods) {
+            await this.lockPayrollPeriod(manager, period);
+        }
+
+        // Khoá cả phiếu lương chưa thanh toán theo employee_id và id tăng dần để chặn xen kẽ với payPayslip.
+        const employeeIds = Array.from(new Set(parsed.map((item) => item.employeeId))).sort((a, b) => a - b);
+        const payslipRepo = manager.getRepository(Payslip);
+        for (const employeeId of employeeIds) {
+            const payslips = await payslipRepo.find({
+                where: { employee_id: employeeId },
+                lock: { mode: 'pessimistic_write' },
+                order: { id: 'ASC' },
+            });
+            const empRanges = parsed.filter((item) => item.employeeId === employeeId);
+            if (payslips.some((payslip) => {
+                if (!payslip.is_paid) return false;
+                const key = payslip.year * 12 + payslip.month;
+                return empRanges.some((r) => key >= r.first && key <= r.last);
+            })) {
+                throw new ConflictException('Kỳ lương đã được thanh toán.');
+            }
+        }
+    }
+
+    private async assertPayrollOpen(
+        employeeId: number,
+        start: Date | string,
+        end: Date | string = start,
+        manager?: EntityManager,
+    ) {
+        await this.assertPayrollRangesOpen([{ employeeId, start, end }], manager);
     }
 
     async createAttendance(data: Partial<Attendance>) {
@@ -492,45 +560,64 @@ export class HrService {
     }
 
     async updateAttendance(id: number, data: Partial<Attendance>) {
-        const attendance = await this.attendanceRepo.findOne({ where: { id } });
-        if (!attendance) throw new NotFoundException('Không tìm thấy chấm công.');
-        await this.assertPayrollOpen(attendance.employee_id, attendance.date);
-        const employeeId = data.employee_id ?? attendance.employee_id;
-        const date = data.date ?? attendance.date;
-        if (employeeId !== attendance.employee_id || date !== attendance.date) {
-            await this.assertPayrollOpen(employeeId, date);
-        }
-        const { id: bodyId, employee: bodyEmp, break_hours: _ignoredBreakHours, ...rest } = data;
-        const fields: Partial<Attendance> = { ...rest };
-        const nextCheckIn = fields.check_in !== undefined ? fields.check_in : attendance.check_in;
-        const nextCheckOut = fields.check_out !== undefined ? fields.check_out : attendance.check_out;
-        if ((fields.check_in !== undefined || fields.check_out !== undefined) && (!nextCheckIn || !nextCheckOut)) {
-            // Bỏ giờ ra (hoặc giờ vào) thì số giờ cũ không còn đúng; cột work_hours NOT NULL nên về 0.
-            fields.work_hours = 0;
-            fields.break_hours = null;
-        } else if ((fields.check_in !== undefined || fields.check_out !== undefined) && nextCheckIn && nextCheckOut) {
-            const employee = this.employeeRepo
-                ? await this.employeeRepo.findOne({
-                    where: { id: employeeId },
-                    relations: ['work_shift'],
-                })
-                : null;
-            const { workHours, breakHours } = this.calculateAttendanceHours(
-                nextCheckIn,
-                nextCheckOut,
-                employee?.work_shift,
-            );
-            fields.work_hours = workHours;
-            fields.break_hours = breakHours;
-        }
-        await this.attendanceRepo.update(id, fields);
-        return this.attendanceRepo.findOne({ where: { id }, relations: ['employee'] });
+        return this.attendanceRepo.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(Attendance);
+            const attendance = await repo.findOne({
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!attendance) throw new NotFoundException('Không tìm thấy chấm công.');
+            const employeeId = data.employee_id ?? attendance.employee_id;
+            const date = data.date ?? attendance.date;
+            const ranges: Array<{ employeeId: number; start: Date | string }> = [
+                { employeeId: attendance.employee_id, start: attendance.date },
+            ];
+            if (employeeId !== attendance.employee_id || date !== attendance.date) {
+                ranges.push({ employeeId, start: date });
+            }
+            await this.assertPayrollRangesOpen(ranges, manager);
+            const { id: bodyId, employee: bodyEmp, break_hours: _ignoredBreakHours, ...rest } = data;
+            const fields: Partial<Attendance> = Object.fromEntries(
+                Object.entries(rest).filter(([, value]) => value !== undefined),
+            ) as Partial<Attendance>;
+            const nextCheckIn = fields.check_in !== undefined ? fields.check_in : attendance.check_in;
+            const nextCheckOut = fields.check_out !== undefined ? fields.check_out : attendance.check_out;
+            if ((fields.check_in !== undefined || fields.check_out !== undefined) && (!nextCheckIn || !nextCheckOut)) {
+                // Bỏ giờ ra (hoặc giờ vào) thì số giờ cũ không còn đúng; cột work_hours NOT NULL nên về 0.
+                fields.work_hours = 0;
+                fields.break_hours = null;
+            } else if ((fields.check_in !== undefined || fields.check_out !== undefined) && nextCheckIn && nextCheckOut) {
+                const employee = this.employeeRepo
+                    ? await manager.getRepository(Employee).findOne({
+                        where: { id: employeeId },
+                        relations: ['work_shift'],
+                    })
+                    : null;
+                const { workHours, breakHours } = this.calculateAttendanceHours(
+                    nextCheckIn,
+                    nextCheckOut,
+                    employee?.work_shift,
+                );
+                fields.work_hours = workHours;
+                fields.break_hours = breakHours;
+            }
+            await repo.update(id, fields);
+            return repo.findOne({ where: { id }, relations: ['employee'] });
+        });
     }
 
     async deleteAttendance(id: number) {
-        const attendance = await this.attendanceRepo.findOne({ where: { id } });
-        if (attendance) await this.assertPayrollOpen(attendance.employee_id, attendance.date);
-        return this.attendanceRepo.delete(id);
+        return this.attendanceRepo.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(Attendance);
+            const attendance = await repo.findOne({
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (attendance) {
+                await this.assertPayrollOpen(attendance.employee_id, attendance.date, attendance.date, manager);
+            }
+            return repo.delete(id);
+        });
     }
 
     async findOneLeave(id: number) {
@@ -610,32 +697,44 @@ export class HrService {
     }
 
     async approveLeave(id: number, approverId: number, approved: boolean, rejectReason?: string) {
-        const leave = await this.leaveRepo.findOne({ where: { id } });
-        if (!leave) throw new NotFoundException('Leave request not found');
+        return this.leaveRepo.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(LeaveRequest);
+            const leave = await repo.findOne({
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!leave) throw new NotFoundException('Leave request not found');
 
-        await this.assertPayrollOpen(leave.employee_id, leave.start_date, leave.end_date);
-        const status = approved ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
-        if (leave.status === status) return leave;
-        if (leave.status !== LeaveStatus.PENDING) {
-            throw new ConflictException('Đơn nghỉ phép đã được xử lý.');
-        }
-        leave.status = status;
-        leave.approved_by_id = approverId;
-        leave.approved_at = new Date();
-        if (!approved && rejectReason) leave.reject_reason = rejectReason;
-
-        return this.leaveRepo.save(leave);
-    }
-
-    async deleteLeave(id: number) {
-        const leave = await this.leaveRepo.findOne({ where: { id } });
-        if (leave) {
+            await this.assertPayrollOpen(leave.employee_id, leave.start_date, leave.end_date, manager);
+            const status = approved ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
+            if (leave.status === status) return leave;
             if (leave.status !== LeaveStatus.PENDING) {
                 throw new ConflictException('Đơn nghỉ phép đã được xử lý.');
             }
-            await this.assertPayrollOpen(leave.employee_id, leave.start_date, leave.end_date);
-        }
-        return this.leaveRepo.delete(id);
+            leave.status = status;
+            leave.approved_by_id = approverId;
+            leave.approved_at = new Date();
+            if (!approved && rejectReason) leave.reject_reason = rejectReason;
+
+            return repo.save(leave);
+        });
+    }
+
+    async deleteLeave(id: number) {
+        return this.leaveRepo.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(LeaveRequest);
+            const leave = await repo.findOne({
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (leave) {
+                if (leave.status !== LeaveStatus.PENDING) {
+                    throw new ConflictException('Đơn nghỉ phép đã được xử lý.');
+                }
+                await this.assertPayrollOpen(leave.employee_id, leave.start_date, leave.end_date, manager);
+            }
+            return repo.delete(id);
+        });
     }
 
     // ==================== LEAVE ENTITLEMENT ====================
