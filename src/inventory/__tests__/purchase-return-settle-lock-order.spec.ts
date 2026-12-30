@@ -39,13 +39,13 @@ describe('PurchaseReturnsService.settleReturn — lock order', () => {
 
     await expect(service.settleReturn(1, {})).rejects.toBe(sentinel);
 
-    expect(calls.map((c) => c.step)).toEqual(['supplier:lock', 'po:read', 'po:lock', 'source-parents']);
+    expect(calls.map((c) => c.step)).toEqual(['supplier:lock', 'po:read', 'po:read', 'po:lock', 'source-parents']);
     expect(calls[0].args).toEqual({ id: 7 });
     const lockCall = calls.find((c) => c.step === 'po:lock')!.args;
     expect(lockCall.where.id.value).toEqual([5, 20, 30]);
     expect(lockCall.order).toEqual({ id: 'ASC' });
     expect(lockCall.lock).toEqual({ mode: 'pessimistic_write' });
-    expect(repos.PurchaseOrder.find).toHaveBeenCalledTimes(2);
+    expect(repos.PurchaseOrder.find).toHaveBeenCalledTimes(3);
   });
 
   it('does not lock other supplier POs for cash refund settlement', async () => {

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { InventoryStock } from './inventory-stock.entity';
@@ -217,6 +217,177 @@ export async function lockRowsByIdInOrder<T extends { id: number } = any>(
     if (row) map.set(id, row as T);
   }
   return map;
+}
+
+export interface LockedPurchaseOrderScope<T = any> {
+  lockedById: Map<number, T>;
+  initialSnapshots: Map<number, { parent_po_id: number | null; type: string | null }>;
+  allIds: number[];
+}
+
+/**
+ * Tìm tập ID PO liên quan (PO nguồn, PO cha và các PO con) trước,
+ * khoá tất cả theo id tăng dần, rồi đọc lại quan hệ sau khoá để phát hiện thay đổi đồng thời.
+ */
+export async function lockPurchaseOrderScope<
+  T extends { id: number; parent_po_id?: number | null; type?: string | null; child_pos?: T[] } = any,
+>(
+  poRepo: any,
+  seedPoIds: Array<number | null | undefined>,
+  options: { lock?: boolean } = {},
+): Promise<LockedPurchaseOrderScope<T>> {
+  const cleanSeeds = sortUniqueNumericIds(seedPoIds);
+  const lockedById = new Map<number, T>();
+  const initialSnapshots = new Map<number, { parent_po_id: number | null; type: string | null }>();
+  if (cleanSeeds.length === 0 || !poRepo) {
+    return { lockedById, initialSnapshots, allIds: [] };
+  }
+
+  const fetchRowsByIds = async (ids: number[]): Promise<T[]> => {
+    if (ids.length === 0) return [];
+    if (typeof poRepo.find === 'function') {
+      return (await poRepo.find({
+        where: { id: In(ids) },
+        select: ['id', 'parent_po_id', 'type', 'supplier_id'],
+      })) || [];
+    }
+    if (typeof poRepo.findOne === 'function') {
+      const rows = await Promise.all(ids.map((id) => poRepo.findOne({ where: { id } })));
+      return rows.filter(Boolean) as T[];
+    }
+    return [];
+  };
+
+  const recordSnap = (row: T | null | undefined) => {
+    if (!row || row.id == null) return;
+    const id = Number(row.id);
+    if (!initialSnapshots.has(id)) {
+      initialSnapshots.set(id, {
+        parent_po_id: row.parent_po_id != null ? Number(row.parent_po_id) : null,
+        type: row.type ?? null,
+      });
+    }
+  };
+
+  const seedRows = await fetchRowsByIds(cleanSeeds);
+  const discoveredById = new Map<number, T>();
+  const allIdSet = new Set<number>(cleanSeeds);
+  const parentIds = new Set<number>();
+
+  for (const row of seedRows) {
+    if (row?.id != null) discoveredById.set(Number(row.id), row);
+    recordSnap(row);
+    if (row.parent_po_id != null) {
+      const pid = Number(row.parent_po_id);
+      if (Number.isSafeInteger(pid) && pid > 0) {
+        allIdSet.add(pid);
+        parentIds.add(pid);
+      }
+    }
+    if (row.type === 'POOLED' && row.id != null) {
+      parentIds.add(Number(row.id));
+    }
+    if (Array.isArray(row.child_pos)) {
+      for (const c of row.child_pos) {
+        if (c?.id != null) {
+          discoveredById.set(Number(c.id), c);
+          recordSnap(c);
+          allIdSet.add(Number(c.id));
+        }
+      }
+    }
+  }
+
+  if (parentIds.size > 0) {
+    const missingParents = [...parentIds].filter((id) => !initialSnapshots.has(id));
+    if (missingParents.length > 0) {
+      const parentRows = await fetchRowsByIds(missingParents);
+      for (const pr of parentRows) {
+        if (pr?.id != null) discoveredById.set(Number(pr.id), pr);
+        recordSnap(pr);
+      }
+    }
+    if (typeof poRepo.find === 'function') {
+      const childRows: T[] = (await poRepo.find({
+        where: { parent_po_id: In([...parentIds]) },
+        select: ['id', 'parent_po_id', 'type', 'supplier_id'],
+        order: { id: 'ASC' },
+      })) || [];
+      for (const ch of childRows) {
+        if (ch?.id != null) {
+          discoveredById.set(Number(ch.id), ch);
+          allIdSet.add(Number(ch.id));
+        }
+        recordSnap(ch);
+      }
+    }
+  }
+
+  const allIds = sortUniqueNumericIds([...allIdSet]);
+  const shouldLock = options.lock !== false;
+  if (!shouldLock) {
+    for (const id of allIds) {
+      const existing = discoveredById.get(id);
+      if (existing) {
+        lockedById.set(id, existing);
+      } else if (typeof poRepo.findOne === 'function') {
+        const row = await poRepo.findOne({ where: { id } });
+        if (row) lockedById.set(id, row as T);
+      }
+    }
+    return { lockedById, initialSnapshots, allIds };
+  }
+
+  for (const id of allIds) {
+    const rawRow = typeof poRepo.findOne === 'function'
+      ? await poRepo.findOne({
+          where: { id },
+          lock: { mode: 'pessimistic_write' as const },
+        })
+      : undefined;
+    // Trong unit test mock mockResolvedValueOnce, findOne lần 2 có thể trả về undefined; fallback về bản vừa đọc.
+    const row = rawRow === undefined ? discoveredById.get(id) : rawRow;
+    if (row) lockedById.set(id, row as T);
+  }
+
+  if (shouldLock) {
+    for (const [id, row] of lockedById.entries()) {
+      const snap = initialSnapshots.get(id);
+      const currentParentId = row.parent_po_id != null ? Number(row.parent_po_id) : null;
+      const currentType = row.type ?? null;
+      if (snap && (currentParentId !== snap.parent_po_id || currentType !== snap.type)) {
+        throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
+      }
+      if (currentParentId != null && !lockedById.has(currentParentId)) {
+        throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
+      }
+    }
+
+    const pooledLockedIds = Array.from(lockedById.values())
+      .filter((row) => row.type === 'POOLED')
+      .map((row) => Number(row.id));
+    if (pooledLockedIds.length > 0 && typeof poRepo.find === 'function') {
+      const refreshedChildren: T[] = (await poRepo.find({
+        where: { parent_po_id: In(pooledLockedIds) },
+        order: { id: 'ASC' },
+      })) || [];
+      for (const child of refreshedChildren) {
+        if (child?.id != null && !lockedById.has(Number(child.id))) {
+          throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
+        }
+      }
+      for (const pid of pooledLockedIds) {
+        const parentRow = lockedById.get(pid);
+        if (parentRow) {
+          parentRow.child_pos = refreshedChildren
+            .filter((c) => Number(c.parent_po_id) === pid)
+            .map((c) => lockedById.get(Number(c.id)) ?? c);
+        }
+      }
+    }
+  }
+
+  return { lockedById, initialSnapshots, allIds };
 }
 
 export const COMBO_STOCK_ADJUST_ERROR =

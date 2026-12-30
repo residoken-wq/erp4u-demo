@@ -1056,6 +1056,8 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
         expect.anything(),
       );
       expect(lockCalls.map((l) => [l.repo, l.where])).toEqual([
+        // NCC trước PO, cùng thứ tự với xác nhận phiếu nhập, để không khoá chéo nhau.
+        ['Supplier', { id: 1 }],
         ['PurchaseOrder', { id: 81 }],
         ['GoodsReceipt', { id: 83 }],
       ]);
@@ -1085,6 +1087,8 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
         expect.anything(),
       );
       expect(lockCalls.map((l) => [l.repo, l.where])).toEqual([
+        // NCC trước PO, cùng thứ tự với xác nhận phiếu nhập, để không khoá chéo nhau.
+        ['Supplier', { id: 1 }],
         ['PurchaseOrder', { id: 81 }],
         ['GoodsReceipt', { id: 83 }],
       ]);

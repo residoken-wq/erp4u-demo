@@ -29,6 +29,7 @@ import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 import { calculatePurchasePayable } from './purchase-payable.query';
 import { recomputePooledParentTotal } from './pooled-po-total.util';
+import { lockPurchaseOrderScope } from '../inventory/inventory-lock.helper';
 import { assertCatalogIdsActiveForNewDocument } from '../common/utils/catalog-delete.util';
 import { assertInspectionQuantities, getInspectionCode } from '../qc/qc-inspection.util';
 import { PO_RECEIPT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
@@ -736,21 +737,11 @@ export class PurchasingService {
             const orders = manager.getRepository(PurchaseOrder);
             let po: PurchaseOrder | null;
             if (status === POStatus.CANCELLED) {
-                // Huỷ PO con của PO gộp sẽ ghi lại tổng PO cha: khoá PO con và PO cha theo id tăng dần
-                // (cùng thứ tự với xác nhận phiếu nhập) để tránh deadlock.
-                const head = await orders.findOne({ where: { id } });
-                if (!head) throw new NotFoundException();
-                const parentId = head.parent_po_id ? Number(head.parent_po_id) : null;
-                const lockIds = [Number(id), ...(parentId && parentId !== Number(id) ? [parentId] : [])].sort((a, b) => a - b);
-                po = null;
-                for (const lockId of lockIds) {
-                    const locked = await orders.findOne({ where: { id: lockId }, lock: { mode: 'pessimistic_write' } });
-                    if (lockId === Number(id)) po = locked;
-                }
+                // Huỷ PO con hoặc PO gộp: tìm tập id trước, khoá mọi PO theo id tăng dần trong hàm dùng chung,
+                // đọc lại quan hệ sau khoá để tránh deadlock với tạo nháp/xác nhận nhập/trả hàng.
+                const { lockedById } = await lockPurchaseOrderScope(orders, [id], { lock: true });
+                po = lockedById.get(Number(id)) ?? null;
                 if (!po) throw new NotFoundException();
-                if ((po.parent_po_id ? Number(po.parent_po_id) : null) !== parentId) {
-                    throw new BadRequestException('PO gộp của đơn mua vừa thay đổi, vui lòng thử lại.');
-                }
             } else {
                 po = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
                 if (!po) throw new NotFoundException();
@@ -1553,7 +1544,7 @@ export class PurchasingService {
                 return existing;
             }
 
-            const { locked } = await this.lockPaymentOrders([{ id: poId }], manager, { lockReceiptPlan: true });
+            const { locked } = await this.lockPaymentOrders([{ id: poId }], manager, { lockReceiptPlan: true, includeSiblings: true });
             const po = locked.get(Number(poId));
             if (!po) throw new NotFoundException('PO not found');
 

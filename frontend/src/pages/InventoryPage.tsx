@@ -3,6 +3,7 @@ import EmptyOptionsHint from '../components/common/EmptyOptionsHint';
 import { inventoryStockValue } from '../utils/inventoryStockValue';
 import {
     normalizeReceiptQuantity,
+    getReceiptCustomerName as getReceiptCustomerNameHelper,
     getReceiptItemDeliveryInfo as getReceiptItemDeliveryInfoHelper,
 } from '../utils/receiptQuantity';
 import { calculateAvailableStock } from '../utils/salesPayStockHelpers';
@@ -841,29 +842,8 @@ const InventoryPage: React.FC = () => {
     };
 
     // --- HELPER LẤY THÔNG TIN QUẢN LÝ GIAO HÀNG & MA TRẬN CHO PHIẾU NHẬP KHO ---
-    const getReceiptCustomerName = (receipt: any) => {
-        if (!receipt) return '';
-        const po = receipt.purchase_order || purchaseOrders.find(p => p.id === receipt.po_id);
-        if (!po) return '';
-        const pfo = po.pfo || po.plan;
-        if (pfo) {
-            if (pfo.sales_order?.customer?.name) return pfo.sales_order.customer.name;
-            if (pfo.sales_order?.customer_name) return pfo.sales_order.customer_name;
-            if (pfo.sales_orders && pfo.sales_orders.length > 0) {
-                const names = Array.from(new Set(pfo.sales_orders.map((so: any) => so?.customer?.name || so?.customer_name).filter(Boolean)));
-                if (names.length > 0) return names.join(', ');
-            }
-        }
-        if (po.type === 'POOLED' && po.child_pos && po.child_pos.length > 0) {
-            const names = new Set<string>();
-            po.child_pos.forEach((c: any) => {
-                const n = c.pfo?.sales_order?.customer?.name || c.pfo?.sales_order?.customer_name;
-                if (n) names.add(n);
-            });
-            if (names.size > 0) return Array.from(names).join(', ');
-        }
-        return '';
-    };
+    const getReceiptCustomerName = (receipt: any) =>
+        getReceiptCustomerNameHelper(receipt, purchaseOrders);
 
     const getReceiptSupplierName = (receipt: any) => {
         const po = receipt.purchase_order || purchaseOrders.find(p => p.id === receipt.po_id);

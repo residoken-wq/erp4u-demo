@@ -64,6 +64,7 @@ import { ProductionOrderIssueAllocation } from './entities/production-order-issu
 import {
   assertNotComboProduct,
   lockMastersInOrder as lockMastersInOrderHelper,
+  lockPurchaseOrderScope,
   lockRowsByIdInOrder,
   lockStocksInOrder,
   lockWarehousesShared,
@@ -426,6 +427,148 @@ function completedReceiptAmount(receipt: GoodsReceipt, po: PurchaseOrder): numbe
     vatRate: Number(po.vat_rate || 0),
     vatBasis: pickPurchaseVatBasis([receipt.vat_basis, po.vat_basis], 'POST_VAT'),
   }).totalAmount;
+}
+
+/**
+ * Phân bổ giá trị đã chốt (hoặc tính lại theo VAT từng PO con nếu phiếu cũ thiếu payable_amount)
+ * của một phiếu nhập thuộc PO gộp về từng PO con.
+ */
+function computePooledReceiptAmountsByChild(
+  receipt: GoodsReceipt,
+  childPoByItemId: Map<number, PurchaseOrder>,
+  childPoById: Map<number, PurchaseOrder>,
+  fallbackPo: PurchaseOrder,
+): { byChild: Map<number, number>; unmappedAmount: number } {
+  const byChild = new Map<number, number>();
+  const directChild = receipt.po_id !== fallbackPo.id ? childPoById.get(receipt.po_id) : undefined;
+  if (directChild && receipt.payable_amount != null) {
+    byChild.set(directChild.id, Number(receipt.payable_amount));
+    return { byChild, unmappedAmount: 0 };
+  }
+
+  // Phiếu mới đã chốt số tiền từng PO con lúc xác nhận: dùng đúng số đó, không suy lại.
+  if (receipt.payable_amount != null) {
+    const settled = new Map<number, number>();
+    for (const item of receipt.items || []) {
+      const amount = item.return_snapshot?.child_payable_amount;
+      const childPo = item.po_item_id != null ? childPoByItemId.get(item.po_item_id) : undefined;
+      if (amount != null && childPo) settled.set(childPo.id, (settled.get(childPo.id) ?? 0) + Number(amount));
+    }
+    if (settled.size > 0) return { byChild: settled, unmappedAmount: 0 };
+  }
+
+  type GroupEntry = {
+    childPoId: number | null;
+    preVat: number;
+    vatRate: number;
+    vatBasis: PurchaseVatBasis;
+    invalidPrice: boolean;
+  };
+  const groups = new Map<string, GroupEntry>();
+  for (const item of receipt.items || []) {
+    const childPo = (item.po_item_id != null ? childPoByItemId.get(item.po_item_id) : undefined) ?? directChild;
+    const price = item.return_snapshot?.unit_price;
+    const invalidPrice = price == null && item.po_item_id != null;
+    if (!item.po_item_id && price == null) continue;
+    const linePreVat = invalidPrice ? 0 : Number(item.quantity) * Number(price);
+    const vatRate = item.return_snapshot?.vat_rate != null
+      ? Number(item.return_snapshot.vat_rate)
+      : Number(childPo?.vat_rate ?? fallbackPo.vat_rate ?? 0);
+    const vatBasis = pickPurchaseVatBasis(
+      [childPo?.vat_basis, receipt.vat_basis, fallbackPo.vat_basis],
+      'POST_VAT',
+    );
+    const key = childPo ? `po:${childPo.id}:${vatRate}:${vatBasis}` : `unmapped:${vatRate}:${vatBasis}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.preVat += linePreVat;
+      if (invalidPrice) existing.invalidPrice = true;
+    } else {
+      groups.set(key, {
+        childPoId: childPo?.id ?? null,
+        preVat: linePreVat,
+        vatRate,
+        vatBasis,
+        invalidPrice,
+      });
+    }
+  }
+
+  const groupResults = Array.from(groups.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([, g]) => {
+      if (g.invalidPrice) {
+        return { childPoId: g.childPoId, amount: NaN, rawAmount: NaN };
+      }
+      const calc = calculatePurchaseAmountByVatBasis({
+        preVatGoodsAmount: g.preVat,
+        vatRate: g.vatRate,
+        vatBasis: g.vatBasis,
+      });
+      const rawVat = g.vatBasis === 'POST_VAT' ? (calc.preVatAmount * Math.max(0, g.vatRate)) / 100 : 0;
+      return {
+        childPoId: g.childPoId,
+        amount: calc.totalAmount,
+        rawAmount: calc.preVatAmount + rawVat,
+      };
+    });
+
+  let unmappedAmount = 0;
+  if (receipt.payable_amount == null || groupResults.some((g) => !Number.isFinite(g.amount))) {
+    for (const g of groupResults) {
+      if (g.childPoId != null) {
+        byChild.set(g.childPoId, (byChild.get(g.childPoId) ?? 0) + g.amount);
+      } else {
+        unmappedAmount += g.amount;
+      }
+    }
+    return { byChild, unmappedAmount };
+  }
+
+  const savedAmount = Number(receipt.payable_amount);
+  const calculatedTotal = groupResults.reduce((s, g) => s + g.amount, 0);
+  const diff = savedAmount - calculatedTotal;
+  if (diff === 0) {
+    for (const g of groupResults) {
+      if (g.childPoId != null) byChild.set(g.childPoId, (byChild.get(g.childPoId) ?? 0) + g.amount);
+      else unmappedAmount += g.amount;
+    }
+    return { byChild, unmappedAmount };
+  }
+
+  if (Number.isInteger(diff) && Math.abs(diff) <= groupResults.length) {
+    const step = diff > 0 ? 1 : -1;
+    const adjusted = groupResults.map((g) => ({ ...g, finalAmount: g.amount }));
+    const ranked = adjusted
+      .map((g, idx) => ({ idx, bias: diff < 0 ? g.amount - g.rawAmount : g.rawAmount - g.amount }))
+      .sort((a, b) => (b.bias - a.bias) || (a.idx - b.idx));
+    let remainingDiff = Math.abs(diff);
+    for (const { idx } of ranked) {
+      if (remainingDiff <= 0) break;
+      if (adjusted[idx].finalAmount + step < 0) continue;
+      adjusted[idx].finalAmount += step;
+      remainingDiff -= 1;
+    }
+    for (const g of adjusted) {
+      if (g.childPoId != null) byChild.set(g.childPoId, (byChild.get(g.childPoId) ?? 0) + g.finalAmount);
+      else unmappedAmount += g.finalAmount;
+    }
+    return { byChild, unmappedAmount };
+  }
+
+  const totalWeight = groupResults.reduce((s, g) => s + Math.max(0, g.amount), 0);
+  let remaining = savedAmount;
+  groupResults.forEach((g, idx) => {
+    const share = idx === groupResults.length - 1
+      ? Math.max(0, Math.round(remaining * 100) / 100)
+      : totalWeight > 0
+        ? Math.min(remaining, Math.round((savedAmount * g.amount / totalWeight) * 100) / 100)
+        : Math.round((savedAmount / groupResults.length) * 100) / 100;
+    remaining = Math.round((remaining - share) * 100) / 100;
+    if (g.childPoId != null) byChild.set(g.childPoId, (byChild.get(g.childPoId) ?? 0) + share);
+    else unmappedAmount += share;
+  });
+  return { byChild, unmappedAmount };
 }
 
 @Injectable()
@@ -1460,24 +1603,20 @@ export class InventoryService {
     const poRepo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
     const poItemRepo = manager ? manager.getRepository(PurchaseOrderItem) : this.poItemRepo;
     const receiptRepo = manager ? manager.getRepository(GoodsReceipt) : this.receiptRepo;
-    const lockOpts = manager ? { lock: { mode: 'pessimistic_write' as const } } : {};
 
-    const refPo = await poRepo.findOne({ where: { id: poId } });
-    if (!refPo) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
-    statusGuard?.(refPo);
+    // Tìm tập id PO liên quan trước, khoá mọi PO theo id tăng dần rồi đọc lại quan hệ sau khoá.
+    const { lockedById } = await lockPurchaseOrderScope(poRepo, [poId], { lock: Boolean(manager) });
+    const lockedTarget = lockedById.get(poId);
+    if (!lockedTarget) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
 
-    // Khoá PO cha trước, rồi khoá các PO con theo id tăng dần để tránh deadlock và chặn nhập vượt đồng thời.
-    const parentId = refPo.type === POType.POOLED ? refPo.id : (refPo.parent_po_id ?? null);
+    const parentId = lockedTarget.type === POType.POOLED ? lockedTarget.id : (lockedTarget.parent_po_id ?? null);
     let po: PurchaseOrder;
     let activeChildren: PurchaseOrder[] = [];
     let scopePoIds: number[] = [poId];
 
     if (parentId == null) {
-      const rawLocked = manager ? await poRepo.findOne({ where: { id: poId }, ...lockOpts }) : refPo;
-      const locked = rawLocked === undefined ? refPo : rawLocked;
-      if (!locked) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
-      statusGuard?.(locked);
-      po = locked;
+      statusGuard?.(lockedTarget);
+      po = lockedTarget;
       const poItems = po.items?.length
         ? po.items
         : typeof poItemRepo?.find === 'function'
@@ -1492,29 +1631,17 @@ export class InventoryService {
       return { po, poItems, existingReceipts, activeChildren };
     }
 
-    const lockedParent = await poRepo.findOne({ where: { id: parentId }, ...lockOpts });
-    if (refPo.parent_po_id) {
-      if (lockedParent?.status === POStatus.CANCELLED) throw new BadRequestException('PO gộp đã hủy');
+    const lockedParent = lockedById.get(parentId);
+    if (lockedTarget.parent_po_id && lockedParent?.status === POStatus.CANCELLED) {
+      throw new BadRequestException('PO gộp đã hủy');
     }
     if (!lockedParent) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
 
-    const discoveredChildren = typeof poRepo?.find === 'function'
-      ? (await poRepo.find({ where: { parent_po_id: parentId }, order: { id: 'ASC' } })) || []
-      : (refPo.type === POType.POOLED ? (lockedParent.child_pos || refPo.child_pos || []) : [refPo]);
-    const sortedChildIds = Array.from(
-      new Set([
-        ...(refPo.parent_po_id ? [poId] : []),
-        ...discoveredChildren.map((c) => Number(c.id)).filter((id) => Number.isSafeInteger(id) && id > 0),
-      ]),
-    ).sort((a, b) => a - b);
+    const lockedChildren = Array.from(lockedById.values())
+      .filter((p) => Number(p.parent_po_id) === Number(parentId))
+      .sort((a, b) => a.id - b.id);
 
-    const lockedChildren: PurchaseOrder[] = [];
-    for (const childId of sortedChildIds) {
-      const lockedChild = await poRepo.findOne({ where: { id: childId }, ...lockOpts });
-      if (lockedChild) lockedChildren.push(lockedChild);
-    }
-
-    if (refPo.type === POType.POOLED) {
+    if (lockedTarget.type === POType.POOLED) {
       if (lockedParent.type !== POType.POOLED) {
         throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
       }
@@ -1543,12 +1670,6 @@ export class InventoryService {
       return { po, poItems, existingReceipts, activeChildren };
     }
 
-    const rawLockedTarget = lockedChildren.find((c) => c.id === poId);
-    const lockedTarget = rawLockedTarget ?? (lockedChildren.length === 0 ? refPo : undefined);
-    if (!lockedTarget) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
-    if (lockedTarget.parent_po_id !== refPo.parent_po_id) {
-      throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
-    }
     statusGuard?.(lockedTarget);
     po = lockedTarget;
     const poItems = po.items?.length
@@ -1695,11 +1816,20 @@ export class InventoryService {
         'items.material',
         'items.product',
         'items.po_item',
+        'items.po_item.purchase_order',
+        'items.po_item.purchase_order.pfo',
+        'items.po_item.purchase_order.pfo.sales_order',
+        'items.po_item.purchase_order.pfo.sales_order.customer',
         'purchase_order',
         'purchase_order.supplier',
         'purchase_order.items',
         'purchase_order.items.material',
         'purchase_order.items.product',
+        'purchase_order.child_pos',
+        'purchase_order.child_pos.items',
+        'purchase_order.child_pos.pfo',
+        'purchase_order.child_pos.pfo.sales_order',
+        'purchase_order.child_pos.pfo.sales_order.customer',
         'purchase_order.pfo',
         'purchase_order.pfo.sales_order',
         'purchase_order.pfo.sales_order.customer'
@@ -1822,35 +1952,20 @@ export class InventoryService {
       }
       if (refReceipt.po_id) {
         if (refPo?.supplier_id) await lockFinanceRow(supplierRepo, { id: refPo.supplier_id });
-        // Khoá PO cha trước, rồi khoá PO con theo id tăng dần.
-        const parentPoId = refPo?.type === POType.POOLED ? refPo.id : (refPo?.parent_po_id ?? null);
-        if (parentPoId != null) {
-          const lockedParent = await lockFinanceRow(poRepo, { id: parentPoId });
-          if (refPo?.parent_po_id && lockedParent?.status === POStatus.CANCELLED) {
+        // Khoá toàn bộ PO liên quan theo id tăng dần sau khi khoá NCC, đọc lại quan hệ sau khoá.
+        const { lockedById } = await lockPurchaseOrderScope(poRepo, [refReceipt.po_id], { lock: true });
+        const lockedPo = lockedById.get(refReceipt.po_id);
+        if (lockedPo && refPo && (
+          lockedPo.parent_po_id !== refPo.parent_po_id ||
+          lockedPo.supplier_id !== refPo.supplier_id ||
+          lockedPo.type !== refPo.type
+        )) {
+          throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
+        }
+        if (lockedPo?.parent_po_id) {
+          const lockedParent = lockedById.get(lockedPo.parent_po_id);
+          if (lockedParent?.status === POStatus.CANCELLED) {
             throw new BadRequestException('PO gộp đã hủy');
-          }
-          if (refPo?.type === POType.POOLED) {
-            if (lockedParent && (lockedParent.type !== POType.POOLED || lockedParent.supplier_id !== refPo.supplier_id)) {
-              throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
-            }
-            const children = typeof poRepo?.find === 'function'
-              ? (await poRepo.find({ where: { parent_po_id: parentPoId }, select: ['id'], order: { id: 'ASC' } })) || []
-              : [];
-            const childIds = Array.from(new Set(children.map((c) => Number(c.id)).filter((cid) => Number.isSafeInteger(cid) && cid > 0)))
-              .sort((a, b) => a - b);
-            for (const cid of childIds) {
-              await lockFinanceRow(poRepo, { id: cid });
-            }
-          } else {
-            const locked = await lockFinanceRow(poRepo, { id: refReceipt.po_id });
-            if (locked && (locked.parent_po_id !== refPo?.parent_po_id || locked.supplier_id !== refPo?.supplier_id)) {
-              throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
-            }
-          }
-        } else {
-          const locked = await lockFinanceRow(poRepo, { id: refReceipt.po_id });
-          if (locked && (locked.parent_po_id !== refPo?.parent_po_id || locked.supplier_id !== refPo?.supplier_id)) {
-            throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
           }
         }
       }
@@ -2007,6 +2122,10 @@ export class InventoryService {
     let remainingPayable: number | undefined;
     let fullyReceived = false;
     let roundingTolerance = 0;
+    const childRoundingInfo = new Map<
+      number,
+      { remainingPayable: number; fullyReceived: boolean; tolerance: number }
+    >();
     // Always re-check head-room against the current state: a supplier return cancelled after this
     // DRAFT was created removes the head-room it relied on, so confirming must not exceed the PO qty.
     if (linkedPo && (receipt.items || []).length > 0) {
@@ -2078,17 +2197,68 @@ export class InventoryService {
           skipUnresolved: !hasItemInput,
           pooledChildPos: activePooledChildren,
         });
+        const childPoByIdMap = new Map(pooledChildPos.map((c) => [c.id, c]));
+        if (isPooledPo && activePooledChildren.length > 0) {
+          const previousByChild = new Map<number, number>();
+          const receiptCountByChild = new Map<number, number>();
+          for (const gr of completedReceipts) {
+            const { byChild } = computePooledReceiptAmountsByChild(gr, childPoByItemId, childPoByIdMap, linkedPo);
+            for (const [cid, amt] of byChild) {
+              previousByChild.set(cid, (previousByChild.get(cid) ?? 0) + amt);
+              receiptCountByChild.set(cid, (receiptCountByChild.get(cid) ?? 0) + 1);
+            }
+          }
+          for (const childPo of activePooledChildren) {
+            if (childPo.total_amount == null) continue;
+            const prev = previousByChild.get(childPo.id) ?? 0;
+            if (!Number.isFinite(prev)) continue;
+            const childItems = childPo.items || [];
+            const childItemIdSet = new Set(childItems.map((it) => it.id));
+            const childLines = linesToCheck.filter((l) => l.po_item_id != null && childItemIdSet.has(l.po_item_id));
+            if (childLines.length === 0) continue;
+            const childReceipts = completedReceipts
+              .map((gr) =>
+                gr.po_id === childPo.id
+                  ? gr
+                  : {
+                      ...gr,
+                      items: (gr.items || []).filter((it) => it.po_item_id != null && childItemIdSet.has(it.po_item_id)),
+                    },
+              )
+              .filter((gr) => gr.po_id === childPo.id || (gr.items || []).length > 0);
+            const childReturned = returnedItems.filter((ri) => ri.po_item_id != null && childItemIdSet.has(ri.po_item_id));
+            const childChecked = checkPoReceipt(childPo, childItems, childReceipts, childLines, childReturned, {
+              skipUnresolved: !hasItemInput,
+            });
+            childRoundingInfo.set(childPo.id, {
+              remainingPayable: Math.max(0, this.round2(Number(childPo.total_amount) - prev)),
+              fullyReceived: childChecked.fullyReceived,
+              tolerance: (receiptCountByChild.get(childPo.id) ?? 0) + 1,
+            });
+          }
+        }
         if (linkedPo.total_amount != null) {
-          const childPoByIdMap = new Map(pooledChildPos.map((c) => [c.id, c]));
           const previous = completedReceipts.reduce((sum, gr) => {
             if (isPooledPo) {
-              return sum + completedReceiptAmount(gr, childPoByIdMap.get(gr.po_id) ?? linkedPo!);
+              const { byChild, unmappedAmount } = computePooledReceiptAmountsByChild(
+                gr,
+                childPoByItemId,
+                childPoByIdMap,
+                linkedPo!,
+              );
+              let grTotal = unmappedAmount;
+              for (const amt of byChild.values()) grTotal += amt;
+              return sum + grTotal;
             }
             if (linkedPo!.parent_po_id && gr.po_id === linkedPo!.parent_po_id) {
               const childLines = (gr.items || []).filter((it) => it.po_item_id != null && poItemIds.has(it.po_item_id));
               if (childLines.length === 0) return sum;
               if (childLines.length === (gr.items || []).length && gr.payable_amount != null) {
                 return sum + Number(gr.payable_amount);
+              }
+              const settledLines = childLines.filter((it) => it.return_snapshot?.child_payable_amount != null);
+              if (settledLines.length > 0) {
+                return sum + settledLines.reduce((s, it) => s + Number(it.return_snapshot!.child_payable_amount), 0);
               }
               let childSubtotal = 0;
               for (const it of childLines) {
@@ -2205,7 +2375,7 @@ export class InventoryService {
       }),
     );
 
-    const pooledDebtGroups = new Map<string, { preVatAmount: number; vatRate: number; vatBasis: PurchaseVatBasis }>();
+    const pooledDebtGroups = new Map<string, { childPoId: number | null; preVatAmount: number; vatRate: number; vatBasis: PurchaseVatBasis }>();
     for (let idx = 0; idx < sortedItems.length; idx += 1) {
       const item = sortedItems[idx];
       const poItem = poItemByReceiptItem.get(item) ?? null;
@@ -2528,6 +2698,7 @@ export class InventoryService {
             existing.preVatAmount += lineSubtotal;
           } else {
             pooledDebtGroups.set(groupKey, {
+              childPoId: childPo?.id ?? null,
               preVatAmount: lineSubtotal,
               vatRate: lineVatRate,
               vatBasis: groupVatBasis,
@@ -2563,16 +2734,41 @@ export class InventoryService {
       'POST_VAT',
     );
     let totalAmount: number;
+    let settledPerChild = false;
     if (isPooledPo && pooledDebtGroups.size > 0) {
       totalAmount = 0;
       const groupBases = new Set<PurchaseVatBasis>();
+      const settledByChild = new Map<number, number>();
+      let allHaveChildInfo = true;
       for (const group of pooledDebtGroups.values()) {
         groupBases.add(group.vatBasis);
-        totalAmount += calculatePurchaseAmountByVatBasis({
+        const groupCalc = calculatePurchaseAmountByVatBasis({
           preVatGoodsAmount: group.preVatAmount,
           vatRate: group.vatRate,
           vatBasis: group.vatBasis,
         }).totalAmount;
+        const childInfo = group.childPoId != null ? childRoundingInfo.get(group.childPoId) : undefined;
+        if (childInfo) {
+          const settlesChild =
+            Math.abs(groupCalc - childInfo.remainingPayable) <= childInfo.tolerance &&
+            (childInfo.fullyReceived || groupCalc > childInfo.remainingPayable);
+          const groupAmount = settlesChild ? childInfo.remainingPayable : groupCalc;
+          totalAmount += groupAmount;
+          settledByChild.set(group.childPoId!, (settledByChild.get(group.childPoId!) ?? 0) + groupAmount);
+        } else {
+          allHaveChildInfo = false;
+          totalAmount += groupCalc;
+        }
+      }
+      settledPerChild = allHaveChildInfo;
+      if (settledPerChild) {
+        for (const item of sortedItems) {
+          const childId = item.po_item_id != null ? childPoByItemId.get(item.po_item_id)?.id : undefined;
+          if (childId == null || !item.return_snapshot || !settledByChild.has(childId)) continue;
+          item.return_snapshot = { ...item.return_snapshot, child_payable_amount: settledByChild.get(childId)! };
+          settledByChild.delete(childId);
+          if (typeof receiptItemRepo?.save === 'function') await receiptItemRepo.save(item);
+        }
       }
       vatBasis = groupBases.size === 1 ? groupBases.values().next().value! : null;
     } else {
@@ -2585,7 +2781,8 @@ export class InventoryService {
     }
     // Bám tổng PO chỉ để khử lệch làm tròn (tối đa 1 đồng mỗi phiếu). Lệch lớn hơn có lý do khác
     // (nhập bù sau khi trả hàng, phí hoặc chiết khấu của PO) nên giữ giá trị hàng của chính phiếu.
-    const settlesRounding = remainingPayable != null
+    const settlesRounding = !settledPerChild
+      && remainingPayable != null
       && Math.abs(totalAmount - remainingPayable) <= roundingTolerance
       && (fullyReceived || totalAmount > remainingPayable);
     const totalDebt = settlesRounding ? remainingPayable! : totalAmount;

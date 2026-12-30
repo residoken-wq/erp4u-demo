@@ -377,11 +377,13 @@ describe('PO gộp (POOLED) - VAT từng PO con khi nhập kho', () => {
     expect(res.receipt.payable_amount).toBe(324000);
     expect(store.suppliers[0].debt).toBe(324000);
     expect(store.receiptItems.find((i) => i.id === 301).return_snapshot).toEqual({
+      child_payable_amount: 108000,
       unit_price: 10000,
       vat_rate: 8,
       product_id: null,
     });
     expect(store.receiptItems.find((i) => i.id === 302).return_snapshot).toEqual({
+      child_payable_amount: 216000,
       unit_price: 10000,
       vat_rate: 8,
       product_id: null,
