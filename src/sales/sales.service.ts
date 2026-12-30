@@ -3726,6 +3726,15 @@ export class SalesService {
             if (payment) {
                 throw new BadRequestException('Không thể xóa đơn hàng đã có phiếu thu hoặc phiếu chi có hiệu lực');
             }
+            const drafts = await vouchers.find({
+                where: [
+                    { status: 'DRAFT', type: 'INCOME', reference_code: order.order_code },
+                    { status: 'DRAFT', type: 'INCOME', allocations: matchOrderAllocation([order.order_code]) },
+                ],
+            });
+            if (drafts?.some(isOrderReceipt)) {
+                throw new BadRequestException('Đơn còn khoản thu chờ kế toán xác nhận hoặc bị trả lại. Xử lý khoản thu đó trước khi xoá đơn.');
+            }
 
             const items = manager.getRepository(SalesOrderItem);
             order.items = await items.find({ where: { order_id: id }, relations: ['product'] });

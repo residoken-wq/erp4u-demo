@@ -47,7 +47,7 @@ describe('PROMO-RELEASE2: hoàn lượt khuyến mãi', () => {
         if (e === SalesOrderItem) return { find: async () => orderItems, delete: async () => ({}) };
         if (e === SalesReturn) return { find: async () => returns };
         if (e === SalesReturnItem) return { find: async (o: any) => returnItems.filter((i) => i.sales_return_id === o.where.sales_return_id) };
-        return { findOne: async () => null, delete: async () => ({}) };
+        return { find: async () => [], findOne: async () => null, delete: async () => ({}) };
       }),
       transaction: async (cb: any) => cb(manager),
     };

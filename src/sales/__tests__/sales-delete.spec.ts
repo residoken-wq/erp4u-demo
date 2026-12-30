@@ -57,7 +57,7 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
       update: jest.fn().mockResolvedValue({}),
       getComboComponents: jest.fn().mockResolvedValue([]),
     };
-    mockVoucherRepo = { findOne: jest.fn().mockResolvedValue(null) };
+    mockVoucherRepo = { find: jest.fn().mockResolvedValue([]), findOne: jest.fn().mockResolvedValue(null) };
     mockProductRepo = { findOne: jest.fn().mockResolvedValue({ id: 60 }) };
     bookingUpdate = {
       update: jest.fn().mockReturnThis(),
@@ -351,6 +351,13 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
 
       await expect(service.deleteOrder(24, false)).resolves.toEqual({ affected: 1 });
       expect(mockOrderRepo.delete).toHaveBeenCalledWith(24);
+    });
+
+    it('chặn xóa đơn còn khoản thu chờ kế toán xác nhận', async () => {
+      mockOrderRepo.findOne.mockResolvedValue({ id: 22, order_code: 'SO-TEST-03', status: SalesOrderStatus.SO_PENDING });
+      mockVoucherRepo.find.mockResolvedValue([{ id: 1, type: 'INCOME', status: 'DRAFT', reference_type: 'SALES', reference_code: 'SO-TEST-03' }]);
+      await expect(service.deleteOrder(22)).rejects.toThrow('chờ kế toán xác nhận');
+      expect(mockOrderRepo.delete).not.toHaveBeenCalled();
     });
 
     it.skip('BUG: phải kiểm tra trực tiếp phiếu thu/hoàn tiền, hóa đơn VAT và tình trạng phiếu giao trước khi cho phép xóa SO/báo giá', () => {});

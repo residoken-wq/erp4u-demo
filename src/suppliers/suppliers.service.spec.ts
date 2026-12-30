@@ -104,5 +104,10 @@ describe('SuppliersService.findAll', () => {
             { ...entities[1], debt: 9, paid_po: 0, paid_other: 0 },
             { ...entities[2], debt: 0, paid_po: 25, paid_other: 0 },
         ]);
+        // Both paid_po and paid_other must exclude pending and cancelled vouchers.
+        expect(suppliers.leftJoin).toHaveBeenCalledWith(
+            's.transactions', 't', expect.stringContaining('t.status = :paymentStatus'),
+            expect.objectContaining({ type: 'EXPENSE', paymentStatus: 'COMPLETED' }),
+        );
     });
 });
