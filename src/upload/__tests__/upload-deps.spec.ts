@@ -160,7 +160,7 @@ describe('DEPS2 - Dependency Verification Tests', () => {
       workbookSpy.mockRestore();
     });
 
-    it('should ignore cell error values such as { error: "#N/A" } and treat them as empty', async () => {
+    it('rejects a supplier row containing an Excel error and reports the cell', async () => {
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet('Sheet1');
       sheet.addRow(['Code', 'Name', 'Type', 'Phone', 'Email', 'Address']);
@@ -171,16 +171,11 @@ describe('DEPS2 - Dependency Verification Tests', () => {
       const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
 
       const result = await uploadService.importSuppliers(buffer);
-      expect(result.count).toBe(1);
-      expect(result.errors).toHaveLength(0);
-      expect(mockSupplierRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          code: 'NCC_ERR_1',
-          name: 'Nhà cung cấp Demo Lỗi',
-          phone: null,
-          email: 'err@example.com',
-        }),
-      );
+      expect(result.count).toBe(0);
+      expect(result.errors).toEqual([
+        expect.objectContaining({ row: 2, error: expect.stringContaining('D2: #N/A') }),
+      ]);
+      expect(mockSupplierRepo.save).not.toHaveBeenCalled();
     });
 
     it('should reject file when data rows exceed default IMPORT_MAX_ROWS (5000) with 400', async () => {

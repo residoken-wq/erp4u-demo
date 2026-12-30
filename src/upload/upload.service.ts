@@ -162,20 +162,32 @@ export class UploadService {
     return newRow;
   }
 
-  private parseNumber(val: any, defaultVal = 0): number {
-    if (val === undefined || val === null || val === '') return defaultVal;
-    if (typeof val === 'number') return isNaN(val) ? defaultVal : val;
-    let str = val.toString().trim();
-    // Handle Vietnamese format: 1.000.000 or 1,000,000 or 1.5
-    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(str)) {
-      str = str.replace(/\./g, '').replace(',', '.');
-    } else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(str)) {
-      str = str.replace(/,/g, '');
-    } else if (str.includes(',') && !str.includes('.')) {
-      str = str.replace(',', '.');
+  // null là ô trống, NaN là ô sai. Ưu tiên nhóm nghìn nếu nhóm đầu khác 0.
+  private readNumber(value: unknown, maxDecimals?: number): number | null {
+    if (value == null) return null;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+    if (typeof value !== 'string') return NaN;
+    const text = value.trim();
+    if (!text) return null;
+    let normalized: string;
+    if (/^[+-]?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(text)) {
+      normalized = text.replace(/\./g, '').replace(',', '.');
+    } else if (/^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(text)) {
+      normalized = text.replace(/,/g, '');
+    } else if (/^[+-]?(?:\d+|[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d+)?$/.test(text)) {
+      normalized = text.replace(/\s/g, '').replace(',', '.');
+    } else {
+      return NaN;
     }
-    const num = Number(str);
-    return isNaN(num) ? defaultVal : num;
+    if (maxDecimals != null && (normalized.split('.')[1]?.length ?? 0) > maxDecimals) return NaN;
+    const number = Number(normalized);
+    return Number.isFinite(number) ? number : NaN;
+  }
+
+  private parseNumber(value: unknown, defaultVal = 0): number {
+    const number = this.readNumber(value);
+    if (Number.isNaN(number)) throw new BadRequestException(`Số "${value}" không đúng định dạng`);
+    return number ?? defaultVal;
   }
 
   private parseDate(val: any): Date {
@@ -686,12 +698,43 @@ export class UploadService {
     return { processed, skipped, errors };
   }
 
-  private async parseExcelSheet(buffer: Buffer): Promise<Record<string, any>[]> {
-    const { rows } = await this.readExcelSheet(buffer);
-    return rows.map(({ values }) => values);
+  private identifierKind(header: string) {
+    const key = this.removeDiacritics(header).toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (['phone', 'sdt', 'dienthoai', 'receiverphone', 'sdtnhan', 'dienthoainhan'].includes(key)) return 'phone';
+    if (['code', 'ma', 'manl', 'manguyenlieu', 'materialcode', 'sku', 'masp', 'masanpham',
+      'productsku', 'parentsku', 'mabosp', 'maspcha', 'mame', 'mabocombo', 'childsku',
+      'maspcon', 'macon', 'mathanhphan', 'customercode', 'makh', 'makhachhang', 'mancc',
+      'manhacungcap'].includes(key)) return 'code';
+    if (['taxcode', 'tax', 'mst', 'masothue'].includes(key)) return 'tax';
+    return null;
   }
 
-  private async readExcelSheet(buffer: Buffer, preserveNonemptyRows = false) {
+  private formatIdentifier(value: number, format: string, kind: string): string {
+    const sections = (format || 'General').split(';');
+    const mask = value === 0 ? sections[2] ?? sections[0] : sections[0];
+    if (!Number.isSafeInteger(value)) throw new Error('Mã dạng số không hợp lệ');
+    let text = String(value);
+    // Chỉ mặt nạ có nhóm số 0 (0000) mới làm mã hiển thị khác giá trị; #,##0 hay 0.00 thì lấy nguyên số.
+    if (/00/.test(mask.replace(/\.0+/g, ''))) {
+      // ExcelJS không áp dụng numFmt vào cell.text.
+      const parts: string[] = mask.match(/"[^"]*"|\\.|./g) ?? [];
+      if (!parts.includes('0') || parts.some(p => !/^(?:0|[- ()+]|"[^"]*"|\\.)$/.test(p))) {
+        throw new Error('Không đọc được định dạng mã, hãy dùng Text');
+      }
+      const digits = String(Math.abs(value)).split('');
+      const rendered = parts.reverse().map(p => {
+        if (p === '0') return digits.pop() ?? '0';
+        if (p.startsWith('"')) return p.slice(1, -1);
+        return p.startsWith('\\') ? p.slice(1) : p;
+      });
+      text = (value < 0 ? '-' : '') + digits.join('') + rendered.reverse().join('');
+    }
+    // Ô số làm mất số 0 đầu: SĐT di động và MST (10 số) còn 9 chữ số.
+    const lostZero = (kind === 'phone' && /^[35789]\d{8}$/.test(text)) || (kind === 'tax' && /^\d{9}$/.test(text));
+    return lostZero ? '0' + text : text;
+  }
+
+  private async readExcelSheet(buffer: Buffer) {
     if (
       !buffer ||
       !Buffer.isBuffer(buffer) ||
@@ -721,55 +764,51 @@ export class UploadService {
       throw new BadRequestException(`Số dòng vượt quá giới hạn cho phép (${maxRows} dòng).`);
     }
 
-    const rows: Array<{ row: number; values: Record<string, any> }> = [];
+    const rows: Array<{ row: number; values: Record<string, any>; cellError?: string }> = [];
     if (!worksheet) return { date1904, rows };
-    const headers: { col: number; name: string }[] = [];
-    const headerRow = worksheet.getRow(1);
-    headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-      const val = cell.value != null ? String(cell.value).trim() : '';
-      if (val) {
-        headers.push({ col: colNumber, name: val });
-      }
+    const headers = new Map<number, { name: string; kind: string | null }>();
+    worksheet.getRow(1).eachCell((cell, col) => {
+      const name = String(cell.value ?? '').trim();
+      if (name) headers.set(col, { name, kind: this.identifierKind(name) });
     });
 
     for (let r = 2; r <= worksheet.rowCount; r++) {
-      const row = worksheet.getRow(r);
       const rowObj: Record<string, any> = {};
       let hasValue = false;
-      for (const h of headers) {
-        const cell = row.getCell(h.col);
-        let val: any = cell.value;
-        if (val !== null && val !== undefined) {
-          if (typeof val === 'object' && !(val instanceof Date)) {
-            if ('error' in val) {
-              val = null;
-            } else if ('result' in val) {
-              val = (val as any).result;
-              if (val && typeof val === 'object' && 'error' in val) {
-                val = null;
-              }
-            } else if ('richText' in val && Array.isArray((val as any).richText)) {
-              val = (val as any).richText.map((item: any) => item.text || '').join('');
-            } else if ('text' in val) {
-              val = (val as any).text;
-            }
+      let cellError: string | undefined;
+      worksheet.getRow(r).eachCell((cell, col) => {
+        const header = headers.get(col);
+        try {
+          let val = cell.value;
+          if (val && typeof val === 'object' && ('formula' in val || 'sharedFormula' in val)) {
+            val = val.result;
+            if (val == null) throw new Error('Công thức chưa có kết quả');
           }
-          if (val !== null && val !== undefined && val !== '') {
-            rowObj[h.name] = val;
-            hasValue = true;
+          if (val && typeof val === 'object') {
+            if ('error' in val) throw new Error(val.error);
+            if ('richText' in val) val = val.richText.map(item => item.text).join('');
+            else if ('text' in val) val = val.text;
           }
+          if (val == null || (typeof val === 'string' && !val.trim())) return;
+          hasValue = true;
+          if (!header) return;
+          if (header.kind && typeof val !== 'string' && typeof val !== 'number') {
+            throw new Error('Định danh phải là chữ hoặc số');
+          }
+          if (header.kind && typeof val === 'number') {
+            val = this.formatIdentifier(val, cell.numFmt, header.kind);
+          }
+          rowObj[header.name] = val;
+        } catch (error: any) {
+          hasValue = true;
+          cellError ??= 'Ô ' + cell.address + ': ' + error.message;
         }
-      }
-      if (preserveNonemptyRows && !hasValue) {
-        row.eachCell(cell => {
-          if (cell.value != null && cell.value !== '') hasValue = true;
-        });
-      }
+      });
       if (hasValue) {
         if (rows.length >= maxRows) {
           throw new BadRequestException(`Số dòng vượt quá giới hạn cho phép (${maxRows} dòng).`);
         }
-        rows.push({ row: r, values: rowObj });
+        rows.push({ row: r, values: rowObj, cellError });
       }
     }
     return { date1904, rows };
@@ -894,23 +933,22 @@ export class UploadService {
 
   // 1. IMPORT NGUYEN LIEU
   async importMaterials(buffer: Buffer, canWriteCost = true) {
-    const data = await this.parseExcelSheet(buffer);
+    const { rows } = await this.readExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     const warnings: { row: number; code: string; warning: string }[] = [];
-    let rowIdx = 1;
 
-    for (const rawRow of data) {
-      rowIdx++;
+    for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
+        if (cellError) throw new BadRequestException(cellError);
         const code = row['code'] || row['ma'] || row['manl'] || row['manguyenlieu'] || row['materialcode'];
-        if (!code) continue;
+        if (!code) throw new BadRequestException('Thiếu mã (Code)');
 
         const unit = (row['unit'] || row['dvt'] || row['dvttieuhao'] || row['donvitinh'] || 'pcs').toString().trim();
         const purchaseUnit = (row['purchaseunit'] || row['purchase_unit'] || row['dvtmua'] || row['dvtmuahang'] || unit).toString().trim();
-        const conversionFactor = this.parseNumber(row['conversionfactor'] || row['conversion_factor'] || row['heso'] || row['hesoquydoi'] || row['quydoi'], 1);
-        const costPerUnit = this.parseNumber(row['costperunit'] || row['cost_per_unit'] || row['price'] || row['gia'] || row['dongia'] || row['giamua'], 0);
+        const conversionFactor = this.parseNumber(row['conversionfactor'] ?? row['conversion_factor'] ?? row['heso'] ?? row['hesoquydoi'] ?? row['quydoi'], 1);
+        const costPerUnit = this.parseNumber(row['costperunit'] ?? row['cost_per_unit'] ?? row['price'] ?? row['gia'] ?? row['dongia'] ?? row['giamua'], 0);
         const costPrice = this.parseNumber(row['costprice'] || row['cost_price'] || row['giavon'] || row['gia_von'], costPerUnit);
         const parsedQtyInStock = this.extractOptionalStockQty(row);
         const supplierName = (row['supplier'] || row['suppliername'] || row['supplier_name'] || row['ncc'] || row['nhacungcap'] || '').toString().trim() || null;
@@ -975,18 +1013,17 @@ export class UploadService {
 
   // 2. IMPORT SAN PHAM
   async importProducts(buffer: Buffer, canWriteCost = true) {
-    const data = await this.parseExcelSheet(buffer);
+    const { rows } = await this.readExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     const warnings: { row: number; code: string; warning: string }[] = [];
-    let rowIdx = 1;
 
-    for (const rawRow of data) {
-      rowIdx++;
+    for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
+        if (cellError) throw new BadRequestException(cellError);
         const sku = row['sku'] || row['ma'] || row['masp'] || row['masanpham'] || row['productsku'];
-        if (!sku) continue;
+        if (!sku) throw new BadRequestException('Thiếu SKU');
 
         const attributes = {
           color: (row['color'] || row['mau'] || row['mausac'] || '').toString().trim(),
@@ -1002,9 +1039,9 @@ export class UploadService {
           tags = rawTags.split(',').map(t => t.trim()).filter(Boolean);
         }
 
-        const basePrice = this.parseNumber(row['baseprice'] || row['base_price'] || row['price'] || row['gia'] || row['giaban'] || row['dongia'], 0);
-        const costPrice = this.parseNumber(row['costprice'] || row['cost_price'] || row['giavon'] || row['gia_von'], 0);
-        const profitMargin = this.parseNumber(row['profitmargin'] || row['profit_margin'] || row['loinhuan'] || row['margin'], 0);
+        const basePrice = this.parseNumber(row['baseprice'] ?? row['base_price'] ?? row['price'] ?? row['gia'] ?? row['giaban'] ?? row['dongia'], 0);
+        const costPrice = this.parseNumber(row['costprice'] ?? row['cost_price'] ?? row['giavon'] ?? row['gia_von'], 0);
+        const profitMargin = this.parseNumber(row['profitmargin'] ?? row['profit_margin'] ?? row['loinhuan'] ?? row['margin'], 0);
         const parsedQtyInStock = this.extractOptionalStockQty(row);
 
         const customerDesc = (row['customerdescription'] || row['customer_description'] || row['motakhachhang'] || row['motabaogia'] || row['mota'] || '').toString().trim() || null;
@@ -1080,19 +1117,18 @@ export class UploadService {
 
   // 3. IMPORT BOM
   async importBoms(buffer: Buffer) {
-    const data = await this.parseExcelSheet(buffer);
+    const { rows } = await this.readExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
-    let rowIdx = 1;
 
-    for (const rawRow of data) {
-      rowIdx++;
+    for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
+        if (cellError) throw new BadRequestException(cellError);
         const sku = (row['productsku'] || row['masp'] || row['sku'] || row['masanpham'] || '').toString().trim();
         const matCode = (row['materialcode'] || row['manl'] || row['code'] || row['manguyenlieu'] || '').toString().trim();
-        const qty = this.parseNumber(row['quantity'] || row['sl'] || row['dinhmuc'] || row['soluong'], 0);
-        const waste = this.parseNumber(row['waste'] || row['haohut'] || row['wastepercent'] || row['waste_percent'] || row['tylehaohut'], 0);
+        const qty = this.parseNumber(row['quantity'] ?? row['sl'] ?? row['dinhmuc'] ?? row['soluong'], 0);
+        const waste = this.parseNumber(row['waste'] ?? row['haohut'] ?? row['wastepercent'] ?? row['waste_percent'] ?? row['tylehaohut'], 0);
         const note = (row['note'] || row['ghichu'] || row['diengiai'] || '').toString().trim() || null;
 
         if (!sku || !matCode) {
@@ -1139,19 +1175,18 @@ export class UploadService {
 
   // 4. IMPORT COMBOS
   async importCombos(buffer: Buffer) {
-    const data = await this.parseExcelSheet(buffer);
+    const { rows } = await this.readExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
-    let rowIdx = 1;
 
-    for (const rawRow of data) {
-      rowIdx++;
+    for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
+        if (cellError) throw new BadRequestException(cellError);
         const parentSku = (row['parentsku'] || row['mabosp'] || row['maspcha'] || row['mame'] || row['mabocombo'] || '').toString().trim();
         const childSku = (row['childsku'] || row['maspcon'] || row['macon'] || row['mathanhphan'] || '').toString().trim();
         const qty = this.parseNumber(row['quantity'] || row['sl'] || row['soluong'], 1);
-        const sortOrder = this.parseNumber(row['sortorder'] || row['sort_order'] || row['thutu'] || row['order'], 0);
+        const sortOrder = this.parseNumber(row['sortorder'] ?? row['sort_order'] ?? row['thutu'] ?? row['order'], 0);
 
         if (!parentSku || !childSku) {
           errors.push({ row: rowIdx, error: 'Thiếu Mã Combo (ParentSKU) hoặc Mã SP con (ChildSKU)' });
@@ -1220,30 +1255,6 @@ export class UploadService {
     }
   }
 
-  /**
-   * Số tiền đầu kỳ dạng chữ. Dấu trừ = khách trả trước. Khoảng trắng chỉ được tách nhóm nghìn.
-   * Nhận cả hai kiểu, phân biệt theo số chữ số sau dấu tách (số tiền tối đa 2 chữ số thập phân):
-   * - kiểu Việt: 15.000.000 / 15.000.000,5 / 1,5
-   * - kiểu Mỹ:   15,000,000 / 15,000,000.50 / 1.5
-   * Dấu tách theo sau đúng 3 chữ số là tách nhóm nghìn, 1–2 chữ số là phần thập phân.
-   * Chuỗi trộn lẫn mơ hồ (1,234,5 hay 1.234.5) -> NaN để báo lỗi dòng.
-   */
-  private parseOpeningBalanceAmount(value: unknown): number {
-    if (typeof value === 'number') return value;
-    if (typeof value !== 'string') return NaN;
-    const trimmed = value.trim();
-    // Khoảng trắng chỉ được dùng để tách nhóm nghìn (15 000 000); "1 5" là gõ nhầm -> báo lỗi dòng.
-    if (/\s/.test(trimmed) && !/^-?[1-9]\d{0,2}(?:\s\d{3})+(?:[.,]\d{1,2})?$/.test(trimmed)) return NaN;
-    const text = trimmed.replace(/\s/g, '');
-    if (/^-?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)) {
-      return Number(text.replace(/\./g, '').replace(',', '.'));
-    }
-    if (/^-?(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) {
-      return Number(text.replace(/,/g, ''));
-    }
-    return NaN;
-  }
-
   /** Ô ngày để trống -> null (dùng ngày chuyển đổi chung); ô không đọc được giữ nguyên để báo lỗi dòng. */
   private parseOptionalOpeningDate(value: unknown, date1904: boolean): string | null {
     if (value == null || String(value).trim() === '') return null;
@@ -1255,19 +1266,24 @@ export class UploadService {
     if (!this.customerOpeningBalancesService) {
       throw new BadRequestException('Chức năng công nợ đầu kỳ chưa sẵn sàng');
     }
-    const data = await this.readExcelSheet(buffer, true);
+    const data = await this.readExcelSheet(buffer);
     const rows: Array<{
       row: number; customer_code: string; amount: any; as_of_date?: any; document?: any; note?: any;
       operation?: string; confirm_no_overlap?: any;
     }> = [];
-    for (const { row: rowNumber, values } of data.rows) {
+    const cellErrors: Array<{ row: number; code: string; error: string }> = [];
+    for (const { row: rowNumber, values, cellError } of data.rows) {
       const row = this.normalizeRow(values);
       const code = String(row['customercode'] || row['code'] || row['makh'] || row['makhachhang'] || '').trim();
+      if (cellError) {
+        cellErrors.push({ row: rowNumber, code, error: cellError });
+        continue;
+      }
       const amountRaw = row['amount'] ?? row['openingbalance'] ?? row['sodudauky'] ?? row['congnodauky'] ?? row['sotien'];
       rows.push({
         row: rowNumber,
         customer_code: code,
-        amount: this.parseOpeningBalanceAmount(amountRaw),
+        amount: this.readNumber(amountRaw, 2) ?? NaN,
         as_of_date: this.parseOptionalOpeningDate(row['asofdate'] ?? row['ngaychuyendoi'] ?? row['ngay'], data.date1904),
         document: row['document'] ?? row['chungtu'] ?? null,
         note: row['note'] ?? row['ghichu'] ?? null,
@@ -1275,28 +1291,29 @@ export class UploadService {
         confirm_no_overlap: row['confirmnooverlap'] ?? row['xacnhankhongtrung'] ?? null,
       });
     }
-    return this.customerOpeningBalancesService.importRows(rows, {
+    const result = await this.customerOpeningBalancesService.importRows(rows, {
       ...options,
       batchKey: createHash('sha256').update(buffer).digest('hex'),
     });
+    if (cellErrors.length) result.errors.push(...cellErrors);
+    return result;
   }
 
   async importCustomers(buffer: Buffer) {
-    const data = await this.parseExcelSheet(buffer);
+    const { rows } = await this.readExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     const warnings: any[] = [];
-    let rowIdx = 1;
 
     const policyConfig = await this.configRepo.findOne({ where: { key: 'CUSTOMER_DUPLICATE_POLICY' } });
     const duplicatePolicy = (policyConfig?.value || 'warn').toLowerCase().trim();
 
-    for (const rawRow of data) {
-      rowIdx++;
+    for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
+        if (cellError) throw new BadRequestException(cellError);
         const code = (row['code'] || row['ma'] || row['makh'] || row['makhachhang'] || '').toString().trim();
-        if (!code) continue;
+        if (!code) throw new BadRequestException('Thiếu mã (Code)');
 
         // Chuẩn hóa Type: LEAD hoặc CUSTOMER
         let type = CustomerType.LEAD;
@@ -1370,7 +1387,7 @@ export class UploadService {
           legal_address: (row['legaladdress'] || row['legal_address'] || row['diachiphapnhan'] || row['diachixuathd'] || '').toString().trim() || null,
           legal_representative: (row['legalrepresentative'] || row['legal_representative'] || row['nguoidaidien'] || '').toString().trim() || null,
           einvoice_email: (row['einvoiceemail'] || row['einvoice_email'] || row['emailhoadon'] || row['emailhd'] || '').toString().trim() || null,
-          credit_limit: this.parseNumber(row['creditlimit'] || row['credit_limit'] || row['limit'] || row['hanmuc'] || row['hanmucno'], 0),
+          credit_limit: this.parseNumber(row['creditlimit'] ?? row['credit_limit'] ?? row['limit'] ?? row['hanmuc'] ?? row['hanmucno'], 0),
           facebook: (row['facebook'] || row['fb'] || '').toString().trim() || null,
           website: (row['website'] || row['web'] || '').toString().trim() || null,
         };
@@ -1403,17 +1420,16 @@ export class UploadService {
 
   // 6. IMPORT SUPPLIERS
   async importSuppliers(buffer: Buffer) {
-    const data = await this.parseExcelSheet(buffer);
+    const { rows } = await this.readExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
-    let rowIdx = 1;
 
-    for (const rawRow of data) {
-      rowIdx++;
+    for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
+        if (cellError) throw new BadRequestException(cellError);
         const code = (row['code'] || row['ma'] || row['mancc'] || row['manhacungcap'] || '').toString().trim();
-        if (!code) continue;
+        if (!code) throw new BadRequestException('Thiếu mã (Code)');
 
         let type = SupplierType.MATERIAL;
         const rawType = (row['type'] || row['loai'] || '').toString().toUpperCase();
@@ -1434,7 +1450,7 @@ export class UploadService {
           legal_name: (row['legalname'] || row['legal_name'] || row['tenphapnhan'] || row['tencongty'] || '').toString().trim() || null,
           vat_address: (row['vataddress'] || row['vat_address'] || row['diachivat'] || row['diachixuathd'] || '').toString().trim() || null,
           note: (row['note'] || row['ghichu'] || row['ghi_chu'] || '').toString().trim() || null,
-          debt: this.parseNumber(row['debt'] || row['congno'] || row['du_no'], 0)
+          debt: this.parseNumber(row['debt'] ?? row['congno'] ?? row['du_no'], 0)
         };
 
         const existing = await this.supplierRepo.findOne({ where: { code: supplierData.code } });
@@ -1478,34 +1494,28 @@ export class UploadService {
       return productCache.get(sku);
     };
 
-    for (const { row: rowIdx, values: rawRow } of rows) {
+    for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
       try {
         const customerCode = (row['customercode'] || row['makh'] || row['makhachhang'] || '').toString().trim();
         const sku = (row['productsku'] || row['masp'] || row['sku'] || row['masanpham'] || '').toString().trim();
-        if (!customerCode) {
-          // Dòng không có mã khách: giữ hành vi cũ (bỏ qua) nhưng không im lặng nếu dòng có hàng hoá.
-          if (sku) {
-            warnings.push({ type: 'skipped_row', rows: [rowIdx], message: `Dòng ${rowIdx}: thiếu mã khách hàng, dòng bị bỏ qua` });
-          }
-          continue;
-        }
+        if (!customerCode) throw new BadRequestException(cellError ?? 'Thiếu mã khách hàng');
 
-        const rawOrderDate = row['orderdate'] || row['ngaydat'] || row['ngay_dat'] || row['ngay'];
+        const rawOrderDate = row['orderdate'] ?? row['ngaydat'] ?? row['ngay_dat'] ?? row['ngay'];
         const parsedOrderDate = readDate(rawOrderDate);
         const orderDate = parsedOrderDate === undefined ? new Date() : parsedOrderDate;
-        const deliveryDateVal = row['deliverydate'] || row['ngaygiao'] || row['ngay_giao'] || row['ngayhengiao'];
+        const deliveryDateVal = row['deliverydate'] ?? row['ngaygiao'] ?? row['ngay_giao'] ?? row['ngayhengiao'];
         const deliveryDate = readDate(deliveryDateVal);
 
-        const rawQty = row['quantity'] || row['sl'] || row['soluong'];
-        const qty = this.parseNumber(rawQty, 0);
-        const price = this.parseNumber(row['unitprice'] || row['dongia'] || row['gia'] || row['price'], 0);
+        const rawQty = row['quantity'] ?? row['sl'] ?? row['soluong'];
+        const qty = this.readNumber(rawQty) ?? 0;
+        const price = this.readNumber(row['unitprice'] ?? row['dongia'] ?? row['gia'] ?? row['price']) ?? 0;
 
         const receiverName = (row['receivername'] || row['nguoinhan'] || row['tennguoinhan'] || '').toString().trim() || null;
         const receiverPhone = (row['receiverphone'] || row['sdtnhan'] || row['dienthoainhan'] || '').toString().trim() || null;
         const shippingAddress = (row['shippingaddress'] || row['diachigiao'] || row['diachi_giao'] || '').toString().trim() || null;
-        const discountRate = this.parseNumber(row['discountrate'] || row['discount'] || row['chietkhau'] || row['ck'], 0);
-        const vatRate = this.parseNumber(row['vatrate'] || row['vat'] || row['thuevat'] || row['thue'], 0);
+        const discountRate = this.readNumber(row['discountrate'] ?? row['discount'] ?? row['chietkhau'] ?? row['ck']) ?? 0;
+        const vatRate = this.readNumber(row['vatrate'] ?? row['vat'] ?? row['thuevat'] ?? row['thue']) ?? 0;
         const orderNotes = (row['ordernote'] || row['notes'] || row['ghichu'] || row['ghichudon'] || '').toString().trim();
 
         const variantColor = (row['variantcolor'] || row['color'] || row['mau'] || row['mausac'] || '').toString().trim() || null;
@@ -1543,8 +1553,9 @@ export class UploadService {
         }
         const group = groups.get(key)!;
 
-        const rowProblems: string[] = [];
-        if (!sku || qty <= 0) {
+        const rowProblems: string[] = cellError ? [cellError] : [];
+        if ([price, discountRate, vatRate].some(Number.isNaN)) rowProblems.push('Đơn giá, chiết khấu hoặc VAT không đúng định dạng số');
+        if (!sku || !(qty > 0)) {
           rowProblems.push(`SKU (${sku}) hoặc Số lượng (${rawQty ?? ''}) không hợp lệ`);
         }
         if (orderDate === null) rowProblems.push(`Ngày đặt "${rawOrderDate}" không hợp lệ`);
@@ -1677,12 +1688,9 @@ export class UploadService {
 
   /** Ngày trống ⇒ undefined; ngày không đọc được ⇒ null (báo lỗi thay vì lặng lẽ dùng hôm nay). */
   private tryParseImportDate(val: any, date1904 = false): Date | null {
-    if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
-    if (typeof val === 'number') {
-      if (!Number.isFinite(val) || val <= 0) return null;
-      const serial = date1904 ? val + 1462 : val;
-      const date = new Date(Math.round((serial - 25569) * 86400 * 1000));
-      return isNaN(date.getTime()) ? null : date;
+    if (val instanceof Date || typeof val === 'number') {
+      const date = this.parseDateOnly(val, date1904);
+      return date ? new Date(date + 'T00:00:00Z') : null;
     }
     const str = val.toString().trim();
     const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
@@ -2022,7 +2030,9 @@ export class UploadService {
 
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Sheet1');
-    worksheet.columns = headers.map(header => ({ header, key: header }));
+    worksheet.columns = headers.map(header => ({
+      header, key: header, style: this.identifierKind(header) ? { numFmt: '@' } : {},
+    }));
     for (const row of sampleData) {
       worksheet.addRow(row);
     }

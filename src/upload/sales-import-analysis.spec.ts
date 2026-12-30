@@ -72,19 +72,18 @@ describe('Sales order Excel analysis', () => {
         expect((result.orders[0] as any).payload.order_date).toBe('2026-03-01');
     });
 
-    it('groups orders by Vietnam business date, not UTC date, when Excel dates carry a time', async () => {
+    it('groups by the calendar date shown in Excel even across the Vietnam UTC offset', async () => {
         const { service, readExcelSheet } = setup();
         const values = { customercode: 'TEST01', sku: 'TEST01', quantity: 1, price: 50 };
         readExcelSheet.mockResolvedValue({ date1904: false, rows: [
-            // 23:30 ngày 28/02 và 00:30 ngày 01/03 giờ VN: cùng ngày UTC 28/02 nhưng khác ngày nghiệp vụ.
+            // Excel hiển thị cả hai ô cùng ngày 28/02.
             { row: 2, values: { ...values, orderdate: new Date('2026-02-28T16:30:00Z') } },
             { row: 3, values: { ...values, orderdate: new Date('2026-02-28T17:30:00Z') } },
         ] });
         const result = await service['analyzeSalesOrderImport'](Buffer.alloc(0), null);
         expect(result.errors).toEqual([]);
         expect(result.orders.map((o: any) => [o.rows, o.order_date])).toEqual([
-            [[2], '2026-02-28'],
-            [[3], '2026-03-01'],
+            [[2, 3], '2026-02-28'],
         ]);
     });
 });

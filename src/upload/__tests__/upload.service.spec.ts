@@ -351,14 +351,14 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     const matBuf = await buildWorkbookBuffer(
       ['Code', 'Name', 'CostPerUnit', 'Qty'],
       [
-        ['', 'Skip empty code', 100, 1],
+        ['', 'Demo thiếu mã', 100, 1],
         ['NL-01', 'Vai Demo 01', '1.200.000,5', '50'],
         ['NL-02', 'Vai Demo 02', '50,5', '10'],
       ],
     );
     const matRes = await service.importMaterials(matBuf, false);
     expect(matRes.count).toBe(1);
-    expect(matRes.errors).toHaveLength(1);
+    expect(matRes.errors.map(e => e.row)).toEqual([2, 3]);
     expect(materialsService.materialRepo.update).toHaveBeenCalledWith(
       9,
       expect.not.objectContaining({ cost_per_unit: expect.anything() }),
@@ -819,7 +819,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
 
     const res = await service.importSalesOrders(orderBuf);
     expect(res.count).toBe(1);
-    expect(res.errors).toHaveLength(2);
+    expect(res.errors).toHaveLength(3);
     expect(salesService.createOrder).toHaveBeenCalledTimes(1);
     expect(salesService.createOrder).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1018,9 +1018,12 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       const res = await service.importSalesOrders(buf);
       expect(res.message).toBe('Đã tạo thành công 1 đơn hàng');
       expect(res.count).toBe(1);
-      expect(res.errors).toEqual([expect.objectContaining({ rows: [3], error: expect.stringContaining('KH-KHONG-CO') })]);
+      expect(res.errors).toEqual(expect.arrayContaining([
+        expect.objectContaining({ row: 4, error: expect.stringContaining('Thiếu mã khách hàng') }),
+        expect.objectContaining({ rows: [3], error: expect.stringContaining('KH-KHONG-CO') }),
+      ]));
       expect(res.created).toEqual([{ id: 55, order_code: 'SO-TEST-0055', rows: [2] }]);
-      expect(res.warnings).toEqual([expect.objectContaining({ type: 'skipped_row', rows: [4] })]);
+      expect(res.warnings).toEqual([]);
       expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({ customer_id: 10, items: [expect.objectContaining({ sku: 'TEST-001' })] }), null);
     });
   });
