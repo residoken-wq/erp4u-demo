@@ -375,7 +375,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         id: "SAL-007",
         legacyId: "sales-order-detail-full-guide",
         type: "howto",
-        status: "approved",
+        status: "review",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"update"}],
         audience: ["Nhân viên bán hàng"],
@@ -446,7 +446,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ["Sửa thông tin và dòng sản phẩm trên đơn hàng","Đơn Hàng (SO)"],
         summary: "Cập nhật một đơn đã lưu. Dùng đơn thử của Khách hàng Test 01.",
         estimatedReadTime: "3 phút",
-        updatedAt: "09/12/2026",
+        updatedAt: "30/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             // TODO(KH-014 screenshot): SAL-007-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
@@ -465,7 +465,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             {
                 title: "3. Lưu và đối chiếu",
                 description: "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Cập nhật thành công”, ngăn kéo sẽ đóng (mở lại đơn để kiểm tra), còn trên trang đầy đủ (/orders/:id) màn hình vẫn ở lại trang và tải lại dữ liệu. Khi xóa dòng hàng hoặc giảm số lượng của dòng đã giữ chỗ, hệ thống tự nhả phần giữ chỗ tương ứng; khi thay SKU hoặc số lượng của mặt hàng đã giữ kho, đối chiếu lại thông tin giữ kho trong “Giao hàng & Kho”.",
-                warning: "Không thể sửa danh sách sản phẩm khi đơn hàng đã có phiếu xuất kho (đã xuất/giao một phần/đã giao) hoặc đã hoàn thành. Khi gặp “Lỗi lưu đơn hàng”, kiểm tra quyền SALES:update và dữ liệu biểu mẫu trước khi thử lại. Khi đơn đã hoàn thành hoặc đã hủy, hệ thống khóa chỉnh sửa/xóa phiếu giao hàng và giao dịch tài chính liên quan.",
+                warning: "Không thể đổi “Khách hàng” khi đơn còn khoản thu chờ kế toán xác nhận hoặc bị trả lại (cần xác nhận, sửa hoặc xoá khoản thu đó trước khi đổi khách; các thông tin khác của đơn vẫn lưu được khi giữ nguyên khách hàng). Không thể sửa danh sách sản phẩm khi đơn hàng đã có phiếu xuất kho (đã xuất/giao một phần/đã giao) hoặc đã hoàn thành. Khi gặp “Lỗi lưu đơn hàng”, kiểm tra quyền SALES:update và dữ liệu biểu mẫu trước khi thử lại. Khi đơn đã hoàn thành hoặc đã hủy, hệ thống khóa chỉnh sửa/xóa phiếu giao hàng và giao dịch tài chính liên quan.",
             },
         ],
     },
@@ -717,7 +717,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         id: "SAL-016",
         legacyId: "sales-pos",
         type: "howto",
-        status: "approved",
+        status: "review",
         packages: [PackageKey.CORE, PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
@@ -770,9 +770,9 @@ export const HELP_TOPICS: HelpTopic[] = [
         category: "SALES",
         categoryName: "Bán Hàng & CRM",
         tags: ["Thanh toán bán lẻ tại POS","Bán Lẻ (POS)"],
-        summary: "Áp dụng chiết khấu tay, nhận tiền và in bill tại quầy theo mẫu mặc định.",
-        estimatedReadTime: "3 phút",
-        updatedAt: '25/12/2026',
+        summary: "Áp dụng chiết khấu tay, nhận tiền, đóng ca và in bill tại quầy theo mẫu mặc định.",
+        estimatedReadTime: "4 phút",
+        updatedAt: '30/12/2026',
         deepLink: {"label":"Mở Bán Lẻ (POS)","path":"/sales/pos"},
         steps: [
             // TODO(KH-014 screenshot): SAL-016-step-01-vi.png — /sales/pos, Nhân viên bán hàng (SALES:view, SALES:create)
@@ -793,18 +793,22 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: "4. Thanh toán",
-                description: "Nếu có khuyến mãi, chọn trong ô “Khuyến mãi:”; hệ thống kiểm lại điều kiện khi thanh toán. Trong “Phương thức thanh toán”, có thể bấm “Thêm phương thức” để chia tiền mặt và chuyển khoản hoặc quẹt thẻ, chọn quỹ/tài khoản cho từng dòng. Với tiền mặt, nhập “Tiền khách đưa:” để xem “Tiền thừa trả khách:”. Kiểm tra tổng tiền rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
+                description: "Nếu có khuyến mãi, chọn trong ô “Khuyến mãi:”; hệ thống kiểm lại điều kiện khi thanh toán. Trong “Phương thức thanh toán”, có thể bấm “Thêm phương thức” để chia “Tiền mặt”, “Chuyển khoản” và “Quẹt thẻ”, chọn quỹ/tài khoản cho từng dòng. Với tiền mặt, nhập “Tiền khách đưa:” để xem “Tiền thừa trả khách:”. Kiểm tra tổng tiền rồi chọn “Thanh Toán”. Khoản “Tiền mặt” và “Quẹt thẻ” được ghi nhận đã thu ngay; riêng “Chuyển khoản” hiện thông báo “Chuyển khoản: chờ kế toán xác nhận” (thay cho “Đã tạo đơn bán tại quầy.”), đơn vẫn hoàn thành và trừ kho ngay nhưng phần chuyển khoản chỉ tính đã thu sau khi kế toán xác nhận trong “Tài chính (Thu/Chi)”. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
                 warning: "Nếu giá hoặc khuyến mãi vừa thay đổi, hệ thống từ chối thanh toán, cập nhật lại giá trong giỏ và báo tổng tiền mới; kiểm tra lại tổng và tiền thừa rồi thanh toán lại. Khuyến mãi tính theo ngày giờ Việt Nam. Cần mở ca thu ngân trong ngày trước khi thanh toán. Nếu ca của hôm trước chưa đóng, đóng ca đó rồi mở ca mới. Quản trị có thể tắt yêu cầu này trong Cài đặt.",
             },
             {
                 title: "5. In bill cho khách",
-                description: "Sau khi thanh toán thành công, chờ bản xem trước trong “In Hóa Đơn Bán Lẻ”. Kiểm tra mã QR tra biên nhận và, nếu thu tiền mặt, đối chiếu “Tiền khách đưa” và “Tiền thừa”. Bấm “In Hóa Đơn” để in hoặc “Đóng” để bỏ qua.",
+                description: "Sau khi thanh toán thành công, chờ bản xem trước trong “In Hóa Đơn Bán Lẻ”. Kiểm tra mã QR tra biên nhận và, nếu thu tiền mặt, đối chiếu “Tiền khách đưa” và “Tiền thừa”. Nếu đơn có chuyển khoản chờ xác nhận, bill hiển thị “Chuyển khoản: chờ kế toán xác nhận”, “Số tiền chờ xác nhận” và không in mã VietQR. Bấm “In Hóa Đơn” để in hoặc “Đóng” để bỏ qua.",
                 tip: "Quầy dùng mẫu “Bill POS” mặc định chung với Portal. Để đổi mẫu, xem ADM-029. Nếu không tải được mẫu mặc định, quầy dùng mẫu hệ thống K80.",
             },
             {
                 title: "6. Trả hàng tại quầy",
                 description: "Mở ca thu ngân trong ngày, chọn “Khách trả hàng” rồi quét QR hoặc nhập mã đơn POS. Kiểm tra số lượng còn trả, nhập số lượng và lý do, rồi chọn “Tính tiền hoàn”. Kiểm tra tổng tiền và chọn “Xác nhận hoàn tiền”. Khi thấy mã phiếu và số tiền đã hoàn, chi tiền mặt và chọn “In lại biên nhận” nếu cần. Giỏ hàng đang soạn vẫn được giữ. Xem phiếu và tiền hoàn trong tổng kết ca thực hiện trả hàng.",
-                warning: "Cần quyền trả hàng POS và quyền xem ca. Nếu chưa nhận được kết quả, chọn “Thử lại xác nhận” trước khi chi tiền. Nếu ca hoặc số lượng thay đổi, kiểm tra lại và tính lại tiền hoàn. Với đơn cần xử lý VAT, quá hạn hoặc không đủ điều kiện hoàn nhanh, mở đơn gốc trong “Đơn Hàng (SO)” và chọn “Trả hàng” theo quy trình B2B.",
+                warning: "Cần quyền trả hàng POS và quyền xem ca. Trả hàng nhanh tại quầy bị chặn khi đơn còn khoản chuyển khoản chờ xác nhận (màn hình báo “Chưa đủ điều kiện hoàn nhanh” kèm yêu cầu kế toán xử lý khoản chuyển khoản trước khi trả hàng). Nếu chưa nhận được kết quả, chọn “Thử lại xác nhận” trước khi chi tiền. Nếu ca hoặc số lượng thay đổi, kiểm tra lại và tính lại tiền hoàn. Với đơn cần xử lý VAT, quá hạn hoặc không đủ điều kiện hoàn nhanh, mở đơn gốc trong “Đơn Hàng (SO)” và chọn “Trả hàng” theo quy trình B2B.",
+            },
+            {
+                title: "7. Đóng ca thu ngân",
+                description: "Cuối ca, bấm “Đóng ca” để mở “Báo cáo & Đóng ca thu ngân”. Trong mục “Doanh thu & Trả hàng”, hệ thống tách riêng hai dòng “Chuyển khoản đã xác nhận” và “Chuyển khoản chờ xác nhận”. Khi vẫn còn khoản chuyển khoản chờ xác nhận, thu ngân vẫn bấm “Xác nhận đóng ca” bình thường; “Tiền mặt dự kiến” trong két không thay đổi vì khoản chuyển khoản chờ chưa tính vào tiền mặt.",
             },
         ],
     },

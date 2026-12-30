@@ -279,7 +279,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-004",
         type: "howto",
-        status: "approved",
+        status: "review",
         packages: [PackageKey.SALES],
         permissions: [],
         audience: ["Khách hàng có liên kết Portal"],
@@ -331,7 +331,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Duyệt báo giá trên Portal","Leads & Báo giá"],
         summary: "Mở liên kết bên bán gửi để kiểm tra phiên bản, tổng tiền và phản hồi khi thấy “Chờ bạn xác nhận”.",
         estimatedReadTime: "3 phút",
-        updatedAt: '04/12/2026',
+        updatedAt: '30/12/2026',
         deepLink: {"label":"Mở CRM để lấy liên kết Portal","path":"/sales"},
         steps: [
             {
@@ -353,7 +353,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "4. Xem lịch sử thanh toán của đơn",
-                description: "Sau khi báo giá chuyển thành đơn bán, mở “Thanh Toán & Lịch Sử” trên Portal. Danh sách hiển thị cả khoản hoàn tiền khi trả hàng với loại “Hoàn tiền”, cùng các giao dịch cấn trừ Credit và đảo bù Credit của đơn.",
+                description: "Sau khi báo giá chuyển thành đơn bán, mở “Thanh Toán & Lịch Sử” trên Portal. Các khoản thu đang chờ kế toán xác nhận hiện nhãn “Đang chờ xác nhận” và không kèm mã QR riêng (khoản bị kế toán trả lại không hiển thị cho khách). Khối “Quét mã để thanh toán” chỉ tạo mã VietQR cho số tiền “Còn phải trả” sau khi trừ phần đã thu và các khoản đang chờ xác nhận; khi số còn phải trả bằng 0 thì không hiện mã QR. Bảng “Chi tiết giao dịch” hiển thị cả khoản hoàn tiền khi trả hàng với loại “Hoàn tiền”, cùng các giao dịch cấn trừ Credit và đảo bù Credit của đơn.",
             },
         ],
     },

@@ -54,7 +54,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-006',
         type: 'howto',
-        status: 'approved',
+        status: 'review',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ['Kinh doanh và kế toán'],
@@ -139,7 +139,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Kế toán đối chiếu',
-                description: 'Vào mục Thu, chọn đúng tháng và lọc “Chờ xác nhận”. Đối chiếu số tiền với giao dịch ngân hàng. Nếu khớp, bấm “Đã nhận tiền”, chọn tài khoản nhận và xác nhận. Ví dụ, đơn còn nợ 1.000.000 đ sẽ còn 700.000 đ sau khi xác nhận 300.000 đ. Khi khách chuyển thừa so với số còn phải thu, kinh doanh vẫn gửi nháp được và kế toán sẽ chọn ghi phần dư thành Credit của khách hoặc trả lại để sửa khi xác nhận.',
+                description: 'Vào mục Thu, chọn đúng tháng và lọc “Chờ xác nhận”. Các khoản “Chuyển khoản” bán tại quầy (POS) cũng nằm trong danh sách này để kế toán đối chiếu. So số tiền với giao dịch ngân hàng; nếu khớp, bấm “Đã nhận tiền”, chọn tài khoản nhận và xác nhận. Ví dụ, đơn còn nợ 1.000.000 đ sẽ còn 700.000 đ sau khi xác nhận 300.000 đ. Khi khách chuyển thừa so với số còn phải thu, kinh doanh vẫn gửi nháp được và kế toán sẽ chọn ghi phần dư thành Credit của khách hoặc trả lại để sửa khi xác nhận.',
             },
             {
                 title: '4. Xử lý khi chưa nhận tiền hoặc sai số tiền',
@@ -760,7 +760,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-022',
         type: 'howto',
-        status: 'approved',
+        status: 'review',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],
@@ -786,7 +786,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ["Khóa kỳ"],
         summary: "So số sổ với số kiểm thực tế từng tài khoản, chốt số liệu tháng và mở lại có ghi lý do khi cần.",
         estimatedReadTime: '4 phút',
-        updatedAt: '07/12/2026',
+        updatedAt: '30/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
@@ -796,7 +796,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Xử lý chênh lệch và khóa kỳ",
-                description: "Rà các khoản lệch và phân bổ giao dịch dòng tiền chưa phân loại. Hệ thống chặn khóa nếu còn kỳ trước có giao dịch chưa khóa, thiếu số kiểm ở tài khoản cần đối chiếu, mức lệch vượt 0,01 ₫ hoặc còn giao dịch dòng tiền chưa phân loại theo kiểm tra của kỳ. Khi đã xử lý, bấm “Khóa kỳ”, nhập ghi chú nếu cần và xác nhận với FINANCE:update.",
+                description: "Rà các khoản lệch và phân bổ giao dịch dòng tiền chưa phân loại. Hệ thống chặn khóa nếu còn khoản thu đơn bán đang chờ xác nhận hoặc bị trả lại (thuộc kỳ đang khóa hoặc các kỳ trước đó), còn kỳ trước có giao dịch chưa khóa, thiếu số kiểm ở tài khoản cần đối chiếu, mức lệch vượt 0,01 ₫ hoặc còn giao dịch dòng tiền chưa phân loại theo kiểm tra của kỳ. Khi bị chặn vì còn khoản thu chờ, hộp thoại và màn hình đối chiếu hiển thị tổng số khoản thu đang chờ cùng danh sách tối đa 20 khoản (ID, Mã đơn, Ngày, Số tiền) và liên kết “Mở khoản thu” để mở đúng phiếu trong tab Thu và xử lý xong trước khi bấm “Khóa kỳ”, nhập ghi chú nếu cần và xác nhận với FINANCE:update.",
             },
             {
                 title: "Xem số liệu đã chốt",
