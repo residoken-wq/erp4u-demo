@@ -35,6 +35,29 @@ export function normalizeCustomerEmail(email?: string | null): string | null {
     return cleaned || null;
 }
 
+type CustomerListFilter = { type?: CustomerType; limit?: number; compact?: boolean; includeInactive?: boolean; lite?: boolean };
+
+// Share the allowlists between SQL and the response (including compact + lite).
+const liteCustomerFields = [
+    'id', 'code', 'name', 'type', 'phone', 'email', 'address', 'delivery_addresses',
+    'legal_name', 'legal_address', 'legal_representative', 'tax_code', 'einvoice_email',
+    'lead_status', 'lead_source', 'potential_value', 'assigned_to_id', 'history',
+    'created_at', 'updated_at', 'is_active',
+] as const satisfies readonly (keyof Customer)[];
+const liteContactFields = ['id', 'full_name', 'phone', 'job_title'] as const satisfies readonly (keyof CustomerContact)[];
+const liteOwnerFields = ['id', 'full_name', 'username'] as const satisfies readonly (keyof Customer['assigned_to'])[];
+const liteSelect = [
+    ...liteCustomerFields.map(field => 'customer.' + field),
+    ...liteContactFields.map(field => 'contact.' + field),
+    ...liteOwnerFields.map(field => 'owner.' + field),
+];
+
+function pickFields<T, K extends keyof T>(row: T, fields: readonly K[]): Pick<T, K> {
+    const result = {} as Pick<T, K>;
+    for (const field of fields) result[field] = row[field];
+    return result;
+}
+
 @Injectable()
 export class CustomersService {
     constructor(
@@ -197,24 +220,18 @@ export class CustomersService {
      * Bản nhẹ cho ô chọn/tra cứu: bỏ số liệu tài chính cấp khách và chỉ giữ id, họ tên,
      * tên đăng nhập của nhân viên phụ trách (không trả email, IP, thiết bị…).
      */
-    toLiteCustomer<T extends Record<string, any>>(customer: T): T {
-        if (!customer) return customer;
-        const {
-            credit_limit: _creditLimit,
-            current_debt: _currentDebt,
-            credit_balance: _creditBalance,
-            opening_debt: _openingDebt,
-            total_revenue: _totalRevenue,
-            ...rest
-        } = customer;
-        const owner = (rest as any).assigned_to;
-        if (owner && typeof owner === 'object') {
-            (rest as any).assigned_to = { id: owner.id, full_name: owner.full_name, username: owner.username };
-        }
-        return rest as T;
+    toLiteCustomer(customer: Customer) {
+        if (!customer) return null;
+        return {
+            ...pickFields(customer, liteCustomerFields),
+            contacts: customer.contacts?.map(contact => pickFields(contact, liteContactFields)),
+            assigned_to: customer.assigned_to && pickFields(customer.assigned_to, liteOwnerFields),
+        };
     }
 
-    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean; includeInactive?: boolean; lite?: boolean }, actor?: ScopeActor | null) {
+    findAll(filter?: CustomerListFilter & { lite?: false }, actor?: ScopeActor | null): Promise<Customer[]>;
+    findAll(filter?: CustomerListFilter, actor?: ScopeActor | null): Promise<Customer[] | ReturnType<CustomersService['toLiteCustomer']>[]>;
+    async findAll(filter?: CustomerListFilter, actor?: ScopeActor | null) {
         const where: any = {};
         if (filter?.type) {
             where.type = filter.type;
@@ -228,24 +245,31 @@ export class CustomersService {
         const isLite = !isCompact && Boolean(filter?.lite);
 
         const scope = await this.customerScope(actor);
+        if (isLite) {
+            const qb = this.customerRepo.createQueryBuilder('customer')
+                .leftJoin('customer.contacts', 'contact')
+                .leftJoin('customer.assigned_to', 'owner')
+                .select(liteSelect)
+                .setFindOptions({ where, order: { id: 'DESC' }, take: filter?.limit });
+            if (scope) qb.andWhere(scope.sql, scope.parameters);
+            // Entity hydration applies the encryption transformers on both phone columns.
+            const customers = await qb.getMany();
+            return customers.map(customer => this.toLiteCustomer(customer));
+        }
+
         if (scope) {
             const qb = this.customerRepo.createQueryBuilder('customer').setFindOptions({
                 where,
                 order: { id: 'DESC' },
                 take: isCompact ? filter?.limit || 10 : filter?.limit,
-                relations: isCompact
-                    ? ['contacts']
-                    : isLite
-                        ? ['contacts', 'assigned_to']
-                        : ['parent', 'contacts', 'assigned_to'],
+                relations: isCompact ? ['contacts'] : ['parent', 'contacts', 'assigned_to'],
             }).andWhere(scope.sql, scope.parameters);
-            if (!isCompact && !isLite) {
+            if (!isCompact) {
                 const orderScope = await this.ownerScope!.predicate(actor, 'orders');
                 qb.leftJoinAndSelect('customer.orders', 'orders', orderScope?.sql, orderScope?.parameters);
             }
             const customers = await qb.getMany();
             if (isCompact) return customers;
-            if (isLite) return customers.map(customer => this.toLiteCustomer(customer));
             return this.summarizeCustomers(customers.map(customer => this.filterRelatedCustomers(customer, scope)));
         }
 
@@ -257,19 +281,6 @@ export class CustomersService {
                 take: filter?.limit || 10,
                 relations: ['contacts']
             });
-        }
-
-        if (isLite) {
-            const findOptions: any = {
-                where,
-                order: { id: 'DESC' },
-                relations: ['contacts', 'assigned_to'],
-            };
-            if (filter?.limit) {
-                findOptions.take = filter.limit;
-            }
-            const customers = await this.customerRepo.find(findOptions);
-            return customers.map(customer => this.toLiteCustomer(customer));
         }
 
         const findOptions: any = {

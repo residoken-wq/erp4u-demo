@@ -10,7 +10,8 @@ describe('UsageService (cov23)', () => {
       const service = new UsageService({ query: jest.fn() } as any);
 
       expect(service.getCurrentPeriod(new Date(Date.UTC(2026, 0, 5)))).toBe('2026-01');
-      expect(service.getCurrentPeriod(new Date(Date.UTC(2026, 11, 31, 23, 59, 59)))).toBe('2026-12');
+      expect(service.getCurrentPeriod(new Date('2026-12-31T16:59:59Z'))).toBe('2026-12');
+      expect(service.getCurrentPeriod(new Date('2026-12-31T19:00:00Z'))).toBe('2027-01');
     });
 
     it('defaults to current UTC YYYY-MM when no date is passed', () => {

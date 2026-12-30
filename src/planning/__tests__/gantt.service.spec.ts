@@ -168,6 +168,22 @@ describe('GanttService', () => {
       expect(result[2].delivery_warnings).toEqual([]);
     });
 
+    it('lúc 02:00 giờ Việt Nam vẫn tính số ngày còn lại theo ngày Việt Nam', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-01-04T19:00:00Z')); // 02:00 05/01 VN
+      try {
+        mockPlanRepo.find.mockResolvedValue(['2026-01-05', '2026-01-12', '2026-01-13'].map((delivery_date, i) => ({
+          id: i, code: `PFO-${i}`, status: PfoStatus.IN_PRODUCTION,
+          sales_order: { order_code: `SO-${i}`, delivery_date, items: [] },
+        })));
+        const [today, week, later] = await service.getGanttData();
+        expect(today.delivery_warnings[0]).toMatchObject({ days_left: 0, level: 'OVERDUE' });
+        expect(week.delivery_warnings[0]).toMatchObject({ days_left: 7, level: 'URGENT' });
+        expect(later.delivery_warnings).toEqual([]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('builds deduplicated product steps, applies gantt_config order/dates, and enriches live WO progress', async () => {
       mockPlanRepo.find.mockResolvedValue([
         {

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { todayVN } from '../business-date';
 import { UsageCounter } from './usage-counter.entity';
 
 @Injectable()
@@ -13,9 +14,7 @@ export class UsageService {
   ) {}
 
   getCurrentPeriod(date: Date = new Date()): string {
-    const year = date.getUTCFullYear();
-    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-    return `${year}-${month}`;
+    return todayVN(date).slice(0, 7);
   }
 
   async increment(

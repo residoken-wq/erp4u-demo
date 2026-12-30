@@ -11819,8 +11819,8 @@
         "src/customers/customers.controller.ts:53",
         "src/customers/customers.controller.ts:74",
         "src/customers/customers.controller.ts:79",
-        "src/customers/customers.service.ts:60",
-        "src/customers/customers.service.ts:62",
+        "src/customers/customers.service.ts:83",
+        "src/customers/customers.service.ts:85",
         "frontend/src/pages/CustomersPage.tsx:129",
         "frontend/src/pages/CustomersPage.tsx:180",
         "frontend/src/pages/CustomersPage.tsx:181",
@@ -16804,8 +16804,8 @@
       "evidence": [
         "frontend/src/App.tsx:621",
         "src/customers/customers.controller.ts:127",
-        "src/customers/customers.service.ts:434",
         "src/customers/customers.service.ts:445",
+        "src/customers/customers.service.ts:456",
         "frontend/src/pages/CustomersPage.tsx:177",
         "frontend/src/pages/CustomersPage.tsx:292",
         "frontend/src/pages/CustomersPage.tsx:371",
@@ -16880,7 +16880,7 @@
         "frontend/src/App.tsx:657",
         "frontend/src/App.tsx:661",
         "src/customers/customers.controller.ts:223",
-        "src/customers/customers.service.ts:786",
+        "src/customers/customers.service.ts:797",
         "frontend/src/pages/CustomersPage.tsx:271",
         "frontend/src/pages/CustomersPage.tsx:506",
         "frontend/src/components/crm/CustomerPortrait360Tab.tsx:90"
@@ -16966,7 +16966,7 @@
         "frontend/src/App.tsx:623",
         "frontend/src/components/SalesOrderDetail.tsx:2439",
         "src/customers/customers.controller.ts:167",
-        "src/customers/customers.service.ts:756",
+        "src/customers/customers.service.ts:767",
         "frontend/src/components/sales/SalesPayments.tsx:237",
         "frontend/src/components/sales/SalesPayments.tsx:292",
         "frontend/src/components/sales/SalesPayments.tsx:703",
@@ -16976,7 +16976,7 @@
         "src/finance/finance.controller.ts:99",
         "src/finance/finance.controller.ts:114",
         "src/customers/customers.controller.ts:167",
-        "src/customers/customers.service.ts:756"
+        "src/customers/customers.service.ts:767"
       ],
       "related": [
         "COR-012",

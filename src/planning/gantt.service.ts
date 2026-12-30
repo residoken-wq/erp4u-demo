@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
+import { toBusinessDate, todayVN } from '../common/business-date';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { WorkOrder } from '../production/work-order.entity';
@@ -70,9 +71,7 @@ export class GanttService {
             const deliveryWarnings: any[] = [];
             for (const so of (plan.sales_order ? [plan.sales_order] : [])) {
                 if (so.delivery_date) {
-                    const deliveryDate = new Date(so.delivery_date);
-                    const diffMs = deliveryDate.getTime() - now.getTime();
-                    const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+                    const daysLeft = Math.round((Date.parse(toBusinessDate(so.delivery_date)) - Date.parse(todayVN(now))) / 86_400_000);
                     if (daysLeft <= 7) {
                         deliveryWarnings.push({
                             order_code: so.order_code,

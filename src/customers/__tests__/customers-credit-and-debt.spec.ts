@@ -1,7 +1,11 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CustomersController } from '../customers.controller';
 import { CustomersService } from '../customers.service';
-import { CustomerType } from '../customer.entity';
+import { randomBytes } from 'crypto';
+import { getMetadataArgsStorage } from 'typeorm';
+import { EncryptionTransformer } from '../../common/encryption/encryption.transformer';
+import { CustomerContact } from '../customer-contact.entity';
+import { Customer, CustomerType } from '../customer.entity';
 import { CreditTransactionType } from '../customer-credit.entity';
 import { loadOrderPaymentSummaryMap } from '../../finance/order-payment';
 import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
@@ -29,6 +33,9 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
         jest.clearAllMocks();
 
         mockQb = {
+            leftJoin: jest.fn().mockReturnThis(),
+            select: jest.fn().mockReturnThis(),
+            setFindOptions: jest.fn().mockReturnThis(),
             where: jest.fn().mockReturnThis(),
             andWhere: jest.fn().mockReturnThis(),
             orWhere: jest.fn().mockReturnThis(),
@@ -260,7 +267,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
         });
 
         it('lite mode skips debt calculation, has no row cap, and strips financial fields', async () => {
-            mockCustomerRepo.find.mockResolvedValueOnce([
+            mockQb.getMany.mockResolvedValueOnce([
                 {
                     id: 1,
                     code: 'KH-01',
@@ -268,18 +275,36 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                     credit_limit: 5000000,
                     current_debt: 750000,
                     credit_balance: 100000,
-                    contacts: [{ id: 10, full_name: 'Liên hệ A' }],
+                    portrait_notes: 'private',
+                    contacts: [{ id: 10, email: 'demo@example.com', full_name: 'Liên hệ A' }],
                     assigned_to: { id: 2, full_name: 'NV A', username: 'nva', email: 'nva@example.com', ip_address: '203.0.113.7', device_info: 'x', last_activity_at: new Date() },
                 },
             ]);
 
             const res: any[] = await service.findAll({ lite: true });
 
-            expect(mockCustomerRepo.find).toHaveBeenCalledWith({
+            expect(mockQb.setFindOptions).toHaveBeenCalledWith({
                 where: { is_active: true },
                 order: { id: 'DESC' },
-                relations: ['contacts', 'assigned_to'],
+                take: undefined,
             });
+            expect(mockQb.leftJoin.mock.calls).toEqual([
+                ['customer.contacts', 'contact'],
+                ['customer.assigned_to', 'owner'],
+            ]);
+            const fields = [
+                'id', 'code', 'name', 'type', 'phone', 'email', 'address', 'delivery_addresses',
+                'legal_name', 'legal_address', 'legal_representative', 'tax_code', 'einvoice_email',
+                'lead_status', 'lead_source', 'potential_value', 'assigned_to_id', 'history',
+                'created_at', 'updated_at', 'is_active',
+            ];
+            expect(mockQb.select).toHaveBeenCalledWith([
+                ...fields.map(field => 'customer.' + field),
+                'contact.id', 'contact.full_name', 'contact.phone', 'contact.job_title',
+                'owner.id', 'owner.full_name', 'owner.username',
+            ]);
+            expect(Object.keys(res[0]).sort()).toEqual([...fields, 'contacts', 'assigned_to'].sort());
+            expect(Object.keys(res[0].contacts[0]).sort()).toEqual(['full_name', 'id', 'job_title', 'phone']);
             expect(mockTransRepo.find).not.toHaveBeenCalled();
             expect(loadOrderPaymentSummaryMap).not.toHaveBeenCalled();
             expect(mockCustomerRepo.manager.getRepository).not.toHaveBeenCalled();
@@ -291,6 +316,32 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             expect(res[0]).not.toHaveProperty('credit_balance');
             expect(res[0]).not.toHaveProperty('opening_debt');
             expect(res[0]).not.toHaveProperty('total_revenue');
+        });
+
+        it('keeps phones decrypted by the customer and contact entity transformers', async () => {
+            const stub = jest.spyOn(EncryptionTransformer.prototype as any, 'getKey').mockReturnValue(randomBytes(32));
+            try {
+                const hydratePhone = (entity: typeof Customer | typeof CustomerContact, phone: string) => {
+                    const column = getMetadataArgsStorage().columns.find(
+                        col => col.target === entity && col.propertyName === 'phone',
+                    );
+                    const transformer = column!.options.transformer as EncryptionTransformer;
+                    expect(transformer).toBeInstanceOf(EncryptionTransformer);
+                    const stored = transformer.to(phone);
+                    expect(stored).not.toBe(phone);
+                    return transformer.from(stored);
+                };
+                mockQb.getMany.mockResolvedValueOnce([{
+                    id: 1, phone: hydratePhone(Customer, '0900000001'), assigned_to: null,
+                    contacts: [{ id: 2, phone: hydratePhone(CustomerContact, '0900000002') }],
+                }]);
+                const [row] = await service.findAll({ lite: true });
+                expect(row).toMatchObject({
+                    phone: '0900000001', contacts: [{ phone: '0900000002' }], assigned_to: null,
+                });
+            } finally {
+                stub.mockRestore();
+            }
         });
 
         it('lite mode respects sales owner scope, type, and include_inactive without joining orders', async () => {
@@ -311,6 +362,8 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                 scopeSvc,
             );
             const scopedQb = {
+                leftJoin: jest.fn().mockReturnThis(),
+                select: jest.fn().mockReturnThis(),
                 setFindOptions: jest.fn().mockReturnThis(),
                 andWhere: jest.fn().mockReturnThis(),
                 leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -330,7 +383,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(scopedQb);
 
             const res: any[] = await scopedService.findAll(
-                { lite: true, type: CustomerType.LEAD, includeInactive: true },
+                { lite: true, type: CustomerType.LEAD, includeInactive: true, limit: 5 },
                 actor,
             );
 
@@ -339,8 +392,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             expect(scopedQb.setFindOptions).toHaveBeenCalledWith({
                 where: { type: CustomerType.LEAD },
                 order: { id: 'DESC' },
-                take: undefined,
-                relations: ['contacts', 'assigned_to'],
+                take: 5,
             });
             expect(scopedQb.andWhere).toHaveBeenCalledWith(
                 '"customer"."assigned_to_id" = :salesOwnerScopeActorId',
