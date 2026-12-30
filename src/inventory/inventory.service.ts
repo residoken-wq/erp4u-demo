@@ -1,4 +1,5 @@
 import { timestampVN, todayVN, businessDateStartVN, businessFilterEndVN } from '../common/business-date';
+import { isDeadlockError } from '../common/deadlock.filter';
 import { price as snapshotPrice } from '../common/cost-snapshot/snapshot';
 import { settleProductionCost } from './production-cost';
 import type { Charge } from '../common/cost-snapshot/settlement';
@@ -3504,6 +3505,7 @@ export class InventoryService {
             components: recordedComponents,
           });
         } catch (e) {
+          if (isDeadlockError(e)) throw e;
           throw new BadRequestException(`Lỗi xuất kho ${item.sku}: ${e.message}`);
         }
       }
