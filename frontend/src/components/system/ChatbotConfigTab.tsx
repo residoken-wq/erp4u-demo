@@ -353,15 +353,13 @@ export const ChatbotConfigTab: React.FC = () => {
                   nếu không sự kiện change của ô chọn file sẽ ghi đường dẫn "fakepath" vào avatar_url. */}
               <Form.Item
                 label="Ảnh đại diện (Avatar)"
-                required
-                extra="Đường dẫn ảnh công khai hoặc tải ảnh từ máy tính"
+                extra="Đường dẫn ảnh công khai hoặc tải ảnh từ máy tính. Để trống thì dùng ảnh mặc định."
               >
                 <div style={{ display: 'flex', gap: 10 }}>
                   <Form.Item
                     name="avatar_url"
                     noStyle
                     rules={[
-                      { required: true, message: 'Nhập đường dẫn avatar (/ hoặc https://)' },
                       { pattern: /^(\/(?!\/)|https:\/\/)/, message: 'Avatar phải bắt đầu bằng / hoặc https://' },
                     ]}
                   >
