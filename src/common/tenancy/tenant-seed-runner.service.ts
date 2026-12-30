@@ -31,7 +31,19 @@ export class TenantSeedRunner implements OnApplicationBootstrap {
     private readonly tenantRegistry?: TenantRegistry,
   ) {}
 
+  private registeredSeeders?: TenantSeeder[];
+
+  /**
+   * TenancyModule nằm dưới các module nghiệp vụ nên không tự lấy được danh sách seeder;
+   * Erp4uCoreModule nạp danh sách vào đây khi khởi động. Cả hệ thống chỉ có MỘT runner:
+   * nơi tạo tenant mới (cloud) và lúc boot dùng chung danh sách này.
+   */
+  registerSeeders(seeders: TenantSeeder[]): void {
+    this.registeredSeeders = seeders.filter(Boolean);
+  }
+
   private getSeeders(): TenantSeeder[] {
+    if (this.registeredSeeders) return this.registeredSeeders;
     if (!this.seedersProvider) return [];
     if (Array.isArray(this.seedersProvider)) {
       return this.seedersProvider.filter(Boolean);

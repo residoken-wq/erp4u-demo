@@ -17,6 +17,7 @@ import {
 } from '../common/tenancy/tenant-registry.interface';
 import { SingleTenantResolver } from '../common/tenancy/single-tenant.resolver';
 import { SingleTenantRegistry } from '../common/tenancy/single-tenant.registry';
+import { TenantSeedRunner } from '../common/tenancy/tenant-seed-runner.service';
 import { TenantContextMiddleware } from '../common/tenancy/tenant-context.middleware';
 import {
   ENTITLEMENT_PROVIDER,
@@ -118,6 +119,15 @@ class FakePluginModule {
     };
   }
 }
+
+/** Giống PlatformModule của bản cloud: đứng cạnh core, chỉ thấy các provider global. */
+@Injectable()
+class SiblingProvisioningService {
+  constructor(public readonly seedRunner: TenantSeedRunner) {}
+}
+
+@Module({ providers: [SiblingProvisioningService] })
+class SiblingPlatformModule {}
 
 describe('Erp4uCoreModule.forRoot()', () => {
   jest.setTimeout(30_000);
@@ -275,6 +285,27 @@ describe('Erp4uCoreModule.forRoot()', () => {
 
     expect(moduleRef.get(ProductsService)).toBeDefined();
     expect(moduleRef.get(HrService)).toBeDefined();
+
+    await moduleRef.close();
+  });
+
+  it('module đứng cạnh core tạo tenant mới thì chạy đủ seeder của core và extraSeeders', async () => {
+    const seed = jest.fn(async () => undefined);
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        SiblingPlatformModule,
+        Erp4uCoreModule.forRoot({
+          extraSeeders: [{ name: 'extra', seed }],
+          dataSourceFactory: createMockDataSourceFactory(),
+        }),
+      ],
+    }).compile();
+    moduleRef.get(Erp4uCoreModule).onModuleInit();
+
+    const runner = moduleRef.get(SiblingProvisioningService).seedRunner;
+    const names = (runner as any).getSeeders().map((s: { name: string }) => s.name);
+    expect(names).toEqual(expect.arrayContaining(['default-groups-seed', 'rbac-seed', 'hr-review-questions-seed', 'new-tenant-defaults-seed', 'extra']));
+    expect(moduleRef.get(TenantSeedRunner, { each: true, strict: false })).toHaveLength(1);
 
     await moduleRef.close();
   });

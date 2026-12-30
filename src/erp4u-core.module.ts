@@ -1,9 +1,11 @@
 import {
   DynamicModule,
   ForwardReference,
+  Inject,
   Logger,
   Module,
   OnModuleInit,
+  Optional,
   Type,
 } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -185,8 +187,16 @@ const DEFAULT_DATA_SOURCE_FACTORY = async (
 
 @Module({})
 export class Erp4uCoreModule implements OnModuleInit {
+  constructor(
+    @Optional() private readonly seedRunner?: TenantSeedRunner,
+    @Optional() @Inject(TENANT_SEEDERS) private readonly seeders?: TenantSeeder[] | TenantSeeder,
+  ) {}
+
   onModuleInit() {
     validateSecurityConfig();
+    if (this.seedRunner && this.seeders) {
+      this.seedRunner.registerSeeders(Array.isArray(this.seeders) ? this.seeders : [this.seeders]);
+    }
   }
 
   static forRoot(options: Erp4uCoreModuleOptions = {}): DynamicModule {
@@ -330,9 +340,9 @@ export class Erp4uCoreModule implements OnModuleInit {
               ],
             },
         NewTenantDefaultsSeedService,
-        TenantSeedRunner,
       ],
-      exports: [TenancyModule, EntitlementsModule, SubscriptionModule, HelpModule, TENANT_SEEDERS, TenantSeedRunner],
+      // TenantSeedRunner chỉ có ở TenancyModule (global); cung cấp thêm một bản ở đây sẽ sinh hai runner.
+      exports: [TenancyModule, EntitlementsModule, SubscriptionModule, HelpModule, TENANT_SEEDERS],
       controllers: [AppController],
     };
   }
