@@ -90,7 +90,7 @@ describe('RbacSeedService', () => {
       },
       {
         id: 2,
-        name: 'Nhóm Demo Quản trị',
+        name: 'Quản trị',
         users: [],
         permissions: [
           {
@@ -99,7 +99,7 @@ describe('RbacSeedService', () => {
             can_create: true,
             can_update: true,
             can_delete: false,
-            view_cost_price: false,
+            view_cost_price: true,
           },
           {
             module_code: 'HR',
@@ -133,12 +133,12 @@ describe('RbacSeedService', () => {
           can_create: true,
           can_update: false,
           can_delete: false,
-          view_cost_price: true,
+          view_cost_price: false,
         },
       },
       {
         group_id: 2,
-        group_name: 'Nhóm Demo Quản trị',
+        group_name: 'Quản trị',
         from: 'USERS',
         to: 'SYSTEM',
         flags: {
@@ -146,7 +146,7 @@ describe('RbacSeedService', () => {
           can_create: true,
           can_update: true,
           can_delete: false,
-          view_cost_price: false,
+          view_cost_price: true,
         },
       },
     ]);

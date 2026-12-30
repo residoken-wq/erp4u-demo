@@ -84,10 +84,11 @@ export const DEFAULT_GROUP_TEMPLATES: DefaultGroupTemplate[] = [
     name: 'Kế toán',
     description: 'Quản lý tài chính, thu chi, hóa đơn và công nợ',
     permissions: [
-      { module_code: 'DASHBOARD', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: true },
-      { module_code: 'FINANCE', can_view: true, can_create: true, can_update: true, can_delete: true, view_cost_price: true },
-      { module_code: 'SALES', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: true },
-      { module_code: 'PURCHASE', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: true },
+      { module_code: 'DASHBOARD', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: false },
+      { module_code: 'FINANCE', can_view: true, can_create: true, can_update: true, can_delete: true, view_cost_price: false },
+      { module_code: 'SALES', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: false },
+      { module_code: 'PURCHASE', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: false },
+      // Quyết định 30/12/2026: Kế toán không tự được xem giá vốn, công ty bật khi cần
       // Quyết định 12/12/2026: Kế toán xem/sửa công thức giá vốn
       { module_code: 'COST_FORMULA', can_view: true, can_create: false, can_update: true, can_delete: false, view_cost_price: false },
     ],

@@ -69,7 +69,8 @@ export class RbacSeedService implements TenantSeeder {
           can_create: !!sourcePerm.can_create,
           can_update: !!sourcePerm.can_update,
           can_delete: !!sourcePerm.can_delete,
-          view_cost_price: !!sourcePerm.view_cost_price,
+          // Quyền xem giá vốn không tự lan sang phân hệ mới, trừ nhóm Quản trị (quyết định 30/12/2026)
+          view_cost_price: group.name === 'Quản trị' && !!sourcePerm.view_cost_price,
         };
 
         const newPerm = manager.create(GroupPermission, {
