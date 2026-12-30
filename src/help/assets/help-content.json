@@ -2482,9 +2482,17 @@
         "frontend/src/components/SalesOrderDetail.tsx:1310",
         "frontend/src/components/SalesOrderDetail.tsx:1684",
         "frontend/src/components/SalesOrderDetail.tsx:1571",
-        "frontend/src/components/SalesOrderDetail.tsx:2557"
+        "frontend/src/components/SalesOrderDetail.tsx:2557",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2271",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2273",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2274",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2275",
+        "frontend/src/utils/freeReplacement.ts:4",
+        "src/sales/sales.service.ts:3894"
       ],
       "related": [
+        "SAL-022",
+        "INV-024",
         "SAL-005",
         "GLO-006"
       ],
@@ -2505,6 +2513,10 @@
         {
           "title": "3. Vì sao không xóa được phiếu giao hàng?",
           "description": "Phiếu giao đã xuất kho (SHIPPED hoặc COMPLETED) bị khóa thao tác xóa, đổi trạng thái và sửa danh sách/số lượng hàng; nếu xuất sai cần lập phiếu trả hàng theo quy trình kho. Khi đơn đã hủy (CANCELLED), chỉ xóa được phiếu giao nháp (DRAFT) hoặc chờ xuất (PENDING_EXPORT) để giải phóng giữ kho treo."
+        },
+        {
+          "title": "4. Khi hệ thống hỏi “Hàng đổi có tính tiền không?”, tôi chọn nút nào?",
+          "description": "Đơn đã giao đủ, khách đã trả hàng và Kho đã nhận. Nếu tính tiền, chọn “Đóng, tôi sẽ lập đơn mới” rồi lập đơn bán mới. Nếu quên tích ô bảo hành và hàng đổi miễn phí, chọn “Xuất bảo hành miễn phí”."
         }
       ]
     },
@@ -4889,7 +4901,15 @@
         "frontend/src/components/settings/ZnsConfigTab.tsx:106",
         "frontend/src/components/settings/ZnsConfigTab.tsx:368",
         "frontend/src/components/settings/ZnsConfigTab.tsx:421",
-        "frontend/src/components/settings/ZnsConfigTab.tsx:441"
+        "frontend/src/components/settings/ZnsConfigTab.tsx:441",
+        "frontend/src/pages/SystemSettingsPage.tsx:175",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:32",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:73",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:234",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:247",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:252",
+        "frontend/src/components/settings/ZnsConfigTab.tsx:328",
+        "frontend/src/utils/znsConfig.ts:1"
       ],
       "related": [
         "GS-012",
@@ -4902,7 +4922,8 @@
       "steps": [
         {
           "title": "Mở tab “Zalo ZNS (OA)”",
-          "description": "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Zalo ZNS (OA)”. Cần SYSTEM:view để mở màn hình và gói MARKETING đang bật để thấy mục này. Nhờ người phụ trách tích hợp có quyền ZNS trên Cloud thực hiện gửi thử nếu tài khoản của bạn bị từ chối."
+          "description": "Mở “Cài đặt hệ thống” → “Thông báo khách hàng” → “Zalo ZNS (OA)”. Cần SYSTEM:view để mở màn hình và gói MARKETING đang bật để thấy mục này. Nhờ người phụ trách tích hợp có quyền ZNS trên Cloud thực hiện gửi thử nếu tài khoản của bạn bị từ chối.",
+          "tip": "Màn hình không hiển thị lại Secret Key, Access Token và Refresh Token đã lưu. Khi sửa cấu hình, để trống các ô muốn giữ nguyên. Chỉ nhập giá trị cần thay rồi bấm “Lưu Cấu Hình Zalo ZNS”."
         },
         {
           "title": "Đọc dòng gửi thử trong lịch sử",
@@ -9309,9 +9330,20 @@
         "src/sales/sales-return.service.ts:3002",
         "src/sales/sales-return.service.ts:3035",
         "src/finance/accounting-periods.service.ts:235",
-        "src/finance/accounting-periods.service.ts:241"
+        "src/finance/accounting-periods.service.ts:241",
+        "frontend/src/components/SalesOrderDetail.tsx:2635",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2712",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4257",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4259",
+        "frontend/src/utils/freeReplacement.ts:16",
+        "src/sales/sales.service.ts:3894",
+        "src/sales/sales.service.ts:4004",
+        "src/sales/free-replacement.ts:4",
+        "frontend/src/components/sales/SalesDeliveries.tsx:178",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4321"
       ],
       "related": [
+        "SAL-022",
         "INV-005",
         "INV-025"
       ],
@@ -9358,6 +9390,10 @@
           "title": "4. Kho xác nhận số hàng thực nhận",
           "description": "Vào “Nhập xuất kho” (/inventory) → “Hàng Khách Trả”. Với phiếu “Chờ nhập kho (Đã duyệt)”, bấm “Xác nhận nhập kho”. Nhập “SL thực nhận” theo từng dòng, từ 0 đến SL duyệt, với ít nhất một dòng dương. Chọn “Tình trạng thực tế” và kiểm tra “Kho đích”. Chọn “Hàng đạt (nhập kho bán)” cho hàng bán được vào “Kho Thành Phẩm (KHO_TP)” và “Hàng lỗi” cho hàng lỗi vào “Kho Hàng Lỗi (KHO_LOI)”. Bấm “Xác nhận nhập kho” để ghi nhập tồn và chuyển phiếu sang Đã nhập kho (RECEIVED).",
           "tip": "Cần INVENTORY:view và INVENTORY:update. SL thực nhận điền sẵn theo SL duyệt. Giữ đúng lô nguồn nếu có và kiểm đủ bộ với combo. Khi duyệt 2 áo nhưng chỉ nhận 1, sửa SL thực nhận thành 1 và ghi lý do tại “Ghi chú kiểm nhận kho” nếu cần. Hệ thống giải phóng phần dư để Kinh doanh lập phiếu mới khi hàng đến."
+        },
+        {
+          "title": "Nếu khách đổi hàng sau khi Kho đã nhận hàng trả",
+          "description": "Với đơn đã giao đủ, hãy lập đơn bán mới nếu hàng đổi có tính tiền. Nếu bảo hành miễn phí, mở đơn cũ → “Giao hàng & Kho” → “Tạo Phiếu Xuất Kho”, rồi tích “Xuất bảo hành miễn phí (đổi hàng khách đã trả, không tính tiền)”. Số lượng tối đa bằng số hàng khách đã trả và Kho đã nhận trừ số đã xuất bảo hành. Thành tiền của hàng bảo hành là 0đ. Phiếu có ghi chú “[Bảo hành miễn phí]” và công nợ khách không đổi."
         },
         {
           "image": "/help/screenshots/INV-024-step-05-vi.png",
@@ -12433,7 +12469,7 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/sales/sales.service.ts:4424",
+        "src/sales/sales.service.ts:4427",
         "frontend/src/components/SalesOrderDetail.tsx:2737",
         "frontend/src/components/SalesOrderDetail.tsx:2344",
         "frontend/src/components/SalesOrderDetail.tsx:2286",
@@ -12455,7 +12491,7 @@
         "frontend/src/components/SalesOrderDetail.tsx:2220",
         "frontend/src/components/SalesOrderDetail.tsx:2726",
         "frontend/src/components/SalesOrderDetail.tsx:2994",
-        "src/sales/sales.service.ts:4426",
+        "src/sales/sales.service.ts:4429",
         "frontend/src/components/SalesOrderDetail.tsx:2512",
         "frontend/src/components/SalesOrderDetail.tsx:2529",
         "frontend/src/components/SalesOrderDetail.tsx:2759",
@@ -15556,9 +15592,24 @@
         "frontend/src/components/SalesOrderDetail.tsx:2411",
         "frontend/src/components/SalesOrderDetail.tsx:2624",
         "frontend/src/components/SalesOrderDetail.tsx:2627",
-        "frontend/src/pages/InventoryPage.tsx:1084"
+        "frontend/src/pages/InventoryPage.tsx:1084",
+        "frontend/src/components/SalesOrderDetail.tsx:2635",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2712",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4257",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4259",
+        "frontend/src/utils/freeReplacement.ts:16",
+        "src/sales/sales.service.ts:3894",
+        "src/sales/sales.service.ts:4004",
+        "src/sales/free-replacement.ts:4",
+        "frontend/src/components/sales/SalesDeliveries.tsx:178",
+        "frontend/src/components/sales/SalesDeliveries.tsx:4321",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2271",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2273",
+        "frontend/src/components/sales/SalesDeliveries.tsx:2274"
       ],
       "related": [
+        "INV-024",
+        "FAQ-012",
         "SAL-010",
         "SAL-021",
         "GLO-006"
@@ -15591,6 +15642,7 @@
         {
           "image": "/help/screenshots/SAL-022-step-02-vi.png",
           "title": "2. Chọn loại phiếu và số lượng",
+          "tip": "Nếu đơn đã giao đủ và Kho đã nhận hàng khách trả, hãy lập đơn bán mới khi hàng đổi có tính tiền. Nếu đổi miễn phí, tích “Xuất bảo hành miễn phí (đổi hàng khách đã trả, không tính tiền)”. Mỗi mặt hàng được xuất tối đa bằng số đã nhận trả trừ số đã xuất bảo hành. Thành tiền của hàng bảo hành là 0đ. Phiếu có ghi chú “[Bảo hành miễn phí]” và công nợ khách không đổi. Nếu quên tích, hệ thống hỏi “Hàng đổi có tính tiền không?”.",
           "description": "Chọn “Chính thức — xuất kho (gửi Kho trừ tồn)” (PENDING_EXPORT) hoặc “Nháp — chưa trừ kho (chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng, mở các khối thu gọn (vận chuyển đa chặng, quy cách đóng gói) nếu cần và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho. Trong hộp thoại phiếu giao, “Trạng thái phiếu” hiển thị dưới dạng thẻ chỉ đọc.",
           "warning": "Ưu tiên mặt hàng đã giữ kho. Phiếu nháp (“Nháp — chưa trừ kho”) không trừ tồn kho. Hãng vận chuyển (GHTK/Lalamove) không tự chuyển phiếu chưa xuất kho sang đã giao; Kho phải xác nhận xuất tại /inventory."
         },
@@ -19254,7 +19306,7 @@
         "frontend/src/App.tsx:649",
         "frontend/src/App.tsx:657",
         "frontend/src/App.tsx:650",
-        "src/sales/sales.service.ts:4096",
+        "src/sales/sales.service.ts:4097",
         "frontend/src/pages/FinancePage.tsx:1671",
         "frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:245",
         "frontend/src/components/finance/CustomerOpeningBalancesTab.tsx:215",
@@ -19268,7 +19320,7 @@
         "src/upload/upload.controller.ts:207",
         "src/customers/customer-opening-balance.util.ts:46",
         "src/finance/cash-flow.service.ts:149",
-        "src/sales/sales.service.ts:4102"
+        "src/sales/sales.service.ts:4103"
       ],
       "related": [
         "FIN-008",
@@ -23122,7 +23174,10 @@
       },
       "evidence": [
         "frontend/src/App.tsx:710",
-        "frontend/src/App.tsx:718"
+        "frontend/src/App.tsx:718",
+        "frontend/src/pages/SystemSettingsPage.tsx:179",
+        "frontend/src/pages/SystemSettingsPage.tsx:181",
+        "frontend/src/components/system/ChatbotConfigTab.tsx:355"
       ],
       "related": [
         "AI-004",
@@ -23144,6 +23199,10 @@
         {
           "title": "2. Đọc chế độ nhà cung cấp",
           "description": "Dùng GET /ai/settings với SYSTEM:view để xem chế độ nhà cung cấp và trạng thái OCR, giọng nói. Hai tính năng này mặc định tắt. Quản trị viên có SYSTEM:update có thể bật từng tính năng qua PUT /ai/settings. Xem AI-018 để biết phạm vi che thông tin."
+        },
+        {
+          "title": "3. Kiểm tra ảnh đại diện của trợ lý",
+          "description": "Mở “Cài đặt hệ thống” → “Trợ lý AI & cảnh báo” → “Trợ lý AI website”. Từ v0.31.30, trường “Ảnh đại diện (Avatar)” không bắt buộc."
         }
       ]
     },
