@@ -420,13 +420,13 @@ export function buildCostExampleText(
   const resultText = formatMoneyVndPlain(computedValue);
   if (presetCode === 'WAC_EXCL_VAT') {
     const vatNote = vatMode === 'INCLUDE' ? ` (chưa VAT, cộng ${vars.vat_rate ?? 0}% VAT)` : '';
-    return `Tồn ${vars.stock_before} giá ${formatMoneyVndPlain(vars.current_cost)}, nhập ${vars.receipt_qty} giá ${formatMoneyVndPlain(vars.unit_price)}${vatNote} => giá vốn ${resultText}`;
+    return `Tồn ${vars.stock_before} giá ${formatMoneyVndPlain(vars.current_cost)}, nhập ${vars.receipt_qty} giá ${formatMoneyVndPlain(vars.unit_price)}${vatNote}, giá vốn thành ${resultText}`;
   }
   if (presetCode === 'LAST_PURCHASE_PRICE') {
     const vatNote = vatMode === 'INCLUDE' ? ` (giá ${formatMoneyVndPlain(vars.unit_price)} + ${vars.vat_rate ?? 0}% VAT)` : '';
-    return `Nhập giá ${formatMoneyVndPlain(vars.unit_price)}${vatNote} => giá vốn ${resultText}`;
+    return `Nhập giá ${formatMoneyVndPlain(vars.unit_price)}${vatNote}, giá vốn thành ${resultText}`;
   }
-  return `NVL định mức ${formatMoneyVndPlain(vars.bom_cost)}, gia công ${formatMoneyVndPlain(vars.routing_cost)}, vận chuyển ${formatMoneyVndPlain(vars.logistics_cost)} => giá vốn ${resultText}`;
+  return `NVL định mức ${formatMoneyVndPlain(vars.bom_cost)}, gia công ${formatMoneyVndPlain(vars.routing_cost)}, vận chuyển ${formatMoneyVndPlain(vars.logistics_cost)}, giá vốn thành ${resultText}`;
 }
 
 export function formatChoiceLabel(

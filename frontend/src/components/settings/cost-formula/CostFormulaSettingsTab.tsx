@@ -317,7 +317,6 @@ export const CostFormulaSettingsTab: React.FC = () => {
     const slotDefs = findDefinitionsForSlot(snapshotFormulas, scope, categoryId);
     const activeDef = pickEffectiveFormula(snapshotFormulas, scope, categoryId);
     const targetDef = activeDef ?? slotDefs[0] ?? null;
-    const nowIso = new Date().toISOString();
 
     if (targetDef) {
       const otherActiveDefs = slotDefs.filter((d) => d.id !== targetDef.id && d.is_active);
@@ -359,7 +358,6 @@ export const CostFormulaSettingsTab: React.FC = () => {
 
       await activateCostFormula(targetDef.id, {
         version_id: versionId,
-        effective_from: nowIso,
       });
       return;
     }
@@ -381,7 +379,6 @@ export const CostFormulaSettingsTab: React.FC = () => {
     }
     await activateCostFormula(created.definition.id, {
       version_id: created.version.id,
-      effective_from: nowIso,
     });
   };
 
@@ -812,6 +809,37 @@ export const CostFormulaSettingsTab: React.FC = () => {
           </div>
         </Card>
 
+        {/* Nút Lưu chính */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 20 }}>
+          <Button
+            type="primary"
+            size="large"
+            icon={<SaveOutlined />}
+            loading={saving}
+            disabled={!canSavePendingChanges || saving || loading}
+            onClick={() => setConfirmOpen(true)}
+            style={{ maxWidth: '100%', whiteSpace: 'normal', height: 'auto', paddingBlock: 8 }}
+          >
+            Lưu, áp dụng cho phiếu nhập từ bây giờ
+          </Button>
+          {changes.length > 0 && (
+            <Button
+              size="large"
+              disabled={saving}
+              onClick={() => {
+                setDraftChoices({
+                  MATERIAL_PURCHASE: detectedByScope.MATERIAL_PURCHASE.choice,
+                  PRODUCT_OUTSOURCING: detectedByScope.PRODUCT_OUTSOURCING.choice,
+                  PRODUCT_PRODUCTION: detectedByScope.PRODUCT_PRODUCTION.choice,
+                });
+                setDraftVatMode(savedVatMode);
+              }}
+            >
+              Huỷ thay đổi
+            </Button>
+          )}
+        </div>
+
         {/* + Cách tính riêng cho một nhóm hàng */}
         <Card size="small" style={{ marginBottom: 12 }}>
           <Button
@@ -991,41 +1019,11 @@ export const CostFormulaSettingsTab: React.FC = () => {
             </div>
           )}
         </Card>
-
-        {/* Nút Lưu chính */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-          <Button
-            type="primary"
-            size="large"
-            icon={<SaveOutlined />}
-            loading={saving}
-            disabled={!canSavePendingChanges || saving || loading}
-            onClick={() => setConfirmOpen(true)}
-            style={{ maxWidth: '100%', whiteSpace: 'normal', height: 'auto', paddingBlock: 8 }}
-          >
-            Lưu, áp dụng cho phiếu nhập từ bây giờ
-          </Button>
-          {changes.length > 0 && (
-            <Button
-              size="large"
-              disabled={saving}
-              onClick={() => {
-                setDraftChoices({
-                  MATERIAL_PURCHASE: detectedByScope.MATERIAL_PURCHASE.choice,
-                  PRODUCT_OUTSOURCING: detectedByScope.PRODUCT_OUTSOURCING.choice,
-                  PRODUCT_PRODUCTION: detectedByScope.PRODUCT_PRODUCTION.choice,
-                });
-                setDraftVatMode(savedVatMode);
-              }}
-            >
-              Huỷ thay đổi
-            </Button>
-          )}
-        </div>
       </Spin>
 
       {/* Modal xác nhận lưu thay đổi chung */}
       <Modal
+        width={560}
         open={confirmOpen}
         title={
           <Space>
@@ -1059,6 +1057,7 @@ export const CostFormulaSettingsTab: React.FC = () => {
 
       {/* Modal xác nhận thay đổi cách tính riêng cho nhóm hàng */}
       <Modal
+        width={560}
         open={Boolean(overrideConfirm)}
         title={
           <Space>

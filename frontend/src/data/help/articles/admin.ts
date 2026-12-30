@@ -661,8 +661,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Mở Cài đặt hệ thống', path: '/system/settings' },
         steps: [
             {
-                title: 'Mở mục Công thức giá vốn',
-                description: 'Vào “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Công thức giá vốn”. Màn hình hiển thị cách hệ thống đang tính cho 3 loại hàng: Nguyên vật liệu mua vào, Hàng gia công ngoài và Hàng tự sản xuất.',
+                title: 'Mở mục Cách tính giá vốn',
+                description: 'Vào “Cài đặt hệ thống” → “Vận hành, kho & giao hàng” → “Cách tính giá vốn”. Màn hình hiển thị cách hệ thống đang tính cho 3 loại hàng: Nguyên vật liệu mua vào, Hàng gia công ngoài và Hàng tự sản xuất.',
             },
             {
                 title: 'Chọn cách tính cho từng loại hàng',

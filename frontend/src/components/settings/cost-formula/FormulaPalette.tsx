@@ -57,6 +57,8 @@ const DraggablePaletteChip: React.FC<DraggablePaletteChipProps> = ({
           margin: 0,
           borderRadius: 6,
           display: 'inline-flex',
+          maxWidth: '100%',
+          whiteSpace: 'normal',
           alignItems: 'center',
           gap: 6,
         }}

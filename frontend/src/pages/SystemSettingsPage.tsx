@@ -164,7 +164,7 @@ const SystemSettingsPage: React.FC = () => {
             title: 'Vận hành, kho & giao hàng',
             sections: [
                 ...sec('operations', 'Quy trình & dòng tiền', <ProjectOutlined />, <OperationsConfigTab />),
-                ...sec('cost_formula', 'Công thức giá vốn', <CalculatorOutlined />, <CostFormulaSettingsTab />, showCostFormulaTab),
+                ...sec('cost_formula', 'Cách tính giá vốn', <CalculatorOutlined />, <CostFormulaSettingsTab />, showCostFormulaTab),
                 ...sec('shipping', 'Vận chuyển (GHTK & Lalamove)', <CarOutlined />, <ShippingCarriersTab />),
             ],
         },

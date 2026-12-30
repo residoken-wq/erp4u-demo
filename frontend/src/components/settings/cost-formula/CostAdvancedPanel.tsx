@@ -646,6 +646,7 @@ export const CostAdvancedPanel: React.FC<CostAdvancedPanelProps> = ({
               {
                 title: 'Tên công thức',
                 dataIndex: 'name',
+                width: 200,
                 render: (name: string) => <strong>{name}</strong>,
               },
               {
