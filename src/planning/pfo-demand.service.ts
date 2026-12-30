@@ -1,4 +1,4 @@
-import { isExportedDeliveryStatus } from '../sales/delivery-status';
+import { allocateSuggestionStock, suggestionOrders } from './suggestion-lines';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Not, IsNull } from 'typeorm';
@@ -37,33 +37,7 @@ export class PfoDemandService {
             order: { delivery_date: 'ASC' }
         });
 
-        // Filter orders that haven't been fully planned and haven't been fully delivered
-        const filteredOrders = orders.filter(o => {
-            if (o.pfos && o.pfos.length > 0) return false;
-            
-            // Check if all items are fully exported
-            if (o.items && o.items.length > 0) {
-                let allDelivered = true;
-                for (const item of o.items) {
-                    let deliveredQty = 0;
-                    if (o.deliveries) {
-                        for (const d of o.deliveries) {
-                            if (isExportedDeliveryStatus(d.status) && d.items) {
-                                for (const deliveryItem of d.items) {
-                                    if (deliveryItem.sku === item.sku) deliveredQty += Number(deliveryItem.quantity);
-                                }
-                            }
-                        }
-                    }
-                    if (deliveredQty < Number(item.quantity)) {
-                        allDelivered = false;
-                        break;
-                    }
-                }
-                if (allDelivered) return false;
-            }
-            return true;
-        });
+        const filteredOrders = suggestionOrders(orders, true);
 
         if (filteredOrders.length === 0) return [];
 
@@ -137,6 +111,7 @@ export class PfoDemandService {
             let totalItems = 0;
 
             const enrichedItems = [];
+            const usedStock = new Map<string, number>();
             for (const item of o.items) {
                 let stock = 0;
                 let totalStock = 0;
@@ -182,6 +157,7 @@ export class PfoDemandService {
                         availableStock = Math.max(0, totalStock - approvedBooking);
                     }
                 }
+                availableStock = allocateSuggestionStock(usedStock, item.sku || product?.sku, item.quantity, availableStock);
                 totalItems++;
                 if (availableStock < Number(item.quantity)) canFulfill = false;
                 

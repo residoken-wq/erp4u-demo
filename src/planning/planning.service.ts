@@ -1,4 +1,5 @@
 import { randomCodeSuffix } from '../common/utils/document-code.util';
+import { allocateSuggestionStock, suggestionOrders } from './suggestion-lines';
 import { SystemService } from '../system/system.service';
 import { calculatePurchaseAmountByVatBasis, getPurchaseVatBasis } from '../purchasing/purchase-vat-basis.util';
 import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus } from '../sales/delivery-status';
@@ -54,10 +55,10 @@ export class PlanningService {
                     SalesOrderStatus.DEPOSITED,
                 ]),
             },
-            relations: ['customer', 'items', 'items.product', 'deliveries', 'pfos'],
+            relations: ['customer', 'items', 'items.product', 'deliveries', 'deliveries.items', 'pfos'],
             order: { delivery_date: 'ASC' }
         });
-        const orders = rawOrders.filter(o => !o.pfos || o.pfos.length === 0);
+        const orders = suggestionOrders(rawOrders, false);
 
         const stocks = await this.inventoryService.getAllStocks();
         const stockMap = new Map<string, number>();
@@ -81,6 +82,7 @@ export class PlanningService {
             let totalItems = 0;
 
             const enrichedItems = [];
+            const usedStock = new Map<string, number>();
             for (const item of o.items) {
                 let stock = 0;
                 let totalStock = 0;
@@ -125,6 +127,7 @@ export class PlanningService {
                         availableStock = Math.max(0, totalStock - approvedBooking);
                     }
                 }
+                availableStock = allocateSuggestionStock(usedStock, item.sku || product?.sku, item.quantity, availableStock);
                 totalItems++;
                 if (availableStock < Number(item.quantity)) canFulfill = false;
                 
@@ -144,6 +147,7 @@ export class PlanningService {
             const has_pending_export = o.deliveries && o.deliveries.some((d: any) => d.status === 'PENDING_EXPORT');
             enrichedOrders.push({ 
                 ...o, 
+                deliveries: o.deliveries?.map(({ items, ...delivery }) => delivery),
                 items: enrichedItems, 
                 can_fulfill_stock: (totalItems > 0 && canFulfill),
                 has_pending_export 
@@ -1612,8 +1616,11 @@ export class PlanningService {
 
         let createdCount = 0;
         for (const so of (plan.sales_order ? [plan.sales_order] : [])) {
-            for (const item of so.items) {
-                if (!item.product) continue;
+            const lines = so.items.filter(item => item.product);
+            const reserved = new Set(lines.map(item => item.product.sku));
+            const nextSuffix = new Map<string, number>();
+            if (reserved.size < lines.length) lines.sort((a, b) => a.id - b.id);
+            for (const item of lines) {
                 
                 const routings = await this.productsService.getRoutings(item.product.id);
                 
@@ -1634,8 +1641,13 @@ export class PlanningService {
                     }));
                 }
 
+                const sku = item.product.sku;
+                let suffix = nextSuffix.get(sku) || 1;
+                // A real SKU such as A-2 must keep its unsuffixed code.
+                while (suffix > 1 && reserved.has(`${sku}-${suffix}`)) suffix++;
+                nextSuffix.set(sku, suffix + 1);
                 const wo = this.woRepo.create({
-                    code: `WO-${plan.code}-${item.product.sku}`,
+                    code: `WO-${plan.code}-${sku}${suffix === 1 ? '' : '-' + suffix}`,
                     product_sku: item.product.sku,
                     quantity: Number(item.quantity),
                     pfo_id: planId,
