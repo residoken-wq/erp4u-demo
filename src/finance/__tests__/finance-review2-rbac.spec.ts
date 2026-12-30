@@ -238,22 +238,16 @@ describe('FIN-REVIEW2 RBAC & Financial Exposure Guards (Issues #1 & #2)', () => 
       expect((oneFin as any).credit_balance).toBe(500000);
     });
 
-    it('blocks SALES:view from detailed payment history and allows payment-summary without cash_account', async () => {
+    it('allows SALES:view on payment history only for receipts without cash_account and allows payment-summary', async () => {
       const salesOnly = buildGuards([{ module_code: 'SALES', can_view: true }], 'ENFORCE');
-      for (const handler of ['getPayments', 'getPaymentHistory'] as const) {
+      for (const handler of ['getPayments', 'getPaymentHistory', 'getPaymentSummary'] as const) {
         await expect(
           salesOnly.permissionsGuard.canActivate(makeContext(SalesController, handler, 'GET')),
-        ).rejects.toMatchObject({ status: 403 });
+        ).resolves.toBe(true);
         await expect(
           salesOnly.rbacGuard.canActivate(makeContext(SalesController, handler, 'GET')),
-        ).rejects.toMatchObject({ status: 403 });
+        ).resolves.toBe(true);
       }
-      await expect(
-        salesOnly.permissionsGuard.canActivate(makeContext(SalesController, 'getPaymentSummary', 'GET')),
-      ).resolves.toBe(true);
-      await expect(
-        salesOnly.rbacGuard.canActivate(makeContext(SalesController, 'getPaymentSummary', 'GET')),
-      ).resolves.toBe(true);
     });
 
     it('blocks PURCHASE:view from PO payment-history and allows PO payment-summary without cash_account', async () => {

@@ -19,7 +19,7 @@ import { todayVN, toBusinessDate } from '../common/business-date';
 import { CreditTransactionType } from '../customers/customer-credit.entity';
 import { CustomersService } from '../customers/customers.service';
 import { FinanceService } from '../finance/finance.service';
-import { getOrderAllocatedAmount } from '../finance/order-payment';
+import { getOrderAllocatedAmount, isOrderReceipt } from '../finance/order-payment';
 import {
   MasterLockTarget,
   StockLockTarget,
@@ -3059,6 +3059,29 @@ export class SalesReturnService {
         );
       }
     }
+    const overpaymentBreakdown =
+      this.financeService &&
+      typeof this.financeService.getOrderOverpaymentCreditedBreakdown ===
+        'function'
+        ? await this.financeService.getOrderOverpaymentCreditedBreakdown(
+            order,
+            manager,
+            {
+              receiptTxIds: incomeTxs
+                .map((t: any) => Number(t.id))
+                .filter(Boolean),
+              excludeCreditIds: allOrderSettlements
+                .map((s) => Number(s.customer_credit_id))
+                .filter(Boolean),
+            },
+          )
+        : { total: 0, byTransactionId: new Map<number, number>() };
+    for (const [txId, creditAmt] of overpaymentBreakdown.byTransactionId.entries()) {
+      settledByOriginalTx.set(
+        txId,
+        round2((settledByOriginalTx.get(txId) || 0) + creditAmt),
+      );
+    }
 
     const originalReceipts: ReceiptRefundableSnapshot[] = incomeTxs
       .slice()
@@ -3105,7 +3128,7 @@ export class SalesReturnService {
         ),
     );
     const prevRefundedOrCredited = round2(
-      prevReturnSettled + directRefundTxAmount,
+      prevReturnSettled + directRefundTxAmount + overpaymentBreakdown.total,
     );
 
     const thisReturnValue = round2(
@@ -3914,6 +3937,7 @@ export class SalesReturnService {
         credited_amount: number;
         reversed_cogs: number;
         refund_transaction_ids: number[];
+        credited_ids?: number[];
       }
     >
   > {
@@ -3925,6 +3949,7 @@ export class SalesReturnService {
         credited_amount: number;
         reversed_cogs: number;
         refund_transaction_ids: number[];
+        credited_ids?: number[];
       }
     >();
     const uniqueIds = Array.from(
@@ -3963,6 +3988,7 @@ export class SalesReturnService {
         credited_amount: 0,
         reversed_cogs: 0,
         refund_transaction_ids: [],
+        credited_ids: [],
       };
       cur.returned_amount = round2(
         cur.returned_amount + Number(r.total_received_amount || 0),
@@ -3980,6 +4006,7 @@ export class SalesReturnService {
         credited_amount: 0,
         reversed_cogs: 0,
         refund_transaction_ids: [],
+        credited_ids: [],
       };
       if (s.settlement_type === 'REFUND') {
         cur.refunded_amount = round2(
@@ -3995,6 +4022,12 @@ export class SalesReturnService {
         cur.credited_amount = round2(
           cur.credited_amount + Number(s.amount || 0),
         );
+        if (
+          s.customer_credit_id != null &&
+          Number.isFinite(Number(s.customer_credit_id))
+        ) {
+          (cur.credited_ids ??= []).push(Number(s.customer_credit_id));
+        }
       }
       result.set(s.sales_order_id, cur);
     }
@@ -4062,6 +4095,7 @@ export class SalesReturnService {
         credited_amount: 0,
         reversed_cogs: 0,
         refund_transaction_ids: [] as number[],
+        credited_ids: [] as number[] | undefined,
       };
     }
     const map = await this.loadOrderReturnFinancialMap([order.id], manager);
@@ -4072,6 +4106,7 @@ export class SalesReturnService {
         credited_amount: 0,
         reversed_cogs: 0,
         refund_transaction_ids: [] as number[],
+        credited_ids: [] as number[],
       }
     );
   }
@@ -4191,10 +4226,32 @@ export class SalesReturnService {
         .filter((s) => s.settlement_type === 'REFUND')
         .reduce((sum, s) => sum + Number(s.amount || 0), 0),
     );
-    const creditedAmount = round2(
+    const returnCreditedAmount = round2(
       settledList
         .filter((s) => s.settlement_type === 'CREDIT')
         .reduce((sum, s) => sum + Number(s.amount || 0), 0),
+    );
+    const overpaymentCreditedAmount =
+      this.financeService &&
+      typeof this.financeService.getOrderOverpaymentCreditedAmount ===
+        'function'
+        ? round2(
+            await this.financeService.getOrderOverpaymentCreditedAmount(
+              order,
+              manager,
+              {
+                receiptTxIds: incomeTxs
+                  .map((t: any) => Number(t.id))
+                  .filter(Boolean),
+                excludeCreditIds: settledList
+                  .map((s) => Number(s.customer_credit_id))
+                  .filter(Boolean),
+              },
+            ),
+          )
+        : 0;
+    const creditedAmount = round2(
+      returnCreditedAmount + overpaymentCreditedAmount,
     );
     const directRefundTxAmount = round2(
       (allRefTxs || [])
@@ -4275,6 +4332,19 @@ export class SalesReturnService {
     if (pendingDeliveriesCount > 0) {
       blockingReasons.push(
         `Còn ${pendingDeliveriesCount} phiếu giao hàng đang chờ xuất`,
+      );
+    }
+    const draftOrderReceipts = (allRefTxs || []).filter(
+      (t: any) => t && t.status === 'DRAFT' && isOrderReceipt(t),
+    );
+    if (draftOrderReceipts.some((t: any) => !t.payment_return_reason)) {
+      blockingReasons.push(
+        'Đơn còn khoản thu chờ kế toán xác nhận. Xử lý khoản thu đó trước khi huỷ đơn.',
+      );
+    }
+    if (draftOrderReceipts.some((t: any) => Boolean(t.payment_return_reason))) {
+      blockingReasons.push(
+        'Đơn còn khoản thu bị kế toán trả lại. Sửa hoặc xoá khoản đó trước khi huỷ đơn.',
       );
     }
 

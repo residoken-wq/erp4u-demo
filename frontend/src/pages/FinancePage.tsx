@@ -1,3 +1,5 @@
+import ReceiptActions from '../components/finance/ReceiptActions';
+import { isPendingReceipt, isSalesDraft } from '../utils/orderPayment';
 import { vnCalendarDay } from '../utils/dateUtils';
 import EmptyOptionsHint, { type OptionsState } from '../components/common/EmptyOptionsHint';
 import { resolveVoucherAttempt, type VoucherAttempt } from '../utils/paymentRequestId';
@@ -63,6 +65,9 @@ const FinancePage: React.FC = () => {
     const { pending, start, finish } = usePendingActions<number>();
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
+    const sales = usePermission('SALES');
+    const canLinkReceipt = sales.canCreate || sales.canUpdate;
+    const [pendingOnly, setPendingOnly] = useState(false);
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
     const { isEnabled } = useEntitlements();
     const [transactions, setTransactions] = useState<any[]>([]);
@@ -212,7 +217,7 @@ const FinancePage: React.FC = () => {
                 api.get(`/lookups/customers`).catch(() => ({ data: null })),
                 api.get(`/lookups/suppliers`).catch(() => ({ data: null })),
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
-                api.get('/sales?lite=1').catch(() => ({ data: [] })),
+                sales.canView ? api.get('/sales?lite=1').catch(() => ({ data: [] })) : { data: [] },
                 api.get('/finance/sales-returns?status=RECEIVED&count_only=1').catch(() => null),
                 api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED&count_only=1`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
@@ -315,6 +320,13 @@ const FinancePage: React.FC = () => {
                         : normalizedRefCodes.join(', ') || null)
                 : values.reference_code;
 
+            const hasSalesRef = linkedKind === 'SALES' ||
+                normalizedRefCodes.some((code: string) => /^SO[-_]/i.test(code) || salesOrders.some(so => so.order_code === code));
+            const isCodReceipt = Boolean(editingTransaction?.cod_tracking_code || editingTransaction?.is_cod_receipt);
+            if (values.type === 'INCOME' && !canLinkReceipt && hasSalesRef && !isCodReceipt) {
+                message.warning('Kinh doanh tạo khoản thu cho đơn bán');
+                return;
+            }
             const external = !!linkedKind && values.is_external_order === true;
             const allocationError = !external && receiptAllocationError(values.type, normalizedRefCodes, values.allocations);
             if (allocationError) {
@@ -620,10 +632,11 @@ const FinancePage: React.FC = () => {
                 </span>
             )
         },
-        { title: 'Ngày', dataIndex: 'date', width: 100, render: (t: any) => dayjs(t).format('DD/MM/YYYY') },
+        { title: 'Ngày', dataIndex: 'date', width: 120, render: (t: any) => dayjs(t).format('DD/MM/YYYY') },
         {
             title: 'Trạng thái', width: 105, align: 'center' as const,
             render: (_: any, r: any) => {
+                if (isSalesDraft(r)) return <Tag color="warning" style={{ whiteSpace: 'normal' }}>{r.payment_return_reason ? 'Đã trả lại: ' + r.payment_return_reason : 'Chờ kế toán xác nhận'}</Tag>;
                 if (r.status === 'DRAFT') return <Tag color="warning" icon={<ClockCircleOutlined />}>Nháp</Tag>;
                 if (r.status === 'CANCELLED') return <Tag color="error" icon={<CloseOutlined />}>Đã hủy</Tag>;
                 return <Tag color="success" icon={<CheckCircleOutlined />}>{r.type === 'INCOME' ? 'Đã thu' : 'Đã chi'}</Tag>;
@@ -694,11 +707,12 @@ const FinancePage: React.FC = () => {
                 : <Button size="small" disabled={r.status !== 'COMPLETED'} icon={<FileTextOutlined />} onClick={() => handleOpenAccounting(r)}>Hạch toán</Button>
         },
         {
-            title: 'Thao tác', key: 'act', width: 125, align: 'center' as const,
+            title: 'Thao tác', key: 'act', width: type === 'INCOME' ? 175 : 125, align: 'center' as const, fixed: isMobile ? undefined : 'right' as const,
             render: (_: any, r: any) => (
-                <Space size={4}>
+                <Space size={4} wrap style={{ justifyContent: 'center' }}>
                     {/* Nút Duyệt chi nhanh nếu là DRAFT */}
-                    {r.status === 'DRAFT' && canUpdate && (
+                    {isPendingReceipt(r) && canUpdate && <ReceiptActions row={r} accounts={cashAccounts} onSuccess={fetchData} />}
+                    {!isSalesDraft(r) && r.status === 'DRAFT' && canUpdate && (
                         <Tooltip title="Duyệt phiếu chi">
                             <Button 
                                 size="small" 
@@ -721,8 +735,8 @@ const FinancePage: React.FC = () => {
                             />
                         </Tooltip>
                     )}
-                    {canUpdate && <Button size="small" icon={<EditOutlined style={{ color: '#fa8c16' }} />} onClick={() => handleEditTransaction(r)} />}
-                    {canDelete && (
+                    {canUpdate && !isSalesDraft(r) && <Button size="small" icon={<EditOutlined style={{ color: '#fa8c16' }} />} onClick={() => handleEditTransaction(r)} />}
+                    {canDelete && !isSalesDraft(r) && (
                         <Popconfirm
                             title={r.amount == null
                                 ? `Xóa phiếu ${paymentVoucherNumber(r.id, type)}?`
@@ -1092,11 +1106,14 @@ const FinancePage: React.FC = () => {
                         children: (
                             <>
                                 <div style={{ marginBottom: 16, textAlign: 'right' }}>
+                                    <Button type={pendingOnly ? 'primary' : 'default'} aria-pressed={pendingOnly} style={{ marginRight: 8 }}
+                                        onClick={() => setPendingOnly(value => !value)}>Chờ xác nhận ({transactions.filter(isPendingReceipt).length})</Button>
                                     {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { formTrans.resetFields(); formTrans.setFieldsValue({ type: 'INCOME', cash_account_id: pickDefaultCashAccountId(cashAccounts) }); setIsTransModalOpen(true) }}>Tạo Phiếu Thu</Button>}
                                 </div>
                                 <Table
-                                    dataSource={filteredTransactions.filter(t => t.type === 'INCOME')}
+                                    dataSource={filteredTransactions.filter(t => t.type === 'INCOME' && (!pendingOnly || isPendingReceipt(t)))}
                                     columns={columnsTrans('INCOME')}
+                                    scroll={{ x: 1350 }}
                                     rowKey="id" loading={loading}
                                     pagination={pageSize >= 999999 ? false : { pageSize: pageSize, showSizeChanger: false }}
                                 />
@@ -1203,6 +1220,7 @@ const FinancePage: React.FC = () => {
                                 <Table
                                     dataSource={filteredExpenseTransactions}
                                     columns={columnsTrans('EXPENSE')}
+                                    scroll={{ x: 1300 }}
                                     rowKey="id" 
                                     loading={loading}
                                     pagination={pageSize >= 999999 ? false : { pageSize: pageSize, showSizeChanger: false }}
@@ -1922,6 +1940,7 @@ const FinancePage: React.FC = () => {
                     <Form.Item name="description" label="Diễn giải / Lý do"><Input.TextArea rows={3} /></Form.Item>
                     
                     <div style={{ background: '#f5f5f5', padding: 12, borderRadius: 6, marginBottom: 16 }}>
+                        {currentTransType === 'INCOME' && !canLinkReceipt && <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 8 }}>Kinh doanh tạo thanh toán cho đơn bán. Kế toán xác nhận trong mục Chờ xác nhận.</div>}
                         <Form.Item name="reference_code" label="Mã tham chiếu (SO, PO, Hợp đồng...)">
                             <Select
                                 mode="tags"
@@ -1932,7 +1951,7 @@ const FinancePage: React.FC = () => {
                                 filterOption={(input, option) =>
                                     (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
                                 }
-                                options={salesOrders.map(so => {
+                                options={currentTransType === 'INCOME' && !canLinkReceipt ? [] : salesOrders.map(so => {
                                     const custName = getOrderCustomerName(so);
                                     const custPart = custName ? ` - ${custName}` : '';
                                     const amountPart = so.total_amount != null ? ` (${Number(so.total_amount).toLocaleString()} đ)` : '';

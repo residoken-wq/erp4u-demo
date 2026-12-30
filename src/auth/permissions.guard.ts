@@ -62,6 +62,8 @@ export class PermissionsGuard implements CanActivate {
                 );
             }
             request.matchedModulePermissions = matched;
+            request.hasGroupPermission = (module: string, field: string) =>
+                perms.some(p => p.module_code === module && Boolean(p[field as keyof GroupPermission]));
             return true;
         }
 

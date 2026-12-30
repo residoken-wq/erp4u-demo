@@ -25,6 +25,7 @@ import { SuppliersModule } from '../suppliers/suppliers.module';
 import { SystemModule } from '../system/system.module';
 import { AuthModule } from '../auth/auth.module';
 import { ProductsModule } from '../products/products.module';
+import { CustomersModule } from '../customers/customers.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { ProductsModule } from '../products/products.module';
     forwardRef(() => PurchasingModule),
     forwardRef(() => InventoryModule),
     forwardRef(() => SuppliersModule),
+    forwardRef(() => CustomersModule),
     forwardRef(() => SystemModule), // For CashFlowService to access config
     forwardRef(() => ProductsModule),
     AuthModule,

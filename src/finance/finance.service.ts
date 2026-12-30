@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+import { PaymentAccess, prepareReceipt } from './payment-access';
 import { computeOrderReceivableFromPayments, resolveOrderReturnSummaryLoader } from './order-receivable';
 import { isInternalProductionOrder } from '../sales/internal-production-order';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
@@ -8,7 +10,7 @@ import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys
 import { acquireClientRequestLock, canonicalClientRequestFingerprint, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Raw, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
-import { NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
+import { NON_SALES_INCOME_REFERENCE_TYPES, allocationCents, findOrderPayments, getOrderAllocatedAmount, isNonSalesIncome, isOrderReceipt as isOrderReceiptRow, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
@@ -24,6 +26,7 @@ import { AccountingPeriodService, normalizeDateOnly } from './accounting-periods
 import { CustomerOpeningBalance } from '../customers/customer-opening-balance.entity';
 import { Customer } from '../customers/customer.entity';
 import { CustomerCredit, CreditTransactionType } from '../customers/customer-credit.entity';
+import { CustomersService } from '../customers/customers.service';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { monthBoundsVN, todayVN, yearBoundsVN } from '../common/business-date';
 import {
@@ -52,6 +55,7 @@ type TransactionApproval = {
     cash_account_id?: number;
     account_id?: number;
     allow_overpayment?: boolean;
+    overpayment_to_credit?: boolean;
     draftChanges?: Partial<Pick<Transaction, 'amount' | 'date' | 'description' | 'attachments' | 'cash_account_id'>>;
 };
 
@@ -84,6 +88,7 @@ export class FinanceService {
         @Optional() @InjectRepository(ActivityLog) private readonly activityLogRepo?: Repository<ActivityLog>,
         @Optional() @Inject(forwardRef(() => SalesReturnService)) private salesReturnService?: SalesReturnService,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
+        @Optional() @Inject(forwardRef(() => CustomersService)) private readonly customersService?: CustomersService,
     ) { }
 
     // ... (Giữ nguyên các hàm Category) ...
@@ -475,9 +480,11 @@ export class FinanceService {
         return this.accountingPeriodService?.resolveOpenAccountingDate(date, manager, { allowAutoAdjust: true });
     }
 
-    async createTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null, requestIdHeader?: string) {
+    async createTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null, requestIdHeader?: string, rights?: PaymentAccess) {
         this.assertNoStocktakeFields(data);
         this.assertNoOpeningReference(data);
+        if (rights && this.isOrderReceipt(data)) data = prepareReceipt(data, rights);
+        const allowDraftOverpayment = Boolean(rights?.salesWrite) && data?.status === 'DRAFT' && this.isOrderReceipt(data);
         if (data.id != null) throw new BadRequestException('Mã giao dịch được hệ thống cấp');
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
@@ -493,15 +500,15 @@ export class FinanceService {
                     if (replay) return replay;
                     return this.saveNewTransaction({
                         ...payload, client_request_id: requestId, client_request_fingerprint: fingerprint,
-                    }, tx, actor);
+                    }, tx, actor, allowDraftOverpayment);
                 });
             }
             data = payload;
         }
         if (!manager && (data.is_external_order || data.type === 'INCOME' || data.reference_type === 'SALES' || isOrderRefundTransaction(data) || this.isPurchasePayment(data) || this.accountingPeriodService)) {
-            return this.runInTransaction(tx => this.saveNewTransaction(data, tx, actor));
+            return this.runInTransaction(tx => this.saveNewTransaction(data, tx, actor, allowDraftOverpayment));
         }
-        return this.saveNewTransaction(data, manager, actor);
+        return this.saveNewTransaction(data, manager, actor, allowDraftOverpayment);
     }
 
     async createStocktakeTransaction(data: Pick<Transaction,
@@ -529,6 +536,10 @@ export class FinanceService {
 
     private static readonly NON_SALES_INCOME_RETURN_REF_TYPES = NON_SALES_INCOME_REFERENCE_TYPES;
 
+    private isOrderReceipt(row: Partial<Transaction>) {
+        return isOrderReceiptRow(row);
+    }
+
     private isSalesReceiptPayload(data: Partial<Transaction>): boolean {
         if (data.is_external_order) return false;
         const refTypeNorm = normalizeReferenceType(data.reference_type);
@@ -536,7 +547,7 @@ export class FinanceService {
         return data.type === 'INCOME' && !FinanceService.NON_SALES_INCOME_RETURN_REF_TYPES.has(String(refTypeNorm));
     }
 
-    private async saveNewTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null) {
+    private async saveNewTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null, allowDraftOverpayment = false) {
         if (data.is_external_order !== undefined && typeof data.is_external_order !== 'boolean') {
             throw new BadRequestException('Chế độ liên kết đơn không hợp lệ');
         }
@@ -597,7 +608,7 @@ export class FinanceService {
         if (isSalesReceipt) {
             this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager, {
-                allowOverpayment: _allowOverpayment === true,
+                allowOverpayment: _allowOverpayment === true || allowDraftOverpayment,
             });
         } else if (isOrderRefundTransaction(data)) {
             this.assertReceiptAllocationTotal(data);
@@ -626,7 +637,7 @@ export class FinanceService {
                 refTypeNorm === 'SHIPPING';
             const rawAccountId = data.cash_account_id ?? data.account_id;
             let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
-            if (this.cashAccountsService) {
+            if (this.cashAccountsService && !(data.status === 'DRAFT' && this.isOrderReceipt(data) && rawAccountId == null)) {
                 resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
                     allowAutoDefault: isAutoPath,
                     channel: 'AUTO',
@@ -697,8 +708,20 @@ export class FinanceService {
     async createPayment(data: any, clientRequestIdHeader?: string, actor?: ScopeActor | null) {
         const clientRequestId = this.resolveClientRequestId(data, clientRequestIdHeader);
         const amountNum = Number(data?.amount);
-        const amountCents = Number.isFinite(amountNum) ? Math.round(amountNum * 100) : null;
+        if (
+            data?.amount === null ||
+            data?.amount === '' ||
+            typeof data?.amount === 'boolean' ||
+            !Number.isFinite(amountNum) ||
+            amountNum <= 0
+        ) {
+            throw new BadRequestException('Số tiền thanh toán phải là số hữu hạn lớn hơn 0');
+        }
+        const amountCents = Math.round(amountNum * 100);
         const type = data?.type || 'INCOME';
+        if (type !== 'INCOME' && type !== 'EXPENSE') {
+            throw new BadRequestException('Loại giao dịch không hợp lệ');
+        }
         const status = data?.status || 'COMPLETED';
         const rawAccountId = data?.cash_account_id ?? data?.account_id;
         const refCode = data?.refCode != null ? String(data.refCode).trim() : null;
@@ -743,7 +766,7 @@ export class FinanceService {
             });
 
             let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
-            if (this.cashAccountsService) {
+            if (this.cashAccountsService && !(type === 'INCOME' && status === 'DRAFT' && rawAccountId == null)) {
                 resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
                     allowAutoDefault: false,
                     manager,
@@ -989,6 +1012,233 @@ export class FinanceService {
         }
     }
 
+    private async resolveSalesReceiptReceivableOnApprove(
+        trans: Transaction,
+        parents: SalesOrder[],
+        manager: EntityManager,
+        data: TransactionApproval,
+        actor?: ScopeActor | null,
+    ) {
+        const parentByCode = new Map(parents.map(order => [order.order_code, order]));
+        const allocations = Array.isArray(trans.allocations) ? trans.allocations : [];
+        const allocatedCentsByCode = new Map<string, number>();
+        for (const alloc of allocations) {
+            const code = String(alloc?.refCode || '').trim();
+            if (!code) continue;
+            allocatedCentsByCode.set(code, (allocatedCentsByCode.get(code) ?? 0) + allocationCents(alloc?.amount || 0));
+        }
+        if (allocatedCentsByCode.size > 1) {
+            const refTypeNorm = normalizeReferenceType(trans.reference_type);
+            const orderLinked = refTypeNorm === 'SALES' || refTypeNorm === 'CUSTOMER_CREDIT_OFFSET' ||
+                [...allocatedCentsByCode.keys()].some(c => parentByCode.has(c));
+            for (const [code, allocatedCents] of allocatedCentsByCode) {
+                const order = parentByCode.get(code);
+                if (!order) {
+                    if (orderLinked) {
+                        throw new BadRequestException(`Không tìm thấy đơn hàng ${code} trong phân bổ phiếu thu.`);
+                    }
+                    continue;
+                }
+                if (order.total_amount == null) continue;
+                const remaining = await this.getOrderRemainingReceivable(order, manager);
+                if (allocatedCents > Math.round(remaining * 100)) {
+                    throw new BadRequestException(
+                        `Phiếu thu phân bổ nhiều đơn vượt số còn phải thu của đơn ${code}; hãy trả lại để sửa số tiền.`,
+                    );
+                }
+            }
+            return;
+        }
+        const code = allocatedCentsByCode.size === 1
+            ? [...allocatedCentsByCode.keys()][0]
+            : String(trans.reference_code || '').trim();
+        if (!code) return;
+        const order = parentByCode.get(code);
+        if (!order) {
+            if (allocatedCentsByCode.size === 1) {
+                throw new BadRequestException(`Không tìm thấy đơn hàng ${code} trong phân bổ phiếu thu.`);
+            }
+            return;
+        }
+        if (order.total_amount == null) return;
+        const remaining = await this.getOrderRemainingReceivable(order, manager);
+        const receiptCents = allocatedCentsByCode.size === 1
+            ? allocatedCentsByCode.get(code)!
+            : Math.round(Number(trans.amount || 0) * 100);
+        const excessCents = receiptCents - Math.round(remaining * 100);
+        if (excessCents <= 0) return;
+        const excess = excessCents / 100;
+        if (!data.overpayment_to_credit) {
+            throw new BadRequestException({
+                statusCode: 400,
+                message: `Số tiền thu cho đơn ${code} vượt quá số còn phải thu ${excess.toLocaleString('vi-VN')} đ`,
+                code: 'RECEIPT_OVERPAID',
+                excess,
+                remaining,
+            });
+        }
+        if (!order.customer_id) {
+            throw new BadRequestException('Đơn hàng chưa gắn khách hàng nên không thể ghi phần dư thành Credit');
+        }
+        await this.recordReceiptOverpaymentCredit(order, trans, excess, actor, manager);
+    }
+
+    private async recordReceiptOverpaymentCredit(
+        order: SalesOrder,
+        trans: Transaction,
+        excess: number,
+        actor: ScopeActor | null | undefined,
+        manager: EntityManager,
+    ) {
+        const idempotencyKey = `receipt-overpay-${trans.id}`;
+        const note = `Phần dư từ phiếu thu #${trans.id} của đơn ${order.order_code}`;
+        const createdBy = (actor as any)?.username ?? null;
+        if (this.customersService?.addCredit) {
+            await this.customersService.addCredit(
+                order.customer_id!,
+                excess,
+                CreditTransactionType.ADD,
+                note,
+                order.order_code,
+                {
+                    salesOrderId: order.id,
+                    transactionId: trans.id,
+                    idempotencyKey,
+                    createdBy,
+                    manager,
+                },
+            );
+            return;
+        }
+        if (!this.customerRepo || !this.creditRepo) {
+            throw new BadRequestException('Chưa cấu hình dịch vụ Credit khách hàng');
+        }
+        const customerRepo = manager.getRepository(Customer);
+        const creditRepo = manager.getRepository(CustomerCredit);
+        const customer = await customerRepo.findOne({
+            where: { id: Number(order.customer_id) },
+            lock: { mode: 'pessimistic_write' },
+        });
+        if (!customer) throw new NotFoundException('Không tìm thấy khách hàng của đơn hàng');
+        const existing = await creditRepo.findOne({
+            where: { customer_id: customer.id, idempotency_key: idempotencyKey },
+        });
+        if (existing) return;
+        const credit = creditRepo.create({
+            customer_id: customer.id,
+            type: CreditTransactionType.ADD,
+            amount: excess,
+            note,
+            reference_code: order.order_code,
+            sales_order_id: order.id,
+            transaction_id: trans.id,
+            idempotency_key: idempotencyKey,
+            created_by: createdBy,
+        });
+        await creditRepo.save(credit);
+        customer.credit_balance = Math.round((Number(customer.credit_balance || 0) + excess) * 100) / 100;
+        await customerRepo.save(customer);
+    }
+
+    async getOrderOverpaymentCreditedBreakdown(
+        order: { id?: number | null; order_code: string; customer_id?: number | null },
+        manager?: EntityManager,
+        options?: { receiptTxIds?: number[]; excludeCreditIds?: number[] },
+    ): Promise<{ total: number; byTransactionId: Map<number, number> }> {
+        let creditRepo: Repository<CustomerCredit> | undefined = this.creditRepo;
+        if (manager && typeof manager.getRepository === 'function') {
+            try {
+                creditRepo = manager.getRepository(CustomerCredit) ?? this.creditRepo;
+            } catch {
+                creditRepo = this.creditRepo;
+            }
+        }
+        if (!creditRepo || typeof creditRepo.find !== 'function') {
+            return { total: 0, byTransactionId: new Map() };
+        }
+        let receiptTxIds: Set<number>;
+        if (options?.receiptTxIds) {
+            receiptTxIds = new Set(options.receiptTxIds.map(Number).filter(Boolean));
+        } else {
+            let transRepo: Repository<Transaction> | undefined = this.transRepo;
+            if (manager && typeof manager.getRepository === 'function') {
+                try {
+                    transRepo = manager.getRepository(Transaction) ?? this.transRepo;
+                } catch {
+                    transRepo = this.transRepo;
+                }
+            }
+            const receipts = transRepo && typeof transRepo.find === 'function'
+                ? await findOrderPayments(transRepo, [order.order_code], false)
+                : [];
+            receiptTxIds = new Set(
+                receipts
+                    .filter(r => {
+                        if (isNonSalesIncome(r)) return false;
+                        const kind = normalizeReferenceType(r.reference_type);
+                        return kind !== 'CUSTOMER_CREDIT_OFFSET' && kind !== 'CUSTOMER_CREDIT_OFFSET_REVERSAL';
+                    })
+                    .map(r => Number(r.id))
+                    .filter(Boolean),
+            );
+        }
+
+        const where: FindOptionsWhere<CustomerCredit> | FindOptionsWhere<CustomerCredit>[] =
+            order.customer_id != null
+                ? { customer_id: Number(order.customer_id) }
+                : [
+                    ...(order.id != null ? [{ sales_order_id: Number(order.id) }] : []),
+                    ...(order.order_code ? [{ reference_code: order.order_code }] : []),
+                    ...(receiptTxIds.size > 0 ? [{ transaction_id: In([...receiptTxIds]) }] : []),
+                ];
+        if (Array.isArray(where) && where.length === 0) {
+            return { total: 0, byTransactionId: new Map() };
+        }
+        const credits = (await creditRepo.find({ where })) ?? [];
+        const reversedTargetIds = new Set(
+            credits
+                .map(c => c.reversed_credit_id)
+                .filter(id => id != null)
+                .map(Number),
+        );
+        const excludedIds = new Set((options?.excludeCreditIds ?? []).map(Number).filter(Boolean));
+
+        let totalCents = 0;
+        const byTxCents = new Map<number, number>();
+        for (const c of credits) {
+            if (c.type !== CreditTransactionType.ADD) continue;
+            if (c.reversed_credit_id != null) continue;
+            if (reversedTargetIds.has(Number(c.id))) continue;
+            if (excludedIds.has(Number(c.id))) continue;
+            const txId = c.transaction_id != null ? Number(c.transaction_id) : null;
+            const sameOrderId = c.sales_order_id != null && order.id != null && Number(c.sales_order_id) === Number(order.id);
+            const matchesReceiptTx =
+                txId != null && receiptTxIds.has(txId) && (c.sales_order_id == null || sameOrderId);
+            const matchesLegacyOverpay =
+                txId == null && (sameOrderId || (c.sales_order_id == null && c.reference_code === order.order_code));
+            if (!matchesReceiptTx && !matchesLegacyOverpay) continue;
+            const cents = allocationCents(c.amount || 0);
+            if (cents <= 0) continue;
+            totalCents += cents;
+            if (txId != null) {
+                byTxCents.set(txId, (byTxCents.get(txId) ?? 0) + cents);
+            }
+        }
+        return {
+            total: totalCents / 100,
+            byTransactionId: new Map([...byTxCents.entries()].map(([id, cents]) => [id, cents / 100])),
+        };
+    }
+
+    async getOrderOverpaymentCreditedAmount(
+        order: { id?: number | null; order_code: string; customer_id?: number | null },
+        manager?: EntityManager,
+        options?: { receiptTxIds?: number[]; excludeCreditIds?: number[] },
+    ): Promise<number> {
+        const breakdown = await this.getOrderOverpaymentCreditedBreakdown(order, manager, options);
+        return breakdown.total;
+    }
+
     private async assertSalesRefundWithinNetPaid(
         trans: Partial<Transaction>,
         manager?: EntityManager,
@@ -1029,14 +1279,24 @@ export class FinanceService {
             if (!Number.isFinite(refundAmount) || refundCents <= 0) {
                 throw new BadRequestException(`Số tiền hoàn cho đơn ${code} phải lớn hơn 0`);
             }
-            const { paid_amount: netPaid } = await this.computeNetOrderPayment(
+            const { paid_amount: netPaid, creditedIds } = await this.computeNetOrderPayment(
                 order,
                 code,
                 manager,
                 excludeTransactionId,
             );
+            const overpaymentCredited = await this.getOrderOverpaymentCreditedAmount(order, manager, {
+                excludeCreditIds: creditedIds,
+            });
             const netPaidCents = Math.round(netPaid * 100);
-            if (refundCents > netPaidCents) {
+            const overpaymentCreditedCents = Math.round(overpaymentCredited * 100);
+            const refundableCents = Math.max(0, netPaidCents - overpaymentCreditedCents);
+            if (refundCents > refundableCents) {
+                if (overpaymentCreditedCents > 0) {
+                    throw new BadRequestException(
+                        `Số tiền hoàn (${refundAmount.toLocaleString()}đ) cho đơn ${code} vượt quá số tiền có thể hoàn (${(refundableCents / 100).toLocaleString()}đ, trong đó ${overpaymentCredited.toLocaleString()} đ đã ghi Credit cho khách)`,
+                    );
+                }
                 throw new BadRequestException(
                     `Số tiền hoàn (${refundAmount.toLocaleString()}đ) cho đơn ${code} vượt quá số tiền đã thu ròng (${netPaid.toLocaleString()}đ)`,
                 );
@@ -1298,6 +1558,7 @@ export class FinanceService {
         changes?: Partial<Transaction>,
         approvalDate?: string | null,
         accounting = false,
+        deleting = false,
     ) {
         const repo = manager.getRepository(Transaction);
         const before = await repo.findOne({ where: { id } });
@@ -1313,7 +1574,7 @@ export class FinanceService {
         } else if (before.status === 'COMPLETED' || before.is_accounting) {
             throw new BadRequestException('Phiếu thu đầu kỳ đã ghi sổ');
         }
-        const writable = opening ? undefined : await this.assertTransactionWritable(before, changes, manager, approving, accounting);
+        const writable = opening ? undefined : await this.assertTransactionWritable(before, changes, manager, approving, accounting, deleting);
         const purchase = writable?.purchase;
         const salesOrders = writable?.salesOrders;
         const current = await lockFinanceRow(repo, { id });
@@ -1337,7 +1598,7 @@ export class FinanceService {
     }
 
     private writeDependencies(row: Transaction) {
-        return JSON.stringify([row.date, row.type, row.status, row.is_accounting, row.reference_type, row.reference_code, row.allocations, row.customer_opening_balance_id]);
+        return JSON.stringify([row.date, row.type, row.status, row.amount, row.payment_return_reason, row.is_accounting, row.reference_type, row.reference_code, row.allocations, row.customer_opening_balance_id]);
     }
 
     async lockTransactionPeriod(date: string, manager?: EntityManager) {
@@ -1360,6 +1621,7 @@ export class FinanceService {
         manager?: EntityManager,
         approving = false,
         accounting = false,
+        deleting = false,
     ) {
         if ([trans.reference_type, changes?.reference_type].some(type =>
             ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(normalizeReferenceType(type) ?? ''))) {
@@ -1395,11 +1657,14 @@ export class FinanceService {
                 ...Array.from(codes, code => this.purchasingService.getPOByCode(code)),
                 ...Array.from(poIds, id => this.purchasingService.getPOById(id)),
             ]);
-        if ([...salesOrders, ...purchaseOrders].some(parent => parent?.status === 'CANCELLED')) {
+        const hasCancelledParent = [...salesOrders, ...purchaseOrders].some(parent => parent?.status === 'CANCELLED');
+        const allowDeleteCancelledSalesDraft =
+            deleting && this.isOrderReceipt(trans) && trans.status === 'DRAFT' && !purchaseOrders.some(Boolean);
+        if (hasCancelledParent && !allowDeleteCancelledSalesDraft) {
             throw new BadRequestException('Không thể thay đổi giao dịch của chứng từ đã hủy');
         }
         const salesReceipt = !trans.is_external_order && trans.type === 'INCOME' && (trans.reference_type === 'SALES' || salesOrders.length > 0);
-        const approvingSalesDraft = approving && (salesReceipt || isOrderRefundTransaction(trans)) && trans.status === 'DRAFT';
+        const approvingSalesDraft = (this.isOrderReceipt(trans) || (approving && (salesReceipt || isOrderRefundTransaction(trans)))) && trans.status === 'DRAFT';
         const isApprovingDraftPurchaseRefund =
             approving &&
             trans.reference_type === 'PURCHASE_RETURN_REFUND' &&
@@ -1425,22 +1690,28 @@ export class FinanceService {
         if (!metadataOnly && (refTypeNorm === 'CUSTOMER_CREDIT_OFFSET' || refTypeNorm === 'CUSTOMER_CREDIT_OFFSET_REVERSAL')) {
             throw new BadRequestException('Bút toán cấn trừ / đảo bù Credit không được sửa hoặc xóa trực tiếp — hãy dùng chức năng Đảo bù Credit');
         }
-        if (!accounting && salesReceipt && trans.status === 'COMPLETED') {
+        if (!metadataOnly && salesReceipt && trans.status === 'COMPLETED') {
             throw new BadRequestException('Phiếu thu đã duyệt — lập bút toán điều chỉnh');
         }
         return { purchase, salesOrders };
     }
 
-    async deleteTransaction(id: number, actor?: ScopeActor | null) {
-        return this.transRepo.manager.transaction(manager => this.removeTransaction(id, manager, actor));
+    async deleteTransaction(id: number, actor?: ScopeActor | null, rights?: PaymentAccess) {
+        return this.transRepo.manager.transaction(manager => this.removeTransaction(id, manager, actor, rights));
     }
 
-    private async removeTransaction(id: number, manager: EntityManager, actor?: ScopeActor | null) {
+    private async removeTransaction(id: number, manager: EntityManager, actor?: ScopeActor | null, rights?: PaymentAccess) {
         const transactions = manager.getRepository(Transaction);
-        const locked = await this.lockWritableTransaction(id, manager);
+        const locked = await this.lockWritableTransaction(id, manager, undefined, undefined, false, true);
         await this.assertTransactionVisible(locked?.row ?? null, actor, manager);
         if (locked) {
             const trans = locked.row;
+            const hasCancelledOrder = Boolean(locked.salesOrders?.some(order => order?.status === SalesOrderStatus.CANCELLED));
+            if (rights && (this.isOrderReceipt(trans) && trans.status === 'DRAFT'
+                ? !(rights.salesUpdate || (hasCancelledOrder && rights.financeDelete))
+                : !rights.financeDelete)) {
+                throw new ForbiddenException('Không có quyền hủy phiếu này');
+            }
             const payslip = await this.lockPayslipForVoucher(trans, manager);
             if (!trans.is_external_order && trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
                 const rawSplits = Array.isArray(trans.allocations) ? trans.allocations : [];
@@ -1613,13 +1884,14 @@ export class FinanceService {
             refunded_amount: number;
             credited_amount: number;
             refund_transaction_ids?: number[];
+            credited_ids?: number[];
         } | undefined;
         if (this.salesReturnService && typeof (this.salesReturnService as any).getOrderReturnFinancialSummaryWithLinks === 'function') {
             summary = await (this.salesReturnService as any).getOrderReturnFinancialSummaryWithLinks(order.id, manager);
         } else if (this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummary === 'function') {
             summary = await this.salesReturnService.getOrderReturnFinancialSummary(order.id, manager);
         } else if (!this.salesReturnService) {
-            summary = { returned_amount: 0, refunded_amount: 0, credited_amount: 0, refund_transaction_ids: [] };
+            summary = { returned_amount: 0, refunded_amount: 0, credited_amount: 0, refund_transaction_ids: [], credited_ids: [] };
         }
 
         const rec = computeOrderReceivableFromPayments(
@@ -1638,6 +1910,7 @@ export class FinanceService {
             netOrderTotal: rec.netAmount,
             basePaidAmount: rec.basePaidAmount,
             remaining: rec.remaining,
+            creditedIds: summary?.credited_ids,
         };
     }
 
@@ -1747,9 +2020,9 @@ export class FinanceService {
         }
     }
 
-    async updateTransaction(id: number, data: any, actor?: ScopeActor | null) {
+    async updateTransaction(id: number, data: any, actor?: ScopeActor | null, rights?: PaymentAccess) {
         this.assertNoStocktakeFields(data);
-        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager, actor));
+        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager, actor, undefined, rights));
     }
 
     async accountTransaction(id: number, data: Pick<Transaction, 'accounting_invoice_code' | 'accounting_note'>, actor?: ScopeActor | null) {
@@ -1760,13 +2033,37 @@ export class FinanceService {
         }, manager, actor, 'account'));
     }
 
-    private async updateTransactionFields(id: number, data: any, manager: EntityManager, actor?: ScopeActor | null, action?: 'account' | 'approve') {
+    private async updateTransactionFields(id: number, data: any, manager: EntityManager, actor?: ScopeActor | null, action?: 'account' | 'approve', rights?: PaymentAccess) {
         const account = action === 'account';
         const transactions = manager.getRepository(Transaction);
         const locked = await this.lockWritableTransaction(id, manager, data, undefined, account);
         const trans = locked?.row;
         await this.assertTransactionVisible(trans ?? null, actor, manager);
         if (!trans) return trans;
+        const metadataOnly = account || this.isMetadataOnly(data);
+        if (rights && !account) {
+            const receipt = this.isOrderReceipt(trans);
+            const next = { ...trans, ...data };
+            if (action === 'approve') {
+                if (!rights.financeUpdate) throw new ForbiddenException();
+                if (receipt && !rights.salesWrite && data.amount !== undefined && Number(data.amount) !== Number(trans.amount)) {
+                    throw new BadRequestException('Số tiền do kinh doanh nhập; hãy trả lại để sửa');
+                }
+            } else if (receipt && trans.status === 'DRAFT') {
+                if (!rights.salesUpdate) throw new ForbiddenException('Chỉ kinh doanh được sửa khoản thu đang chờ');
+                const allowed = ['amount', 'date', 'description', 'attachments'];
+                if (rights.financeUpdate) allowed.push('cash_account_id', 'allow_overpayment');
+                if (Object.keys(data).some(key => !allowed.includes(key))) throw new BadRequestException('Không được đổi liên kết khoản thu');
+                if (data.amount !== undefined && !(Number(data.amount) > 0)) throw new BadRequestException('Số tiền phải dương');
+                data = { ...data, payment_return_reason: null };
+            } else {
+                if (!rights.financeUpdate) throw new ForbiddenException();
+                if (this.isOrderReceipt(next) && !(metadataOnly && trans.status === 'COMPLETED')) {
+                    prepareReceipt(next, rights);
+                    if (!receipt && trans.status !== 'DRAFT') throw new BadRequestException('Không thể chuyển phiếu đã ghi sổ thành thu đơn bán');
+                }
+            }
+        }
         await this.assertTransactionVisible({ ...trans, ...data }, actor, manager);
         if (action === 'approve' && trans.status !== 'DRAFT') {
             throw new BadRequestException('Chỉ được sửa và duyệt phiếu giao dịch nháp.');
@@ -1780,7 +2077,6 @@ export class FinanceService {
         if (account && (trans.status !== 'COMPLETED' || trans.is_accounting)) {
             throw new BadRequestException('Chỉ được hạch toán phiếu đã duyệt và chưa hạch toán.');
         }
-        const metadataOnly = account || this.isMetadataOnly(data);
 
         if (data.is_external_order !== undefined && data.is_external_order !== Boolean(trans.is_external_order)) {
             throw new BadRequestException('Không thể đổi chế độ liên kết của phiếu đã lưu');
@@ -1821,8 +2117,10 @@ export class FinanceService {
         if (!metadataOnly && isCashFlow && !trans.is_external_order) {
             this.assertReceiptAllocationTotal(nextMerged);
             if (this.isSalesReceiptPayload(nextMerged)) {
+                const allowDraftOverpayment = Boolean(rights?.salesUpdate) && action !== 'approve'
+                    && trans.status === 'DRAFT' && this.isOrderReceipt(trans);
                 await this.assertSalesReceiptParent(nextMerged, manager, {
-                    allowOverpayment: data.allow_overpayment === true,
+                    allowOverpayment: data.allow_overpayment === true || allowDraftOverpayment,
                     lockedParents: locked?.salesOrders,
                     excludeTransactionId: trans.status === 'COMPLETED' ? trans.id : undefined,
                 });
@@ -2443,7 +2741,21 @@ export class FinanceService {
     /**
      * Duyệt phiếu chi (Chuyển trạng thái từ DRAFT sang COMPLETED)
      */
-    async approveTransaction(id: number, data: TransactionApproval, actor?: ScopeActor | null) {
+    async returnPayment(id: number, reason: unknown, actor: ScopeActor | null) {
+        if (typeof reason !== 'string' || !reason.trim()) throw new BadRequestException('Cần nhập lý do trả lại');
+        return this.transRepo.manager.transaction(async manager => {
+            const row = (await this.lockWritableTransaction(id, manager, undefined, null))?.row;
+            await this.assertTransactionVisible(row ?? null, actor, manager);
+            if (!row || !this.isOrderReceipt(row) || row.status !== 'DRAFT' || row.payment_return_reason) {
+                throw new BadRequestException('Khoản thu không còn chờ xác nhận');
+            }
+            await manager.getRepository(Transaction).update(id, { payment_return_reason: reason.trim() });
+            return { success: true };
+        });
+    }
+
+    async approveTransaction(id: number, data: TransactionApproval, actor?: ScopeActor | null, rights?: PaymentAccess) {
+        if (rights && !rights.financeUpdate) throw new ForbiddenException();
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
             const precheck = await repo.findOne({ where: { id } });
@@ -2454,12 +2766,12 @@ export class FinanceService {
                 }
                 const { amount, date, description, attachments, cash_account_id } = data.draftChanges;
                 await this.updateTransactionFields(id, {
-                    ...(data.allow_overpayment === true ? { allow_overpayment: true } : {}),
+                    ...(data.allow_overpayment === true || data.overpayment_to_credit === true ? { allow_overpayment: true } : {}),
                     ...Object.fromEntries(
                         Object.entries({ amount, date, description, attachments, cash_account_id })
                             .filter(([, value]) => value !== undefined),
                     ),
-                }, manager, actor, 'approve');
+                }, manager, actor, 'approve', rights);
             }
             if (
                 precheck &&
@@ -2486,30 +2798,40 @@ export class FinanceService {
                 return { success: false, message: `Không tìm thấy phiếu giao dịch #${id}` };
             }
 
+            if (trans.payment_return_reason) throw new BadRequestException('Khoản thu đã trả lại, chờ kinh doanh gửi lại');
             if (trans.status !== 'DRAFT') throw new BadRequestException('Chỉ được duyệt phiếu giao dịch nháp');
-            if (this.isSalesReceiptPayload(trans) && trans.amount != null) {
-                this.assertSingleSalesReferenceCode(trans);
-                this.assertReceiptAllocationTotal(trans);
-                await this.assertSalesReceiptWithinReceivable(trans, locked?.salesOrders ?? [], manager, {
-                    allowOverpayment: data.allow_overpayment === true,
-                });
-            }
 
             const effectiveDate = data.date ? normalizeDateOnly(data.date) : normalizeDateOnly(trans.date);
-
-            trans.status = 'COMPLETED';
-            trans.date = effectiveDate;
+            let nextCashAccountId: number | null = trans.cash_account_id;
             if (!isCashFlowTransaction(trans)) {
-                trans.cash_account_id = null;
+                nextCashAccountId = null;
             } else {
                 const rawAccountId = data.cash_account_id ?? data.account_id;
+                if (this.isOrderReceipt(trans) && !trans.cash_account_id && rawAccountId == null && this.cashAccountsService) {
+                    throw new BadRequestException('Vui lòng chọn quỹ / tài khoản nhận tiền');
+                }
                 if (rawAccountId !== undefined && this.cashAccountsService) {
-                    trans.cash_account_id = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                    nextCashAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
                         allowAutoDefault: false,
                         manager,
                     });
                 }
             }
+            if (this.isSalesReceiptPayload(trans) && trans.amount != null) {
+                this.assertSingleSalesReferenceCode(trans);
+                this.assertReceiptAllocationTotal(trans);
+                if (this.isOrderReceipt(trans) && !(data.allow_overpayment === true && !data.overpayment_to_credit)) {
+                    await this.resolveSalesReceiptReceivableOnApprove(trans, locked?.salesOrders ?? [], manager, data, actor);
+                } else {
+                    await this.assertSalesReceiptWithinReceivable(trans, locked?.salesOrders ?? [], manager, {
+                        allowOverpayment: data.allow_overpayment === true,
+                    });
+                }
+            }
+
+            trans.status = 'COMPLETED';
+            trans.date = effectiveDate;
+            trans.cash_account_id = nextCashAccountId;
             if (data.paymentMethod) {
                 const methodNote = `[Hình thức: ${data.paymentMethod}]`;
                 trans.description = trans.description ? `${trans.description} ${methodNote}` : methodNote;

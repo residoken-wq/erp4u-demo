@@ -136,7 +136,7 @@ export function summarizeOrderPayments(input: SummarizeOrderPaymentsInput): Orde
 
   const historyList = Array.isArray(input.history) ? input.history : [];
   const draftRows = historyList.filter(
-    (item) => item?.type === 'INCOME' && item?.status === 'DRAFT',
+    (item) => item?.type === 'INCOME' && item?.status === 'DRAFT' && !item.payment_return_reason,
   );
   const draftCount = draftRows.length;
   const draftPendingAmount =

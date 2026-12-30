@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+import { paymentAccess, prepareReceipt } from './payment-access';
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Get, Post, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Inject, forwardRef, BadRequestException } from '@nestjs/common';
 import { FinanceService } from './finance.service';
@@ -15,7 +17,7 @@ import { isStocktakeReferenceType } from './cash-account.utils';
 /** Bỏ các trường chỉ hệ thống được ghi (vd mã vận đơn COD do webhook ghi) khỏi body người dùng. */
 function stripSystemOnlyTransactionFields(body: any) {
   if (!body || typeof body !== 'object') return body;
-  const { cod_tracking_code: _codTrackingCode, ...rest } = body;
+  const { cod_tracking_code: _codTrackingCode, payment_return_reason: _reason, ...rest } = body;
   return rest;
 }
 
@@ -65,15 +67,15 @@ export class FinanceController {
   ) {
     return this.s.getAllTransactions(month, type, status, accountId, req?.user ?? null);
   }
-  @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create')
+  @Perm('FINANCE', 'create') @Post('transactions') @RequireAnyPermission(['FINANCE', 'can_create'])
   createTransaction(@Body() b: any, @Req() req?: any) {
-    return this.s.createTransaction(stripSystemOnlyTransactionFields(b), undefined, req?.user ?? null, extractClientRequestId(b, req));
+    return this.s.createTransaction(stripSystemOnlyTransactionFields(b), undefined, req?.user ?? null, extractClientRequestId(b, req), paymentAccess(req));
   }
-  @Perm('FINANCE', 'update') @Put('transactions/:id') @RequirePermission('FINANCE', 'can_update') async updateTransaction(@Param('id', ParseIntPipe) id: number, @Body() b: any, @Req() req?: any) {
-    return this.s.updateTransaction(id, stripSystemOnlyTransactionFields(b), req?.user ?? null);
+  @AnyPerm(['FINANCE', 'update'], ['SALES', 'update']) @Put('transactions/:id') @RequireAnyPermission(['FINANCE', 'can_update'], ['SALES', 'can_update']) async updateTransaction(@Param('id', ParseIntPipe) id: number, @Body() b: any, @Req() req?: any) {
+    return this.s.updateTransaction(id, stripSystemOnlyTransactionFields(b), req?.user ?? null, paymentAccess(req));
   }
-  @Perm('FINANCE', 'delete') @Delete('transactions/:id') @RequirePermission('FINANCE', 'can_delete') async deleteTransaction(@Param('id', ParseIntPipe) id: number, @Req() req?: any) {
-    return this.s.deleteTransaction(id, req?.user ?? null);
+  @AnyPerm(['FINANCE', 'delete'], ['SALES', 'update']) @Delete('transactions/:id') @RequireAnyPermission(['FINANCE', 'can_delete'], ['SALES', 'can_update']) async deleteTransaction(@Param('id', ParseIntPipe) id: number, @Req() req?: any) {
+    return this.s.deleteTransaction(id, req?.user ?? null, paymentAccess(req));
   }
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
@@ -91,13 +93,20 @@ export class FinanceController {
 
   @Perm('FINANCE', 'update')
   @Put('transactions/:id/approve')
-  @RequirePermission('FINANCE', 'can_update')
+  @RequireAnyPermission(['FINANCE', 'can_update'])
   async approveTransaction(
     @Param('id') id: string,
     @Body() body: Parameters<FinanceService['approveTransaction']>[1],
     @Req() req?: any,
   ) {
-    return this.s.approveTransaction(Number(id), body, req?.user ?? null);
+    return this.s.approveTransaction(Number(id), body, req?.user ?? null, paymentAccess(req));
+  }
+
+  @Perm('FINANCE', 'update')
+  @RequirePermission('FINANCE', 'can_update')
+  @Put('transactions/:id/return')
+  returnPayment(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+    return this.s.returnPayment(id, body?.reason, req.user);
   }
 
   @Perm('FINANCE', 'create')
@@ -147,10 +156,16 @@ export class FinanceController {
   }
   // --------------------------------------------------
 
-  @Perm('FINANCE', 'create')
-  @RequirePermission('FINANCE', 'can_create')
+  @AnyPerm(['SALES', 'create'], ['SALES', 'update'], ['FINANCE', 'create'])
+  @RequireAnyPermission(['SALES', 'can_create'], ['SALES', 'can_update'], ['FINANCE', 'can_create'])
   @Post('payment')
   createPayment(@Body() b: any, @Req() req?: any) {
+    const rights = paymentAccess(req);
+    if ((b.type || 'INCOME') === 'INCOME') {
+      b = prepareReceipt(b, rights);
+      if (!String(b.refCode ?? '').trim() && !b.allocations?.length) throw new BadRequestException('Cần chọn đơn bán');
+      if (b.status === 'DRAFT' && rights.salesWrite) b = { ...b, allow_overpayment: true };
+    } else if (!rights.financeCreate) throw new ForbiddenException('Cần quyền tạo phiếu tài chính');
     return this.s.createPayment(b, extractClientRequestId(b, req), req?.user ?? null);
   }
 

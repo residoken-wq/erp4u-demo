@@ -15,13 +15,13 @@ describe('FIN-REVIEW2 Frontend regressions (Issues #2, #4, #7)', () => {
     assert.ok(src.includes("date.format('YYYY-MM-DD')"));
     assert.ok(src.includes('item.allocated_amount ?? item.amount'));
     assert.ok(src.includes('const canCreateCredit = financePermissions.canCreate;'));
-    assert.ok(src.includes('if (!financePermissions.canView)'));
+    assert.ok(src.includes('if (!financePermissions.canView && !canUpdate)'));
   });
 
   it('SalesOrderDetail, PurchasingPage, POPayments, and DeliveriesManagementPage gate finance UI with FINANCE permissions', () => {
     const soDetail = readFileSync(resolve(root, 'src/components/SalesOrderDetail.tsx'), 'utf8');
     assert.ok(soDetail.includes("usePermission('FINANCE', 'view')"));
-    assert.ok(soDetail.includes('{canViewFinance && ('));
+    assert.ok(soDetail.includes('{(canViewFinance || canViewSales) && ('));
 
     const purchasingPage = readFileSync(resolve(root, 'src/pages/PurchasingPage.tsx'), 'utf8');
     assert.ok(purchasingPage.includes("usePermission('FINANCE')"));

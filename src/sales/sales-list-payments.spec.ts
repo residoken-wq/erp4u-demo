@@ -31,7 +31,7 @@ describe('SalesService.findAll', () => {
         expect(orderRepo.find).toHaveBeenCalledWith({
             order: { order_date: 'DESC' }, relations: ['customer', 'customer.assigned_to', 'assigned_to'],
         });
-        expect(transRepo.find).toHaveBeenCalledTimes(1);
+        expect(transRepo.find).toHaveBeenCalledTimes(2);
         expect(transRepo.find).toHaveBeenCalledWith(expect.objectContaining({
             where: expect.arrayContaining([
                 expect.objectContaining({ type: 'INCOME', status: 'COMPLETED', reference_code: expect.anything() }),
@@ -103,7 +103,7 @@ describe('SalesService.findAll', () => {
 
         // Bản đủ (không tham số) vẫn tính công nợ & tiến độ trả hàng
         const fullRows = await service.findAll() as any[];
-        expect(transRepo.find).toHaveBeenCalledTimes(1);
+        expect(transRepo.find).toHaveBeenCalledTimes(2);
         expect(getOrderReturnProgressMap).toHaveBeenCalledWith([11]);
         expect(fullRows[0]).toMatchObject({ paid_amount: 0, payment_status: 'UNPAID', return_progress_status: 'NONE' });
 

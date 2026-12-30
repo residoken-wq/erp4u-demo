@@ -466,7 +466,7 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
       const controller = new FinanceController(mockService);
 
       const user = { id: 17 };
-      controller.createPayment({ refCode: 'SO-001', client_request_id: 'body-k' }, { headers: { 'x-client-request-id': 'hdr-k' }, user });
+      controller.createPayment({ refCode: 'SO-001', client_request_id: 'body-k' }, { headers: { 'x-client-request-id': 'hdr-k' }, hasGroupPermission: () => true, user });
       expect(mockService.createPayment).toHaveBeenCalledWith(
         { refCode: 'SO-001', client_request_id: 'body-k' },
         'hdr-k',

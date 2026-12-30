@@ -513,8 +513,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
       expect(confirmDeliveryRes.body?.delivery?.status).toBe('SHIPPED');
       expect(await getStockQuantity('KHO_TP', 'PRODUCT', 101)).toBe(stockBefore - 5);
 
-      // Vượt vai trò 1c: Kinh doanh tự ghi nhận thanh toán -> 403 & công nợ chưa giảm
-      const paymentBeforeDeniedSales = await paymentSnapshot(orderCode, cashAccountId, today);
+      // Kinh doanh tạo khoản thu -> luôn chờ kế toán xác nhận & công nợ chưa giảm
       const salesPayRes = await authedRequest(USERS.SALES, 'post', '/api/finance/payment').send({
         refCode: orderCode,
         amount: 500000,
@@ -523,10 +522,19 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         cash_account_id: cashAccountId,
         type: 'INCOME',
         status: 'COMPLETED',
-        note: 'Kinh doanh thu tiền trái quyền',
+        note: 'Thu tiền đơn bán Flow 1',
       });
-      expect(salesPayRes.status).toBe(403);
-      expect(await paymentSnapshot(orderCode, cashAccountId, today)).toEqual(paymentBeforeDeniedSales);
+      expect(salesPayRes.status).toBe(201);
+      expect(salesPayRes.body.status).toBe('DRAFT');
+      const receiptId = requireId(salesPayRes.body.id);
+
+      // Vượt vai trò 1c: Kinh doanh tự xác nhận khoản thu -> 403
+      const salesApproveRes = await authedRequest(
+        USERS.SALES,
+        'put',
+        `/api/finance/transactions/${receiptId}/approve`,
+      ).send({ cash_account_id: cashAccountId });
+      expect(salesApproveRes.status).toBe(403);
 
       const summaryBeforePay = await authedRequest(
         USERS.ACCOUNTING,
@@ -537,8 +545,8 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
       expect(Number(summaryBeforePay.body.paid_amount)).toBe(0);
       expect(Number(summaryBeforePay.body.remaining_amount)).toBe(500000);
 
-      // 6. Kế toán ghi nhận thanh toán đơn bán
-      const payRes = await authedRequest(
+      // Kế toán không tự tạo khoản thu cho đơn bán -> 403
+      const accountantCreateRes = await authedRequest(
         USERS.ACCOUNTING,
         'post',
         '/api/finance/payment',
@@ -546,13 +554,19 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         refCode: orderCode,
         amount: 500000,
         date: today,
-        customerName: 'Khách hàng Test 01',
         cash_account_id: cashAccountId,
         type: 'INCOME',
         status: 'COMPLETED',
-        note: 'Thu tiền đơn bán Flow 1',
       });
-      expect(payRes.status).toBe(201);
+      expect(accountantCreateRes.status).toBe(403);
+
+      // 6. Kế toán xác nhận đã nhận tiền
+      const payRes = await authedRequest(
+        USERS.ACCOUNTING,
+        'put',
+        `/api/finance/transactions/${receiptId}/approve`,
+      ).send({ cash_account_id: cashAccountId });
+      expect(payRes.status).toBe(200);
 
       // 7. Kiểm trạng thái cuối và công nợ
       const finalSummaryRes = await authedRequest(
