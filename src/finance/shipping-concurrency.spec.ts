@@ -22,7 +22,8 @@ function setup(cancelled = false) {
             SalesOrder: orders, SalesDelivery: deliveries, Transaction: transactions,
         })[entity.name] }) },
         findOne: async ({ where }) => rows.find(row => row.status !== 'CANCELLED' &&
-            (where.id ? row.id === where.id : row.reference_code === delivery.code)),
+            (where.id ? row.id === where.id : where.some(w => w.reference_code === row.reference_code &&
+                (w.reference_type === row.reference_type || (!row.reference_type && typeof w.reference_type !== 'string'))))),
         find: async ({ where }) => rows.filter(row => where.status.value.includes(row.status)),
         create: data => data,
         save: jest.fn(async data => {
@@ -53,6 +54,12 @@ describe('Shipping expense serialization', () => {
             expect(result.transaction).toMatchObject({ amount: 250, partner_name: 'Demo 02',
                 allocations: [{ deliveryId: 1, amount: 250, carrier: 'Demo 02' }] });
         });
+
+    it('does not mistake the goods issue entry of the same delivery for its shipping expense', async () => {
+        const { write, rows } = setup();
+        rows.push({ id: 5, type: 'EXPENSE', status: 'COMPLETED', reference_code: 'PXK-DEMO', reference_type: 'GOODS_ISSUE_PRODUCT', allocations: [] });
+        await expect(write(false)).resolves.toMatchObject({ success: true, transaction: { reference_type: 'SHIPPING', amount: 250 } });
+    });
 
     it('reports cancellation during lock acquisition in Vietnamese', async () => {
         const { write, delivery } = setup(true);

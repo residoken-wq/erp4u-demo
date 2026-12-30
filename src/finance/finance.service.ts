@@ -2306,14 +2306,13 @@ export class FinanceService {
             }
 
             const repo = manager?.getRepository(Transaction) ?? this.transRepo;
-            // Kiểm tra xem đã tồn tại Transaction cho PXK này chưa
-            const where = {
-                where: [
-                    { reference_code: delivery.code, type: 'EXPENSE' },
-                    { reference_code: `SHIPPING-${delivery.code}`, type: 'EXPENSE' }
-                ]
-            } as const;
-            const activeReferences = where.where.map(ref => ({ ...ref, status: In(['DRAFT', 'COMPLETED'] as const) }));
+            // Phiếu chi cước đã có của PXK này. Bút toán giá vốn khi xuất kho cũng mang mã PXK nên phải loại theo reference_type.
+            const active = { type: 'EXPENSE' as const, status: In(['DRAFT', 'COMPLETED'] as const) };
+            const activeReferences = [
+                { ...active, reference_code: delivery.code, reference_type: 'SHIPPING' },
+                { ...active, reference_code: delivery.code, reference_type: IsNull() },
+                { ...active, reference_code: `SHIPPING-${delivery.code}` },
+            ];
             const candidate = await repo.findOne({ where: activeReferences });
 
             const rawDeliveryDateStr = options?.date
