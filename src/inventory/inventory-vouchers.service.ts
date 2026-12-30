@@ -1,3 +1,4 @@
+import { isDeadlockError } from '../common/deadlock.filter';
 import { randomCodeSuffix } from '../common/utils/document-code.util';
 import {
   BadRequestException,
@@ -1029,7 +1030,8 @@ export class InventoryVouchersService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests without Category repository
       }
     }

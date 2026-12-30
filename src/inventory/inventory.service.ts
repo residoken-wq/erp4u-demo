@@ -3789,7 +3789,8 @@ export class InventoryService {
             });
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests without SalesOrder/SalesOrderItem repository
       }
     }
@@ -4199,7 +4200,8 @@ export class InventoryService {
             where: { id: gi.production_order_id },
           });
           if (orderForPfo?.pfo_id) effectivePfoId = orderForPfo.pfo_id;
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated tests without ProductionOrder metadata
         }
       }
@@ -4225,7 +4227,8 @@ export class InventoryService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated inventory unit tests without PfoMaterialRequirement metadata
       }
 
@@ -4390,7 +4393,8 @@ export class InventoryService {
             effectivePfoId = linkedOrder.pfo_id;
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests without ProductionOrder metadata
       }
     }
@@ -4398,7 +4402,8 @@ export class InventoryService {
       try {
         const poForPfo = await txManager.getRepository(PurchaseOrder).findOne({ where: { id: gi.po_id } });
         if (poForPfo?.pfo_id) effectivePfoId = poForPfo.pfo_id;
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests
       }
     }
@@ -4423,7 +4428,8 @@ export class InventoryService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests without PfoMaterialRequirement metadata
       }
     }
@@ -4504,7 +4510,8 @@ export class InventoryService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated tests
       }
     }
@@ -4724,7 +4731,8 @@ export class InventoryService {
               lock: { mode: 'pessimistic_write' },
             });
           }
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated tests
         }
       }
@@ -5814,7 +5822,8 @@ export class InventoryService {
             }
           }
         }
-      } catch {
+      } catch (error) {
+        if (isDeadlockError(error)) throw error;
         // Ignore in isolated inventory unit tests without ProductionOrder metadata
       }
     }

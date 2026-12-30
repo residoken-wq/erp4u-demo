@@ -1,3 +1,4 @@
+import { isDeadlockError } from '../common/deadlock.filter';
 import { BadRequestException } from '@nestjs/common';
 import { EntityManager, In } from 'typeorm';
 import { Product } from '../products/product.entity';
@@ -135,7 +136,8 @@ export async function lockMastersInOrder(
           if (mat) materials.set(id, mat);
         }
       }
-    } catch {
+    } catch (error) {
+      if (isDeadlockError(error)) throw error;
       // Ignore in isolated tests without Material repository
     }
   }
@@ -152,7 +154,8 @@ export async function lockMastersInOrder(
           if (prod) products.set(id, prod);
         }
       }
-    } catch {
+    } catch (error) {
+      if (isDeadlockError(error)) throw error;
       // Ignore in isolated tests without Product repository
     }
   }

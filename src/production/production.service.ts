@@ -1,3 +1,4 @@
+import { isDeadlockError } from '../common/deadlock.filter';
 import { closedCost, reportOrders } from '../common/cost-snapshot/settlement';
 import { snapshot } from '../common/cost-snapshot/snapshot';
 import { freezeStandardCost } from '../common/cost-snapshot/freeze-standard';
@@ -641,7 +642,8 @@ export class ProductionService {
               lock: { mode: 'pessimistic_write' },
             });
           }
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated production unit tests without SalesOrder/SalesOrderItem metadata
         }
       }
@@ -2284,7 +2286,8 @@ export class ProductionService {
             where: { id: order.product_id },
           });
           orderSku = prodEntity?.sku;
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated tests
         }
       }
@@ -2311,7 +2314,8 @@ export class ProductionService {
               return items.length === 0 || items.some((it) => Number(it?.quantity || 0) > 0);
             });
           }
-        } catch {
+        } catch (error) {
+          if (isDeadlockError(error)) throw error;
           // Ignore in isolated tests without ProductionConsumption metadata
         }
         if (canCheckConsumption && !hasConsumption) {
