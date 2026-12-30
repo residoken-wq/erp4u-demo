@@ -28,6 +28,7 @@ export class ZnsMessageLog {
   @Column({ nullable: true })
   tracking_id: string; // SO code or DO code
 
+  @Index()
   @Column({ nullable: true })
   msg_id: string; // Zalo message ID from response
 
@@ -52,4 +53,7 @@ export class ZnsMessageLog {
   @Index()
   @CreateDateColumn()
   created_at: Date;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  delivered_at: Date | null;
 }

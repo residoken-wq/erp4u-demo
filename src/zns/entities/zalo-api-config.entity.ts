@@ -52,4 +52,7 @@ export class ZaloApiConfig {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ type: 'varchar', nullable: true, transformer: encryptionTransformer })
+  oa_secret_key: string | null;
 }

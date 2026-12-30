@@ -201,11 +201,20 @@ export async function configureCoreApp(
 
   // Multipart uploads use their own limits in the upload controller.
   const bodyParser = await import('body-parser');
-  app.use(bodyParser.json({ limit: bodyLimit }));
+  const prefix = opts?.globalPrefix || 'api';
+  const webhookPath = `/${prefix.replace(/^\/+|\/+$/g, '')}/zns/webhook`;
+  app.use(bodyParser.json({
+    limit: bodyLimit,
+    verify(req, _res, buffer) {
+      if (req.url?.split('?', 1)[0] === webhookPath) {
+        (req as typeof req & { rawBody: Buffer }).rawBody = buffer;
+      }
+    },
+  }));
   app.use(bodyParser.urlencoded({ limit: bodyLimit, extended: true }));
 
   // Global API prefix
-  app.setGlobalPrefix(opts?.globalPrefix || 'api');
+  app.setGlobalPrefix(prefix);
 
   // Dynamic CORS for demo & local development
   const allowedOrigins =

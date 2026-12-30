@@ -42,7 +42,7 @@ describe('ActivitySubscriber', () => {
         const credentials = Object.fromEntries([
             'password', 'password_hash', 'password_reset_hash', 'token', 'api_token',
             'access_token', 'refresh_token', 'portal_token', 'token_hash', 'token_hint',
-            'otp', 'otp_code', 'secret', 'secret_key',
+            'otp', 'otp_code', 'secret', 'secret_key', 'oa_secret_key',
         ].map(key => [key, 'demo-credential']));
         const entity = {
             id: 1,

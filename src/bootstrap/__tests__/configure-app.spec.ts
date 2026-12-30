@@ -18,6 +18,34 @@ import {
 } from '../configure-app';
 
 describe('configureCoreApp (Unit)', () => {
+  it('keeps original JSON bytes only on the configured ZNS webhook path', async () => {
+    const moduleRef = await Test.createTestingModule({}).compile();
+    const app = moduleRef.createNestApplication<NestExpressApplication>();
+    try {
+      await configureCoreApp(app, {
+        globalPrefix: 'api/v1',
+        skipSecurityValidation: true,
+        uploadDir: __dirname,
+      });
+      app.use((req, res) => res.json({
+        parsed: req.body,
+        raw: Buffer.isBuffer(req.rawBody) ? req.rawBody.toString() : null,
+      }));
+      await app.init();
+      const json = '{ "message": "Đã nhận" }';
+      const post = (url: string) => request(app.getHttpServer())
+        .post(url).type('json').send(json).timeout(5000);
+      for (const suffix of ['', '?event=delivery']) {
+        await post('/api/v1/zns/webhook' + suffix).expect(200, { parsed: JSON.parse(json), raw: json });
+      }
+      for (const url of ['/api/zns/webhook', '/api/v1/zns/webhook/', '/api/v1/zns/webhook-extra', '/other?/api/v1/zns/webhook']) {
+        await post(url).expect(200, { parsed: JSON.parse(json), raw: null });
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
   it('applies standard core settings to express application', async () => {
     const settings: Record<string, any> = {};
     const staticAssets: Array<{ dir: string; opts: any }> = [];

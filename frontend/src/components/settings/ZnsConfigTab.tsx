@@ -6,6 +6,7 @@ import api from '../../utils/api';
 import {
   buildZnsConfigPayload,
   getZnsSecretPlaceholder,
+  getZnsWebhookUrl,
   isZnsSecretKeyRequired,
   resolveZnsSecretState,
 } from '../../utils/znsConfig';
@@ -30,6 +31,7 @@ export const ZnsConfigTab: React.FC = () => {
       form.setFieldsValue({
         app_id: res.data.app_id,
         secret_key: '',
+        oa_secret_key: '',
         oa_id: res.data.oa_id,
         access_token: '',
         refresh_token: '',
@@ -67,10 +69,11 @@ export const ZnsConfigTab: React.FC = () => {
   const handleSave = async (values: any) => {
     setLoading(true);
     try {
-      const payload = buildZnsConfigPayload(values);
+      const payload = buildZnsConfigPayload(values, statusInfo);
       await api.post('/zns/config', payload);
       form.setFieldsValue({
         secret_key: '',
+        oa_secret_key: '',
         access_token: '',
         refresh_token: '',
       });
@@ -121,6 +124,7 @@ export const ZnsConfigTab: React.FC = () => {
   };
 
   const secretState = resolveZnsSecretState(statusInfo);
+  const webhookUrl = getZnsWebhookUrl(window.location.origin, statusInfo);
 
   return (
     <div>
@@ -240,6 +244,23 @@ export const ZnsConfigTab: React.FC = () => {
               </Form.Item>
             </Col>
           </Row>
+
+          {webhookUrl && (
+            <Row gutter={16}>
+              <Col xs={24} md={8}>
+                <Form.Item name="oa_secret_key" label="OA Secret Key" preserve={false}>
+                  <Input.Password placeholder={getZnsSecretPlaceholder('oa_secret_key', statusInfo)} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={16}>
+                <Form.Item label="Địa chỉ webhook">
+                  <Text copyable={{ text: webhookUrl, tooltips: ['Sao chép', 'Đã sao chép'] }}>
+                    {webhookUrl}
+                  </Text>
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
 
           <Row gutter={16}>
             <Col xs={24} md={12}>
@@ -421,7 +442,12 @@ export const ZnsConfigTab: React.FC = () => {
               align: 'center' as const,
               width: 120,
               render: (r: any) => (
-                r.status === 'SUCCESS' ? (
+                r.delivered_at ? (
+                  <div>
+                    <Tag color="green" icon={<CheckCircleOutlined />}>Khách đã nhận</Tag>
+                    <div>{formatVnDateTime(r.delivered_at)}</div>
+                  </div>
+                ) : r.status === 'SUCCESS' ? (
                   <Tag color="green" icon={<CheckCircleOutlined />}>Thành công</Tag>
                 ) : (
                   <Tooltip title={r.error_message}>

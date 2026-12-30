@@ -20,6 +20,7 @@ const sensitiveAuditKeys = new Set([
     'otp_code',
     'secret',
     'secret_key',
+    'oa_secret_key',
 ].map(normalizeAuditKey));
 
 function normalizeAuditKey(key: string): string {
