@@ -30,6 +30,7 @@ import {
 } from '../purchasing/entities/purchase-order.entity';
 import { Supplier } from '../suppliers/supplier.entity';
 import { SystemService } from '../system/system.service';
+import { lockPurchaseOrderScope } from './inventory-lock.helper';
 import {
   CancelPurchaseReturnDto,
   ConfirmPurchaseReturnStockDto,
@@ -434,22 +435,13 @@ export class PurchaseReturnsService {
     },
     manager: EntityManager,
   ): Promise<void> {
-    const poIdsToLock = Array.from(
-      new Set(
-        [params.poId, ...(params.childPoIds || [])].filter(
-          (id): id is number => Number.isInteger(id) && id > 0,
-        ),
-      ),
-    ).sort((a, b) => a - b);
+    const seedPoIds = [params.poId, ...(params.childPoIds || [])].filter(
+      (id): id is number => Number.isInteger(id) && id > 0,
+    );
 
-    if (poIdsToLock.length > 0) {
+    if (seedPoIds.length > 0) {
       const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
-      for (const pid of poIdsToLock) {
-        await poRepo.findOne({
-          where: { id: pid },
-          lock: { mode: 'pessimistic_write' },
-        });
-      }
+      await lockPurchaseOrderScope(poRepo, seedPoIds, { lock: true });
     }
 
     if (params.goodsReceiptId) {
@@ -499,11 +491,26 @@ export class PurchaseReturnsService {
     if (sourceIds.length) where.push({ id: In(sourceIds) });
     if (params.includeSupplierOrders && hasSupplier) where.push({ supplier_id: supplierId });
     if (!where.length) return supplier;
-    const related = await poRepo.find({ select: ['id', 'parent_po_id'] as any, where });
+    const related = await poRepo.find({ select: ['id', 'parent_po_id', 'type'] as any, where });
     const ids = new Set<number>(sourceIds);
+    const pooledParentIds = new Set<number>();
     for (const row of related || []) {
       if (row?.id) ids.add(Number(row.id));
-      if (row?.parent_po_id) ids.add(Number(row.parent_po_id));
+      if (row?.parent_po_id) {
+        ids.add(Number(row.parent_po_id));
+      }
+      if (row?.type === POType.POOLED && row?.id) {
+        pooledParentIds.add(Number(row.id));
+      }
+    }
+    if (pooledParentIds.size > 0 && typeof poRepo.find === 'function') {
+      const children = await poRepo.find({
+        select: ['id'] as any,
+        where: { parent_po_id: In([...pooledParentIds]) },
+      });
+      for (const ch of children || []) {
+        if (ch?.id) ids.add(Number(ch.id));
+      }
     }
     if (!ids.size) return supplier;
     await poRepo.find({
@@ -625,9 +632,11 @@ export class PurchaseReturnsService {
     const targetPoIds = targetPos.map((p) => p.id);
     const receiptScopePoIds = isPooled
       ? Array.from(new Set([po.id, ...targetPoIds]))
-      : targetPoIds;
+      : po.parent_po_id
+        ? Array.from(new Set([po.id, po.parent_po_id]))
+        : targetPoIds;
 
-    const receipts =
+    const rawReceipts =
       receiptScopePoIds.length > 0
         ? await receiptRepo.find({
             where: {
@@ -643,6 +652,21 @@ export class PurchaseReturnsService {
       (child.items || []).map((it) => ({ childPo: child, poItem: it })),
     );
     const allPoItemIds = allPoItems.map((x) => x.poItem.id);
+    const targetPoItemIdSet = new Set(allPoItemIds);
+    const receipts = (!isPooled && po.parent_po_id)
+      ? rawReceipts
+          .map((gr) =>
+            gr.po_id === po.id
+              ? gr
+              : {
+                  ...gr,
+                  items: (gr.items || []).filter(
+                    (ri) => ri.po_item_id != null && targetPoItemIdSet.has(ri.po_item_id),
+                  ),
+                },
+          )
+          .filter((gr) => gr.po_id === po.id || (gr.items || []).length > 0)
+      : rawReceipts;
     const allReceiptItems = receipts.flatMap((gr) =>
       (gr.items || []).map((ri) => ({ receipt: gr, receiptItem: ri })),
     );
@@ -731,7 +755,7 @@ export class PurchaseReturnsService {
         ? Number(receiptItem.po_item?.unit_price ?? poItemUnitPriceMap.get(receiptItem.po_item_id) ?? 0)
         : 0;
 
-      const sourceVatBasis = isPooled && resolvedChildPo && receipt.po_id !== resolvedChildPo.id
+      const sourceVatBasis = (isPooled || Boolean(po.parent_po_id)) && resolvedChildPo && receipt.po_id !== resolvedChildPo.id
         ? (parseStoredPurchaseVatBasis(resolvedChildPo.vat_basis) ?? parseStoredPurchaseVatBasis(receipt.vat_basis))
         : parseStoredPurchaseVatBasis(receipt.vat_basis);
 
@@ -1014,7 +1038,8 @@ export class PurchaseReturnsService {
       const isChildReceipt =
         po.type === POType.POOLED &&
         (po.child_pos || []).some((c) => c.id === receipt!.po_id);
-      if (!isChildReceipt) {
+      const isParentPooledReceipt = Boolean(po.parent_po_id && receipt.po_id === po.parent_po_id);
+      if (!isChildReceipt && !isParentPooledReceipt) {
         throw new BadRequestException(
           'Phiếu nhập kho không thuộc đơn mua hàng đã chọn',
         );
@@ -4791,10 +4816,12 @@ export class PurchaseReturnsService {
         subtotal += weight;
         const key = item.po_item_id ?? 0;
         weightsByItem.set(key, (weightsByItem.get(key) ?? 0) + weight);
-        const itemVatRate = item.return_snapshot?.vat_rate != null ? Number(item.return_snapshot.vat_rate) : 0;
+        const childPo = item.po_item_id ? childByItem.get(item.po_item_id) : undefined;
+        const itemVatRate = item.return_snapshot?.vat_rate != null
+          ? Number(item.return_snapshot.vat_rate)
+          : Number(childPo?.vat_rate ?? po?.vat_rate ?? 0);
         if (item.return_snapshot?.vat_rate != null) snapshotVatRate = itemVatRate;
         if (isPooledReceipt) {
-          const childPo = item.po_item_id ? childByItem.get(item.po_item_id) : undefined;
           const isOwn = Boolean(childPo && childPo.parent_po_id === receipt.po_id);
           const groupVatBasis = pickPurchaseVatBasis(
             [childPo?.vat_basis, receipt.vat_basis, receipt.purchase_order?.vat_basis],

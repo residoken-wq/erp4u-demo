@@ -372,11 +372,11 @@ describe('PO gộp (POOLED) - Tạo phiếu & nhập kho từ PO gộp', () => {
       ],
     });
     expect(draft.po_id).toBe(10);
-    expect(poLockLog.slice(0, 3)).toEqual([10, 1, 2]);
+    expect(poLockLog.slice(0, 3)).toEqual([1, 2, 10]);
 
     poLockLog.length = 0;
     const res = await inventoryService.confirmReceipt(draft.id, {}, 'KHO_NPL', 'kho.demo');
-    expect(poLockLog.slice(0, 3)).toEqual([10, 1, 2]);
+    expect(poLockLog.slice(0, 3)).toEqual([1, 2, 10]);
     expect(res.receipt.payable_amount).toBe(328000);
     expect(store.suppliers[0].debt).toBe(328000);
     expect(store.pos.find((p) => p.id === 10).status).toBe(POStatus.DELIVERED);
@@ -513,7 +513,7 @@ describe('PO gộp (POOLED) - Tạo phiếu & nhập kho từ PO gộp', () => {
     const childDraft = await inventoryService.createPurchaseReceiptDraft(1, {
       items: [{ po_item_id: 101, material_id: 10, quantity: 1 }],
     });
-    expect(poLockLog[0]).toBe(10); // Khoá PO cha trước khi khoá PO con
+    expect(poLockLog.slice(0, 3)).toEqual([1, 2, 10]); // Khoá PO theo id tăng dần (con 1, 2 rồi cha 10)
     await inventoryService.confirmReceipt(childDraft.id, {}, 'KHO_NPL', 'kho.demo');
     expect(store.suppliers[0].debt).toBe(11006);
     expect(store.pos.find((p) => p.id === 1).status).toBe(POStatus.PARTIAL_DELIVERED);
