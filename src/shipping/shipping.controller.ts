@@ -7,6 +7,7 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 // Shipping Controller - Logistics & Deliveries Management
 import { Controller, Post, Get, Body, Param, Query, Req, Res, UseGuards, Optional, HttpException, HttpCode, BadRequestException, NotFoundException, Headers, Logger, UnauthorizedException } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { GhtkService, GhtkFeeDto } from './carriers/ghtk.service';
@@ -14,6 +15,7 @@ import { LalamoveService, LalamoveQuotationDto, LalamovePushOrderOptions, LALAMO
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { FinanceService } from '../finance/finance.service';
+import { loadOrderReceivables, orderReceivable, OrderReceivableResult, resolveOrderReturnSummaryLoader, resolveSalesReturnService } from '../finance/order-receivable';
 import { Response } from 'express';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
@@ -50,6 +52,7 @@ export class ShippingController {
         @Optional()
         private readonly permCache?: PermissionCacheService,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
+        @Optional() private readonly moduleRef?: ModuleRef,
     ) {}
 
     private async canViewFinance(req?: any): Promise<boolean> {
@@ -181,11 +184,32 @@ export class ShippingController {
             }
         }
 
+        let orderBalances = new Map<SalesDelivery['sales_order'], OrderReceivableResult>();
+        if (allowFinance && this.transRepo) {
+            const uniqueOrders = Array.from(
+                new Set(deliveries.map(d => d.sales_order).filter((so): so is SalesDelivery['sales_order'] => Boolean(so?.order_code))),
+            );
+            if (uniqueOrders.length > 0) {
+                orderBalances = await loadOrderReceivables(
+                    uniqueOrders,
+                    this.transRepo,
+                    resolveOrderReturnSummaryLoader(resolveSalesReturnService(this.moduleRef)),
+                );
+            }
+        }
+
         // Format and enrich each delivery
         return deliveries.map(d => {
             const so = d.sales_order;
             const customer = so?.customer;
             const showCustomerDetails = customer && matchesOwner(scope ?? null, customer);
+            const rec = so ? orderBalances.get(so) : undefined;
+            const orderTotalAmount = Number(so?.total_amount) || 0;
+            const orderPaidAmount = rec ? rec.paidAmount : (Number(so?.paid_amount) || 0);
+            const orderNetAmount = rec ? rec.netAmount : orderTotalAmount;
+            const orderRemainingAmount = rec
+                ? rec.remaining
+                : orderReceivable(orderTotalAmount, orderPaidAmount).remaining;
 
             // Map delivery items with product info from sales_order.items
             const mappedItems = (d.items || []).map(di => {
@@ -245,10 +269,12 @@ export class ShippingController {
                 ...(allowFinance ? {
                     expense_id: expInfo?.id || null,
                     expense_status: expenseStatus,
-                    order_paid_amount: Number(so?.paid_amount) || 0,
+                    order_paid_amount: orderPaidAmount,
+                    order_net_amount: orderNetAmount,
+                    order_remaining_amount: orderRemainingAmount,
                 } : {}),
                 order_status: so?.status,
-                order_total_amount: Number(so?.total_amount) || 0,
+                order_total_amount: orderTotalAmount,
                 items: mappedItems,
                 sibling_deliveries: otherDeliveries,
                 all_order_deliveries: allOrderDeliveries,

@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
@@ -6,8 +7,16 @@ import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { Customer } from '../customers/customer.entity';
 import { customerPhoneHash, normalizeCustomerPhone } from '../customers/customer-phone-hash';
+import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
+import { paymentStatus } from '../finance/order-payment';
+import {
+    loadOrderReceivableDetails,
+    loadOrderReceivables,
+    resolveOrderReturnSummaryLoader,
+    resolveSalesReturnService,
+} from '../finance/order-receivable';
 
 @Injectable()
 export class AgentApiService {
@@ -18,7 +27,16 @@ export class AgentApiService {
         @InjectRepository(Customer) private customerRepo: Repository<Customer>,
         @InjectRepository(Product) private productRepo: Repository<Product>,
         @InjectRepository(Material) private materialRepo: Repository<Material>,
+        @Optional() private readonly moduleRef?: ModuleRef,
     ) {}
+
+    private computeReceivables(orders: SalesOrder[]) {
+        return loadOrderReceivableDetails(
+            orders,
+            this.orderRepo.manager.getRepository<any>('Transaction'),
+            resolveOrderReturnSummaryLoader(resolveSalesReturnService(this.moduleRef)),
+        );
+    }
 
     // --- HELPER: MAP ORDER STATUS ---
     private mapOrderStatus(systemStatus: string): string {
@@ -81,29 +99,36 @@ export class AgentApiService {
         }
 
         const orders = await qb.orderBy('order.created_at', 'DESC').take(100).getMany();
+        const balances = await this.computeReceivables(orders);
 
         // Format for bot
-        return orders.map(o => ({
-            id: o.id,
-            order_code: o.order_code,
-            customer_id: o.customer_id,
-            customer_name: o.customer_name,
-            order_date: o.order_date,
-            delivery_date: o.delivery_date,
-            system_status: o.status,
-            status: this.mapOrderStatus(o.status),
-            payment_status: o.payment_status,
-            total_amount: Number(o.total_amount),
-            paid_amount: Number(o.paid_amount),
-            assigned_to: o.assigned_to ? o.assigned_to.full_name : null,
-            note: o.note,
-            items: o.items.map(i => ({
-                sku: i.sku,
-                quantity: Number(i.quantity),
-                unit_price: Number(i.unit_price),
-                subtotal: Number(i.subtotal)
-            }))
-        }));
+        return orders.map(o => {
+            const rec = balances.get(o)!;
+            return {
+                id: o.id,
+                order_code: o.order_code,
+                customer_id: o.customer_id,
+                customer_name: o.customer_name,
+                order_date: o.order_date,
+                delivery_date: o.delivery_date,
+                system_status: o.status,
+                status: this.mapOrderStatus(o.status),
+                payment_status: paymentStatus(rec.paidAmount, rec.netAmount, rec.basePaidAmount),
+                total_amount: Number(o.total_amount),
+                net_order_amount: rec.netAmount,
+                returned_amount: rec.returnedAmount,
+                paid_amount: rec.paidAmount,
+                remaining_amount: rec.remaining,
+                assigned_to: o.assigned_to ? o.assigned_to.full_name : null,
+                note: o.note,
+                items: o.items.map(i => ({
+                    sku: i.sku,
+                    quantity: Number(i.quantity),
+                    unit_price: Number(i.unit_price),
+                    subtotal: Number(i.subtotal)
+                }))
+            };
+        });
     }
 
     async getOrderDetail(id: number) {
@@ -143,6 +168,9 @@ export class AgentApiService {
             };
         });
 
+        const balances = await this.computeReceivables([order]);
+        const rec = balances.get(order)!;
+
         return {
             id: order.id,
             order_code: order.order_code,
@@ -152,9 +180,12 @@ export class AgentApiService {
             delivery_date: order.delivery_date,
             system_status: order.status,
             status: this.mapOrderStatus(order.status),
-            payment_status: order.payment_status,
+            payment_status: paymentStatus(rec.paidAmount, rec.netAmount, rec.basePaidAmount),
             total_amount: Number(order.total_amount),
-            paid_amount: Number(order.paid_amount),
+            net_order_amount: rec.netAmount,
+            returned_amount: rec.returnedAmount,
+            paid_amount: rec.paidAmount,
+            remaining_amount: rec.remaining,
             assigned_to: order.assigned_to ? order.assigned_to.full_name : null,
             note: order.note,
             items: formattedItems
@@ -291,6 +322,30 @@ export class AgentApiService {
         }
 
         const customers = await qb.orderBy('customer.created_at', 'DESC').take(100).getMany();
+        const customerIds = customers.map(c => c.id).filter(id => Number.isFinite(id));
+        const debtByCustomer = new Map<number, number>();
+        if (customerIds.length > 0) {
+            const orders = (await this.orderRepo.find({
+                where: { customer_id: In(customerIds) },
+                select: ['id', 'order_code', 'customer_id', 'total_amount', 'paid_amount', 'status'],
+            })).filter(o => o.status !== SalesOrderStatus.CANCELLED && o.status !== SalesOrderStatus.QUOTATION);
+            const [balances, openingMap] = await Promise.all([
+                loadOrderReceivables(
+                    orders,
+                    this.orderRepo.manager.getRepository<any>('Transaction'),
+                    resolveOrderReturnSummaryLoader(resolveSalesReturnService(this.moduleRef)),
+                ),
+                loadCustomerOpeningOutstanding(this.orderRepo.manager, customerIds),
+            ]);
+            for (const cId of customerIds) {
+                debtByCustomer.set(cId, openingMap.get(cId)?.remaining_amount ?? 0);
+            }
+            for (const order of orders) {
+                if (order.customer_id == null) continue;
+                const prev = debtByCustomer.get(order.customer_id) ?? 0;
+                debtByCustomer.set(order.customer_id, prev + (balances.get(order)?.remaining ?? 0));
+            }
+        }
 
         return customers.map(c => ({
             id: c.id,
@@ -302,7 +357,7 @@ export class AgentApiService {
             address: c.address,
             tax_code: c.tax_code,
             credit_limit: Number(c.credit_limit),
-            current_debt: Number(c.current_debt),
+            current_debt: Math.round((debtByCustomer.get(c.id) ?? 0) * 100) / 100,
             lead_status: c.lead_status,
             lead_source: c.lead_source,
             potential_value: Number(c.potential_value),

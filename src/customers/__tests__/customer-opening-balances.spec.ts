@@ -459,4 +459,37 @@ describe('Opening balance conversion date, overlap confirmation and opening cred
     await service.upsert(2, { amount: 100 }, writer);
     await expect(service.upsert(2, { amount: -100 }, writer)).rejects.toThrow('công nợ phải thu đầu kỳ');
   });
+
+  it('findOverlapOrders trừ hàng trả, hoàn tiền và ghi Credit theo chuẩn order-receivable', async () => {
+    const { service, store, manager, customersService } = createHarness();
+    customersService.getOrderReturnSummaryLoader = () => async () => new Map([
+      [11, { returned_amount: 400, refunded_amount: 400, credited_amount: 0, refund_transaction_ids: [103] }],
+      [12, { returned_amount: 400, refunded_amount: 400, credited_amount: 0, refund_transaction_ids: [105] }],
+      [13, { returned_amount: 400, refunded_amount: 0, credited_amount: 400, refund_transaction_ids: [], credited_ids: [501] }],
+      [14, { returned_amount: 400, refunded_amount: 0, credited_amount: 400, refund_transaction_ids: [], credited_ids: [502] }],
+    ]);
+    store.orders.push(
+      { id: 10, customer_id: 1, order_code: 'SO-NO-RET', order_date: '2026-11-10', total_amount: 1000, paid_amount: 400, status: 'CONFIRMED' },
+      { id: 11, customer_id: 1, order_code: 'SO-REFUND-FULL', order_date: '2026-11-11', total_amount: 1000, paid_amount: 600, status: 'COMPLETED' },
+      { id: 12, customer_id: 1, order_code: 'SO-REFUND-PART', order_date: '2026-11-12', total_amount: 1000, paid_amount: 500, status: 'COMPLETED' },
+      { id: 13, customer_id: 1, order_code: 'SO-CREDIT-FULL', order_date: '2026-11-13', total_amount: 1000, paid_amount: 600, status: 'COMPLETED' },
+      { id: 14, customer_id: 1, order_code: 'SO-CREDIT-PART', order_date: '2026-11-14', total_amount: 1000, paid_amount: 500, status: 'COMPLETED' },
+    );
+    store.transactions.push(
+      { id: 101, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-NO-RET', amount: 400, date: '2026-11-10' },
+      { id: 102, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-REFUND-FULL', amount: 1000, date: '2026-11-11' },
+      { id: 103, type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_RETURN_REFUND', reference_code: 'SO-REFUND-FULL', amount: 400, date: '2026-11-12' },
+      { id: 104, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-REFUND-PART', amount: 900, date: '2026-11-12' },
+      { id: 105, type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_RETURN_REFUND', reference_code: 'SO-REFUND-PART', amount: 400, date: '2026-11-13' },
+      { id: 106, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-CREDIT-FULL', amount: 1000, date: '2026-11-13' },
+      { id: 107, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-CREDIT-PART', amount: 900, date: '2026-11-14' },
+    );
+
+    const overlap = await service.findOverlapOrders(manager, 1, '2026-11-30');
+    expect(overlap).toEqual([
+      { order_code: 'SO-NO-RET', order_date: '2026-11-10', outstanding: 600 },
+      { order_code: 'SO-REFUND-PART', order_date: '2026-11-12', outstanding: 100 },
+      { order_code: 'SO-CREDIT-PART', order_date: '2026-11-14', outstanding: 100 },
+    ]);
+  });
 });

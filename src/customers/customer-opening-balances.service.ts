@@ -25,6 +25,7 @@ import {
   loadCustomerOpeningOutstanding,
 } from './customer-opening-balance.util';
 import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation } from '../finance/order-payment';
+import { loadOrderReceivables } from '../finance/order-receivable';
 
 export interface CustomerOpeningBalanceInput {
   amount: number | string;
@@ -202,14 +203,25 @@ export class CustomerOpeningBalancesService {
       where: { customer_id: customerId, order_date: LessThan(end) },
       select: ['id', 'order_code', 'order_date', 'total_amount', 'paid_amount', 'status'],
     });
-    return orders
+    const candidates = orders
       .filter((o: any) => o.order_code && !EXCLUDED_ORDER_STATUSES.includes(String(o.status)))
-      .map((o: any) => ({
-        order_code: String(o.order_code),
-        order_date: toDateOnly(o.order_date),
-        outstanding: round2(Math.max(0, Number(o.total_amount || 0) - Number(o.paid_amount || 0))),
+      .map((o: any) => ({ order: o, order_date: toDateOnly(o.order_date) }))
+      .filter((entry) => entry.order_date <= date);
+    if (candidates.length === 0) return [];
+
+    const balances = await loadOrderReceivables(
+      candidates.map((entry) => entry.order),
+      manager.getRepository<any>('Transaction'),
+      this.customers?.getOrderReturnSummaryLoader?.(),
+    );
+
+    return candidates
+      .map(({ order, order_date }) => ({
+        order_code: String(order.order_code),
+        order_date,
+        outstanding: round2(balances.get(order)?.remaining ?? 0),
       }))
-      .filter((o: OpeningOverlapOrder) => o.order_date <= date && o.outstanding > 0)
+      .filter((o: OpeningOverlapOrder) => o.outstanding > 0)
       .sort((a: OpeningOverlapOrder, b: OpeningOverlapOrder) =>
         a.order_date.localeCompare(b.order_date) || a.order_code.localeCompare(b.order_code));
   }

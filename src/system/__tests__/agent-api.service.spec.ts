@@ -22,9 +22,12 @@ describe('AgentApiService', () => {
   });
 
   beforeEach(() => {
+    const emptyRepo = { find: jest.fn().mockResolvedValue([]) };
     mockOrderRepo = {
       createQueryBuilder: jest.fn(() => createQb()),
       findOne: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
+      manager: { getRepository: jest.fn(() => emptyRepo) },
     };
     mockStockRepo = {
       createQueryBuilder: jest.fn(() => createQb()),
@@ -319,6 +322,9 @@ describe('AgentApiService', () => {
         },
       ]);
       mockCustomerRepo.createQueryBuilder.mockReturnValue(qb);
+      mockOrderRepo.find.mockResolvedValueOnce([
+        { id: 10, order_code: 'SO-CUST-1', customer_id: 1, total_amount: 2500000, paid_amount: 0, status: SalesOrderStatus.SO_CONFIRMED },
+      ]);
 
       const res = await service.getCustomers({ type: 'B2B', search: 'Test' });
 
@@ -344,6 +350,65 @@ describe('AgentApiService', () => {
         '(customer.name ILIKE :search OR customer.phone_hash = :phoneHash)',
         { search: '%+84 900 000 001%', phoneHash: customerPhoneHash('0900000001') },
       );
+    });
+  });
+
+  describe('receivables with returns', () => {
+    it('getOrders, getOrderDetail and getCustomers deduct returns, refunds and credits via order-receivable', async () => {
+      const orders = [
+        { id: 1, order_code: 'SO-AI-1', customer_id: 10, customer_name: 'Khách hàng Demo 01', status: SalesOrderStatus.SO_CONFIRMED, payment_status: 'UNPAID', total_amount: '1000', paid_amount: '400', items: [] },
+        { id: 2, order_code: 'SO-AI-2', customer_id: 10, customer_name: 'Khách hàng Demo 01', status: SalesOrderStatus.COMPLETED, payment_status: 'PARTIAL_PAID', total_amount: '1000', paid_amount: '900', items: [] },
+        { id: 3, order_code: 'SO-AI-3', customer_id: 10, customer_name: 'Khách hàng Demo 01', status: SalesOrderStatus.COMPLETED, payment_status: 'PAID', total_amount: '1000', paid_amount: '1000', items: [] },
+      ];
+      const txs = [
+        { id: 11, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-AI-1', amount: 400, date: '2026-12-01' },
+        { id: 12, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-AI-2', amount: 900, date: '2026-12-02' },
+        { id: 13, type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_RETURN_REFUND', reference_code: 'SO-AI-2', amount: 400, date: '2026-12-02' },
+        { id: 14, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-AI-3', amount: 1000, date: '2026-12-03' },
+      ];
+      const transRepo = { find: jest.fn(async () => txs) };
+      const openingRepo = { find: jest.fn(async () => []) };
+      const manager = {
+        getRepository: jest.fn((entity: any) => {
+          const name = typeof entity === 'string' ? entity : entity?.name;
+          if (name === 'Transaction') return transRepo;
+          if (name === 'CustomerOpeningBalance') return openingRepo;
+          throw new Error('unknown repo');
+        }),
+      };
+      const orderRepo = {
+        createQueryBuilder: jest.fn(() => createQb(orders)),
+        findOne: jest.fn(async ({ where }: any) => orders.find((o) => o.id === where.id) ?? null),
+        find: jest.fn(async () => orders),
+        manager,
+      };
+      const customerRepo = {
+        createQueryBuilder: jest.fn(() => createQb([
+          { id: 10, code: 'KH-10', name: 'Khách hàng Demo 01', type: 'CUSTOMER', credit_limit: 5000, current_debt: 0, potential_value: 0, assigned_to: null },
+        ])),
+      };
+      const returnLoader = {
+        getOrderReturnFinancialSummaryWithLinksMap: jest.fn(async () => new Map([
+          [2, { returned_amount: 400, refunded_amount: 400, credited_amount: 0, refund_transaction_ids: [13] }],
+          [3, { returned_amount: 400, refunded_amount: 0, credited_amount: 400, refund_transaction_ids: [], credited_ids: [50] }],
+        ])),
+      };
+
+      const aiSvc = new AgentApiService(
+        orderRepo as any, mockStockRepo, mockPlanRepo, customerRepo as any,
+        mockProductRepo, mockMaterialRepo, returnLoader as any,
+      );
+
+      const list = await aiSvc.getOrders({});
+      expect(list[0]).toMatchObject({ order_code: 'SO-AI-1', total_amount: 1000, net_order_amount: 1000, returned_amount: 0, paid_amount: 400, remaining_amount: 600, payment_status: 'PARTIAL_PAID' });
+      expect(list[1]).toMatchObject({ order_code: 'SO-AI-2', total_amount: 1000, net_order_amount: 600, returned_amount: 400, paid_amount: 500, remaining_amount: 100, payment_status: 'PARTIAL_PAID' });
+      expect(list[2]).toMatchObject({ order_code: 'SO-AI-3', total_amount: 1000, net_order_amount: 600, returned_amount: 400, paid_amount: 600, remaining_amount: 0, payment_status: 'PAID' });
+
+      const detail2 = await aiSvc.getOrderDetail(2);
+      expect(detail2).toMatchObject({ order_code: 'SO-AI-2', net_order_amount: 600, paid_amount: 500, remaining_amount: 100 });
+
+      const customers = await aiSvc.getCustomers({});
+      expect(customers[0].current_debt).toBe(700);
     });
   });
 });

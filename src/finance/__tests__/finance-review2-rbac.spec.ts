@@ -339,7 +339,7 @@ describe('FIN-REVIEW2 RBAC & Financial Exposure Guards (Issues #1 & #2)', () => 
       const resFin = await shippingCtrlFin.getAllDeliveries(undefined, undefined, undefined, undefined, undefined, {
         user: { groupId },
       });
-      expect(transRepo.find).toHaveBeenCalledTimes(1);
+      expect(transRepo.find).toHaveBeenCalledTimes(2);
       expect(resFin.data[0].expense_id).toBe(99);
       expect(resFin.data[0].expense_status).toBe('DRAFT');
       expect(resFin.data[0].order_paid_amount).toBe(200000);
