@@ -348,6 +348,25 @@ describe('SALES_REFUND validation and computeNetOrderPayment combinations (34-08
         expect(orders[0].paid_amount).toBe(0);
     });
 
+    it('approves a POS transfer on a completed order and synchronizes the mixed payment', async () => {
+        const { financeService, transactions, orders } = createHarness({
+            orders: [{ order_code: 'SO-POS-1', status: SalesOrderStatus.COMPLETED, total_amount: 100000,
+                paid_amount: 60000, payment_status: PaymentStatus.PARTIAL_PAID }],
+            transactions: [
+                { id: 1, type: 'INCOME', reference_type: 'SALES', reference_code: 'SO-POS-1',
+                    status: 'COMPLETED', payment_method: 'CASH', amount: 60000, pos_shift_id: 7, cash_account_id: 1 },
+                { id: 2, type: 'INCOME', reference_type: 'SALES', reference_code: 'SO-POS-1',
+                    status: 'DRAFT', payment_method: 'TRANSFER', amount: 40000, pos_shift_id: 7,
+                    cash_account_id: 2, date: '2026-12-10' },
+            ],
+        });
+        await financeService.approveTransaction(2, {});
+        expect(transactions[1]).toMatchObject({
+            status: 'COMPLETED', payment_method: 'TRANSFER', pos_shift_id: 7, cash_account_id: 2,
+        });
+        expect(orders[0]).toMatchObject({ payment_status: PaymentStatus.PAID, paid_amount: 100000 });
+    });
+
     it('matches loadOrderReceivables with computeNetOrderPayment for allocated SALES_RETURN_REFUND and settlements', async () => {
         const { orders, transRepo, salesReturnService } = createHarness({
             orders: [{ id: 1, order_code: 'SO-REC-1', total_amount: 1000, paid_amount: 0 }],

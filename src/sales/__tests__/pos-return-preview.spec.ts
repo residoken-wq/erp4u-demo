@@ -23,6 +23,7 @@ describe('POS return lookup and preview', () => {
     other?: boolean;
     create?: boolean;
     method?: string;
+    pending?: boolean;
     accountType?: string;
     missingAccount?: boolean;
     cash?: number;
@@ -85,11 +86,14 @@ describe('POS return lookup and preview', () => {
       financeService: {
         getTransactionsByRefCodes: jest.fn().mockResolvedValue([{
           id: 9, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES',
-          reference_code: receipt, amount: 200, description: options.method === 'CASH' ? 'POS (TRANSFER)' : 'POS (CASH)',
+          reference_code: receipt, amount: options.pending ? 100 : 200, description: options.method === 'CASH' ? 'POS (TRANSFER)' : 'POS (CASH)',
           payment_method: options.method === '' ? null : options.method ?? 'CASH',
           cash_account_id: options.missingAccount ? null : 12,
           cash_account: options.missingAccount ? null : { id: 12, type: options.accountType ?? 'CASH' },
-        }]),
+        }, ...(options.pending ? [{
+          id: 10, type: 'INCOME', status: 'DRAFT', reference_type: 'SALES',
+          reference_code: receipt, amount: 100, payment_method: 'BANK_QR',
+        }] : [])]),
         assertPeriodOpenForDate: jest.fn().mockResolvedValue(todayVN()),
       },
       posShiftsService: {
@@ -145,6 +149,7 @@ describe('POS return lookup and preview', () => {
   });
 
   it.each([
+    [{ pending: true, cash: 200 }, 'PENDING_TRANSFER'],
     [{ method: 'BANK_TRANSFER', cash: 200 }, 'INELIGIBLE_CASH_RECEIPT'],
     [{ accountType: 'BANK', cash: 200 }, 'INELIGIBLE_CASH_RECEIPT'],
     [{ missingAccount: true, cash: 200 }, 'INELIGIBLE_CASH_RECEIPT'],
@@ -369,6 +374,7 @@ describe('POS return lookup and preview', () => {
     });
 
     it.each([
+      [{ pending: true }, 'PENDING_TRANSFER'],
       [{ cash: 99 }, 'INSUFFICIENT_SHIFT_CASH'],
       [{ vat: true }, 'VAT_INVOICE'],
       [{ accountType: 'BANK' }, 'INELIGIBLE_CASH_RECEIPT'],

@@ -37,6 +37,7 @@ import { countSalesGroups, filterSalesOrders, SalesPageQuery, searchSalesOrders 
 import { SalesOrderItem, BookingStatus } from './sales-order-item.entity';
 import { calculateOrderTotals } from './sales-calculation.util';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
+import { isPosTransfer } from '../finance/pos-payment-method';
 import { ProductSample } from './product-sample.entity';
 import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus, UNEXPORTED_DELIVERY_STATUSES } from './delivery-status';
 import { SalesDelivery } from './sales-delivery.entity';
@@ -1300,7 +1301,14 @@ export class SalesService {
                 relations: ['items', 'items.product']
             });
             if (existingOrder) {
-                return { order: existingOrder, isExisting: true };
+                const pending = Number(existingOrder.paid_amount) < Number(existingOrder.total_amount)
+                    ? await manager.getRepository(Transaction).find({
+                        where: { reference_code: existingOrder.order_code, reference_type: 'SALES', type: 'INCOME', status: 'DRAFT' },
+                        select: ['payment_method', 'amount'],
+                    }) : [];
+                const pending_transfer_amount = pending.reduce((sum, tx) =>
+                    sum + (isPosTransfer(tx.payment_method) ? Number(tx.amount) : 0), 0);
+                return { order: Object.assign(existingOrder, { pending_transfer_amount }), isExisting: true };
             }
 
             // Lock POS shift row before Promotion -> SO prefix -> Warehouse -> Product -> InventoryStock.
@@ -1433,6 +1441,9 @@ export class SalesService {
 
             assertPosExpectedTotal(dto.expected_total_amount, finalTotal);
             const paymentResolution = resolvePosPayments(payments, finalTotal);
+            const pending_transfer_amount = paymentResolution.recordedLines.reduce((sum, line) =>
+                sum + (isPosTransfer(line.method) ? line.recordedAmount : 0), 0);
+            const confirmedAmount = finalTotal - pending_transfer_amount;
 
             const comboComponents = new Map<string, Awaited<ReturnType<ProductsService['getComboComponents']>>>();
             const stockProductIds = new Set<number>();
@@ -1559,7 +1570,7 @@ export class SalesService {
                 customer_name: customerName,
                 order_date: new Date(),
                 status: SalesOrderStatus.COMPLETED,
-                payment_status: PaymentStatus.PAID,
+                payment_status: paymentStatus(confirmedAmount, finalTotal),
                 order_source: 'POS',
                 uuid: uuidv4(),
                 vat_rate: Number(dto.vat_rate) || 0,
@@ -1567,7 +1578,7 @@ export class SalesService {
                 discount_amount: normalizedDiscountAmount,
                 shipping_fee: Number(dto.shipping_fee) || 0,
                 total_amount: finalTotal,
-                paid_amount: finalTotal,
+                paid_amount: confirmedAmount,
                 tendered_amount: paymentResolution.totalTendered,
                 change_amount: paymentResolution.changeAmount,
                 note: dto.notes || 'Đơn bán lẻ POS',
@@ -1626,7 +1637,7 @@ export class SalesService {
                         : line.cash_account_id;
                     const trans = manager.getRepository(Transaction).create({
                         type: 'INCOME',
-                        status: 'COMPLETED',
+                        status: isPosTransfer(line.method) ? 'DRAFT' : 'COMPLETED',
                         reference_code: savedOrder.order_code,
                         reference_type: 'SALES',
                         amount: payAmount,
@@ -1674,7 +1685,7 @@ export class SalesService {
                 await manager.getRepository(SalesOrder).save(savedOrder);
             }
             return {
-                order: savedOrder,
+                order: Object.assign(savedOrder, { pending_transfer_amount }),
                 isExisting: false,
                 auditInfo: {
                     itemsSubtotal: finalCalc.itemsSubtotal,
@@ -1696,7 +1707,7 @@ export class SalesService {
             };
         };
 
-        let result: { order: SalesOrder; isExisting: boolean; auditInfo?: any };
+        let result: { order: SalesOrder & { pending_transfer_amount: number }; isExisting: boolean; auditInfo?: any };
         try {
             const runPosTx = () => (
                 this.dataSource?.transaction
@@ -1721,7 +1732,8 @@ export class SalesService {
 
         const resultOrder = result.order;
 
-        if (posCacheKey) {
+        // Re-read pending receipts on retry because accounting may have already processed them.
+        if (posCacheKey && !resultOrder.pending_transfer_amount) {
             this.posIdempotencyCache.set(posCacheKey, { order: resultOrder, expiresAt: Date.now() + 60000 });
         }
 

@@ -15,6 +15,7 @@ import { hasPermission } from '../../auth/rbac-assert.helper';
 import { POS_SHIFT_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
 import { todayVN, toBusinessDate } from '../../common/business-date';
 import { toSafeCashAccountDto } from '../../finance/cash-account.utils';
+import { isPosTransfer } from '../../finance/pos-payment-method';
 import { CashAccountsService } from '../../finance/cash-accounts.service';
 import { FinanceService } from '../../finance/finance.service';
 import { User } from '../../users/entities/user.entity';
@@ -304,6 +305,7 @@ export class PosShiftsService {
     shift: PosShift,
     accountMap: Map<number, CashAccount>,
   ): 'CASH' | 'TRANSFER' | 'OTHER' {
+    if (isPosTransfer(tx.payment_method)) return 'TRANSFER';
     const acc =
       (tx.cash_account as CashAccount | undefined) ||
       (tx.cash_account_id ? accountMap.get(Number(tx.cash_account_id)) : undefined);
@@ -367,6 +369,7 @@ export class PosShiftsService {
 
     let cashSalesCents = 0;
     let transferSalesCents = 0;
+    let pendingTransferCents = 0;
     let otherSalesCents = 0;
     let cashRefundsCents = 0;
     let refundsTotalCents = 0;
@@ -380,10 +383,12 @@ export class PosShiftsService {
       ) {
         differenceTx = tx;
       }
+      const refType = String(tx.reference_type || '').toUpperCase();
+      const bankReceipt = tx.type === 'INCOME' && refType === 'SALES' && isPosTransfer(tx.payment_method);
+      if (tx.status === 'DRAFT' && bankReceipt) pendingTransferCents += toCents(tx.amount);
       if (tx.status !== 'COMPLETED') continue;
       const cents = toCents(tx.amount);
-      const refType = String(tx.reference_type || '').toUpperCase();
-      const inShiftDrawer = shift.cash_account_id && tx.cash_account_id === shift.cash_account_id;
+      const inShiftDrawer = !bankReceipt && shift.cash_account_id && tx.cash_account_id === shift.cash_account_id;
       if (inShiftDrawer && tx.type === 'INCOME' &&
         (refType === 'SALES' || refType === 'POS_SHIFT_CASH_IN')) {
         drawerNetCents += cents;
@@ -458,6 +463,7 @@ export class PosShiftsService {
       revenue_by_method: {
         cash: fromCents(cashSalesCents),
         transfer: fromCents(transferSalesCents),
+        pending_transfer: fromCents(pendingTransferCents),
         other: fromCents(otherSalesCents),
         total: fromCents(cashSalesCents + transferSalesCents + otherSalesCents),
       },
