@@ -2059,6 +2059,70 @@ export class InventoryService {
           }
         }
 
+        // PO gộp: loại thật nằm ở PO con của dòng hàng.
+        let sourcePoType = receipt.purchase_order?.type;
+        if (sourcePoType === POType.POOLED && this.costFormulasService && poItem) {
+          const source = await poItemRepo.findOne({ where: { id: poItem.id }, relations: ['purchase_order'] });
+          sourcePoType = source?.purchase_order?.type ?? sourcePoType;
+        }
+        // FG-COST: thành phẩm mua bằng PO thường (MATERIAL) tính giá vốn như nguyên liệu (scope MATERIAL_PURCHASE).
+        // Không có công thức bật hoặc không có đơn giá -> giữ nguyên giá vốn hiện tại. PO gia công đã xử lý ở trên.
+        if (
+          this.costFormulasService &&
+          !evaluatedCost &&
+          sourcePoType === POType.MATERIAL &&
+          receiptPrice != null
+        ) {
+          product = product ?? (await productRepo.findOne({ where: { id: item.product_id } }));
+          if (product) {
+            const categoryId = await this.costFormulasService.resolveCategoryIdForItem(product, manager);
+            const version = await this.costFormulasService.resolveEffectiveVersion(
+              'MATERIAL_PURCHASE',
+              categoryId,
+              formulaAtTime,
+              manager,
+            );
+            if (version) {
+              const { rawStockBefore, stockBefore } = await computeGoodStockBefore(
+                stockRepo,
+                'PRODUCT',
+                item.product_id,
+              );
+              const preVatUnitPrice = Number(receiptPrice || 0);
+              const receiptQty = Number(item.quantity || 0);
+              const currentCost = Number(product.cost_price || 0);
+              const vatRate = receiptVat;
+              const unitPrice = getCostFormulaUnitPrice(
+                version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
+              );
+              const shippingFeeTotal = Number(receipt.shipping_fee || 0);
+              const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const unitCost =
+                (receivedUnitPrice ?? 0) + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
+              evaluatedCost = evaluateVersionForItem({
+                version,
+                scope: 'MATERIAL_PURCHASE',
+                itemCode: product.sku || `SP#${item.product_id}`,
+                vars: {
+                  unit_price: unitPrice,
+                  receipt_qty: receiptQty,
+                  stock_before: stockBefore,
+                  current_cost: currentCost,
+                  shipping_fee_total: shippingFeeTotal,
+                  shipping_fee_allocated: shippingFeeAllocated,
+                  vat_rate: vatRate,
+                  conversion_factor: 1,
+                  preferred_supplier_price: 0,
+                },
+                rawStockBefore,
+                unitCost,
+                vatMode: costFormulaVatMode,
+                preVatUnitPrice,
+              });
+            }
+          }
+        }
+
         const history = await this.adjustStock(
           'IMPORT',
           'PRODUCT',

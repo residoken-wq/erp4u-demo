@@ -55,8 +55,8 @@ export const AI_ARTICLES: HelpTopic[] = [
         evidence: [
             "frontend/src/App.tsx:710",
             "frontend/src/App.tsx:718",
-            "frontend/src/pages/SystemSettingsPage.tsx:179",
-            "frontend/src/pages/SystemSettingsPage.tsx:181",
+            "frontend/src/pages/SystemSettingsPage.tsx:188",
+            "frontend/src/pages/SystemSettingsPage.tsx:190",
             "frontend/src/components/system/ChatbotConfigTab.tsx:355",
         ],
         related: ["AI-004","AI-016","AI-018","GLO-001","GLO-002"],

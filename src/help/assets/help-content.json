@@ -934,9 +934,9 @@
         "src/planning/planning.service.ts:652",
         "src/inventory/inventory.service.ts:1466",
         "src/inventory/inventory.service.ts:1473",
-        "src/inventory/inventory.service.ts:3366",
-        "src/inventory/inventory.service.ts:3388",
-        "src/inventory/inventory.service.ts:3446",
+        "src/inventory/inventory.service.ts:3430",
+        "src/inventory/inventory.service.ts:3452",
+        "src/inventory/inventory.service.ts:3510",
         "src/production/production.service.ts:670",
         "src/production/production.service.ts:2251",
         "frontend/src/App.tsx:653",
@@ -1675,7 +1675,7 @@
         "frontend/src/pages/CrmPage.tsx:272",
         "src/sales/sales.controller.ts:324",
         "frontend/src/pages/CrmPage.tsx:273",
-        "src/system/system.controller.ts:171"
+        "src/system/system.controller.ts:173"
       ],
       "related": [
         "WEB-001",
@@ -3945,7 +3945,7 @@
       "evidence": [
         "frontend/src/App.tsx:707",
         "frontend/src/App.tsx:715",
-        "src/system/system.controller.ts:40",
+        "src/system/system.controller.ts:41",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:137",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:142",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:149",
@@ -4895,14 +4895,14 @@
       "evidence": [
         "frontend/src/App.tsx:440",
         "frontend/src/App.tsx:699",
-        "frontend/src/pages/SystemSettingsPage.tsx:74",
-        "frontend/src/pages/SystemSettingsPage.tsx:171",
+        "frontend/src/pages/SystemSettingsPage.tsx:84",
+        "frontend/src/pages/SystemSettingsPage.tsx:180",
         "frontend/src/utils/premiumGuards.ts:77",
         "frontend/src/components/settings/ZnsConfigTab.tsx:106",
         "frontend/src/components/settings/ZnsConfigTab.tsx:368",
         "frontend/src/components/settings/ZnsConfigTab.tsx:421",
         "frontend/src/components/settings/ZnsConfigTab.tsx:441",
-        "frontend/src/pages/SystemSettingsPage.tsx:175",
+        "frontend/src/pages/SystemSettingsPage.tsx:184",
         "frontend/src/components/settings/ZnsConfigTab.tsx:32",
         "frontend/src/components/settings/ZnsConfigTab.tsx:73",
         "frontend/src/components/settings/ZnsConfigTab.tsx:234",
@@ -5034,7 +5034,7 @@
         "Quản trị viên"
       ],
       "evidence": [
-        "src/system/system.controller.ts:149",
+        "src/system/system.controller.ts:151",
         "frontend/src/components/settings/SalesOwnerScopeSettingsTab.tsx:1"
       ],
       "deepLink": {
@@ -5091,9 +5091,9 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:134",
-        "src/system/system.controller.ts:143",
-        "frontend/src/pages/SystemSettingsPage.tsx:146",
+        "src/system/system.controller.ts:136",
+        "src/system/system.controller.ts:145",
+        "frontend/src/pages/SystemSettingsPage.tsx:155",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:131",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:224",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:277",
@@ -5158,9 +5158,9 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:150",
-        "src/system/system.controller.ts:154",
-        "frontend/src/pages/SystemSettingsPage.tsx:153",
+        "src/system/system.controller.ts:152",
+        "src/system/system.controller.ts:156",
+        "frontend/src/pages/SystemSettingsPage.tsx:162",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:72",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:101",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:140",
@@ -5227,9 +5227,9 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:163",
-        "src/system/system.controller.ts:167",
-        "frontend/src/pages/SystemSettingsPage.tsx:170",
+        "src/system/system.controller.ts:165",
+        "src/system/system.controller.ts:169",
+        "frontend/src/pages/SystemSettingsPage.tsx:179",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:109",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:211",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:224",
@@ -5297,9 +5297,9 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:28",
-        "src/system/system.controller.ts:34",
-        "frontend/src/pages/SystemSettingsPage.tsx:170",
+        "src/system/system.controller.ts:29",
+        "src/system/system.controller.ts:35",
+        "frontend/src/pages/SystemSettingsPage.tsx:179",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:104",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:128",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:163",
@@ -5558,9 +5558,9 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:68",
-        "src/system/system.controller.ts:74",
-        "frontend/src/pages/SystemSettingsPage.tsx:156",
+        "src/system/system.controller.ts:70",
+        "src/system/system.controller.ts:76",
+        "frontend/src/pages/SystemSettingsPage.tsx:165",
         "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:52",
         "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:68",
         "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:83",
@@ -5630,7 +5630,7 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "frontend/src/pages/SystemSettingsPage.tsx:164",
+        "frontend/src/pages/SystemSettingsPage.tsx:173",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:160",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:281",
         "frontend/src/pages/settings/ShippingCarriersTab.tsx:258",
@@ -5771,13 +5771,13 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/pages/SystemSettingsPage.tsx:62",
-        "frontend/src/pages/SystemSettingsPage.tsx:185",
+        "frontend/src/pages/SystemSettingsPage.tsx:70",
+        "frontend/src/pages/SystemSettingsPage.tsx:194",
         "frontend/src/App.tsx:718",
         "frontend/src/App.tsx:738",
         "frontend/src/App.tsx:476",
-        "src/system/system.controller.ts:110",
-        "frontend/src/pages/SystemSettingsPage.tsx:185",
+        "src/system/system.controller.ts:112",
+        "frontend/src/pages/SystemSettingsPage.tsx:194",
         "src/system/agent-api.controller.ts:6",
         "src/system/agent-api.controller.ts:12",
         "src/system/agent-api.controller.ts:14",
@@ -5911,8 +5911,8 @@
         "frontend/src/App.tsx:706",
         "frontend/src/App.tsx:445",
         "frontend/src/App.tsx:714",
-        "src/system/system.controller.ts:143",
-        "frontend/src/pages/SystemSettingsPage.tsx:155",
+        "src/system/system.controller.ts:145",
+        "frontend/src/pages/SystemSettingsPage.tsx:164",
         "frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:62",
         "frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:80",
         "frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:126",
@@ -5983,7 +5983,7 @@
       },
       "evidence": [
         "frontend/src/App.tsx:698",
-        "frontend/src/pages/SystemSettingsPage.tsx:163",
+        "frontend/src/pages/SystemSettingsPage.tsx:172",
         "frontend/src/components/settings/cost-formula/CostFormulaSettingsTab.tsx:1",
         "src/inventory/cost-formula/cost-formulas.controller.ts:70"
       ],
@@ -6058,7 +6058,7 @@
         "date": "2026-12-24"
       },
       "evidence": [
-        "frontend/src/pages/SystemSettingsPage.tsx:148",
+        "frontend/src/pages/SystemSettingsPage.tsx:157",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:411",
         "frontend/src/pages/PosPage.tsx:1197",
         "frontend/src/pages/PosPage.tsx:1232",
@@ -6155,7 +6155,7 @@
         "date": "2026-12-24"
       },
       "evidence": [
-        "frontend/src/pages/SystemSettingsPage.tsx:148",
+        "frontend/src/pages/SystemSettingsPage.tsx:157",
         "frontend/src/components/settings/print-studio/PrintStudio.tsx:91",
         "frontend/src/components/settings/print-studio/PrintStudio.tsx:155",
         "frontend/src/utils/print/variables.ts:42",
@@ -6269,7 +6269,7 @@
         "date": "2026-12-24"
       },
       "evidence": [
-        "frontend/src/pages/SystemSettingsPage.tsx:148",
+        "frontend/src/pages/SystemSettingsPage.tsx:157",
         "src/common/packages/package.registry.ts:1"
       ],
       "related": [
@@ -6340,8 +6340,8 @@
         "frontend/src/App.tsx:731",
         "frontend/src/App.tsx:735",
         "frontend/src/config/packages.ts:59",
-        "src/system/system.controller.ts:198",
-        "frontend/src/pages/SystemSettingsPage.tsx:166",
+        "src/system/system.controller.ts:200",
+        "frontend/src/pages/SystemSettingsPage.tsx:175",
         "frontend/src/pages/settings/OperationsConfigTab.tsx:86",
         "frontend/src/pages/settings/configItems.tsx:228"
       ],
@@ -8117,9 +8117,9 @@
         "frontend/src/App.tsx:619",
         "frontend/src/App.tsx:643",
         "src/inventory/inventory.service.ts:1891",
-        "src/inventory/inventory.service.ts:2083",
-        "src/inventory/inventory.service.ts:2103",
-        "src/inventory/inventory.service.ts:3396",
+        "src/inventory/inventory.service.ts:2147",
+        "src/inventory/inventory.service.ts:2167",
+        "src/inventory/inventory.service.ts:3460",
         "frontend/src/pages/PurchasingPage.tsx:618",
         "frontend/src/pages/PurchasingPage.tsx:795",
         "frontend/src/pages/PurchasingPage.tsx:875",
@@ -10130,8 +10130,8 @@
       "evidence": [
         "src/purchasing/purchasing.service.ts:574",
         "src/purchasing/purchasing.service.ts:588",
-        "src/inventory/inventory.service.ts:2485",
-        "src/inventory/inventory.service.ts:2493",
+        "src/inventory/inventory.service.ts:2549",
+        "src/inventory/inventory.service.ts:2557",
         "src/inventory/inventory.service.ts:2050",
         "frontend/src/App.tsx:632",
         "frontend/src/App.tsx:640",
@@ -10801,8 +10801,8 @@
         "src/production/production.service.ts:541",
         "src/production/production.service.ts:735",
         "src/common/utils/production-order-status.util.ts:134",
-        "src/inventory/inventory.service.ts:3366",
-        "src/inventory/inventory.service.ts:3445",
+        "src/inventory/inventory.service.ts:3430",
+        "src/inventory/inventory.service.ts:3509",
         "frontend/src/App.tsx:666",
         "frontend/src/App.tsx:663",
         "frontend/src/App.tsx:664",
@@ -11047,8 +11047,8 @@
         "frontend/src/components/planning/ProductionOrdersTab.tsx:693",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:920",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1509",
-        "src/inventory/inventory.service.ts:3388",
-        "src/inventory/inventory.service.ts:3716",
+        "src/inventory/inventory.service.ts:3452",
+        "src/inventory/inventory.service.ts:3780",
         "frontend/src/utils/productionCancel.ts:9"
       ],
       "related": [
@@ -11368,9 +11368,9 @@
         "frontend/src/App.tsx:698",
         "frontend/src/config/packages.ts:57",
         "src/system/system.controller.ts:11",
-        "src/system/system.controller.ts:49",
-        "src/system/system.controller.ts:55",
-        "frontend/src/pages/SystemSettingsPage.tsx:145",
+        "src/system/system.controller.ts:51",
+        "src/system/system.controller.ts:57",
+        "frontend/src/pages/SystemSettingsPage.tsx:154",
         "frontend/src/pages/settings/CompanyConfigTab.tsx:60",
         "frontend/src/pages/settings/CompanyConfigTab.tsx:83",
         "frontend/src/pages/settings/CompanyConfigTab.tsx:91",
@@ -12091,7 +12091,7 @@
         "frontend/src/App.tsx:656",
         "frontend/src/App.tsx:660",
         "src/system/system.controller.ts:15",
-        "src/system/system.controller.ts:40",
+        "src/system/system.controller.ts:41",
         "frontend/src/pages/HelpPage.tsx:46",
         "frontend/src/pages/HelpPage.tsx:150",
         "frontend/src/components/help/SetupChecklist.tsx:17",
@@ -13548,8 +13548,8 @@
         "frontend/src/App.tsx:370",
         "frontend/src/App.tsx:622",
         "frontend/src/App.tsx:657",
-        "src/inventory/inventory.service.ts:3366",
-        "src/inventory/inventory.service.ts:3445",
+        "src/inventory/inventory.service.ts:3430",
+        "src/inventory/inventory.service.ts:3509",
         "frontend/src/pages/PlanningPage.tsx:267",
         "frontend/src/pages/PlanningPage.tsx:271",
         "frontend/src/components/planning/PfoDetailTabs.tsx:606",
@@ -15173,8 +15173,8 @@
       },
       "evidence": [
         "frontend/src/components/SalesOrderDetail.tsx:795",
-        "src/system/system.controller.ts:61",
-        "src/system/system.controller.ts:138",
+        "src/system/system.controller.ts:63",
+        "src/system/system.controller.ts:140",
         "frontend/src/App.tsx:615",
         "frontend/src/App.tsx:613",
         "frontend/src/App.tsx:616",
@@ -15225,8 +15225,8 @@
         "frontend/src/components/SalesOrderDetail.tsx:2321",
         "frontend/src/components/SalesOrderDetail.tsx:2719",
         "frontend/src/components/SalesOrderDetail.tsx:2423",
-        "src/system/system.controller.ts:61",
-        "src/system/system.controller.ts:138",
+        "src/system/system.controller.ts:63",
+        "src/system/system.controller.ts:140",
         "frontend/src/components/sales/ContractBuilderModal.tsx:117",
         "frontend/src/components/sales/ContractBuilderModal.tsx:134",
         "frontend/src/components/sales/ContractBuilderModal.tsx:144",
@@ -16555,7 +16555,7 @@
       "evidence": [
         "frontend/src/App.tsx:697",
         "frontend/src/App.tsx:705",
-        "src/system/system.controller.ts:82",
+        "src/system/system.controller.ts:84",
         "frontend/src/pages/ActivityLogPage.tsx:22",
         "frontend/src/pages/ActivityLogPage.tsx:188",
         "frontend/src/pages/ActivityLogPage.tsx:197"
@@ -16622,18 +16622,18 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "frontend/src/pages/SystemSettingsPage.tsx:62",
-        "frontend/src/pages/SystemSettingsPage.tsx:185",
+        "frontend/src/pages/SystemSettingsPage.tsx:70",
+        "frontend/src/pages/SystemSettingsPage.tsx:194",
         "frontend/src/App.tsx:718",
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:706",
         "frontend/src/App.tsx:721",
         "frontend/src/App.tsx:445",
         "frontend/src/App.tsx:714",
-        "src/system/system.controller.ts:98",
-        "src/system/system.controller.ts:106",
-        "src/system/system.controller.ts:114",
-        "frontend/src/pages/SystemSettingsPage.tsx:185",
+        "src/system/system.controller.ts:100",
+        "src/system/system.controller.ts:108",
+        "src/system/system.controller.ts:116",
+        "frontend/src/pages/SystemSettingsPage.tsx:194",
         "frontend/src/pages/settings/ApiKeysTab.tsx:75",
         "frontend/src/pages/settings/ApiKeysTab.tsx:104",
         "frontend/src/pages/settings/ApiKeysTab.tsx:114",
@@ -22457,8 +22457,8 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/system/system.controller.ts:187",
-        "src/system/system.controller.ts:191",
+        "src/system/system.controller.ts:189",
+        "src/system/system.controller.ts:193",
         "src/system/system.service.ts:605"
       ],
       "related": [
@@ -22505,7 +22505,7 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "src/system/system.controller.ts:154"
+        "src/system/system.controller.ts:156"
       ],
       "related": [
         "WEB-001"
@@ -22697,7 +22697,7 @@
       },
       "evidence": [
         "src/website/entities/blog-post.entity.ts:40",
-        "src/system/system.controller.ts:149",
+        "src/system/system.controller.ts:151",
         "src/auth/permission-catalog.ts:31"
       ],
       "related": [
@@ -23247,8 +23247,8 @@
       "evidence": [
         "frontend/src/App.tsx:710",
         "frontend/src/App.tsx:718",
-        "frontend/src/pages/SystemSettingsPage.tsx:179",
-        "frontend/src/pages/SystemSettingsPage.tsx:181",
+        "frontend/src/pages/SystemSettingsPage.tsx:188",
+        "frontend/src/pages/SystemSettingsPage.tsx:190",
         "frontend/src/components/system/ChatbotConfigTab.tsx:355"
       ],
       "related": [
@@ -24869,7 +24869,7 @@
         "src/inventory/inventory.service.ts:1189",
         "src/inventory/inventory.service.ts:1419",
         "src/inventory/inventory.service.ts:1947",
-        "src/inventory/inventory.service.ts:3366",
+        "src/inventory/inventory.service.ts:3430",
         "frontend/src/pages/DashboardPage.tsx:79",
         "frontend/src/pages/settings/OperationsConfigTab.tsx:86",
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:63",
@@ -25037,7 +25037,7 @@
         "frontend/src/App.tsx:670",
         "frontend/src/App.tsx:594",
         "frontend/src/App.tsx:634",
-        "src/inventory/inventory.service.ts:3366",
+        "src/inventory/inventory.service.ts:3430",
         "frontend/src/pages/DashboardPage.tsx:79",
         "frontend/src/components/designs/DesignDashboard.tsx:20",
         "frontend/src/components/designs/DesignOrderForm.tsx:53",
