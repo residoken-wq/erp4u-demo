@@ -15,6 +15,13 @@ import api from '../../utils/api';
 import { buildDriverNote, defaultShippingRemarks } from '../../utils/shippingNotes';
 import usePermission from '../../hooks/usePermission';
 import usePendingActions from '../../hooks/usePendingActions';
+import { useDemoMode } from '../../hooks/useDemoMode';
+import {
+    getCarrierAutoPushState,
+    getCarrierHeaderTag,
+    getGhtkUnconfiguredModalState,
+    getLalamoveModalTag,
+} from '../../utils/carrierUiState';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
 import { getDeliveryZnsActionState } from '../../utils/premiumGuards';
@@ -191,6 +198,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [packingError, setPackingError] = useState('');
     const [shippingConfigDenied, setShippingConfigDenied] = useState(false);
     const canUseShippingConfig = canViewShippingConfig && !shippingConfigDenied;
+    // Bản chạy thật: isConfigured null = chưa tải được cấu hình, không coi là chưa có khoá.
+    const isDemoMode = useDemoMode();
+    // null = chưa tải được cấu hình: ở bản chạy thật không coi là chưa có khoá.
     const [packingSpecs, setPackingSpecs] = useState<any[]>([]);
     const [selectedPackingSpecId, setSelectedPackingSpecId] = useState<number | null>(null);
     const [packageLength, setPackageLength] = useState<number | null>(null);
@@ -219,7 +229,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [trackingData, setTrackingData] = useState<any>(null);
 
     // GHTK Config State
-    const [ghtkConfig, setGhtkConfig] = useState<any>({ isConfigured: false, apiUrl: '', isSandbox: false });
+    const [ghtkConfig, setGhtkConfig] = useState<any>({ isConfigured: null, apiUrl: '', isSandbox: false });
     const [ghtkConfigModalOpen, setGhtkConfigModalOpen] = useState<boolean>(false);
     const [ghtkTokenInput, setGhtkTokenInput] = useState<string>('');
     const [ghtkIsSandboxInput, setGhtkIsSandboxInput] = useState<boolean>(false);
@@ -837,20 +847,23 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             </div>
         );
 
-        if (canUseShippingConfig && !ghtkConfig?.isConfigured) {
+        if (canUseShippingConfig && (isDemoMode ? !ghtkConfig?.isConfigured : ghtkConfig?.isConfigured === false)) {
+            const modalState = getGhtkUnconfiguredModalState(isDemoMode);
             Modal.confirm({
                 title: 'Chưa cấu hình Token GHTK thật',
                 content: (
                     <div>
                         <p>Hệ thống hiện chưa cấu hình API Token của GHTK thật.</p>
-                        <p>Nếu tiếp tục đẩy đơn, hệ thống sẽ chỉ tạo <b>mã vận đơn mô phỏng (Demo)</b>.</p>
+                        {modalState.showDemoNote && (
+                            <p>Nếu tiếp tục đẩy đơn, hệ thống sẽ chỉ tạo <b>mã vận đơn mô phỏng (Demo)</b>.</p>
+                        )}
                         {summaryContent}
                     </div>
                 ),
-                okText: 'Cấu hình Token ngay',
-                cancelText: 'Vẫn tạo Demo',
+                okText: modalState.okText,
+                cancelText: modalState.cancelText,
                 onOk: () => handleOpenGhtkConfig(),
-                onCancel: () => executePushGhtk(delivery)
+                ...(modalState.allowDemoFallback ? { onCancel: () => executePushGhtk(delivery) } : {}),
             });
             return;
         }
@@ -2086,9 +2099,22 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 const res = await api.post(`/sales/${order.id}/delivery`, payload);
                 const newDeliveryId = res.data?.id;
 
+                const ghtkAutoPushState = getCarrierAutoPushState({
+                    carrier: 'GHTK',
+                    isDemo: isDemoMode,
+                    canUseShippingConfig,
+                    isConfigured: canUseShippingConfig ? ghtkConfig?.isConfigured : null,
+                });
+                const lalamoveAutoPushState = getCarrierAutoPushState({
+                    carrier: 'LALAMOVE',
+                    isDemo: isDemoMode,
+                    canUseShippingConfig,
+                    isConfigured: canUseShippingConfig ? lalamoveConfig?.isConfigured : null,
+                });
+
                 // Tự động đẩy vận đơn sang GHTK nếu được chọn
                 const deliveryId = Number(newDeliveryId);
-                if (newDeliveryId && isGhtk && pushToGhtkDirectly && !isDraft && start(deliveryId)) {
+                if (newDeliveryId && isGhtk && ghtkAutoPushState.canAutoPush && pushToGhtkDirectly && !isDraft && start(deliveryId)) {
                     try {
                         const deliveryProducts = shipItems.filter(i => Number(i.quantity) > 0).map(i => {
                             const soItem = order?.items?.find((si: any) => si.sku === i.sku);
@@ -2152,7 +2178,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     } finally {
                         finish(deliveryId);
                     }
-                } else if (newDeliveryId && shippingCarrier === 'LALAMOVE' && pushToLalamoveDirectly && !isDraft) {
+                } else if (newDeliveryId && shippingCarrier === 'LALAMOVE' && lalamoveAutoPushState.canAutoPush && pushToLalamoveDirectly && !isDraft) {
                     try {
                         const pushRes = await api.post(`/shipping/delivery/${newDeliveryId}/push-lalamove`, {
                             serviceType: lalamoveModalServiceType || 'VAN_500KG',
@@ -3248,15 +3274,30 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         </div>
                         {shippingCarrier === 'GHTK' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {!canUseShippingConfig ? <Tag>Cần quyền xem Hệ thống để xem cấu hình GHTK</Tag> : ghtkConfig?.isConfigured ? (
-                                    <Tag color="green" style={{ margin: 0 }} icon={<CheckCircleOutlined />}>
-                                        GHTK API Đã kết nối {ghtkConfig.isSandbox ? '(Staging)' : '(Production)'}
-                                    </Tag>
-                                ) : (
-                                    <Tag color="warning" style={{ margin: 0 }} icon={<WarningOutlined />}>
-                                        GHTK Chế độ Mô phỏng (Chưa cấu hình Token)
-                                    </Tag>
-                                )}
+                                {(() => {
+                                    const ghtkTag = getCarrierHeaderTag({
+                                        carrier: 'GHTK',
+                                        isDemo: isDemoMode,
+                                        canUseShippingConfig,
+                                        isConfigured: canUseShippingConfig ? ghtkConfig?.isConfigured : null,
+                                        isSandbox: ghtkConfig?.isSandbox,
+                                    });
+                                    return (
+                                        <Tag
+                                            color={ghtkTag.color === 'default' ? undefined : ghtkTag.color}
+                                            style={{ margin: 0 }}
+                                            icon={
+                                                !canUseShippingConfig
+                                                    ? undefined
+                                                    : ghtkConfig?.isConfigured
+                                                      ? <CheckCircleOutlined />
+                                                      : <WarningOutlined />
+                                            }
+                                        >
+                                            {ghtkTag.text}
+                                        </Tag>
+                                    );
+                                })()}
                                 <Button 
                                     size="small" 
                                     type="link" 
@@ -3271,15 +3312,30 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         )}
                         {shippingCarrier === 'LALAMOVE' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {!canUseShippingConfig ? <Tag>Cần quyền xem Hệ thống để xem cấu hình Lalamove</Tag> : lalamoveConfig?.isConfigured ? (
-                                    <Tag color="orange" style={{ margin: 0 }} icon={<CheckCircleOutlined />}>
-                                        Lalamove API {lalamoveConfig.isSandbox ? '(Sandbox)' : '(Production)'}
-                                    </Tag>
-                                ) : (
-                                    <Tag color="warning" style={{ margin: 0 }} icon={<WarningOutlined />}>
-                                        Lalamove Chế độ Mô phỏng
-                                    </Tag>
-                                )}
+                                {(() => {
+                                    const lalamoveTag = getCarrierHeaderTag({
+                                        carrier: 'LALAMOVE',
+                                        isDemo: isDemoMode,
+                                        canUseShippingConfig,
+                                        isConfigured: canUseShippingConfig ? lalamoveConfig?.isConfigured : null,
+                                        isSandbox: lalamoveConfig?.isSandbox,
+                                    });
+                                    return (
+                                        <Tag
+                                            color={lalamoveTag.color === 'default' ? undefined : lalamoveTag.color}
+                                            style={{ margin: 0 }}
+                                            icon={
+                                                !canUseShippingConfig
+                                                    ? undefined
+                                                    : lalamoveConfig?.isConfigured
+                                                      ? <CheckCircleOutlined />
+                                                      : <WarningOutlined />
+                                            }
+                                        >
+                                            {lalamoveTag.text}
+                                        </Tag>
+                                    );
+                                })()}
                             </div>
                         )}
                     </div>
@@ -3672,16 +3728,23 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     {/* GHTK ENHANCED PANEL */}
                     {shippingCarrier === 'GHTK' && (
                         <div style={{ background: '#ffffff', padding: 10, borderRadius: 6, border: '1px solid #d9f7be', marginTop: 8 }}>
-                            {canUseShippingConfig && !ghtkConfig?.isConfigured && (
+                            {canUseShippingConfig && (isDemoMode ? !ghtkConfig?.isConfigured : ghtkConfig?.isConfigured === false) && (
                                 <Alert 
                                     style={{ marginBottom: 10, fontSize: 12, padding: '6px 10px' }}
                                     type="warning"
                                     showIcon
                                     message={
-                                        <span>
-                                            <b>Chưa cấu hình Token GHTK thật:</b> Đơn hàng khi tạo sẽ mang mã Demo mô phỏng (VD: <code>GHTK-DEMO-XXXXXX</code>) và chưa được truyền sang bưu cục GHTK.{' '}
-                                            <a onClick={handleOpenGhtkConfig} style={{ textDecoration: 'underline', fontWeight: 600 }}>Bấm vào đây để cấu hình Token GHTK</a>
-                                        </span>
+                                        isDemoMode ? (
+                                            <span>
+                                                <b>Chưa cấu hình Token GHTK thật:</b> Đơn hàng khi tạo sẽ mang mã Demo mô phỏng (VD: <code>GHTK-DEMO-XXXXXX</code>) và chưa được truyền sang bưu cục GHTK.{' '}
+                                                <a onClick={handleOpenGhtkConfig} style={{ textDecoration: 'underline', fontWeight: 600 }}>Bấm vào đây để cấu hình Token GHTK</a>
+                                            </span>
+                                        ) : (
+                                            <span>
+                                                Chưa cấu hình GHTK: chưa tra cước và chưa tạo được vận đơn. Vẫn lưu phiếu xuất kho bình thường.{' '}
+                                                <a onClick={handleOpenGhtkConfig} style={{ textDecoration: 'underline', fontWeight: 600 }}>Bấm vào đây để cấu hình Token GHTK</a>
+                                            </span>
+                                        )
                                     }
                                 />
                             )}
@@ -3884,13 +3947,35 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 >
                                     Tra cước GHTK
                                 </Button>
-                                {!editingDeliveryId && !isDraft && (
-                                    <Checkbox checked={pushToGhtkDirectly} onChange={e => setPushToGhtkDirectly(e.target.checked)}>
-                                        <span style={{ fontSize: 12, color: ghtkConfig?.isConfigured ? '#008444' : '#fa8c16', fontWeight: 500 }}>
-                                            {ghtkConfig?.isConfigured ? 'Tự động đẩy đơn sang GHTK khi lưu phiếu' : 'Tự động tạo vận đơn Demo khi lưu phiếu'}
-                                        </span>
-                                    </Checkbox>
-                                )}
+                                {!editingDeliveryId && !isDraft && (() => {
+                                    const ghtkAutoPush = getCarrierAutoPushState({
+                                        carrier: 'GHTK',
+                                        isDemo: isDemoMode,
+                                        canUseShippingConfig,
+                                        isConfigured: canUseShippingConfig ? ghtkConfig?.isConfigured : null,
+                                    });
+                                    return (
+                                        <Checkbox
+                                            checked={ghtkAutoPush.canAutoPush && pushToGhtkDirectly}
+                                            disabled={ghtkAutoPush.disabled}
+                                            onChange={e => setPushToGhtkDirectly(e.target.checked)}
+                                        >
+                                            <span
+                                                style={{
+                                                    fontSize: 12,
+                                                    color: ghtkAutoPush.disabled
+                                                        ? '#8c8c8c'
+                                                        : (!canUseShippingConfig || ghtkConfig?.isConfigured)
+                                                          ? '#008444'
+                                                          : '#fa8c16',
+                                                    fontWeight: 500,
+                                                }}
+                                            >
+                                                {ghtkAutoPush.label}
+                                            </span>
+                                        </Checkbox>
+                                    );
+                                })()}
                             </div>
                         </div>
                     )}
@@ -4015,13 +4100,31 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 >
                                     Tra cước Lalamove
                                 </Button>
-                                {!editingDeliveryId && !isDraft && (
-                                    <Checkbox checked={pushToLalamoveDirectly} onChange={e => setPushToLalamoveDirectly(e.target.checked)}>
-                                        <span style={{ fontSize: 12, color: '#d4380d', fontWeight: 500 }}>
-                                            Tự động đặt cuốc Lalamove khi lưu phiếu
-                                        </span>
-                                    </Checkbox>
-                                )}
+                                {!editingDeliveryId && !isDraft && (() => {
+                                    const lalamoveAutoPush = getCarrierAutoPushState({
+                                        carrier: 'LALAMOVE',
+                                        isDemo: isDemoMode,
+                                        canUseShippingConfig,
+                                        isConfigured: canUseShippingConfig ? lalamoveConfig?.isConfigured : null,
+                                    });
+                                    return (
+                                        <Checkbox
+                                            checked={lalamoveAutoPush.canAutoPush && pushToLalamoveDirectly}
+                                            disabled={lalamoveAutoPush.disabled}
+                                            onChange={e => setPushToLalamoveDirectly(e.target.checked)}
+                                        >
+                                            <span
+                                                style={{
+                                                    fontSize: 12,
+                                                    color: lalamoveAutoPush.disabled ? '#8c8c8c' : '#d4380d',
+                                                    fontWeight: 500,
+                                                }}
+                                            >
+                                                {lalamoveAutoPush.label}
+                                            </span>
+                                        </Checkbox>
+                                    );
+                                })()}
                             </div>
                         </div>
                     )}
@@ -4636,11 +4739,18 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 </div>
                             </div>
                         </div>
-                        {lalamoveConfig && (
-                            <Tag color={lalamoveConfig.isConfigured ? (lalamoveConfig.isSandbox ? 'blue' : 'green') : 'orange'}>
-                                {lalamoveConfig.isConfigured ? (lalamoveConfig.isSandbox ? 'Sandbox Test' : 'Production Live') : 'Chế độ Demo'}
-                            </Tag>
-                        )}
+                        {lalamoveConfig && (() => {
+                            const modalTag = getLalamoveModalTag({
+                                isDemo: isDemoMode,
+                                isConfigured: lalamoveConfig.isConfigured,
+                                isSandbox: lalamoveConfig.isSandbox,
+                            });
+                            return (
+                                <Tag color={modalTag.color}>
+                                    {modalTag.text}
+                                </Tag>
+                            );
+                        })()}
                     </div>
                 }
                 open={lalamoveBookingModalOpen}
