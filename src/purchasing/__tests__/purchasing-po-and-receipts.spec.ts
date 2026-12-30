@@ -514,16 +514,24 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
     });
 
     it('transitions SENT -> CONFIRMED on CONFIRM and rejects CONFIRM from ORDERED', async () => {
-      mockPoRepo.findOne.mockResolvedValueOnce({
+      const po = {
         id: 60,
         po_code: 'PO-60',
         pfo_id: 8,
         status: POStatus.SENT,
-      });
+        items: [],
+      };
+      mockPoRepo.findOne.mockResolvedValue(po);
 
       const confirmed = await service.supplierAction('uuid-60', { action: 'CONFIRM', note: 'NCC nhận đơn' });
       expect(confirmed.status).toBe(POStatus.CONFIRMED);
-      expect(confirmed.outsourcing_delivery_info.confirmed_note).toBe('NCC nhận đơn');
+      expect(mockPoRepo.update).toHaveBeenCalledWith(
+        { id: 60, status: POStatus.SENT },
+        expect.objectContaining({
+          status: POStatus.CONFIRMED,
+          outsourcing_delivery_info: expect.objectContaining({ confirmed_note: 'NCC nhận đơn' }),
+        }),
+      );
       expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(8);
 
       mockPoRepo.findOne.mockResolvedValueOnce({ id: 60, status: POStatus.ORDERED });
@@ -531,14 +539,15 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
     });
 
     it('updates item progress on UPDATE_PROGRESS, transitions CONFIRMED -> ORDERED, and rejects unknown item_id', async () => {
-      mockPoRepo.findOne.mockResolvedValueOnce({
+      const poItems = [{ id: 701, quantity: 100, actual_quantity: 20, unit_price: 5000 }];
+      const po = {
         id: 61,
         po_code: 'PO-61',
         status: POStatus.CONFIRMED,
-      });
-      mockPoItemRepo.findBy.mockResolvedValueOnce([
-        { id: 701, quantity: 100, actual_quantity: 20, unit_price: 5000 },
-      ]);
+        items: poItems,
+      };
+      mockPoRepo.findOne.mockResolvedValue(po);
+      mockPoItemRepo.findBy.mockResolvedValueOnce(poItems);
 
       const updated = await service.supplierAction('uuid-61', {
         action: 'UPDATE_PROGRESS',
@@ -562,7 +571,8 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
     });
 
     it('records MARK_COMPLETED delivery info without changing PO status to DELIVERED and rejects SENT/duplicate PO', async () => {
-      mockPoRepo.findOne.mockResolvedValueOnce({ id: 62, status: POStatus.ORDERED });
+      const po = { id: 62, status: POStatus.ORDERED, items: [] };
+      mockPoRepo.findOne.mockResolvedValue(po);
       const marked = await service.supplierAction('uuid-62', {
         action: 'MARK_COMPLETED',
         note: 'Đã giao đủ',
@@ -586,13 +596,14 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
     });
 
     it('creates QualityInspection on SUBMIT_QC and rejects DRAFT/CANCELLED or unknown item_id', async () => {
-      mockPoRepo.findOne.mockResolvedValueOnce({
+      mockPoRepo.findOne.mockResolvedValue({
         id: 63,
         po_code: 'PO-63',
         supplier_id: 4,
         pfo_id: 9,
         status: POStatus.ORDERED,
         supplier: { name: 'Nhà gia công Test 01' },
+        items: [],
       });
       mockPoItemRepo.findBy.mockResolvedValueOnce([{ id: 801, quantity: 100 }]);
 

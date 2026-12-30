@@ -195,6 +195,7 @@ export interface CatalogSetActiveOptions<T> {
   notFoundMessage: string;
   subject: (row: T) => string;
   guard?: (row: T, active: boolean) => void;
+  afterChange?: (row: T, active: boolean, manager: EntityManager) => void | Promise<void>;
   actor?: CatalogActor | null;
   reason?: string | null;
 }
@@ -215,6 +216,7 @@ export async function setCatalogActive<T extends { id: number; is_active?: boole
         reason: opts.reason,
       });
     }
+    await opts.afterChange?.(row, opts.active, manager);
     return { ...row, is_active: opts.active };
   });
 }

@@ -1,3 +1,7 @@
+jest.mock('../../customers/customer-email-lookup', () => ({
+    findPortalCustomerId: jest.fn(async (_manager, email) => email === 'registered@example.com' ? 1 : null),
+}));
+
 ﻿import { HttpStatus } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { RATE_LIMIT_KEY } from '../../common/security/rate-limit/rate-limit.guard';
@@ -34,7 +38,7 @@ describe('Public portal contracts', () => {
             }),
         };
         const manager = { getRepository: (entity: any) => entity === PurchaseOrder ? orders : { findBy: async () => [] } };
-        const repository = { manager: { transaction: (work: any) => work(manager) } };
+        const repository = { findOne: orders.findOne, manager: { transaction: (work: any) => work(manager) } };
         const service = new PurchasingService(repository as any, null, null, null, null, null, null, null);
 
         const res = await service.supplierAction('demo', { action: 'MARK_COMPLETED' });
@@ -142,7 +146,7 @@ describe('Public portal contracts', () => {
         const emailService = { sendPortalOtp: jest.fn().mockResolvedValue(true) };
         const otpRepo = { create: jest.fn((dto) => dto), save: jest.fn() };
         const customerRepo = {
-            findOne: jest.fn(async ({ where }) => where.email === 'registered@example.com' ? { id: 1, name: 'Demo Customer' } : null),
+            findOne: jest.fn(async ({ where }) => where.id === 1 ? { id: 1, name: 'Demo Customer' } : null),
         };
         const contactRepo = { findOne: jest.fn(async () => null) };
         const rateLimitService = {
@@ -182,6 +186,13 @@ describe('Public portal contracts', () => {
             create: jest.fn((dto) => dto),
             save: jest.fn(async (s) => s),
         };
+        Object.assign(customerRepo, {
+            manager: { transaction: (run) => run({
+                getRepository: (entity) => ({
+                    Customer: customerRepo, CustomerContact: { find: async () => [] }, PortalSession: sessionRepo,
+                })[entity.name],
+            }) },
+        });
         const rateLimitService = {
             buildKey: (...args: string[]) => args.join(':'),
             getPortalOtpVerifyMax: () => 5,

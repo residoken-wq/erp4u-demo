@@ -76,6 +76,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                     cb({
                         getRepository: (entity: any) => {
                             if (entity?.name === 'CustomerCredit') return mockTxCreditRepo;
+                            if (entity?.name === 'PortalSession') return mockSessionRepo;
                             return mockTxCustomerRepo;
                         },
                     }),
@@ -540,18 +541,22 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
         });
 
         it('update validates self-parent, QUALIFIED potential_value > 0, and block duplicate phone', async () => {
+            mockTxCustomerRepo.findOne = mockCustomerRepo.findOne;
+            mockTxCustomerRepo.createQueryBuilder = mockCustomerRepo.createQueryBuilder;
+            mockTxCustomerRepo.save = mockCustomerRepo.save;
+
             mockCustomerRepo.findOne.mockResolvedValueOnce(null);
             await expect(service.update(1, {})).rejects.toThrow(NotFoundException);
 
-            mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1, potential_value: 0, contacts: [] });
+            mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ id: 1, potential_value: 0, contacts: [] });
             await expect(service.update(1, { parent_id: 1 })).rejects.toThrow(BadRequestException);
 
-            mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1, potential_value: 0, contacts: [] });
+            mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ id: 1, potential_value: 0, contacts: [] });
             await expect(service.update(1, { lead_status: 'QUALIFIED', potential_value: 0 })).rejects.toThrow(
                 BadRequestException,
             );
 
-            mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1, potential_value: 1000, contacts: [] });
+            mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ id: 1, potential_value: 1000, contacts: [] });
             mockQb.getOne.mockResolvedValueOnce({ id: 2, code: 'KH-02' });
             mockSystemService.getValue.mockResolvedValueOnce('block');
             await expect(service.update(1, { phone: '0900000001' })).rejects.toThrow(BadRequestException);
@@ -599,7 +604,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             const comment = await service.addComment(1, '<p>Xin chào</p>', 'STAFF', 'Tester');
             expect(comment.content).toContain('Xin chào');
 
-            mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1, name: 'Đoàn Test 01' });
+            mockTxCustomerRepo.findOne.mockResolvedValueOnce({ id: 1, name: 'Đoàn Test 01' });
             const session = await service.impersonate(1);
             expect(session.slug).toBe('doan-test-01-1');
             expect(session.token).toBeTruthy();

@@ -43,6 +43,10 @@ describe('CustomersService (TEST-COV10)', () => {
       remove: jest.fn(async (d) => d),
       createQueryBuilder: jest.fn(() => makeQueryBuilder()),
       manager: {
+        transaction: jest.fn(async (cb: any) => cb({
+          getRepository: (entity: any) => entity?.name === 'Customer' ? mockCustomerRepo
+            : entity?.name === 'CustomerContact' ? mockContactRepo : { delete: jest.fn() },
+        })),
         getRepository: jest.fn(() => ({
           createQueryBuilder: jest.fn(() => makeQueryBuilder()),
         })),
@@ -251,7 +255,7 @@ describe('CustomersService (TEST-COV10)', () => {
     });
 
     it('update validates QUALIFIED against existing customer.potential_value and clears parent when parent_id omitted', async () => {
-      mockCustomerRepo.findOne.mockResolvedValueOnce({
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({
         id: 10,
         name: 'Khách hàng Test 01',
         parent: { id: 99 },
@@ -260,7 +264,7 @@ describe('CustomersService (TEST-COV10)', () => {
 
       await expect(service.update(10, { lead_status: 'QUALIFIED' })).rejects.toThrow(BadRequestException);
 
-      mockCustomerRepo.findOne.mockResolvedValueOnce({
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({
         id: 10,
         name: 'Khách hàng Test 01',
         parent: { id: 99 },
@@ -287,7 +291,7 @@ describe('CustomersService (TEST-COV10)', () => {
     });
 
     it('update blocks duplicate phone under block policy and allows under warn policy', async () => {
-      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 10, name: 'Khách hàng Test 01' });
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({ id: 10, name: 'Khách hàng Test 01' });
       const qbDup = makeQueryBuilder({
         getOne: jest.fn().mockResolvedValueOnce({ id: 11, code: 'KH-OTHER' }),
       });
@@ -298,7 +302,7 @@ describe('CustomersService (TEST-COV10)', () => {
       const phoneHash = customerPhoneHash('0900000000');
       expect(qbDup.where).toHaveBeenCalledWith('c.phone_hash = :phoneHash AND c.id != :id', { phoneHash, id: 10 });
 
-      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 10, name: 'Khách hàng Test 01' });
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({ id: 10, name: 'Khách hàng Test 01' });
       mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(
         makeQueryBuilder({ getOne: jest.fn().mockResolvedValueOnce({ id: 11, code: 'KH-OTHER' }) }),
       );

@@ -64,6 +64,11 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
         create: jest.fn((c: any) => ({ ...c })),
         delete: jest.fn().mockResolvedValue({ affected: 0 }),
       };
+      customerRepo.manager = {
+        transaction: async (work: any) => work({
+          getRepository: (entity: any) => entity?.name === 'Customer' ? customerRepo : contactRepo,
+        }),
+      };
       const service = new CustomersService(
         customerRepo,
         contactRepo,

@@ -212,6 +212,26 @@ describe('Sales Comments & Customer Portal Security (Task P11a)', () => {
       expect(res).toEqual({ success: true });
       expect(customerComment).toHaveProperty('deleted_at');
     });
+
+    it('returns success without re-saving when a CUSTOMER comment is already recalled', async () => {
+      mockOrderRepo.findOne.mockResolvedValueOnce(mockOrder);
+      const recalledAt = new Date('2026-12-20T08:00:00.000Z');
+      const recalledComment = {
+        id: 52,
+        order: { id: mockOrder.id },
+        sender_type: 'CUSTOMER',
+        content: '[Đã thu hồi] Tin nhắn đã thu hồi',
+        deleted_at: recalledAt,
+        deleted_by: 'Khách hàng',
+      };
+      mockCommentRepo.findOne.mockResolvedValueOnce(recalledComment);
+
+      const res = await service.portalDeleteComment('uuid-1234', 52);
+      expect(res).toEqual({ success: true });
+      expect(mockCommentRepo.save).not.toHaveBeenCalled();
+      expect(recalledComment.content).toBe('[Đã thu hồi] Tin nhắn đã thu hồi');
+      expect(recalledComment.deleted_at).toBe(recalledAt);
+    });
   });
 
   describe('getQuoteByUuid filtering', () => {

@@ -567,4 +567,78 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     const direct = await service.getByUuid('po-draft-uuid');
     expect(direct).toMatchObject({ po_code: 'PO-DRAFT-01', status: POStatus.DRAFT });
   });
+
+  it('supplierAction returns getByUuid DTO shape for regular PO without internal fields', async () => {
+    const items = [
+      {
+        id: 301,
+        description: 'Công đoạn may',
+        quantity: 50,
+        unit_price: 10000,
+        subtotal: 500000,
+        actual_quantity: 0,
+        actual_subtotal: 0,
+        note: 'Ghi chú dòng',
+        internal_note: 'Giá vốn nội bộ',
+        product: fullProduct,
+      },
+    ];
+    const po: any = {
+      id: 88,
+      uuid: 'po-regular-uuid',
+      po_code: 'PO-REG-88',
+      status: POStatus.SENT,
+      type: POType.MATERIAL,
+      created_at: new Date('2026-12-10'),
+      expected_delivery_date: '2026-12-25',
+      total_amount: 500000,
+      paid_amount: 100000,
+      pfo_id: 19,
+      supplier_id: 77,
+      parent_po_id: 12,
+      note: 'Ghi chú NCC',
+      supplier: {
+        id: 77,
+        name: 'NCC Demo 01',
+        legal_name: 'Công ty NCC Demo 01',
+        po_template: '<div>{{poCode}}</div>',
+        bank_account: '0123456789',
+        phone: '0900000001',
+      },
+      items,
+      outsourcing_delivery_info: null,
+    };
+
+    mockPoRepo.findOne.mockResolvedValue(po);
+    mockPoRepo.update = jest.fn(async (_where: any, patch: any) => {
+      Object.assign(po, patch);
+      return { affected: 1 };
+    });
+    mockPoItemRepo.findBy.mockResolvedValue(items);
+    (service as any).planningService = { checkAndUpdatePfoStatus: jest.fn().mockResolvedValue(undefined) };
+    mockManager.getRepository.mockImplementation((entity: any) => {
+      if (entity?.name === 'PurchaseOrder') return mockPoRepo;
+      if (entity?.name === 'PurchaseOrderItem') return mockPoItemRepo;
+      return {};
+    });
+
+    const res: any = await service.supplierAction('po-regular-uuid', {
+      action: 'CONFIRM',
+      note: 'Xác nhận cung cấp',
+    });
+
+    expect(res.po_code).toBe('PO-REG-88');
+    expect(res.status).toBe(POStatus.CONFIRMED);
+    expect(res.supplier).toEqual({
+      name: 'NCC Demo 01',
+      legal_name: 'Công ty NCC Demo 01',
+      po_template: '<div>{{poCode}}</div>',
+    });
+    for (const field of ['id', 'uuid', 'paid_amount', 'pfo_id', 'supplier_id', 'parent_po_id']) {
+      expect(res).not.toHaveProperty(field);
+    }
+    expect(res.supplier).not.toHaveProperty('bank_account');
+    expect(res.supplier).not.toHaveProperty('phone');
+    expectNoSensitivePriceFields(res);
+  });
 });

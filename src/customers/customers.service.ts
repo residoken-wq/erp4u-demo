@@ -35,6 +35,22 @@ export function normalizeCustomerEmail(email?: string | null): string | null {
     return cleaned || null;
 }
 
+function collectCustomerEmails(
+    email?: string | null,
+    contactList?: Array<{ email?: string | null }> | null,
+): Set<string> {
+    const emails = new Set<string>();
+    const primary = normalizeCustomerEmail(email);
+    if (primary) emails.add(primary);
+    if (Array.isArray(contactList)) {
+        for (const contact of contactList) {
+            const contactEmail = normalizeCustomerEmail(contact?.email);
+            if (contactEmail) emails.add(contactEmail);
+        }
+    }
+    return emails;
+}
+
 type CustomerListFilter = { type?: CustomerType; limit?: number; compact?: boolean; includeInactive?: boolean; lite?: boolean };
 
 // Share the allowlists between SQL and the response (including compact + lite).
@@ -505,18 +521,30 @@ export class CustomersService {
     }
     // --------------------------------------
 
+    private async revokePortalAuth(customerId: number, manager: EntityManager): Promise<void> {
+        for (const entity of ['PortalSession', 'PortalOtp']) {
+            await manager.getRepository<any>(entity).delete({ customer_id: customerId });
+        }
+    }
+
     async update(id: number, data: any, actor?: ScopeActor | null) {
         const scope = await this.customerScope(actor);
-        if (!scope) return this.updateCustomer(id, data, scope);
         return this.customerRepo.manager.transaction(async manager => {
             const customers = manager.getRepository(Customer);
             const contacts = manager.getRepository(CustomerContact);
-            const visible = await customers.createQueryBuilder('customer')
-                .where('customer.id = :id', { id })
-                .andWhere(scope.sql, scope.parameters)
-                .setLock('pessimistic_write').getOne();
-            if (!visible) throw new NotFoundException();
-            return this.updateCustomer(id, data, scope, customers, contacts);
+            if (scope) {
+                const visible = await customers.createQueryBuilder('customer')
+                    .where('customer.id = :id', { id })
+                    .andWhere(scope.sql, scope.parameters)
+                    .setLock('pessimistic_write').getOne();
+                if (!visible) throw new NotFoundException();
+            } else {
+                const locked = await customers.findOne({
+                    select: { id: true }, where: { id }, lock: { mode: 'pessimistic_write' },
+                });
+                if (!locked) throw new NotFoundException();
+            }
+            return this.updateCustomer(id, data, scope, customers, contacts, manager);
         });
     }
 
@@ -524,13 +552,13 @@ export class CustomersService {
         id: number,
         data: any,
         scope: OwnerPredicate,
-        customers = this.customerRepo,
-        contacts = this.contactRepo,
+        customers: Repository<Customer>,
+        contacts: Repository<CustomerContact>,
+        manager: EntityManager,
     ) {
-        const customer = scope
-            ? await customers.findOne({ where: { id }, relations: ['parent', 'children', 'contacts'] })
-            : await this.findOne(id);
+        const customer = await customers.findOne({ where: { id }, relations: ['parent', 'children', 'contacts'] });
         if (!customer) throw new NotFoundException();
+        const previousEmails = collectCustomerEmails(customer.email, customer.contacts);
 
         const parent_id = data?.parent_id;
         const safeContacts = pickCustomerContacts(data?.contacts);
@@ -592,6 +620,10 @@ export class CustomersService {
 
         Object.assign(customer, info);
         const saved = await customers.save(customer);
+        const nextEmails = collectCustomerEmails(saved.email, saved.contacts ?? customer.contacts);
+        if (Array.from(previousEmails).some((email) => !nextEmails.has(email))) {
+            await this.revokePortalAuth(id, manager);
+        }
         delete saved.phone_hash;
         return scope ? this.filterRelatedCustomers(saved, scope) : saved;
     }
@@ -641,6 +673,9 @@ export class CustomersService {
             module: 'SALES',
             notFoundMessage: 'Khách hàng không tồn tại',
             subject: (c) => `khách hàng ${c.code || `#${c.id}`}`,
+            afterChange: async (row, nextActive, manager) => {
+                if (!nextActive) await this.revokePortalAuth(row.id, manager);
+            },
             actor,
             reason,
         });
@@ -788,22 +823,30 @@ export class CustomersService {
     }
 
     async impersonate(id: number) {
-        const customer = await this.customerRepo.findOne({ where: { id } });
-        if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
+        return this.customerRepo.manager.transaction(async manager => {
+            const customer = await manager.getRepository(Customer).findOne({
+                where: { id }, lock: { mode: 'pessimistic_write' },
+            });
+            if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
 
-        const token = crypto.randomUUID() + '-' + crypto.randomBytes(16).toString('hex');
-        const slug = this.generateSlug(customer.name, customer.id);
-        const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour for impersonation
+            if (customer.is_active === false) {
+                throw new BadRequestException('Khách hàng đã ngừng dùng, không mở được cổng khách');
+            }
+            const sessions = manager.getRepository(PortalSession);
+            const token = crypto.randomUUID() + '-' + crypto.randomBytes(16).toString('hex');
+            const slug = this.generateSlug(customer.name, customer.id);
+            const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour for impersonation
 
-        const session = this.sessionRepo.create({
-            customer_id: customer.id,
-            token,
-            slug,
-            expires_at: expiresAt,
+            const session = sessions.create({
+                customer_id: customer.id,
+                token,
+                slug,
+                expires_at: expiresAt,
+            });
+            await sessions.save(session);
+
+            return { token, slug };
         });
-        await this.sessionRepo.save(session);
-
-        return { token, slug };
     }
 
     // --- CUSTOMER CREDIT LOGIC ---

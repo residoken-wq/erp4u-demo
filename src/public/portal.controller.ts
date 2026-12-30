@@ -2,6 +2,7 @@ import { Public } from '../auth/public.decorator';
 import { BadRequestException, Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards, Logger, Optional, Inject, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, MoreThan } from 'typeorm';
+import { findPortalCustomerId } from '../customers/customer-email-lookup';
 import { Customer } from '../customers/customer.entity';
 import { CustomerContact } from '../customers/customer-contact.entity';
 import { PortalOtp } from './entities/portal-otp.entity';
@@ -111,7 +112,19 @@ export class PortalController {
         if (!session) {
             throw new HttpException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
         }
+        const customer = await this.customerRepo.findOne({
+            where: { id: session.customer_id },
+            select: ['id', 'is_active'],
+        });
+        if (!customer || customer.is_active === false) {
+            throw new HttpException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
+        }
         return session;
+    }
+
+    private customerHasEmail(customer: Customer, contacts: CustomerContact[], normalizedEmail: string): boolean {
+        const matches = (email?: string | null) => email?.trim().toLowerCase() === normalizedEmail;
+        return matches(customer.email) || contacts.some(contact => matches(contact.email));
     }
 
     // ============================================================
@@ -154,24 +167,10 @@ export class PortalController {
             throw new HttpException('Email không hợp lệ', HttpStatus.BAD_REQUEST);
         }
 
-        // Validate email exists in customers table or customer_contacts table
-        let customer: Customer | null = null;
+        const customerId = await findPortalCustomerId(this.customerRepo.manager, email);
+        const customer = customerId === null ? null : await this.customerRepo.findOne({ where: { id: customerId } });
 
-        // 1. Check in customers.email
-        customer = await this.customerRepo.findOne({ where: { email } });
-
-        // 2. If not found, check in customer_contacts.email
-        if (!customer) {
-            const contact = await this.contactRepo.findOne({
-                where: { email },
-                relations: ['customer']
-            });
-            if (contact && contact.customer) {
-                customer = contact.customer;
-            }
-        }
-
-        if (customer) {
+        if (customer && customer.is_active !== false) {
             // Generate 6-digit OTP
             const otpCode = String(crypto.randomInt(100000, 1000000));
             const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
@@ -311,38 +310,51 @@ export class PortalController {
             }
             activeOtp.is_used = true;
 
-            // Find customer
-            const customer = await this.customerRepo.findOne({ where: { id: activeOtp.customer_id } });
-            if (!customer) {
-                throw new HttpException('Khách hàng không tồn tại', HttpStatus.NOT_FOUND);
-            }
+            return await this.customerRepo.manager.transaction(async manager => {
+                const customers = manager.getRepository(Customer);
+                const sessions = manager.getRepository(PortalSession);
+                const customer = await customers.findOne({
+                    where: { id: activeOtp.customer_id },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (!customer) {
+                    throw new HttpException('Khách hàng không tồn tại', HttpStatus.NOT_FOUND);
+                }
+                const contacts = await manager.getRepository(CustomerContact).find({
+                    select: { email: true },
+                    where: { customer: { id: customer.id } },
+                });
+                if (customer.is_active === false || !this.customerHasEmail(customer, contacts, email)) {
+                    throw new HttpException('Mã OTP không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
+                }
 
-            // Generate portal session token
-            const token = crypto.randomUUID() + '-' + crypto.randomBytes(16).toString('hex');
-            const slug = this.generateSlug(customer.name, customer.id);
-            const ttlMs = getPortalSessionTtlMs((msg) => this.logger.warn(msg));
-            const expiresAt = new Date(Date.now() + ttlMs);
+                // Generate portal session token
+                const token = crypto.randomUUID() + '-' + crypto.randomBytes(16).toString('hex');
+                const slug = this.generateSlug(customer.name, customer.id);
+                const ttlMs = getPortalSessionTtlMs((msg) => this.logger.warn(msg));
+                const expiresAt = new Date(Date.now() + ttlMs);
 
-            const session = this.sessionRepo.create({
-                customer_id: customer.id,
-                token,
-                slug,
-                expires_at: expiresAt,
+                const session = sessions.create({
+                    customer_id: customer.id,
+                    token,
+                    slug,
+                    expires_at: expiresAt,
+                });
+                await sessions.save(session);
+
+                return {
+                    success: true,
+                    token,
+                    slug,
+                    customer: {
+                        id: customer.id,
+                        name: customer.name,
+                        code: customer.code,
+                        email: customer.email,
+                        phone: customer.phone,
+                    },
+                };
             });
-            await this.sessionRepo.save(session);
-
-            return {
-                success: true,
-                token,
-                slug,
-                customer: {
-                    id: customer.id,
-                    name: customer.name,
-                    code: customer.code,
-                    email: customer.email,
-                    phone: customer.phone,
-                },
-            };
         } catch (error) {
             if (error instanceof HttpException) throw error;
             this.logFailure('verifying OTP', error);
@@ -584,7 +596,7 @@ export class PortalController {
                     where: { id: originalOrder.customer_id },
                     ...(manager ? { lock: { mode: 'pessimistic_write' } } : {}),
                 });
-                if (customer) {
+                if (customer && customer.is_active !== false) {
                     const history = customer.history || [];
                     history.push({
                         action: 'REORDER_FROM_PORTAL',

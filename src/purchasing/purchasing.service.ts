@@ -1752,7 +1752,7 @@ export class PurchasingService {
             return po;
         });
         if (saved.pfo_id) await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
-        return saved.type === POType.POOLED ? this.getByUuid(uuid) : saved;
+        return this.getByUuid(uuid);
     }
 
     // --- MỚI: TỔNG HỢP NHU CẦU MUA HÀNG (PO GỘP) ---

@@ -6,7 +6,7 @@ import { CustomersService } from '../customers.service';
 /** Repo giả: manager.getRepository trả repo đếm tham chiếu theo tên entity + ActivityLog. */
 function makeCatalogRepo(row: any, counts: Record<string, number> = {}) {
   const logRepo = { create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) };
-  const countRepos: Record<string, { count: jest.Mock }> = {};
+  const countRepos: Record<string, { count: jest.Mock; delete: jest.Mock }> = {};
   const openingRepo = { findOne: jest.fn().mockResolvedValue(null) };
   const repo: any = {
     target: 'CatalogTarget',
@@ -20,7 +20,7 @@ function makeCatalogRepo(row: any, counts: Record<string, number> = {}) {
       if (name === 'ActivityLog') return logRepo;
       if (name === 'CatalogTarget') return repo;
       if (name === 'CustomerOpeningBalance') return openingRepo;
-      if (!countRepos[name]) countRepos[name] = { count: jest.fn().mockResolvedValue(counts[name] ?? 0) };
+      if (!countRepos[name]) countRepos[name] = { count: jest.fn().mockResolvedValue(counts[name] ?? 0), delete: jest.fn() };
       return countRepos[name];
     }),
   };
@@ -95,10 +95,12 @@ describe('CustomersService remove / setActive (DEL-SOFT)', () => {
   });
 
   it('ngừng sử dụng khách hàng và ghi lý do', async () => {
-    const { service, repo, logRepo } = build({ ...customer });
+    const { service, repo, logRepo, countRepos } = build({ ...customer });
 
     await service.setActive(1, false, actor, 'Khách ngừng giao dịch');
 
+    expect(countRepos.PortalSession.delete).toHaveBeenCalledWith({ customer_id: 1 });
+    expect(countRepos.PortalOtp.delete).toHaveBeenCalledWith({ customer_id: 1 });
     expect(repo.update).toHaveBeenCalledWith(1, { is_active: false });
     expect(logRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({
