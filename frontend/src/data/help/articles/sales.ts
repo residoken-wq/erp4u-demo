@@ -1491,7 +1491,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: 'SAL-008',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES],
         permissions: [
             { module: 'SALES', action: 'view' },
@@ -1606,7 +1606,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: 'SAL-028',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ['Nhân viên bán hàng', 'Quản lý bán hàng'],
