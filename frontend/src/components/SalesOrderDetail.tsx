@@ -37,6 +37,7 @@ import SalesComments from './sales/SalesComments';
 import SalesChecklistPanel from './SalesChecklistPanel';
 import SalesOrderItemsTable from './sales/SalesOrderItemsTable';
 import { formatCurrencyVND } from '../utils/alertsHelper';
+import { calculateOrderDebt } from '../utils/orderMoneyDisplay';
 import { vndInputProps } from './sales/vndInputProps';
 import CancelOrderModal from './sales/CancelOrderModal';
 import RevisionHistoryModal from './sales/RevisionHistoryModal';
@@ -1482,8 +1483,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
         if (!canUpdateSales) return;
         if (!initialData?.id) return;
         const paidAmt = Number(initialData.paid_amount) || 0;
-        const netTotal = Number(initialData.net_order_amount ?? totalAmount ?? initialData.total_amount) || 0;
-        const remainingAmt = Math.max(0, netTotal - paidAmt);
+        const remainingAmt = calculateOrderDebt({
+            ...initialData,
+            total_amount: totalAmount ?? initialData.total_amount,
+        });
         Modal.confirm({
             title: `Xác nhận hoàn tất đơn hàng ${initialData.order_code || ''}?`,
             content: (

@@ -969,7 +969,7 @@ const PortalQuote: React.FC = () => {
 
                                 <div style={{ background: '#f6ffed', padding: 10, borderRadius: 8, border: '1px solid #b7eb8f', textAlign: 'center', marginBottom: 10 }}>
                                     <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
-                                    <div style={{ fontSize: 20, fontWeight: '800', color: '#389e0d' }}>{Math.max(0, resolveOrderDisplayTotals(data).totalAmount - Math.round(Number(data.paid_amount) || 0)).toLocaleString()} ₫</div>
+                                    <div style={{ fontSize: 20, fontWeight: '800', color: '#389e0d' }}>{resolvePortalPaymentState(data).remaining.toLocaleString()} ₫</div>
                                 </div>
                                 {bankInfo.hasBankInfo ? (
                                     <div style={{ fontSize: 13, lineHeight: 1.6 }}>

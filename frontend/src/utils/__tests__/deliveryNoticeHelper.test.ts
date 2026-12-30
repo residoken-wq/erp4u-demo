@@ -236,4 +236,16 @@ describe('deliveryNoticeHelper', () => {
         const out = formatDeliveryNotice('Xin chào từ {COMPANY_NAME}', { order: {}, delivery: {}, companyConfig: { COMPANY_NAME: 'Công ty $& Demo $$' } } as any);
         assert.equal(out, 'Xin chào từ Công ty $& Demo $$');
     });
+
+    it('dùng remaining_amount và net_order_amount từ máy chủ khi có trả hàng', () => {
+        const withServerRemaining = formatDeliveryNotice('{REMAINING_AMOUNT}', {
+            order: { total_amount: 1000000, paid_amount: 600000, remaining_amount: 0 },
+        });
+        assert.equal(withServerRemaining, '0');
+
+        const withServerNet = formatDeliveryNotice('{REMAINING_AMOUNT}', {
+            order: { total_amount: 1000000, net_order_amount: 700000, paid_amount: 500000 },
+        });
+        assert.equal(withServerNet, (200000).toLocaleString('vi-VN'));
+    });
 });

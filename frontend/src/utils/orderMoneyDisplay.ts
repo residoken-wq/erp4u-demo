@@ -21,6 +21,7 @@ export interface OrderDebtInput {
   paid_amount?: number | string | null;
   returned_amount?: number | string | null;
   net_order_amount?: number | string | null;
+  remaining_amount?: number | string | null;
   remaining_debt?: number | string | null;
   debt?: number | string | null;
 }
@@ -113,13 +114,13 @@ export function calculateOrderNetAmount(order?: OrderDebtInput | null): number {
 
 /**
  * Computes remaining debt for a single order (clamped to >= 0).
- * Uses server-provided `remaining_debt` / `debt` if present, otherwise
+ * Uses server-provided `remaining_amount` / `remaining_debt` / `debt` if present, otherwise
  * `max(0, net_order_amount - paid_amount)` with `net_order_amount = max(0, total_amount - returned_amount)`.
  */
 export function calculateOrderDebt(order?: OrderDebtInput | null): number {
   if (!order) return 0;
 
-  const serverDebt = parseFiniteNumber(order.remaining_debt ?? order.debt);
+  const serverDebt = parseFiniteNumber(order.remaining_amount ?? order.remaining_debt ?? order.debt);
   if (serverDebt !== null) {
     return Math.max(0, Math.round(serverDebt));
   }
@@ -128,4 +129,16 @@ export function calculateOrderDebt(order?: OrderDebtInput | null): number {
   const netOrderAmount = calculateOrderNetAmount(order);
 
   return Math.max(0, Math.round(netOrderAmount - paidAmount));
+}
+
+/**
+ * Computes integer payment percentage (0..100) against net order amount (after returns).
+ * Orders without returns have net_order_amount === total_amount, preserving legacy output.
+ */
+export function calculateOrderPaymentPct(order?: OrderDebtInput | null): number {
+  if (!order) return 0;
+
+  const netOrderAmount = calculateOrderNetAmount(order);
+  const paidAmount = Number(order.paid_amount) || 0;
+  return netOrderAmount > 0 ? Math.min(Math.round((paidAmount / netOrderAmount) * 100), 100) : 0;
 }

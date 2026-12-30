@@ -26,6 +26,7 @@ import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
 import { getPosFloatingButtonPosition } from '../config/layout';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
+import { calculateOrderDebt, calculateOrderNetAmount, calculateOrderPaymentPct } from '../utils/orderMoneyDisplay';
 import useSalesProductCatalog from '../hooks/useSalesProductCatalog';
 
 const { RangePicker } = DatePicker;
@@ -339,9 +340,7 @@ const SalesPage: React.FC = () => {
         {
             title: 'Còn Lại', key: 'remaining', align: 'right' as const, width: 130,
             render: (r: any) => {
-                const total = Number(r.total_amount) || 0;
-                const paid = Number(r.paid_amount) || 0;
-                const remain = total - paid;
+                const remain = calculateOrderDebt(r);
                 return <span style={{ color: remain > 0 ? '#fa541c' : '#999' }}>{remain.toLocaleString()}</span>
             }
         },
@@ -358,12 +357,12 @@ const SalesPage: React.FC = () => {
         {
             title: 'Thanh Toán', key: 'payment_status', dataIndex: 'payment_status', width: 140,
             render: (t: any, r: any) => {
-                const total = Number(r.total_amount) || 0;
+                const netTotal = calculateOrderNetAmount(r);
                 const paid = Number(r.paid_amount) || 0;
-                const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
+                const pct = calculateOrderPaymentPct(r);
 
                 return (
-                    <Tooltip title={`Đã trả: ${paid.toLocaleString()} / ${total.toLocaleString()}`}>
+                    <Tooltip title={`Đã trả: ${paid.toLocaleString()} / ${netTotal.toLocaleString()}`}>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 5, width: '100%' }}>
                                 <Progress percent={pct} size="small" steps={5} strokeColor={pct >= 100 ? '#52c41a' : '#272F72'} showInfo={false} />
@@ -591,9 +590,8 @@ const SalesPage: React.FC = () => {
                         pagination={pagination}
                         renderItem={(r: any) => {
                             const total = Number(r.total_amount) || 0;
-                            const paid = Number(r.paid_amount) || 0;
-                            const remain = total - paid;
-                            const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
+                            const remain = calculateOrderDebt(r);
+                            const pct = calculateOrderPaymentPct(r);
 
                             // Status tag
                             const { color, label } = salesOrderStatus(r.status);

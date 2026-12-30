@@ -74,6 +74,18 @@ describe('orderNoteParser', () => {
         assert.equal(parsed.suggestedCodAmount, 0);
     });
 
+    it('uses server remaining_amount and net_order_amount for suggestedCodAmount when returned', () => {
+        const note = 'Thanh toán: COD';
+        assert.equal(
+            parseWebsiteOrderNote(note, { total_amount: 1000000, paid_amount: 600000, remaining_amount: 0 }).suggestedCodAmount,
+            0,
+        );
+        assert.equal(
+            parseWebsiteOrderNote(note, { total_amount: 1000000, net_order_amount: 700000, paid_amount: 500000 }).suggestedCodAmount,
+            200000,
+        );
+    });
+
     it('parses comma-separated Vietnamese addresses and empty strings', () => {
         assert.deepEqual(smartParseVietnameseAddress(''), {
             province: '',

@@ -1,3 +1,5 @@
+import { calculateOrderDebt } from './orderMoneyDisplay.ts';
+
 /**
  * Tiện ích bóc tách thông tin giao hàng từ ghi chú đơn hàng Website (erp4u-website)
  */
@@ -73,13 +75,12 @@ export function parseWebsiteOrderNote(note?: string, order?: any): ParsedShippin
         : (payText.includes('chuyển khoản') || payText.includes('bank') ? 'BANK_TRANSFER' : 'OTHER');
 
     // Tính số tiền COD đề xuất:
-    // Nếu là COD -> lấy Tổng tiền đơn - Tiền đã thanh toán
+    // Nếu là COD -> ưu tiên remaining_amount / net_order_amount từ máy chủ, thiếu thì lấy Tổng tiền đơn - Tiền đã thanh toán
     let totalAmount = Number(order?.total_amount) || 0;
     if (!totalAmount && order?.items && Array.isArray(order.items)) {
         totalAmount = order.items.reduce((sum: number, item: any) => sum + (Number(item.unit_price || 0) * Number(item.quantity || 0)), 0);
     }
-    const paidAmount = Number(order?.paid_amount) || 0;
-    const remainingUnpaid = Math.max(0, totalAmount - paidAmount);
+    const remainingUnpaid = calculateOrderDebt({ ...order, total_amount: totalAmount });
     // Đã thanh toán đủ thì không thu hộ thêm.
     const suggestedCodAmount = isCod ? remainingUnpaid : 0;
 

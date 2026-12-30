@@ -11,7 +11,7 @@ import RichTextEditor from '../../components/common/RichTextEditor';
 import useMobile from '../../hooks/useMobile';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
-import { calculateOrderDebt, calculateOrderNetAmount } from '../../utils/orderMoneyDisplay';
+import { calculateOrderDebt, calculateOrderNetAmount, calculateOrderPaymentPct } from '../../utils/orderMoneyDisplay';
 import { formatVnDate, formatVnDateTime, toVnDateString, vnCalendarDay } from '../../utils/dateUtils';
 
 import {
@@ -453,9 +453,7 @@ export default function BodFollowUpPage() {
         {
             title: 'Thanh Toán', dataIndex: 'payment_status', width: 100,
             render: (t: any, r: any) => {
-                const total = Number(r.total_amount) || 0;
-                const paid = Number(r.paid_amount) || 0;
-                const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
+                const pct = calculateOrderPaymentPct(r);
                 return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                         <span style={{ fontSize: 12, color: pct >= 100 ? 'green' : '#666', fontWeight: 'bold' }}>{pct}%</span>
@@ -647,7 +645,7 @@ export default function BodFollowUpPage() {
                     const total = Number(r.total_amount) || 0;
                     const paid = Number(r.paid_amount) || 0;
                     const remain = calculateOrderDebt(r);
-                    const pct = total > 0 ? Math.min(Math.round((paid / total) * 100), 100) : 0;
+                    const pct = calculateOrderPaymentPct(r);
                     
                     const { color: statusColor, label: statusLabel } = salesOrderStatus(r.status);
 

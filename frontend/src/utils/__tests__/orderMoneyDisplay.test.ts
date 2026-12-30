@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveOrderDisplayTotals, calculateOrderDebt } from '../orderMoneyDisplay.ts';
+import { resolveOrderDisplayTotals, calculateOrderDebt, calculateOrderPaymentPct } from '../orderMoneyDisplay.ts';
 
 describe('resolveOrderDisplayTotals', () => {
   it('prefers server total_amount, vat_amount, and discount_amount when provided', () => {
@@ -124,6 +124,50 @@ describe('calculateOrderDebt', () => {
         paid_amount: 300000,
       }),
       400000,
+    );
+  });
+
+  it('prefers server remaining_amount when provided (including 0)', () => {
+    assert.equal(
+      calculateOrderDebt({
+        total_amount: 1000000,
+        paid_amount: 600000,
+        remaining_amount: 0,
+      }),
+      0,
+    );
+    assert.equal(
+      calculateOrderDebt({
+        total_amount: 1000000,
+        paid_amount: 600000,
+        remaining_amount: 150000,
+      }),
+      150000,
+    );
+  });
+});
+
+describe('calculateOrderPaymentPct', () => {
+  it('computes payment percentage against net_order_amount when returned and matches total_amount otherwise', () => {
+    assert.equal(
+      calculateOrderPaymentPct({ total_amount: 1000000, paid_amount: 500000 }),
+      50,
+    );
+    assert.equal(
+      calculateOrderPaymentPct({
+        total_amount: 1000000,
+        net_order_amount: 600000,
+        paid_amount: 600000,
+      }),
+      100,
+    );
+    assert.equal(
+      calculateOrderPaymentPct({
+        total_amount: 1000000,
+        returned_amount: 1000000,
+        paid_amount: 0,
+      }),
+      0,
     );
   });
 });

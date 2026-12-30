@@ -128,6 +128,8 @@ test('Đơn đã trả hàng hoặc đã huỷ không hiện mã QR đòi tiền
 test('PortalQuotePage và mẫu in ẩn QR khi còn phải trả = 0 và không gắn QR vào khoản đang chờ', () => {
     const portalPageSrc = readFileSync(resolve(root, 'src/pages/PortalQuotePage.tsx'), 'utf8');
     assert.ok(portalPageSrc.includes('resolvePortalPaymentState'));
+    assert.ok(portalPageSrc.includes('resolvePortalPaymentState(data).remaining'));
+    assert.ok(!portalPageSrc.includes('resolveOrderDisplayTotals(data).totalAmount - Math.round(Number(data.paid_amount) || 0)'));
     assert.ok(portalPageSrc.includes('portalPaymentStatusLabel'));
     assert.ok(!portalPageSrc.includes('YÊU CẦU THANH TOÁN'));
     assert.equal(/[\u{1F300}-\u{1FAFF}]/u.test(portalPageSrc), false);
