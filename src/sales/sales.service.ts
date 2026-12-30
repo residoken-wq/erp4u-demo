@@ -37,6 +37,7 @@ import { countSalesGroups, filterSalesOrders, SalesPageQuery, searchSalesOrders 
 import { SalesOrderItem, BookingStatus } from './sales-order-item.entity';
 import { calculateOrderTotals } from './sales-calculation.util';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
+import { isPosTransfer } from '../finance/pos-payment-method';
 import { ProductSample } from './product-sample.entity';
 import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus, UNEXPORTED_DELIVERY_STATUSES } from './delivery-status';
 import { SalesDelivery } from './sales-delivery.entity';
@@ -1300,7 +1301,14 @@ export class SalesService {
                 relations: ['items', 'items.product']
             });
             if (existingOrder) {
-                return { order: existingOrder, isExisting: true };
+                const pending = Number(existingOrder.paid_amount) < Number(existingOrder.total_amount)
+                    ? await manager.getRepository(Transaction).find({
+                        where: { reference_code: existingOrder.order_code, reference_type: 'SALES', type: 'INCOME', status: 'DRAFT' },
+                        select: ['payment_method', 'amount'],
+                    }) : [];
+                const pending_transfer_amount = pending.reduce((sum, tx) =>
+                    sum + (isPosTransfer(tx.payment_method) ? Number(tx.amount) : 0), 0);
+                return { order: Object.assign(existingOrder, { pending_transfer_amount }), isExisting: true };
             }
 
             // Lock POS shift row before Promotion -> SO prefix -> Warehouse -> Product -> InventoryStock.
@@ -1433,6 +1441,9 @@ export class SalesService {
 
             assertPosExpectedTotal(dto.expected_total_amount, finalTotal);
             const paymentResolution = resolvePosPayments(payments, finalTotal);
+            const pending_transfer_amount = paymentResolution.recordedLines.reduce((sum, line) =>
+                sum + (isPosTransfer(line.method) ? line.recordedAmount : 0), 0);
+            const confirmedAmount = finalTotal - pending_transfer_amount;
 
             const comboComponents = new Map<string, Awaited<ReturnType<ProductsService['getComboComponents']>>>();
             const stockProductIds = new Set<number>();
@@ -1559,7 +1570,7 @@ export class SalesService {
                 customer_name: customerName,
                 order_date: new Date(),
                 status: SalesOrderStatus.COMPLETED,
-                payment_status: PaymentStatus.PAID,
+                payment_status: paymentStatus(confirmedAmount, finalTotal),
                 order_source: 'POS',
                 uuid: uuidv4(),
                 vat_rate: Number(dto.vat_rate) || 0,
@@ -1567,7 +1578,7 @@ export class SalesService {
                 discount_amount: normalizedDiscountAmount,
                 shipping_fee: Number(dto.shipping_fee) || 0,
                 total_amount: finalTotal,
-                paid_amount: finalTotal,
+                paid_amount: confirmedAmount,
                 tendered_amount: paymentResolution.totalTendered,
                 change_amount: paymentResolution.changeAmount,
                 note: dto.notes || 'Đơn bán lẻ POS',
@@ -1626,7 +1637,7 @@ export class SalesService {
                         : line.cash_account_id;
                     const trans = manager.getRepository(Transaction).create({
                         type: 'INCOME',
-                        status: 'COMPLETED',
+                        status: isPosTransfer(line.method) ? 'DRAFT' : 'COMPLETED',
                         reference_code: savedOrder.order_code,
                         reference_type: 'SALES',
                         amount: payAmount,
@@ -1674,7 +1685,7 @@ export class SalesService {
                 await manager.getRepository(SalesOrder).save(savedOrder);
             }
             return {
-                order: savedOrder,
+                order: Object.assign(savedOrder, { pending_transfer_amount }),
                 isExisting: false,
                 auditInfo: {
                     itemsSubtotal: finalCalc.itemsSubtotal,
@@ -1696,7 +1707,7 @@ export class SalesService {
             };
         };
 
-        let result: { order: SalesOrder; isExisting: boolean; auditInfo?: any };
+        let result: { order: SalesOrder & { pending_transfer_amount: number }; isExisting: boolean; auditInfo?: any };
         try {
             const runPosTx = () => (
                 this.dataSource?.transaction
@@ -1721,7 +1732,8 @@ export class SalesService {
 
         const resultOrder = result.order;
 
-        if (posCacheKey) {
+        // Re-read pending receipts on retry because accounting may have already processed them.
+        if (posCacheKey && !resultOrder.pending_transfer_amount) {
             this.posIdempotencyCache.set(posCacheKey, { order: resultOrder, expiresAt: Date.now() + 60000 });
         }
 
@@ -2653,7 +2665,32 @@ export class SalesService {
             }
             const order = await orders.findOne({ where: { id }, relations: ['items', 'items.product'] });
             if (!order || !matchesOwner(scope ?? null, order)) throw new NotFoundException('Order Not Found');
-            if (data.customer_id && Number(data.customer_id) !== order.customer_id) {
+            const isCustomerChanged = Boolean(data.customer_id) && (
+                Number(data.customer_id) === -1
+                    ? !(order.customer_id == null && order.customer_name === INTERNAL_PRODUCTION_CUSTOMER_NAME)
+                    : (order.customer_id == null || Number(data.customer_id) !== Number(order.customer_id))
+            );
+            if (isCustomerChanged) {
+                const transRepo = manager?.getRepository<Transaction>('Transaction') ?? this.transRepo;
+                if (transRepo && typeof transRepo.find === 'function') {
+                    const drafts = await transRepo.find({
+                        where: [
+                            { status: 'DRAFT', type: 'INCOME', reference_code: order.order_code },
+                            { status: 'DRAFT', type: 'INCOME', allocations: matchOrderAllocation([order.order_code]) },
+                        ],
+                    });
+                    const draftReceipts = (drafts || []).filter((t: any) => t && t.status === 'DRAFT' && isOrderReceipt(t));
+                    if (draftReceipts.length > 0) {
+                        const hasPending = draftReceipts.some((t: any) => !t.payment_return_reason);
+                        const hasReturned = draftReceipts.some((t: any) => Boolean(t.payment_return_reason));
+                        const msg = hasPending && hasReturned
+                            ? 'Đơn còn khoản thu chờ kế toán xác nhận hoặc bị trả lại. Xử lý khoản thu đó trước khi đổi khách hàng.'
+                            : hasReturned
+                                ? 'Đơn còn khoản thu bị kế toán trả lại. Sửa hoặc xoá khoản đó trước khi đổi khách hàng.'
+                                : 'Đơn còn khoản thu chờ kế toán xác nhận. Xử lý khoản thu đó trước khi đổi khách hàng.';
+                        throw new BadRequestException(msg);
+                    }
+                }
                 await this.assertCustomerScope(actor, data.customer_id);
                 if (Number(data.customer_id) !== -1) {
                     // DEL-SOFT: không đổi đơn sang khách đã ngừng sử dụng (giữ nguyên khách cũ thì vẫn sửa được)
@@ -3876,6 +3913,7 @@ export class SalesService {
             items: publicItems,
             paid_amount: info.paid_amount,
             payment_status: info.payment_status,
+            remaining_amount: info.remaining_amount,
             payments,
             deposit_date: info.deposit_date,
         };

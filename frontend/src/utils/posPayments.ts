@@ -1,5 +1,11 @@
 import { getTodayVNDateString } from './posShiftHelpers.ts';
 
+export const pendingTransferMessage = 'Chuyển khoản: chờ kế toán xác nhận';
+
+export function posCheckoutMessage(pendingAmount: unknown) {
+  return Number(pendingAmount) > 0 ? pendingTransferMessage : 'Đã tạo đơn bán tại quầy.';
+}
+
 export type PosPaymentMethod = 'CASH' | 'TRANSFER' | 'CARD' | 'EWALLET';
 
 export interface PosPaymentDraftLine {

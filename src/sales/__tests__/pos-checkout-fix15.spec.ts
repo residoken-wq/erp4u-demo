@@ -225,6 +225,21 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
       expect(incomeTxs[0].payment_method).toBe('CASH');
     });
 
+    it.each(['TRANSFER', 'BANK_QR', 'VIETQR', 'CHUYEN_KHOAN'])('exports stock and defers %s until approval', async method => {
+      const order = await service.posCheckout({
+        client_request_id: 'REQ-BANK',
+        items: [{ product_id: 101, quantity: 2 }],
+        payments: [{ method, amount: 100000, cash_account_id: 2 }],
+      }, { id: 5 });
+      expect(order).toMatchObject({
+        status: 'COMPLETED', payment_status: 'UNPAID', paid_amount: 0, pending_transfer_amount: 100000,
+      });
+      expect(mockInventoryService.adjustStock).toHaveBeenCalled();
+      expect(savedTransactions.filter(t => t.type === 'INCOME')).toEqual([expect.objectContaining({
+        status: 'DRAFT', payment_method: method, cash_account_id: 2, reference_type: 'SALES', reference_code: order.order_code,
+      })]);
+    });
+
     it('deducts change strictly from CASH line in mixed CASH + TRANSFER split', async () => {
       const order = await service.posCheckout(
         {
@@ -239,7 +254,9 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
       );
 
       expect(order.total_amount).toBe(100000);
-      expect(order.paid_amount).toBe(100000);
+      expect(order).toMatchObject({
+        status: 'COMPLETED', paid_amount: 60000, payment_status: 'PARTIAL_PAID', pending_transfer_amount: 40000,
+      });
       expect(order.tendered_amount).toBe(140000);
       expect(order.change_amount).toBe(40000);
 
@@ -247,8 +264,8 @@ describe('POS Checkout GOLIVE-FIX15 (37-06, 37-07, 37-08)', () => {
       expect(incomeTxs).toHaveLength(2);
       const cashTx = incomeTxs.find((t) => t.payment_method === 'CASH');
       const bankTx = incomeTxs.find((t) => t.payment_method === 'TRANSFER');
-      expect(cashTx?.amount).toBe(60000);
-      expect(bankTx?.amount).toBe(40000);
+      expect(cashTx).toMatchObject({ amount: 60000, status: 'COMPLETED', cash_account_id: 1 });
+      expect(bankTx).toMatchObject({ amount: 40000, status: 'DRAFT', cash_account_id: 2 });
       expect((cashTx?.amount || 0) + (bankTx?.amount || 0)).toBe(100000);
     });
 

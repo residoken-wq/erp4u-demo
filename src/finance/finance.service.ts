@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { PaymentAccess, prepareReceipt } from './payment-access';
+import { isPosTransfer } from './pos-payment-method';
 import { computeOrderReceivableFromPayments, resolveOrderReturnSummaryLoader } from './order-receivable';
 import { isInternalProductionOrder } from '../sales/internal-production-order';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
@@ -446,7 +447,7 @@ export class FinanceService {
         if (!this.cashAccountsService) return rawAccountId ? Number(rawAccountId) : undefined;
         const m = String(paymentMethod || '').toUpperCase();
         const channel: 'CASH' | 'BANK' | 'AUTO' =
-            m.includes('TRANSFER') || m.includes('BANK') || m.includes('QR') || m.includes('CHUYEN')
+            isPosTransfer(m)
                 ? 'BANK'
                 : m === 'CASH' || m.includes('TIEN')
                     ? 'CASH'

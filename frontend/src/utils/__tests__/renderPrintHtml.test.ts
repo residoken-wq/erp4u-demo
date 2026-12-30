@@ -28,6 +28,16 @@ test('counter K80 keeps return QR and change after full payment without requesti
   assert.doesNotMatch(partial, /Tiền thừa|Đã thanh toán đủ/);
 });
 
+test('pending transfer prints actual cash and change without asking for another transfer', () => {
+  const schema = SYSTEM_TEMPLATES.find(t => t.id === 'system:k80-receipt')!.schema;
+  const html = renderPrintHtml(schema, { ...receipt, pending_transfer_amount: 40000, paid_amount: 83000 }, {}, counter);
+  assert.match(html, /Chuyển khoản: chờ kế toán xác nhận/);
+  assert.match(html, /Tiền khách đưa<\/span><b>110\.000 ₫/);
+  assert.match(html, /Tiền thừa<\/span><b>27\.000 ₫/);
+  assert.doesNotMatch(html, /Đã thanh toán đủ|Quét VietQR/);
+  assert.ok(html.includes(qrSvgDataUrl('ERP4U:POS:V1:DEMO-01')));
+});
+
 test('custom K57 without totals still prints counter details only at POS', () => {
   const schema = { ...base, paper: 'K57' as const, rows: [{ id: 'r', columns: [{
     id: 'c', span: 12, blocks: [{ id: 'b', type: 'text' as const, props: { content: 'Demo {{order.order_code}}' } }],

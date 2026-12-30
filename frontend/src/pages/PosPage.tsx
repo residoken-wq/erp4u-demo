@@ -32,6 +32,7 @@ import {
     PosPaymentMethod,
     PosPromotionOption,
     computePosPaymentBreakdown,
+    posCheckoutMessage,
     evaluatePosPromotion,
     parsePosTotalChangedError,
     refreshCartPrices,
@@ -538,7 +539,7 @@ const PosPage: React.FC = () => {
             const res = await api.post('/sales/pos/checkout', payload, {
                 headers: { 'x-client-request-id': clientRequestId },
             });
-            message.success('Thanh toán POS thành công!');
+            message.success(posCheckoutMessage(res.data.pending_transfer_amount));
             checkoutAttempt.current = null;
             setCart([]);
             setSelectedCustomer(null);

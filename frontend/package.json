@@ -232,7 +232,8 @@
     "src/utils/__tests__/payFix.test.ts",
     "src/utils/__tests__/pooledPoDetail.test.ts",
     "src/utils/__tests__/poUpdatePayload.test.ts",
-    "src/utils/__tests__/poolLastReceipt.test.ts"
+    "src/utils/__tests__/poolLastReceipt.test.ts",
+    "src/utils/__tests__/accountingPeriodLockError.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

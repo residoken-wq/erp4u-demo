@@ -4,7 +4,7 @@ import PrivateImage from '../components/common/PrivateImage';
 import { PrintButton } from '../components/QuotationTemplate';
 import React, { useEffect, useRef, useState } from 'react';
 import { portalHeader } from '../utils/portalOrder';
-import { isValidPortalContactFormat, needsStaffConfirmation, portalProductName, portalStatus } from '../utils/portalQuote';
+import { isValidPortalContactFormat, needsStaffConfirmation, portalPaymentStatusLabel, portalProductName, portalStatus, resolvePortalPaymentState } from '../utils/portalQuote';
 import { formatCurrencyVND } from '../utils/alertsHelper';
 import './PortalQuotePage.css';
 import SafeHtml from '../components/common/SafeHtml';
@@ -55,10 +55,11 @@ function renderPortalPaymentKind(payment: PortalPayment) {
 }
 
 function renderPortalPaymentStatus(payment: PortalPayment) {
-    if (payment.status === 'DRAFT') return <Tag color="warning">Chờ thanh toán</Tag>;
-    if (payment.status === 'CANCELLED') return <Tag color="default">Đã hủy</Tag>;
-    if (isPortalRefund(payment)) return <Tag color="red">Đã hoàn</Tag>;
-    return <Tag color="success">Đã thu</Tag>;
+    const label = portalPaymentStatusLabel(payment);
+    if (payment.status === 'DRAFT') return <Tag color="warning">{label}</Tag>;
+    if (payment.status === 'CANCELLED') return <Tag color="default">{label}</Tag>;
+    if (isPortalRefund(payment)) return <Tag color="red">{label}</Tag>;
+    return <Tag color="success">{label}</Tag>;
 }
 
 function portalPaymentAmountColor(payment: PortalPayment) {
@@ -1188,18 +1189,14 @@ const PortalQuote: React.FC = () => {
                         {/* --- PAYMENT HISTORY & QR --- */}
                         <Card title={<span><DollarOutlined /> Thanh Toán & Lịch Sử</span>} size="small" style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
                             {(() => {
-                                const totalAmount = resolveOrderDisplayTotals(data).totalAmount;
-                                const depositAmount = Math.round(Number(data.deposit_amount) || 0);
-                                const paidAmount = Math.round(Number(data.paid_amount) || 0);
-                                const remaining = Math.max(0, totalAmount - paidAmount);
+                                const {
+                                    visiblePayments,
+                                    pendingDrafts,
+                                    pendingAmount,
+                                    remaining,
+                                    qrAmount,
+                                } = resolvePortalPaymentState(data);
 
-                                let qrAmount = totalAmount;
-                                if (depositAmount > 0 && paidAmount === 0) {
-                                    qrAmount = depositAmount;
-                                } else if (paidAmount > 0) {
-                                    qrAmount = remaining > 0 ? remaining : 0;
-                                }
-                                
                                 const sellerBankName = bankInfo.bankName || '';
                                 const sellerBankAccount = bankInfo.bankAccount || '';
                                 const sellerBankHolder = bankInfo.bankHolder || '';
@@ -1216,121 +1213,113 @@ const PortalQuote: React.FC = () => {
                                         ? <img src={src} alt="VietQR" style={style} />
                                         : <div style={{ fontSize: 12, color: '#d48806' }}>{VIETQR_UNSUPPORTED_NOTE}</div>
                                 );
-                                
-                                const pendingDrafts = (data.payments || []).filter((p: any) => p.status === 'DRAFT');
-                                const hasPayments = data.payments && data.payments.length > 0;
 
-                                // 1. Có thanh toán nháp (trạng thái khác Đã thu / Hoàn tất) -> CHỈ hiển thị mã QR cho các đợt này
-                                if (pendingDrafts.length > 0) {
-                                    return (
-                                        <div style={{ textAlign: 'center', marginBottom: 20, padding: 10, background: '#fcfcfc', borderRadius: 8 }}>
-                                            <div style={{ fontSize: 12, color: '#999', marginBottom: 8 }}>Quét mã để thanh toán</div>
-                                            {pendingDrafts.map((draft: any) => {
-                                                const roundedDraftAmount = roundVietQRAmount(draft.amount);
-                                                return (
-                                                <div key={draft.id} style={{ marginBottom: 12, padding: 12, border: '1px solid #faad14', borderRadius: 8, background: '#fffbe6' }}>
-                                                    <div style={{ color: '#d46b08', fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>YÊU CẦU THANH TOÁN</div>
-                                                    {renderQr(buildVietQRImageSrc(rawBankCode, sellerBankAccount, { amount: roundedDraftAmount, addInfo: data.order_code }), { width: 160, borderRadius: 6 })}
-                                                    <div style={{ marginTop: 8, fontSize: 13, textAlign: 'left', lineHeight: '1.6', background: '#fff', padding: '8px 12px', borderRadius: 6, border: '1px solid #ffe58f' }}>
-                                                        <div>Số tiền: <b style={{ color: '#cf1322', fontSize: 15 }}>{roundedDraftAmount.toLocaleString()}đ</b></div>
-                                                        {draft.description && <div>Nội dung CK: <b>{draft.description}</b></div>}
-                                                    </div>
-                                                </div>
-                                                );
-                                            })}
-                                            {bankDetails}
+                                const pendingBlock = pendingDrafts.length > 0 ? (
+                                    <div style={{ marginBottom: 14, padding: 12, border: '1px solid #ffe58f', borderRadius: 8, background: '#fffbe6' }}>
+                                        <div style={{ color: '#d46b08', fontWeight: 700, marginBottom: 6, fontSize: 13 }}>
+                                            Đang chờ xác nhận ({pendingAmount.toLocaleString()}đ)
                                         </div>
-                                    );
-                                }
+                                        {pendingDrafts.map((draft: any, idx: number) => (
+                                            <div key={draft.id ?? idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, padding: '2px 0' }}>
+                                                <span>{formatVnDate(draft.date || draft.created_at)} · <Tag color="warning">Đang chờ xác nhận</Tag></span>
+                                                <b style={{ color: '#d46b08' }}>{Math.round(Number(draft.amount) || 0).toLocaleString()}đ</b>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : null;
 
-                                // 2. Đã có các đợt thanh toán và tất cả đều đã Hoàn tất / Đã thu -> KHÔNG hiển thị mã QR
-                                if (hasPayments) {
-                                    return (
+                                let qrSection: React.ReactNode = null;
+                                if (remaining <= 0 && visiblePayments.length > 0) {
+                                    qrSection = (
                                         <div style={{ textAlign: 'center', margin: '10px 0 20px', padding: '16px 12px', background: '#f6ffed', borderRadius: 8, border: '1px solid #b7eb8f' }}>
                                             <CheckCircleOutlined style={{ fontSize: 28, color: '#52c41a', marginBottom: 4 }} />
                                             <div style={{ fontWeight: 600, color: '#389e0d', fontSize: 14 }}>
-                                                {remaining <= 0 ? 'Đã hoàn tất thanh toán' : 'Đã xác nhận các đợt thanh toán'}
+                                                Đã hoàn tất thanh toán
                                             </div>
                                             <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>
-                                                {remaining <= 0 
-                                                    ? 'Đơn hàng đã được thanh toán đầy đủ.' 
-                                                    : 'Hiện chưa có yêu cầu thanh toán đợt tiếp theo.'}
+                                                Đơn hàng đã được thanh toán đầy đủ.
                                             </div>
                                         </div>
                                     );
-                                }
-
-                                // 3. Đơn hàng mới tinh chưa có bất kỳ thanh toán nào
-                                if (remaining > 0) {
-                                    return (
+                                } else if (qrAmount > 0) {
+                                    const roundedQrAmount = roundVietQRAmount(qrAmount);
+                                    qrSection = (
                                         <div style={{ textAlign: 'center', marginBottom: 20, padding: 10, background: '#fcfcfc', borderRadius: 8 }}>
-                                            <div style={{ fontSize: 12, color: '#999', marginBottom: 8 }}>Quét mã để thanh toán</div>
-                                            {renderQr(buildVietQRImageSrc(rawBankCode, sellerBankAccount, { amount: roundVietQRAmount(qrAmount), addInfo: data.order_code }), { width: 160 })}
+                                            <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>Quét mã để thanh toán</div>
+                                            <div style={{ fontSize: 13, fontWeight: 700, color: '#389e0d', marginBottom: 8 }}>
+                                                Còn phải trả: {roundedQrAmount.toLocaleString()}đ
+                                            </div>
+                                            {renderQr(buildVietQRImageSrc(rawBankCode, sellerBankAccount, { amount: roundedQrAmount, addInfo: data.order_code }), { width: 160 })}
                                             {bankDetails}
                                         </div>
                                     );
                                 }
 
-                                return null;
+                                return (
+                                    <>
+                                        {pendingBlock}
+                                        {qrSection}
+
+                                        <Divider orientation="left" style={{ fontSize: 12, color: '#bbb' }}>Chi tiết giao dịch</Divider>
+
+                                        {visiblePayments.length > 0 ? (
+                                            isMobile ? (
+                                                <List dataSource={visiblePayments as PortalPayment[]} renderItem={(r: PortalPayment) => {
+                                                    return (
+                                                        <div style={{ padding: '10px 0', borderBottom: '1px dashed #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                            <div>
+                                                                <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>{formatVnDate(r.date || r.created_at)}</div>
+                                                                <Space size={4} wrap>
+                                                                    {renderPortalPaymentKind(r)}
+                                                                    {renderPortalPaymentStatus(r)}
+                                                                </Space>
+                                                            </div>
+                                                            <div style={{ fontWeight: 700, fontSize: 14, color: portalPaymentAmountColor(r) }}>
+                                                                {Number(r.amount).toLocaleString()}đ
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                }} />
+                                            ) : (
+                                                <Table scroll={{ x: "max-content" }}
+                                                    dataSource={visiblePayments as PortalPayment[]}
+                                                    rowKey="id"
+                                                    pagination={false}
+                                                    size="small"
+                                                    columns={[
+                                                        { 
+                                                            title: 'Ngày', 
+                                                            width: 100,
+                                                            render: (r: any) => formatVnDate(r.date || r.created_at) 
+                                                        },
+                                                        {
+                                                            title: 'Loại',
+                                                            render: (_, payment: PortalPayment) => renderPortalPaymentKind(payment),
+                                                        },
+                                                        {
+                                                            title: 'Trạng thái',
+                                                            width: 150,
+                                                            render: (_, payment: PortalPayment) => renderPortalPaymentStatus(payment),
+                                                        },
+                                                        { 
+                                                            title: 'Số tiền', 
+                                                            align: 'right' as const, 
+                                                            width: 120,
+                                                            render: (r: PortalPayment) => (
+                                                                <b style={{ color: portalPaymentAmountColor(r) }}>
+                                                                    {Number(r.amount).toLocaleString()}
+                                                                </b>
+                                                            ) 
+                                                        },
+                                                    ]}
+                                                />
+                                            )
+                                        ) : (
+                                            <Empty description="Chưa có giao dịch nào" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                                        )}
+                                    </>
+                                );
                             })()}
-
-                            <Divider orientation="left" style={{ fontSize: 12, color: '#bbb' }}>Chi tiết giao dịch</Divider>
-
-                            {data.payments && data.payments.length > 0 ? (
-                                isMobile ? (
-                                    <List dataSource={data.payments} renderItem={(r: PortalPayment) => {
-                                        return (
-                                            <div style={{ padding: '10px 0', borderBottom: '1px dashed #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                <div>
-                                                    <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>{formatVnDate(r.date || r.created_at)}</div>
-                                                    <Space size={4} wrap>
-                                                        {renderPortalPaymentKind(r)}
-                                                        {renderPortalPaymentStatus(r)}
-                                                    </Space>
-                                                </div>
-                                                <div style={{ fontWeight: 700, fontSize: 14, color: portalPaymentAmountColor(r) }}>
-                                                    {Number(r.amount).toLocaleString()}đ
-                                                </div>
-                                            </div>
-                                        );
-                                    }} />
-                                ) : (
-                                    <Table scroll={{ x: "max-content" }}
-                                        dataSource={data.payments}
-                                        rowKey="id"
-                                        pagination={false}
-                                        size="small"
-                                        columns={[
-                                            { 
-                                                title: 'Ngày', 
-                                                width: 100,
-                                                render: (r: any) => formatVnDate(r.date || r.created_at) 
-                                            },
-                                            {
-                                                title: 'Loại',
-                                                render: (_, payment: PortalPayment) => renderPortalPaymentKind(payment),
-                                            },
-                                            {
-                                                title: 'Trạng thái',
-                                                width: 130,
-                                                render: (_, payment: PortalPayment) => renderPortalPaymentStatus(payment),
-                                            },
-                                            { 
-                                                title: 'Số tiền', 
-                                                align: 'right' as const, 
-                                                width: 120,
-                                                render: (r: PortalPayment) => (
-                                                    <b style={{ color: portalPaymentAmountColor(r) }}>
-                                                        {Number(r.amount).toLocaleString()}
-                                                    </b>
-                                                ) 
-                                            },
-                                        ]}
-                                    />
-                                )
-                            ) : (
-                                <Empty description="Chưa có giao dịch nào" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-                            )}
                         </Card>
                     </Col>
                 </Row>

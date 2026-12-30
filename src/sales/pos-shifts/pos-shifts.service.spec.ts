@@ -487,6 +487,24 @@ describe('PosShiftsService', () => {
   });
 
   describe('getSummary & closeShift', () => {
+    it('closes with pending transfers and keeps cash unchanged after approval', async () => {
+      const { service, state } = createHarness();
+      const { shift } = await service.openShift({ opening_cash: 100000 }, cashierA);
+      const bank = { id: 10, pos_shift_id: shift.id, type: 'INCOME', reference_type: 'SALES',
+        payment_method: 'BANK_QR', cash_account_id: 2, status: 'DRAFT', amount: 80000 };
+      state.transactions.push(bank, { ...bank, id: 11, status: 'CANCELLED' });
+      expect(await service.getSummary(shift.id, cashierA)).toMatchObject({
+        revenue_by_method: { transfer: 0, pending_transfer: 80000, total: 0 }, expected_cash: 100000,
+      });
+      const closed = await service.closeShift(shift.id, { actual_cash: 100000, close_request_key: 'demo' }, cashierA);
+      expect(closed.difference_amount).toBe(0);
+      bank.status = 'COMPLETED';
+      expect(await service.getSummary(shift.id, cashierA)).toMatchObject({
+        revenue_by_method: { transfer: 80000, pending_transfer: 0, total: 80000 },
+        expected_cash: 100000, cash_sales_total: 0, refund_available_cash: 100000,
+      });
+    });
+
     it('uses only completed documents posted to the shift drawer for quick refunds', async () => {
       const { service, state, entityManager } = createHarness({
         cashAccounts: [
@@ -555,6 +573,7 @@ describe('PosShiftsService', () => {
       expect(summary.revenue_by_method).toEqual({
         cash: 300000,
         transfer: 150000,
+        pending_transfer: 0,
         other: 0,
         total: 450000,
       });

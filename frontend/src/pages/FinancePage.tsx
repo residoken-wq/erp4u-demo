@@ -182,18 +182,29 @@ const FinancePage: React.FC = () => {
     const [selectedTransaction, setSelectedTransaction] = useState<any>(null);
     const [loadedMonth, setLoadedMonth] = useState<string>();
     const transactionId = params.get('transaction');
+    const monthParam = params.get('month');
     const closeTransaction = () => setSelectedTransaction(null);
+
+    useEffect(() => {
+        if (monthParam && /^\d{4}-\d{2}$/.test(monthParam) && filterMonth.format('YYYY-MM') !== monthParam) {
+            setFilterMonth(dayjs(`${monthParam}-01`));
+        }
+    }, [monthParam]);
 
     // Xử lý ?transaction= đúng một lần rồi xoá khỏi URL, để lần tải lại sau không mở lại phiếu.
     useEffect(() => {
-        if (transactionId === null || loadedMonth !== filterMonth.format('YYYY-MM')) return;
+        const expectedMonth = monthParam && /^\d{4}-\d{2}$/.test(monthParam)
+            ? monthParam
+            : filterMonth.format('YYYY-MM');
+        if (transactionId === null || loadedMonth !== expectedMonth) return;
         const match = transactions.find(row => String(row.id) === transactionId);
         if (match) setSelectedTransaction(match);
         else message.info('Không tìm thấy phiếu trong tháng đang xem.');
         const next = new URLSearchParams(params);
         next.delete('transaction');
+        next.delete('month');
         setParams(next, { replace: true });
-    }, [transactionId, transactions, loadedMonth, filterMonth]);
+    }, [transactionId, monthParam, transactions, loadedMonth, filterMonth]);
 
     // --- EXPENSE APPROVE & PRINT STATE ---
     const [expenseStatusFilter, setExpenseStatusFilter] = useState<'ALL' | 'DRAFT' | 'COMPLETED' | 'ACCOUNTING' | 'LOGISTICS'>('ALL');

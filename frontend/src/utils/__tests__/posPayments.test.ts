@@ -2,6 +2,7 @@ import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computePosPaymentBreakdown,
+  posCheckoutMessage,
   evaluatePosPromotion,
   isCashPaymentMethod,
   parsePosTotalChangedError,
@@ -12,6 +13,11 @@ import {
 } from '../posPayments.ts';
 
 describe('POS Multi-Payment & Change Helpers', () => {
+  it('shows the accounting notice only for a pending transfer', () => {
+    assert.equal(posCheckoutMessage('40000'), 'Chuyển khoản: chờ kế toán xác nhận');
+    assert.doesNotMatch(posCheckoutMessage(0), /chờ xác nhận|chờ kế toán/);
+  });
+
   it('identifies CASH method case-insensitively', () => {
     assert.equal(isCashPaymentMethod('CASH'), true);
     assert.equal(isCashPaymentMethod(' cash '), true);

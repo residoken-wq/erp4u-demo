@@ -1,5 +1,72 @@
+import { resolveOrderDisplayTotals } from './orderMoneyDisplay.ts';
+
 export function needsStaffConfirmation(quote: { is_design_order?: boolean; has_verification_contact?: boolean }) {
     return !quote.is_design_order && quote.has_verification_contact === false;
+}
+
+export interface PortalPaymentLike {
+    id?: number;
+    date?: string;
+    created_at?: string;
+    amount?: number | string | null;
+    type?: string;
+    payment_kind?: string;
+    status?: string;
+    payment_return_reason?: string | null;
+}
+
+export function isReturnedPortalPayment(payment: PortalPaymentLike | null | undefined): boolean {
+    if (!payment || payment.status !== 'DRAFT') return false;
+    const reason = payment.payment_return_reason;
+    return typeof reason === 'string' ? reason.trim().length > 0 : Boolean(reason);
+}
+
+export function filterVisiblePortalPayments<T extends PortalPaymentLike>(payments: readonly T[] | null | undefined): T[] {
+    if (!Array.isArray(payments)) return [];
+    return payments.filter(p => !isReturnedPortalPayment(p));
+}
+
+export function portalPaymentStatusLabel(payment: PortalPaymentLike): string {
+    if (payment.status === 'DRAFT') return 'Đang chờ xác nhận';
+    if (payment.status === 'CANCELLED') return 'Đã hủy';
+    if (payment.payment_kind === 'REFUND' || payment.type === 'EXPENSE') return 'Đã hoàn';
+    return 'Đã thu';
+}
+
+export function resolvePortalPaymentState(data: any) {
+    const visiblePayments = filterVisiblePortalPayments<PortalPaymentLike>(data?.payments);
+    const pendingDrafts = visiblePayments.filter(
+        p => p?.status === 'DRAFT' && p?.type !== 'EXPENSE' && p?.payment_kind !== 'REFUND',
+    );
+    const pendingAmount = Math.round(
+        pendingDrafts.reduce((sum, p) => sum + Math.max(0, Number(p?.amount) || 0), 0),
+    );
+    const totalAmount = resolveOrderDisplayTotals(data || {}).totalAmount;
+    const paidAmount = Math.round(Number(data?.paid_amount) || 0);
+    const depositAmount = Math.round(Number(data?.deposit_amount) || 0);
+    // Máy chủ đã trừ hàng trả; không đòi lại tiền của phần khách đã trả hàng.
+    const serverRemaining = data?.remaining_amount == null ? Infinity : Math.round(Number(data.remaining_amount) || 0);
+    const remaining = Math.max(0, Math.min(totalAmount - paidAmount, serverRemaining));
+    const payableAfterPending = Math.max(0, remaining - pendingAmount);
+
+    let qrAmount = payableAfterPending;
+    if (payableAfterPending <= 0 || data?.status === 'CANCELLED') {
+        qrAmount = 0;
+    } else if (pendingAmount === 0 && paidAmount === 0 && depositAmount > 0) {
+        qrAmount = Math.min(depositAmount, payableAfterPending);
+    }
+
+    return {
+        visiblePayments,
+        pendingDrafts,
+        pendingAmount,
+        totalAmount,
+        paidAmount,
+        depositAmount,
+        remaining,
+        payableAfterPending,
+        qrAmount,
+    };
 }
 
 interface PortalItem {

@@ -150,6 +150,12 @@ export function matchOrderAllocation(codes: string[]) {
     );
 }
 
+export function isReturnedDraftPayment(payment: Partial<Transaction> | null | undefined): boolean {
+    if (!payment || payment.status !== 'DRAFT') return false;
+    const reason = payment.payment_return_reason;
+    return typeof reason === 'string' ? reason.trim().length > 0 : Boolean(reason);
+}
+
 export function findPortalOrderPayments(repo: Repository<Transaction>, code: string) {
     const reference_type = In([
         'SALES', 'SALES_REFUND', 'SALES_RETURN_REFUND',
@@ -161,7 +167,7 @@ export function findPortalOrderPayments(repo: Repository<Transaction>, code: str
             { reference_type, allocations: matchOrderAllocation([code]) },
         ],
         order: { date: 'DESC', id: 'DESC' },
-    }).then(rows => rows.filter(row => !row.is_external_order && !(row.status === 'DRAFT' && Boolean(row.payment_return_reason))));
+    }).then(rows => rows.filter(row => !row.is_external_order && !isReturnedDraftPayment(row)));
 }
 
 export async function findOrderPayments(
