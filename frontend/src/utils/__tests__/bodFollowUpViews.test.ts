@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import dayjs from 'dayjs';
 import {
+    bodSalesParams,
     BOD_ALL_TIME_LABEL,
     BOD_ALL_TIME_TOOLTIP,
     bodYearPeriodLabel,
@@ -336,4 +337,11 @@ test('calculateOrderNetAmount trừ returned_amount khớp với calculateOrderD
     assert.equal(totalPaid, 650_000);
     assert.equal(totalDebt, 700_000);
     assert.equal(totalRevenue - totalPaid, totalDebt);
+});
+
+test('BOD requests exactly the sales statuses displayed by both tabs', () => {
+    assert.deepEqual(bodSalesParams.status.split(',').sort(), [
+        'DEPOSITED', 'SAMPLE_APPROVED', 'IN_PRODUCTION', 'MANUFACTURING_COMPLETED', 'PLANNED',
+        'PARTIAL_DELIVERY', 'COMPLETED', 'QUOTATION', 'SO_PENDING', 'SO_CONFIRMED',
+    ].sort());
 });

@@ -75,10 +75,21 @@ describe('SalesService.findPage vs SalesPage', () => {
             leftJoin() { return this; }
             groupBy() { this.grouped = true; return this; }
             setFindOptions() { return this; }
-            orderBy() { return this; }
+            dayDirection?: string;
+            orderBy(field: string, dir: string) {
+                if (field === 'owner.id') return this.addOrderBy(field, dir); // KPI batch
+                expect(field).toBe('CAST(owner.order_date AS date)');
+                this.dayDirection = dir;
+                return this;
+            }
             addOrderBy(field: string, dir: string) {
                 expect(field).toBe('owner.id');
-                this.rows = [...this.rows].sort((a, b) => dir === 'DESC' ? b.id - a.id : a.id - b.id);
+                if (this.dayDirection) expect(dir).toBe(this.dayDirection);
+                this.rows = [...this.rows].sort((a, b) => {
+                    const day = this.dayDirection ? a.order_date.toISOString().slice(0, 10)
+                        .localeCompare(b.order_date.toISOString().slice(0, 10)) : 0;
+                    return (day || a.id - b.id) * (dir === 'DESC' ? -1 : 1);
+                });
                 return this;
             }
             offset(n: number) { this.offsetN = n; return this; }
@@ -123,6 +134,19 @@ describe('SalesService.findPage vs SalesPage', () => {
         return { service, progress, detailIds };
     }
 
+    it('orders by calendar day then id before pagination, ignoring POS time', async () => {
+        const { service } = make([
+            { ...order(2, 'DEPOSITED'), order_date: new Date('2026-02-01T00:00:00Z') },
+            { ...order(1, 'DEPOSITED'), order_date: new Date('2026-02-01T15:00:00Z') },
+            { ...order(3, 'DEPOSITED'), order_date: new Date('2026-01-31T12:00:00Z') },
+        ]);
+        expect((await service.findAll(actor)).map(o => o.id)).toEqual([2, 1, 3]);
+        for (const [sort, ids] of [['order_date:desc', [2, 1]], ['order_date:asc', [3, 1]]] as const) {
+            const page = await service.findPage(parseSalesPageQuery({ page: '1', page_size: '2', sort, with_kpi: '0' }), actor);
+            expect(page.items.map(o => o.id)).toEqual(ids);
+        }
+    });
+
     it.each([
         {}, { page: '3' }, { page: '99' }, { group: 'DELIVERED' }, { group: 'PROCESSING', source: 'WEBSITE' },
         { status: 'CANCELLED,QUOTATION' }, { group: 'PROCESSING', status: 'COMPLETED' },
@@ -132,7 +156,7 @@ describe('SalesService.findPage vs SalesPage', () => {
         const { service, detailIds, progress } = make();
         const filter = parseSalesPageQuery({ page: '1', page_size: '2', sort: 'id:desc', ...raw });
         const legacy = await service.findAll(actor);
-        const expected = salesPageFrontend([...legacy].reverse(), filter);
+        const expected = salesPageFrontend([...legacy].sort((a, b) => b.id - a.id), filter);
         const ids = expected.ids.slice((filter.page - 1) * 2, filter.page * 2);
         progress.mockClear();
         const { items, ...summary } = await service.findPage(filter, actor);

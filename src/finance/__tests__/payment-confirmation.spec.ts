@@ -421,6 +421,12 @@ it('SALES:view chỉ xem được khoản thu SALES của đơn, không lộ phi
         }),
     };
     const orderRepo = {
+        createQueryBuilder: () => ({
+            orderBy() { return this; },
+            addOrderBy() { return this; },
+            setFindOptions() { return this; },
+            getMany: () => orderRepo.find(),
+        }),
         find: jest.fn().mockResolvedValue([{ id: 1, order_code: 'SO-DEMO', total_amount: 1000, paid_amount: 0 }]),
         findOne: jest.fn().mockResolvedValue({ id: 1, order_code: 'SO-DEMO', total_amount: 1000, paid_amount: 0 }),
     };
@@ -557,6 +563,12 @@ describe('PAY-CONFIRM-2: chuyển thừa, phiếu COD, nhãn trả lại và nh�
             }),
         };
         const orderRepo = {
+            createQueryBuilder: () => ({
+                orderBy() { return this; },
+                addOrderBy() { return this; },
+                setFindOptions() { return this; },
+                getMany: () => orderRepo.find(),
+            }),
             find: jest.fn().mockResolvedValue([
                 { id: 1, order_code: 'SO-PEND', total_amount: 1000, paid_amount: 0 },
                 { id: 2, order_code: 'SO-RET', total_amount: 1000, paid_amount: 0 },
