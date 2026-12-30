@@ -204,7 +204,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/UploadPage.tsx:202',
             'frontend/src/pages/UploadPage.tsx:216',
             'src/upload/upload.controller.ts:295',
-            'src/upload/upload.service.ts:1983',
+            'src/upload/upload.service.ts:1996',
             'frontend/src/components/ExcelUploadModal.tsx:344',
             'src/upload/upload.service.ts:711',
         ],

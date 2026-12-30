@@ -31,7 +31,9 @@ import {
   PurchaseReturnType,
   PooledChildPoSummary,
   allocatePooledReturnByChildPo,
+  buildPooledChildItemOptions,
   computeDisplayReturnableQty,
+  formatPooledChildItemLabel,
   round2,
   validateMaterialReturnDraftSelection,
   validateVendorReturnDraftSelection,
@@ -50,12 +52,16 @@ interface VendorLineState {
   child_po_id: number | null;
   child_po_code: string | null;
   po_item_id: number | null;
+  has_fixed_po_item: boolean;
   material_id: number | null;
   product_id: number | null;
   received_quantity: number;
   committed_quantity: number;
+  receipt_returnable_quantity: number;
   returnable_quantity: number;
+  receipt_unit_price: number;
   unit_price: number;
+  po_unit_price: number;
   warehouse_code: string;
   packing_data?: any;
   selected: boolean;
@@ -209,6 +215,8 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
                       Number(it.received_quantity || 0),
                       Number(it.committed_quantity || 0),
                     );
+              const receiptUnitPrice = Number(it.unit_price || 0);
+              const poUnitPrice = Number(it.po_unit_price || 0);
               return {
                 key: `gri-${it.goods_receipt_item_id}`,
                 label: name,
@@ -220,12 +228,16 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
                 child_po_id: it.child_po_id || null,
                 child_po_code: it.child_po_code || null,
                 po_item_id: it.po_item_id || null,
+                has_fixed_po_item: Boolean(it.po_item_id),
                 material_id: it.material_id || null,
                 product_id: it.product_id || null,
                 received_quantity: Number(it.received_quantity || 0),
                 committed_quantity: Number(it.committed_quantity || 0),
+                receipt_returnable_quantity: returnableQty,
                 returnable_quantity: returnableQty,
-                unit_price: Number(it.unit_price || 0),
+                receipt_unit_price: receiptUnitPrice,
+                unit_price: receiptUnitPrice || poUnitPrice,
+                po_unit_price: poUnitPrice,
                 warehouse_code: it.default_warehouse_code || 'KHO_NPL',
                 packing_data: it.packing_data || null,
                 selected: Boolean(goodsReceiptId && returnableQty > 0),
@@ -580,52 +592,83 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
               },
               {
                 title: 'Phiếu nhập / PO con',
-                width: 170,
-                render: (_: any, r: VendorLineState) => (
-                  <div>
-                    <Tag color="blue">{r.goods_receipt_code}</Tag>
-                    {metaInfo?.is_pooled && (
-                      <div style={{ marginTop: 2 }}>
-                        <Select
-                          size="small"
-                          style={{ width: '100%' }}
-                          value={r.child_po_id ?? undefined}
-                          placeholder="Chọn PO con..."
-                          disabled={Boolean(r.po_item_id)}
-                          onChange={(val) => {
-                            const foundChild = childPosList.find(
-                              (c) => c.id === val,
-                            );
-                            const matchedPoItem = (foundChild?.items || []).find(
-                              (it: any) =>
-                                (r.material_id &&
-                                  it.material_id === r.material_id) ||
-                                (r.product_id && it.product_id === r.product_id),
-                            );
-                            setVendorLines((prev) =>
-                              prev.map((x) =>
-                                x.key === r.key
-                                  ? {
-                                      ...x,
-                                      child_po_id: val,
-                                      child_po_code:
-                                        foundChild?.po_code || null,
-                                      po_item_id:
-                                        matchedPoItem?.po_item_id || null,
-                                    }
-                                  : x,
-                              ),
-                            );
-                          }}
-                          options={childPosList.map((c) => ({
-                            value: c.id,
-                            label: c.po_code,
-                          }))}
-                        />
-                      </div>
-                    )}
-                  </div>
-                ),
+                width: 210,
+                render: (_: any, r: VendorLineState) => {
+                  const childOptions = metaInfo?.is_pooled
+                    ? buildPooledChildItemOptions(r, childPosList)
+                    : [];
+                  const selectOptions =
+                    r.has_fixed_po_item &&
+                    r.po_item_id &&
+                    !childOptions.some((o) => o.value === r.po_item_id)
+                      ? [
+                          {
+                            value: r.po_item_id,
+                            label: formatPooledChildItemLabel(
+                              r.child_po_code || `PO #${r.child_po_id}`,
+                              r.unit_price,
+                            ),
+                          },
+                          ...childOptions,
+                        ]
+                      : childOptions;
+                  return (
+                    <div>
+                      <Tag color="blue">{r.goods_receipt_code}</Tag>
+                      {metaInfo?.is_pooled && (
+                        <div style={{ marginTop: 2 }}>
+                          <Select
+                            size="small"
+                            style={{ width: '100%' }}
+                            value={r.po_item_id ?? undefined}
+                            placeholder="Chọn PO con & đơn giá..."
+                            disabled={r.has_fixed_po_item}
+                            onChange={(val) => {
+                              const picked = childOptions.find(
+                                (o) => o.value === Number(val),
+                              );
+                              if (!picked) return;
+                              setVendorLines((prev) =>
+                                prev.map((x) => {
+                                  if (x.key !== r.key) return x;
+                                  const nextReturnable =
+                                    picked.received_quantity > 0
+                                      ? Math.min(
+                                          x.receipt_returnable_quantity,
+                                          picked.returnable_quantity,
+                                        )
+                                      : x.receipt_returnable_quantity;
+                                  const nextQty = x.selected
+                                    ? Math.min(
+                                        x.quantity > 0 ? x.quantity : nextReturnable,
+                                        nextReturnable,
+                                      )
+                                    : 0;
+                                  return {
+                                    ...x,
+                                    child_po_id: picked.child_po_id,
+                                    child_po_code: picked.child_po_code,
+                                    po_item_id: picked.po_item_id,
+                                    unit_price:
+                                      x.receipt_unit_price > 0
+                                        ? x.receipt_unit_price
+                                        : picked.unit_price,
+                                    returnable_quantity: nextReturnable,
+                                    quantity: nextQty,
+                                  };
+                                }),
+                              );
+                            }}
+                            options={selectOptions.map((o) => ({
+                              value: o.value,
+                              label: o.label,
+                            }))}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                },
               },
               {
                 title: 'Mặt hàng',
@@ -639,6 +682,13 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
                     )}
                   </div>
                 ),
+              },
+              {
+                title: 'Đơn giá',
+                dataIndex: 'unit_price',
+                width: 105,
+                align: 'right',
+                render: (v: number) => `${Number(v || 0).toLocaleString('vi-VN')} ₫`,
               },
               {
                 title: 'Đã nhập',

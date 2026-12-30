@@ -107,6 +107,7 @@ export function buildSyncedPackingList(
     if (isPooled) {
         const savedMap = aggregatePackingMap(savedPacking || [], baseTime);
         const childMap = aggregatePackingMap(childAggregatedPacking || [], baseTime);
+        const usedIds = new Set<string | number>();
 
         return listItems.map((item: any, idx: number) => {
             const matName = getPoItemDisplayName(item);
@@ -117,20 +118,29 @@ export function buildSyncedPackingList(
             const saved = (idKey && savedMap.get(idKey)) || (nameKey && savedMap.get(nameKey));
             const child = (idKey && childMap.get(idKey)) || (nameKey && childMap.get(nameKey));
             const source = child || saved;
+            const poItemId = item?.id ?? null;
+
+            let rowId: string | number = source?.id || (baseTime + idx);
+            while (usedIds.has(rowId)) {
+                rowId = typeof rowId === 'number' ? rowId + 1 : `${rowId}-${idx}`;
+            }
+            usedIds.add(rowId);
 
             if (source) {
                 return {
                     ...source,
-                    id: source.id || (baseTime + idx),
+                    id: rowId,
                     po_form_code: source.po_form_code !== undefined ? source.po_form_code : (idx + 1),
+                    ...(poItemId != null ? { po_item_id: poItemId } : {}),
                     material_name: matName || source.material_name,
                     material_id: matId || source.material_id,
                     quantity: item.quantity !== undefined ? item.quantity : source.quantity,
                 };
             }
             return {
-                id: baseTime + idx,
+                id: rowId,
                 po_form_code: idx + 1,
+                ...(poItemId != null ? { po_item_id: poItemId } : {}),
                 material_name: matName,
                 material_id: matId,
                 quantity: item.quantity,

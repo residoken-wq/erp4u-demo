@@ -417,7 +417,7 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
                                 renderItem={(item) => (
                                     <List.Item>
                                         <Text type="warning">
-                                            [Dòng {item.row}] {item.code ? `[${item.code}] ` : ''}{item.warning}
+                                            [Dòng {item.row}] {item.code ? `[${item.code}] ` : ''}{item.warning || item.message}
                                         </Text>
                                     </List.Item>
                                 )}

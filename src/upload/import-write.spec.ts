@@ -95,7 +95,7 @@ it('giữ SĐT và hash, loại, hạn mức và nợ khi bỏ trống', async (
     ['KH', 'Demo', '  '], ['KH', null, null, 'Khách hàng', 0]));
   await service.importSuppliers(await sheet(['Code', 'Name', 'Debt'], ['NCC', 'Demo'], ['NCC', null, 0]));
   expect(customer.update.mock.calls).toEqual([[1, { code: 'KH', name: 'Demo' }], [1, { code: 'KH', type: 'CUSTOMER', credit_limit: 0 }]]);
-  expect(supplier.update.mock.calls).toEqual([[1, { code: 'NCC', name: 'Demo' }], [1, { code: 'NCC', debt: 0 }]]);
+  expect(supplier.update.mock.calls).toEqual([[1, { code: 'NCC', name: 'Demo' }], [1, { code: 'NCC' }]]);
 });
 
 it('cập nhật đồng thời SĐT và hash', async () => {

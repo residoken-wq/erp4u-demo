@@ -1467,6 +1467,8 @@ export class UploadService {
     const { rows } = await this.readExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
+    const warnings: any[] = [];
+    const seenByCode = new Map<string, Partial<Supplier>>();
 
     for (const { row: rowIdx, values: rawRow, cellError } of rows) {
       const row = this.normalizeRow(rawRow);
@@ -1484,6 +1486,7 @@ export class UploadService {
           throw new BadRequestException('Loại NCC hợp lệ: Vật tư (MATERIAL), Gia công (PROCESSING), Vận chuyển (LOGISTICS), Dịch vụ (SERVICE), Hỗn hợp (MIX), Khác (OTHER)');
         }
 
+        const importedDebt = this.optionalNumber(row['debt'] ?? row['congno'] ?? row['du_no']);
         const supplierData: Partial<Supplier> = {
           code: code,
           name: (row['name'] ?? row['ten'] ?? row['tenncc'] ?? row['tennhacungcap'] ?? '').toString().trim(),
@@ -1495,24 +1498,34 @@ export class UploadService {
           legal_name: (row['legalname'] ?? row['legal_name'] ?? row['tenphapnhan'] ?? row['tencongty'] ?? '').toString().trim() || null,
           vat_address: (row['vataddress'] ?? row['vat_address'] ?? row['diachivat'] ?? row['diachixuathd'] ?? '').toString().trim() || null,
           note: (row['note'] ?? row['ghichu'] ?? row['ghi_chu'] ?? '').toString().trim() || null,
-          debt: this.optionalNumber(row['debt'] ?? row['congno'] ?? row['du_no'])
         };
 
-        const existing = await this.supplierRepo.findOne({ where: { code: supplierData.code } });
+        const existing = (await this.supplierRepo.findOne({ where: { code: supplierData.code } }))
+          ?? seenByCode.get(supplierData.code);
         if (existing) {
-          await this.supplierRepo.update(existing.id, this.filledFields(supplierData));
+          if (importedDebt !== undefined && Math.abs(importedDebt - Number(existing.debt ?? 0)) > 1e-6) {
+            warnings.push({
+              row: rowIdx,
+              code,
+              warning: 'Nhà cung cấp đã có, bỏ qua cột công nợ',
+            });
+          }
+          const updateFields = this.filledFields(supplierData);
+          await this.supplierRepo.update(existing.id, updateFields);
+          seenByCode.set(code, { ...existing, ...updateFields });
         } else {
           supplierData.name ||= 'No Name';
           supplierData.type ??= SupplierType.MATERIAL;
-          supplierData.debt ??= 0;
-          await this.supplierRepo.save(supplierData);
+          supplierData.debt = importedDebt ?? 0;
+          const saved = await this.supplierRepo.save(supplierData);
+          seenByCode.set(code, saved ?? { ...supplierData });
         }
         count++;
       } catch (e: any) {
         errors.push({ row: rowIdx, code: rawRow['Code'] || rawRow['Mã'] || rawRow['code'], error: e.message });
       }
     }
-    return { message: `Imported ${count} nhà cung cấp`, count, errors };
+    return { message: `Imported ${count} nhà cung cấp`, count, errors, warnings };
   }
 
   // 7. IMPORT SALES ORDERS

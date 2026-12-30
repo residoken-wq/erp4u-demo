@@ -286,7 +286,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             'src/upload/upload.service.ts:1057',
             'src/upload/upload.service.ts:1085',
             'src/upload/upload.service.ts:1136',
-            'src/upload/upload.service.ts:1681',
+            'src/upload/upload.service.ts:1694',
             'src/categories/categories.controller.ts:13',
             'frontend/src/components/ExcelUploadModal.tsx:334',
             'frontend/src/components/ExcelUploadModal.tsx:344',

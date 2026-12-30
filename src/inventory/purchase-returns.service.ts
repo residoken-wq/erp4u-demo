@@ -72,7 +72,9 @@ import { StockHistory } from './stock-history.entity';
 import {
   PurchaseVatBasis,
   calculatePurchaseAmountByVatBasis,
+  calculatePurchaseItemsSubtotal,
   getPurchaseVatBasis,
+  inferPurchaseVatBasis,
   parseStoredPurchaseVatBasis,
   pickPurchaseVatBasis,
 } from '../purchasing/purchase-vat-basis.util';
@@ -110,6 +112,8 @@ const BLOCKED_RETURN_PO_STATUSES: POStatus[] = [
 ];
 
 const EPSILON = 1e-6;
+// Chủ dự án duyệt 30/12/2026: chỉ phiếu trả hoàn tất từ mốc này giữ phần chênh giá nhập, đơn cũ không đổi số nợ.
+const KEEP_RECEIPT_PRICE_GAP_FROM = new Date('2026-12-31T00:00:00+07:00');
 
 export function round2(value: number): number {
   return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -619,12 +623,15 @@ export class PurchaseReturnsService {
       ? (po.child_pos || []).filter((c) => c.status !== POStatus.CANCELLED)
       : [po];
     const targetPoIds = targetPos.map((p) => p.id);
+    const receiptScopePoIds = isPooled
+      ? Array.from(new Set([po.id, ...targetPoIds]))
+      : targetPoIds;
 
     const receipts =
-      targetPoIds.length > 0
+      receiptScopePoIds.length > 0
         ? await receiptRepo.find({
             where: {
-              po_id: In(targetPoIds),
+              po_id: In(receiptScopePoIds),
               status: GoodsReceiptStatus.COMPLETED,
             },
             relations: ['items', 'items.material', 'items.product', 'items.po_item'],
@@ -688,13 +695,21 @@ export class PurchaseReturnsService {
         committed_quantity: committedQty,
         returnable_quantity: remainingQty,
         unit_price: 0,
+        po_unit_price: Number(poItem.unit_price || 0),
         default_warehouse_code: defaultWh,
       };
     });
 
     const poMap = new Map(targetPos.map((p) => [p.id, p]));
+    const poItemChildMap = new Map(allPoItems.map((x) => [x.poItem.id, x.childPo]));
+    const poItemUnitPriceMap = new Map(
+      allPoItems.map((x) => [x.poItem.id, Number(x.poItem.unit_price || 0)]),
+    );
     const receiptItemRows = allReceiptItems.map(({ receipt, receiptItem }) => {
-      const parentPo = poMap.get(receipt.po_id) || po;
+      const resolvedChildPo =
+        (receiptItem.po_item_id ? poItemChildMap.get(receiptItem.po_item_id) : undefined) ??
+        poMap.get(receipt.po_id) ??
+        (isPooled ? null : po);
       const receivedQty = Number(receiptItem.quantity || 0);
       const committedOnReceiptItem = byReceiptItem.get(receiptItem.id) || 0;
       let remainingQty = Math.max(0, round3(receivedQty - committedOnReceiptItem));
@@ -707,11 +722,14 @@ export class PurchaseReturnsService {
 
       const defaultWh = receiptItem.material_id
         ? 'KHO_NPL'
-        : parentPo.type === POType.OUTSOURCING && !receiptItem.po_item_id
+        : resolvedChildPo?.type === POType.OUTSOURCING && !receiptItem.po_item_id
           ? 'KHO_BTP'
           : 'KHO_TP';
       const snapshot = receiptItem.return_snapshot;
       const unitPrice = Number(snapshot?.unit_price ?? 0);
+      const poUnitPrice = receiptItem.po_item_id
+        ? Number(receiptItem.po_item?.unit_price ?? poItemUnitPriceMap.get(receiptItem.po_item_id) ?? 0)
+        : 0;
 
       return {
         goods_receipt_id: receipt.id,
@@ -725,8 +743,8 @@ export class PurchaseReturnsService {
         goods_receipt_item_id: receiptItem.id,
         source_vat_rate: snapshot?.vat_rate ?? null,
         source_vat_basis: parseStoredPurchaseVatBasis(receipt.vat_basis),
-        child_po_id: parentPo.id,
-        child_po_code: parentPo.po_code,
+        child_po_id: resolvedChildPo?.id || null,
+        child_po_code: resolvedChildPo?.po_code || null,
         po_item_id: receiptItem.po_item_id || null,
         material_id: receiptItem.material_id || null,
         material_code: receiptItem.material?.code || null,
@@ -738,6 +756,7 @@ export class PurchaseReturnsService {
         committed_quantity: committedOnReceiptItem,
         returnable_quantity: remainingQty,
         unit_price: unitPrice,
+        po_unit_price: poUnitPrice,
         default_warehouse_code: defaultWh,
         packing_data: receiptItem.packing_data || null,
       };
@@ -1032,6 +1051,7 @@ export class PurchaseReturnsService {
 
     const requestedByReceiptItem = new Map<number, number>();
     const requestedByPoItem = new Map<number, number>();
+    const unlinkedPooledPoItems = new Set<number>();
     const resolvedItems: ResolvedReturnItemData[] = [];
     const sourceBases = new Set<PurchaseVatBasis>();
     const childById = new Map((po.child_pos || []).map((child) => [child.id, child]));
@@ -1061,21 +1081,63 @@ export class PurchaseReturnsService {
             `Dòng phiếu nhập #${griId} không thuộc phiếu nhập #${receipt.id}`,
           );
         }
-        if (childPoId && childPoId !== griMeta.child_po_id) {
-          throw new BadRequestException(
-            `child_po_id (${childPoId}) không khớp PO con #${griMeta.child_po_id} của dòng nhập #${griId}`,
-          );
+        if (griMeta.po_item_id) {
+          if (childPoId && childPoId !== griMeta.child_po_id) {
+            throw new BadRequestException(
+              `child_po_id (${childPoId}) không khớp PO con #${griMeta.child_po_id} của dòng nhập #${griId}`,
+            );
+          }
+          if (poItemId && poItemId !== griMeta.po_item_id) {
+            throw new BadRequestException(
+              `po_item_id (${poItemId}) không khớp dòng nhập #${griId}`,
+            );
+          }
+          childPoId = griMeta.child_po_id;
+          poItemId = griMeta.po_item_id;
+          materialId = griMeta.material_id;
+          productId = griMeta.product_id;
+          unitPrice = griMeta.unit_price;
+        } else {
+          if (griMeta.child_po_id && childPoId && childPoId !== griMeta.child_po_id) {
+            throw new BadRequestException(
+              `child_po_id (${childPoId}) không khớp PO con #${griMeta.child_po_id} của dòng nhập #${griId}`,
+            );
+          }
+          if (poItemId) {
+            const poItemMeta = poItemMap.get(poItemId);
+            if (!poItemMeta) {
+              throw new BadRequestException(
+                `Dòng PO #${poItemId} không thuộc PO #${po.id}`,
+              );
+            }
+            if (childPoId && childPoId !== poItemMeta.child_po_id) {
+              throw new BadRequestException(
+                `child_po_id (${childPoId}) không khớp PO con #${poItemMeta.child_po_id} của dòng PO #${poItemId}`,
+              );
+            }
+            const sameMat = poItemMeta.material_id != null && poItemMeta.material_id === griMeta.material_id;
+            const sameProd = poItemMeta.product_id != null && poItemMeta.product_id === griMeta.product_id;
+            if ((poItemMeta.material_id != null || poItemMeta.product_id != null) && !sameMat && !sameProd) {
+              throw new BadRequestException(
+                `Dòng PO #${poItemId} không khớp mặt hàng của dòng nhập #${griId}`,
+              );
+            }
+            childPoId = poItemMeta.child_po_id;
+            poItemId = poItemMeta.po_item_id;
+            materialId = griMeta.material_id ?? poItemMeta.material_id;
+            productId = griMeta.product_id ?? poItemMeta.product_id;
+            unitPrice = griMeta.unit_price > 0 || griMeta.source_vat_rate != null
+              ? griMeta.unit_price
+              : Number((poItemMeta as any).po_unit_price ?? poItemMeta.unit_price ?? 0);
+            unlinkedPooledPoItems.add(poItemId);
+          } else {
+            childPoId = griMeta.child_po_id;
+            poItemId = null;
+            materialId = griMeta.material_id;
+            productId = griMeta.product_id;
+            unitPrice = griMeta.unit_price;
+          }
         }
-        if (poItemId && griMeta.po_item_id && poItemId !== griMeta.po_item_id) {
-          throw new BadRequestException(
-            `po_item_id (${poItemId}) không khớp dòng nhập #${griId}`,
-          );
-        }
-        childPoId = griMeta.child_po_id;
-        poItemId = griMeta.po_item_id;
-        materialId = griMeta.material_id;
-        productId = griMeta.product_id;
-        unitPrice = griMeta.unit_price;
         sourceVatRate = griMeta.source_vat_rate;
         sourceVatBasis = griMeta.source_vat_basis;
         defaultWarehouse = griMeta.default_warehouse_code;
@@ -1179,9 +1241,13 @@ export class PurchaseReturnsService {
 
     for (const [poItemId, reqQty] of requestedByPoItem.entries()) {
       const meta = poItemMap.get(poItemId)!;
-      if (reqQty > meta.returnable_quantity + EPSILON) {
+      const cap =
+        unlinkedPooledPoItems.has(poItemId) && meta.received_quantity <= EPSILON
+          ? Math.max(0, round3(meta.ordered_quantity - meta.committed_quantity))
+          : meta.returnable_quantity;
+      if (reqQty > cap + EPSILON) {
         throw new BadRequestException(
-          `Số lượng trả (${reqQty}) vượt quá số lượng còn được trả (${meta.returnable_quantity}) của dòng PO #${poItemId}`,
+          `Số lượng trả (${reqQty}) vượt quá số lượng còn được trả (${cap}) của dòng PO #${poItemId}`,
         );
       }
     }
@@ -4688,6 +4754,8 @@ export class PurchaseReturnsService {
     const received = new Map<number, number>();
     const returned = new Map<number, number>();
     const pooledShipping = new Map<number, number>();
+    const unlinkedReceiptPoIds = new Set<number>();
+    const keepsPriceGapPoIds = new Set<number>();
     for (const receipt of receipts) {
       if (receipt.status !== GoodsReceiptStatus.COMPLETED) continue;
       const items = [...(receipt.items || [])].sort((a, b) => a.id - b.id);
@@ -4697,6 +4765,8 @@ export class PurchaseReturnsService {
       for (const item of items) {
         if (item.po_item_id) {
           receivedQty.set(item.po_item_id, (receivedQty.get(item.po_item_id) ?? 0) + Number(item.quantity));
+        } else {
+          unlinkedReceiptPoIds.add(receipt.po_id);
         }
         const price = item.return_snapshot?.unit_price;
         if (!item.po_item_id && price == null) continue;
@@ -4746,8 +4816,11 @@ export class PurchaseReturnsService {
           ? { ...item, child_po_id: child.id }
           : item;
       });
+      const settledAt = ret.completed_at ?? ret.created_at;
+      const keepsPriceGap = !settledAt || new Date(settledAt) >= KEEP_RECEIPT_PRICE_GAP_FROM;
       for (const [id, value] of this.getSettledReturnAmountsByPo({ ...ret, items })) {
         returned.set(id, round2((returned.get(id) ?? 0) + value));
+        if (keepsPriceGap && value > EPSILON) keepsPriceGapPoIds.add(id);
       }
     }
     for (const order of orders) {
@@ -4755,14 +4828,50 @@ export class PurchaseReturnsService {
       if (Number.isNaN(received.get(order.id)) && recorded != null) received.set(order.id, Number(recorded));
     }
     // Phiếu nhập giá cao hơn PO cũng làm giá trị nhập vượt tổng PO dù không có nhập bù.
-    // Chỉ số lượng vượt dòng đặt mới chứng tỏ có nhập bù, khi đó không cắt về tổng PO trước khi trừ hàng trả.
+    // Chỉ khi có nhập bù (SL nhận vượt SL đặt) hoặc phiếu nhập có đơn giá cao hơn PO kèm trả hàng
+    // thì không cắt về tổng PO trước khi trừ hàng trả để không làm mất phần chênh giá.
     const payableReceived = new Map(received);
     for (const order of orders) {
       const gross = received.get(order.id);
       if (!(gross > Number(order.total_amount))) continue;
       const replaced = (order.items || []).some(item => item.quantity != null &&
         round3(receivedQty.get(item.id) ?? 0) > Number(item.quantity));
-      if (!replaced) {
+      let higherPrice = false;
+      if (!replaced && keepsPriceGapPoIds.has(order.id) && !unlinkedReceiptPoIds.has(order.id) && (order.items || []).length > 0) {
+        let expectedPreVat = 0;
+        let countedQty = 0;
+        let allHaveUnitPrice = true;
+        for (const item of order.items) {
+          const qty = receivedQty.get(item.id) ?? 0;
+          if (qty <= 0) continue;
+          if (item.unit_price == null) {
+            allHaveUnitPrice = false;
+            break;
+          }
+          expectedPreVat += qty * Number(item.unit_price);
+          countedQty += qty;
+        }
+        if (allHaveUnitPrice && countedQty > 0) {
+          const orderItemsPreVat = calculatePurchaseItemsSubtotal(order.items);
+          const orderVatBasis = pickPurchaseVatBasis(
+            [order.vat_basis],
+            inferPurchaseVatBasis(
+              Number(order.total_amount || 0),
+              Math.round(orderItemsPreVat),
+              Number(order.vat_rate || 0),
+            ),
+          );
+          const expectedAtPoPrice = calculatePurchaseAmountByVatBasis({
+            preVatGoodsAmount: expectedPreVat,
+            vatRate: Number(order.vat_rate || 0),
+            vatBasis: orderVatBasis,
+          }).totalAmount;
+          if (gross > expectedAtPoPrice + EPSILON) {
+            higherPrice = true;
+          }
+        }
+      }
+      if (!replaced && !higherPrice) {
         payableReceived.set(order.id, Number(order.total_amount));
       }
     }
@@ -4935,7 +5044,7 @@ export class PurchaseReturnsService {
       .leftJoinAndSelect('po.supplier', 'supplier')
       .leftJoinAndSelect('po.items', 'poItem')
       .select(['po.id', 'po.total_amount', 'po.paid_amount', 'po.supplier_id', 'po.po_code', 'po.created_at',
-        'po.vat_basis', 'po.vat_rate', 'po.parent_po_id', 'po.delivery_info', 'supplier.id', 'supplier.name', 'poItem.id', 'poItem.quantity'])
+        'po.vat_basis', 'po.vat_rate', 'po.parent_po_id', 'po.delivery_info', 'supplier.id', 'supplier.name', 'poItem.id', 'poItem.quantity', 'poItem.unit_price'])
       .where('po.status NOT IN (:...excluded)', { excluded: nonPayablePurchaseStatuses })
       .andWhere('po.type <> :pooled', { pooled: pooledPurchaseType });
     if (forecast) {

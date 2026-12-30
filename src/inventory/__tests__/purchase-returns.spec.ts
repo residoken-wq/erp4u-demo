@@ -625,6 +625,53 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       expect(mockInventoryService.updatePODeliveryStatus).toHaveBeenCalledWith(101, expect.anything());
       expect(mockInventoryService.updatePODeliveryStatus).toHaveBeenCalledWith(102, expect.anything());
     });
+
+    it('rejects returning more than received qty on a child PO item and supports unlinked pooled receipt assignment with correct unit_price', async () => {
+      store.receipts.push({ id: 203, code: 'PNK-POOL-LEGACY', po_id: 100, status: GoodsReceiptStatus.COMPLETED });
+      store.receiptItems.push({
+        id: 303,
+        receipt_id: 203,
+        po_item_id: null,
+        material_id: 20,
+        quantity: 12,
+      });
+
+      const returnable = await service.getReturnableForPo(100);
+      const po1Item = returnable.po_items.find((i: any) => i.po_item_id === 111);
+      const po2Item = returnable.po_items.find((i: any) => i.po_item_id === 112);
+      expect(po1Item).toMatchObject({ child_po_id: 101, po_unit_price: 21000, returnable_quantity: 30 });
+      expect(po2Item).toMatchObject({ child_po_id: 102, po_unit_price: 22000, returnable_quantity: 50 });
+
+      const unlinkedRow = returnable.receipt_items.find((r: any) => r.goods_receipt_item_id === 303);
+      expect(unlinkedRow).toBeDefined();
+      expect(unlinkedRow?.child_po_id).toBeNull();
+      expect(unlinkedRow?.po_item_id).toBeNull();
+
+      // Vượt quá số đã nhận trên PO con 1 (đã nhận 30, gửi 31) -> BE phải chặn
+      await expect(
+        service.createDraft({
+          client_request_id: 'golive-createDraft-over-child-cap',
+          return_type: 'VENDOR_RETURN',
+          po_id: 100,
+          items: [{ goods_receipt_item_id: 301, child_po_id: 101, po_item_id: 111, quantity: 31 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // Gán dòng nhập gộp chưa gắn po_item_id vào PO con 2 (unit_price = 22000)
+      const created = await service.createDraft({
+        client_request_id: 'golive-createDraft-pooled-unlinked-2',
+        return_type: 'VENDOR_RETURN',
+        po_id: 100,
+        items: [{ goods_receipt_item_id: 303, child_po_id: 102, po_item_id: 112, quantity: 10 }],
+      });
+      expect(created.items[0]).toMatchObject({
+        child_po_id: 102,
+        po_item_id: 112,
+        goods_receipt_item_id: 303,
+        unit_price: 22000,
+        subtotal: 220000,
+      });
+    });
   });
 
   describe('3. Combo, Semi-finished (BTP) & approved_booking_stock guard', () => {

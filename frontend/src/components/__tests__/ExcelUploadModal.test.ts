@@ -17,6 +17,11 @@ test('ExcelUploadModal renders warnings and uses the sales order unit', async ()
       errors: [{ row: 3, error: 'Thiếu mã' }],
       warnings: [{ row: 2, code: 'KH-DEMO', warning: 'Trùng SĐT' }],
     },
+    '/upload/suppliers': {
+      count: 2,
+      errors: [],
+      warnings: [{ row: 3, code: 'NCC-01', warning: 'Nhà cung cấp đã có, bỏ qua cột công nợ' }],
+    },
     '/upload/sales': { count: 2, errors: [] },
   };
   const Box = ({ children }: React.PropsWithChildren) => createElement('div', null, children);
@@ -49,7 +54,7 @@ test('ExcelUploadModal renders warnings and uses the sales order unit', async ()
   new Function('module', 'require', code)(compiled, (id: keyof typeof modules) => modules[id]);
   const Modal = compiled.exports.default as unknown as React.ComponentType<{
     open: boolean;
-    type: 'customers' | 'sales';
+    type: 'customers' | 'suppliers' | 'sales';
     onClose: () => void;
   }>;
 
@@ -61,19 +66,22 @@ test('ExcelUploadModal renders warnings and uses the sales order unit', async ()
   const container = dom.window.document.getElementById('root')!;
   const root = createRoot(container);
   try {
-    for (const type of ['customers', 'sales'] as const) {
+    for (const type of ['customers', 'suppliers', 'sales'] as const) {
       await act(async () => root.render(createElement(Modal, { key: type, open: true, type, onClose: () => {} })));
       await act(async () => container.querySelector('button')!.click());
       if (type === 'customers') {
         assert.match(container.textContent!, /Thành công: 1 dòng/);
         assert.match(container.textContent!, /\[Dòng 3\] Thiếu mã/);
         assert.match(container.textContent!, /Chi tiết cảnh báo:\[Dòng 2\] \[KH-DEMO\] Trùng SĐT/);
+      } else if (type === 'suppliers') {
+        assert.match(container.textContent!, /Thành công: 2 dòng/);
+        assert.match(container.textContent!, /Chi tiết cảnh báo:\[Dòng 3\] \[NCC-01\] Nhà cung cấp đã có, bỏ qua cột công nợ/);
       } else {
         assert.match(container.textContent!, /Thành công: 2 đơn/);
         assert.doesNotMatch(container.textContent!, /Chi tiết cảnh báo/);
       }
     }
-    assert.deepEqual(alerts, ['Đã import thành công 1 dòng!', 'Đã import thành công 2 đơn!']);
+    assert.deepEqual(alerts, ['Đã import thành công 1 dòng!', 'Đã import thành công 2 dòng!', 'Đã import thành công 2 đơn!']);
   } finally {
     await act(async () => root.unmount());
     Reflect.deleteProperty(globals, 'window');
