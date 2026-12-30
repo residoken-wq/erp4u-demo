@@ -10,7 +10,6 @@ import { customerPhoneHash, normalizeCustomerPhone } from '../customers/customer
 import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
-import { Transaction } from '../finance/transaction.entity';
 import { paymentStatus } from '../finance/order-payment';
 import {
     loadOrderReceivableDetails,
@@ -34,7 +33,7 @@ export class AgentApiService {
     private computeReceivables(orders: SalesOrder[]) {
         return loadOrderReceivableDetails(
             orders,
-            this.orderRepo.manager.getRepository(Transaction),
+            this.orderRepo.manager.getRepository<any>('Transaction'),
             resolveOrderReturnSummaryLoader(resolveSalesReturnService(this.moduleRef)),
         );
     }
@@ -333,7 +332,7 @@ export class AgentApiService {
             const [balances, openingMap] = await Promise.all([
                 loadOrderReceivables(
                     orders,
-                    this.orderRepo.manager.getRepository(Transaction),
+                    this.orderRepo.manager.getRepository<any>('Transaction'),
                     resolveOrderReturnSummaryLoader(resolveSalesReturnService(this.moduleRef)),
                 ),
                 loadCustomerOpeningOutstanding(this.orderRepo.manager, customerIds),

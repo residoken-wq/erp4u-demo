@@ -13,7 +13,6 @@ import { Repository, In } from 'typeorm';
 import { GhtkService, GhtkFeeDto } from './carriers/ghtk.service';
 import { LalamoveService, LalamoveQuotationDto, LalamovePushOrderOptions, LALAMOVE_VIETNAM_VEHICLES } from './carriers/lalamove.service';
 import { SalesDelivery } from '../sales/sales-delivery.entity';
-import { SalesOrder } from '../sales/sales-order.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { FinanceService } from '../finance/finance.service';
 import { loadOrderReceivables, orderReceivable, OrderReceivableResult, resolveOrderReturnSummaryLoader, resolveSalesReturnService } from '../finance/order-receivable';
@@ -185,10 +184,10 @@ export class ShippingController {
             }
         }
 
-        let orderBalances = new Map<SalesOrder, OrderReceivableResult>();
+        let orderBalances = new Map<SalesDelivery['sales_order'], OrderReceivableResult>();
         if (allowFinance && this.transRepo) {
             const uniqueOrders = Array.from(
-                new Set(deliveries.map(d => d.sales_order).filter((so): so is SalesOrder => Boolean(so?.order_code))),
+                new Set(deliveries.map(d => d.sales_order).filter((so): so is SalesDelivery['sales_order'] => Boolean(so?.order_code))),
             );
             if (uniqueOrders.length > 0) {
                 orderBalances = await loadOrderReceivables(

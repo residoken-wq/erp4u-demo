@@ -26,7 +26,6 @@ import {
 } from './customer-opening-balance.util';
 import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation } from '../finance/order-payment';
 import { loadOrderReceivables } from '../finance/order-receivable';
-import { Transaction } from '../finance/transaction.entity';
 
 export interface CustomerOpeningBalanceInput {
   amount: number | string;
@@ -212,7 +211,7 @@ export class CustomerOpeningBalancesService {
 
     const balances = await loadOrderReceivables(
       candidates.map((entry) => entry.order),
-      manager.getRepository(Transaction),
+      manager.getRepository<any>('Transaction'),
       this.customers?.getOrderReturnSummaryLoader?.(),
     );
 
