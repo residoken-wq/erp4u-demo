@@ -1,4 +1,5 @@
 import { unsignedFileUrl } from '../common/storage/unsigned-file-url';
+import { isDeadlockError } from '../common/deadlock.filter';
 import {
     INTERNAL_PRODUCTION_CUSTOMER_NAME,
     INTERNAL_PRODUCTION_CUSTOMER_PARAM,
@@ -4145,7 +4146,7 @@ export class SalesService {
                 return saved;
             });
         } catch (e) {
-            if (e instanceof BadRequestException) throw e;
+            if (e instanceof BadRequestException || isDeadlockError(e)) throw e;
             this.logger.error('Lỗi khi tạo phiếu xuất kho:', e.stack);
             throw new BadRequestException('Lỗi hệ thống khi tạo phiếu xuất kho: ' + e.message);
         }
