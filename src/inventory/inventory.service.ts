@@ -1093,6 +1093,34 @@ export class InventoryService {
     return runConvert();
   }
 
+  private async lockTableRowsInOrder<T>(
+    repo: Repository<T>,
+    alias: string,
+    orderColumns: string[],
+  ): Promise<void> {
+    if (typeof repo?.createQueryBuilder !== 'function') return;
+    const qb: any = repo.createQueryBuilder(alias);
+    if (
+      !qb ||
+      typeof qb.orderBy !== 'function' ||
+      typeof qb.setLock !== 'function' ||
+      typeof qb.getMany !== 'function'
+    ) {
+      return;
+    }
+    orderColumns.forEach((col, idx) => {
+      if (idx === 0) {
+        qb.orderBy(`${alias}.${col}`, 'ASC');
+      } else if (typeof qb.addOrderBy === 'function') {
+        qb.addOrderBy(`${alias}.${col}`, 'ASC');
+      }
+    });
+    // Chỉ cần khoá dòng, không tải cả hồ sơ.
+    if (typeof qb.select === 'function') qb.select(`${alias}.id`);
+    qb.setLock('pessimistic_write');
+    await qb.getMany();
+  }
+
   // --- HÀM RESET DỮ LIỆU TỒN KHO ---
   async resetAllStocks() {
     const runReset = async (manager?: EntityManager) => {
@@ -1119,6 +1147,14 @@ export class InventoryService {
         }
       }
 
+      // Khoá cùng thứ tự với các luồng nhập/xuất: Master (MATERIAL -> PRODUCT, id ASC)
+      // -> InventoryStock (warehouse_code, item_type, item_id ASC) trước khi xoá/ghi lại.
+      if (manager) {
+        await this.lockTableRowsInOrder(materialRepo, 'm', ['id']);
+        await this.lockTableRowsInOrder(productRepo, 'p', ['id']);
+        await this.lockTableRowsInOrder(stockRepo, 's', ['warehouse_code', 'item_type', 'item_id']);
+      }
+
       // 1. Xóa lịch sử
       if (typeof historyRepo.createQueryBuilder === 'function') {
         await historyRepo.createQueryBuilder().delete().execute();
@@ -1133,9 +1169,9 @@ export class InventoryService {
         await stockRepo.clear();
       }
 
-      // 3. Reset Master Data về 0
-      await productRepo.createQueryBuilder().update().set({ quantity_in_stock: 0 }).execute();
+      // 3. Reset Master Data về 0 (giữ thứ tự MATERIAL -> PRODUCT)
       await materialRepo.createQueryBuilder().update().set({ quantity_in_stock: 0 }).execute();
+      await productRepo.createQueryBuilder().update().set({ quantity_in_stock: 0 }).execute();
 
       return { message: 'Đã reset toàn bộ tồn kho về 0' };
     };

@@ -1892,93 +1892,131 @@ export class PurchasingService {
         }
         await this.assertPoCatalogActive(dto.supplier_id, []);
 
-        const childPos = await this.poRepo.find({
-            where: { id: In(dto.child_po_ids) },
-            relations: ['items']
-        });
+        const sortedChildIds = Array.from(
+            new Set(
+                dto.child_po_ids
+                    .map((id) => Number(id))
+                    .filter((id) => Number.isSafeInteger(id) && id > 0),
+            ),
+        ).sort((a, b) => a - b);
 
-        if (childPos.length === 0) {
+        if (sortedChildIds.length === 0) {
             throw new NotFoundException('Không tìm thấy PO');
         }
 
-        // Tính tổng tiền từ các child POs
-        const totalAmount = Math.round(
-            childPos.reduce((sum, p) => sum + Number(p.total_amount || 0), 0),
-        );
+        return this.poRepo.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(PurchaseOrder);
 
-        // --- MỚI: Merge các tab data từ child POs ---
-        const mergedPackingMap = new Map<string, any>();
-        let formCodeCounter = 1;
-        for (const child of childPos) {
-            if (Array.isArray(child.packing_list_details)) {
-                for (const p of child.packing_list_details) {
-                    const nameKey = (p.material_name || '').trim().toLowerCase();
-                    const idKey = p.material_id ? `id-${p.material_id}` : null;
-                    const primaryKey = idKey || nameKey;
-                    if (!primaryKey) continue;
+            // Khoá các PO nguồn theo id tăng dần (cùng thứ tự với clearPooledPOs/transitionPO)
+            const childPos: PurchaseOrder[] = [];
+            for (const childId of sortedChildIds) {
+                const locked = await repo.findOne({
+                    where: { id: childId },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (locked) childPos.push(locked);
+            }
 
-                    let existing = (idKey && mergedPackingMap.get(idKey)) || (nameKey && mergedPackingMap.get(nameKey));
-                    if (!existing) {
-                        existing = {
-                            id: Date.now() + Math.random(),
-                            po_form_code: formCodeCounter++,
-                            material_name: p.material_name,
-                            material_id: p.material_id || null,
-                            quantity: Number(p.quantity || 0),
-                            n1: p.n1 ? String(p.n1) : '',
-                            n2: p.n2 ? String(p.n2) : '',
-                            c1: p.c1 ? String(p.c1) : '',
-                            c2: p.c2 ? String(p.c2) : '',
-                            g1: p.g1 ? String(p.g1) : '',
-                            g2: p.g2 ? String(p.g2) : '',
-                            odd: p.odd ? String(p.odd) : '',
-                            border: p.border ? String(p.border) : '',
-                            note: p.note || ''
-                        };
-                        if (idKey) mergedPackingMap.set(idKey, existing);
-                        if (nameKey) mergedPackingMap.set(nameKey, existing);
-                    } else {
-                        existing.quantity = Number(existing.quantity || 0) + Number(p.quantity || 0);
-                        if (p.n1) existing.n1 = String((Number(existing.n1) || 0) + Number(p.n1));
-                        if (p.n2) existing.n2 = String((Number(existing.n2) || 0) + Number(p.n2));
-                        if (p.c1) existing.c1 = String((Number(existing.c1) || 0) + Number(p.c1));
-                        if (p.c2) existing.c2 = String((Number(existing.c2) || 0) + Number(p.c2));
-                        if (p.g1) existing.g1 = String((Number(existing.g1) || 0) + Number(p.g1));
-                        if (p.g2) existing.g2 = String((Number(existing.g2) || 0) + Number(p.g2));
-                        if (p.odd) existing.odd = String((Number(existing.odd) || 0) + Number(p.odd));
-                        if (p.border) existing.border = String((Number(existing.border) || 0) + Number(p.border));
-                        if (p.note && (!existing.note || !existing.note.includes(p.note))) {
-                            existing.note = existing.note ? `${existing.note}; ${p.note}` : p.note;
+            if (childPos.length === 0 || childPos.length !== sortedChildIds.length) {
+                throw new NotFoundException('Không tìm thấy PO');
+            }
+
+            // Kiểm tra lại sau khi khoá: chặn gộp trùng hoặc PO đã chuyển trạng thái
+            const alreadyPooled = childPos.filter((p) => p.parent_po_id != null);
+            if (alreadyPooled.length > 0) {
+                const codes = alreadyPooled.map((p) => p.po_code || `#${p.id}`).join(', ');
+                throw new ConflictException(`PO ${codes} đã được gộp vào PO khác`);
+            }
+            const invalidType = childPos.filter((p) => p.type === POType.POOLED);
+            if (invalidType.length > 0) {
+                const codes = invalidType.map((p) => p.po_code || `#${p.id}`).join(', ');
+                throw new ConflictException(`PO ${codes} là PO gộp, không thể gộp tiếp`);
+            }
+            const nonDraft = childPos.filter((p) => p.status != null && p.status !== POStatus.DRAFT);
+            if (nonDraft.length > 0) {
+                const codes = nonDraft.map((p) => p.po_code || `#${p.id}`).join(', ');
+                throw new ConflictException(`PO ${codes} không ở trạng thái nháp, không thể gộp`);
+            }
+
+            // Tính tổng tiền từ các child POs
+            const totalAmount = Math.round(
+                childPos.reduce((sum, p) => sum + Number(p.total_amount || 0), 0),
+            );
+
+            // --- MỚI: Merge các tab data từ child POs ---
+            const mergedPackingMap = new Map<string, any>();
+            let formCodeCounter = 1;
+            for (const child of childPos) {
+                if (Array.isArray(child.packing_list_details)) {
+                    for (const p of child.packing_list_details) {
+                        const nameKey = (p.material_name || '').trim().toLowerCase();
+                        const idKey = p.material_id ? `id-${p.material_id}` : null;
+                        const primaryKey = idKey || nameKey;
+                        if (!primaryKey) continue;
+
+                        let existing = (idKey && mergedPackingMap.get(idKey)) || (nameKey && mergedPackingMap.get(nameKey));
+                        if (!existing) {
+                            existing = {
+                                id: Date.now() + Math.random(),
+                                po_form_code: formCodeCounter++,
+                                material_name: p.material_name,
+                                material_id: p.material_id || null,
+                                quantity: Number(p.quantity || 0),
+                                n1: p.n1 ? String(p.n1) : '',
+                                n2: p.n2 ? String(p.n2) : '',
+                                c1: p.c1 ? String(p.c1) : '',
+                                c2: p.c2 ? String(p.c2) : '',
+                                g1: p.g1 ? String(p.g1) : '',
+                                g2: p.g2 ? String(p.g2) : '',
+                                odd: p.odd ? String(p.odd) : '',
+                                border: p.border ? String(p.border) : '',
+                                note: p.note || ''
+                            };
+                            if (idKey) mergedPackingMap.set(idKey, existing);
+                            if (nameKey) mergedPackingMap.set(nameKey, existing);
+                        } else {
+                            existing.quantity = Number(existing.quantity || 0) + Number(p.quantity || 0);
+                            if (p.n1) existing.n1 = String((Number(existing.n1) || 0) + Number(p.n1));
+                            if (p.n2) existing.n2 = String((Number(existing.n2) || 0) + Number(p.n2));
+                            if (p.c1) existing.c1 = String((Number(existing.c1) || 0) + Number(p.c1));
+                            if (p.c2) existing.c2 = String((Number(existing.c2) || 0) + Number(p.c2));
+                            if (p.g1) existing.g1 = String((Number(existing.g1) || 0) + Number(p.g1));
+                            if (p.g2) existing.g2 = String((Number(existing.g2) || 0) + Number(p.g2));
+                            if (p.odd) existing.odd = String((Number(existing.odd) || 0) + Number(p.odd));
+                            if (p.border) existing.border = String((Number(existing.border) || 0) + Number(p.border));
+                            if (p.note && (!existing.note || !existing.note.includes(p.note))) {
+                                existing.note = existing.note ? `${existing.note}; ${p.note}` : p.note;
+                            }
                         }
                     }
                 }
             }
-        }
-        const mergedPackingList = Array.from(new Set(mergedPackingMap.values()));
+            const mergedPackingList = Array.from(new Set(mergedPackingMap.values()));
 
-        // Lấy thông tin giao hàng từ PO con đầu tiên có dữ liệu
-        const firstDeliveryInfo = childPos.find(p => p.delivery_info)?.delivery_info;
-        const firstOutsourcingDeliveryInfo = childPos.find(p => p.outsourcing_delivery_info)?.outsourcing_delivery_info;
+            // Lấy thông tin giao hàng từ PO con đầu tiên có dữ liệu
+            const firstDeliveryInfo = childPos.find(p => p.delivery_info)?.delivery_info;
+            const firstOutsourcingDeliveryInfo = childPos.find(p => p.outsourcing_delivery_info)?.outsourcing_delivery_info;
 
-        const pooledPO = this.poRepo.create({
-            po_code: `POOLED-${Date.now()}`,
-            uuid: uuidv4(),
-            type: POType.POOLED,
-            supplier_id: dto.supplier_id,
-            status: 'DRAFT' as any,
-            total_amount: totalAmount,
-            packing_list_details: mergedPackingList.length > 0 ? mergedPackingList : null,
-            delivery_info: firstDeliveryInfo || null,
-            outsourcing_delivery_info: firstOutsourcingDeliveryInfo || null,
-            note: `Gộp ${childPos.length} PO: ${childPos.map(p => p.po_code).join(', ')}`
+            const pooledPO = repo.create({
+                po_code: `POOLED-${Date.now()}`,
+                uuid: uuidv4(),
+                type: POType.POOLED,
+                supplier_id: dto.supplier_id,
+                status: 'DRAFT' as any,
+                total_amount: totalAmount,
+                packing_list_details: mergedPackingList.length > 0 ? mergedPackingList : null,
+                delivery_info: firstDeliveryInfo || null,
+                outsourcing_delivery_info: firstOutsourcingDeliveryInfo || null,
+                note: `Gộp ${childPos.length} PO: ${childPos.map(p => p.po_code).join(', ')}`
+            });
+
+            await repo.save(pooledPO);
+
+            // Link child POs to this Pooled PO
+            await repo.update({ id: In(sortedChildIds) }, { parent_po_id: pooledPO.id });
+
+            return pooledPO;
         });
-
-        await this.poRepo.save(pooledPO);
-
-        // Link child POs to this Pooled PO
-        await this.poRepo.update({ id: In(dto.child_po_ids) }, { parent_po_id: pooledPO.id });
-
-        return pooledPO;
     }
 
     // Lấy aggregate view của Pooled PO
