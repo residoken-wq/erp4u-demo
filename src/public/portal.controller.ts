@@ -423,8 +423,9 @@ export class PortalController {
                     'COALESCE(SUM(CASE WHEN o.status <> :cancelledStatus THEN o.total_amount ELSE 0 END), 0)',
                     'total_revenue',
                 )
+                // So sánh dạng text: danh sách có trạng thái mà enum PostgreSQL chưa khai báo.
                 .addSelect(
-                    'COALESCE(SUM(CASE WHEN o.status IN (:...activeStatuses) THEN 1 ELSE 0 END), 0)',
+                    'COALESCE(SUM(CASE WHEN o.status::text IN (:...activeStatuses) THEN 1 ELSE 0 END), 0)',
                     'active_orders',
                 )
                 .where('o.customer_id = :customerId', { customerId: customer.id })
