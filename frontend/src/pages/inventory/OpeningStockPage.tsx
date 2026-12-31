@@ -735,7 +735,7 @@ const OpeningStockPage: React.FC = () => {
             gap: 8,
           }}
         >
-          <Space>
+          <Space wrap>
             <Button icon={<PlusOutlined />} onClick={addGridRow}>
               Thêm dòng
             </Button>
