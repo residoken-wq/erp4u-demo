@@ -82,6 +82,7 @@
     "src/utils/__tests__/stateGuards.test.ts",
     "src/utils/__tests__/salesReturnHelper.test.ts",
     "src/utils/__tests__/purchaseReturnHelper.test.ts",
+    "src/utils/__tests__/purchaseReturnDebtOffset.test.ts",
     "src/components/purchasing/__tests__/CreatePurchaseReturnModal.test.ts",
     "src/utils/__tests__/aiConsent.test.ts",
     "src/utils/__tests__/aiErrorMessages.test.ts",

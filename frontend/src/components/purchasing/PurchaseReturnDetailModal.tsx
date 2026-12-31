@@ -24,6 +24,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
+import PurchaseReturnDebtOffsetButton from './PurchaseReturnDebtOffsetButton';
 import usePermission from '../../hooks/usePermission';
 import {
   PURCHASE_RETURN_SETTLEMENT_META,
@@ -114,7 +115,7 @@ const PurchaseReturnDetailModal: React.FC<Props> = ({
     canDeleteProduction,
     canCreateFinance,
     canUpdateFinance,
-  });
+  }, detail);
 
   const handleSubmitDraft = async () => {
     if (!detail?.id) return;
@@ -282,6 +283,16 @@ const PurchaseReturnDetailModal: React.FC<Props> = ({
             >
               Chốt tất toán Kế toán
             </Button>
+          )}
+          {actions.canConvertToDebtOffset && (
+            <PurchaseReturnDebtOffsetButton
+              record={detail}
+              canViewCost={canViewCost}
+              onSuccess={() => {
+                onClose();
+                onChanged?.();
+              }}
+            />
           )}
           {actions.canCancel && onOpenCancel && (
             <Button

@@ -1814,10 +1814,30 @@ export class PurchaseReturnsService {
     return { count: where ? await this.returnRepo.count({ where }) : 0 };
   }
 
+  private async withRefundStatus(returns: PurchaseReturn[]) {
+    const ids = [...new Set(returns.flatMap(ret =>
+      ret.finance_transaction_id ? [ret.finance_transaction_id] : [],
+    ))];
+    const transactions = ids.length
+      ? await this.returnRepo.manager?.getRepository<{
+          id: number;
+          reference_type: string;
+          status: string;
+        }>('Transaction').find({
+          select: { id: true, status: true },
+          where: { id: In(ids), reference_type: 'PURCHASE_RETURN_REFUND' },
+        })
+      : [];
+    const statuses = new Map(transactions?.map(tx => [tx.id, tx.status]));
+    return returns.map(ret => Object.assign(ret, {
+      refund_transaction_status: statuses.get(ret.finance_transaction_id) ?? null,
+    }));
+  }
+
   async listAll(filters?: PurchaseReturnFilters) {
     const where = this.listWhere(filters);
     if (!where) return [];
-    return this.returnRepo.find({
+    const returns = await this.returnRepo.find({
       where,
       relations: [
         'supplier',
@@ -1831,6 +1851,7 @@ export class PurchaseReturnsService {
       ],
       order: { created_at: 'DESC', id: 'DESC' },
     });
+    return this.withRefundStatus(returns);
   }
 
   async getDetail(id: number, outsourcingOnly = false) {
@@ -1853,7 +1874,8 @@ export class PurchaseReturnsService {
     if (!ret) {
       throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
     }
-    return ret;
+    const [detail] = await this.withRefundStatus([ret]);
+    return detail;
   }
 
   async createDraft(dto: CreatePurchaseReturnDto, user?: any) {

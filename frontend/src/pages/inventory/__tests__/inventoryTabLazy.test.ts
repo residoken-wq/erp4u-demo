@@ -234,6 +234,7 @@ async function loadInventoryPage(opts: {
         '../../utils/purchaseReturnHelper': purchaseReturnHelper,
         './PurchaseReturnConfirmStockModal': { default: () => null, __esModule: true },
         './PurchaseReturnDetailModal': { default: () => null, __esModule: true },
+        './PurchaseReturnDebtOffsetButton': { default: () => null, __esModule: true },
         './PurchaseReturnSettleModal': { default: () => null, __esModule: true },
     };
 

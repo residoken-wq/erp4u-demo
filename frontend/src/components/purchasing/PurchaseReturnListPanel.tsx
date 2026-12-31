@@ -33,6 +33,7 @@ import {
 } from '../../utils/purchaseReturnHelper';
 import PurchaseReturnConfirmStockModal from './PurchaseReturnConfirmStockModal';
 import PurchaseReturnDetailModal from './PurchaseReturnDetailModal';
+import PurchaseReturnDebtOffsetButton from './PurchaseReturnDebtOffsetButton';
 import PurchaseReturnSettleModal from './PurchaseReturnSettleModal';
 
 interface Props {
@@ -340,7 +341,7 @@ const PurchaseReturnListPanel: React.FC<Props> = ({
       width: 220,
       align: 'right' as const,
       render: (_: any, r: any) => {
-        const actions = getPurchaseReturnAvailableActions(r.status, permInput);
+        const actions = getPurchaseReturnAvailableActions(r.status, permInput, r);
         return (
           <Space size={4} wrap>
             <Tooltip title="Xem chi tiết & lịch sử">
@@ -382,6 +383,14 @@ const PurchaseReturnListPanel: React.FC<Props> = ({
               >
                 Chốt Kế toán
               </Button>
+            )}
+            {actions.canConvertToDebtOffset && (
+              <PurchaseReturnDebtOffsetButton
+                small
+                record={r}
+                canViewCost={canViewCost}
+                onSuccess={handleActionDone}
+              />
             )}
             {actions.canCancel && (
               <Tooltip title="Hủy phiếu">

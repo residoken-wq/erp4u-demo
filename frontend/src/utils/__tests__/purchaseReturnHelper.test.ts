@@ -194,6 +194,7 @@ test('getPurchaseReturnAvailableActions enforces status and RBAC gates for Purch
     canSubmit: true,
     canConfirmStock: false,
     canSettle: false,
+    canConvertToDebtOffset: false,
     canCancel: true,
     canDeleteDraft: true,
   });
@@ -207,6 +208,7 @@ test('getPurchaseReturnAvailableActions enforces status and RBAC gates for Purch
     canSubmit: false,
     canConfirmStock: true,
     canSettle: false,
+    canConvertToDebtOffset: false,
     canCancel: true,
     canDeleteDraft: false,
   });
@@ -225,6 +227,7 @@ test('getPurchaseReturnAvailableActions enforces status and RBAC gates for Purch
     canSubmit: false,
     canConfirmStock: false,
     canSettle: true,
+    canConvertToDebtOffset: false,
     canCancel: false,
     canDeleteDraft: false,
   });
@@ -245,6 +248,7 @@ test('getPurchaseReturnAvailableActions enforces status and RBAC gates for Purch
     canSubmit: false,
     canConfirmStock: false,
     canSettle: false,
+    canConvertToDebtOffset: false,
     canCancel: false,
     canDeleteDraft: false,
   });
