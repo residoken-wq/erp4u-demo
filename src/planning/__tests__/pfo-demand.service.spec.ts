@@ -36,7 +36,7 @@ describe('PfoDemandService', () => {
             getAllStocks: jest.fn().mockResolvedValue([]),
         };
         productsService = {
-            getComboComponents: jest.fn().mockResolvedValue([]),
+            getComboComponentsBySkus: jest.fn().mockResolvedValue(new Map()),
         };
 
         service = new PfoDemandService(
@@ -161,10 +161,10 @@ describe('PfoDemandService', () => {
                 { item_type: 'PRODUCT', item_id: 32, warehouse_code: 'KHO_TP', quantity: 7 },
                 { item_type: 'PRODUCT', item_id: 32, warehouse_code: 'KHO_B', quantity: 2 },
             ]);
-            productsService.getComboComponents.mockResolvedValue([
+            productsService.getComboComponentsBySkus.mockResolvedValue(new Map([['COMBO-01', [
                 { quantity: 2, child_product: { id: 31, approved_booking_stock: 2 } }, // avail 8 / 2 = 4
                 { quantity: 2, child_product: { id: 32, approved_booking_stock: 3 } }, // avail 6 / 2 = 3; tp 7 / 2 = 3
-            ]);
+            ]]]));
 
             const result = await service.getDemandSuggestions();
 
@@ -194,7 +194,6 @@ describe('PfoDemandService', () => {
                     deliveries: [],
                 },
             ]);
-            productsService.getComboComponents.mockResolvedValue([]);
 
             const result = await service.getDemandSuggestions();
 

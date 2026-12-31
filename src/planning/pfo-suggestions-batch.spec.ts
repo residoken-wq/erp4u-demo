@@ -99,6 +99,12 @@ function cloneOrders<T>(orders: T): T {
   return JSON.parse(JSON.stringify(orders));
 }
 
+function project(row: any, select: any): any {
+  if (row == null || select === true) return row;
+  if (Array.isArray(row)) return row.map(value => project(value, select));
+  return Object.fromEntries(Object.keys(select).map(key => [key, project(row[key], select[key])]));
+}
+
 function legacyComputeDemandSuggestions(
   orders: any[],
   allStocks: RawStockRow[],
@@ -258,6 +264,11 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
     const orders = [
       {
         id: 501,
+        status: 'SO_CONFIRMED',
+        total_amount: '12000',
+        shipping_address: 'Địa chỉ Demo 01',
+        receiver_name: 'Khách hàng Demo 01',
+        receiver_phone: '0900000001',
         order_code: 'SO-DEMO-01',
         customer_name: 'Khách hàng Demo 01',
         delivery_date: '2026-12-30',
@@ -267,12 +278,13 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
           { status: 'PENDING_EXPORT', items: [{ sku: 'CB-DEMO-01', quantity: 2 }] },
         ],
         items: [
-          { id: 101, sku: 'SP-DEMO-01', quantity: '15', product: stdProduct },
+          { id: 101, sku: 'SP-DEMO-01', quantity: '15', product: stdProduct, product_id: 10, booking_status: 'CONFIRMED' },
           { id: 102, sku: 'CB-DEMO-01', quantity: '5', product: comboProduct },
         ],
       },
       {
         id: 502,
+        status: 'SO_PENDING',
         order_code: 'SO-DEMO-02',
         customer_name: '',
         customer: { name: 'Khách hàng Demo 02' },
@@ -285,6 +297,7 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
       },
       {
         id: 503,
+        status: 'DEPOSITED',
         order_code: 'SO-DEMO-03',
         customer_name: 'Khách hàng Demo 03',
         delivery_date: '2027-01-01',
@@ -301,6 +314,7 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
       },
       {
         id: 504,
+        status: 'SAMPLE_APPROVED',
         order_code: 'SO-DEMO-04',
         customer_name: 'Khách hàng Demo 04',
         delivery_date: '2027-01-02',
@@ -317,6 +331,7 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
           },
         ],
       },
+      { id: 505, status: 'CANCELLED', items: [], deliveries: [], pfos: [] },
     ];
 
     const rawComponents = [
@@ -343,7 +358,7 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
       find: jest.fn(async () => [{ id: 20, sku: 'CB-DEMO-01' }]),
     };
     const componentRepo = {
-      find: jest.fn(async () => rawComponents),
+      find: jest.fn(async ({ select }) => project(rawComponents, select)),
     };
     const productsService = Object.assign(Object.create(ProductsService.prototype), {
       productRepo,
@@ -358,7 +373,11 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
     const getStockSpy = jest.spyOn(inventoryService, 'getProductStockTotalsWithTp');
 
     const orderRepo = {
-      find: jest.fn(async () => cloneOrders(orders)),
+      find: jest.fn(async ({ where, select, order }) => {
+        expect(order).toEqual({ delivery_date: 'ASC' });
+        expect(where.status.value).toEqual(['SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED']);
+        return project(orders.filter(o => where.status.value.includes(o.status)), select);
+      }),
     };
 
     const pfoDemandService = Object.assign(Object.create(PfoDemandService.prototype), {
@@ -387,7 +406,7 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
     await pfoDemandService.getDemandSuggestions();
 
     expect(getComboSpy).toHaveBeenCalledTimes(1);
-    expect(getComboSpy).toHaveBeenCalledWith(['CB-DEMO-01']);
+    expect(getComboSpy).toHaveBeenCalledWith(['CB-DEMO-01'], true);
     expect(productRepo.find).toHaveBeenCalledTimes(1);
     expect(componentRepo.find).toHaveBeenCalledTimes(1);
   });
@@ -420,17 +439,31 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
     expect(sqlCall.groupBys).toEqual(['s.item_id']);
   });
 
-  it('matches legacy response exactly for standard + 2-component combo + partially delivered order', async () => {
+  it.each([1, 100])('keeps query counts fixed for %i orders with the same products', async count => {
+    const { orders, pfoDemandService, orderRepo, productRepo, componentRepo, queryCalls } = setupFixture();
+    const sample = orders[0];
+    orders.splice(0, orders.length, ...Array.from({ length: count }, (_, id) => ({ ...sample, id })));
+    expect(await pfoDemandService.getDemandSuggestions()).toHaveLength(count);
+    for (const repo of [orderRepo, productRepo, componentRepo]) expect(repo.find).toHaveBeenCalledTimes(1);
+    expect(queryCalls).toHaveLength(1);
+  });
+
+  it('preserves legacy lines, stock and UI fields for partial, complete, planned and cancelled orders', async () => {
     const { pfoDemandService, orders, rawStocks, rawComponents } = setupFixture();
 
     const actual = await pfoDemandService.getDemandSuggestions();
     const expected = legacyComputeDemandSuggestions(
-      cloneOrders(orders),
+      cloneOrders(orders.filter(o => o.status !== 'CANCELLED')),
       rawStocks,
       new Map([['CB-DEMO-01', rawComponents]]),
     );
 
-    expect(actual).toEqual(expected);
+    expect(actual).toEqual(expected.map(({ pfos, deliveries, items, ...order }) => ({
+      ...order,
+      items: items.map(({ product, ...line }) => ({
+        ...line, product: { id: product.id, name: product.name },
+      })),
+    })));
     expect(actual).toHaveLength(2);
     expect(actual[0]).toMatchObject({
       id: 501,
