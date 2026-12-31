@@ -1,7 +1,8 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, Check } from 'typeorm';
 import { SupplierMaterial } from '../suppliers/supplier-material.entity';
 
 @Entity('materials')
+@Check('CHK_materials_min_stock', '"min_stock" >= 0')
 export class Material {
   @PrimaryGeneratedColumn() id: number;
   @Column({ unique: true }) code: string;
@@ -31,4 +32,8 @@ export class Material {
   // DEL-SOFT: ngừng sử dụng thay vì xoá khi đã phát sinh chứng từ
   @Column({ default: true })
   is_active: boolean;
+
+  // Mức tồn tối thiểu: NULL = không theo dõi, 0 = chỉ báo khi hết.
+  @Column('decimal', { precision: 15, scale: 2, nullable: true })
+  min_stock: number | null;
 }

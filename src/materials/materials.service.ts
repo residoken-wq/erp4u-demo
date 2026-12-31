@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Material } from './material.entity';
+import { withNormalizedMinStock } from '../common/utils/min-stock.util';
 import { CatalogActor, removeCatalogRecord, setCatalogActive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
 
 @Injectable()
@@ -29,12 +30,12 @@ export class MaterialsService {
 
   // --- CRUD ---
   async create(data: Partial<Material>) {
-    return this.materialRepo.save(data);
+    return this.materialRepo.save(withNormalizedMinStock(data));
   }
 
   async update(id: number, data: Partial<Material>) {
     // DEL-SOFT: is_active chỉ đổi qua deactivate/reactivate (có ghi nhật ký)
-    const clean = stripCatalogActiveFlag(data);
+    const clean = stripCatalogActiveFlag(withNormalizedMinStock(data));
     if (Object.keys(clean).length > 0) await this.materialRepo.update(id, clean);
     return this.materialRepo.findOne({ where: { id } });
   }

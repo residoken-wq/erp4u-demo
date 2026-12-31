@@ -1,8 +1,9 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToMany, Index } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToMany, Index, Check } from 'typeorm';
 import { Category } from '../categories/category.entity';
 import { ProductRouting } from './product-routing.entity';
 
 @Entity('products')
+@Check('CHK_products_min_stock', '"min_stock" >= 0')
 export class Product {
   @PrimaryGeneratedColumn()
   id: number;
@@ -127,4 +128,8 @@ export class Product {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  // Mức tồn tối thiểu: NULL = không theo dõi, 0 = chỉ báo khi hết.
+  @Column('decimal', { precision: 15, scale: 2, nullable: true })
+  min_stock: number | null;
 }

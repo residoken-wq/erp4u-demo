@@ -187,6 +187,29 @@ export class InventoryController {
     throw new BadRequestException('item_type phải là PRODUCT hoặc MATERIAL');
   }
 
+  // Mặt hàng hết hoặc sắp hết (so với min_stock); total khớp inventory.lowStockItems của dashboard.
+  @Perm('INVENTORY', 'view')
+  @Get('low-stock')
+  @RequirePermission('INVENTORY', 'can_view')
+  async getLowStock(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('search') search?: string,
+  ) {
+    const parsePositive = (raw: string | undefined, name: string, def: number, max: number) => {
+      if (raw === undefined || raw === '') return def;
+      if (!/^\d+$/.test(String(raw)) || Number(raw) < 1 || Number(raw) > max) {
+        throw new BadRequestException(`${name} phải là số nguyên từ 1 đến ${max}`);
+      }
+      return Number(raw);
+    };
+    return this.inventoryService.getLowStock({
+      page: parsePositive(page, 'page', 1, 1000000),
+      limit: parsePositive(limit, 'limit', 20, 100),
+      search: typeof search === 'string' ? search : undefined,
+    });
+  }
+
   private parsePositiveQuantity(raw: unknown): number {
     const qty = typeof raw === 'number' ? raw : Number(raw);
     if (

@@ -12,6 +12,7 @@ import {
     excludeInternalProductionSql,
 } from '../sales/internal-production-order';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
+import { countLowStockItems } from '../inventory/low-stock.query';
 import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
 import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { CorePackage } from '../common/packages/requires-package.decorator';
@@ -67,14 +68,8 @@ export class DashboardController {
         const packingOrders = await this.orderRepo.count({ where: { ...owner, status: SalesOrderStatus.IN_PRODUCTION } });
 
         // 2. Inventory Stats
-        // Mặt hàng hết tồn: cộng mọi kho theo mặt hàng, tính cả tồn âm (hệ thống chưa có mức tồn tối thiểu).
-        const outOfStock = await this.stockRepo.createQueryBuilder('stock')
-            .select('COUNT(*) OVER()', 'count')
-            .groupBy('stock.item_type').addGroupBy('stock.item_id')
-            .having('SUM(stock.quantity) <= 0')
-            .limit(1)
-            .getRawOne();
-        const lowStockItems = Number(outOfStock?.count) || 0;
+        // Hết hoặc sắp hết (so với min_stock): dùng chung truy vấn với GET /inventory/low-stock.
+        const lowStockItems = await countLowStockItems(this.stockRepo.manager);
 
         const pendingReceipts = await this.receiptRepo.count({
             where: { status: GoodsReceiptStatus.DRAFT }

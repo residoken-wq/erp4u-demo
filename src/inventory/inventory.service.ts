@@ -1,4 +1,5 @@
 import { timestampVN, todayVN, businessDateStartVN, businessFilterEndVN } from '../common/business-date';
+import { listLowStockItems, LowStockQuery } from './low-stock.query';
 import { isDeadlockError } from '../common/deadlock.filter';
 import { price as snapshotPrice } from '../common/cost-snapshot/snapshot';
 import { settleProductionCost } from './production-cost';
@@ -692,6 +693,10 @@ export class InventoryService {
   async deleteShippingCarrier(id: number) {
     await this.carrierRepo.delete(id);
     return { success: true, message: 'Đã xóa đơn vị vận chuyển' };
+  }
+
+  async getLowStock(query: LowStockQuery) {
+    return listLowStockItems(this.stockRepo.manager, query);
   }
 
   async getAllStocks(itemIds?: number[], itemType?: InventoryStock['item_type']) {
