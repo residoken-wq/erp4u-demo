@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { matchOption } from '../../utils/optionSearch';
 import { Layout, Typography, Card, Table, Button, Tabs, Space, Modal, Form, InputNumber, Input, Select, message, Tag, Popconfirm, Row, Col, Tooltip, Alert, DatePicker } from 'antd';
 import { PlusOutlined, HistoryOutlined, CheckCircleOutlined, AppstoreOutlined, DeleteOutlined, EditOutlined, FileImageOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
@@ -560,7 +561,7 @@ const SampleInventoryPage: React.FC = () => {
                         <Row gutter={16}>
                             <Col span={8}>
                                 <Form.Item name="customer_id" label="Khách hàng" extra={customerError ? "Lỗi tải khách hàng." : undefined}>
-                                    <Select showSearch filterOption={(inpt, opt:any) => (opt?.children as string).toLowerCase().includes(inpt.toLowerCase())} placeholder="Chọn khách hàng" disabled={customerError} onChange={val => {
+                                    <Select showSearch filterOption={matchOption} placeholder="Chọn khách hàng" disabled={customerError} onChange={val => {
                                         setSelectedCustomerId(val);
                                         const c = customers.find(x => x.id === val);
                                         form.setFieldsValue({ 

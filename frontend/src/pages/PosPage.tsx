@@ -1,4 +1,5 @@
 import { formatVnDateTime } from '../utils/dateUtils';
+import { matchOption } from '../utils/optionSearch';
 import usePendingActions from '../hooks/usePendingActions';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Layout, Row, Col, Card, Input, Button, Badge, message, Select, Typography, Divider, Empty, Tag, Drawer, Modal, InputNumber, Space, Alert, Tooltip } from 'antd';
@@ -1043,9 +1044,7 @@ const PosPage: React.FC = () => {
                     const cust = customers.find(c => c.id === val);
                     setSelectedCustomer(cust);
                 }}
-                filterOption={(input, option: any) =>
-                    (option?.children as unknown as string).toLowerCase().includes(input.toLowerCase())
-                }
+                filterOption={matchOption}
             >
                 {customers.map(c => <Option key={c.id} value={c.id}>{c.name} - {c.phone}</Option>)}
             </Select>
@@ -1556,15 +1555,13 @@ const PosPage: React.FC = () => {
                             placeholder="Tìm & Thêm nhanh (Tên/SKU)..."
                             style={{ width: '100%' }}
                             size="large"
-                            filterOption={(input, option: any) =>
-                                (option?.children as unknown as string).toLowerCase().includes(input.toLowerCase())
-                            }
+                            filterOption={matchOption}
                             onChange={(val) => handleMobileSearch(val)}
                             value={null}
                             dropdownMatchSelectWidth={false}
                         >
                             {products.map(p => (
-                                <Option key={p.id} value={p.id} disabled={p.quantity_in_stock <= 0 && !allowNegativeStock}>
+                                <Option key={p.id} value={p.id} searchText={`${p.name ?? ''} ${p.sku ?? ''}`} disabled={p.quantity_in_stock <= 0 && !allowNegativeStock}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                                         <span>{p.name}</span>
                                         {p.quantity_in_stock <= 0 && !allowNegativeStock && <span style={{ color: 'red' }}>Hết</span>}

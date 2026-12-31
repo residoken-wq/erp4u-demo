@@ -74,6 +74,7 @@ async function load(opts: { routeId: { v: string }; api: any; forms: any[] }) {
       },
     },
     '../utils/projectLabels': labels,
+    '../utils/optionSearch': await import('../../utils/optionSearch.ts'),
     '../utils/projectTaskFilters': taskFilters,
     '../utils/projectProgress': projectProgress,
     '../theme/brand': brand,

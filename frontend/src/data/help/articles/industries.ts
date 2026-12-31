@@ -373,7 +373,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/projects/projects.controller.ts:52',
             'src/projects/projects.controller.ts:90',
             'src/projects/projects.controller.ts:82',
-            'frontend/src/pages/ProjectDetailPage.tsx:67',
+            'frontend/src/pages/ProjectDetailPage.tsx:68',
         ],
         related: ["GS-003","GS-012","COR-005","GS-008","PJT-001","PJT-004","COR-027","BP-001","BP-005","FIN-021","GLO-006","GLO-013","ROLE-008","ROLE-006","BP-013"],
         steps: [
@@ -412,7 +412,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Đọc tổng hợp chi phí dự án",
-                description: "native verified (src/projects/projects.controller.ts:82, frontend/src/pages/ProjectDetailPage.tsx:67).",
+                description: "native verified (src/projects/projects.controller.ts:82, frontend/src/pages/ProjectDetailPage.tsx:68).",
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
@@ -445,7 +445,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Thu ngân","Quản lý cửa hàng","Thủ kho"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/pages/PosPage.tsx:188',
+            'frontend/src/pages/PosPage.tsx:189',
             'src/sales/sales.controller.ts:30',
             'src/finance/finance.controller.ts:85',
             'frontend/src/pages/FinancePage.tsx:250',
@@ -482,7 +482,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Thanh toán đơn tại POS",
-                description: "native verified (frontend/src/pages/PosPage.tsx:147, src/sales/sales.controller.ts:36).",
+                description: "native verified (frontend/src/pages/PosPage.tsx:148, src/sales/sales.controller.ts:36).",
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",

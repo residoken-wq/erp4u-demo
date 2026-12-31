@@ -702,8 +702,8 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/pages/SystemSettingsPage.tsx:157',
             'frontend/src/pages/settings/PrintBrandingTab.tsx:411',
-            'frontend/src/pages/PosPage.tsx:1198',
-            'frontend/src/pages/PosPage.tsx:1233',
+            'frontend/src/pages/PosPage.tsx:1197',
+            'frontend/src/pages/PosPage.tsx:1232',
             'frontend/src/pages/PortalQuotePage.tsx:640',
             'frontend/src/components/QuotationTemplate.tsx:79',
             'frontend/src/components/QuotationTemplate.tsx:124',

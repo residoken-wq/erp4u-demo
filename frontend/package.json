@@ -237,7 +237,8 @@
     "src/utils/__tests__/poolLastReceipt.test.ts",
     "src/utils/__tests__/accountingPeriodLockError.test.ts",
     "src/pages/__tests__/salesListDebt.test.ts",
-    "src/utils/__tests__/starterPackageGating.test.ts"
+    "src/utils/__tests__/starterPackageGating.test.ts",
+    "src/utils/__tests__/optionSearch.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",
