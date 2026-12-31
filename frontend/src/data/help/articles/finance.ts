@@ -631,7 +631,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Xem báo cáo thu chi theo tháng hoặc năm'],
         summary: 'Xem tổng thu, tổng chi và chênh lệch của các giao dịch đã đánh dấu hạch toán.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '31/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
@@ -641,11 +641,11 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-021-step-02-vi.webp',
                 title: '2. Đọc kết quả',
-                description: 'Kiểm tra “Tổng Thu (Hạch toán)”, “Tổng Chi (Hạch toán)” và “Lợi Nhuận Thuần” là chênh lệch giữa hai tổng. Báo cáo lọc theo ngày giao dịch và cờ hạch toán.',
+                description: 'Kiểm tra “Tổng Thu (Hạch toán)”, “Tổng Chi (Hạch toán)” và “Lợi Nhuận Thuần” là chênh lệch giữa hai tổng. Báo cáo lọc theo ngày giao dịch và chỉ tính các phiếu đã đánh dấu “Đã hạch toán” (đã xuất hóa đơn kế toán).',
             },
             {
-                title: '3. Xem cơ cấu và xử lý lỗi tải',
-                description: 'Xem “Cơ cấu Khoản Thu (Theo Danh mục)” và “Cơ cấu Khoản Chi (Theo Danh mục)”. Nếu thấy “Lỗi tải báo cáo”, kiểm tra kỳ chọn rồi bấm “Tải dữ liệu” lại. Nút “Xuất Excel” đang bị vô hiệu hóa.',
+                title: '3. Xem cơ cấu và xuất Excel',
+                description: 'Xem “Cơ cấu Khoản Thu (Theo Danh mục)” và “Cơ cấu Khoản Chi (Theo Danh mục)”. Nếu thấy “Lỗi tải báo cáo”, kiểm tra kỳ chọn rồi bấm “Tải dữ liệu” lại. Bấm “Xuất Excel” để tải tệp gồm hai trang “Tổng hợp” và “Giao dịch” đúng kỳ đang xem; nút tự khóa khi kỳ đó chưa có giao dịch.',
             },
         ],
     },

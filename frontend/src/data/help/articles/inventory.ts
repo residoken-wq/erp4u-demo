@@ -476,7 +476,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Theo dõi tiến độ giao hàng, đóng PO giao thiếu hoặc chuyển PO về nháp.',
         estimatedReadTime: '3 phút',
-        updatedAt: '13/12/2026',
+        updatedAt: '31/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             {
@@ -492,7 +492,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-012-step-02-vi.png',
                 title: '2. So sánh thông tin đặt và giao',
-                description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Ở bảng hàng hóa (trừ PO gộp), cột “Lượt QC” hiện số lượt nhà cung cấp còn được gửi QC; người có quyền sửa mua hàng có thể bấm “Mở thêm lượt” để cấp thêm 1–5 lượt rồi bấm “Xác nhận”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.',
+                description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Ở bảng hàng hóa (trừ PO gộp), cột “Lượt QC” hiện số lượt nhà cung cấp còn được gửi QC; người có quyền sửa mua hàng có thể bấm “Mở thêm lượt” để cấp thêm 1–5 lượt rồi bấm “Xác nhận”. Ở cột “Ghi chú” của từng dòng hàng (trừ PO gộp), ô “Ghi chú nội bộ (chỉ nhân viên thấy)” nằm dưới ghi chú gửi xưởng; nội dung này nhà cung cấp không thấy trên cổng PO, bản “In PO” hay tệp “Xuất Excel”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.',
                 warning: 'Kho chỉ xác nhận nhập kho được khi PO đang ở trạng thái Đã xác nhận (CONFIRMED), Đã đặt hàng (ORDERED) hoặc Giao 1 phần (PARTIAL_DELIVERED). PO Nháp, Đã gửi, Đã giao đủ, Hoàn thành hoặc Đã hủy sẽ bị khóa xác nhận nhập kho.',
             },
             {
@@ -932,7 +932,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Nhập xuất kho'],
         summary: 'Ghi lượng chênh lệch thực tế tại kho đang hoạt động, kể cả khi mã hàng tại kho đã có giao dịch và bị chặn chốt tồn đầu kỳ. Để chụp số sổ và ghi số đếm theo từng dòng, mở “Kiểm kê kho”.',
         estimatedReadTime: '2 phút',
-        updatedAt: '12/12/2026',
+        updatedAt: '31/12/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
             {
@@ -949,7 +949,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-022-step-03-vi.png',
                 title: '3. Khi điều chỉnh tồn cần duyệt',
-                description: 'Nếu Cài đặt hệ thống bật “Duyệt điều chỉnh tồn kho” (mặc định tắt), phải nhập “Lý do điều chỉnh”. Chọn “Xác nhận” chỉ tạo phiếu chờ duyệt, tồn kho chưa đổi. Người có quyền INVENTORY_ADJ_APPROVE:update mở tab “Điều chỉnh chờ duyệt”, chọn “Duyệt” để ghi tồn (mã phiếu DCT-… làm mã tham chiếu trong “Nhật Ký GD”) hoặc “Từ chối” kèm lý do.',
+                description: 'Nếu Cài đặt hệ thống bật “Duyệt điều chỉnh tồn kho” (mặc định tắt), phải nhập “Lý do điều chỉnh”. Chọn “Xác nhận” chỉ tạo phiếu chờ duyệt, tồn kho chưa đổi. Người có quyền INVENTORY_ADJ_APPROVE:update mở tab “Điều chỉnh chờ duyệt”, chọn “Duyệt” để ghi tồn (mã phiếu DCT-… làm mã tham chiếu trong “Nhật Ký GD”) hoặc “Từ chối” kèm lý do. Danh sách hiển thị tối đa 500 dòng gần nhất và hiện dòng báo “Chỉ hiện 500 dòng gần nhất” khi còn dữ liệu chưa hiện; dùng bộ lọc trạng thái (“Chờ duyệt”, “Đã duyệt”, “Từ chối” hoặc “Tất cả”) để thu hẹp.',
                 warning: 'Người lập phiếu không tự duyệt được phiếu của mình. Chốt phiếu kiểm kê khi bật cài đặt cũng tạo phiếu chờ duyệt cho từng dòng lệch. Khi tắt cài đặt, điều chỉnh tồn ghi ngay như trước; phiếu đang chờ vẫn duyệt hoặc từ chối được.',
             },
         ],
@@ -1204,7 +1204,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: 'FAQ · Huỷ phiếu trả hàng NCC khi chưa hoặc đã hoàn tiền',
-                description: 'Phiếu ở trạng thái nháp (DRAFT), chờ Kho (PENDING_STOCK) hoặc Kho đã xác nhận (STOCK_CONFIRMED) có thể huỷ và bắt buộc nhập lý do huỷ. Nếu phiếu đang ở STOCK_CONFIRMED, hệ thống tự nhập lại tồn kho đúng số đã xuất và huỷ phiếu thu hoàn tiền NCC nếu còn ở trạng thái nháp. Khi phiếu trả đã tất toán (COMPLETED) hoặc phiếu thu hoàn tiền NCC đã hoàn tất (COMPLETED), hệ thống chặn huỷ và báo rõ lý do: nếu phiếu trả đã tất toán hoàn tiền mà phiếu thu hoàn tiền vẫn còn nháp, hãy dùng thao tác “Chuyển sang cấn trừ công nợ”; nếu phiếu thu hoàn tiền đã hoàn tất, cần đảo phiếu hoàn NCC trước khi xử lý tiếp.',
+                description: 'Phiếu ở trạng thái nháp (DRAFT), chờ Kho (PENDING_STOCK) hoặc Kho đã xác nhận (STOCK_CONFIRMED) có thể huỷ và bắt buộc nhập lý do huỷ. Nếu phiếu đang ở STOCK_CONFIRMED, hệ thống tự nhập lại tồn kho đúng số đã xuất và huỷ phiếu thu hoàn tiền NCC nếu còn ở trạng thái nháp. Khi phiếu trả đã tất toán (COMPLETED) hoặc phiếu thu hoàn tiền NCC đã hoàn tất (COMPLETED), hệ thống chặn huỷ và báo rõ lý do: nếu phiếu trả đã tất toán hoàn tiền mà phiếu thu hoàn tiền vẫn còn nháp, hãy bấm “Chuyển sang cấn trừ công nợ” ở dòng phiếu (Tài chính, tab “Trả hàng NCC”, lọc “Hoàn tất”); nếu phiếu thu hoàn tiền đã hoàn tất, cần đảo phiếu hoàn NCC trước khi xử lý tiếp.',
             },
         ],
     },

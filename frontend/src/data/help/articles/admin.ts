@@ -231,7 +231,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         tags: ["Kiểm tra quyền xem báo cáo thu chi","Quản trị"],
         summary: "Mở “Tài chính (Thu/Chi)” → “Báo Cáo & Thống Kê”.",
         estimatedReadTime: "2 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "31/12/2026",
         packages: [PackageKey.FINANCE],
         permissions: [{ module: "FINANCE", action: "view" }],
         audience: ["Quản trị viên"],
@@ -256,7 +256,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/ADM-012-step-02-vi.webp',
                 title: "2. Kiểm tra khả năng xuất",
-                description: "Xem kết quả trên tab báo cáo. Nút “Xuất Excel” trên tab này đang bị vô hiệu hóa.",
+                description: "Xem kết quả trên tab “Báo Cáo & Thống Kê” (chỉ tính các phiếu đã đánh dấu “Đã hạch toán” / xuất hóa đơn kế toán). Bấm “Xuất Excel” để tải tệp gồm hai trang “Tổng hợp” và “Giao dịch” đúng kỳ đang xem; nút bị khóa khi kỳ đó chưa có giao dịch.",
             },
         ],
     },
