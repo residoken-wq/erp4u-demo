@@ -1229,6 +1229,8 @@ export class ProductsService implements OnModuleInit {
         const existingProduct = await this.productRepo.findOne({ where: { sku: newSku } });
         if (existingProduct) throw new ConflictException(`SKU biến thể "${newSku}" đã tồn tại.`);
 
+        const baseRoutings = await this.routingRepo.find({ where: { product_id: baseProduct.id } });
+        this.assertUniqueProcesses(baseRoutings);
         const { routings, logistics, components, ...baseProductClone } = baseProduct as any;
 
         const newVariant = this.productRepo.create({
@@ -1252,7 +1254,6 @@ export class ProductsService implements OnModuleInit {
         }
 
         // Sao chép Routing
-        const baseRoutings = await this.routingRepo.find({ where: { product_id: baseProduct.id } });
         if (baseRoutings.length > 0) {
             const newRoutings = baseRoutings.map(r => this.routingRepo.create({ ...r, id: undefined, product_id: savedVariant.id }));
             await this.routingRepo.save(newRoutings as any);
@@ -1351,12 +1352,46 @@ export class ProductsService implements OnModuleInit {
         });
     }
 
+    private assertUniqueProcesses(items: { process_id?: number | string | null, step_name?: string }[]) {
+        const seen = new Set<number>();
+        for (const item of items) {
+            if (!item.process_id) continue;
+            const id = Number(item.process_id);
+            if (seen.has(id)) {
+                throw new BadRequestException(`Công đoạn "${item.step_name || id}" bị lặp trong quy trình. Mỗi công đoạn chỉ xuất hiện một lần.`);
+            }
+            seen.add(id);
+        }
+    }
+
+    private rethrowRoutingConflict(error: any): never {
+        const failure = error?.driverError ?? error;
+        if (failure?.code === '23505' &&
+            (!failure.constraint || failure.constraint === 'UQ_product_routings_product_process')) {
+            throw new ConflictException('Công đoạn của sản phẩm vừa được người khác lưu. Tải lại rồi thử lại.');
+        }
+        throw error;
+    }
+
+    /** Thay toàn bộ quy trình của sản phẩm đích; lỗi giữa chừng thì giữ nguyên quy trình cũ. */
+    private async replaceRoutings(productId: number, items: DeepPartial<ProductRouting>[]) {
+        await this.routingRepo.manager.transaction(async manager => {
+            const routings = manager.getRepository(ProductRouting);
+            await manager.getRepository(Product).findOne({ where: { id: productId }, lock: { mode: 'pessimistic_write' } });
+            await routings.delete({ product_id: productId });
+            if (items.length) await routings.save(items.map(item => routings.create({ ...item, product_id: productId })));
+        }).catch(error => this.rethrowRoutingConflict(error));
+    }
+
     async saveRoutings(productId: number, items: any[]) {
         if (!items || !Array.isArray(items)) return [];
+        this.assertUniqueProcesses(items);
         const pId = Number(productId);
         const saved = await this.routingRepo.manager.transaction(async manager => {
             const routingRepo = manager.getRepository(ProductRouting);
             const priceRepo = manager.getRepository(SupplierMaterial);
+            // Tuần tự hoá các lần lưu song song cho cùng sản phẩm.
+            await manager.getRepository(Product).findOne({ where: { id: pId }, lock: { mode: 'pessimistic_write' } });
             await routingRepo.delete({ product_id: pId });
 
             const newItems: DeepPartial<ProductRouting>[] = [];
@@ -1385,7 +1420,7 @@ export class ProductsService implements OnModuleInit {
             }
 
             return routingRepo.save(newItems as ProductRouting[]);
-        });
+        }).catch(error => this.rethrowRoutingConflict(error));
         const product = await this.productRepo.findOne({ where: { id: pId } });
         if (product) await this.calculateCostPrice(product.sku);
         return saved;
@@ -1428,6 +1463,7 @@ export class ProductsService implements OnModuleInit {
 
         const sourceBoms = await this.bomRepo.find({ where: { product_id: sourceProductId } });
         const sourceRoutings = await this.routingRepo.find({ where: { product_id: sourceProductId } });
+        this.assertUniqueProcesses(sourceRoutings);
         const sourceLogistics = await this.logisticRepo.find({ where: { product_id: sourceProductId } });
         const sourcePattern = await this.patternRepo.findOne({ where: { product_id: sourceProductId } });
 
@@ -1435,11 +1471,7 @@ export class ProductsService implements OnModuleInit {
             await this.bomRepo.delete({ product_id: target.id });
             if (sourceBoms.length) await this.bomRepo.save(sourceBoms.map(b => this.bomRepo.create({ ...b, id: undefined, product_id: target.id })) as any);
 
-            await this.routingRepo.delete({ product_id: target.id });
-            if (sourceRoutings.length) {
-                const newRoutings = sourceRoutings.map(r => this.routingRepo.create({ ...r, id: undefined, product_id: target.id }));
-                await this.routingRepo.save(newRoutings as any);
-            }
+            await this.replaceRoutings(target.id, sourceRoutings.map(r => ({ ...r, id: undefined })));
 
             await this.logisticRepo.delete({ product_id: target.id });
             if (sourceLogistics.length) await this.logisticRepo.save(sourceLogistics.map(l => this.logisticRepo.create({ ...l, id: undefined, product_id: target.id })) as any);
@@ -1500,12 +1532,10 @@ export class ProductsService implements OnModuleInit {
         if (!source || !target) throw new NotFoundException('Không tìm thấy sản phẩm nguồn hoặc đích.');
 
         const sourceRoutings = await this.routingRepo.find({ where: { product_id: source.id } });
+        this.assertUniqueProcesses(sourceRoutings);
         if (!sourceRoutings.length) throw new BadRequestException(`Sản phẩm nguồn ${sourceSku} chưa có Quy trình gia công.`);
 
-        await this.routingRepo.delete({ product_id: target.id });
-
-        const newItems = sourceRoutings.map(r => this.routingRepo.create({
-            product_id: target.id,
+        const newItems = sourceRoutings.map(r => ({
             process_id: r.process_id,
             supplier_id: r.supplier_id,
             step_name: r.step_name,
@@ -1513,7 +1543,7 @@ export class ProductsService implements OnModuleInit {
             is_required: r.is_required
         }));
 
-        await this.routingRepo.save(newItems as any);
+        await this.replaceRoutings(target.id, newItems);
         await this.calculateCostPrice(target.sku);
 
         return { message: `Đã sao chép ${newItems.length} bước gia công từ ${sourceSku} sang ${targetSku}` };

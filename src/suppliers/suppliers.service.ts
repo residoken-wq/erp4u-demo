@@ -405,6 +405,25 @@ export class SuppliersService {
                     is_required: true,
                 });
                 return txRoutingRepo.save(newRouting);
+            }).catch(async (error) => {
+                // PostgreSQL aborts the failed transaction. Read only after rollback.
+                const failure = error?.driverError ?? error;
+                if (!confirmed || failure?.code !== '23505' ||
+                    (failure.constraint && failure.constraint !== 'UQ_product_routings_product_process')) {
+                    throw error;
+                }
+                const existing = await this.routingRepo.findOne({
+                    where: { product_id: prodId, process_id: procId },
+                });
+                if (!existing) throw error;
+                // Người khác vừa tạo dòng (product, process): áp giá/xưởng như nhánh "đã có" nếu cùng xưởng.
+                if (existing.supplier_id != null && Number(existing.supplier_id) === supId) {
+                    existing.cost = numericPrice;
+                    existing.valid_from = routingValidFrom;
+                    existing.valid_to = routingValidTo;
+                    return this.routingRepo.save(existing);
+                }
+                throw new ConflictException('Công đoạn của sản phẩm vừa được người khác lưu với xưởng khác. Tải lại rồi thử lại.');
             });
         }
 

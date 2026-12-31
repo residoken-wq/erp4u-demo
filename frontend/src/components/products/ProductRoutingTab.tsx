@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react'; // Bổ sung useMemo
 import { Table, Button, message, Card, Form, Select, InputNumber, Popconfirm, Row, Col, Tag, Checkbox, Input, Statistic } from 'antd';
 import { PlusOutlined, DeleteOutlined, DollarOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { duplicateProcessMessage } from '../../utils/productionRoute';
 
 interface ProductRoutingTabProps {
     editingItem: any;
@@ -33,10 +34,11 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
     }, [routings]);
 
     const routingSuppliers = suppliers.filter(s => s.type !== 'MATERIAL');
-    const processOptions = processes.map(p => ({
-        label: p.name,
-        value: p.id
-    }));
+    const selected = new Set(routings.map(r => Number(r.process_id)));
+    const processOptions = processes.map(p => {
+        const disabled = selected.has(Number(p.id));
+        return { label: disabled ? `${p.name} (đã có trong quy trình)` : p.name, value: p.id, disabled };
+    });
 
     const handleSaveRouting = async (values: any) => {
         if (!canWriteProduct) return;
@@ -50,8 +52,11 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
             };
 
             const items = [...routings, itemToAdd];
-            setRoutings(items);
-
+            const duplicate = duplicateProcessMessage(items);
+            if (duplicate) {
+                message.error(duplicate);
+                return;
+            }
             const payload = items.map(i => ({
                 step_name: i.step_name, // Gửi về Backend
                 process_id: i.process_id,
@@ -61,10 +66,11 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
             }));
 
             await api.post(`/products/${editingItem.id}/routings`, payload);
+            setRoutings(items);
             message.success('Đã lưu Quy trình');
             fetchDetailData(editingItem.id);
             routingForm.resetFields();
-        } catch (e) { message.error('Lỗi lưu Quy trình'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu Quy trình'); }
     };
 
     const handleRemoveRouting = async (idToRemove: number) => {
