@@ -14,6 +14,7 @@ import useMobile from '../hooks/useMobile';
 import RichTextEditor from '../components/common/RichTextEditor';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import { aggregateSupplierReturnMetrics } from '../utils/purchaseReturnHelper';
+import { formatPortalExpiryInfo } from '../utils/portalLinkHelper';
 import { parseVndInput } from '../utils/manufacturerPriceHelper';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
@@ -318,32 +319,89 @@ const SuppliersPage: React.FC = () => {
             )
         },
         {
-            key: 'act', align: 'right' as const, width: 220,
-            render: (_: any, r: any) => (
-                <Space size="small">
+            key: 'act', align: 'right' as const, width: 330,
+            render: (_: any, r: any) => {
+                const expiryInfo = formatPortalExpiryInfo({
+                    hasUuid: Boolean(r.uuid),
+                    expiresAt: r.portal_expires_at,
+                });
+                const renewPortalLink = async () => {
+                    try {
+                        const res = await api.post(`/suppliers/${r.id}/portal-link`);
+                        const nextUuid = res.data?.uuid;
+                        const nextExpiresAt = res.data?.expires_at ?? null;
+                        setData((prev) =>
+                            prev.map((item) =>
+                                item.id === r.id
+                                    ? { ...item, uuid: nextUuid, portal_expires_at: nextExpiresAt }
+                                    : item,
+                            ),
+                        );
+                        try {
+                            await navigator.clipboard.writeText(`${window.location.origin}/portal/supplier/${nextUuid}`);
+                            message.success('Đã tạo link mới và sao chép link cổng NCC!');
+                        } catch {
+                            message.success('Đã tạo link cổng NCC mới!');
+                        }
+                    } catch (e: any) {
+                        message.error(e?.response?.data?.message || 'Không thể tạo link cổng NCC mới');
+                    }
+                };
+
+                return (
+                <Space size="small" wrap>
                     <Tooltip title="Bảng giá">
                         <Button type="text" icon={<DollarOutlined style={{ color: '#52c41a' }} />} onClick={() => openPriceList(r)} />
                     </Tooltip>
                     <Tooltip title="Công nợ">
                         {canViewPO && canPay && <Button type="text" icon={<BankOutlined style={{ color: '#faad14' }} />} onClick={() => openDebtModal(r)} />}
                     </Tooltip>
-                    {(r.uuid || canUpdate) && <Tooltip title="Copy Link Portal">
-                        <Button type="text" icon={<LinkOutlined style={{ color: '#722ed1' }} />} onClick={async () => {
-                            let portalUuid = r.uuid;
-                            if (!portalUuid) {
-                                if (!canUpdate) return;
-                                try {
-                                    portalUuid = crypto.randomUUID();
-                                    await api.put(`/suppliers/${r.id}`, { uuid: portalUuid });
-                                    r.uuid = portalUuid; // Update local reference
-                                } catch(e) {
-                                    return message.error('Lỗi khi tự động khởi tạo UUID cho NCC này');
-                                }
-                            }
-                            navigator.clipboard.writeText(`${window.location.origin}/portal/supplier/${portalUuid}`);
-                            message.success('Đã copy link Portal NCC!');
-                        }} />
-                    </Tooltip>}
+                    {(r.uuid || canUpdate) && (
+                        <Space size={4}>
+                            <Tooltip title="Sao chép link cổng NCC">
+                                <Button
+                                    type="text"
+                                    icon={<LinkOutlined style={{ color: expiryInfo.expired ? '#ff4d4f' : '#722ed1' }} />}
+                                    onClick={async () => {
+                                        if (r.uuid) {
+                                            if (expiryInfo.expired) {
+                                                message.warning('Link cổng NCC đã hết hạn. Vui lòng bấm "Tạo link mới".');
+                                                return;
+                                            }
+                                            try {
+                                                await navigator.clipboard.writeText(`${window.location.origin}/portal/supplier/${r.uuid}`);
+                                                message.success('Đã sao chép link cổng NCC!');
+                                            } catch {
+                                                message.warning('Không thể sao chép link vào bộ nhớ tạm');
+                                            }
+                                            return;
+                                        }
+                                        if (!canUpdate) return;
+                                        await renewPortalLink();
+                                    }}
+                                />
+                            </Tooltip>
+                            {expiryInfo.text && (
+                                <Tooltip title={expiryInfo.tooltip}>
+                                    {expiryInfo.expired ? (
+                                        <Tag color="error" style={{ margin: 0 }}>{expiryInfo.text}</Tag>
+                                    ) : (
+                                        <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{expiryInfo.text}</Text>
+                                    )}
+                                </Tooltip>
+                            )}
+                            {canUpdate && (
+                                <Popconfirm
+                                    title="Link cũ sẽ không dùng được nữa. Tạo link mới cho nhà cung cấp này?"
+                                    okText="Tạo link mới"
+                                    cancelText="Hủy"
+                                    onConfirm={renewPortalLink}
+                                >
+                                    <Button type="text" size="small" icon={<ReloadOutlined />} title="Tạo link cổng NCC mới" aria-label="Tạo link cổng NCC mới" />
+                                </Popconfirm>
+                            )}
+                        </Space>
+                    )}
                     {canUpdate && <Tooltip title="Chỉnh sửa">
                         <Button type="text" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => {
                             setEditingItem(r);
@@ -360,7 +418,8 @@ const SuppliersPage: React.FC = () => {
                         })} />
                     </Tooltip>}
                 </Space>
-            )
+                );
+            }
         }
     ];
 

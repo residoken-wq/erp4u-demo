@@ -11,6 +11,7 @@ import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import { handlePrintPO } from '../utils/printPurchasingTemplate';
 import { buildPortalPurchasePrintHtml } from '../utils/portalPrintHtml';
+import { extractPortalExpiredMessage } from '../utils/portalLinkHelper';
 import PackageLockedPage from './PackageLockedPage';
 
 import { Dropdown } from 'antd';
@@ -32,6 +33,7 @@ const PortalPurchasePage: React.FC = () => {
     const { uuid } = useParams();
     const [data, setData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
     const [lockedPackage, setLockedPackage] = useState<string | null>(null);
     const [isProgressOpen, setIsProgressOpen] = useState(false);
     const [isRejectOpen, setIsRejectOpen] = useState(false);
@@ -42,9 +44,16 @@ const PortalPurchasePage: React.FC = () => {
 
     const fetchData = () => {
         setLoading(true);
+        setExpiredMessage(null);
         axios.get(`${API_URL}/purchasing/portal/${uuid}`)
             .then(res => setData(res.data))
             .catch((e) => {
+                const expMsg = extractPortalExpiredMessage(e);
+                if (expMsg) {
+                    setExpiredMessage(expMsg);
+                    setData(null);
+                    return;
+                }
                 if (e?.response?.status === 402 && e?.response?.data?.code === 'PACKAGE_REQUIRED') {
                     setLockedPackage(e.response.data.package || 'INVENTORY');
                 }
@@ -70,6 +79,12 @@ const PortalPurchasePage: React.FC = () => {
             );
             fetchData();
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setExpiredMessage(expMsg);
+                setActionLoading(false);
+                return;
+            }
             message.error(e?.response?.data?.message || 'Có lỗi xảy ra');
         }
         setActionLoading(false);
@@ -125,6 +140,15 @@ const PortalPurchasePage: React.FC = () => {
     };
 
     if (loading) return <Spin size="large" style={{ margin: '100px auto', display: 'block' }} />;
+    if (expiredMessage) {
+        return (
+            <div style={{ maxWidth: 640, margin: '60px auto', padding: '0 16px' }}>
+                <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.08)' }}>
+                    <Result status="warning" title="Đường dẫn đã hết hạn" subTitle={expiredMessage} />
+                </Card>
+            </div>
+        );
+    }
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
     if (!data) return <Result status="404" title="Không tìm thấy đơn hàng" subTitle="Link đã hết hạn hoặc đơn hàng không tồn tại." />;
 

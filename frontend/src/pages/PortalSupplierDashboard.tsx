@@ -2,12 +2,13 @@ import { formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Spin, Result, Button, message, Modal, Typography, Table, Tag, Input, Tabs, Card, Row, Col, Progress, Space, Divider, Form, InputNumber, Dropdown } from 'antd';
+import { Spin, Result, Button, message, Modal, Typography, Table, Tag, Input, Tabs, Card, Row, Col, Progress, Space, Divider, Form, InputNumber, Dropdown, Tooltip } from 'antd';
 import { ShopOutlined, FileTextOutlined, UnorderedListOutlined, CheckCircleOutlined, SyncOutlined, SafetyCertificateOutlined, EyeOutlined, SendOutlined, PrinterOutlined } from '@ant-design/icons';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import { getGoogleDriveImageUrl } from '../utils/googleDrive';
+import { extractPortalExpiredMessage, getItemQcRemaining } from '../utils/portalLinkHelper';
 import PackageLockedPage from './PackageLockedPage';
 
 const { Title, Text } = Typography;
@@ -17,6 +18,7 @@ const PortalSupplierDashboard: React.FC = () => {
     const navigate = useNavigate();
     const [data, setData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
     const [lockedPackage, setLockedPackage] = useState<string | null>(null);
     const isMobile = useMobile();
 
@@ -35,10 +37,17 @@ const PortalSupplierDashboard: React.FC = () => {
     const [selectedPxks, setSelectedPxks] = useState<any[]>([]);
 
     const fetchPortalData = async () => {
+        setExpiredMessage(null);
         try {
             const res = await axios.get(`${API_URL}/purchasing/supplier-portal/${uuid}`);
             setData(res.data);
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setExpiredMessage(expMsg);
+                setData(null);
+                return;
+            }
             if (e?.response?.status === 402 && e?.response?.data?.code === 'PACKAGE_REQUIRED') {
                 setLockedPackage(e.response.data.package || 'INVENTORY');
             }
@@ -53,6 +62,15 @@ const PortalSupplierDashboard: React.FC = () => {
     }, [uuid]);
 
     if (loading) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><Spin size="large" tip="Đang tải dữ liệu..." /></div>;
+    if (expiredMessage) {
+        return (
+            <div style={{ maxWidth: 640, margin: '60px auto', padding: '0 16px' }}>
+                <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.08)' }}>
+                    <Result status="warning" title="Đường dẫn đã hết hạn" subTitle={expiredMessage} />
+                </Card>
+            </div>
+        );
+    }
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
     if (!data) return <Result status="404" title="404" subTitle="Không tìm thấy dữ liệu hoặc đường dẫn không hợp lệ." />;
 
@@ -84,6 +102,12 @@ const PortalSupplierDashboard: React.FC = () => {
             const res = await axios.get(`${API_URL}/purchasing/supplier-portal/${uuid}/outsourcing-materials/${poId}`);
             setNplData(res.data || []);
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setNplModalOpen(false);
+                setExpiredMessage(expMsg);
+                return;
+            }
             message.error('Không thể tải danh sách NPL');
             setNplData([]);
         }
@@ -174,7 +198,7 @@ const PortalSupplierDashboard: React.FC = () => {
     };
 
     // TABS 2: Items
-    const allItems = pos.filter((po: any) => po.type !== 'POOLED' && po.status !== 'CANCELLED').flatMap((po: any) => (po.items || []).map((item: any) => ({ ...item, po_code: po.po_code, po_status: po.status, po_uuid: po.uuid, po_type: po.type, expected_delivery_date: po.expected_delivery_date })));
+    const allItems = pos.filter((po: any) => po.type !== 'POOLED' && po.status !== 'CANCELLED').flatMap((po: any) => (po.items || []).map((item: any) => ({ ...item, po_code: po.po_code, po_status: po.status, po_uuid: po.uuid, po_type: po.type, expected_delivery_date: po.expected_delivery_date, qc_remaining: getItemQcRemaining(po, item.id) })));
     
     // Tạo danh sách filter cho công đoạn
     const uniqueSteps = Array.from(new Set(allItems.map((i: any) => i.description ? i.description.replace(/^Gia công:\s*/i, '').replace(/\s*\[.*?\]$/, '').trim() : '-').filter((v:any) => v !== '-')));
@@ -224,12 +248,25 @@ const PortalSupplierDashboard: React.FC = () => {
         { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', render: (val: any) => `${Number(val).toLocaleString()} đ` },
         { title: 'Thành tiền', dataIndex: 'subtotal', key: 'subtotal', render: (val: any) => `${Number(val).toLocaleString()} đ` },
         {
-            title: 'Hành động', key: 'action', render: (_: any, record: any) => (
+            title: 'Hành động', key: 'action', render: (_: any, record: any) => {
+                const statusBlocked = ['DRAFT', 'CANCELLED'].includes(record.po_status);
+                const noQuota = record.qc_remaining !== null && record.qc_remaining !== undefined && record.qc_remaining <= 0;
+                const reason = statusBlocked
+                    ? 'Đơn hàng ở trạng thái hiện tại không thể gửi QC'
+                    : noQuota
+                        ? 'Đã hết lượt gửi QC. Liên hệ người phụ trách mua hàng để mở thêm.'
+                        : '';
+                return (
                 <Space>
                     <Button size="small" icon={<SendOutlined />} onClick={() => window.open(`/portal/po/${record.po_uuid}`, '_blank')} title="Báo cáo tiến độ PO">Báo cáo SX</Button>
-                    <Button size="small" type="dashed" icon={<SafetyCertificateOutlined />} onClick={() => openQcModal(record)} disabled={['DRAFT', 'CANCELLED'].includes(record.po_status)}>Kiểm QC</Button>
+                    <Tooltip title={reason}>
+                        <Button size="small" type="dashed" icon={<SafetyCertificateOutlined />} onClick={() => openQcModal(record)} disabled={statusBlocked || noQuota}>
+                            {record.qc_remaining !== null && record.qc_remaining !== undefined ? `Kiểm QC (${record.qc_remaining})` : 'Kiểm QC'}
+                        </Button>
+                    </Tooltip>
                 </Space>
-            )
+                );
+            }
         }
     ];
 

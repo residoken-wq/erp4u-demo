@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Spin, Card, Typography, Steps, Button, Form, Input, Alert, message, Result, Tag, Divider, Space } from 'antd';
 import { CheckCircleOutlined, SolutionOutlined, IdcardOutlined, SendOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { extractPortalExpiredMessage } from '../utils/portalLinkHelper';
 import dayjs from 'dayjs';
 import PackageLockedPage from './PackageLockedPage';
 
@@ -13,6 +14,7 @@ const PortalRecruitmentPage: React.FC = () => {
     const { token } = useParams<{ token: string }>();
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState<any>(null);
+    const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
     const [lockedPackage, setLockedPackage] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [form] = Form.useForm();
@@ -23,10 +25,18 @@ const PortalRecruitmentPage: React.FC = () => {
 
     const loadData = async () => {
         setLoading(true);
+        setExpiredMessage(null);
         try {
             const res = await api.get(`/public/recruitment/portal/${token}`);
             setData(res.data);
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setExpiredMessage(expMsg);
+                setData(null);
+                setLoading(false);
+                return;
+            }
             if (e?.response?.status === 429) {
                 const retryAfter = e?.response?.data?.retryAfter;
                 setData({
@@ -60,6 +70,12 @@ const PortalRecruitmentPage: React.FC = () => {
             message.success('Đã nộp bài đánh giá thành công!');
             loadData();
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setExpiredMessage(expMsg);
+                setSubmitting(false);
+                return;
+            }
             if (e?.response?.status === 429) {
                 const retryAfter = e?.response?.data?.retryAfter;
                 message.error(
@@ -75,6 +91,15 @@ const PortalRecruitmentPage: React.FC = () => {
     };
 
     if (loading) return <div style={{ textAlign: 'center', padding: 50 }}><Spin size="large" /></div>;
+    if (expiredMessage) {
+        return (
+            <div style={{ maxWidth: 600, margin: '40px auto', padding: '0 16px' }}>
+                <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
+                    <Result status="warning" title="Đường dẫn đã hết hạn" subTitle={expiredMessage} />
+                </Card>
+            </div>
+        );
+    }
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
 
     if (!data || data.error) {
