@@ -59,7 +59,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-005-step-03-vi.png',
                 title: '3. Đối chiếu với “Nhật Ký GD”',
-                description: 'Tìm giao dịch tương ứng theo mã hàng và chứng từ, đối chiếu “Kho”, “SL” có dấu cộng hoặc trừ và “Tồn sau”. Nhật ký tải tối đa 100 giao dịch gần nhất.',
+                description: 'Tìm giao dịch bằng ô “Tìm mã hàng, mã chứng từ...”, lọc theo “Loại giao dịch”, “Tất cả kho” và khoảng “Từ ngày” – “Đến ngày”, rồi đối chiếu “Kho”, “SL” có dấu cộng hoặc trừ và “Tồn sau”. Bảng có phân trang và hiển thị tổng số giao dịch.',
             },
             {
                 image: '/help/screenshots/INV-005-step-04-vi.png',

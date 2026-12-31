@@ -324,7 +324,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/BP-004-step-01-vi.png',
                 title: '1. So sánh số kiểm đếm với sổ kho',
-                description: 'Vào “Toàn bộ hệ thống” hoặc chọn kho cần kiểm. Đối chiếu “Tồn kho thực tế” và số kiểm đếm, rồi mở “Nhật Ký GD” để tìm các phát sinh liên quan.',
+                description: 'Vào “Toàn bộ hệ thống” hoặc chọn kho cần kiểm. Đối chiếu “Tồn kho thực tế” và số kiểm đếm, rồi mở “Nhật Ký GD” để tìm các phát sinh liên quan. Tìm theo mã hàng tại ô “Tìm mã hàng, mã chứng từ...” và lọc theo “Từ ngày” – “Đến ngày” (cùng “Tất cả kho” hoặc “Loại giao dịch” nếu cần) để xem lại lịch sử nhập xuất, rồi đối chiếu cột “Tồn sau” theo từng mốc thời gian.',
             },
             {
                 image: '/help/screenshots/BP-004-step-02-vi.png',
