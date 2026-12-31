@@ -20,7 +20,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         evidence: [
             "src/system/system.controller.ts:189",
             "src/system/system.controller.ts:193",
-            "src/system/system.service.ts:605",
+            "src/system/system.service.ts:614",
         ],
         related: ["WEB-003"],
         steps: [
@@ -466,11 +466,11 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             "frontend/src/App.tsx:622",
             "frontend/src/App.tsx:627",
             "frontend/src/App.tsx:630",
-            "frontend/src/pages/SalesPage.tsx:290",
-            "frontend/src/pages/SalesPage.tsx:560",
+            "frontend/src/pages/SalesPage.tsx:297",
+            "frontend/src/pages/SalesPage.tsx:567",
             "src/sales/sales.controller.ts:14",
             "src/sales/sales.controller.ts:315",
-            "frontend/src/pages/SalesPage.tsx:176",
+            "frontend/src/pages/SalesPage.tsx:177",
         ],
         related: ["SAL-006","WEB-008","GLO-006"],
         deepLink: { label: "Mở Đơn Hàng (SO)", path: '/orders' },
