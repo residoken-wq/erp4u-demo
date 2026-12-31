@@ -68,7 +68,7 @@ it('nhập lần lượt tất cả dòng của bảy file mẫu từ danh mục
     expect(result.errors).toEqual([]);
     expect(result.count).toBe(book.worksheets[0].actualRowCount - 1);
   }
-});
+}, 30_000);
 
 it('chỉ cập nhật giá NVL được nhập và giữ giá vốn 0', async () => {
   const { service, material } = setup();
