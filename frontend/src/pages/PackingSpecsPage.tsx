@@ -207,6 +207,7 @@ const PackingSpecsPage: React.FC = () => {
             title: 'Tên quy cách',
             dataIndex: 'name',
             key: 'name',
+            width: 240,
             render: (text: string, r: PackingSpec) => (
                 <div>
                     <Text strong style={{ color: '#272F72', fontSize: 14 }}>{text}</Text>
@@ -221,6 +222,7 @@ const PackingSpecsPage: React.FC = () => {
         {
             title: 'Loại sản phẩm áp dụng',
             key: 'categories',
+            width: 220,
             render: (_: any, r: PackingSpec) => {
                 const catList = r.categories && r.categories.length > 0 
                     ? r.categories 
@@ -333,6 +335,7 @@ const PackingSpecsPage: React.FC = () => {
             title: 'Ghi chú',
             dataIndex: 'note',
             key: 'note',
+            width: 200,
             render: (text: string) => text ? <span style={{ color: '#595959', fontSize: 12 }}>{text}</span> : <Text type="secondary">—</Text>
         },
         {
@@ -439,6 +442,7 @@ const PackingSpecsPage: React.FC = () => {
                     pagination={{ pageSize: 15, showTotal: (total) => `Tổng ${total} quy cách đóng gói` }}
                     bordered
                     size="middle"
+                    scroll={{ x: 1480 }}
                 />
             </Card>
 

@@ -253,6 +253,7 @@ const WarehousesPage: React.FC = () => {
           dataSource={filteredWarehouses}
           rowKey="id"
           size="small"
+          scroll={{ x: 1390 }}
           pagination={{ pageSize: 15 }}
           columns={[
             {
@@ -275,6 +276,7 @@ const WarehousesPage: React.FC = () => {
             {
               title: 'Tên kho',
               dataIndex: 'name',
+              width: 200,
               render: (name: string) => <b>{name}</b>,
             },
             {
@@ -322,6 +324,7 @@ const WarehousesPage: React.FC = () => {
             {
               title: 'Ghi chú',
               dataIndex: 'note',
+              width: 240,
               render: (note: string | null) =>
                 note ? <Text type="secondary">{note}</Text> : '-',
             },

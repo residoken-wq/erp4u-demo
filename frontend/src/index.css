@@ -143,7 +143,7 @@ body {
 }
 
 /* ===== Responsive chung cho mobile (UX-MOBILE1) ===== */
-@media (max-width: 767px) {
+@media (max-width: 768px) {
   /* Bảng không khai báo scroll vẫn cuộn ngang được thay vì tràn khung */
   .ant-table-wrapper .ant-table-content { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .ant-table-wrapper .ant-table-pagination { flex-wrap: wrap; row-gap: 8px; justify-content: center; }
@@ -153,9 +153,23 @@ body {
   .ant-modal .ant-modal-body { max-height: calc(100vh - 160px); overflow-y: auto; }
   /* Drawer không vượt quá màn hình */
   .ant-drawer-content-wrapper { max-width: 100vw; }
-  /* Vùng chạm tối thiểu 36px cho nút và ô nhập */
-  .ant-btn:not(.ant-btn-sm):not(.ant-btn-icon-only) { min-height: 36px; }
-  .ant-btn-icon-only { min-width: 36px; min-height: 36px; }
+  /* Vùng chạm tối thiểu 36px cho nút và ô nhập (bao gồm nút cỡ small) */
+  .ant-btn:not(.ant-btn-icon-only):not(.ant-input-search-button) { min-height: 36px; }
+  .ant-btn-icon-only:not(.ant-input-search-button) { min-width: 36px; min-height: 36px; }
+  /* Giữ nguyên nút bên trong ô nhập, Switch, Tabs và phân trang */
+  .ant-input-search .ant-btn,
+  .ant-input-group-addon .ant-btn,
+  .ant-input-affix-wrapper .ant-btn,
+  .ant-input-number .ant-btn,
+  .ant-input-number-group-addon .ant-btn,
+  .ant-select .ant-btn,
+  .ant-switch,
+  .ant-tabs-nav .ant-btn,
+  .ant-pagination .ant-btn {
+    min-height: 0;
+    min-width: 0;
+  }
+  .help-keyword-chip { min-height: 36px; }
   .ant-input, .ant-input-number, .ant-select-selector, .ant-picker { min-height: 36px; }
   /* Tránh iOS tự phóng to khi focus ô nhập */
   input, textarea, select { font-size: 16px; }

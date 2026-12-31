@@ -14,6 +14,7 @@ import api from '../utils/api';
 import AlertsSummaryWidget from '../components/dashboard/AlertsSummaryWidget';
 import { useDashboardData } from './dashboardData';
 import { QuickAction, TaskCard, LeadCard } from './widgetParts';
+import { formatActivityItem } from '../utils/activityLabels';
 
 dayjs.extend(relativeTime);
 
@@ -218,20 +219,25 @@ export const RecentActivityWidget: React.FC = () => {
                     itemLayout="horizontal"
                     dataSource={recentLogs}
                     locale={{ emptyText: 'Chưa có hoạt động' }}
-                    renderItem={(item: any) => (
-                        <List.Item style={{ padding: '8px 0' }}>
-                            <List.Item.Meta
-                                avatar={<Avatar style={{ background: 'linear-gradient(135deg, #87d068, #52c41a)' }} icon={<CheckCircleOutlined />} size="small" />}
-                                title={<Text style={{ fontSize: 12, fontWeight: 500 }}>{item.action || item.action_type || 'Hoạt động'}</Text>}
-                                description={
-                                    <div>
-                                        <div style={{ fontSize: 11, color: '#666' }}>{item.description?.slice(0, 40)}...</div>
-                                        <div style={{ fontSize: 10, color: '#999' }}>{dayjs(item.timestamp || item.created_at).fromNow()}</div>
-                                    </div>
-                                }
-                            />
-                        </List.Item>
-                    )}
+                    renderItem={(item: any) => {
+                        const formatted = formatActivityItem(item);
+                        return (
+                            <List.Item style={{ padding: '8px 0' }}>
+                                <List.Item.Meta
+                                    avatar={<Avatar style={{ background: 'linear-gradient(135deg, #87d068, #52c41a)' }} icon={<CheckCircleOutlined />} size="small" />}
+                                    title={<Text style={{ fontSize: 12, fontWeight: 500 }}>{formatted.title}</Text>}
+                                    description={
+                                        <div>
+                                            {formatted.description && (
+                                                <div style={{ fontSize: 11, color: '#666' }}>{formatted.description}</div>
+                                            )}
+                                            <div style={{ fontSize: 10, color: '#999' }}>{dayjs(item.timestamp || item.created_at).fromNow()}</div>
+                                        </div>
+                                    }
+                                />
+                            </List.Item>
+                        );
+                    }}
                 />
             </Spin>
         </Card>

@@ -1010,22 +1010,24 @@ const CrmPage: React.FC = () => {
                                                             marginBottom: 10,
                                                             borderRadius: 8,
                                                             boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                                                            border: '1px solid #e8e8e8'
+                                                            border: '1px solid #e8e8e8',
+                                                            maxWidth: '100%',
+                                                            overflow: 'hidden',
                                                         }}
                                                         bodyStyle={{ padding: 12 }}
                                                     >
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-                                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                                                <Avatar style={{ backgroundColor: '#272F72' }} size="small">
+                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 6, minWidth: 0 }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+                                                                <Avatar style={{ backgroundColor: '#272F72', flexShrink: 0 }} size="small">
                                                                     {(r.name || 'U').charAt(0).toUpperCase()}
                                                                 </Avatar>
-                                                                <div>
-                                                                    <div style={{ fontWeight: 600, fontSize: 14, color: '#262626' }}>
-                                                                        <a onClick={() => openFollow(r)}>
+                                                                <div style={{ minWidth: 0, flex: 1 }}>
+                                                                    <div style={{ fontWeight: 600, fontSize: 14, color: '#262626', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                        <a onClick={() => openFollow(r)} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                                             {r.name || 'Chưa đặt tên'}
                                                                         </a>
                                                                     </div>
-                                                                    <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+                                                                    <div style={{ fontSize: 12, color: '#8c8c8c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                                         {r.code}
                                                                         {r.phone && (
                                                                             <>
@@ -1038,7 +1040,7 @@ const CrmPage: React.FC = () => {
                                                                     </div>
                                                                 </div>
                                                             </div>
-                                                            <Tag color={statusColor} style={{ margin: 0 }}>{statusLabel}</Tag>
+                                                            <Tag color={statusColor} style={{ margin: 0, flexShrink: 0 }}>{statusLabel}</Tag>
                                                         </div>
 
                                                         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '4px 12px', background: '#fafafa', padding: '6px 10px', borderRadius: 6, margin: '8px 0', fontSize: 12 }}>

@@ -112,23 +112,45 @@ export const LeadCard = ({ lead }: { lead: any }) => {
             marginBottom: 10,
             cursor: 'pointer',
             transition: 'all 0.2s',
-            border: '1px solid #ffe58f'
+            border: '1px solid #ffe58f',
+            minWidth: 0,
+            maxWidth: '100%',
+            overflow: 'hidden',
         }}
         onClick={() => openLead(lead.id)}
     >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Avatar style={{ background: 'linear-gradient(135deg, #fa8c16, #faad14)' }} icon={<UserOutlined />} />
-                <div>
-                    <Text strong style={{ fontSize: 14 }}>{lead.name}</Text>
-                    <div style={{ fontSize: 11, color: '#999' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                <Avatar style={{ background: 'linear-gradient(135deg, #fa8c16, #faad14)', flexShrink: 0 }} icon={<UserOutlined />} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                    <Text
+                        strong
+                        style={{
+                            fontSize: 14,
+                            display: 'block',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                        }}
+                    >
+                        {lead.name}
+                    </Text>
+                    <div
+                        style={{
+                            fontSize: 11,
+                            color: '#999',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                        }}
+                    >
                         {lead.contacts?.[0]?.full_name || lead.phone || 'Chưa có liên hệ'}
                     </div>
                 </div>
             </div>
-            <Tag color="orange">Tiềm năng</Tag>
+            <Tag color="orange" style={{ margin: 0, flexShrink: 0 }}>Tiềm năng</Tag>
         </div>
-        <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
             {lead.phone && (
                 <Tooltip title="Gọi điện">
                     <Button size="small" type="text" icon={<PhoneOutlined />} style={{ fontSize: 11 }}>

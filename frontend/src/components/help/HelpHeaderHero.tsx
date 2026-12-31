@@ -135,6 +135,7 @@ export const HelpHeaderHero: React.FC<HelpHeaderHeroProps> = ({
                             <button
                                 key={kw}
                                 type="button"
+                                className="help-keyword-chip"
                                 onClick={() => onSelectKeyword(kw)}
                                 style={{
                                     cursor: 'pointer',
