@@ -5,6 +5,44 @@ import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { CustomerOpeningBalancesService } from './customer-opening-balances.service';
 
+const INT_RE = /^\d+$/;
+
+/** Kiểm tham số phân trang của GET /customer-debts/opening-balances; trả null khi không có `page`. */
+export function parseOpeningBalancePageQuery(raw: {
+  page?: string;
+  limit?: string;
+  q?: string;
+}): { page: number; limit: number; q: string } | null {
+  if (raw.page === undefined) return null;
+  const str = (v: unknown, name: string): string => {
+    if (typeof v !== 'string') throw new BadRequestException(`${name} không hợp lệ`);
+    return v;
+  };
+  const pageStr = str(raw.page, 'page');
+  const page = Number(pageStr);
+  if (!INT_RE.test(pageStr) || page < 1 || !Number.isSafeInteger(page)) {
+    throw new BadRequestException('page phải là số nguyên >= 1');
+  }
+  let limit = 20;
+  if (raw.limit !== undefined) {
+    const limitStr = str(raw.limit, 'limit');
+    const parsedLimit = Number(limitStr);
+    if (!INT_RE.test(limitStr) || parsedLimit < 1 || parsedLimit > 100) {
+      throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+    }
+    limit = parsedLimit;
+  }
+  if (!Number.isSafeInteger((page - 1) * limit)) {
+    throw new BadRequestException('page vượt giới hạn');
+  }
+  let q = '';
+  if (raw.q !== undefined) {
+    q = str(raw.q, 'q');
+    if (q.length > 200) throw new BadRequestException('q tối đa 200 ký tự');
+  }
+  return { page, limit, q };
+}
+
 /** Công nợ khách: số dư đầu kỳ chuyển đổi và sổ chi tiết công nợ. */
 @Controller('customer-debts')
 @CorePackage()
@@ -36,7 +74,13 @@ export class CustomerOpeningBalancesController {
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get('opening-balances')
-  list() {
+  async list(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+  ) {
+    const paging = parseOpeningBalancePageQuery({ page, limit, q });
+    if (paging) return this.s.listPage(paging);
     return this.s.list();
   }
 

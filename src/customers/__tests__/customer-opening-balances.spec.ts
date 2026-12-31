@@ -4,6 +4,7 @@ import { todayVN } from '../../common/business-date';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { Customer } from '../customer.entity';
 import { CustomerOpeningBalance } from '../customer-opening-balance.entity';
+import { CustomerOpeningBalancesController, parseOpeningBalancePageQuery } from '../customer-opening-balances.controller';
 import { CustomerOpeningBalancesService } from '../customer-opening-balances.service';
 import { loadCustomerOpeningOutstanding } from '../customer-opening-balance.util';
 
@@ -75,6 +76,55 @@ function createHarness(conversionDate: string | null = '2026-11-30') {
       if (idx >= 0) list.splice(idx, 1);
       return { affected: idx >= 0 ? 1 : 0 };
     }),
+    ...(withCustomer ? {
+      createQueryBuilder: jest.fn(() => {
+        let likePattern: string | null = null;
+        let dir: 'ASC' | 'DESC' = 'DESC';
+        const qb: any = {
+          leftJoin: jest.fn(() => qb),
+          select: jest.fn(() => qb),
+          addSelect: jest.fn(() => qb),
+          orderBy: jest.fn((_col: string, d: 'ASC' | 'DESC' = 'DESC') => { dir = d; return qb; }),
+          andWhere: jest.fn((_sql: string, params?: any) => {
+            if (params?.pq !== undefined) likePattern = String(params.pq);
+            return qb;
+          }),
+          getRawMany: jest.fn(async () => {
+            const likeRegex = likePattern === null ? null : (() => {
+              // Convert SQL LIKE pattern (with '\' escape) to case-insensitive regex
+              let out = '^';
+              for (let i = 0; i < likePattern.length; i++) {
+                const ch = likePattern[i];
+                if (ch === '\\' && i + 1 < likePattern.length) {
+                  out += likePattern[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                } else if (ch === '%') {
+                  out += '.*';
+                } else if (ch === '_') {
+                  out += '.';
+                } else {
+                  out += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                }
+              }
+              return new RegExp(`${out}$`, 'i');
+            })();
+
+            return list
+              .filter((row) => {
+                if (!likeRegex) return true;
+                const cust = store.customers.find((c) => c.id === row.customer_id);
+                return (
+                  likeRegex.test(String(cust?.code ?? '')) ||
+                  likeRegex.test(String(cust?.name ?? '')) ||
+                  likeRegex.test(String(row.code ?? ''))
+                );
+              })
+              .sort((a, b) => (dir === 'DESC' ? b.id - a.id : a.id - b.id))
+              .map((row) => ({ id: row.id, customer_id: row.customer_id }));
+          }),
+        };
+        return qb;
+      }),
+    } : {}),
   });
 
   const repos: Record<string, any> = {
@@ -491,5 +541,97 @@ describe('Opening balance conversion date, overlap confirmation and opening cred
       { order_code: 'SO-REFUND-PART', order_date: '2026-11-12', outstanding: 100 },
       { order_code: 'SO-CREDIT-PART', order_date: '2026-11-14', outstanding: 100 },
     ]);
+  });
+
+  describe('GET /customer-debts/opening-balances phân trang & lọc', () => {
+    function createPagedFixture() {
+      const harness = createHarness();
+      harness.store.customers.push(
+        { id: 3, code: 'KH-TEST-03', name: 'Khách Demo Ba' },
+        { id: 4, code: 'KH-VIP_04', name: 'Khách 100% Đặc Biệt' },
+      );
+      return {
+        ...harness,
+        controller: new CustomerOpeningBalancesController(harness.service),
+      };
+    }
+
+    it('không truyền page -> trả mảng như cũ (tương thích)', async () => {
+      const { service, controller } = createPagedFixture();
+      await service.upsert(1, { amount: 1000, as_of_date: '2026-11-30' }, writer);
+      await service.upsert(2, { amount: 2000, as_of_date: '2026-11-30' }, writer);
+      const legacy = await controller.list();
+      expect(Array.isArray(legacy)).toBe(true);
+      expect(legacy).toHaveLength(2);
+    });
+
+    it('trang 2 trả đúng lát cắt theo id giảm dần và total/totals tính trên toàn bộ kết quả', async () => {
+      const { store, service, controller } = createPagedFixture();
+      const ob1 = await service.upsert(1, { amount: 1000, as_of_date: '2026-11-30' }, writer); // id 101
+      const ob2 = await service.upsert(2, { amount: 2500, as_of_date: '2026-11-30' }, writer); // id 102
+      await service.upsert(3, { amount: 4000, as_of_date: '2026-11-30' }, writer); // id 103
+      store.transactions.push(
+        { id: 1, type: 'INCOME', status: 'COMPLETED', reference_code: ob1.code, amount: 400 },
+        { id: 2, type: 'INCOME', status: 'DRAFT', reference_code: ob2.code, amount: 999 },
+      );
+
+      const page2 = await controller.list('2', '2') as any;
+      expect(page2.items).toHaveLength(1);
+      expect(page2.items[0]).toMatchObject({
+        customer_id: 1,
+        amount: 1000,
+        paid_amount: 400,
+        remaining_amount: 600,
+      });
+      expect(page2.total).toBe(3);
+      expect(page2.totals).toEqual({ amount: 7500, remaining: 7100 });
+    });
+
+    it('lọc q theo mã khách, tên khách, mã đầu kỳ không phân biệt hoa thường và tính totals theo kết quả lọc', async () => {
+      const { store, service, controller } = createPagedFixture();
+      const ob1 = await service.upsert(1, { amount: 1000, as_of_date: '2026-11-30' }, writer);
+      await service.upsert(2, { amount: 2000, as_of_date: '2026-11-30' }, writer);
+      await service.upsert(3, { amount: 3000, as_of_date: '2026-11-30' }, writer);
+      const ob4 = await service.upsert(4, { amount: 4000, as_of_date: '2026-11-30' }, writer);
+      store.transactions.push(
+        { id: 1, type: 'INCOME', status: 'COMPLETED', reference_code: ob1.code, amount: 250 },
+      );
+
+      // Khớp theo mã khách (không phân biệt hoa thường) + phân trang vẫn giữ tổng sau lọc
+      const byCode = await controller.list('2', '1', 'kh-test') as any;
+      expect(byCode.total).toBe(3);
+      expect(byCode.totals).toEqual({ amount: 6000, remaining: 5750 });
+      expect(byCode.items).toHaveLength(1);
+      expect(byCode.items[0].customer_code).toBe('KH-TEST-02');
+
+      // Khớp theo tên khách
+      const byName = await controller.list('1', '20', 'demo ba') as any;
+      expect(byName.total).toBe(1);
+      expect(byName.items[0].customer_id).toBe(3);
+
+      // Khớp theo mã đầu kỳ
+      const byOpeningCode = await controller.list('1', '20', ob4.code.toLowerCase()) as any;
+      expect(byOpeningCode.total).toBe(1);
+      expect(byOpeningCode.items[0].customer_id).toBe(4);
+
+      // Escape ký tự đặc biệt LIKE (%, _)
+      const withWildcard = await controller.list('1', '20', '100%') as any;
+      expect(withWildcard.total).toBe(1);
+      expect(withWildcard.items[0].customer_id).toBe(4);
+    });
+
+    it('từ chối limit vượt 100 hoặc page/limit sai với BadRequestException', async () => {
+      const { controller } = createPagedFixture();
+      await expect(controller.list('1', '101')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(controller.list('1', '0')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(controller.list('1', '-5')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(controller.list('1', 'abc')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(controller.list('0')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(controller.list('-1')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(controller.list('1.5')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(controller.list('abc')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(controller.list('')).rejects.toBeInstanceOf(BadRequestException);
+      expect(() => parseOpeningBalancePageQuery({ page: ['1'] as any })).toThrow(BadRequestException);
+    });
   });
 });
