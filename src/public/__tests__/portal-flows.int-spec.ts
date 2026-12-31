@@ -124,6 +124,19 @@ describe('Luồng cổng khách trên Postgres', () => {
     ]));
   });
 
+  it('tổng trên dashboard tính mọi đơn, danh sách đơn tải tiếp theo trang', async () => {
+    for (let i = 0; i < 22; i++) await order(`P${i}`, customerId, i === 0 ? 'CANCELLED' : i < 3 ? 'IN_PRODUCTION' : 'DELIVERED');
+    await order('B', otherId);
+    const first = await portal.getDashboard(slug, bearer);
+    expect(first.stats).toEqual({ total_orders: 22, total_revenue: 2100000, active_orders: 2 });
+    expect(first.orders).toHaveLength(20);
+    expect(first.orders_has_more).toBe(true);
+    const next = await portal.getDashboard(slug, bearer, '20');
+    expect(next.stats).toEqual(first.stats);
+    expect(next.orders_has_more).toBe(false);
+    expect(new Set([...first.orders, ...next.orders].map((o) => o.id)).size).toBe(22);
+  });
+
   it('đặt lại cả hai dòng với giá hiện tại', async () => {
     const original = await order('A');
     const result = await portal.reorder(slug, bearer, { order_id: original.id });

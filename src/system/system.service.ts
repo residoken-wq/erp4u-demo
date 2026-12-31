@@ -347,12 +347,25 @@ export class SystemService {
         return logs.save(log);
     }
 
-    async getLogs(limit: number = 100) {
-        return this.logRepo.find({
-            select: ['id', 'module', 'action', 'description', 'username', 'full_name', 'timestamp'],
-            order: { timestamp: 'DESC' },
-            take: limit
+    async getLogs(limit?: number): Promise<ActivityLog[]>;
+    async getLogs(limit: number, page: number): Promise<{ items: ActivityLog[]; total: number }>;
+    async getLogs(limit: number = 100, page?: number): Promise<ActivityLog[] | { items: ActivityLog[]; total: number }> {
+        const select: (keyof ActivityLog)[] = ['id', 'module', 'action', 'description', 'username', 'full_name', 'timestamp'];
+        const order = { timestamp: 'DESC' as const, id: 'DESC' as const };
+        if (page === undefined) {
+            return this.logRepo.find({
+                select,
+                order,
+                take: limit,
+            });
+        }
+        const [items, total] = await this.logRepo.findAndCount({
+            select,
+            order,
+            skip: (page - 1) * limit,
+            take: limit,
         });
+        return { items, total };
     }
 
     async getActivityLogsForEntity(module: string, entityId: string) {

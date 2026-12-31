@@ -642,7 +642,14 @@ const BodDashboard: React.FC = () => {
                 </Row>
 
                 {ar.details.length > 0 ? (
-                    <Table dataSource={ar.details} columns={columns} rowKey="orderCode" pagination={{ pageSize: 10 }} size="small" scroll={{ x: isMobile ? 600 : undefined }} />
+                    <>
+                        {ar.details.length >= 20 && (
+                            <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
+                                Hiện 20 đơn nợ lâu nhất
+                            </div>
+                        )}
+                        <Table dataSource={ar.details} columns={columns} rowKey="orderCode" pagination={{ pageSize: 10 }} size="small" scroll={{ x: isMobile ? 600 : undefined }} />
+                    </>
                 ) : <Empty description="Không có công nợ" />}
             </Card>
         );
@@ -699,7 +706,7 @@ const BodDashboard: React.FC = () => {
 
         return (
             <Card
-                title={<span><StarOutlined style={{ color: '#f59e0b' }} /> Leads Giá trị cao cần Win</span>}
+                title={<span><StarOutlined style={{ color: '#f59e0b' }} /> Leads Giá trị cao cần Win (Top 15 lead)</span>}
                 bordered={false}
                 style={{ borderRadius: 16, border: '1px solid #e5e7eb', marginBottom: 24 }}
                 extra={

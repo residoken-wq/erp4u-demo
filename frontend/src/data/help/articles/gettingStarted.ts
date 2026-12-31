@@ -18,7 +18,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             'frontend/src/config/packages.ts:57',
             'src/system/system.controller.ts:11',
             'src/system/system.controller.ts:51',
-            'src/system/system.controller.ts:57',
+            'src/system/system.controller.ts:74',
             'frontend/src/pages/SystemSettingsPage.tsx:154',
             'frontend/src/pages/settings/CompanyConfigTab.tsx:60',
             'frontend/src/pages/settings/CompanyConfigTab.tsx:83',

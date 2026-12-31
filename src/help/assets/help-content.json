@@ -1675,7 +1675,7 @@
         "frontend/src/pages/CrmPage.tsx:273",
         "src/sales/sales.controller.ts:324",
         "frontend/src/pages/CrmPage.tsx:274",
-        "src/system/system.controller.ts:173"
+        "src/system/system.controller.ts:194"
       ],
       "related": [
         "WEB-001",
@@ -5034,7 +5034,7 @@
         "Quản trị viên"
       ],
       "evidence": [
-        "src/system/system.controller.ts:151",
+        "src/system/system.controller.ts:172",
         "frontend/src/components/settings/SalesOwnerScopeSettingsTab.tsx:1"
       ],
       "deepLink": {
@@ -5091,8 +5091,8 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:136",
-        "src/system/system.controller.ts:145",
+        "src/system/system.controller.ts:157",
+        "src/system/system.controller.ts:166",
         "frontend/src/pages/SystemSettingsPage.tsx:155",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:131",
         "frontend/src/pages/settings/PrintBrandingTab.tsx:224",
@@ -5158,8 +5158,8 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:152",
-        "src/system/system.controller.ts:156",
+        "src/system/system.controller.ts:173",
+        "src/system/system.controller.ts:177",
         "frontend/src/pages/SystemSettingsPage.tsx:162",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:72",
         "frontend/src/pages/settings/ContractTemplatesTab.tsx:101",
@@ -5227,8 +5227,8 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:165",
-        "src/system/system.controller.ts:169",
+        "src/system/system.controller.ts:186",
+        "src/system/system.controller.ts:190",
         "frontend/src/pages/SystemSettingsPage.tsx:179",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:109",
         "frontend/src/pages/settings/EmailSettingsTab.tsx:211",
@@ -5558,8 +5558,8 @@
         "frontend/src/App.tsx:444",
         "frontend/src/App.tsx:714",
         "frontend/src/App.tsx:445",
-        "src/system/system.controller.ts:70",
-        "src/system/system.controller.ts:76",
+        "src/system/system.controller.ts:87",
+        "src/system/system.controller.ts:93",
         "frontend/src/pages/SystemSettingsPage.tsx:165",
         "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:52",
         "frontend/src/pages/settings/EasyInvoiceConfigTab.tsx:68",
@@ -5776,7 +5776,7 @@
         "frontend/src/App.tsx:718",
         "frontend/src/App.tsx:738",
         "frontend/src/App.tsx:476",
-        "src/system/system.controller.ts:112",
+        "src/system/system.controller.ts:129",
         "frontend/src/pages/SystemSettingsPage.tsx:194",
         "src/system/agent-api.controller.ts:6",
         "src/system/agent-api.controller.ts:12",
@@ -5911,7 +5911,7 @@
         "frontend/src/App.tsx:706",
         "frontend/src/App.tsx:445",
         "frontend/src/App.tsx:714",
-        "src/system/system.controller.ts:145",
+        "src/system/system.controller.ts:166",
         "frontend/src/pages/SystemSettingsPage.tsx:164",
         "frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:62",
         "frontend/src/pages/settings/DeliveryNoticeTemplatesTab.tsx:80",
@@ -6340,7 +6340,7 @@
         "frontend/src/App.tsx:731",
         "frontend/src/App.tsx:735",
         "frontend/src/config/packages.ts:59",
-        "src/system/system.controller.ts:200",
+        "src/system/system.controller.ts:221",
         "frontend/src/pages/SystemSettingsPage.tsx:175",
         "frontend/src/pages/settings/OperationsConfigTab.tsx:86",
         "frontend/src/pages/settings/configItems.tsx:228"
@@ -11383,7 +11383,7 @@
         "frontend/src/config/packages.ts:57",
         "src/system/system.controller.ts:11",
         "src/system/system.controller.ts:51",
-        "src/system/system.controller.ts:57",
+        "src/system/system.controller.ts:74",
         "frontend/src/pages/SystemSettingsPage.tsx:154",
         "frontend/src/pages/settings/CompanyConfigTab.tsx:60",
         "frontend/src/pages/settings/CompanyConfigTab.tsx:83",
@@ -14420,6 +14420,10 @@
         {
           "title": "4. Xem lịch sử thanh toán của đơn",
           "description": "Sau khi báo giá chuyển thành đơn bán, mở “Thanh Toán & Lịch Sử” trên Portal. Các khoản thu đang chờ kế toán xác nhận hiện nhãn “Đang chờ xác nhận” và không kèm mã QR riêng (khoản bị kế toán trả lại không hiển thị cho khách). Khối “Quét mã để thanh toán” chỉ tạo mã VietQR cho số tiền “Còn phải trả” sau khi trừ phần đã thu và các khoản đang chờ xác nhận; khi số còn phải trả bằng 0 thì không hiện mã QR. Bảng “Chi tiết giao dịch” hiển thị cả khoản hoàn tiền khi trả hàng với loại “Hoàn tiền”, cùng các giao dịch cấn trừ Credit và đảo bù Credit của đơn."
+        },
+        {
+          "title": "5. Đăng nhập cổng khách hàng trên điện thoại",
+          "description": "Hướng dẫn khách mở trang đăng nhập Portal, nhập email đã đăng ký rồi bấm “Gửi Mã OTP”, sau đó nhập mã 6 số từ email và bấm “Xác Nhận Đăng Nhập”. Trên màn hình chính, “Tổng đơn hàng” và “Đơn đang xử lý” tính trên mọi đơn, còn “Đã mua” cộng tổng tiền các đơn không gồm đơn huỷ. Kéo xuống cuối danh sách đơn hàng và bấm “Xem thêm đơn hàng” để tải tiếp các đơn cũ. Khi cần mua lại, khách bấm “Đặt lại” trên đơn, chỉnh số lượng rồi bấm “Gửi Yêu Cầu Đặt Lại” để tạo báo giá mới. Để kiểm tra số tiền cần thanh toán, khách bấm “Xem báo giá” trên đơn để mở “Thanh Toán & Lịch Sử” và xem mục “Còn phải trả”."
         }
       ]
     },
@@ -15191,8 +15195,8 @@
       },
       "evidence": [
         "frontend/src/components/SalesOrderDetail.tsx:806",
-        "src/system/system.controller.ts:63",
-        "src/system/system.controller.ts:140",
+        "src/system/system.controller.ts:80",
+        "src/system/system.controller.ts:161",
         "frontend/src/App.tsx:615",
         "frontend/src/App.tsx:613",
         "frontend/src/App.tsx:616",
@@ -15243,8 +15247,8 @@
         "frontend/src/components/SalesOrderDetail.tsx:2346",
         "frontend/src/components/SalesOrderDetail.tsx:2744",
         "frontend/src/components/SalesOrderDetail.tsx:2448",
-        "src/system/system.controller.ts:63",
-        "src/system/system.controller.ts:140",
+        "src/system/system.controller.ts:80",
+        "src/system/system.controller.ts:161",
         "frontend/src/components/sales/ContractBuilderModal.tsx:117",
         "frontend/src/components/sales/ContractBuilderModal.tsx:134",
         "frontend/src/components/sales/ContractBuilderModal.tsx:144",
@@ -15782,8 +15786,8 @@
         "frontend/src/pages/BodDashboard.tsx:94",
         "frontend/src/utils/salesKpiDefinitions.ts:16",
         "frontend/src/pages/BodDashboard.tsx:203",
-        "frontend/src/pages/BodDashboard.tsx:739",
-        "frontend/src/pages/BodDashboard.tsx:755",
+        "frontend/src/pages/BodDashboard.tsx:746",
+        "frontend/src/pages/BodDashboard.tsx:762",
         "frontend/src/utils/bodDashboardFormat.ts:4"
       ],
       "related": [
@@ -16573,10 +16577,10 @@
       "evidence": [
         "frontend/src/App.tsx:697",
         "frontend/src/App.tsx:705",
-        "src/system/system.controller.ts:84",
-        "frontend/src/pages/ActivityLogPage.tsx:22",
-        "frontend/src/pages/ActivityLogPage.tsx:188",
-        "frontend/src/pages/ActivityLogPage.tsx:197"
+        "src/system/system.controller.ts:101",
+        "frontend/src/pages/ActivityLogPage.tsx:28",
+        "frontend/src/pages/ActivityLogPage.tsx:221",
+        "frontend/src/pages/ActivityLogPage.tsx:230"
       ],
       "related": [
         "COR-007"
@@ -16603,7 +16607,7 @@
         },
         {
           "title": "2. Lấy dữ liệu mới",
-          "description": "Bấm “Làm mới” để tải lại danh sách trước khi đối chiếu hoạt động cần kiểm tra."
+          "description": "Bấm “Làm mới” để tải lại danh sách trước khi đối chiếu hoạt động cần kiểm tra. Bảng nhật ký có phân trang theo từng trang và cho phép đổi số dòng hiển thị (20, 50 hoặc 100 dòng/trang). Cuối bảng hiển thị “Tổng … dòng” để biết tổng số bản ghi."
         }
       ]
     },
@@ -16648,9 +16652,9 @@
         "frontend/src/App.tsx:721",
         "frontend/src/App.tsx:445",
         "frontend/src/App.tsx:714",
-        "src/system/system.controller.ts:100",
-        "src/system/system.controller.ts:108",
-        "src/system/system.controller.ts:116",
+        "src/system/system.controller.ts:117",
+        "src/system/system.controller.ts:125",
+        "src/system/system.controller.ts:133",
         "frontend/src/pages/SystemSettingsPage.tsx:194",
         "frontend/src/pages/settings/ApiKeysTab.tsx:75",
         "frontend/src/pages/settings/ApiKeysTab.tsx:104",
@@ -22464,9 +22468,9 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/system/system.controller.ts:189",
-        "src/system/system.controller.ts:193",
-        "src/system/system.service.ts:614"
+        "src/system/system.controller.ts:210",
+        "src/system/system.controller.ts:214",
+        "src/system/system.service.ts:627"
       ],
       "related": [
         "WEB-003"
@@ -22512,7 +22516,7 @@
         "date": "2026-12-04"
       },
       "evidence": [
-        "src/system/system.controller.ts:156"
+        "src/system/system.controller.ts:177"
       ],
       "related": [
         "WEB-001"
@@ -22704,7 +22708,7 @@
       },
       "evidence": [
         "src/website/entities/blog-post.entity.ts:40",
-        "src/system/system.controller.ts:151",
+        "src/system/system.controller.ts:172",
         "src/auth/permission-catalog.ts:31"
       ],
       "related": [

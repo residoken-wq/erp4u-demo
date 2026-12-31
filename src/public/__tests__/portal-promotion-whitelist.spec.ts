@@ -38,13 +38,25 @@ describe('Portal response whitelists', () => {
                 ...customer, contacts: [{ full_name: 'Liên hệ Test 01' }], credit_limit: 500,
                 current_debt: 100, history: 'Test', bod_follow_up: 'Test', portrait_notes: 'Test', tax_code: 'Test',
             }) },
-            salesOrderRepo: { find: jest.fn().mockResolvedValue([{
-                assigned_to: { id: 4, full_name: 'Nhân viên Test 01', email: 'test@example.com' },
-                items: [{
-                    sku: product.sku, product, quantity: 2, unit_price: 50, subtotal: 100,
-                    cost_price: 20, internal_note: 'Test',
-                }],
-            }]) },
+            salesOrderRepo: {
+                find: jest.fn().mockResolvedValue([{
+                    assigned_to: { id: 4, full_name: 'Nhân viên Test 01', email: 'test@example.com' },
+                    items: [{
+                        sku: product.sku, product, quantity: 2, unit_price: 50, subtotal: 100,
+                        cost_price: 20, internal_note: 'Test',
+                    }],
+                }]),
+                createQueryBuilder: jest.fn(() => {
+                    const q: any = {
+                        select: () => q,
+                        addSelect: () => q,
+                        where: () => q,
+                        setParameters: () => q,
+                        getRawOne: jest.fn().mockResolvedValue({ total_orders: 1, total_revenue: 100, active_orders: 0 }),
+                    };
+                    return q;
+                }),
+            },
         });
         return controller;
     }

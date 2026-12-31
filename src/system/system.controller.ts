@@ -53,6 +53,23 @@ export function getConfigReadPerms(key: string): ConfigReadPerm[] | null {
     return [...perms, SYSTEM_VIEW];
 }
 
+const INT_RE = /^\d+$/;
+
+export function parseSystemLogsPageQuery(raw: { page?: string; limit?: string }): { page: number; limit: number } | null {
+    if (raw.page === undefined) return null;
+    if (typeof raw.page !== 'string' || !INT_RE.test(raw.page) || Number(raw.page) < 1 || !Number.isSafeInteger(Number(raw.page))) {
+        throw new BadRequestException('page phải là số nguyên >= 1');
+    }
+    let limit = 20;
+    if (raw.limit !== undefined) {
+        if (typeof raw.limit !== 'string' || !INT_RE.test(raw.limit) || Number(raw.limit) < 1 || Number(raw.limit) > 100) {
+            throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+        }
+        limit = Number(raw.limit);
+    }
+    return { page: Number(raw.page), limit };
+}
+
 @Controller('system')
 @CorePackage()
 export class SystemController {
@@ -129,7 +146,11 @@ export class SystemController {
     @RequirePermission('USERS', 'can_view')
     @Perm('USERS', 'view')
     @Get('logs')
-    getLogs(@Query('limit') limit?: string) {
+    getLogs(@Query('limit') limit?: string, @Query('page') page?: string) {
+        const paging = parseSystemLogsPageQuery({ page, limit });
+        if (paging) {
+            return this.s.getLogs(paging.limit, paging.page);
+        }
         const parsedLimit = limit ? Math.min(Math.max(parseInt(limit, 10) || 5, 1), 100) : 100;
         return this.s.getLogs(parsedLimit);
     }
