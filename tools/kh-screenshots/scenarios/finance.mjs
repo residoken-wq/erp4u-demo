@@ -4,6 +4,9 @@
  * Sidebar được làm mờ bằng CSS trước khi chụp.
  */
 
+import { executeAction } from '../scenarios.mjs';
+import { boxCenter } from '../cursor-overlay.mjs';
+
 async function blurSidebar({ page }) {
     await page.addInitScript(() => {
         const add = () => {
@@ -55,6 +58,113 @@ async function ensureDraftPayment({ ctx }, orderCode = 'SO-2026-002', customerNa
     }
 }
 
+/**
+ * Tạo đơn demo mới và một đợt thanh toán NHÁP (chờ kế toán xác nhận) để FIN-006 thao tác xác nhận thu thật
+ * và chạy lại nhiều lần không hỏng.
+ */
+async function ensureFreshOrderWithDraftPayment({ ctx }) {
+    const session = await ctx.getSessionForRole('Kế Toán');
+    const helperCtx = await ctx.browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: session });
+    try {
+        const hp = await helperCtx.newPage();
+        await hp.goto(new URL('/orders', ctx.base).href, { waitUntil: 'domcontentloaded' });
+        await hp.waitForTimeout(1200);
+        const orderCode = await hp.evaluate(async () => {
+            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+            const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+            const custRes = await (await fetch('/api/customers?limit=50', { headers })).json();
+            const custs = Array.isArray(custRes) ? custRes : (custRes.data ?? custRes.items ?? []);
+            const customer = custs.find(c => c.name === 'Khách hàng Test 01') || custs[0];
+            if (!customer) throw new Error('Không tìm thấy Khách hàng Test 01');
+            const prodRes = await (await fetch('/api/products?limit=50', { headers })).json();
+            const prods = Array.isArray(prodRes) ? prodRes : (prodRes.data ?? prodRes.items ?? []);
+            const prod = prods.find(p => p.sku === 'DEMO-TEST-SP-01' || p.name === 'Sản phẩm Test 01') || prods[0];
+            if (!prod) throw new Error('Không tìm thấy Sản phẩm Test 01');
+            const accRes = await (await fetch('/api/lookups/cash-accounts', { headers })).json();
+            const accs = Array.isArray(accRes) ? accRes : (accRes.data ?? []);
+            const acc = accs.find(a => a.name === 'Quỹ tiền mặt Test')
+                || accs.find(a => a.is_active !== false && !a.is_system && a.type !== 'UNCLASSIFIED');
+            if (!acc) throw new Error('Không tìm thấy quỹ/tài khoản nhận tiền');
+            const today = new Date().toISOString().slice(0, 10);
+            const soRes = await fetch('/api/sales', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    customer_id: customer.id,
+                    order_date: today,
+                    note: `Đơn mẫu thu tiền ${Date.now().toString(36).toUpperCase()}`,
+                    total_amount: 100000,
+                    is_quotation: false,
+                    items: [{ sku: prod.sku, quantity: 1, unit_price: 100000, total_price: 100000 }],
+                }),
+            });
+            if (!soRes.ok) throw new Error(`Tạo đơn demo lỗi HTTP ${soRes.status}`);
+            const so = await soRes.json();
+            const payRes = await fetch('/api/finance/payment', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    type: 'INCOME',
+                    amount: 100000,
+                    refCode: so.order_code,
+                    note: '[THANH TOÁN] Thu tiền đơn đầu tiên Demo',
+                    customerName: customer.name,
+                    date: today,
+                    attachments: [],
+                    status: 'DRAFT',
+                    cash_account_id: acc.id,
+                    client_request_id: `kh-fin006-${Date.now()}`,
+                }),
+            });
+            if (!payRes.ok) throw new Error(`Tạo thanh toán nháp lỗi HTTP ${payRes.status}`);
+            return so.order_code;
+        });
+        ctx.shared.fin006OrderCode = orderCode;
+    } finally {
+        await helperCtx.close();
+    }
+}
+
+/**
+ * Bảo đảm tenant đã cấu hình ngày chuyển đổi số dư đầu kỳ và tạo một khách hàng giả mới
+ * chưa có công nợ đầu kỳ / đơn hàng trùng để FIN-023 chạy lại nhiều lần không lỗi.
+ */
+async function ensureOpeningBalanceContext({ ctx }) {
+    const session = await ctx.getSessionForRole('Admin');
+    const helperCtx = await ctx.browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: session });
+    try {
+        const hp = await helperCtx.newPage();
+        await hp.goto(new URL('/finance', ctx.base).href, { waitUntil: 'domcontentloaded' });
+        await hp.waitForTimeout(1000);
+        const customerName = await hp.evaluate(async () => {
+            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+            const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+            const convRes = await (await fetch('/api/customer-debts/conversion-date', { headers })).json();
+            if (!convRes?.date) {
+                const today = new Date().toISOString().slice(0, 10);
+                const setRes = await fetch('/api/customer-debts/conversion-date', {
+                    method: 'PUT',
+                    headers,
+                    body: JSON.stringify({ date: today }),
+                });
+                if (!setRes.ok) throw new Error(`Cấu hình ngày chuyển đổi lỗi HTTP ${setRes.status}`);
+            }
+            const suffix = Date.now().toString(36).toUpperCase().slice(-5);
+            const name = `Khách hàng Test CNĐK ${suffix}`;
+            const custRes = await fetch('/api/customers', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ name, type: 'CUSTOMER' }),
+            });
+            if (!custRes.ok) throw new Error(`Tạo khách hàng mẫu lỗi HTTP ${custRes.status}`);
+            return name;
+        });
+        ctx.shared.openingCustomerName = customerName;
+    } finally {
+        await helperCtx.close();
+    }
+}
+
 const setup = [{ type: 'custom', fn: blurSidebar }];
 const custom = fn => ({ type: 'custom', fn: ({ page }) => fn(page) });
 const step = (stepIndex, file, ...actions) => ({ stepIndex, file, actions });
@@ -66,17 +176,17 @@ const reveal = text => custom(page => page.getByText(text).first().scrollIntoVie
 
 const payments = (code = 'DEMO-S06-SO') => [
     { type: 'goto', path: '/orders' },
-    { type: 'fill', placeholder: 'Tìm kiếm...', value: code },
+    { type: 'fill', placeholder: 'Tìm mã đơn, khách hàng...', value: code },
     click(undefined, { rowText: new RegExp(code, 'i') }),
-    { type: 'click', role: 'tab', name: /3\. (Thanh toán|TT)/, within: 'dialog' },
-    { type: 'wait', text: 'Đã TT', within: 'dialog' },
+    { type: 'click', role: 'tab', name: /^(Thanh toán|TT)$/i, within: 'dialog' },
+    { type: 'wait', text: /Lịch sử thanh toán/i, within: 'dialog' },
 ];
 
 // Không gửi /finance/payment, kể cả khi tạo nháp.
 const preparePayment = amount => [
-    click(/Thêm thanh toán/, 'dialog'),
+    click(/Tạo thanh toán/i, 'dialog'),
     { type: 'wait', text: 'Thêm Đợt Thanh Toán', within: 'dialog' },
-    custom(page => page.getByRole('dialog').last().getByRole('spinbutton').first().fill(String(amount))),
+    { type: 'fill', within: 'dialog', role: 'spinbutton', value: String(amount) },
 ];
 const choose = text => ({ type: 'click', within: 'dialog', text, exact: true });
 const checked = name => custom(page => page.getByRole('dialog').last()
@@ -93,12 +203,29 @@ export default {
         ],
     },
     'FIN-006': {
-        route: '/orders', role: 'Kế Toán', setup,
-        result: 'Khoản thu 100.000 đồng đã chọn loại Thanh Toán, chưa xác nhận thu.',
+        route: '/orders', role: 'Kế Toán', allowSameOriginWrite: true,
+        setup: [...setup, { type: 'custom', fn: ensureFreshOrderWithDraftPayment }],
+        result: 'Kế toán xác nhận đã nhận tiền đợt thu của đơn hàng, trạng thái chuyển sang Đã ghi sổ.',
         steps: [
-            step(2, 'FIN-006-step-02-vi.webp', ...payments('SO-2026-002'), ...preparePayment(100000)),
-            step(3, 'FIN-006-step-03-vi.webp', choose('Thanh Toán'), checked('Thanh Toán'),
-                { type: 'expect', within: 'dialog', role: 'button', name: 'Lưu Đã Thu Tiền' }),
+            step(2, 'FIN-006-step-02-vi.webp',
+                { type: 'goto', path: '/orders' },
+                {
+                    type: 'custom',
+                    fn: async ({ page, ctx }) => {
+                        const code = ctx.shared.fin006OrderCode;
+                        await executeAction(page, { type: 'fill', placeholder: 'Tìm mã đơn, khách hàng...', value: code }, ctx);
+                        await page.waitForTimeout(500);
+                        await executeAction(page, { type: 'click', role: 'button', within: { rowText: new RegExp(code, 'i') } }, ctx);
+                    },
+                },
+                { type: 'click', role: 'tab', name: /^(Thanh toán|TT)$/i, within: 'dialog' },
+                { type: 'wait', text: 'Chờ kế toán xác nhận', within: 'dialog' }),
+            step(3, 'FIN-006-step-03-vi.webp',
+                { type: 'click', within: 'dialog', role: 'button', name: 'Đã nhận tiền', exact: true },
+                { type: 'wait', within: 'dialog', text: /Phiếu #/ },
+                { type: 'click', within: 'dialog', role: 'button', name: 'Xác nhận', exact: true },
+                { type: 'wait', text: 'Đã ghi nhận khoản thu' },
+                { type: 'expect', within: 'dialog', text: 'Đã ghi sổ', exact: true }),
         ],
     },
     'FIN-009': {
@@ -209,13 +336,61 @@ export default {
         ],
     },
     'FIN-002': {
-        route: '/finance', role: 'Kế Toán', setup,
-        result: 'Sổ quỹ theo tháng hiển thị số dư cuối kỳ của tài khoản đã chọn.',
+        route: '/finance', role: 'Kế Toán', allowSameOriginWrite: true, resultHoldMs: 1500,
+        setup: [
+            ...setup,
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    const suffix = Date.now().toString(36).toUpperCase().slice(-5);
+                    ctx.shared.cashCode = `QUY_TEST_${suffix}`;
+                    ctx.shared.cashName = `Quỹ tiền mặt Test ${suffix}`;
+                },
+            },
+        ],
+        result: 'Quỹ mới được tạo thành công và sổ quỹ hiển thị số dư cuối kỳ của quỹ vừa tạo.',
         steps: [
-            step(0, 'FIN-002-step-01-vi.webp', tab('CASH_ACCOUNTS')),
+            step(0, 'FIN-002-step-01-vi.webp', tab('CASH_ACCOUNTS'),
+                click(/Thêm Quỹ \/ Tài khoản/),
+                { type: 'wait', role: 'dialog' },
+                {
+                    type: 'custom',
+                    fn: async ({ page, ctx }) => {
+                        await executeAction(page, { type: 'fill', within: 'dialog', label: 'Mã tài khoản', exact: true, value: ctx.shared.cashCode }, ctx);
+                        await executeAction(page, { type: 'fill', within: 'dialog', label: 'Tên hiển thị', exact: true, value: ctx.shared.cashName }, ctx);
+                    },
+                },
+                { type: 'fill', within: 'dialog', label: /Số dư ban đầu/, value: '1000000' },
+                { type: 'click', within: 'dialog', role: 'button', name: 'Tạo Quỹ / Tài khoản', exact: true },
+                { type: 'wait', text: 'Đã thêm quỹ / tài khoản mới', exact: true }),
             step(1, 'FIN-002-step-02-vi.webp', tab('LEDGER'),
-                custom(page => page.locator('.ant-select').filter({ hasText: 'Tất cả quỹ / tài khoản' }).click()),
-                custom(page => page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()),
+                {
+                    type: 'custom',
+                    fn: async ({ page, ctx }) => {
+                        const sel = page.locator('.ant-select').filter({ hasText: 'Tất cả quỹ / tài khoản' }).first();
+                        await sel.waitFor({ state: 'visible' });
+                        const box = await sel.boundingBox();
+                        if (ctx.recordVideo && box) {
+                            const { x, y } = boxCenter(box);
+                            await page.mouse.move(x, y, { steps: 15 });
+                            await page.waitForTimeout(200);
+                        }
+                        await sel.click();
+                        const dd = page.locator('.ant-select-dropdown:visible:not(.ant-select-dropdown-hidden)').last();
+                        const opt = dd.locator('.ant-select-item-option').filter({ hasText: ctx.shared.cashName }).first();
+                        const target = (await opt.count()) ? opt : dd.locator('.ant-select-item-option').first();
+                        await target.waitFor({ state: 'visible' });
+                        if (ctx.recordVideo) {
+                            const ob = await target.boundingBox();
+                            if (ob) {
+                                const { x, y } = boxCenter(ob);
+                                await page.mouse.move(x, y, { steps: 12 });
+                                await page.waitForTimeout(200);
+                            }
+                        }
+                        await target.click();
+                    },
+                },
                 { type: 'wait', text: 'Xem tất cả tài khoản' }),
             step(2, 'FIN-002-step-03-vi.webp', reveal('Số dư cuối kỳ'), expect('Số dư cuối kỳ')),
         ],
@@ -238,21 +413,46 @@ export default {
         ],
     },
     'FIN-023': {
-        route: '/finance', role: 'Kế Toán', setup, allowSameOriginWrite: true,
-        result: 'Hiện xác nhận lưu công nợ, yêu cầu đối chiếu hoặc trạng thái chưa cấu hình ngày chuyển đổi.',
+        route: '/finance?tab=CUSTOMER_OPENING', role: 'Kế Toán', allowSameOriginWrite: true,
+        setup: [...setup, { type: 'custom', fn: ensureOpeningBalanceContext }],
+        result: 'Đã lưu công nợ đầu kỳ cho khách hàng mới và hiển thị dòng công nợ trong bảng.',
         steps: [
-            step(1, 'FIN-023-step-02-vi.webp', tab('CUSTOMER_OPENING')),
-            step(2, 'FIN-023-step-03-vi.webp', click(/Nhập công nợ đầu kỳ/),
-                { type: 'select', within: 'dialog', role: 'combobox', search: 'Khách hàng Test 01', option: /Khách hàng Test 01/ },
-                custom(page => page.getByRole('dialog').last().getByRole('spinbutton').fill('100000')),
+            step(1, 'FIN-023-step-02-vi.webp', tab('CUSTOMER_OPENING'),
+                click(/Nhập công nợ đầu kỳ/),
+                { type: 'wait', role: 'dialog' }),
+            step(2, 'FIN-023-step-03-vi.webp',
+                {
+                    type: 'custom',
+                    fn: async ({ page, ctx }) => {
+                        await executeAction(page, {
+                            type: 'select',
+                            within: 'dialog',
+                            role: 'combobox',
+                            search: ctx.shared.openingCustomerName,
+                            option: new RegExp(ctx.shared.openingCustomerName),
+                        }, ctx);
+                    },
+                },
+                { type: 'fill', within: 'dialog', label: /Số dư phải thu đầu kỳ/i, value: '1500000' },
                 fill('Chứng từ đối chiếu', 'Biên bản Demo 01'),
-                custom(async page => {
-                    const dlg = page.getByRole('dialog').last();
-                    if (!await dlg.getByText('Chưa cấu hình', { exact: true }).isVisible()) {
-                        await dlg.getByRole('button', { name: 'Lưu', exact: true }).click();
-                    }
-                }),
-                { type: 'expect', text: /^(Đã lưu công nợ đầu kỳ|Xác nhận không trùng|Chưa cấu hình)$/ }),
+                { type: 'click', within: 'dialog', role: 'button', name: 'Lưu', exact: true },
+                { type: 'wait', text: 'Đã lưu công nợ đầu kỳ', exact: true },
+                {
+                    type: 'custom',
+                    fn: async ({ page, ctx }) => {
+                        await executeAction(page, {
+                            type: 'fill',
+                            placeholder: 'Tìm mã KH, tên KH, mã đầu kỳ...',
+                            value: ctx.shared.openingCustomerName,
+                        }, ctx);
+                        await executeAction(page, {
+                            type: 'expect',
+                            role: 'row',
+                            name: new RegExp(ctx.shared.openingCustomerName),
+                        }, ctx);
+                    },
+                },
+                { type: 'expect', role: 'row', name: /Khách hàng Test CNĐK/i }),
         ],
     },
 

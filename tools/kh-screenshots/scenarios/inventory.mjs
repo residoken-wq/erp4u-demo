@@ -356,7 +356,7 @@ export default {
                 file: 'INV-004-step-02-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /Xem trước đối chiếu/i },
-                    { type: 'wait', ms: 500 },
+                    { type: 'wait', within: 'dialog', text: /Xem trước đối chiếu trước\/sau khi chốt/i },
                 ],
             },
             {

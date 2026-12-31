@@ -662,6 +662,14 @@ export default {
         resultHoldMs: 1200,
         route: '/orders',
         role: 'Kế Toán',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    ctx.shared.sal020OrderCode = await createFreshDemoOrder(ctx, 'Kế Toán', 'Đơn Demo 01 đặt cọc');
+                },
+            },
+        ],
         result: 'Form ghi nhận thanh toán đã nhập số tiền; dừng ở màn hình xác nhận, không bấm lưu.',
         steps: [
             {
@@ -673,32 +681,34 @@ export default {
                 stepIndex: 1,
                 file: 'SAL-020-step-01-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-003|DEMO-S02-SO/i); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /3\. Thanh toán|3\. TT/i },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán|Thêm TT/i },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            const code = ctx.shared.sal020OrderCode;
+                            const search = page.getByPlaceholder('Tìm mã đơn, khách hàng...').first();
+                            await search.fill(code);
+                            await search.press('Enter');
+                            await page.waitForTimeout(800);
+                            await openOrderRow(page, new RegExp(code));
+                        },
+                    },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Thanh toán|TT)$/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo thanh toán/i },
+                    { type: 'wait', within: 'dialog', text: 'Thêm Đợt Thanh Toán' },
                 ],
             },
             {
                 stepIndex: 2,
                 file: 'SAL-020-step-02-vi.png',
                 actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            const modal = page.getByRole('dialog').last();
-                            const amountInput = modal.getByRole('spinbutton').first();
-                            if (await amountInput.isVisible().catch(() => false)) {
-                                await amountInput.fill('100000');
-                            }
-                        },
-                    },
+                    { type: 'fill', within: 'dialog', role: 'spinbutton', value: '100000' },
                 ],
             },
             {
                 stepIndex: 3,
                 file: 'SAL-020-step-03-vi.png',
                 actions: [
-                    { type: 'expect', within: 'dialog', role: 'spinbutton' },
+                    { type: 'expect', within: 'dialog', role: 'button', name: /Đã nhận tiền, ghi nhận luôn/i },
                 ],
             },
         ],
