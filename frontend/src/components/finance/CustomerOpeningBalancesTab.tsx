@@ -1,18 +1,20 @@
 import { formatVnDate } from '../../utils/dateUtils';
 import EmptyOptionsHint, { type OptionsState } from '../common/EmptyOptionsHint';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
 } from 'antd';
 import {
-    DeleteOutlined, DollarOutlined, EditOutlined, FileExcelOutlined, PlusOutlined, ProfileOutlined, ReloadOutlined,
+    DeleteOutlined, DollarOutlined, EditOutlined, FileExcelOutlined, PlusOutlined, ProfileOutlined, ReloadOutlined, SearchOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
 import ExcelUploadModal from '../ExcelUploadModal';
 import OpeningConversionDateCard from '../settings/OpeningConversionDateCard';
+import useMobile from '../../hooks/useMobile';
 import { usePermission } from '../../hooks/usePermission';
 import { formatCashAccountLabel, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
+import { createLatestGate, pageToRetreatTo } from '../../utils/customerPaging';
 
 const { Text } = Typography;
 
@@ -80,8 +82,16 @@ const KIND_LABEL: Record<LedgerRow['kind'], { text: string; color: string }> = {
 };
 
 const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState, cashAccounts, canCreate, canUpdate, canDelete, onChanged }) => {
+    const isMobile = useMobile();
     const [rows, setRows] = useState<CustomerOpeningBalanceRow[]>([]);
     const [loading, setLoading] = useState(false);
+    const [page, setPage] = useState(1);
+    const [limit, setLimit] = useState(20);
+    const [total, setTotal] = useState(0);
+    const [totals, setTotals] = useState<{ amount: number; remaining: number }>({ amount: 0, remaining: 0 });
+    const [searchInput, setSearchInput] = useState('');
+    const [debouncedQ, setDebouncedQ] = useState('');
+    const gateRef = useRef(createLatestGate());
     const [editOpen, setEditOpen] = useState(false);
     const [editing, setEditing] = useState<CustomerOpeningBalanceRow | null>(null);
     const [saving, setSaving] = useState(false);
@@ -96,28 +106,66 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState,
     const [form] = Form.useForm();
     const [receiptForm] = Form.useForm();
 
+    useEffect(() => () => gateRef.current.cancel(), []);
+
+    useEffect(() => {
+        const nextQ = searchInput.trim();
+        if (nextQ === debouncedQ) return;
+        const timer = window.setTimeout(() => {
+            setPage(1);
+            setDebouncedQ(nextQ);
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [searchInput, debouncedQ]);
+
     const load = useCallback(async () => {
+        const t = gateRef.current.begin();
         setLoading(true);
         try {
+            const params: Record<string, string | number> = { page, limit };
+            if (debouncedQ) params.q = debouncedQ;
             const [res, setting] = await Promise.all([
-                api.get('/customer-debts/opening-balances'),
-                api.get('/customer-debts/conversion-date').catch(() => null),
+                api.get('/customer-debts/opening-balances', { params, signal: t.signal }),
+                api.get('/customer-debts/conversion-date', { signal: t.signal }).catch(() => null),
             ]);
-            setRows(Array.isArray(res.data) ? res.data : []);
-            setConversionDate(setting?.data?.date ?? null);
-        } catch {
+            if (!t.isCurrent()) return;
+            const data = res.data;
+            const items: CustomerOpeningBalanceRow[] = Array.isArray(data)
+                ? data
+                : (Array.isArray(data?.items) ? data.items : []);
+            const nextTotal = Array.isArray(data) ? items.length : Number(data?.total ?? items.length);
+            const nextTotals = Array.isArray(data)
+                ? items.reduce(
+                    (acc, r) => ({
+                        amount: acc.amount + Number(r.amount || 0),
+                        remaining: acc.remaining + Number(r.remaining_amount || 0),
+                    }),
+                    { amount: 0, remaining: 0 },
+                )
+                : {
+                    amount: Number(data?.totals?.amount ?? 0),
+                    remaining: Number(data?.totals?.remaining ?? 0),
+                };
+            if (setting) setConversionDate(setting.data?.date ?? null);
+            const retreat = pageToRetreatTo(page, nextTotal, items.length, limit);
+            if (retreat !== null) {
+                setPage(retreat);
+                return;
+            }
+            setRows(items);
+            setTotal(nextTotal);
+            setTotals(nextTotals);
+        } catch (err: any) {
+            if (!t.isCurrent() || err?.code === 'ERR_CANCELED' || err?.name === 'AbortError' || err?.name === 'CanceledError') {
+                return;
+            }
             message.error('Không tải được danh sách công nợ đầu kỳ');
         } finally {
-            setLoading(false);
+            if (t.isCurrent()) setLoading(false);
         }
-    }, []);
+    }, [page, limit, debouncedQ]);
 
     useEffect(() => { load(); }, [load]);
-
-    const totals = useMemo(() => rows.reduce(
-        (acc, r) => ({ amount: acc.amount + Number(r.amount || 0), remaining: acc.remaining + Number(r.remaining_amount || 0) }),
-        { amount: 0, remaining: 0 },
-    ), [rows]);
 
     const openEdit = (row?: CustomerOpeningBalanceRow) => {
         setEditing(row ?? null);
@@ -191,7 +239,11 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState,
         try {
             await api.delete(`/customer-debts/opening-balances/${row.customer_id}`);
             message.success('Đã xoá công nợ đầu kỳ');
-            await load();
+            if (rows.length <= 1 && page > 1) {
+                setPage(page - 1);
+            } else {
+                await load();
+            }
             onChanged?.();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Không xoá được công nợ đầu kỳ');
@@ -246,18 +298,19 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState,
 
     const columns = [
         { title: 'Mã KH', dataIndex: 'customer_code', key: 'customer_code', width: 110 },
-        { title: 'Khách hàng', dataIndex: 'customer_name', key: 'customer_name' },
+        { title: 'Khách hàng', dataIndex: 'customer_name', key: 'customer_name', width: 160, ellipsis: true },
         { title: 'Mã đầu kỳ', dataIndex: 'code', key: 'code', width: 110 },
-        { title: 'Ngày chuyển đổi', dataIndex: 'as_of_date', key: 'as_of_date', width: 130, render: (v: string) => dayjs(v).format('DD/MM/YYYY') },
-        { title: 'Số đầu kỳ', dataIndex: 'amount', key: 'amount', align: 'right' as const, render: money },
-        { title: 'Đã thu', dataIndex: 'paid_amount', key: 'paid_amount', align: 'right' as const, render: money },
+        { title: 'Ngày chuyển đổi', dataIndex: 'as_of_date', key: 'as_of_date', width: 125, render: (v: string) => dayjs(v).format('DD/MM/YYYY') },
+        { title: 'Số đầu kỳ', dataIndex: 'amount', key: 'amount', width: 120, align: 'right' as const, render: money },
+        { title: 'Đã thu', dataIndex: 'paid_amount', key: 'paid_amount', width: 115, align: 'right' as const, render: money },
         {
-            title: 'Còn phải thu', dataIndex: 'remaining_amount', key: 'remaining_amount', align: 'right' as const,
+            title: 'Còn phải thu', dataIndex: 'remaining_amount', key: 'remaining_amount', width: 125, align: 'right' as const,
             render: (v: number) => <Text strong type={v > 0 ? 'danger' : undefined}>{money(v)}</Text>,
         },
-        { title: 'Chứng từ', dataIndex: 'document', key: 'document', ellipsis: true },
+        { title: 'Chứng từ', dataIndex: 'document', key: 'document', width: 160, ellipsis: true },
         {
-            title: 'Thao tác', key: 'act', width: 190, align: 'center' as const,
+            title: 'Thao tác', key: 'act', width: 150, align: 'center' as const,
+            fixed: isMobile ? undefined : ('right' as const),
             render: (_: any, row: CustomerOpeningBalanceRow) => {
                 const locked = Number(row.paid_amount) > 0;
                 return (
@@ -316,12 +369,43 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState,
                         Nhập từ Excel
                     </Button>
                 )}
-                <Button icon={<ReloadOutlined />} onClick={load}>Tải lại</Button>
+                <Input
+                    allowClear
+                    prefix={<SearchOutlined />}
+                    placeholder="Tìm mã KH, tên KH, mã đầu kỳ..."
+                    value={searchInput}
+                    onChange={e => setSearchInput(e.target.value)}
+                    style={{ width: isMobile ? '100%' : 260 }}
+                />
+                <Button icon={<ReloadOutlined />} onClick={() => load()}>Tải lại</Button>
                 <Text type="secondary">
                     Tổng đầu kỳ: <Text strong>{money(totals.amount)}</Text> — Còn phải thu: <Text strong type="danger">{money(totals.remaining)}</Text>
                 </Text>
             </Space>
-            <Table rowKey="id" size="small" loading={loading} dataSource={rows} columns={columns} pagination={{ pageSize: 20 }} />
+            <Table
+                rowKey="id"
+                size="small"
+                loading={loading}
+                dataSource={rows}
+                columns={columns}
+                scroll={{ x: 1175 }}
+                pagination={{
+                    current: page,
+                    pageSize: limit,
+                    total,
+                    showSizeChanger: true,
+                    pageSizeOptions: ['10', '20', '50', '100'],
+                    showTotal: t => `Tổng ${t} khách hàng`,
+                    onChange: (nextPage, nextPageSize) => {
+                        if (nextPageSize !== limit) {
+                            setLimit(nextPageSize);
+                            setPage(1);
+                        } else {
+                            setPage(nextPage);
+                        }
+                    },
+                }}
+            />
 
             <Modal
                 title={editing ? `Sửa công nợ đầu kỳ ${editing.code}` : 'Nhập công nợ đầu kỳ khách hàng'}
@@ -398,7 +482,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState,
 
             <Drawer
                 title={ledger ? `Sổ chi tiết công nợ — ${ledger.customer.code} ${ledger.customer.name}` : 'Sổ chi tiết công nợ'}
-                width={820}
+                width={isMobile ? '100%' : 820}
                 open={ledgerLoading || !!ledger}
                 onClose={() => setLedger(null)}
             >
@@ -408,14 +492,15 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, customerState,
                     loading={ledgerLoading}
                     dataSource={ledger?.rows || []}
                     pagination={false}
+                    scroll={{ x: 940 }}
                     columns={[
                         { title: 'Ngày', dataIndex: 'date', width: 100, render: (v: string) => dayjs(v).format('DD/MM/YYYY') },
-                        { title: 'Loại', dataIndex: 'kind', width: 95, render: (k: LedgerRow['kind']) => <Tag color={KIND_LABEL[k]?.color}>{KIND_LABEL[k]?.text || k}</Tag> },
+                        { title: 'Loại', dataIndex: 'kind', width: 120, render: (k: LedgerRow['kind']) => <Tag color={KIND_LABEL[k]?.color}>{KIND_LABEL[k]?.text || k}</Tag> },
                         { title: 'Chứng từ', dataIndex: 'ref_code', width: 120 },
-                        { title: 'Diễn giải', dataIndex: 'description', ellipsis: true },
-                        { title: 'Phát sinh nợ', dataIndex: 'debit', align: 'right' as const, render: (v: number) => (v ? money(v) : '') },
-                        { title: 'Phát sinh có', dataIndex: 'credit', align: 'right' as const, render: (v: number) => (v ? money(v) : '') },
-                        { title: 'Số dư', dataIndex: 'balance', align: 'right' as const, render: money },
+                        { title: 'Diễn giải', dataIndex: 'description', width: 200, ellipsis: true },
+                        { title: 'Phát sinh nợ', dataIndex: 'debit', width: 130, align: 'right' as const, render: (v: number) => (v ? money(v) : '') },
+                        { title: 'Phát sinh có', dataIndex: 'credit', width: 130, align: 'right' as const, render: (v: number) => (v ? money(v) : '') },
+                        { title: 'Số dư', dataIndex: 'balance', width: 140, align: 'right' as const, render: money },
                     ]}
                     summary={() => ledger ? (
                         <Table.Summary.Row>

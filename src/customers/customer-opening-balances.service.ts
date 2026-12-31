@@ -251,6 +251,48 @@ export class CustomerOpeningBalancesService {
     return Array.from(map.values());
   }
 
+  async listPage(filter: { page: number; limit: number; q?: string }) {
+    const qb = this.repo.createQueryBuilder('ob')
+      .leftJoin('ob.customer', 'customer')
+      .select('ob.id', 'id')
+      .addSelect('ob.customer_id', 'customer_id')
+      .orderBy('ob.id', 'DESC');
+
+    const q = (filter.q ?? '').trim();
+    if (q) {
+      const like = `%${CustomersService.escapeLike(q)}%`;
+      qb.andWhere(
+        "(LOWER(customer.code) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(customer.name) LIKE LOWER(:pq) ESCAPE '\\' OR LOWER(ob.code) LIKE LOWER(:pq) ESCAPE '\\')",
+        { pq: like },
+      );
+    }
+
+    const matched = await qb.getRawMany<{ id: number | string; customer_id: number | string }>();
+    if (matched.length === 0) {
+      return { items: [], total: 0, totals: { amount: 0, remaining: 0 } };
+    }
+
+    const customerIds = matched.map((r) => Number(r.customer_id));
+    const map = await loadCustomerOpeningOutstanding(this.manager, customerIds);
+    const ordered = customerIds
+      .map((cid) => map.get(cid))
+      .filter((row): row is NonNullable<typeof row> => Boolean(row));
+
+    const totals = ordered.reduce(
+      (acc, row) => ({
+        amount: round2(acc.amount + row.amount),
+        remaining: round2(acc.remaining + row.remaining_amount),
+      }),
+      { amount: 0, remaining: 0 },
+    );
+    const offset = (filter.page - 1) * filter.limit;
+    return {
+      items: ordered.slice(offset, offset + filter.limit),
+      total: ordered.length,
+      totals,
+    };
+  }
+
   async getForCustomer(customerId: number) {
     const map = await loadCustomerOpeningOutstanding(this.manager, [Number(customerId)]);
     return map.get(Number(customerId)) ?? null;
