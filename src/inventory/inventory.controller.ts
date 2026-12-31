@@ -14,6 +14,8 @@ import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService, SALES_RETURN_ALL_STATUSES } from '../sales/sales-return.service';
 import { ReceiveSalesReturnDto } from '../sales/dto/sales-return.dto';
 import { extractClientRequestId } from '../common/utils/client-request-id.util';
+import { businessDateStartVN } from '../common/business-date';
+import type { HistoryPageQuery, HistoryTransactionType } from './inventory.service';
 
 const INVENTORY_RETURN_COST_KEYS = [
   ...DEFAULT_COST_KEYS,
@@ -67,6 +69,65 @@ export function parsePendingPageQuery(raw: {
   return { page: Number(pageStr), limit, q };
 }
 
+const HISTORY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HISTORY_TYPES = new Set<HistoryTransactionType>(['IMPORT', 'EXPORT', 'OPENING']);
+
+function parseHistoryDateParam(raw: unknown, field: 'from' | 'to'): string | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'string' || !HISTORY_DATE_RE.test(raw)) {
+    throw new BadRequestException(`${field} phải có định dạng YYYY-MM-DD`);
+  }
+  try {
+    businessDateStartVN(raw);
+  } catch {
+    throw new BadRequestException(`${field} không phải ngày hợp lệ`);
+  }
+  return raw;
+}
+
+export function parseHistoryQuery(raw: {
+  page?: string;
+  limit?: string;
+  q?: string;
+  type?: string;
+  warehouse?: string;
+  from?: string;
+  to?: string;
+}): HistoryPageQuery | null {
+  let type: HistoryTransactionType | undefined;
+  if (raw.type !== undefined) {
+    if (typeof raw.type !== 'string' || !HISTORY_TYPES.has(raw.type as HistoryTransactionType)) {
+      throw new BadRequestException('type phải là IMPORT, EXPORT hoặc OPENING');
+    }
+    type = raw.type as HistoryTransactionType;
+  }
+
+  let warehouse: string | undefined;
+  if (raw.warehouse !== undefined) {
+    if (typeof raw.warehouse !== 'string' || !raw.warehouse.trim() || raw.warehouse.trim().length > 64) {
+      throw new BadRequestException('warehouse phải là mã kho hợp lệ');
+    }
+    warehouse = raw.warehouse.trim();
+  }
+
+  const from = parseHistoryDateParam(raw.from, 'from');
+  const to = parseHistoryDateParam(raw.to, 'to');
+  if (from && to && from > to) {
+    throw new BadRequestException('from không được lớn hơn to');
+  }
+
+  const paging = parsePendingPageQuery({ page: raw.page, limit: raw.limit, q: raw.q });
+  if (!paging) return null;
+
+  return {
+    ...paging,
+    ...(type ? { type } : {}),
+    ...(warehouse ? { warehouse } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+  };
+}
+
 @Controller('inventory')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -84,7 +145,19 @@ export class InventoryController {
   @Perm('INVENTORY', 'view')
   @Get('history')
   @RequirePermission('INVENTORY', 'can_view')
-  async getHistory() { return this.inventoryService.getHistory(); }
+  async getHistory(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+    @Query('type') type?: string,
+    @Query('warehouse') warehouse?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    const query = parseHistoryQuery({ page, limit, q, type, warehouse, from, to });
+    if (query) return this.inventoryService.getHistory(query);
+    return this.inventoryService.getHistory();
+  }
 
   // API lấy chi tiết tồn kho (để Frontend map vào bảng)
   @Perm('INVENTORY', 'view')

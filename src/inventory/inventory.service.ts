@@ -201,6 +201,21 @@ export interface PendingPageQuery {
   q?: string;
 }
 
+/** Các cột màn hình Nhật ký giao dịch dùng tới; cả hai dạng trả về dùng chung. */
+const HISTORY_LIST_COLUMNS = [
+  'id', 'type', 'item_code', 'warehouse', 'quantity',
+  'balance_after', 'reference_code', 'note', 'updated_by', 'created_at',
+] as const;
+
+export type HistoryTransactionType = 'IMPORT' | 'EXPORT' | 'OPENING';
+
+export interface HistoryPageQuery extends PendingPageQuery {
+  type?: HistoryTransactionType;
+  warehouse?: string;
+  from?: string;
+  to?: string;
+}
+
 export interface PurchaseReceiptDraftInput {
   items: {
     po_item_id?: number;
@@ -743,8 +758,51 @@ export class InventoryService {
     });
   }
 
-  async getHistory() {
-    return this.historyRepo.find({ order: { created_at: 'DESC' }, take: 100 });
+  async getHistory(query?: HistoryPageQuery) {
+    if (!query) {
+      return this.historyRepo.find({ select: [...HISTORY_LIST_COLUMNS], order: { created_at: 'DESC' }, take: 100 });
+    }
+
+    const base = this.historyRepo.createQueryBuilder('h');
+
+    const q = (query.q ?? '').trim();
+    if (q) {
+      const like = `%${escapeSqlLike(q)}%`;
+      base.andWhere(
+        "(LOWER(h.item_code) LIKE LOWER(:hq) ESCAPE '\\' OR LOWER(h.reference_code) LIKE LOWER(:hq) ESCAPE '\\')",
+        { hq: like },
+      );
+    }
+    if (query.type) {
+      base.andWhere('h.type = :type', { type: query.type });
+    }
+    if (query.warehouse) {
+      base.andWhere('h.warehouse = :warehouse', { warehouse: query.warehouse });
+    }
+    if (query.from) {
+      base.andWhere('h.created_at >= :fromDate', { fromDate: businessDateStartVN(query.from) });
+    }
+    if (query.to) {
+      const { operator, bound } = businessFilterEndVN(query.to);
+      base.andWhere(`h.created_at ${operator} :toDate`, { toDate: bound });
+    }
+
+    const total = await base.clone().getCount();
+    const offset = (query.page - 1) * query.limit;
+    if (total === 0 || offset >= total) {
+      return { items: [], total };
+    }
+
+    const items = await base
+      .clone()
+      .select(HISTORY_LIST_COLUMNS.map((column) => `h.${column}`))
+      .orderBy('h.created_at', 'DESC')
+      .addOrderBy('h.id', 'DESC')
+      .offset(offset)
+      .limit(query.limit)
+      .getMany();
+
+    return { items, total };
   }
 
   async getStockQuantity(itemType: 'PRODUCT' | 'MATERIAL', itemId: number, warehouseCode = 'KHO_TP', manager?: EntityManager): Promise<number> {

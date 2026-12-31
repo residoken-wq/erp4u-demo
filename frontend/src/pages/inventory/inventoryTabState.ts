@@ -197,6 +197,30 @@ export function pendingPageParams(query: PendingPageQuery): Record<string, strin
     return params;
 }
 
+export type HistoryTransactionType = 'IMPORT' | 'EXPORT' | 'OPENING';
+
+export interface HistoryPageQuery extends PendingPageQuery {
+    type?: HistoryTransactionType;
+    warehouse?: string;
+    from?: string;
+    to?: string;
+}
+
+export function historyPageParams(query: HistoryPageQuery): Record<string, string> {
+    const params = pendingPageParams(query);
+    if (query.type) params.type = query.type;
+    if (query.warehouse) params.warehouse = query.warehouse;
+    if (query.from) params.from = query.from;
+    if (query.to) params.to = query.to;
+    return params;
+}
+
+export function hasActiveHistoryFilter(
+    query: Pick<HistoryPageQuery, 'q' | 'type' | 'warehouse' | 'from' | 'to'>,
+): boolean {
+    return Boolean(query.q.trim() || query.type || query.warehouse || query.from || query.to);
+}
+
 export function readPendingPageResponse(data: unknown): { items: any[]; total: number } {
     if (Array.isArray(data)) {
         return { items: data, total: data.length };
