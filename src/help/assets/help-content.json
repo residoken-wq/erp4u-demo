@@ -7691,8 +7691,8 @@
         {
           "image": "/help/screenshots/INV-010-step-01-vi.png",
           "title": "1. Chọn PO nguồn và tạo PO gộp",
-          "description": "Trên giao diện máy tính, mở “Mua NPL” (hoặc “Gia công”) rồi tích chọn các PO nháp, hoặc chọn từ “Tổng Hợp Nhu Cầu NPL” / “Tổng Hợp Nhu Cầu GC”. Chỉ gộp được các PO ở trạng thái nháp (DRAFT), cùng loại và cùng một nhà cung cấp; không gộp chung NPL với gia công. Bấm “Gộp PO” hoặc “+ Tạo PO Gộp”, chọn Công ty Test 01 trong hộp thoại “Chọn Nhà Cung Cấp cho PO” và xác nhận. Sau thông báo “Gộp PO thành công!”, mở mã mới trong tab “PO Gộp”.",
-          "warning": "Hệ thống chặn gộp các PO khác nhà cung cấp hoặc PO đã qua trạng thái nháp."
+          "description": "Trên giao diện máy tính, mở “Mua NPL” (hoặc “Gia Công”) rồi tích chọn các PO nháp, hoặc chọn từ “Tổng Hợp Nhu Cầu NPL” / “Tổng Hợp Nhu Cầu GC”. Có thể dùng ô “Tìm PO...”, lọc “Nhà cung cấp”, đổi cỡ trang 20/50/100 và tích chọn PO qua nhiều trang; nếu PO vừa đổi trạng thái, hệ thống tự bỏ chọn và báo mã đơn đó. Chỉ gộp được các PO ở trạng thái nháp (DRAFT), cùng loại và cùng một nhà cung cấp; không gộp chung NPL với gia công. Bấm “Gộp PO” hoặc “+ Tạo PO Gộp”, chọn Công ty Test 01 trong hộp thoại “Chọn Nhà Cung Cấp cho PO” và xác nhận. Sau thông báo “Gộp PO thành công!”, mở mã mới trong tab “PO Gộp”.",
+          "warning": "Hệ thống chặn gộp các PO khác nhà cung cấp hoặc PO đã qua trạng thái nháp. Nếu chọn nhiều PO nháp để bấm “Xóa PO”, các đơn không xóa được (ví dụ đã đổi trạng thái) sẽ được liệt kê rõ mã PO và lý do."
         },
         {
           "image": "/help/screenshots/INV-010-step-02-vi.png",
@@ -7784,12 +7784,17 @@
         {
           "image": "/help/screenshots/INV-011-step-01-vi.png",
           "title": "1. Lấy liên kết của PO",
-          "description": "Nhân viên mua hàng mở mã PO, chọn “Copy Link Portal” và chuyển liên kết cho nhà cung cấp của PO. Nhà cung cấp mở liên kết riêng của chứng từ."
+          "description": "Nhân viên mua hàng mở chi tiết PO, bấm “Link cổng PO” → “Sao chép link” rồi gửi cho nhà cung cấp. Link của đơn đang thực hiện dùng được đến khi đơn hoàn tất (sau khi giao đủ, hoàn tất hoặc hủy, link hết hạn khi đã quá 180 ngày từ lúc tạo). Người có quyền sửa mua hàng có thể chọn “Tạo link mới” trong cùng menu; khi xác nhận, link cũ mất hiệu lực ngay.",
+          "warning": "Khi mở link đã hết hạn, trang cổng hiển thị màn hình “Đường dẫn đã hết hạn” và hướng dẫn liên hệ người phụ trách mua hàng để nhận link mới."
         },
         {
           "image": "/help/screenshots/INV-011-step-02-vi.png",
           "title": "2. Xác nhận hoặc từ chối",
           "description": "Khi có nút “Xác nhận đơn hàng”, nhà cung cấp kiểm tra đơn và chọn “Xác nhận” trong hộp thoại. Portal hiển thị “Đã xác nhận” (CONFIRMED). Nếu từ chối, chọn “Từ chối”, nhập “Lý do từ chối” bắt buộc và chọn “Xác nhận từ chối”. PO chuyển CANCELLED."
+        },
+        {
+          "title": "3. Gửi QC trên trang tổng nhà cung cấp",
+          "description": "Nhà cung cấp gửi kết quả QC tại trang tổng của nhà cung cấp (bấm “Kiểm QC” trên dòng mặt hàng rồi chọn “Gửi kết quả QC”), không gửi ở trang chi tiết từng đơn PO. Mỗi mặt hàng trên một đơn được gửi QC tối đa 5 lần; hết lượt cần liên hệ người phụ trách mua hàng mở thêm."
         }
       ]
     },
@@ -7881,12 +7886,12 @@
         {
           "image": "/help/screenshots/INV-012-step-01-vi.png",
           "title": "1. Tìm PO và đọc trạng thái",
-          "description": "Trong “Đơn Mua Hàng & GC”, mở “Mua NPL” (di động: “NPL”) hoặc “Tất cả PO” (di động: “Tất cả”). Tìm mã PO Test 01, đọc cột “Trạng thái” và bấm mã PO hoặc “Xem”."
+          "description": "Trong “Đơn Mua Hàng & GC”, mở “Mua NPL” (di động: “NPL”) hoặc “Tất cả PO” (di động: “Tất cả”). Danh sách hiển thị theo trang 20, 50 hoặc 100 đơn; dùng ô “Tìm PO...” (di động: “Tìm...”) và bộ lọc “Nhà cung cấp” (ở tab “Mua NPL” và “Gia Công”) để lọc đơn. Có thể chọn PO nháp qua nhiều trang để bấm “Gộp PO” hoặc “Xóa PO”; PO đổi trạng thái sẽ tự bỏ chọn, và khi xóa nhiều PO hệ thống báo rõ PO nào không xóa được kèm lý do. Bấm mã PO hoặc “Xem” để mở chi tiết."
         },
         {
           "image": "/help/screenshots/INV-012-step-02-vi.png",
           "title": "2. So sánh thông tin đặt và giao",
-          "description": "Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.",
+          "description": "Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Ở bảng hàng hóa (trừ PO gộp), cột “Lượt QC” hiện số lượt nhà cung cấp còn được gửi QC; người có quyền sửa mua hàng có thể bấm “Mở thêm lượt” để cấp thêm 1–5 lượt rồi bấm “Xác nhận”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.",
           "warning": "Kho chỉ xác nhận nhập kho được khi PO đang ở trạng thái Đã xác nhận (CONFIRMED), Đã đặt hàng (ORDERED) hoặc Giao 1 phần (PARTIAL_DELIVERED). PO Nháp, Đã gửi, Đã giao đủ, Hoàn thành hoặc Đã hủy sẽ bị khóa xác nhận nhập kho."
         },
         {
@@ -8069,7 +8074,8 @@
         {
           "image": "/help/screenshots/INV-013-step-01-vi.png",
           "title": "1. Tạo phiếu nhập nháp từ PO",
-          "description": "Nếu có quyền cập nhật đơn mua hoặc tạo phiếu kho, mở PO NPL đã xác nhận, đã đặt hàng hoặc đã giao một phần rồi bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này."
+          "description": "Nếu có quyền cập nhật đơn mua hoặc tạo phiếu kho, mở PO NPL đã xác nhận, đã đặt hàng hoặc đã giao một phần rồi bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này.",
+          "tip": "Trên danh sách PO, có thể tìm bằng ô “Tìm PO...”, lọc “Nhà cung cấp” (ở tab “Mua NPL” / “Gia Công”), chọn số dòng mỗi trang 20/50/100 và tích chọn PO nháp qua nhiều trang để gộp/xóa (PO đổi trạng thái tự bỏ chọn; xóa nhiều PO báo rõ đơn không xóa được). Trong chi tiết PO (trừ PO gộp), cột “Lượt QC” cho xem số lượt gửi QC còn lại và người có quyền sửa mua hàng bấm “Mở thêm lượt” để thêm 1–5 lượt."
         },
         {
           "image": "/help/screenshots/INV-013-step-02-vi.png",
@@ -17082,6 +17088,10 @@
           "warning": "Ở cột “Đối trừ trả hàng”, “Chưa xác định trạng thái hoàn tiền” nghĩa là dữ liệu hoàn tiền chưa tải được do thiếu gói hoặc quyền. Rê chuột lên thông báo để xem lý do và nhờ quản trị viên tenant kiểm tra gói hoặc quyền xem của nhóm.",
           "description": "Nhập “Mã NCC” NCC-TEST-01 và “Tên Nhà Cung Cấp” Công ty Test 01. Có thể điền “SĐT Liên hệ” 0900000001, “Email” test01@example.com và thông tin pháp nhân nếu cần. Bấm “Lưu Thông Tin” và kiểm tra dòng mới trong danh sách.",
           "tip": "Trong “Lịch sử Giao Dịch”, người thiếu quyền xem Mua hàng có thể dùng “Tra cứu PO” theo mã đơn hoặc tên nhà cung cấp để xem mã và trạng thái. Lịch sử đơn mua kèm số tiền cần quyền xem Mua hàng."
+        },
+        {
+          "title": "3. Sao chép và tạo lại link cổng NCC",
+          "description": "Trên dòng nhà cung cấp trong “Nhà cung cấp (NPL)”, bấm nút hình mắt xích “Link cổng NCC”. Menu hiện hạn dùng của link và mục “Sao chép link” để gửi nhà cung cấp; nếu chưa có link, người có quyền sửa chọn “Tạo link”. Link dùng được 180 ngày kể từ lúc tạo. Khi cần đổi hoặc link đã hết hạn (nút chuyển màu đỏ), người có quyền sửa chọn “Tạo link mới” rồi xác nhận; link cũ mất hiệu lực ngay."
         }
       ]
     },
@@ -17144,7 +17154,8 @@
         {
           "image": "/help/screenshots/COR-016-step-01-vi.webp",
           "title": "1. Mở bảng giá",
-          "description": "Trong “Nhà cung cấp (NPL)”, tìm Công ty Test 01 và chọn “Bảng giá”. Chuẩn bị mã nguyên liệu đã có trong danh mục."
+          "description": "Trong “Nhà cung cấp (NPL)”, tìm Công ty Test 01 và chọn “Bảng giá”. Chuẩn bị mã nguyên liệu đã có trong danh mục.",
+          "tip": "Ngay tại cột thao tác của nhà cung cấp có nút “Link cổng NCC”: xem hạn dùng (180 ngày), “Sao chép link” và “Tạo link mới” (tạo xong link cũ mất hiệu lực ngay)."
         },
         {
           "title": "2. Thêm giá",
@@ -20573,7 +20584,8 @@
         },
         {
           "title": "Xác nhận điểm và xử lý kết quả",
-          "description": "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận. Email ứng viên mặc định tắt. Quản trị viên có thể bật “Cho phép gửi email ứng viên” và cấu hình SMTP trong Cài đặt hệ thống → Email (SMTP) & Mẫu Thư. Trong danh sách Ứng Viên, chọn “Xem trước email”, kiểm tra người nhận, tiêu đề, nội dung và cảnh báo lần gửi trước rồi bấm “Gửi”. Các bước xử lý hồ sơ và đặt lịch phỏng vấn chỉ cập nhật tiến trình tuyển dụng."
+          "description": "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận. Email ứng viên mặc định tắt. Quản trị viên có thể bật “Cho phép gửi email ứng viên” và cấu hình SMTP trong Cài đặt hệ thống → Email (SMTP) & Mẫu Thư. Trong danh sách Ứng Viên, chọn “Xem trước email”, kiểm tra người nhận, tiêu đề, nội dung và cảnh báo lần gửi trước rồi bấm “Gửi”. Các bước xử lý hồ sơ và đặt lịch phỏng vấn chỉ cập nhật tiến trình tuyển dụng.",
+          "tip": "Link Cổng ứng viên dùng được 90 ngày kể từ lần cập nhật hồ sơ gần nhất. Khi hết hạn, trang cổng báo “Đường dẫn đã hết hạn”; HR bấm “Xem trước email” rồi “Gửi” lại email cho ứng viên để cấp link mới."
         }
       ]
     },

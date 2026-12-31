@@ -12,6 +12,12 @@ import dayjs from 'dayjs';
 import { handlePrintPO } from '../utils/printPurchasingTemplate';
 import { buildPortalPurchasePrintHtml } from '../utils/portalPrintHtml';
 import { extractPortalExpiredMessage } from '../utils/portalLinkHelper';
+import useMobile from '../hooks/useMobile';
+import {
+    computePortalPurchaseTotals,
+    getPortalPurchaseColumnVisibility,
+    getPrintDesignTypeMeta,
+} from '../utils/supplierPortalHelpers';
 import PackageLockedPage from './PackageLockedPage';
 
 import { Dropdown } from 'antd';
@@ -41,6 +47,7 @@ const PortalPurchasePage: React.FC = () => {
     const [progressForm] = Form.useForm();
     const [rejectForm] = Form.useForm();
     const [companyConfig, setCompanyConfig] = useState<any>(null);
+    const isMobile = Boolean(useMobile());
 
     const fetchData = () => {
         setLoading(true);
@@ -152,7 +159,7 @@ const PortalPurchasePage: React.FC = () => {
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
     if (!data) return <Result status="404" title="Không tìm thấy đơn hàng" subTitle="Link đã hết hạn hoặc đơn hàng không tồn tại." />;
 
-    const sc = statusConfig[data.status] || statusConfig['DRAFT'];
+    const sc = statusConfig[data.status] || { color: '#999', label: data.status || 'Nháp', icon: <ClockCircleOutlined /> };
     const progressUpdates = data.outsourcing_delivery_info?.progress_updates || [];
     const totalQty = (data.items || []).reduce((s: number, i: any) => s + Number(i.quantity), 0);
     const lastProgress = progressUpdates.length > 0 ? progressUpdates[progressUpdates.length - 1] : null;
@@ -176,8 +183,40 @@ const PortalPurchasePage: React.FC = () => {
         }
     };
 
+    const colVis = getPortalPurchaseColumnVisibility(data.items, isMobile);
+    const { total: itemsTotal, actualTotal: itemsActualTotal } = computePortalPurchaseTotals(data.items);
+    const itemColumns = [
+        {
+            title: 'Mã SKU / Tên Hàng',
+            render: (r: any) => <b>{data.type === 'OUTSOURCING' ? r.product?.sku || r.material?.sku || '-' : r.product?.name || r.material?.name || r.description || '-'}</b>
+        },
+        ...(colVis.showProcessStep ? [{
+            title: 'Công đoạn',
+            render: (r: any) => r.description || '-'
+        }] : []),
+        ...(colVis.showProcessingDescription ? [{
+            title: 'Mô tả sản xuất',
+            render: (r: any) => r.product?.processing_description || '-'
+        }] : []),
+        { title: 'ĐVT', width: 60, align: 'center' as const, render: (r: any) => r.material?.unit || r.product?.unit || 'Cái' },
+        { title: 'Số lượng', dataIndex: 'quantity', width: 90, align: 'center' as const, render: (v: any) => <b>{Number(v).toLocaleString()}</b> },
+        { title: 'Đơn giá', dataIndex: 'unit_price', width: 110, align: 'right' as const, render: (v: any) => Number(v).toLocaleString() },
+        { title: 'Thành tiền', dataIndex: 'subtotal', width: 130, align: 'right' as const, render: (v: any) => <b style={{ color: '#272F72' }}>{Number(v).toLocaleString()}</b> },
+        { title: 'SL SX thực tế', dataIndex: 'actual_quantity', width: 110, align: 'center' as const, render: (v: any, r: any) => <b style={{ color: '#52c41a' }}>{Number(v || 0).toLocaleString()} <span style={{fontSize: 10, color: '#999'}}>/{Number(r.quantity)}</span></b> },
+        { title: 'Thành tiền thực tế', dataIndex: 'actual_subtotal', width: 140, align: 'right' as const, render: (v: any) => <b style={{ color: '#52c41a' }}>{Number(v || 0).toLocaleString()}</b> },
+        { 
+            title: 'Ghi chú', 
+            render: (r: any) => (
+                <div>
+                    {r.note && <div>{r.note}</div>}
+                    {r.internal_note && <div style={{ color: '#cf1322', fontStyle: 'italic', fontSize: 11 }}>NB: {r.internal_note}</div>}
+                </div>
+            )
+        }
+    ];
+
     return (
-        <div style={{ maxWidth: 1400, margin: '0 auto', padding: '30px 20px', minHeight: '100vh', background: 'linear-gradient(180deg, #f0f5ff 0%, #fff 100%)' }}>
+        <div style={{ maxWidth: 1400, margin: '0 auto', padding: isMobile ? '12px' : '30px 20px', minHeight: '100vh', background: 'linear-gradient(180deg, #f0f5ff 0%, #fff 100%)' }}>
             {/* HEADER */}
             <div style={{
                 background: '#fff',
@@ -265,13 +304,13 @@ const PortalPurchasePage: React.FC = () => {
             )}
 
             {/* MAIN CONTENT */}
-            <div style={{ background: '#fff', borderRadius: 12, padding: '24px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24 }}>
-                <Descriptions bordered column={2} size="small">
-                    <Descriptions.Item label="Nhà cung cấp" span={2}><b>{data.supplier?.name || '-'}</b></Descriptions.Item>
+            <div style={{ background: '#fff', borderRadius: 12, padding: isMobile ? '16px' : '24px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24 }}>
+                <Descriptions bordered column={isMobile ? 1 : 2} size="small">
+                    <Descriptions.Item label="Nhà cung cấp" span={isMobile ? 1 : 2}><b>{data.supplier?.name || '-'}</b></Descriptions.Item>
                     <Descriptions.Item label="Ngày giao dự kiến">{formatVnDate(data.expected_delivery_date)}</Descriptions.Item>
                     <Descriptions.Item label="Ngày đặt">{formatVnDate(data.created_at)}</Descriptions.Item>
                     <Descriptions.Item label="Loại đơn"><Tag color={data.type === 'OUTSOURCING' ? 'purple' : 'blue'}>{data.type === 'POOLED' ? 'PO gộp' : data.type === 'OUTSOURCING' ? 'Gia công' : 'Mua NPL'}</Tag></Descriptions.Item>
-                    {data.note && <Descriptions.Item label="Ghi chú" span={2}>{data.note}</Descriptions.Item>}
+                    {data.note && <Descriptions.Item label="Ghi chú" span={isMobile ? 1 : 2}>{data.note}</Descriptions.Item>}
                 </Descriptions>
 
                 <Divider orientation="left" style={{ fontSize: 14 }}>Danh sách hàng hóa</Divider>
@@ -282,42 +321,10 @@ const PortalPurchasePage: React.FC = () => {
                     pagination={false}
                     bordered
                     size="small"
-                    columns={[
-                        {
-                            title: 'Mã SKU / Tên Hàng',
-                            render: (r: any) => <b>{data.type === 'OUTSOURCING' ? r.product?.sku || r.material?.sku || '-' : r.product?.name || r.material?.name || r.description || '-'}</b>
-                        },
-                        {
-                            title: 'Công đoạn',
-                            render: (r: any) => r.description || '-'
-                        },
-                        {
-                            title: 'Mô tả sản xuất',
-                            render: (r: any) => r.product?.processing_description || '-'
-                        },
-                        { title: 'ĐVT', width: 60, align: 'center' as const, render: (r: any) => r.material?.unit || r.product?.unit || 'Cái' },
-                        { title: 'Số lượng', dataIndex: 'quantity', width: 90, align: 'center' as const, render: (v: any) => <b>{Number(v).toLocaleString()}</b> },
-                        { title: 'Đơn giá', dataIndex: 'unit_price', width: 110, align: 'right' as const, render: (v: any) => Number(v).toLocaleString() },
-                        { title: 'Thành tiền', dataIndex: 'subtotal', width: 130, align: 'right' as const, render: (v: any) => <b style={{ color: '#272F72' }}>{Number(v).toLocaleString()}</b> },
-                        { title: 'SL SX thực tế', dataIndex: 'actual_quantity', width: 110, align: 'center' as const, render: (v: any, r: any) => <b style={{ color: '#52c41a' }}>{Number(v || 0).toLocaleString()} <span style={{fontSize: 10, color: '#999'}}>/{Number(r.quantity)}</span></b> },
-                        { title: 'Thành tiền thực tế', dataIndex: 'actual_subtotal', width: 140, align: 'right' as const, render: (v: any) => <b style={{ color: '#52c41a' }}>{Number(v || 0).toLocaleString()}</b> },
-                        { 
-                            title: 'Ghi chú', 
-                            render: (r: any) => (
-                                <div>
-                                    {r.note && <div>{r.note}</div>}
-                                    {r.internal_note && <div style={{ color: '#cf1322', fontStyle: 'italic', fontSize: 11 }}>NB: {r.internal_note}</div>}
-                                </div>
-                            )
-                        }
-                    ]}
-                    summary={(pageData: readonly any[]) => {
-                        let total = 0;
-                        let actualTotal = 0;
-                        pageData.forEach((item: any) => { 
-                            total += Number(item.subtotal || 0); 
-                            actualTotal += Number(item.actual_subtotal || 0);
-                        });
+                    scroll={isMobile ? { x: 'max-content' } : undefined}
+                    columns={itemColumns}
+                    summary={isMobile ? undefined : (pageData: readonly any[]) => {
+                        const { total, actualTotal } = computePortalPurchaseTotals(pageData);
                         return (
                             <Table.Summary.Row style={{ background: '#fafafa' }}>
                                 <Table.Summary.Cell index={0} colSpan={6} align="right"><b>TỔNG CỘNG</b></Table.Summary.Cell>
@@ -328,6 +335,30 @@ const PortalPurchasePage: React.FC = () => {
                         );
                     }}
                 />
+                {isMobile && (
+                    <div
+                        style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                            marginTop: 12,
+                            padding: '10px 12px',
+                            background: '#fafafa',
+                            border: '1px solid #f0f0f0',
+                            borderRadius: 8,
+                        }}
+                    >
+                        <b>TỔNG CỘNG</b>
+                        <Space size={12} wrap>
+                            <b style={{ fontSize: 16, color: '#272F72' }}>{itemsTotal.toLocaleString()} ₫</b>
+                            {itemsActualTotal > 0 && (
+                                <b style={{ fontSize: 15, color: '#52c41a' }}>Thực tế: {itemsActualTotal.toLocaleString()} ₫</b>
+                            )}
+                        </Space>
+                    </div>
+                )}
             </div>
 
             {/* SUPPLIER PO TEMPLATE VIEW */}
@@ -391,7 +422,10 @@ const PortalPurchasePage: React.FC = () => {
                             },
                             {
                                 title: 'Loại',
-                                render: (r: any) => <Tag color={r.print_design?.type === 'PRINT' ? 'blue' : 'purple'}>{r.print_design?.type}</Tag>
+                                render: (r: any) => {
+                                    const meta = getPrintDesignTypeMeta(r.print_design?.type);
+                                    return <Tag color={meta.color}>{meta.label}</Tag>;
+                                }
                             }
                         ]}
                     />
@@ -432,7 +466,7 @@ const PortalPurchasePage: React.FC = () => {
                                         <div style={{ marginTop: 4, fontSize: 12, background: '#f5f5f5', padding: 8, borderRadius: 4 }}>
                                             {p.items.map((it: any, idx: number) => {
                                                 const itemDef = data.items.find((i: any) => i.id === it.item_id);
-                                                const name = itemDef ? (itemDef.product?.name || itemDef.material?.name || itemDef.description || 'Item') : 'Item';
+                                                const name = itemDef ? (itemDef.product?.name || itemDef.material?.name || itemDef.description || 'Mặt hàng') : 'Mặt hàng';
                                                 return <div key={idx}>- {name}: <b style={{ color: '#52c41a' }}>+{it.completed_qty}</b></div>;
                                             })}
                                         </div>
@@ -469,7 +503,7 @@ const PortalPurchasePage: React.FC = () => {
 
             {/* FOOTER */}
             <div style={{ textAlign: 'center', color: '#999', fontSize: 12, marginTop: 30 }}>
-                ERP4U — Supplier Portal | Powered by AI
+                ERP4U — Cổng nhà cung cấp
             </div>
 
             {/* UPDATE PROGRESS MODAL */}

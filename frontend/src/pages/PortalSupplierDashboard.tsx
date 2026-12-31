@@ -13,6 +13,10 @@ import {
     extractPortalExpiredMessage,
     getItemQcRemaining,
 } from '../utils/portalLinkHelper';
+import {
+    getSupplierPortalPoStatus,
+    getSupplierPortalQcStatus,
+} from '../utils/supplierPortalHelpers';
 import PackageLockedPage from './PackageLockedPage';
 
 const { Title, Text } = Typography;
@@ -163,13 +167,8 @@ const PortalSupplierDashboard: React.FC = () => {
         { 
             title: 'Trạng thái', dataIndex: 'status', key: 'status', 
             render: (status: string) => {
-                let color = 'default';
-                if (status === 'CONFIRMED') color = 'blue';
-                if (status === 'ORDERED') color = 'cyan';
-                if (status === 'DELIVERED') color = 'green';
-                if (status === 'COMPLETED') color = 'success';
-                if (status === 'CANCELLED') color = 'red';
-                return <Tag color={color}>{status}</Tag>;
+                const meta = getSupplierPortalPoStatus(status);
+                return <Tag color={meta.color}>{meta.label}</Tag>;
             }
         },
         { 
@@ -204,7 +203,7 @@ const PortalSupplierDashboard: React.FC = () => {
 
     const expandedRowRender = (record: any) => {
         const columns = [
-            { title: 'Hình ảnh', width: 60, render: (_: any, r: any) => { const img = r.product?.image_url || r.material?.image_url; const finalImg = getGoogleDriveImageUrl(img, 'w100'); return finalImg ? <img src={finalImg} alt="img" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4 }} /> : '-'; } },
+            { title: 'Hình ảnh', width: 60, render: (_: any, r: any) => { const img = r.product?.image_url || r.material?.image_url; const finalImg = getGoogleDriveImageUrl(img, 'w100'); return finalImg ? <img src={finalImg} alt="Ảnh sản phẩm" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4 }} /> : '-'; } },
             { title: 'Sản phẩm/NPL', render: (_: any, r: any) => record.type === 'OUTSOURCING' ? r.product?.sku || r.material?.sku || '-' : r.product?.name || r.material?.name || r.description || '-' },
             { title: 'Công đoạn', render: (_: any, r: any) => r.description ? r.description.replace(/^Gia công:\s*/i, '') : '-' },
             { title: 'ĐVT', render: (_: any, r: any) => r.material?.unit || r.product?.unit || 'Cái' },
@@ -229,7 +228,7 @@ const PortalSupplierDashboard: React.FC = () => {
             filters: Array.from(new Set(allItems.map((p: any) => p.expected_delivery_date ? dayjs(p.expected_delivery_date).format('DD/MM/YYYY') : null).filter(Boolean))).map((d: any) => ({ text: d, value: d })),
             onFilter: (value: any, record: any) => record.expected_delivery_date ? dayjs(record.expected_delivery_date).format('DD/MM/YYYY') === value : false
         },
-        { title: 'Hình ảnh', width: 60, render: (_: any, r: any) => { const img = r.product?.image_url || r.material?.image_url; const finalImg = getGoogleDriveImageUrl(img, 'w100'); return finalImg ? <img src={finalImg} alt="img" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4 }} /> : '-'; } },
+        { title: 'Hình ảnh', width: 60, render: (_: any, r: any) => { const img = r.product?.image_url || r.material?.image_url; const finalImg = getGoogleDriveImageUrl(img, 'w100'); return finalImg ? <img src={finalImg} alt="Ảnh sản phẩm" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4 }} /> : '-'; } },
         { 
             title: 'Sản phẩm/NPL', key: 'product_name', render: (_: any, record: any) => {
                 const catName = record.product?.category_link?.outsourcing_category_name;
@@ -337,12 +336,8 @@ const PortalSupplierDashboard: React.FC = () => {
         { 
             title: 'Trạng thái', dataIndex: 'status', key: 'status',
             render: (status: string) => {
-                let color = 'default';
-                if (status === 'PASSED') color = 'success';
-                if (status === 'FAILED') color = 'error';
-                if (status === 'CONDITIONAL') color = 'warning';
-                if (status === 'IN_PROGRESS') color = 'processing';
-                return <Tag color={color}>{status}</Tag>;
+                const meta = getSupplierPortalQcStatus(status);
+                return <Tag color={meta.color}>{meta.label}</Tag>;
             }
         },
         { title: 'SL Kiểm / Nhận', key: 'qty', render: (_: any, r: any) => `${r.inspected_quantity} / ${r.total_quantity}` },
@@ -358,7 +353,7 @@ const PortalSupplierDashboard: React.FC = () => {
                     <Col>
                         <Title level={isMobile ? 4 : 3} style={{ margin: 0, color: '#0050b3' }}>
                             <ShopOutlined style={{ marginRight: 10 }} />
-                            {supplier.name} - Supplier Portal
+                            {supplier.name} — Cổng nhà cung cấp
                         </Title>
                         <Text type="secondary">Mã NCC: <b>{supplier.code}</b></Text>
                     </Col>
@@ -390,7 +385,7 @@ const PortalSupplierDashboard: React.FC = () => {
                     },
                     {
                         key: '2',
-                        label: <span><UnorderedListOutlined /> Danh Sách Items</span>,
+                        label: <span><UnorderedListOutlined /> Danh sách mặt hàng</span>,
                         children: (
                             <Card style={{ borderRadius: 12 }}>
                                 <Table 
