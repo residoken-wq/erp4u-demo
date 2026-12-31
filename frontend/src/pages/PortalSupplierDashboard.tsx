@@ -8,7 +8,11 @@ import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import { getGoogleDriveImageUrl } from '../utils/googleDrive';
-import { extractPortalExpiredMessage, getItemQcRemaining } from '../utils/portalLinkHelper';
+import {
+    applySupplierActionToPortalData,
+    extractPortalExpiredMessage,
+    getItemQcRemaining,
+} from '../utils/portalLinkHelper';
 import PackageLockedPage from './PackageLockedPage';
 
 const { Title, Text } = Typography;
@@ -31,27 +35,32 @@ const PortalSupplierDashboard: React.FC = () => {
     const [qcModalOpen, setQcModalOpen] = useState(false);
     const [qcForm] = Form.useForm();
     const [selectedItemForQc, setSelectedItemForQc] = useState<any>(null);
+    const [syncingQcItemIds, setSyncingQcItemIds] = useState<ReadonlySet<number>>(new Set());
 
     // --- NPL / PXK State ---
     const [pxkModalOpen, setPxkModalOpen] = useState(false);
     const [selectedPxks, setSelectedPxks] = useState<any[]>([]);
 
-    const fetchPortalData = async () => {
+    const fetchPortalData = async (): Promise<boolean> => {
         setExpiredMessage(null);
         try {
             const res = await axios.get(`${API_URL}/purchasing/supplier-portal/${uuid}`);
             setData(res.data);
+            setSyncingQcItemIds(new Set());
+            return true;
         } catch (e: any) {
             const expMsg = extractPortalExpiredMessage(e);
             if (expMsg) {
                 setExpiredMessage(expMsg);
                 setData(null);
-                return;
+                setSyncingQcItemIds(new Set());
+                return false;
             }
             if (e?.response?.status === 402 && e?.response?.data?.code === 'PACKAGE_REQUIRED') {
                 setLockedPackage(e.response.data.package || 'INVENTORY');
             }
             console.error(e);
+            return false;
         } finally {
             setLoading(false);
         }
@@ -121,16 +130,25 @@ const PortalSupplierDashboard: React.FC = () => {
     };
 
     const handleQcSubmit = async (values: any) => {
+        if (!selectedItemForQc?.po_uuid || !selectedItemForQc?.id) return;
+        const targetPoUuid = selectedItemForQc.po_uuid;
+        const targetItemId = Number(selectedItemForQc.id);
         try {
             setActionLoading(true);
-            await axios.post(`${API_URL}/purchasing/portal/${selectedItemForQc.po_uuid}/action`, {
+            const res = await axios.post(`${API_URL}/purchasing/portal/${targetPoUuid}/action`, {
                 action: 'SUBMIT_QC',
                 item_id: selectedItemForQc.id,
                 ...values
             });
+            const hasRemaining = getItemQcRemaining(res.data, targetItemId) !== null;
+            setData((prev: any) => applySupplierActionToPortalData(prev, targetPoUuid, res.data));
+            if (!hasRemaining && Number.isSafeInteger(targetItemId) && targetItemId > 0) {
+                setSyncingQcItemIds((prev) => new Set(prev).add(targetItemId));
+            }
             message.success('Đã gửi yêu cầu QC thành công!');
             setQcModalOpen(false);
-            fetchPortalData();
+            setSelectedItemForQc(null);
+            await fetchPortalData();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Có lỗi xảy ra');
         } finally {
@@ -251,16 +269,19 @@ const PortalSupplierDashboard: React.FC = () => {
             title: 'Hành động', key: 'action', render: (_: any, record: any) => {
                 const statusBlocked = ['DRAFT', 'CANCELLED'].includes(record.po_status);
                 const noQuota = record.qc_remaining !== null && record.qc_remaining !== undefined && record.qc_remaining <= 0;
+                const syncingQc = syncingQcItemIds.has(Number(record.id));
                 const reason = statusBlocked
                     ? 'Đơn hàng ở trạng thái hiện tại không thể gửi QC'
                     : noQuota
                         ? 'Đã hết lượt gửi QC. Liên hệ người phụ trách mua hàng để mở thêm.'
-                        : '';
+                        : syncingQc
+                            ? 'Chưa đồng bộ được số lượt QC mới. Vui lòng bấm "Làm mới" để thử lại.'
+                            : '';
                 return (
                 <Space>
                     <Button size="small" icon={<SendOutlined />} onClick={() => window.open(`/portal/po/${record.po_uuid}`, '_blank')} title="Báo cáo tiến độ PO">Báo cáo SX</Button>
                     <Tooltip title={reason}>
-                        <Button size="small" type="dashed" icon={<SafetyCertificateOutlined />} onClick={() => openQcModal(record)} disabled={statusBlocked || noQuota}>
+                        <Button size="small" type="dashed" icon={<SafetyCertificateOutlined />} onClick={() => openQcModal(record)} disabled={statusBlocked || noQuota || syncingQc || actionLoading}>
                             {record.qc_remaining !== null && record.qc_remaining !== undefined ? `Kiểm QC (${record.qc_remaining})` : 'Kiểm QC'}
                         </Button>
                     </Tooltip>

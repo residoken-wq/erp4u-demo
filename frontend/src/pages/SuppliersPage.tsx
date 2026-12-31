@@ -26,6 +26,11 @@ const supplierModules = ['INVENTORY', 'PURCHASE'];
 
 const SuppliersPage: React.FC = () => {
     const { pending, start, finish } = usePendingActions<'payment'>();
+    const {
+        pending: portalLinkPending,
+        start: startPortalLink,
+        finish: finishPortalLink,
+    } = usePendingActions<number>();
     const submittingPayment = pending.has('payment');
     const { canCreate, canUpdate, canDelete } = usePermission(supplierModules);
     const [data, setData] = useState<any[]>([]);
@@ -325,7 +330,9 @@ const SuppliersPage: React.FC = () => {
                     hasUuid: Boolean(r.uuid),
                     expiresAt: r.portal_expires_at,
                 });
+                const isRenewingPortalLink = portalLinkPending.has(r.id);
                 const renewPortalLink = async () => {
+                    if (!canUpdate || !startPortalLink(r.id)) return;
                     try {
                         const res = await api.post(`/suppliers/${r.id}/portal-link`);
                         const nextUuid = res.data?.uuid;
@@ -345,6 +352,8 @@ const SuppliersPage: React.FC = () => {
                         }
                     } catch (e: any) {
                         message.error(e?.response?.data?.message || 'Không thể tạo link cổng NCC mới');
+                    } finally {
+                        finishPortalLink(r.id);
                     }
                 };
 
@@ -362,7 +371,10 @@ const SuppliersPage: React.FC = () => {
                                 <Button
                                     type="text"
                                     icon={<LinkOutlined style={{ color: expiryInfo.expired ? '#ff4d4f' : '#722ed1' }} />}
+                                    loading={isRenewingPortalLink}
+                                    disabled={isRenewingPortalLink}
                                     onClick={async () => {
+                                        if (isRenewingPortalLink) return;
                                         if (r.uuid) {
                                             if (expiryInfo.expired) {
                                                 message.warning('Link cổng NCC đã hết hạn. Vui lòng bấm "Tạo link mới".');
@@ -395,9 +407,18 @@ const SuppliersPage: React.FC = () => {
                                     title="Link cũ sẽ không dùng được nữa. Tạo link mới cho nhà cung cấp này?"
                                     okText="Tạo link mới"
                                     cancelText="Hủy"
+                                    disabled={isRenewingPortalLink}
                                     onConfirm={renewPortalLink}
                                 >
-                                    <Button type="text" size="small" icon={<ReloadOutlined />} title="Tạo link cổng NCC mới" aria-label="Tạo link cổng NCC mới" />
+                                    <Button
+                                        type="text"
+                                        size="small"
+                                        icon={<ReloadOutlined />}
+                                        loading={isRenewingPortalLink}
+                                        disabled={isRenewingPortalLink}
+                                        title="Tạo link cổng NCC mới"
+                                        aria-label="Tạo link cổng NCC mới"
+                                    />
                                 </Popconfirm>
                             )}
                         </Space>

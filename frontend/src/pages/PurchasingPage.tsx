@@ -50,7 +50,12 @@ import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import PoPortalLinkActions from '../components/purchasing/PoPortalLinkActions';
 import PoItemQcCell from '../components/purchasing/PoItemQcCell';
-import { applyQcExtraToPo } from '../utils/portalLinkHelper';
+import {
+    applyPortalLinkToPo,
+    applyQcExtraToPo,
+    mergePoPortalExpiry,
+    shouldShowPoQcColumn,
+} from '../utils/portalLinkHelper';
 import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
 import {
     calculatePurchaseLineSubtotal,
@@ -333,6 +338,16 @@ const PurchasingPage: React.FC = () => {
         api.get(`/designs/print-designs`).then(res => setPrintDesigns(res.data)).catch(() => ({ data: [] }));
     }, [canFetchDesignMarkers]);
 
+    const syncPoPortalExpiry = async (poId: number) => {
+        try {
+            const detailRes = await api.get(`/purchasing/${poId}`);
+            const nextExpiresAt = detailRes.data?.portal_expires_at ?? null;
+            setCurrentPO((prev: any) => mergePoPortalExpiry(prev, poId, nextExpiresAt));
+        } catch {
+            // Giữ trạng thái vừa cập nhật nếu tải lại chi tiết lỗi mạng
+        }
+    };
+
     const handleStatusChange = async (id: number, status: string) => {
         if (!canUpdate) return;
         try {
@@ -340,7 +355,13 @@ const PurchasingPage: React.FC = () => {
             message.success(status === 'CANCELLED' ? 'Đã hủy đơn mua hàng' : 'Cập nhật trạng thái thành công');
             setSelectedMainRows([]);
             fetchData();
-            if (currentPO && currentPO.id === id) setCurrentPO({ ...currentPO, status });
+            const isTargetOpen = currentPO?.id === id;
+            if (isTargetOpen) {
+                setCurrentPO((prev: any) => (prev && prev.id === id ? { ...prev, status } : prev));
+                if (isDetailOpen) {
+                    await syncPoPortalExpiry(id);
+                }
+            }
         } catch (e: any) {
             const errMsg = e?.response?.data?.message || 'Lỗi cập nhật';
             message.error(errMsg);
@@ -367,11 +388,21 @@ const PurchasingPage: React.FC = () => {
                 ? await api.post(`/purchasing/${id}/close-short`, { reason })
                 : await api.post(`/purchasing/${id}/revert-to-draft`, { reason });
             message.success(reasonAction === 'close-short' ? 'Đã đóng đơn mua giao thiếu' : 'Đã chuyển đơn mua về nháp');
-            setCurrentPO({ ...currentPO, status: res.data?.status ?? currentPO.status, delivery_info: res.data?.delivery_info ?? currentPO.delivery_info, remaining_amount: reasonAction === 'close-short' ? res.data?.remaining_amount ?? currentPO.remaining_amount : 0 });
+            setCurrentPO((prev: any) =>
+                prev && prev.id === id
+                    ? {
+                          ...prev,
+                          status: res.data?.status ?? prev.status,
+                          delivery_info: res.data?.delivery_info ?? prev.delivery_info,
+                          remaining_amount: reasonAction === 'close-short' ? res.data?.remaining_amount ?? prev.remaining_amount : 0,
+                      }
+                    : prev,
+            );
             setReasonAction(null);
             setReasonText('');
             setSelectedMainRows([]);
             fetchData();
+            await syncPoPortalExpiry(id);
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi cập nhật');
         } finally {
@@ -1489,8 +1520,9 @@ const PurchasingPage: React.FC = () => {
                         key="portal"
                         po={currentPO}
                         canUpdate={canUpdate}
-                        onLinkRenewed={(uuid, expiresAt) =>
-                            setCurrentPO((prev: any) => (prev ? { ...prev, uuid, portal_expires_at: expiresAt } : prev))
+                        isOpen={isDetailOpen}
+                        onLinkRenewed={(poId, uuid, expiresAt) =>
+                            setCurrentPO((prev: any) => applyPortalLinkToPo(prev, poId, uuid, expiresAt))
                         }
                     />,
                     <Button key="print" icon={<PrinterOutlined />} onClick={() => setIsPrintModalOpen(true)}>In PO</Button>,
@@ -1962,7 +1994,7 @@ const PurchasingPage: React.FC = () => {
                                             return <b>{lineSubtotal.toLocaleString()}</b>;
                                         }
                                     },
-                                    ...(currentPO?.type === 'OUTSOURCING' ? [{
+                                    ...(shouldShowPoQcColumn(currentPO) ? [{
                                         title: 'Lượt QC',
                                         width: 150,
                                         render: (r: any) => (
@@ -1970,8 +2002,8 @@ const PurchasingPage: React.FC = () => {
                                                 po={currentPO}
                                                 itemId={r.id}
                                                 canUpdate={canUpdate}
-                                                onExtraAdded={(itemId, newRemaining, count) =>
-                                                    setCurrentPO((prev: any) => applyQcExtraToPo(prev, itemId, newRemaining, count))
+                                                onExtraAdded={(poId, itemId, newRemaining, count) =>
+                                                    setCurrentPO((prev: any) => applyQcExtraToPo(prev, itemId, newRemaining, count, poId))
                                                 }
                                             />
                                         )

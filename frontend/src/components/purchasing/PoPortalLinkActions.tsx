@@ -1,18 +1,38 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Button, Popconfirm, Space, Tag, Tooltip, message } from 'antd';
 import { LinkOutlined, ReloadOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePendingActions from '../../hooks/usePendingActions';
 import { portalLink } from '../../utils/deepLink';
 import { formatPortalExpiryInfo } from '../../utils/portalLinkHelper';
 
 interface PoPortalLinkActionsProps {
     po: any;
     canUpdate: boolean;
-    onLinkRenewed: (uuid: string, expiresAt: string | null) => void;
+    isOpen?: boolean;
+    onLinkRenewed: (poId: number, uuid: string, expiresAt: string | null) => void;
 }
 
-const PoPortalLinkActions: React.FC<PoPortalLinkActionsProps> = ({ po, canUpdate, onLinkRenewed }) => {
-    const [renewing, setRenewing] = useState(false);
+const PoPortalLinkActions: React.FC<PoPortalLinkActionsProps> = ({
+    po,
+    canUpdate,
+    isOpen = true,
+    onLinkRenewed,
+}) => {
+    const { pending, start, finish } = usePendingActions<number>();
+    const currentPoId = Number(po?.id);
+    const renewing = Number.isSafeInteger(currentPoId) && currentPoId > 0 && pending.has(currentPoId);
+
+    const latestContextRef = useRef({ poId: po?.id, isOpen });
+    latestContextRef.current = { poId: po?.id, isOpen };
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
     const expiryInfo = formatPortalExpiryInfo({
         hasUuid: Boolean(po?.uuid),
         expiresAt: po?.portal_expires_at,
@@ -48,23 +68,29 @@ const PoPortalLinkActions: React.FC<PoPortalLinkActionsProps> = ({ po, canUpdate
     };
 
     const handleRenew = async () => {
-        if (!po?.id || !canUpdate || renewing) return;
-        setRenewing(true);
+        const requestPoId = Number(po?.id);
+        if (!Number.isSafeInteger(requestPoId) || requestPoId <= 0 || !canUpdate || !start(requestPoId)) return;
         try {
-            const res = await api.post(`/purchasing/${po.id}/portal-link`);
+            const res = await api.post(`/purchasing/${requestPoId}/portal-link`);
             const nextUuid = res.data?.uuid;
             const nextExpiresAt = res.data?.expires_at ?? null;
-            onLinkRenewed(nextUuid, nextExpiresAt);
-            const copied = await copyLink(nextUuid);
-            if (copied) {
-                message.success('Đã tạo link mới và sao chép vào bộ nhớ tạm!');
-            } else {
-                message.success('Đã tạo link mới!');
+            onLinkRenewed(requestPoId, nextUuid, nextExpiresAt);
+            const stillViewingSamePo =
+                mountedRef.current &&
+                latestContextRef.current.isOpen !== false &&
+                Number(latestContextRef.current.poId) === requestPoId;
+            if (stillViewingSamePo) {
+                const copied = await copyLink(nextUuid);
+                if (copied) {
+                    message.success('Đã tạo link mới và sao chép vào bộ nhớ tạm!');
+                    return;
+                }
             }
+            message.success('Đã tạo link mới!');
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Không thể tạo link cổng PO mới');
         } finally {
-            setRenewing(false);
+            finish(requestPoId);
         }
     };
 

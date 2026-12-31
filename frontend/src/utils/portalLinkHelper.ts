@@ -9,12 +9,33 @@ export interface PortalExpiryInfo {
 }
 
 export interface PortalQcSource {
+    id?: number | string | null;
     qc_remaining?: Record<string | number, number> | null;
     outsourcing_delivery_info?: {
         qc_submissions?: Record<string | number, number> | null;
         qc_extra?: Record<string | number, number> | null;
         [key: string]: unknown;
     } | null;
+}
+
+export interface PortalLinkTarget {
+    id?: number | string | null;
+    uuid?: string | null;
+    portal_expires_at?: string | null;
+}
+
+export interface PortalDashboardPo extends PortalQcSource {
+    id?: number;
+    uuid?: string;
+    status?: string;
+    [key: string]: unknown;
+}
+
+export interface PortalDashboardData<TPo extends PortalDashboardPo = PortalDashboardPo> {
+    supplier?: unknown;
+    pos?: TPo[];
+    qcLogs?: unknown[];
+    [key: string]: unknown;
 }
 
 /**
@@ -107,6 +128,90 @@ export function getItemQcRemaining(
 }
 
 /**
+ * Cập nhật thông tin link portal mới vào PO chỉ khi đúng ID PO đã gửi yêu cầu.
+ */
+export function applyPortalLinkToPo<T extends PortalLinkTarget>(
+    po: T | null | undefined,
+    expectedPoId: number,
+    uuid: string,
+    expiresAt: string | null,
+): T | null | undefined {
+    if (!po || Number(po.id) !== expectedPoId) return po;
+    return {
+        ...po,
+        uuid,
+        portal_expires_at: expiresAt,
+    };
+}
+
+/**
+ * Ghép portal_expires_at sau khi đổi trạng thái vào đúng PO đang mở mà giữ nguyên bản nháp.
+ */
+export function mergePoPortalExpiry<T extends { id?: number | string | null; portal_expires_at?: string | null }>(
+    po: T | null | undefined,
+    expectedPoId: number,
+    portalExpiresAt: string | null | undefined,
+): T | null | undefined {
+    if (!po || Number(po.id) !== expectedPoId) return po;
+    return {
+        ...po,
+        portal_expires_at: portalExpiresAt ?? null,
+    };
+}
+
+/**
+ * Hiển thị cột "Lượt QC" cho mọi đơn mà NCC gửi được QC từ PortalSupplierDashboard (trừ POOLED).
+ */
+export function shouldShowPoQcColumn(po: { type?: string | null } | null | undefined): boolean {
+    return Boolean(po && po.type !== 'POOLED');
+}
+
+/**
+ * Cập nhật đơn tương ứng trong dashboard NCC ngay từ phản hồi POST của supplierAction.
+ * Phản hồi của supplierAction dùng DTO không có id/uuid nên đối chiếu theo poUuid gốc
+ * và giữ lại id, uuid, thông tin item đã tải trên dashboard.
+ */
+export function applySupplierActionToPortalData<
+    TData extends PortalDashboardData<TPo>,
+    TPo extends PortalDashboardPo = PortalDashboardPo,
+>(
+    portalData: TData | null | undefined,
+    poUuid: string | null | undefined,
+    actionPoResponse: Partial<PortalDashboardPo> | null | undefined,
+): TData | null | undefined {
+    if (!portalData || !Array.isArray(portalData.pos) || !poUuid || !actionPoResponse || typeof actionPoResponse !== 'object') {
+        return portalData;
+    }
+    let changed = false;
+    const nextPos = portalData.pos.map((po) => {
+        if (po?.uuid !== poUuid) return po;
+        changed = true;
+        const nextPo: TPo = {
+            ...po,
+            ...(typeof actionPoResponse.status === 'string' ? { status: actionPoResponse.status } : {}),
+        };
+        if (actionPoResponse.qc_remaining && typeof actionPoResponse.qc_remaining === 'object') {
+            nextPo.qc_remaining = {
+                ...(po.qc_remaining || {}),
+                ...actionPoResponse.qc_remaining,
+            };
+        }
+        if (actionPoResponse.outsourcing_delivery_info && typeof actionPoResponse.outsourcing_delivery_info === 'object') {
+            nextPo.outsourcing_delivery_info = {
+                ...(po.outsourcing_delivery_info || {}),
+                ...actionPoResponse.outsourcing_delivery_info,
+            };
+        }
+        return nextPo;
+    });
+    if (!changed) return portalData;
+    return {
+        ...portalData,
+        pos: nextPos,
+    };
+}
+
+/**
  * Cập nhật trạng thái PO cục bộ sau khi mở thêm lượt QC thành công.
  */
 export function applyQcExtraToPo<T extends PortalQcSource>(
@@ -114,8 +219,10 @@ export function applyQcExtraToPo<T extends PortalQcSource>(
     itemId: number,
     newRemaining: number,
     addedCount: number,
-): (T & { qc_remaining: Record<string | number, number> }) | null | undefined {
+    expectedPoId?: number,
+): (T & PortalQcSource) | null | undefined {
     if (!po) return po;
+    if (expectedPoId !== undefined && Number(po.id) !== expectedPoId) return po;
     const prevInfo = po.outsourcing_delivery_info || {};
     const prevExtra = Number(prevInfo.qc_extra?.[itemId] ?? 0);
     return {

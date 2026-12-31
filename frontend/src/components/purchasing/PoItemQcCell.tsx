@@ -8,7 +8,7 @@ interface PoItemQcCellProps {
     po: any;
     itemId: number | string | undefined;
     canUpdate: boolean;
-    onExtraAdded: (itemId: number, newRemaining: number, addedCount: number) => void;
+    onExtraAdded: (poId: number, itemId: number, newRemaining: number, addedCount: number) => void;
 }
 
 const PoItemQcCell: React.FC<PoItemQcCellProps> = ({ po, itemId, canUpdate, onExtraAdded }) => {
@@ -24,7 +24,8 @@ const PoItemQcCell: React.FC<PoItemQcCellProps> = ({ po, itemId, canUpdate, onEx
     const numericItemId = Number(itemId);
 
     const handleConfirm = async () => {
-        if (!po?.id || !Number.isSafeInteger(numericItemId) || numericItemId <= 0) return;
+        const targetPoId = Number(po?.id);
+        if (!Number.isSafeInteger(targetPoId) || targetPoId <= 0 || !Number.isSafeInteger(numericItemId) || numericItemId <= 0) return;
         const safeCount = Number(count);
         if (!Number.isInteger(safeCount) || safeCount < 1 || safeCount > 5) {
             message.warning('Số lượt mở thêm phải là số nguyên từ 1 đến 5');
@@ -32,12 +33,12 @@ const PoItemQcCell: React.FC<PoItemQcCellProps> = ({ po, itemId, canUpdate, onEx
         }
         setSubmitting(true);
         try {
-            const res = await api.post(`/purchasing/${po.id}/qc-extra`, {
+            const res = await api.post(`/purchasing/${targetPoId}/qc-extra`, {
                 item_id: numericItemId,
                 count: safeCount,
             });
             const updatedRemaining = Number(res.data?.qc_remaining ?? remaining + safeCount);
-            onExtraAdded(numericItemId, updatedRemaining, safeCount);
+            onExtraAdded(targetPoId, numericItemId, updatedRemaining, safeCount);
             message.success(`Đã mở thêm ${safeCount} lượt QC (còn ${updatedRemaining} lượt)`);
             setOpen(false);
             setCount(1);
