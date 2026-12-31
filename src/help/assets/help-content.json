@@ -9665,7 +9665,7 @@
         {
           "image": "/help/screenshots/PRD-003-step-01-vi.webp",
           "title": "2. Nhập định mức và NPL",
-          "description": "Điền “Tên Bán Thành Phẩm (BTP)”. Kiểm tra “Mã SKU BTP (Tự động)”, “Định mức SP” (tối thiểu 0,01) và “Đơn vị tính” (mặc định cái). Dùng “Lấy NPL từ BOM” khi sản phẩm chính đã có BOM, hoặc “+ Thêm NPL” để chọn vật tư, định mức và “Hao hụt (%)”."
+          "description": "Điền “Tên Bán Thành Phẩm (BTP)”. Kiểm tra “Mã SKU BTP (Tự động)”, “Định mức SP” (tối thiểu 0,01) và “Đơn vị tính” (mặc định cái). Dùng “Lấy NPL từ BOM” khi sản phẩm chính đã có BOM, hoặc “Thêm NPL” để chọn vật tư, định mức và “Hao hụt (%)”."
         },
         {
           "title": "3. Lưu và mở lại sản phẩm",
@@ -10766,7 +10766,7 @@
         },
         {
           "title": "Chốt số lượng thực nhận",
-          "description": "Nếu chưa nhập, điền “Lượng thực nhận thành phẩm” lớn hơn 0, chọn kho đang hoạt động và cho phép chứa thành phẩm, rồi bấm “Xác nhận hoàn tất & Nhập TP”. Nếu đã có phiếu nhập được xác nhận mà hệ thống liệt kê, chọn một hoặc nhiều “Phiếu nhập thành phẩm đối chiếu”, kiểm tra tổng lượng lấy từ các phiếu và bấm “Đối chiếu & Hoàn tất lệnh”. Khi có nhiều phiếu phù hợp mà hệ thống không tự ghép được, màn hình báo “Có nhiều phiếu nhập thành phẩm — vui lòng chọn phiếu đối chiếu” để người dùng tự chọn.",
+          "description": "Nếu chưa nhập, điền “Lượng thực nhận thành phẩm” lớn hơn 0, chọn kho đang hoạt động và cho phép chứa thành phẩm, rồi bấm “Xác nhận nhập TP”. Nếu đã có phiếu nhập được xác nhận mà hệ thống liệt kê, chọn một hoặc nhiều “Phiếu nhập thành phẩm đối chiếu”, kiểm tra tổng lượng lấy từ các phiếu và bấm “Đối chiếu & Hoàn tất lệnh”. Khi có nhiều phiếu phù hợp mà hệ thống không tự ghép được, màn hình báo “Có nhiều phiếu nhập thành phẩm — vui lòng chọn phiếu đối chiếu” để người dùng tự chọn.",
           "warning": "Đối chiếu dùng lần nhập đã có. Nếu hệ thống báo mã lệnh đã có giao dịch nhập kho và không có phiếu để đối chiếu, kiểm tra nhật ký cùng Kho. Hệ thống chặn nhập thêm cho mã lệnh đó."
         },
         {
@@ -11414,7 +11414,7 @@
       },
       "steps": [
         {
-          "title": "1. Mở “Doanh Nghiệp & Ngân Hàng”",
+          "title": "1. Mở “Doanh nghiệp & ngân hàng”",
           "description": "Mở “Cài đặt hệ thống” → “Doanh nghiệp & thương hiệu” → “Doanh nghiệp & ngân hàng”."
         },
         {
@@ -20221,7 +20221,7 @@
         },
         {
           "title": "Xử lý cảnh báo công chuẩn mặc định 26 ngày",
-          "description": "Nếu danh sách sau lọc có phiếu đang dùng công chuẩn mặc định 26 ngày, phía trên bảng hiện banner cảnh báo: “Đang dùng công chuẩn mặc định 26 ngày cho <số lượng> phiếu — khai báo công chuẩn tại Sửa phiếu lương → ô “Chuẩn””. Khi người dùng có quyền cập nhật HR và có phiếu chưa duyệt/chưa chi bị ảnh hưởng, liên kết “Sửa phiếu lương → ô “Chuẩn”” mở ngay cửa sổ sửa phiếu đầu tiên; tại đó có thể bấm “Xác nhận dùng 26” để giữ 26 ngày hoặc sửa ô “Chuẩn” rồi lưu (sửa các trường khác không làm mất cảnh báo công chuẩn mặc định)."
+          "description": "Nếu danh sách sau lọc có phiếu đang dùng công chuẩn mặc định 26 ngày, phía trên bảng hiện banner cảnh báo: “Đang dùng công chuẩn mặc định 26 ngày cho … phiếu — khai báo công chuẩn tại Sửa phiếu lương → ô “Chuẩn””. Khi người dùng có quyền cập nhật HR và có phiếu chưa duyệt/chưa chi bị ảnh hưởng, liên kết “Sửa phiếu lương → ô “Chuẩn”” mở ngay cửa sổ sửa phiếu đầu tiên; tại đó có thể bấm “Xác nhận dùng 26” để giữ 26 ngày hoặc sửa ô “Chuẩn” rồi lưu (sửa các trường khác không làm mất cảnh báo công chuẩn mặc định)."
         }
       ]
     },

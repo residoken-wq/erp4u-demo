@@ -40,7 +40,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         deepLink: { label: "Cài đặt hệ thống", path: '/system/settings' },
         steps: [
             {
-                title: "1. Mở “Doanh Nghiệp & Ngân Hàng”",
+                title: "1. Mở “Doanh nghiệp & ngân hàng”",
                 description: "Mở “Cài đặt hệ thống” → “Doanh nghiệp & thương hiệu” → “Doanh nghiệp & ngân hàng”.",
             },
             // TODO(KH-014 screenshot): GS-003-step-02-vi.png — /system/settings, người quản trị cấu hình doanh nghiệp (SYSTEM:update)

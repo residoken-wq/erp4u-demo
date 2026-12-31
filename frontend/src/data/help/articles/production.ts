@@ -152,7 +152,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/PRD-003-step-01-vi.webp',
                 title: "2. Nhập định mức và NPL",
-                description: "Điền “Tên Bán Thành Phẩm (BTP)”. Kiểm tra “Mã SKU BTP (Tự động)”, “Định mức SP” (tối thiểu 0,01) và “Đơn vị tính” (mặc định cái). Dùng “Lấy NPL từ BOM” khi sản phẩm chính đã có BOM, hoặc “+ Thêm NPL” để chọn vật tư, định mức và “Hao hụt (%)”.",
+                description: "Điền “Tên Bán Thành Phẩm (BTP)”. Kiểm tra “Mã SKU BTP (Tự động)”, “Định mức SP” (tối thiểu 0,01) và “Đơn vị tính” (mặc định cái). Dùng “Lấy NPL từ BOM” khi sản phẩm chính đã có BOM, hoặc “Thêm NPL” để chọn vật tư, định mức và “Hao hụt (%)”.",
             },
             {
                 title: "3. Lưu và mở lại sản phẩm",
@@ -892,7 +892,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: 'Chốt số lượng thực nhận',
-                description: 'Nếu chưa nhập, điền “Lượng thực nhận thành phẩm” lớn hơn 0, chọn kho đang hoạt động và cho phép chứa thành phẩm, rồi bấm “Xác nhận hoàn tất & Nhập TP”. Nếu đã có phiếu nhập được xác nhận mà hệ thống liệt kê, chọn một hoặc nhiều “Phiếu nhập thành phẩm đối chiếu”, kiểm tra tổng lượng lấy từ các phiếu và bấm “Đối chiếu & Hoàn tất lệnh”. Khi có nhiều phiếu phù hợp mà hệ thống không tự ghép được, màn hình báo “Có nhiều phiếu nhập thành phẩm — vui lòng chọn phiếu đối chiếu” để người dùng tự chọn.',
+                description: 'Nếu chưa nhập, điền “Lượng thực nhận thành phẩm” lớn hơn 0, chọn kho đang hoạt động và cho phép chứa thành phẩm, rồi bấm “Xác nhận nhập TP”. Nếu đã có phiếu nhập được xác nhận mà hệ thống liệt kê, chọn một hoặc nhiều “Phiếu nhập thành phẩm đối chiếu”, kiểm tra tổng lượng lấy từ các phiếu và bấm “Đối chiếu & Hoàn tất lệnh”. Khi có nhiều phiếu phù hợp mà hệ thống không tự ghép được, màn hình báo “Có nhiều phiếu nhập thành phẩm — vui lòng chọn phiếu đối chiếu” để người dùng tự chọn.',
                 warning: 'Đối chiếu dùng lần nhập đã có. Nếu hệ thống báo mã lệnh đã có giao dịch nhập kho và không có phiếu để đối chiếu, kiểm tra nhật ký cùng Kho. Hệ thống chặn nhập thêm cho mã lệnh đó.',
             },
             {

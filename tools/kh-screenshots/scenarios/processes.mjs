@@ -46,7 +46,7 @@ const dialogButton = name => ({ ...button(name), within: 'dialog' });
 const inDialog = text => ({ within: 'dialog', text });
 
 async function openFirstVisibleOrder(page) {
-    await page.getByPlaceholder('Tìm kiếm...', { exact: true }).fill('DEMO-S');
+    await page.getByPlaceholder(/^(Tìm kiếm\.\.\.|Tìm mã đơn, khách hàng\.\.\.)$/).first().fill('DEMO-S');
     await page.getByText(/^DEMO-S\d+.*SO/i).first().click();
     await page.getByRole('dialog').last().waitFor();
 }
