@@ -52,7 +52,7 @@ import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseMod
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import { hasPermission } from '../utils/permissions';
-import { getExistingReceiptAllocations, planReceiptAllocations, receiptAllocationError } from '../utils/allocateAmount';
+import { dropZeroAllocations, getExistingReceiptAllocations, planReceiptAllocations, receiptAllocationError, receiptAllocationRows } from '../utils/allocateAmount';
 import { summarizeSoProfitRows } from '../utils/moneyDisplayHelpers';
 
 const { Option } = Select;
@@ -176,7 +176,7 @@ const FinancePage: React.FC = () => {
         } else {
             setAllocationPlanNotice(null);
         }
-        return plan.allocations;
+        return receiptAllocationRows(plan);
     };
     const resetOrderMode = (codes: string[], type: string) => {
         const kind = orderKind(codes, salesOrders);
@@ -192,7 +192,7 @@ const FinancePage: React.FC = () => {
             resetOnLookup.current = false;
             setAllocationPlanNotice(null);
             suggestions.search('');
-        } else if (resetOnLookup.current && !selected.pending) {
+        } else if (resetOnLookup.current && !selected.pending && !selected.failed) {
             resetOnLookup.current = false;
             resetOrderMode(codes, currentTransType);
         }
@@ -394,6 +394,10 @@ const FinancePage: React.FC = () => {
             if (values.type === 'EXPENSE' && !values.is_other_expense && values.supplier_id) {
                 const sup = suppliers.find(s => s.id === values.supplier_id);
                 if (sup) finalPartnerName = sup.name;
+            }
+
+            if (values.type === 'INCOME' && Array.isArray(values.allocations)) {
+                values = { ...values, allocations: dropZeroAllocations(values.allocations) };
             }
 
             // Clean Payload: Remove UI-only fields and customer_id (not in entity)

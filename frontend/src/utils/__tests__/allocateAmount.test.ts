@@ -5,7 +5,9 @@ import {
     buildReceiptAllocations,
     getExistingReceiptAllocations,
     planReceiptAllocations,
+    dropZeroAllocations,
     receiptAllocationError,
+    receiptAllocationRows,
 } from '../allocateAmount.ts';
 
 const sum = (xs: number[]) => xs.reduce((s, v) => s + v, 0);
@@ -190,4 +192,24 @@ describe('planReceiptAllocations for INCOME (oldest-first payoff)', () => {
         assert.equal(sum(plan.allocations.map(a => a.amount)), 200_000);
         assert.ok(plan.allocations.every(a => a.amount > 0));
     });
+});
+
+it('đơn được chia 0 đ vẫn có dòng để sửa tay, khi gửi thì bỏ dòng 0 đ', () => {
+    const plan = planReceiptAllocations(['SO-MOI', 'SO-CU'], 80_000, [
+        { id: 1, order_code: 'SO-CU', order_date: '2026-12-01', remaining_amount: 100_000 },
+        { id: 2, order_code: 'SO-MOI', order_date: '2026-12-05', remaining_amount: 200_000 },
+    ], { type: 'INCOME' });
+    const rows = receiptAllocationRows(plan);
+    assert.deepEqual(rows, [{ refCode: 'SO-CU', amount: 80_000 }, { refCode: 'SO-MOI', amount: 0 }]);
+    assert.deepEqual(dropZeroAllocations(rows), [{ refCode: 'SO-CU', amount: 80_000 }]);
+    rows[0].amount = 40_000; rows[1].amount = 40_000;
+    assert.deepEqual(dropZeroAllocations(rows), rows);
+});
+
+it('khách đã trả dư đơn: phần của phiếu đang sửa chỉ bù lại đúng số còn nợ thật', () => {
+    const plan = planReceiptAllocations(['SO-CU', 'SO-MOI'], 1_500, [
+        { id: 1, order_code: 'SO-CU', order_date: '2026-12-01', remaining_amount: -500 },
+        { id: 2, order_code: 'SO-MOI', order_date: '2026-12-05', remaining_amount: 2_000 },
+    ], { type: 'INCOME', existingAllocations: [{ refCode: 'SO-CU', amount: 1_500 }] });
+    assert.deepEqual(plan.allocations, [{ refCode: 'SO-CU', amount: 1_000 }, { refCode: 'SO-MOI', amount: 500 }]);
 });

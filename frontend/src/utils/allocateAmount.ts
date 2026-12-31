@@ -287,6 +287,16 @@ export function buildReceiptAllocations(
     return planReceiptAllocations(codes, amount, orders, options).allocations;
 }
 
+/** Dòng hiện trên biểu mẫu: giữ cả đơn được chia 0 đ để người lập phiếu còn sửa tay được. */
+export function receiptAllocationRows(plan: Pick<ReceiptAllocationResult, 'allocations' | 'zeroAmountCodes'>): ReceiptAllocation[] {
+    return [...plan.allocations, ...plan.zeroAmountCodes.map(refCode => ({ refCode, amount: 0 }))];
+}
+
+/** Máy chủ không nhận dòng 0 đ nên bỏ các dòng đó trước khi gửi; số âm giữ nguyên để máy chủ báo lỗi. */
+export function dropZeroAllocations<T extends { amount?: number | string | null }>(rows: readonly T[]): T[] {
+    return rows.filter(row => Number(row?.amount) !== 0);
+}
+
 /** Phiếu thu chọn từ 2 mã đơn trở lên mà chưa có phân bổ → trả thông báo lỗi để chặn lưu. */
 export function receiptAllocationError(type: unknown, codes: unknown, allocations: unknown): string | null {
     if (type !== 'INCOME' || cleanCodes(codes).length < 2) return null;
