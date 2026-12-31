@@ -11,7 +11,15 @@ describe('SystemService (TEST-COV24 edge & fallback branches)', () => {
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (d) => d),
       upsert: jest.fn(),
-      manager: { getRepository: jest.fn() },
+      manager: {
+        getRepository: jest.fn(),
+        createQueryBuilder: () => ({
+          from: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          andWhere: jest.fn().mockReturnThis(),
+          getExists: async () => false,
+        }),
+      },
     };
     const apiTokenRepo = {
       create: jest.fn((d) => ({ id: 1, ...d })),

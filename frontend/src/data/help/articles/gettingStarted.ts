@@ -564,15 +564,15 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         related: ["GS-001","GS-003","INV-022","ADM-005"],
         steps: [
             {
-                title: "Mở Checklist triển khai",
-                description: "Vào Hướng dẫn sử dụng (/help), chọn tab Bắt đầu. Tab xuất hiện khi có SYSTEM:view hoặc SYSTEM:update. Cần SYSTEM:update để đánh dấu hoặc bỏ đánh dấu. Các liên kết chỉ xuất hiện khi có quyền xem tương ứng và gói của trang đích đang bật.",
+                title: "Mở danh sách Bắt đầu",
+                description: "Ở Tổng quan, thẻ “Bắt đầu sử dụng” cho biết đã xong mấy bước, chọn “Xem các bước” để mở. Có thể “Ẩn” thẻ, danh sách vẫn nằm ở Hướng dẫn sử dụng (/help), tab Bắt đầu. Tab xuất hiện khi có SYSTEM:view hoặc SYSTEM:update. Thẻ chỉ hiện khi có SYSTEM:view và còn bước chưa xong. Cần SYSTEM:update để đánh dấu hoặc bỏ đánh dấu. Các liên kết chỉ xuất hiện khi có quyền xem tương ứng và gói của trang đích đang bật.",
             },
             {
-                title: "Kiểm tra hai bước tự động",
-                description: "Thông tin công ty chuyển sang Hoàn thành khi đã lưu cả tên và địa chỉ. Danh mục sản phẩm và nguyên liệu hoàn thành khi có ít nhất một sản phẩm và một nguyên liệu. Ví dụ kiểm tra Sản phẩm Demo 01 và Nguyên liệu Demo 01 trong môi trường thử.",
+                title: "Kiểm tra các bước tự động",
+                description: "Thông tin công ty chuyển sang Hoàn thành khi đã lưu cả tên và địa chỉ. Danh mục hoàn thành khi có ít nhất một sản phẩm, nếu dùng gói Sản xuất thì cần thêm một nguyên liệu. Quỹ / tài khoản nhận tiền hoàn thành khi có ít nhất một quỹ hoặc tài khoản đang hoạt động. Bán thử một đơn hoàn thành khi đã có đơn bán (không tính báo giá). Ví dụ kiểm tra Sản phẩm Demo 01 và Nguyên liệu Demo 01 trong môi trường thử.",
             },
             {
-                title: "Xác nhận bốn bước còn lại",
+                title: "Xác nhận các bước còn lại",
                 description: "Rà soát Người dùng và nhóm quyền, Kho và Tồn đầu kỳ. Với Email (SMTP), kiểm tra kết quả của Gửi Thử Email Test trong Cấu hình SMTP (thao tác gửi cần SYSTEM:create). Sau khi kiểm tra từng bước, chọn Đánh dấu hoàn thành. Checklist lưu thời điểm và ID người cập nhật. Chọn Bỏ đánh dấu nếu cần mở lại bước.",
             },
             {

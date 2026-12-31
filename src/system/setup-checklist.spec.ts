@@ -5,8 +5,16 @@ describe('Setup checklist', () => {
         const company = { COMPANY_NAME: 'Công ty Demo', COMPANY_ADDRESS: ' ' };
         const catalog = { product: true, material: false };
         const smtp = { done: true, updatedAt: '2026-12-03T00:00:00Z', updatedBy: 1 };
+        const available = { cash_accounts: false, sales_orders: false };
+        const where = jest.fn().mockReturnThis();
+        const andWhere = jest.fn().mockReturnThis();
         const config = {
-            manager: { getRepository: () => ({ exists: async () => catalog.product }) },
+            manager: {
+                getRepository: () => ({ exists: async () => catalog.product }),
+                createQueryBuilder: () => ({
+                    from: (table: string) => ({ where, andWhere, getExists: async () => available[table] }),
+                }),
+            },
             findOneBy: async ({ key }) => key === 'SETUP_CHECKLIST_smtp' ? { value: JSON.stringify(smtp) } : null,
         };
         const service = new SystemService(config as any, null, null, null, null, null,
@@ -15,11 +23,17 @@ describe('Setup checklist', () => {
 
         await expect(service.getSetupChecklist()).resolves.toEqual({
             company: false, catalog: false,
+            products: true, materials: false, cashAccounts: false, sale: false,
             confirmations: { users: null, warehouses: null, openingStock: null, smtp },
         });
         company.COMPANY_ADDRESS = 'Địa chỉ Demo';
+        expect(where).toHaveBeenCalledWith('account.is_active = TRUE AND account.is_system = FALSE');
+        expect(andWhere).toHaveBeenCalledWith('account.type <> :excluded', { excluded: 'UNCLASSIFIED' });
         catalog.material = true;
-        await expect(service.getSetupChecklist()).resolves.toMatchObject({ company: true, catalog: true });
+        available.cash_accounts = available.sales_orders = true;
+        await expect(service.getSetupChecklist()).resolves.toMatchObject({
+            company: true, catalog: true, materials: true, cashAccounts: true, sale: true,
+        });
     });
 
     it('stores each manual step independently and rejects writes to derived steps', async () => {

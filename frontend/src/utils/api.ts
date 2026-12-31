@@ -48,6 +48,7 @@ api.interceptors.response.use(
             // Token expired or invalid
             handleUnauthorized();
         }
+        if (error.config?.silent) return Promise.reject(error);
         if (error.response?.status === 402) {
             const rawPkg = error.response?.data?.package || error.response?.data?.requiredPackage;
             const pkgLabel = rawPkg ? getPackageLabel(rawPkg) : '';

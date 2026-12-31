@@ -675,7 +675,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                         <AnnouncementBanner />
                                         <React.Suspense fallback={<LoadingDisplay />}>
                                             <Routes>
-                                                <Route path="/" element={renderRoute('/', <DashboardPage />)} />
+                                                <Route path="/" element={renderRoute('/', <DashboardPage user={currentUser} />)} />
                                                 {isEnabled(PackageKey.AI) && (
                                                     <Route path="/alerts" element={renderRoute('/alerts', <AlertsPage />)} />
                                                 )}
