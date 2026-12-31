@@ -374,7 +374,7 @@ describe('PfoDemandService.getDemandSuggestions batching and stock aggregation',
 
     const orderRepo = {
       find: jest.fn(async ({ where, select, order }) => {
-        expect(order).toEqual({ delivery_date: 'ASC' });
+        expect(order).toEqual({ delivery_date: 'ASC', id: 'ASC' });
         expect(where.status.value).toEqual(['SO_PENDING', 'SO_CONFIRMED', 'SAMPLE_APPROVED', 'DEPOSITED']);
         return project(orders.filter(o => where.status.value.includes(o.status)), select);
       }),

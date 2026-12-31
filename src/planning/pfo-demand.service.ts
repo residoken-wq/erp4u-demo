@@ -49,7 +49,7 @@ export class PfoDemandService {
                 deliveries: { id: true, status: true, items: { id: true, sku: true, quantity: true } },
             },
             relations: ['customer', 'items', 'items.product', 'pfos', 'deliveries', 'deliveries.items'],
-            order: { delivery_date: 'ASC' }
+            order: { delivery_date: 'ASC', id: 'ASC' }
         });
 
         const filteredOrders = suggestionOrders(orders, true);
