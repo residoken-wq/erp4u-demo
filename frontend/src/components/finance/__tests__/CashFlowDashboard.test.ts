@@ -9,12 +9,17 @@ import { buildReceivablesWorkbook } from '../receivablesExport.ts';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = readFileSync(resolve(root, 'components/finance/CashFlowDashboard.tsx'), 'utf8');
 
-test('CashFlowDashboard loads chart and alerts?include=sources (2 GETs instead of 5) with existing error handling', () => {
+test('CashFlowDashboard loads chart and alerts?include=totals on screen and include=sources only on export/print', () => {
     const apiGets = source.match(/api\.get\(/g) ?? [];
-    assert.equal(apiGets.length, 2);
+    assert.equal(apiGets.length, 3);
 
     assert.match(source, /api\.get\(`\/finance\/cash-flow\/chart\?days=\$\{chartDays\}`\)/);
-    assert.match(source, /api\.get\('\/finance\/cash-flow\/alerts\?include=sources'\)/);
+    assert.match(source, /api\.get\('\/finance\/cash-flow\/alerts\?include=totals'\)/);
+    assert.match(source, /const res = await api\.get\('\/finance\/cash-flow\/alerts\?include=sources'\)/);
+    assert.match(source, /REFRESH_INTERVAL = 300000/);
+    assert.match(source, /if \(!document\.hidden\) fetchData\(\)/);
+    assert.match(source, /disabled=\{!hasDebtors \|\| exporting !== null\}/);
+    assert.match(source, /Không tải được chi tiết công nợ từng đơn/);
 
     for (const legacyPath of ['/finance/cash-flow/summary', '/finance/cash-flow/receivables', '/finance/cash-flow/payables']) {
         assert.equal(source.includes(legacyPath), false, `Did not expect separate call to ${legacyPath}`);

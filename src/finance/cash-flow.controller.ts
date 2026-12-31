@@ -71,6 +71,9 @@ export class CashFlowController {
         if (include === 'sources') {
             return this.cashFlowService.getAlertsWithSources(actor);
         }
+        if (include === 'totals') {
+            return this.cashFlowService.getAlertsWithTotals(actor);
+        }
         return this.cashFlowService.getAlerts(actor);
     }
 }

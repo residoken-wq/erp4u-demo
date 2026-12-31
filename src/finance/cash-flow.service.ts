@@ -268,7 +268,19 @@ export class CashFlowService {
                 ...(actorId ? { assigned_to_id: actorId } : {}),
                 status: Not(In([SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION]))
             },
-            relations: ['customer']
+            relations: ['customer'],
+            // Chỉ các cột mà getReceivables / loadOrderReceivables / loader hoàn trả thật sự đọc
+            select: {
+                id: true,
+                order_code: true,
+                total_amount: true,
+                paid_amount: true,
+                payment_status: true,
+                delivery_date: true,
+                customer_id: true,
+                customer_name: true,
+                customer: { id: true, name: true },
+            },
         });
 
         const balances = await loadOrderReceivables(
@@ -469,6 +481,16 @@ export class CashFlowService {
         const summary = await this.getCashFlowSummary(actor, { receivables, payables });
         const alerts = this.buildAlerts(summary, receivables, payables, threshold);
         return { alerts, summary, receivables, payables };
+    }
+
+    /** Như getAlertsWithSources nhưng bỏ chi tiết từng đơn (orders: []) sau khi đã tính đầy đủ. */
+    async getAlertsWithTotals(actor?: ScopeActor | null): Promise<CashFlowAlertsWithSources> {
+        const full = await this.getAlertsWithSources(actor);
+        return {
+            ...full,
+            receivables: full.receivables.map(row => ({ ...row, orders: [] })),
+            payables: full.payables.map(row => ({ ...row, orders: [] })),
+        };
     }
 
     async getAlerts(actor?: ScopeActor | null): Promise<CashFlowAlert[]> {

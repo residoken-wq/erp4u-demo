@@ -56,7 +56,7 @@ interface CashFlowAlert {
     link?: string;
 }
 
-const REFRESH_INTERVAL = 30000; // 30 seconds
+const REFRESH_INTERVAL = 300000; // 5 phút
 
 const CashFlowDashboard: React.FC = () => {
     const [loading, setLoading] = useState(true);
@@ -67,13 +67,14 @@ const CashFlowDashboard: React.FC = () => {
     const [payables, setPayables] = useState<Payable[]>([]);
     const [alerts, setAlerts] = useState<CashFlowAlert[]>([]);
     const [chartDays, setChartDays] = useState<number>(30);
+    const [exporting, setExporting] = useState<'excel' | 'print' | null>(null);
 
     const fetchData = useCallback(async () => {
         setLoading(true);
         try {
             const [chartRes, alertSourcesRes] = await Promise.all([
                 api.get(`/finance/cash-flow/chart?days=${chartDays}`),
-                api.get('/finance/cash-flow/alerts?include=sources'),
+                api.get('/finance/cash-flow/alerts?include=totals'),
             ]);
             setChartData(chartRes.data);
             setSummary(alertSourcesRes.data.summary);
@@ -90,7 +91,9 @@ const CashFlowDashboard: React.FC = () => {
 
     useEffect(() => {
         fetchData();
-        const interval = setInterval(fetchData, REFRESH_INTERVAL);
+        const interval = setInterval(() => {
+            if (!document.hidden) fetchData();
+        }, REFRESH_INTERVAL);
         return () => clearInterval(interval);
     }, [fetchData]);
 
@@ -254,12 +257,28 @@ const CashFlowDashboard: React.FC = () => {
     );
 
     const debtHeaders = RECEIVABLES_EXCEL_HEADERS;
-    const debtRows = receivables.flatMap(customer => customer.orders.map(order => [
-        customer.customer_name, order.order_code, order.amount, order.remaining,
-    ]));
+    const hasDebtors = receivables.length > 0;
+
+    // Chi tiết từng đơn chỉ tải khi người dùng bấm xuất / in (màn hình chỉ cần tổng)
+    async function loadDebtRows(): Promise<(string | number)[][] | null> {
+        try {
+            const res = await api.get('/finance/cash-flow/alerts?include=sources');
+            const rows: Receivable[] = res.data.receivables ?? [];
+            return rows.flatMap(customer => customer.orders.map(order => [
+                customer.customer_name, order.order_code, order.amount, order.remaining,
+            ]));
+        } catch (e) {
+            console.error('Error fetching receivable details:', e);
+            message.error('Không tải được chi tiết công nợ từng đơn. Vui lòng thử lại.');
+            return null;
+        }
+    }
 
     async function exportReceivablesExcel() {
+        setExporting('excel');
         try {
+            const debtRows = await loadDebtRows();
+            if (!debtRows) return;
             const [{ default: ExcelJS }, { saveAs }] = await Promise.all([
                 import('exceljs'), import('file-saver'),
             ]);
@@ -270,10 +289,20 @@ const CashFlowDashboard: React.FC = () => {
             }), 'so-cong-no-phai-thu.xlsx');
         } catch {
             message.error('Không xuất được sổ công nợ.');
+        } finally {
+            setExporting(null);
         }
     }
 
-    function printReceivables() {
+    async function printReceivables() {
+        setExporting('print');
+        let debtRows: (string | number)[][] | null;
+        try {
+            debtRows = await loadDebtRows();
+        } finally {
+            setExporting(null);
+        }
+        if (!debtRows) return;
         const frame = document.createElement('iframe');
         frame.title = 'Sổ công nợ phải thu';
         frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
@@ -319,8 +348,8 @@ const CashFlowDashboard: React.FC = () => {
             }
             extra={
                 <Space>
-                    <Button disabled={!debtRows.length} onClick={exportReceivablesExcel}>Xuất Excel</Button>
-                    <Button disabled={!debtRows.length} onClick={printReceivables}>In / lưu PDF</Button>
+                    <Button disabled={!hasDebtors || exporting !== null} loading={exporting === 'excel'} onClick={exportReceivablesExcel}>Xuất Excel</Button>
+                    <Button disabled={!hasDebtors || exporting !== null} loading={exporting === 'print'} onClick={printReceivables}>In / lưu PDF</Button>
                 </Space>
             }
             bordered={false}
@@ -411,7 +440,7 @@ const CashFlowDashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h2 style={{ margin: 0 }}>Quản lý Dòng tiền</h2>
                 <Space>
-                    <Tooltip title="Tự động làm mới mỗi 30 giây">
+                    <Tooltip title="Tự động làm mới mỗi 5 phút (bỏ qua khi tab đang ẩn)">
                         <Tag icon={<ClockCircleOutlined />} color="blue">Auto-refresh</Tag>
                     </Tooltip>
                     <Button icon={<ReloadOutlined />} onClick={fetchData} loading={loading}>
