@@ -26,10 +26,10 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         evidence: [
             'src/sales/sales.controller.ts:339',
             'src/sales/sales.controller.ts:183',
-            'src/finance/finance.controller.ts:85',
+            'src/finance/finance.controller.ts:87',
             'src/products/products.controller.ts:460',
             'src/products/products.controller.ts:530',
-            'frontend/src/pages/FinancePage.tsx:245',
+            'frontend/src/pages/FinancePage.tsx:272',
             'src/planning/planning.controller.ts:127',
             'src/planning/planning.controller.ts:133',
             'src/qc/qc.controller.ts:65',
@@ -89,7 +89,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
+                description: "native verified (src/finance/finance.controller.ts:72, frontend/src/pages/FinancePage.tsx:250).",
             },
             {
                 title: "Fit/gap — Tối ưu sơ đồ cắt theo khổ vải",
@@ -123,7 +123,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.controller.ts:251',
             'src/sales/sales.controller.ts:339',
             'src/sales/sales.controller.ts:183',
-            'src/finance/finance.controller.ts:134',
+            'src/finance/finance.controller.ts:136',
             'src/inventory/inventory.controller.ts:276',
             'src/inventory/inventory.controller.ts:139',
             'src/inventory/inventory.controller.ts:133',
@@ -173,7 +173,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Ghi khoản trả nhà cung cấp theo PO",
-                description: "native verified (src/finance/finance.controller.ts:98).",
+                description: "native verified (src/finance/finance.controller.ts:100).",
             },
             {
                 title: "Fit/gap — Tối ưu tuyến giao nhiều điểm cho đội xe",
@@ -287,8 +287,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/projects/projects.controller.ts:52',
             'src/projects/projects.controller.ts:90',
             'src/finance/finance.controller.ts:31',
-            'src/finance/finance.controller.ts:85',
-            'frontend/src/pages/FinancePage.tsx:250',
+            'src/finance/finance.controller.ts:87',
+            'frontend/src/pages/FinancePage.tsx:277',
         ],
         related: ["GS-003","GS-012","COR-005","PJT-001","PJT-004","FIN-001","BP-005","FIN-021","GLO-003","GLO-013","ROLE-008","ROLE-006","BP-013"],
         steps: [
@@ -327,7 +327,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
+                description: "native verified (src/finance/finance.controller.ts:72, frontend/src/pages/FinancePage.tsx:250).",
             },
             {
                 title: "Fit/gap — Hệ thống thông tin học viên (SIS)",
@@ -368,8 +368,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'src/sales/sales.controller.ts:339',
-            'src/finance/finance.controller.ts:85',
-            'frontend/src/pages/FinancePage.tsx:250',
+            'src/finance/finance.controller.ts:87',
+            'frontend/src/pages/FinancePage.tsx:277',
             'src/projects/projects.controller.ts:52',
             'src/projects/projects.controller.ts:90',
             'src/projects/projects.controller.ts:82',
@@ -416,7 +416,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
+                description: "native verified (src/finance/finance.controller.ts:72, frontend/src/pages/FinancePage.tsx:250).",
             },
             {
                 title: "Fit/gap — Tự lập chứng từ tính phí theo giờ từ bộ đếm thời gian công việc",
@@ -447,8 +447,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/pages/PosPage.tsx:197',
             'src/sales/sales.controller.ts:30',
-            'src/finance/finance.controller.ts:85',
-            'frontend/src/pages/FinancePage.tsx:250',
+            'src/finance/finance.controller.ts:87',
+            'frontend/src/pages/FinancePage.tsx:277',
             'src/inventory/inventory.controller.ts:139',
             'src/inventory/inventory.controller.ts:133',
             'src/inventory/inventory.controller.ts:144',
@@ -494,7 +494,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
+                description: "native verified (src/finance/finance.controller.ts:72, frontend/src/pages/FinancePage.tsx:250).",
             },
             {
                 title: "Fit/gap — Bán tại POS khi mất mạng và đồng bộ lại giao dịch",
@@ -526,8 +526,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/WebsiteProductsPage.tsx:63',
             'src/products/products.controller.ts:426',
             'src/sales/sales.controller.ts:183',
-            'src/finance/finance.controller.ts:85',
-            'frontend/src/pages/FinancePage.tsx:250',
+            'src/finance/finance.controller.ts:87',
+            'frontend/src/pages/FinancePage.tsx:277',
             'src/inventory/inventory.controller.ts:276',
             'src/inventory/inventory.controller.ts:139',
             'src/inventory/inventory.controller.ts:133',
@@ -573,7 +573,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
-                description: "native verified (src/finance/finance.controller.ts:70, frontend/src/pages/FinancePage.tsx:222).",
+                description: "native verified (src/finance/finance.controller.ts:72, frontend/src/pages/FinancePage.tsx:250).",
             },
             {
                 title: "Fit/gap — Checkout công khai và đối soát cổng thanh toán từ đầu đến cuối trong Core",
