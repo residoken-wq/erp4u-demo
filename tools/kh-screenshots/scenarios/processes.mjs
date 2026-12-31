@@ -46,7 +46,7 @@ const dialogButton = name => ({ ...button(name), within: 'dialog' });
 const inDialog = text => ({ within: 'dialog', text });
 
 async function openFirstVisibleOrder(page) {
-    await page.getByPlaceholder('Tìm kiếm...', { exact: true }).fill('DEMO-S');
+    await page.getByPlaceholder(/^(Tìm kiếm\.\.\.|Tìm mã đơn, khách hàng\.\.\.)$/).first().fill('DEMO-S');
     await page.getByText(/^DEMO-S\d+.*SO/i).first().click();
     await page.getByRole('dialog').last().waitFor();
 }
@@ -116,7 +116,7 @@ export default {
                     { type: 'goto', path: '/orders' },
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisibleOrder(page); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng|4\. GH/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Giao hàng & Kho|GH)$/i },
                     { type: 'click', within: 'dialog', role: 'button', name: /Tạo Phiếu Xuất Kho/i, optional: true },
                 ],
             },
@@ -136,8 +136,8 @@ export default {
                     { type: 'goto', path: '/orders' },
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisibleOrder(page); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /3\. Thanh toán|3\. TT/i },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Thanh toán|TT)$/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo thanh toán/i },
                     { type: 'expect', within: 'dialog', text: 'Thêm Đợt Thanh Toán' },
                 ],
             },
@@ -325,8 +325,8 @@ export default {
                     { type: 'goto', path: '/orders' },
                     applyBlur,
                     { type: 'custom', fn: async ({ page }) => { await openFirstVisibleOrder(page); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /3\. Thanh toán|3\. TT/i },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Thanh toán|TT)$/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo thanh toán/i },
                 ],
             },
             {

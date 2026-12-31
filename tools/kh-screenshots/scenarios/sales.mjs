@@ -163,7 +163,7 @@ export default {
                 stepIndex: 2,
                 file: 'SAL-002-step-02-vi.png',
                 actions: [
-                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo Version Mới/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo phiên bản mới/i },
                     { type: 'wait', text: /Đã tạo phiên bản mới/i },
                 ],
             },
@@ -390,7 +390,7 @@ export default {
                 stepIndex: 3,
                 file: 'SAL-010-step-03-vi.png',
                 actions: [
-                    { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Giao hàng & Kho|GH)$/i },
                     { type: 'expect', within: 'dialog', text: /Giao hàng/i },
                 ],
             },
@@ -414,7 +414,7 @@ export default {
                 file: 'SAL-011-step-01-vi.png',
                 actions: [
                     { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /6\. Checklist|6\. CL/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Công việc & Trao đổi|Việc)$/i },
                 ],
             },
             {
@@ -451,7 +451,8 @@ export default {
                 actions: [
                     { type: 'goto', path: '/orders' },
                     { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /9\. Lịch sử hoạt động|9\. LS/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Lịch sử|LS)$/i },
+                    { type: 'click', within: 'dialog', text: 'Lịch sử hoạt động', exact: true },
                 ],
             },
             {
@@ -459,7 +460,7 @@ export default {
                 file: 'SAL-012-step-02-vi.png',
                 actions: [
                     { type: 'wait', ms: 300 },
-                    { type: 'expect', within: 'dialog', text: /Lịch sử hoạt động/i },
+                    { type: 'expect', within: 'dialog', role: 'columnheader', name: 'Ngày giờ cập nhật', exact: true },
                 ],
             },
         ],
@@ -637,7 +638,7 @@ export default {
                 file: 'SAL-019-step-01-vi.png',
                 actions: [
                     { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /2\. Hợp đồng & Hóa đơn|2\. HĐ/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Hợp đồng & Hóa đơn|HĐ)$/i },
                 ],
             },
             {
@@ -662,6 +663,14 @@ export default {
         resultHoldMs: 1200,
         route: '/orders',
         role: 'Kế Toán',
+        setup: [
+            {
+                type: 'custom',
+                fn: async ({ ctx }) => {
+                    ctx.shared.sal020OrderCode = await createFreshDemoOrder(ctx, 'Kế Toán', 'Đơn Demo 01 đặt cọc');
+                },
+            },
+        ],
         result: 'Form ghi nhận thanh toán đã nhập số tiền; dừng ở màn hình xác nhận, không bấm lưu.',
         steps: [
             {
@@ -673,32 +682,34 @@ export default {
                 stepIndex: 1,
                 file: 'SAL-020-step-01-vi.png',
                 actions: [
-                    { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-003|DEMO-S02-SO/i); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /3\. Thanh toán|3\. TT/i },
-                    { type: 'click', within: 'dialog', role: 'button', name: /Thêm thanh toán|Thêm TT/i },
+                    {
+                        type: 'custom',
+                        fn: async ({ page, ctx }) => {
+                            const code = ctx.shared.sal020OrderCode;
+                            const search = page.getByPlaceholder('Tìm mã đơn, khách hàng...').first();
+                            await search.fill(code);
+                            await search.press('Enter');
+                            await page.waitForTimeout(800);
+                            await openOrderRow(page, new RegExp(code));
+                        },
+                    },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Thanh toán|TT)$/i },
+                    { type: 'click', within: 'dialog', role: 'button', name: /Tạo thanh toán/i },
+                    { type: 'wait', within: 'dialog', text: 'Thêm Đợt Thanh Toán' },
                 ],
             },
             {
                 stepIndex: 2,
                 file: 'SAL-020-step-02-vi.png',
                 actions: [
-                    {
-                        type: 'custom',
-                        fn: async ({ page }) => {
-                            const modal = page.getByRole('dialog').last();
-                            const amountInput = modal.getByRole('spinbutton').first();
-                            if (await amountInput.isVisible().catch(() => false)) {
-                                await amountInput.fill('100000');
-                            }
-                        },
-                    },
+                    { type: 'fill', within: 'dialog', role: 'spinbutton', value: '100000' },
                 ],
             },
             {
                 stepIndex: 3,
                 file: 'SAL-020-step-03-vi.png',
                 actions: [
-                    { type: 'expect', within: 'dialog', role: 'spinbutton' },
+                    { type: 'expect', within: 'dialog', role: 'button', name: /Đã nhận tiền, ghi nhận luôn/i },
                 ],
             },
         ],
@@ -728,7 +739,7 @@ export default {
                 stepIndex: 2,
                 file: 'SAL-021-step-02-vi.png',
                 actions: [
-                    { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng|4\. GH/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Giao hàng & Kho|GH)$/i },
                     { type: 'expect', within: 'dialog', text: /Giao hàng/i },
                 ],
             },
@@ -752,7 +763,7 @@ export default {
                 file: 'SAL-022-step-01-vi.png',
                 actions: [
                     { type: 'custom', fn: async ({ page }) => { await openOrderRow(page, /SO-2026-001/i); } },
-                    { type: 'click', within: 'dialog', role: 'tab', name: /4\. Giao hàng|4\. GH/i },
+                    { type: 'click', within: 'dialog', role: 'tab', name: /^(Giao hàng & Kho|GH)$/i },
                     { type: 'click', within: 'dialog', role: 'button', name: /Tạo Phiếu Xuất Kho/i, nth: 0 },
                 ],
             },
@@ -760,7 +771,7 @@ export default {
                 stepIndex: 2,
                 file: 'SAL-022-step-02-vi.png',
                 actions: [
-                    { type: 'select', within: 'dialog', text: 'Chính thức (Xuất kho)', exact: true, option: /Bản nháp/i },
+                    { type: 'select', within: 'dialog', text: 'Chính thức — xuất kho (gửi Kho trừ tồn)', exact: true, option: /Nháp — chưa trừ kho/i },
                 ],
             },
             {
@@ -769,7 +780,7 @@ export default {
                 settleMs: 0,
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /^Đồng ý$/i },
-                    { type: 'expect', text: /Đã tạo yêu cầu xuất kho/i },
+                    { type: 'expect', text: 'Đã tạo phiếu xuất nháp (chưa trừ kho)', exact: true },
                 ],
             },
         ],
@@ -824,14 +835,14 @@ export default {
                 file: 'SAL-027-step-01-vi.webp',
                 actions: [
                     { type: 'goto', path: '/sales/bod-follow-up' },
-                    { type: 'click', role: 'tab', name: /Tab Lead/i, optional: true },
+                    { type: 'click', role: 'tab', name: /Lead \(Báo giá & Chưa cọc\)/i, optional: true },
                 ],
             },
             {
                 stepIndex: 1,
                 file: 'SAL-027-step-02-vi.webp',
                 actions: [
-                    { type: 'click', role: 'tab', name: /Đơn Hàng \(Đang SX\)/i, optional: true },
+                    { type: 'click', role: 'tab', name: /^Đơn hàng$/i, optional: true },
                     { type: 'fill', placeholder: /Tìm mã, tên khách/i, value: 'Khách hàng', optional: true },
                     { type: 'expect', role: 'table' },
                 ],
@@ -1097,10 +1108,10 @@ export default {
         steps: [
             { stepIndex: 1, actions: [
                 { type: 'goto', path: '/orders' },
-                { type: 'fill', placeholder: 'Tìm kiếm...', value: 'DEMO-S12-SO-TT' },
+                { type: 'fill', placeholder: 'Tìm mã đơn, khách hàng...', value: 'DEMO-S12-SO-TT' },
                 { type: 'click', within: { rowText: /DEMO-S12-SO-TT/ }, role: 'button' },
-                { type: 'click', role: 'tab', name: /3\. (Thanh toán|TT)/, within: 'dialog' },
-                { type: 'expect', text: /Nháp \(Chờ TT\)/, within: 'dialog' },
+                { type: 'click', role: 'tab', name: /^(Thanh toán|TT)$/i, within: 'dialog' },
+                { type: 'expect', text: 'Chờ kế toán xác nhận', within: 'dialog' },
             ] },
         ],
     },

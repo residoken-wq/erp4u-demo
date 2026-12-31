@@ -135,7 +135,7 @@ export default {
         { type: 'expect', role: 'columnheader', name: 'Chi tiết thay đổi' },
     ]),
     'COR-010': lesson('COR-010', '/sales', 'CRM xác nhận tạo Lead mới thành công.', [
-        tab(/Leads/), button(/Tạo Lead Mới/), button(/Thêm KH Mới/),
+        tab(/Leads/), button(/Tạo lead mới/i), button(/Thêm KH Mới/),
         fill('Tên KH', lead), fill('SĐT', '0900000010'), ok(), expect('Tạo Lead thành công!'),
     ], write),
     'COR-011': lesson('COR-011', '/customers', 'Hệ thống xác nhận đã lưu phân loại khách hàng và người liên hệ.', [
@@ -148,7 +148,7 @@ export default {
     ]),
     'COR-014': lesson('COR-014', '/orders', 'Phiếu thu hiển thị số tiền dư và lựa chọn tạo Credit, chưa ghi thu.', [
         button(/^edit$/i, row(/DEMO-S02-SO|Khách hàng Test 01|SO-2026-001/i)),
-        tab(/3\. Thanh toán/), button(/Thêm thanh toán/),
+        tab(/^(Thanh toán|TT)$/i), button(/Tạo thanh toán/i),
         custom(async ({ page }) => {
             const amount = page.getByRole('dialog').last().getByRole('spinbutton').first();
             const remaining = Number((await amount.inputValue()).replace(/[^0-9]/g, ''));

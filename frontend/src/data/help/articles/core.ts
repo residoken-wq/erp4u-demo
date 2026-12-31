@@ -419,7 +419,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/COR-010-step-01-vi.webp',
                 title: '1. Mở biểu mẫu lead',
-                description: 'Mở “Leads & Báo giá”, chọn tab “Leads” rồi bấm “Tạo Lead Mới” hoặc “Tạo” trên di động. Ô “Leads” đếm hồ sơ còn thuộc loại lead. Ô “Chuyển đổi” tính cả lead đã chuyển thành khách. Trong số lead tạo trong kỳ, tỷ lệ này cho biết bao nhiêu phần trăm có ít nhất một đơn cùng mã khách hàng trong kỳ. Mỗi lead chỉ tính một lần, bỏ qua báo giá và đơn hủy. Không có lead thì hiện N/A. Bấm “+ Thêm KH Mới” ở cuối biểu mẫu để hiện hai trường nhập khách mới.',
+                description: 'Mở “Leads & Báo giá”, chọn tab “Leads” rồi bấm “Tạo lead mới” hoặc “Tạo” trên di động. Ô “Leads” đếm hồ sơ còn thuộc loại lead. Ô “Chuyển đổi” tính cả lead đã chuyển thành khách. Trong số lead tạo trong kỳ, tỷ lệ này cho biết bao nhiêu phần trăm có ít nhất một đơn cùng mã khách hàng trong kỳ. Mỗi lead chỉ tính một lần, bỏ qua báo giá và đơn hủy. Không có lead thì hiện N/A. Bấm “+ Thêm KH Mới” ở cuối biểu mẫu để hiện hai trường nhập khách mới.',
             },
             {
                 title: '2. Nhập thông tin lead',
@@ -577,11 +577,11 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/COR-014-step-01-vi.webp',
                 title: '1. Mở thanh toán của đơn bán',
-                description: 'Mở đơn có khách hàng Test 01, chọn tab “Thanh toán” hoặc “TT” trên di động và bấm “Thêm thanh toán” hoặc “Thêm TT” trên di động.',
+                description: 'Mở đơn có khách hàng Test 01, chọn tab “Thanh toán” hoặc “TT” trên di động và bấm “Tạo thanh toán”.',
             },
             {
                 title: '2. Xử lý tiền thu dư',
-                description: 'Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Xác nhận đã thu”.',
+                description: 'Khi số tiền thực thu vượt số còn phải thu, chọn “Tạo Credit (cấn trừ đơn khác)” rồi bấm “Đã nhận tiền, ghi nhận luôn”.',
             },
             {
                 title: '3. Kiểm tra kết quả',

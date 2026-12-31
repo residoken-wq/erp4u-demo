@@ -356,7 +356,7 @@ export default {
                 file: 'INV-004-step-02-vi.png',
                 actions: [
                     { type: 'click', within: 'dialog', role: 'button', name: /Xem trước đối chiếu/i },
-                    { type: 'wait', ms: 500 },
+                    { type: 'wait', within: 'dialog', text: /Xem trước đối chiếu trước\/sau khi chốt/i },
                 ],
             },
             {
@@ -1334,7 +1334,7 @@ export default {
                             await moveClick(page, row.getByRole('button').first(), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await moveClick(page, dialog.getByRole('tab', { name: /4\. Giao hàng/i }), ctx, { force: true });
+                            await moveClick(page, dialog.getByRole('tab', { name: /^(Giao hàng & Kho|GH)$/i }), ctx, { force: true });
                             await page.waitForTimeout(450);
                         },
                     },
@@ -1470,7 +1470,7 @@ export default {
                             await moveClick(page, row.getByRole('button').first(), ctx);
                             const dialog = page.getByRole('dialog').last();
                             await dialog.waitFor({ state: 'visible' });
-                            await moveClick(page, dialog.getByRole('tab', { name: /4\. Giao hàng/i }), ctx, { force: true });
+                            await moveClick(page, dialog.getByRole('tab', { name: /^(Giao hàng & Kho|GH)$/i }), ctx, { force: true });
                             await page.waitForTimeout(450);
                             const delivRow = dialog.locator('.ant-tabs-tabpane-active tbody tr:not(.ant-table-placeholder)').last();
                             await moveClick(page, delivRow.getByRole('button').last(), ctx);

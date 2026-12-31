@@ -492,7 +492,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: 'Bước 2: Truy Cập Tab Thanh Toán & Nhập Thông Tin Đợt Thu',
-                description: 'Mở đơn trong “Đơn Hàng (SO)” (/orders hoặc trang chi tiết đơn /orders/:id), vào tab “Thanh toán” (màn hình nhỏ: “TT”). Nhấn nút “Thêm thanh toán” (màn hình nhỏ: “Thêm TT”) hoặc chọn sửa một đợt thanh toán nháp hiện có. Nhập số tiền thanh toán, chọn loại (“Đặt Cọc”, “Thanh Toán” hoặc “Tất Toán”), nhập ghi chú nội dung đợt thu.',
+                description: 'Mở đơn trong “Đơn Hàng (SO)” (/orders hoặc trang chi tiết đơn /orders/:id), vào tab “Thanh toán” (màn hình nhỏ: “TT”). Nhấn nút “Tạo thanh toán” hoặc chọn sửa một đợt thanh toán nháp hiện có. Nhập số tiền thanh toán, chọn loại (“Đặt Cọc”, “Thanh Toán” hoặc “Tất Toán”), nhập ghi chú nội dung đợt thu.',
             },
             {
                 title: 'Bước 3: In Mẫu 1 = DNTT PDF (Có Dấu Mộc Tròn & Chữ Ký Giám Đốc)',
@@ -505,7 +505,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: 'Bước 5: Cấu Hình Thông Tin Doanh Nghiệp & Con Dấu Trong Cài Đặt',
-                description: 'Để thay đổi thông tin xuất hiện trên Giấy Đề Nghị Thanh Toán: \n• Quản trị viên vào menu "Cài Đặt Hệ Thống" -> Tab 1: "Hồ Sơ Doanh Nghiệp & Tài Khoản Ngân Hàng" để cập nhật Tên công ty, Địa chỉ, Số tài khoản ACB, Chủ tài khoản và Người đại diện pháp luật.\n• Tại Tab 2: "Mẫu In & Nhận Diện Portal", có thể tải lên file ảnh Con dấu tròn & Chữ ký doanh nghiệp mới (khuyến nghị file PNG nền trong suốt). Hệ thống sẽ tự động áp dụng con dấu mới nhất vào Mẫu 1 (DNTT PDF).',
+                description: 'Để thay đổi thông tin xuất hiện trên Giấy Đề Nghị Thanh Toán: \n• Quản trị viên vào menu "Cài đặt hệ thống" -> mục "Doanh nghiệp & ngân hàng" để cập nhật Tên công ty, Địa chỉ, Số tài khoản ACB, Chủ tài khoản và Người đại diện pháp luật.\n• Tại mục "Mẫu in & nhận diện portal", có thể tải lên file ảnh Con dấu tròn & Chữ ký doanh nghiệp mới (khuyến nghị file PNG nền trong suốt). Hệ thống sẽ tự động áp dụng con dấu mới nhất vào Mẫu 1 (DNTT PDF).',
             }
         ]
     },
