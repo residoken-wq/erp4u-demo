@@ -96,6 +96,7 @@ const InventoryPage: React.FC = () => {
     const [convertBtpRequestId, setConvertBtpRequestId] = useState('');
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
+    const actionStyle = isMobile ? { minHeight: 36 } : undefined;
     const receiptModalWidth = useResponsiveModalWidth(800);
     const detailModalWidth = useResponsiveModalWidth(900);
 
@@ -1417,7 +1418,7 @@ const InventoryPage: React.FC = () => {
                                                     disabled={Boolean(deliveryListBlockReason) || pending.has(r.id)}
                                                     onConfirm={() => handleConfirmExport(r.id)}
                                                 >
-                                                    <Button
+                                                    <Button style={actionStyle}
                                                         type="primary"
                                                         danger
                                                         size="small"
@@ -1619,7 +1620,7 @@ const InventoryPage: React.FC = () => {
                                                 {canDelete && (
                                                     deleteBlockReason ? (
                                                         <Tooltip title={deleteBlockReason}>
-                                                            <Button size="small" danger icon={<DeleteOutlined />} disabled>Xóa</Button>
+                                                            <Button style={actionStyle} size="small" danger icon={<DeleteOutlined />} disabled>Xóa</Button>
                                                         </Tooltip>
                                                     ) : (
                                                         <Popconfirm
@@ -1637,7 +1638,7 @@ const InventoryPage: React.FC = () => {
                                                                 }
                                                             }}
                                                         >
-                                                            <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
+                                                            <Button style={actionStyle} size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
                                                         </Popconfirm>
                                                     )
                                                 )}
@@ -2009,10 +2010,10 @@ const InventoryPage: React.FC = () => {
                                                 ? (resourceStatus.purchaseOrders.error || 'Đang tải thông tin PO...')
                                                 : getGoodsReceiptConfirmBlockReason(po?.status));
                                         return (
-                                            <Space>
+                                            <Space wrap={isMobile} size={isMobile ? 10 : 8}>
                                                 {canCreate && (
                                                     <Tooltip title={confirmBlockReason || ''}>
-                                                        <Button
+                                                        <Button style={actionStyle}
                                                             type="primary"
                                                             size="small"
                                                             icon={<CheckCircleOutlined />}
@@ -2027,7 +2028,7 @@ const InventoryPage: React.FC = () => {
                                                 {canDelete && (
                                                     <Tooltip title={receiptListBlockReason || ''}>
                                                         <Popconfirm title="Bạn có chắc chắn muốn xóa phiếu nhập này?" disabled={Boolean(receiptListBlockReason)} onConfirm={() => handleDeleteReceipt(r.id)}>
-                                                            <Button danger size="small" icon={<DeleteOutlined />} disabled={Boolean(receiptListBlockReason)}>Xóa</Button>
+                                                            <Button style={actionStyle} danger size="small" icon={<DeleteOutlined />} disabled={Boolean(receiptListBlockReason)}>Xóa</Button>
                                                         </Popconfirm>
                                                     </Tooltip>
                                                 )}

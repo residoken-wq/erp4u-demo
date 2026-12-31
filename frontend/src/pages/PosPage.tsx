@@ -21,8 +21,11 @@ import { renderPrintHtml, papers } from '../utils/print/renderPrintHtml';
 import { fallbackId, SYSTEM_TEMPLATES, type PrintOption } from '../utils/print/system-templates';
 import PosReturnModal from '../components/sales/PosReturnModal';
 import { posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft, writePosReturnDraft } from '../utils/posReturn';
-import CashAccountSelect from '../components/finance/CashAccountSelect';
-import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import EmptyOptionsHint from '../components/common/EmptyOptionsHint';
+import CashAccountSelect, { CashAccountHint, useCashAccounts } from '../components/finance/CashAccountSelect';
+import { isSelectableCashAccount, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 import OpenPosShiftModal from '../components/sales/OpenPosShiftModal';
 import PosShiftCashMovementModal from '../components/sales/PosShiftCashMovementModal';
 import ClosePosShiftModal from '../components/sales/ClosePosShiftModal';
@@ -76,7 +79,10 @@ const PosPage: React.FC = () => {
     const [products, setProducts] = useState<Product[]>([]);
     const [customers, setCustomers] = useState<any[]>([]);
     const [cart, setCart] = useState<CartItem[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [productsLoading, setProductsLoading] = useState(true);
+    const [productsError, setProductsError] = useState(false);
+    const productAccess = usePermission('PRODUCT');
+    const inventoryAccess = usePermission('INVENTORY');
     const [searchText, setSearchText] = useState('');
     const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
     const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
@@ -106,7 +112,9 @@ const PosPage: React.FC = () => {
     const [shippingFee, setShippingFee] = useState<number>(0);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
-    const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
+    const { accounts: cashAccounts, state: accountState } = useCashAccounts();
+    const noAccount = !cashAccounts.some(isSelectableCashAccount);
+    const packages = useEntitlements();
     const [promotions, setPromotions] = useState<PosPromotionOption[]>([]);
     const [manualDiscountMode, setManualDiscountMode] = useState<'PERCENT' | 'AMOUNT'>('PERCENT');
     const [manualDiscountInput, setManualDiscountInput] = useState<number | null>(null);
@@ -194,21 +202,45 @@ const PosPage: React.FC = () => {
         }
     }, []);
 
+    useEffect(() => {
+        if (!cashAccounts.length) return;
+        setPaymentLines(prev => prev.map(line => ({
+            ...line,
+            cashAccountId: line.cashAccountId ?? pickDefaultCashAccountId(
+                cashAccounts, undefined, isCashPaymentMethod(line.method) ? 'CASH' : 'BANK',
+            ),
+        })));
+    }, [cashAccounts]);
+
+    const reloadProducts = async () => {
+        setProductsLoading(true);
+        setProductsError(false);
+        try {
+            const { data } = await api.get('/products');
+            if (!Array.isArray(data)) throw new Error('Invalid products');
+            setProducts(data);
+            setCart(prev => refreshCartPrices(prev, data));
+            return true;
+        } catch {
+            setProductsError(true);
+            return false;
+        } finally {
+            setProductsLoading(false);
+        }
+    };
+
     // Initial Data Fetch
     useEffect(() => {
         const fetchData = async () => {
-            setLoading(true);
+            void reloadProducts();
             try {
-                const [resProd, resCust, resCompany, resAllowNegative, resShiftReq, resAccounts, resPromotions] = await Promise.allSettled([
-                    api.get('/products'),
+                const [resCust, resCompany, resAllowNegative, resShiftReq, resPromotions] = await Promise.allSettled([
                     api.get('/customers?lite=1'),
                     api.get('/system/company/internal'),
                     api.get('/system/config/ALLOW_NEGATIVE_STOCK_POS'),
                     api.get('/system/config/POS_SHIFT_REQUIRED'),
-                    api.get('/lookups/cash-accounts'),
                     api.get('/sales/promotions/active'),
                 ]);
-                if (resProd.status === 'fulfilled') setProducts(resProd.value.data || []);
                 if (resCust.status === 'fulfilled') setCustomers(resCust.value.data || []);
                 if (resCompany.status === 'fulfilled') setCompanyConfig(resCompany.value.data || null);
                 if (resAllowNegative.status === 'fulfilled') {
@@ -220,29 +252,11 @@ const PosPage: React.FC = () => {
                         setPosShiftRequired(false);
                     }
                 }
-                if (resAccounts.status === 'fulfilled') {
-                    const list = Array.isArray(resAccounts.value.data) ? resAccounts.value.data : [];
-                    setCashAccounts(list);
-                    setPaymentLines((prev) =>
-                        prev.map((line) => ({
-                            ...line,
-                            cashAccountId:
-                                line.cashAccountId ??
-                                pickDefaultCashAccountId(
-                                    list,
-                                    undefined,
-                                    isCashPaymentMethod(line.method) ? 'CASH' : 'BANK',
-                                ),
-                        })),
-                    );
-                }
                 if (resPromotions.status === 'fulfilled') {
                     setPromotions(Array.isArray(resPromotions.value.data) ? resPromotions.value.data : []);
                 }
             } catch (error) {
                 message.error('Lỗi tải dữ liệu');
-            } finally {
-                setLoading(false);
             }
         };
         fetchData();
@@ -256,7 +270,7 @@ const PosPage: React.FC = () => {
     const addToCart = (product: Product) => {
         if (checkingOut) return;
         if (!allowNegativeStock && product.quantity_in_stock <= 0) {
-            message.warning('Sản phẩm này đã hết hàng kho');
+            message.warning(stockMessage);
             return;
         }
 
@@ -512,6 +526,7 @@ const PosPage: React.FC = () => {
 
     // Helper: Checkout
     const handleCheckout = async () => {
+        if (noAccount || productsError || productsLoading) return;
         if (checkoutPermissionBlockReason) return message.warning(checkoutPermissionBlockReason);
         if (cart.length === 0) return message.warning('Giỏ hàng trống');
         if (selectedPromotionId && !promotionEval.eligible) {
@@ -566,15 +581,15 @@ const PosPage: React.FC = () => {
             const totalChanged = parsePosTotalChangedError(status, error?.response?.data);
             if (totalChanged) {
                 checkoutAttempt.current = null;
-                try {
-                    const resProd = await api.get('/products');
-                    const freshProducts = Array.isArray(resProd.data) ? resProd.data : [];
-                    setProducts(freshProducts);
-                    setCart((prev) => refreshCartPrices(prev, freshProducts));
-                } catch {
-                    // Keep the current cart; the cashier can reload the page if prices cannot be refreshed.
-                }
+                const refreshed = await reloadProducts();
                 await fetchActivePromotions();
+                if (!refreshed) {
+                    message.warning({
+                        content: 'Giá hoặc khuyến mãi vừa thay đổi nhưng chưa tải được giá mới. Bấm "Thử lại" ở danh sách sản phẩm rồi thanh toán lại.',
+                        duration: 6,
+                    });
+                    return;
+                }
                 const totalText = totalChanged.serverTotal !== null
                     ? ` Tổng mới theo hệ thống: ${totalChanged.serverTotal.toLocaleString('vi-VN')}đ.`
                     : '';
@@ -841,8 +856,18 @@ const PosPage: React.FC = () => {
     );
 
     // --- RENDER HELPERS ---
+    const accountHint = noAccount && <CashAccountHint state={accountState} />;
+    const productHint = (productsLoading || productsError || !products.length) && (
+        <EmptyOptionsHint loading={productsLoading} error={productsError} hasOptions={false}
+            label="sản phẩm" linkText="Tạo sản phẩm" onReload={reloadProducts}
+            to={productAccess.canView && productAccess.canCreate ? '/products' : undefined} />
+    );
+    const stockMessage = 'Hết tồn ở Kho Thành Phẩm';
+    const canOpenStock = !packages.loading && packages.isEnabled(PackageKey.INVENTORY)
+        && inventoryAccess.canView && inventoryAccess.canCreate;
+
     const renderProductCard = (product: Product) => {
-        const isOutOfStock = product.quantity_in_stock <= 0;
+        const isOutOfStock = !allowNegativeStock && product.quantity_in_stock <= 0;
         const coverHeight = isMobile ? 68 : isTouchLayout ? 74 : 110;
         return (
             <Card
@@ -905,11 +930,14 @@ const PosPage: React.FC = () => {
                         <Text strong style={{ color: '#272F72', fontSize: 14 }}>
                             {Number(product.base_price).toLocaleString('vi-VN')}đ
                         </Text>
-                        <Tag color={isOutOfStock ? 'red' : 'green'} style={{ margin: 0, fontSize: 11 }}>
-                            {isOutOfStock ? 'Hết' : `Kho: ${product.quantity_in_stock}`}
+                        <Tag color={isOutOfStock ? 'red' : 'green'} style={{ margin: 0, fontSize: 11, whiteSpace: 'normal' }}>
+                            {isOutOfStock ? stockMessage : `Kho: ${product.quantity_in_stock}`}
                         </Tag>
                     </div>
                 </div>
+                {isOutOfStock && canOpenStock && (
+                    <a href="/inventory/opening-stock" target="_blank" rel="noopener">Tồn đầu kỳ</a>
+                )}
                 {!isOutOfStock && (
                     <Button
                         type="primary"
@@ -975,13 +1003,14 @@ const PosPage: React.FC = () => {
                     scrollbarWidth: 'thin',
                 }}
             >
+                {productHint}
                 <Row gutter={isTabletPortrait ? [10, 10] : [12, 12]}>
                     {filteredProducts.map(product => (
                         <Col xs={12} sm={12} md={8} lg={6} xl={6} xxl={4} key={product.id}>
                             {renderProductCard(product)}
                         </Col>
                     ))}
-                    {filteredProducts.length === 0 && <Empty description="Không tìm thấy sản phẩm" style={{ width: '100%', marginTop: 40 }} />}
+                    {!productHint && filteredProducts.length === 0 && <Empty description="Không tìm thấy sản phẩm" style={{ width: '100%', marginTop: 40 }} />}
                 </Row>
             </div>
         </Content>
@@ -1249,7 +1278,7 @@ const PosPage: React.FC = () => {
                                         ]}
                                     />
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <CashAccountSelect
+                                        {!noAccount && <CashAccountSelect
                                             accounts={cashAccounts}
                                             disabled={checkingOut}
                                             value={line.cashAccountId}
@@ -1257,7 +1286,7 @@ const PosPage: React.FC = () => {
                                             channel={lineIsCash ? 'CASH' : 'BANK'}
                                             size="small"
                                             autoSelectDefault
-                                        />
+                                        />}
                                     </div>
                                     {paymentLines.length > 1 && (
                                         <Button
@@ -1281,7 +1310,7 @@ const PosPage: React.FC = () => {
                                                 size="small"
                                                 disabled={checkingOut}
                                                 onClick={() => handleFillRemainingForLine(line.id)}
-                                                style={{ padding: '0 4px', fontSize: 11, height: 'auto' }}
+                                                style={{ padding: '0 4px', fontSize: 11, height: 'auto', minHeight: isMobile ? 36 : undefined, marginRight: isMobile ? 4 : undefined }}
                                             >
                                                 Vừa đủ
                                             </Button>
@@ -1331,6 +1360,7 @@ const PosPage: React.FC = () => {
     );
 
     const isCheckoutDisabled =
+        noAccount || productsError || productsLoading ||
         !canCheckout ||
         checkingOut ||
         cart.length === 0 ||
@@ -1348,6 +1378,7 @@ const PosPage: React.FC = () => {
                 boxShadow: '0 -2px 8px rgba(0,0,0,0.04)',
             }}
         >
+            {accountHint}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
                 <Title level={4} style={{ margin: 0 }}>Tổng:</Title>
                 <Title level={3} type="danger" style={{ margin: 0 }}>{Number(totalAmount).toLocaleString('vi-VN')}đ</Title>
@@ -1552,6 +1583,7 @@ const PosPage: React.FC = () => {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <Select
                             showSearch
+                            notFoundContent={productHint || undefined}
                             placeholder="Tìm & Thêm nhanh (Tên/SKU)..."
                             style={{ width: '100%' }}
                             size="large"
@@ -1564,7 +1596,7 @@ const PosPage: React.FC = () => {
                                 <Option key={p.id} value={p.id} searchText={`${p.name ?? ''} ${p.sku ?? ''}`} disabled={p.quantity_in_stock <= 0 && !allowNegativeStock}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                                         <span>{p.name}</span>
-                                        {p.quantity_in_stock <= 0 && !allowNegativeStock && <span style={{ color: 'red' }}>Hết</span>}
+                                        {p.quantity_in_stock <= 0 && !allowNegativeStock && <span style={{ color: 'red' }}>{stockMessage}</span>}
                                     </div>
                                 </Option>
                             ))}
@@ -1609,6 +1641,8 @@ const PosPage: React.FC = () => {
 
                 {/* SCROLLABLE PRODUCT AREA */}
                 <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '8px 10px 80px' }}>
+                    {accountHint}
+                    {productHint}
                     {!searchText && selectedCategory === 'ALL' && topProducts.length > 0 && (
                         <div style={{ marginBottom: 10 }}>
                             <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700, textTransform: 'uppercase', marginBottom: 6 }}>
@@ -1647,7 +1681,7 @@ const PosPage: React.FC = () => {
                                             </div>
                                             {isOOS && (
                                                 <div style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 'bold', color: 'red' }}>
-                                                    HẾT
+                                                    {stockMessage}
                                                 </div>
                                             )}
                                         </div>
@@ -1663,7 +1697,7 @@ const PosPage: React.FC = () => {
                                 {renderProductCard(product)}
                             </Col>
                         ))}
-                        {filteredProducts.length === 0 && <Empty description="Không tìm thấy sản phẩm" style={{ width: '100%', marginTop: 32 }} />}
+                        {!productHint && filteredProducts.length === 0 && <Empty description="Không tìm thấy sản phẩm" style={{ width: '100%', marginTop: 32 }} />}
                     </Row>
                 </div>
 

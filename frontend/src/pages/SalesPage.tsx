@@ -87,6 +87,7 @@ const SalesPage: React.FC = () => {
         setFilters(current => ({ ...current, ...next }));
     };
     const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded, invalidate: invalidateProducts } = useSalesProductCatalog();
+    const [customerRevision, setCustomerRevision] = useState(0);
     const [customerState, setCustomerState] = useState<OptionsState>({ loading: true });
     const [customers, setCustomers] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
@@ -193,16 +194,22 @@ const SalesPage: React.FC = () => {
 
     useEffect(() => {
         let active = true;
-        // Biểu mẫu đơn và giao hàng cần khách hàng, nhân viên. Không tải lại khi lật trang.
-        const loadLookup = async (request: Promise<{ data: any[] }>, update: (rows: any[]) => void, onResult?: (state: OptionsState) => void) => {
-            const response = await request.catch(() => null);
-            // Tải lỗi thì giữ danh sách đang có, tránh làm trống ô chọn trong đơn đang mở.
-            if (active) onResult?.({ error: !Array.isArray(response?.data) });
-            if (active && Array.isArray(response?.data)) update(response.data);
-        };
         setCustomerState({ loading: true });
-        void loadLookup(api.get('/customers?lite=1'), setCustomers, setCustomerState);
-        void loadLookup(api.get('/lookups/users'), setUsers);
+        api.get('/customers?lite=1').then(({ data }) => {
+            if (!active) return;
+            setCustomerState({ error: !Array.isArray(data) });
+            if (Array.isArray(data)) setCustomers(data);
+        }).catch(() => {
+            if (active) setCustomerState({ error: true });
+        });
+        return () => { active = false; };
+    }, [revision, customerRevision]);
+
+    useEffect(() => {
+        let active = true;
+        api.get('/lookups/users').then(({ data }) => {
+            if (active && Array.isArray(data)) setUsers(data);
+        }).catch(() => {});
         return () => { active = false; };
     }, [revision]);
 
@@ -516,7 +523,7 @@ const SalesPage: React.FC = () => {
                 extra={
                     isMobile ? (
                         <Space>
-                            {canCreate && <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openDetailModal(null)}>Tạo</Button>}
+                            {canCreate && <Button type="primary" size="small" style={isMobile ? { minHeight: 36 } : undefined} icon={<PlusOutlined />} onClick={() => openDetailModal(null)}>Tạo</Button>}
                             <Dropdown
                                 menu={{
                                     items: [
@@ -709,6 +716,7 @@ const SalesPage: React.FC = () => {
                     initialData={editingOrder}
                     customers={customers}
                     customerState={customerState}
+                    onReloadCustomers={() => setCustomerRevision(n => n + 1)}
                     products={products}
                     productsLoading={productsLoading}
                     productsError={productsError}

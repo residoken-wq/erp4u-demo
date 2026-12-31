@@ -250,7 +250,7 @@ async function compileTsxModule(fileUrl: URL, modules: Record<string, unknown>) 
     }
     return modules[id];
   });
-  return compiled.exports.default;
+  return fileUrl.pathname.endsWith('/CashAccountSelect.tsx') ? compiled.exports : compiled.exports.default;
 }
 
 test('PosReturnModal reconciles lost responses across reload, shifts and tabs, and clears drafts on logout', async () => {
@@ -505,7 +505,20 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     '../components/sales/PosReturnModal': ({ draftKey }: { draftKey?: string }) =>
       createElement('div', { 'data-return-draft': draftKey }),
     '../utils/posReturn': posReturnModule,
-    '../components/finance/CashAccountSelect': DummyComp,
+    '../hooks/useEntitlements': { useEntitlements: () => ({ isEnabled: () => true }) },
+    '../config/packages': await import('../../../config/packages.ts'),
+    '../components/common/EmptyOptionsHint': DummyComp,
+    '../components/finance/CashAccountSelect': await compileTsxModule(
+      new URL('../../finance/CashAccountSelect.tsx', import.meta.url), {
+        react: React, antd,
+        '../../utils/api': apiMock,
+        '../../utils/cashAccountHelpers': cashHelpersModule,
+        '../../hooks/usePermission': permModule.default,
+        '../../hooks/useEntitlements': { useEntitlements: () => ({ isEnabled: () => true }) },
+        '../../config/packages': await import('../../../config/packages.ts'),
+        '../common/EmptyOptionsHint': DummyComp,
+      },
+    ),
     '../utils/cashAccountHelpers': cashHelpersModule,
     '../components/sales/OpenPosShiftModal': DummyComp,
     '../components/sales/PosShiftCashMovementModal': DummyComp,

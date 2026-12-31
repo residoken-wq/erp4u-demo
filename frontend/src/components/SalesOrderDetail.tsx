@@ -80,6 +80,7 @@ interface Props {
     onOrderCreated?: (order: any) => void;
     initialData?: any;
     customerState?: OptionsState;
+    onReloadCustomers?: () => void;
     customers: any[];
     products: any[];
     productsLoading?: boolean;
@@ -147,7 +148,7 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
 };
 
 
-const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCreated, initialData, customers, customerState, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
+const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCreated, initialData, customers, customerState, onReloadCustomers, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
     const productCatalogUnavailable = productsLoading || (productsError && products.length === 0);
     const navigate = useNavigate();
     const isPage = variant === 'page';
@@ -227,6 +228,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
     const isMarketingEnabled = !entitlementsLoading && isEnabled(PackageKey.MARKETING);
     const isProjectsEnabled = !entitlementsLoading && isEnabled(PackageKey.PROJECTS);
     const isProductionEnabled = !entitlementsLoading && isEnabled(PackageKey.PRODUCTION);
+    const productAccess = usePermission('PRODUCT');
+    const productHint = !products.length && !productsLoading && !productsError && onRetryProducts ? (
+        <EmptyOptionsHint hasOptions={false} label="sản phẩm" onReload={onRetryProducts}
+            to={productAccess.canView && productAccess.canCreate ? '/products' : undefined} linkText="Tạo sản phẩm" />
+    ) : null;
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
     const { canUpdate: canRevertStatus } = usePermission('DOC_STATUS_REVERT');
@@ -1958,10 +1964,16 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                         <Row gutter={[16, isMobile ? 0 : 16]}>
                             <Col xs={24} sm={8}><Form.Item name="order_code" label="Mã đơn"><Input disabled placeholder="Tự động" /></Form.Item></Col>
                             <Col xs={24} sm={8}>
-                                <Form.Item name="customer_id" label="Khách hàng" rules={[{ required: true }]}>
+                                <Form.Item name="customer_id" label={<Space>Khách hàng
+                                    {onReloadCustomers && !lockedQuote && !readOnly && (
+                                        <Button type="link" size="small" loading={customerState?.loading} onClick={onReloadCustomers}>
+                                            {customerState?.error ? 'Thử lại' : 'Tải lại'}
+                                        </Button>
+                                    )}
+                                </Space>} rules={[{ required: true }]}>
                                     <Select
                                         showSearch
-                                        notFoundContent={<EmptyOptionsHint {...customerState} hasOptions={customers.length > 0} label="khách hàng" to="/customers" />}
+                                        notFoundContent={<EmptyOptionsHint {...customerState} onReload={onReloadCustomers} hasOptions={customers.length > 0} label="khách hàng" to="/customers" />}
                                         placeholder="Chọn KH"
                                         optionFilterProp="label"
                                         options={[
@@ -2156,6 +2168,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                                 </Button>
                             </Space>}
                         </div>
+                        {!lockedQuote && orderItems.length === 0 && productHint}
                         {!lockedQuote && productsError && products.length === 0 && (
                             <Alert
                                 type="warning"
@@ -2192,6 +2205,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                             products={products}
                             productsLoading={productsLoading}
                             productsError={productsError}
+                            productHint={productHint}
                             isMobile={isMobile ?? false}
                             onItemChange={handleItemChange}
                             onRemoveItem={handleRemoveItem}

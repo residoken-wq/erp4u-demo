@@ -71,7 +71,7 @@ export function createSalesProductCatalogController(
         const mapped = mapSalesProductCatalog(res.data);
         if (inFlight === request) inFlight = null;
         if (unmounted) return null;
-        loaded = true;
+        loaded = mapped.length > 0;
         commit({ products: mapped, loading: false, error: false });
         return mapped;
       } catch {

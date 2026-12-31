@@ -84,6 +84,7 @@
     "src/utils/__tests__/aiConsent.test.ts",
     "src/utils/__tests__/aiErrorMessages.test.ts",
     "src/utils/__tests__/cashAccountHelpers.test.ts",
+    "src/utils/__tests__/cashAccountAvailability.test.ts",
     "src/components/planning/__tests__/bookingActions.test.ts",
     "src/components/planning/__tests__/pfoBtpPayload.test.ts",
     "src/utils/__tests__/helpSearchQa.test.ts",

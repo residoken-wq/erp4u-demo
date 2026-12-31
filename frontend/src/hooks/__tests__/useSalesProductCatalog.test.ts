@@ -71,6 +71,21 @@ async function loadHookWithStubs(
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 }
 
+test('a successful empty catalog is fetched again after creating a product', async () => {
+  const { createSalesProductCatalogController } = await loadHookWithStubs(async () => ({ data: [] }), []);
+  let calls = 0;
+  const controller = createSalesProductCatalogController({
+    fetchProducts: async () => ({ data: ++calls === 1 ? [] : [{ id: 1, sku: 'SP-01', name: 'Demo' }] }),
+    onError: assert.fail,
+    onChange: () => {},
+  });
+  assert.deepEqual(await controller.ensureLoaded(), []);
+  assert.equal(controller.getSnapshot().error, false);
+  assert.equal((await controller.ensureLoaded())?.length, 1);
+  await controller.ensureLoaded();
+  assert.equal(calls, 2);
+});
+
 test('createSalesProductCatalogController shares in-flight promise and caches per session', async () => {
   const { createSalesProductCatalogController } = await loadHookWithStubs(async () => ({ data: [] }), []);
   const snapshots: SalesProductCatalogSnapshot[] = [];

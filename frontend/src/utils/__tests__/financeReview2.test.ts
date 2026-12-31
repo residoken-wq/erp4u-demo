@@ -15,7 +15,9 @@ describe('FIN-REVIEW2 Frontend regressions (Issues #2, #4, #7)', () => {
     assert.ok(src.includes("date.format('YYYY-MM-DD')"));
     assert.ok(src.includes('item.allocated_amount ?? item.amount'));
     assert.ok(src.includes('const canCreateCredit = financePermissions.canCreate;'));
-    assert.ok(src.includes('if (!financePermissions.canView && !canUpdate)'));
+    assert.ok(src.includes('useCashAccounts(financePermissions.canView || canUpdate)'));
+    const picker = readFileSync(resolve(root, 'src/components/finance/CashAccountSelect.tsx'), 'utf8');
+    assert.match(picker, /if \(!enabled\) return;[\s\S]*?api\.get\('\/lookups\/cash-accounts'\)/);
   });
 
   it('SalesOrderDetail, PurchasingPage, POPayments, and DeliveriesManagementPage gate finance UI with FINANCE permissions', () => {

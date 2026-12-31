@@ -33,14 +33,16 @@ export function formatCashAccountLabel(account?: Partial<CashAccountOption> | nu
   return parts.join(' ');
 }
 
+export function isSelectableCashAccount(account: CashAccountOption): boolean {
+  return account.is_active !== false && !account.is_system && account.type !== 'UNCLASSIFIED';
+}
+
 export function pickDefaultCashAccountId(
   accounts: CashAccountOption[],
   preferredId?: number | null,
   channel?: 'CASH' | 'BANK',
 ): number | undefined {
-  const selectable = accounts.filter(
-    (a) => a.is_active !== false && !a.is_system && a.type !== 'UNCLASSIFIED',
-  );
+  const selectable = accounts.filter(isSelectableCashAccount);
   if (selectable.length === 0) return undefined;
 
   if (preferredId && selectable.some((a) => a.id === preferredId)) {

@@ -252,7 +252,7 @@ async function compileTsxModule(fileUrl: URL, modules: Record<string, unknown>) 
     }
     return modules[id];
   }, React);
-  return compiled.exports.default;
+  return fileUrl.pathname.endsWith('/CashAccountSelect.tsx') ? compiled.exports : compiled.exports.default;
 }
 
 const SAMPLE_ACCOUNTS = [
@@ -311,6 +311,10 @@ test('ReceiptActions lọc chỉ tài khoản BANK và xoá lựa chọn tiền 
   const CashAccountSelect = await compileTsxModule(
     new URL('../../finance/CashAccountSelect.tsx', import.meta.url),
     {
+      '../../hooks/useEntitlements': { useEntitlements: () => ({ isEnabled: () => true }) },
+      '../../config/packages': await import('../../../config/packages.ts'),
+      '../common/EmptyOptionsHint': () => null,
+      '../../hooks/usePermission': () => ({}),
       react: React,
       antd,
       '../../utils/api': apiMock,
@@ -324,6 +328,7 @@ test('ReceiptActions lọc chỉ tài khoản BANK và xoá lựa chọn tiền 
       react: React,
       antd,
       '../../utils/api': apiMock,
+      '../../hooks/useMobile': () => false,
       './CashAccountSelect': CashAccountSelect,
       '../../utils/cashAccountHelpers': await import('../../../utils/cashAccountHelpers.ts'),
       '../../utils/orderPayment': await import('../../../utils/orderPayment.ts'),
@@ -403,6 +408,10 @@ test('ReceiptActions: danh sách BANK rỗng với phiếu CK POS -> hiện cả
   const CashAccountSelect = await compileTsxModule(
     new URL('../../finance/CashAccountSelect.tsx', import.meta.url),
     {
+      '../../hooks/useEntitlements': { useEntitlements: () => ({ isEnabled: () => true }) },
+      '../../config/packages': await import('../../../config/packages.ts'),
+      '../common/EmptyOptionsHint': () => null,
+      '../../hooks/usePermission': () => ({}),
       react: React,
       antd,
       '../../utils/api': apiMock,
@@ -416,6 +425,7 @@ test('ReceiptActions: danh sách BANK rỗng với phiếu CK POS -> hiện cả
       react: React,
       antd,
       '../../utils/api': apiMock,
+      '../../hooks/useMobile': () => false,
       './CashAccountSelect': CashAccountSelect,
       '../../utils/cashAccountHelpers': await import('../../../utils/cashAccountHelpers.ts'),
       '../../utils/orderPayment': await import('../../../utils/orderPayment.ts'),
@@ -508,6 +518,10 @@ test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 
   const CashAccountSelect = await compileTsxModule(
     new URL('../../finance/CashAccountSelect.tsx', import.meta.url),
     {
+      '../../hooks/useEntitlements': { useEntitlements: () => ({ isEnabled: () => true }) },
+      '../../config/packages': await import('../../../config/packages.ts'),
+      '../common/EmptyOptionsHint': () => null,
+      '../../hooks/usePermission': () => ({}),
       react: React,
       antd,
       '../../utils/api': apiMock,
@@ -521,6 +535,7 @@ test('SalesPayments: CREDIT một bước không gọi /credits, REFUND giữ 2 
       react: React,
       antd,
       '../../utils/api': apiMock,
+      '../../hooks/useMobile': () => false,
       './CashAccountSelect': CashAccountSelect,
       '../../utils/cashAccountHelpers': cashAccountHelpersMod,
       '../../utils/orderPayment': orderPaymentMod,
