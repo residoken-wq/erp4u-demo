@@ -6,6 +6,7 @@ import { Stage, Layer, Rect as KonvaRect, Image as KonvaImage, Transformer, Grou
 import useImage from 'use-image';
 import { jsPDF } from 'jspdf';
 import api from '../../utils/api';
+import { createDesignSelection, designItemName, designOrders } from '../../utils/designPurchase';
 import { resolveFileHref } from '../../utils/privateFile';
 import { useResolvedFileUrl } from '../common/PrivateImage';
 import OrderReferenceLookup from '../common/OrderReferenceLookup';
@@ -367,6 +368,34 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     );
     const [loadingPo, setLoadingPo] = useState(false);
     
+    const [selection] = useState(createDesignSelection);
+    const [loadingItem, setLoadingItem] = useState<number | null>(null);
+    const [failedItem, setFailedItem] = useState<number | null>(null);
+
+    const chooseItem = (po: any, item: any) => {
+        setLoadingItem(item.id);
+        setFailedItem(null);
+        setSelectedPo(null);
+        setSelectedItem(null);
+        void selection.load(po, item,
+            async id => (await api.get(`/purchasing/${id}`)).data,
+            canViewDesigns ? async id => (await api.get(`/designs/orders/${id}`)).data : undefined,
+            (order, line, design) => {
+                setLoadingItem(null);
+                setSelectedPo(order);
+                setSelectedItem(line);
+                if (design) {
+                    message.success(`Đã tự động tải dữ liệu từ Đơn thiết kế: ${design.code}`);
+                    setFaces(prev => prev.map(f => ({ ...f, bgColor: design.background_color || f.bgColor })));
+                }
+            },
+            () => {
+                setLoadingItem(null);
+                setFailedItem(item.id);
+                message.error('Không tải được chi tiết PO hoặc đơn thiết kế. Vui lòng tải lại.');
+            });
+    };
+
     // --- Step 1 Filter Data ---
     const [searchQuery, setSearchQuery] = useState('');
     const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
@@ -588,7 +617,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
     useEffect(() => {
         fetchPOs();
-    }, [canViewPO]);
+        return () => selection.cancel();
+    }, [canViewPO, selection]);
 
     const fetchPOs = async () => {
         setPoList([]);
@@ -596,19 +626,10 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
         if (!canViewPO) return;
         setLoadingPo(true);
         try {
-            const res = await api.get('/purchasing');
-            const data = Array.isArray(res.data) ? res.data : [];
-            const isRelevantItem = (item: any) => {
-                const name = (item.description || item.product?.name || item.material?.name || '').toLowerCase();
-                return name.includes('gia công in');
-            };
-
-            const filtered = data.filter((po: any) => 
-                po.type === 'OUTSOURCING' && 
-                ['DRAFT', 'ORDERED', 'SENT', 'CONFIRMED'].includes(po.status) &&
-                po.items && po.items.some(isRelevantItem)
-            );
-            setPoList(filtered);
+            const res = await api.get('/purchasing', {
+                params: { lite: 1, projection: 'design', status: 'DRAFT,ORDERED,SENT,CONFIRMED' },
+            });
+            setPoList(designOrders(Array.isArray(res.data) ? res.data : []));
         } catch (e: any) {
             setPOError(e.response?.status === 403 ? 'Cần quyền PURCHASE:view để xem PO in.' : 'Lỗi tải danh sách PO.');
         }
@@ -1041,7 +1062,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
         // Filter logic
         const filteredPoList = poList.map(po => {
             const filteredItems = (po.items || []).filter((item: any) => {
-                const name = (item.description || item.product?.name || item.material?.name || '').toLowerCase();
+                const name = designItemName(item);
                 if (!name.includes('gia công in')) return false;
 
                 // Search by SKU or Name
@@ -1114,35 +1135,15 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                             type={selectedItem?.id === r.id ? 'primary' : 'default'}
                                             shape="round"
                                             block
-                                            onClick={async () => {
-                                                setSelectedPo(po);
-                                                setSelectedItem(r);
-                                                
-                                                // Tích hợp dữ liệu từ DesignOrder nếu có
-                                                if (r.design_order_id && canViewDesigns) {
-                                                    try {
-                                                        const res = await api.get(`/designs/orders/${r.design_order_id}`);
-                                                        const designOrder = res.data;
-                                                        if (designOrder) {
-                                                            message.success(`Đã tự động tải dữ liệu từ Đơn thiết kế: ${designOrder.code}`);
-                                                            setFaces(prev => prev.map(f => ({
-                                                                ...f,
-                                                                bgColor: designOrder.background_color || f.bgColor,
-                                                                // Pre-fill print content note if needed
-                                                            })));
-                                                        }
-                                                    } catch (err) {
-                                                        console.error('Lỗi khi tải Đơn thiết kế', err);
-                                                    }
-                                                }
-                                            }}
+                                            loading={loadingItem === r.id}
+                                            onClick={() => chooseItem(po, r)}
                                             style={{
                                                 background: selectedItem?.id === r.id ? 'linear-gradient(90deg, #272F72, #096dd9)' : undefined,
                                                 borderColor: selectedItem?.id === r.id ? 'transparent' : '#d9d9d9',
                                                 color: selectedItem?.id === r.id ? '#fff' : undefined
                                             }}
                                         >
-                                            {selectedItem?.id === r.id ? 'Đang chọn' : 'Chọn Thiết kế'}
+                                            {failedItem === r.id ? 'Tải lại' : selectedItem?.id === r.id ? 'Đang chọn' : 'Chọn Thiết kế'}
                                         </Button>
                                     </Card>
                                 </List.Item>
@@ -1811,7 +1812,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
             <div style={{ marginTop: 24, textAlign: 'right' }}>
                 {currentStep > 0 && <Button style={{ margin: '0 8px' }} onClick={handlePrev}>Quay Lại</Button>}
-                {currentStep < steps.length - 1 && <Button type="primary" onClick={handleNext}>Tiếp Tục</Button>}
+                {currentStep < steps.length - 1 && <Button type="primary" disabled={loadingItem !== null} onClick={handleNext}>Tiếp Tục</Button>}
                 {currentStep === steps.length - 1 && canSaveDesign && (standaloneProduct || !selectedPo || canUpdatePurchase) && <Button type="primary" style={{ background: '#52c41a' }} onClick={handleSaveDesign}>Hoàn Thành</Button>}
             </div>
 

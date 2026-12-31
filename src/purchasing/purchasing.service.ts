@@ -164,6 +164,16 @@ export function distributePooledPaymentCents(
 
 export const PO_CANCEL_REQUIRE_REVERSAL_KEY = 'PO_CANCEL_REQUIRE_REVERSAL';
 
+type POListOptions = {
+    lite?: boolean;
+    btp?: boolean;
+    projection?: 'qc' | 'design';
+    status?: string[];
+    supplier_id?: number;
+};
+type QcOrderSummary = Pick<PurchaseOrder, 'id' | 'po_code' | 'type' | 'status' | 'created_at' | 'supplier_id'>
+    & { supplier: Pick<PurchaseOrder['supplier'], 'id' | 'name'>; total_quantity: number };
+
 @Injectable()
 export class PurchasingService {
     private readonly logger = new Logger(PurchasingService.name);
@@ -253,7 +263,9 @@ export class PurchasingService {
      * Danh sách PO. Không tham số = hành vi cũ (tải đủ items).
      * lite: bỏ join items; status/supplier_id lọc trong SQL. Sai status => 400.
      */
-    async getAllPOs(opts: { lite?: boolean; btp?: boolean; status?: string[]; supplier_id?: number } = {}) {
+    getAllPOs(opts?: POListOptions & { projection?: 'design' }): Promise<PurchaseOrder[]>;
+    getAllPOs(opts: POListOptions): Promise<PurchaseOrder[] | QcOrderSummary[]>;
+    async getAllPOs(opts: POListOptions = {}) {
         const where: any = {};
         if (opts.status && opts.status.length) {
             const valid = Object.values(POStatus) as string[];
@@ -274,6 +286,38 @@ export class PurchasingService {
                     supplier: { id: true, name: true },
                     pfo: { id: true, sales_order: { id: true, customer_name: true, customer: { id: true, name: true } } },
                     items: { id: true, description: true },
+                },
+                order: { created_at: 'DESC' },
+            });
+        }
+        if (opts.lite && opts.projection === 'qc') {
+            const orders = await this.poRepo.find({
+                where: { ...where, type: In([POType.MATERIAL, POType.OUTSOURCING]) },
+                relations: ['supplier', 'items'],
+                select: {
+                    id: true, po_code: true, type: true, status: true, created_at: true, supplier_id: true,
+                    supplier: { id: true, name: true }, items: { id: true, quantity: true },
+                },
+                order: { created_at: 'DESC' },
+            });
+            return orders.map(({ items, ...po }) => ({
+                ...po, total_quantity: (items || []).reduce((sum, i) => sum + (Number(i.quantity) || 0), 0),
+            }));
+        }
+        if (opts.lite && opts.projection === 'design') {
+            return this.poRepo.find({
+                where: { ...where, type: POType.OUTSOURCING },
+                relations: ['supplier', 'items', 'items.material', 'items.product', 'items.print_design',
+                    'pfo', 'pfo.sales_order', 'pfo.sales_order.customer'],
+                select: {
+                    id: true, po_code: true, type: true, status: true,
+                    supplier: { id: true, name: true },
+                    pfo: { id: true, sales_order: { id: true, customer_name: true, customer: { id: true, name: true } } },
+                    items: {
+                        id: true, description: true, quantity: true, product_id: true,
+                        product: { id: true, name: true, sku: true, category: true },
+                        material: { id: true, name: true, code: true }, print_design: { id: true },
+                    },
                 },
                 order: { created_at: 'DESC' },
             });
