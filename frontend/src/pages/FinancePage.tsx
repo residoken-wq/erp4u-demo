@@ -1079,7 +1079,7 @@ const FinancePage: React.FC = () => {
                     <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #237804 0%, #52c41a 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(35,120,4,0.15)' }}>
                             <Statistic 
-                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Tổng Thu</span>} 
+                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Tổng Thu (mọi tháng)</span>} 
                                 value={summary.income} 
                                 precision={0} 
                                 valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: isMobile ? 16 : 22 }} 
@@ -1090,7 +1090,7 @@ const FinancePage: React.FC = () => {
                     <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #a8071a 0%, #f5222d 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(168,7,26,0.15)' }}>
                             <Statistic 
-                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Tổng Chi Thực Tế</span>} 
+                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Tổng Chi (mọi tháng)</span>} 
                                 value={summary.expense} 
                                 precision={0} 
                                 valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: isMobile ? 16 : 22 }} 

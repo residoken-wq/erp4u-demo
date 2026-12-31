@@ -315,6 +315,12 @@ describe('ShippingController.getAllDeliveries limit_mode=1 cap & summary', () =>
     expect(res.items).toHaveLength(DELIVERIES_LIST_LIMIT);
     expect(res.summary).toEqual(expectedSummary);
     expect(res.summary.total_count).toBe(525);
+    // Vận đơn đã huỷ không cộng cước và tiền thu hộ.
+    const sums = createdQbs[0].addSelect.mock.calls.filter(([, name]: string[]) => name?.startsWith('total_'));
+    expect(sums.map(([, name]: string[]) => name)).toEqual(['total_shipping_cost', 'total_pick_money']);
+    for (const [sql] of sums) {
+      expect(sql).toMatch(/shipping_status_id = -1 OR .*'CANCELED'.* THEN 0 ELSE/);
+    }
 
     // Cùng thứ tự với bản đủ: (delivery_date DESC, created_at DESC, id DESC)
     const expectedTopIds = [...dataset]

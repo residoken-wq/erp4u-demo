@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Row, Col, Card, Statistic, Tag, Table, Button, Badge, Tooltip, Empty, Spin, Space, Segmented, message } from 'antd';
+import { Row, Col, Card, Statistic, Tag, Table, Button, Badge, Tooltip, Empty, Spin, Space, Segmented, message, Alert } from 'antd';
 import {
     WalletOutlined, ArrowUpOutlined, ArrowDownOutlined,
     AlertOutlined, ReloadOutlined, UserOutlined, ShopOutlined,
@@ -47,7 +47,7 @@ interface Payable {
     orders: { po_code: string; amount: number; remaining: number }[];
 }
 
-interface Alert {
+interface CashFlowAlert {
     id: string;
     type: string;
     severity: 'warning' | 'error' | 'info';
@@ -60,11 +60,12 @@ const REFRESH_INTERVAL = 30000; // 30 seconds
 
 const CashFlowDashboard: React.FC = () => {
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [summary, setSummary] = useState<CashFlowSummary | null>(null);
     const [chartData, setChartData] = useState<CashFlowChartPoint[]>([]);
     const [receivables, setReceivables] = useState<Receivable[]>([]);
     const [payables, setPayables] = useState<Payable[]>([]);
-    const [alerts, setAlerts] = useState<Alert[]>([]);
+    const [alerts, setAlerts] = useState<CashFlowAlert[]>([]);
     const [chartDays, setChartDays] = useState<number>(30);
 
     const fetchData = useCallback(async () => {
@@ -79,8 +80,10 @@ const CashFlowDashboard: React.FC = () => {
             setReceivables(alertSourcesRes.data.receivables);
             setPayables(alertSourcesRes.data.payables);
             setAlerts(alertSourcesRes.data.alerts);
+            setLoadFailed(false);
         } catch (e) {
             console.error('Error fetching cash flow data:', e);
+            setLoadFailed(true);
         }
         setLoading(false);
     }, [chartDays]);
@@ -98,7 +101,7 @@ const CashFlowDashboard: React.FC = () => {
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #272F72 0%, #353F94 100%)', borderRadius: 12 }}>
                     <Statistic
                         title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>Quỹ tiền mặt</span>}
-                        value={summary?.currentBalance || 0}
+                        value={summary?.currentBalance ?? '—'}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
                         prefix={<WalletOutlined />}
@@ -110,7 +113,7 @@ const CashFlowDashboard: React.FC = () => {
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #3f8600 0%, #52c41a 100%)', borderRadius: 12 }}>
                     <Statistic
                         title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}><ArrowUpOutlined /> Thu hôm nay</span>}
-                        value={summary?.todayIncome || 0}
+                        value={summary?.todayIncome ?? '—'}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
                         prefix={<ArrowUpOutlined />}
@@ -122,7 +125,7 @@ const CashFlowDashboard: React.FC = () => {
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #cf1322 0%, #ff4d4f 100%)', borderRadius: 12 }}>
                     <Statistic
                         title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}><ArrowDownOutlined /> Chi hôm nay</span>}
-                        value={summary?.todayExpense || 0}
+                        value={summary?.todayExpense ?? '—'}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
                         prefix={<ArrowDownOutlined />}
@@ -134,7 +137,7 @@ const CashFlowDashboard: React.FC = () => {
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #d48806 0%, #faad14 100%)', borderRadius: 12 }}>
                     <Statistic
                         title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>Dự báo 7 ngày</span>}
-                        value={summary?.forecast7Days || 0}
+                        value={summary?.forecast7Days ?? '—'}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
                         prefix={summary?.forecast7Days && summary.forecast7Days >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
@@ -311,7 +314,7 @@ const CashFlowDashboard: React.FC = () => {
             title={
                 <span>
                     <UserOutlined style={{ color: '#272F72' }} /> Công nợ phải thu
-                    <Tag color="blue" style={{ marginLeft: 8 }}>{(summary?.receivablesTotal || 0).toLocaleString()}đ</Tag>
+                    <Tag color="blue" style={{ marginLeft: 8 }}>{summary ? `${summary.receivablesTotal.toLocaleString()}đ` : '—'}</Tag>
                 </span>
             }
             extra={
@@ -360,7 +363,7 @@ const CashFlowDashboard: React.FC = () => {
             title={
                 <span>
                     <ShopOutlined style={{ color: '#722ed1' }} /> Công nợ phải trả
-                    <Tag color="purple" style={{ marginLeft: 8 }}>{(summary?.payablesTotal || 0).toLocaleString()}đ</Tag>
+                    <Tag color="purple" style={{ marginLeft: 8 }}>{summary ? `${summary.payablesTotal.toLocaleString()}đ` : '—'}</Tag>
                 </span>
             }
             bordered={false}
@@ -417,6 +420,10 @@ const CashFlowDashboard: React.FC = () => {
                 </Space>
             </div>
 
+            {loadFailed && (
+                <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+                    message={summary ? 'Chưa cập nhật được, đang hiện số của lần tải trước.' : 'Không tải được dữ liệu dòng tiền. Bấm "Làm mới" để thử lại.'} />
+            )}
             <Spin spinning={loading}>
                 {/* QUICK STATS */}
                 {summary?.currentBalance !== null && <StatCards />}
