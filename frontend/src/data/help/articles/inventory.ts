@@ -332,8 +332,8 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-010-step-01-vi.png',
                 title: '1. Chọn PO nguồn và tạo PO gộp',
-                description: 'Trên giao diện máy tính, mở “Mua NPL” (hoặc “Gia công”) rồi tích chọn các PO nháp, hoặc chọn từ “Tổng Hợp Nhu Cầu NPL” / “Tổng Hợp Nhu Cầu GC”. Chỉ gộp được các PO ở trạng thái nháp (DRAFT), cùng loại và cùng một nhà cung cấp; không gộp chung NPL với gia công. Bấm “Gộp PO” hoặc “+ Tạo PO Gộp”, chọn Công ty Test 01 trong hộp thoại “Chọn Nhà Cung Cấp cho PO” và xác nhận. Sau thông báo “Gộp PO thành công!”, mở mã mới trong tab “PO Gộp”.',
-                warning: 'Hệ thống chặn gộp các PO khác nhà cung cấp hoặc PO đã qua trạng thái nháp.',
+                description: 'Trên giao diện máy tính, mở “Mua NPL” (hoặc “Gia Công”) rồi tích chọn các PO nháp, hoặc chọn từ “Tổng Hợp Nhu Cầu NPL” / “Tổng Hợp Nhu Cầu GC”. Có thể dùng ô “Tìm PO...”, lọc “Nhà cung cấp”, đổi cỡ trang 20/50/100 và tích chọn PO qua nhiều trang; nếu PO vừa đổi trạng thái, hệ thống tự bỏ chọn và báo mã đơn đó. Chỉ gộp được các PO ở trạng thái nháp (DRAFT), cùng loại và cùng một nhà cung cấp; không gộp chung NPL với gia công. Bấm “Gộp PO” hoặc “+ Tạo PO Gộp”, chọn Công ty Test 01 trong hộp thoại “Chọn Nhà Cung Cấp cho PO” và xác nhận. Sau thông báo “Gộp PO thành công!”, mở mã mới trong tab “PO Gộp”.',
+                warning: 'Hệ thống chặn gộp các PO khác nhà cung cấp hoặc PO đã qua trạng thái nháp. Nếu chọn nhiều PO nháp để bấm “Xóa PO”, các đơn không xóa được (ví dụ đã đổi trạng thái) sẽ được liệt kê rõ mã PO và lý do.',
             },
             {
                 image: '/help/screenshots/INV-010-step-02-vi.png',
@@ -406,12 +406,17 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-011-step-01-vi.png',
                 title: '1. Lấy liên kết của PO',
-                description: 'Nhân viên mua hàng mở mã PO, chọn “Copy Link Portal” và chuyển liên kết cho nhà cung cấp của PO. Nhà cung cấp mở liên kết riêng của chứng từ.',
+                description: 'Nhân viên mua hàng mở chi tiết PO, bấm “Sao chép link cổng PO” rồi gửi cho nhà cung cấp. Link của đơn đang thực hiện dùng được đến khi đơn hoàn tất (sau khi giao đủ, hoàn tất hoặc hủy, link hết hạn khi đã quá 180 ngày từ lúc tạo). Người có quyền sửa mua hàng có thể bấm “Tạo link mới” ngay trong chi tiết PO; khi xác nhận, link cũ mất hiệu lực ngay.',
+                warning: 'Khi mở link đã hết hạn, trang cổng hiển thị màn hình “Đường dẫn đã hết hạn” và hướng dẫn liên hệ người phụ trách mua hàng để nhận link mới.',
             },
             {
                 image: '/help/screenshots/INV-011-step-02-vi.png',
                 title: '2. Xác nhận hoặc từ chối',
                 description: 'Khi có nút “Xác nhận đơn hàng”, nhà cung cấp kiểm tra đơn và chọn “Xác nhận” trong hộp thoại. Portal hiển thị “Đã xác nhận” (CONFIRMED). Nếu từ chối, chọn “Từ chối”, nhập “Lý do từ chối” bắt buộc và chọn “Xác nhận từ chối”. PO chuyển CANCELLED.',
+            },
+            {
+                title: '3. Gửi QC trên trang tổng nhà cung cấp',
+                description: 'Nhà cung cấp gửi kết quả QC tại trang tổng của nhà cung cấp (bấm “Kiểm QC” trên dòng mặt hàng rồi chọn “Gửi kết quả QC”), không gửi ở trang chi tiết từng đơn PO. Mỗi mặt hàng trên một đơn được gửi QC tối đa 5 lần; hết lượt cần liên hệ người phụ trách mua hàng mở thêm.',
             },
         ],
     },
@@ -482,12 +487,12 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-012-step-01-vi.png',
                 title: '1. Tìm PO và đọc trạng thái',
-                description: 'Trong “Đơn Mua Hàng & GC”, mở “Mua NPL” (di động: “NPL”) hoặc “Tất cả PO” (di động: “Tất cả”). Tìm mã PO Test 01, đọc cột “Trạng thái” và bấm mã PO hoặc “Xem”.',
+                description: 'Trong “Đơn Mua Hàng & GC”, mở “Mua NPL” (di động: “NPL”) hoặc “Tất cả PO” (di động: “Tất cả”). Danh sách hiển thị theo trang 20, 50 hoặc 100 đơn; dùng ô “Tìm PO...” (di động: “Tìm...”) và bộ lọc “Nhà cung cấp” (ở tab “Mua NPL” và “Gia Công”) để lọc đơn. Có thể chọn PO nháp qua nhiều trang để bấm “Gộp PO” hoặc “Xóa PO”; PO đổi trạng thái sẽ tự bỏ chọn, và khi xóa nhiều PO hệ thống báo rõ PO nào không xóa được kèm lý do. Bấm mã PO hoặc “Xem” để mở chi tiết.',
             },
             {
                 image: '/help/screenshots/INV-012-step-02-vi.png',
                 title: '2. So sánh thông tin đặt và giao',
-                description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.',
+                description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Ở bảng hàng hóa (trừ PO gộp), cột “Lượt QC” hiện số lượt nhà cung cấp còn được gửi QC; người có quyền sửa mua hàng có thể bấm “Mở thêm lượt” để cấp thêm 1–5 lượt rồi bấm “Xác nhận”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.',
                 warning: 'Kho chỉ xác nhận nhập kho được khi PO đang ở trạng thái Đã xác nhận (CONFIRMED), Đã đặt hàng (ORDERED) hoặc Giao 1 phần (PARTIAL_DELIVERED). PO Nháp, Đã gửi, Đã giao đủ, Hoàn thành hoặc Đã hủy sẽ bị khóa xác nhận nhập kho.',
             },
             {
@@ -644,6 +649,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
                 image: '/help/screenshots/INV-013-step-01-vi.png',
                 title: '1. Tạo phiếu nhập nháp từ PO',
                 description: 'Nếu có quyền cập nhật đơn mua hoặc tạo phiếu kho, mở PO NPL đã xác nhận, đã đặt hàng hoặc đã giao một phần rồi bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này.',
+                tip: 'Trên danh sách PO, có thể tìm bằng ô “Tìm PO...”, lọc “Nhà cung cấp” (ở tab “Mua NPL” / “Gia Công”), chọn số dòng mỗi trang 20/50/100 và tích chọn PO nháp qua nhiều trang để gộp/xóa (PO đổi trạng thái tự bỏ chọn; xóa nhiều PO báo rõ đơn không xóa được). Trong chi tiết PO (trừ PO gộp), cột “Lượt QC” cho xem số lượt gửi QC còn lại và người có quyền sửa mua hàng bấm “Mở thêm lượt” để thêm 1–5 lượt.',
             },
             {
                 image: '/help/screenshots/INV-013-step-02-vi.png',
