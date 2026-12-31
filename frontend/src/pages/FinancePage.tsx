@@ -2166,7 +2166,7 @@ const FinancePage: React.FC = () => {
                                 type="warning"
                                 showIcon
                                 style={{ marginTop: 8 }}
-                                message={`Số tiền thu vượt tổng công nợ ${allocationPlanNotice.excessAmount.toLocaleString()} đ; phần dư đặt vào đơn mới nhất (${allocationPlanNotice.excessTargetCode}).`}
+                                message={`Số tiền thu vượt tổng công nợ ${allocationPlanNotice.excessAmount.toLocaleString()} đ, đang để ở đơn ${allocationPlanNotice.excessTargetCode}. Giảm số tiền trước khi lưu, hoặc mở thanh toán trên đơn để ghi Credit.`}
                             />
                         )}
                     </div>
