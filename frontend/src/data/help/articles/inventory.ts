@@ -654,7 +654,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-013-step-02-vi.png',
                 title: '2. Ghi lượng thực nhận của đợt',
-                description: 'Trong “Nhập xuất kho” → “Nhập chờ duyệt”, chọn “Nhập Kho” trên phiếu. Kiểm tra “Ngày nhận hàng thực tế” và nhập “SỐ LƯỢNG THỰC NHẬN” theo đợt. Ví dụ PO 100 m, đợt đầu nhận 40 m thì ghi 40 m.',
+                description: 'Trong “Nhập xuất kho” → “Nhập chờ duyệt”, chọn “Nhập Kho” trên phiếu. Có thể tìm phiếu theo mã phiếu, mã đơn/PO hoặc tên khách hàng/nhà cung cấp; số trên nhãn tab luôn là tổng phiếu đang chờ và không đổi khi tìm. Kiểm tra “Ngày nhận hàng thực tế” và nhập “SỐ LƯỢNG THỰC NHẬN” theo đợt. Ví dụ PO 100 m, đợt đầu nhận 40 m thì ghi 40 m.',
                 tip: 'Nếu tài khoản kho thiếu quyền xem giá vốn hoặc giá mua, đơn giá mua và các trường tổng tiền trên phiếu nhập theo PO được ẩn tự động.',
             },
             {
@@ -827,7 +827,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-019-step-01-vi.png',
                 title: '1. Mở phiếu chờ xuất',
-                description: 'Trong “Yêu cầu Xuất kho”, mở rộng phiếu chờ xuất (PENDING_EXPORT) của Khách hàng Test 01 và đối chiếu SKU, số lượng cùng số liệu tồn dùng để xuất. Kho không thể xác nhận xuất phiếu của SO đã hủy hoặc đã hoàn thành.',
+                description: 'Trong “Yêu cầu Xuất kho”, mở rộng phiếu chờ xuất (PENDING_EXPORT) của Khách hàng Test 01 và đối chiếu SKU, số lượng cùng số liệu tồn dùng để xuất. Có thể tìm phiếu theo mã phiếu, mã đơn hàng hoặc tên khách hàng; số trên nhãn tab luôn là tổng phiếu đang chờ và không đổi khi tìm. Kho không thể xác nhận xuất phiếu của SO đã hủy hoặc đã hoàn thành.',
             },
             {
                 image: '/help/screenshots/INV-019-step-02-vi.png',
