@@ -91,4 +91,7 @@ export class PurchaseOrderItem {
   // --- MỚI: Ghi chú nội bộ ---
   @Column('text', { nullable: true })
   internal_note: string;
+
+  @Column('text', { nullable: true })
+  staff_note: string | null;
 }

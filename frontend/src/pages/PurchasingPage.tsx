@@ -1982,6 +1982,20 @@ const PurchasingPage: React.FC = () => {
                                                         setEditingItems(newItems);
                                                     }}
                                                 />
+                                                {!pooledDetail && (
+                                                    <label style={{ fontSize: 12 }}>
+                                                        Ghi chú nội bộ (chỉ nhân viên thấy)
+                                                        <Input.TextArea
+                                                            disabled={!canUpdate}
+                                                            autoSize={{ minRows: 1, maxRows: 3 }}
+                                                            maxLength={1000}
+                                                            value={r.staff_note ?? ''}
+                                                            onChange={(e) => setEditingItems(items => items.map((item, idx) =>
+                                                                idx === index ? { ...item, staff_note: e.target.value } : item
+                                                            ))}
+                                                        />
+                                                    </label>
+                                                )}
                                             </div>
                                         )
                                     },

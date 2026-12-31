@@ -185,6 +185,14 @@ export class PurchasingService {
         return getPurchaseVatBasis(this.systemService);
     }
 
+    private normalizeStaffNote(value: unknown): string | null {
+        if (value == null) return null;
+        if (typeof value !== 'string') throw new BadRequestException('Ghi chú nội bộ phải là văn bản.');
+        const note = value.trim();
+        if (note.length > 1000) throw new BadRequestException('Ghi chú nội bộ tối đa 1000 ký tự.');
+        return note || null;
+    }
+
     async createPO(data: any) {
         if (!String(data?.po_code ?? '').trim()) throw new BadRequestException('Vui lòng nhập mã đơn mua hàng');
         await this.assertPoCatalogActive(data?.supplier_id, Array.isArray(data?.items) ? data.items : []);
@@ -211,6 +219,7 @@ export class PurchasingService {
                 item.material_id = i.material_id;
                 item.product_id = i.product_id;
                 item.description = i.description || '';
+                item.staff_note = this.normalizeStaffNote(i.staff_note);
                 item.note = i.note || ''; // --- FIX: Save note ---
                 item.front_color = i.front_color || ''; // --- MỚI: Màu NPL ---
                 item.back_color = i.back_color || ''; // --- MỚI: Màu NPL ---
@@ -1241,8 +1250,10 @@ export class PurchasingService {
 
     private applyPoItemsUpdate(po: PurchaseOrder, items: any[]) {
         for (const itemDTO of items) {
+            const staffNote = itemDTO.staff_note === undefined ? undefined : this.normalizeStaffNote(itemDTO.staff_note);
             const poItem = po.items.find(i => i.id === itemDTO.id);
             if (poItem) {
+                if (staffNote !== undefined) poItem.staff_note = staffNote;
                 if (itemDTO.product_id !== undefined) {
                     poItem.product = { id: itemDTO.product_id } as any;
                     poItem.product_id = itemDTO.product_id;
