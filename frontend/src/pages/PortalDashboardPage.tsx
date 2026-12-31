@@ -1,5 +1,5 @@
 import { formatVnDate } from '../utils/dateUtils';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API_URL } from '../config';
@@ -147,6 +147,9 @@ const PortalDashboardPage: React.FC = () => {
     const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
     const [ordersMoreLoading, setOrdersMoreLoading] = useState(false);
     const [ordersMoreError, setOrdersMoreError] = useState('');
+    // Vị trí tải tiếp tính theo số dòng đã hỏi máy chủ, không theo số dòng còn lại sau khi bỏ trùng.
+    const ordersOffsetRef = useRef(0);
+    const dashboardSeqRef = useRef(0);
 
     // ===== REORDER MODAL STATE =====
     const [reorderModalOrder, setReorderModalOrder] = useState<Order | null>(null);
@@ -217,11 +220,14 @@ const PortalDashboardPage: React.FC = () => {
             navigate('/portal/login');
             return;
         }
+        const seq = ++dashboardSeqRef.current;
         setOrdersMoreError('');
         try {
             const res = await axios.get(`${API_URL}/public/portal/dashboard/${slug}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
+            if (seq !== dashboardSeqRef.current) return;
+            ordersOffsetRef.current = (res.data.orders || []).length;
             setData(res.data);
         } catch (err: any) {
             if (err.response?.status === 401) {
@@ -243,13 +249,17 @@ const PortalDashboardPage: React.FC = () => {
 
     const handleLoadMoreOrders = async () => {
         if (!token || !slug || !data?.orders_has_more || ordersMoreLoading) return;
+        const seq = dashboardSeqRef.current;
         setOrdersMoreLoading(true);
         setOrdersMoreError('');
         try {
             const res = await axios.get(`${API_URL}/public/portal/dashboard/${slug}`, {
-                params: { orders_offset: data.orders.length },
+                params: { orders_offset: ordersOffsetRef.current },
                 headers: { Authorization: `Bearer ${token}` }
             });
+            // Dashboard đã tải lại trong lúc chờ: bỏ trang cũ này.
+            if (seq !== dashboardSeqRef.current) return;
+            ordersOffsetRef.current += (res.data.orders || []).length;
             setData(prev => {
                 if (!prev) return res.data;
                 return {
@@ -269,6 +279,7 @@ const PortalDashboardPage: React.FC = () => {
                 setLockedPackage(err.response.data.package || 'SALES');
                 return;
             }
+            if (seq !== dashboardSeqRef.current) return;
             setOrdersMoreError(err.response?.data?.message || 'Không thể tải thêm đơn hàng. Vui lòng thử lại.');
         } finally {
             setOrdersMoreLoading(false);
@@ -1227,10 +1238,11 @@ const S: Record<string, React.CSSProperties> = {
     },
     // Main
     main: {
-        maxWidth: 1100,
+        maxWidth: 1140,
         margin: '0 auto',
         padding: '0 20px 40px',
         width: '100%',
+        boxSizing: 'border-box' as const,
         flex: 1,
     },
     // Hero
