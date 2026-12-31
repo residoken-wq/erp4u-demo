@@ -130,4 +130,7 @@ export class PurchaseOrder {
   // Cơ sở VAT (POST_VAT/PRE_VAT) chốt lúc tạo PO
   @Column({ type: 'varchar', length: 10, nullable: true })
   vat_basis: 'POST_VAT' | 'PRE_VAT' | null;
+
+  @Column({ type: 'timestamptz', default: () => 'now()' })
+  portal_issued_at: Date;
 }

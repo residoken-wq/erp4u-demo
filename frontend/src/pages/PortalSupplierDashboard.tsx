@@ -1,13 +1,23 @@
+import { newSupplierRequest } from '../utils/supplierPortalHelpers';
 import { formatVnDateTime } from '../utils/dateUtils';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Spin, Result, Button, message, Modal, Typography, Table, Tag, Input, Tabs, Card, Row, Col, Progress, Space, Divider, Form, InputNumber, Dropdown } from 'antd';
+import { Spin, Result, Button, message, Modal, Typography, Table, Tag, Input, Tabs, Card, Row, Col, Progress, Space, Divider, Form, InputNumber, Dropdown, Tooltip } from 'antd';
 import { ShopOutlined, FileTextOutlined, UnorderedListOutlined, CheckCircleOutlined, SyncOutlined, SafetyCertificateOutlined, EyeOutlined, SendOutlined, PrinterOutlined } from '@ant-design/icons';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import { getGoogleDriveImageUrl } from '../utils/googleDrive';
+import {
+    applySupplierActionToPortalData,
+    extractPortalExpiredMessage,
+    getItemQcRemaining,
+} from '../utils/portalLinkHelper';
+import {
+    getSupplierPortalPoStatus,
+    getSupplierPortalQcStatus,
+} from '../utils/supplierPortalHelpers';
 import PackageLockedPage from './PackageLockedPage';
 
 const { Title, Text } = Typography;
@@ -17,6 +27,7 @@ const PortalSupplierDashboard: React.FC = () => {
     const navigate = useNavigate();
     const [data, setData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
     const [lockedPackage, setLockedPackage] = useState<string | null>(null);
     const isMobile = useMobile();
 
@@ -29,20 +40,32 @@ const PortalSupplierDashboard: React.FC = () => {
     const [qcModalOpen, setQcModalOpen] = useState(false);
     const [qcForm] = Form.useForm();
     const [selectedItemForQc, setSelectedItemForQc] = useState<any>(null);
+    const [syncingQcItemIds, setSyncingQcItemIds] = useState<ReadonlySet<number>>(new Set());
 
     // --- NPL / PXK State ---
     const [pxkModalOpen, setPxkModalOpen] = useState(false);
     const [selectedPxks, setSelectedPxks] = useState<any[]>([]);
 
-    const fetchPortalData = async () => {
+    const fetchPortalData = async (): Promise<boolean> => {
+        setExpiredMessage(null);
         try {
             const res = await axios.get(`${API_URL}/purchasing/supplier-portal/${uuid}`);
             setData(res.data);
+            setSyncingQcItemIds(new Set());
+            return true;
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setExpiredMessage(expMsg);
+                setData(null);
+                setSyncingQcItemIds(new Set());
+                return false;
+            }
             if (e?.response?.status === 402 && e?.response?.data?.code === 'PACKAGE_REQUIRED') {
                 setLockedPackage(e.response.data.package || 'INVENTORY');
             }
             console.error(e);
+            return false;
         } finally {
             setLoading(false);
         }
@@ -53,6 +76,15 @@ const PortalSupplierDashboard: React.FC = () => {
     }, [uuid]);
 
     if (loading) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><Spin size="large" tip="Đang tải dữ liệu..." /></div>;
+    if (expiredMessage) {
+        return (
+            <div style={{ maxWidth: 640, margin: '60px auto', padding: '0 16px' }}>
+                <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 2px 12px rgba(0,0,0,0.08)' }}>
+                    <Result status="warning" title="Đường dẫn đã hết hạn" subTitle={expiredMessage} />
+                </Card>
+            </div>
+        );
+    }
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
     if (!data) return <Result status="404" title="404" subTitle="Không tìm thấy dữ liệu hoặc đường dẫn không hợp lệ." />;
 
@@ -84,6 +116,12 @@ const PortalSupplierDashboard: React.FC = () => {
             const res = await axios.get(`${API_URL}/purchasing/supplier-portal/${uuid}/outsourcing-materials/${poId}`);
             setNplData(res.data || []);
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setNplModalOpen(false);
+                setExpiredMessage(expMsg);
+                return;
+            }
             message.error('Không thể tải danh sách NPL');
             setNplData([]);
         }
@@ -91,22 +129,31 @@ const PortalSupplierDashboard: React.FC = () => {
     };
 
     const openQcModal = (item: any) => {
-        setSelectedItemForQc(item);
+        setSelectedItemForQc({ ...item, request: newSupplierRequest('SUBMIT_QC') });
         qcForm.resetFields();
         setQcModalOpen(true);
     };
 
     const handleQcSubmit = async (values: any) => {
+        if (!selectedItemForQc?.po_uuid || !selectedItemForQc?.id) return;
+        const targetPoUuid = selectedItemForQc.po_uuid;
+        const targetItemId = Number(selectedItemForQc.id);
         try {
             setActionLoading(true);
-            await axios.post(`${API_URL}/purchasing/portal/${selectedItemForQc.po_uuid}/action`, {
-                action: 'SUBMIT_QC',
+            const res = await axios.post(`${API_URL}/purchasing/portal/${targetPoUuid}/action`, {
+                ...values,
+                ...selectedItemForQc.request,
                 item_id: selectedItemForQc.id,
-                ...values
             });
+            const hasRemaining = getItemQcRemaining(res.data, targetItemId) !== null;
+            setData((prev: any) => applySupplierActionToPortalData(prev, targetPoUuid, res.data));
+            if (!hasRemaining && Number.isSafeInteger(targetItemId) && targetItemId > 0) {
+                setSyncingQcItemIds((prev) => new Set(prev).add(targetItemId));
+            }
             message.success('Đã gửi yêu cầu QC thành công!');
             setQcModalOpen(false);
-            fetchPortalData();
+            setSelectedItemForQc(null);
+            await fetchPortalData();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Có lỗi xảy ra');
         } finally {
@@ -121,13 +168,8 @@ const PortalSupplierDashboard: React.FC = () => {
         { 
             title: 'Trạng thái', dataIndex: 'status', key: 'status', 
             render: (status: string) => {
-                let color = 'default';
-                if (status === 'CONFIRMED') color = 'blue';
-                if (status === 'ORDERED') color = 'cyan';
-                if (status === 'DELIVERED') color = 'green';
-                if (status === 'COMPLETED') color = 'success';
-                if (status === 'CANCELLED') color = 'red';
-                return <Tag color={color}>{status}</Tag>;
+                const meta = getSupplierPortalPoStatus(status);
+                return <Tag color={meta.color}>{meta.label}</Tag>;
             }
         },
         { 
@@ -162,7 +204,7 @@ const PortalSupplierDashboard: React.FC = () => {
 
     const expandedRowRender = (record: any) => {
         const columns = [
-            { title: 'Hình ảnh', width: 60, render: (_: any, r: any) => { const img = r.product?.image_url || r.material?.image_url; const finalImg = getGoogleDriveImageUrl(img, 'w100'); return finalImg ? <img src={finalImg} alt="img" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4 }} /> : '-'; } },
+            { title: 'Hình ảnh', width: 60, render: (_: any, r: any) => { const img = r.product?.image_url || r.material?.image_url; const finalImg = getGoogleDriveImageUrl(img, 'w100'); return finalImg ? <img src={finalImg} alt="Ảnh sản phẩm" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4 }} /> : '-'; } },
             { title: 'Sản phẩm/NPL', render: (_: any, r: any) => record.type === 'OUTSOURCING' ? r.product?.sku || r.material?.sku || '-' : r.product?.name || r.material?.name || r.description || '-' },
             { title: 'Công đoạn', render: (_: any, r: any) => r.description ? r.description.replace(/^Gia công:\s*/i, '') : '-' },
             { title: 'ĐVT', render: (_: any, r: any) => r.material?.unit || r.product?.unit || 'Cái' },
@@ -174,7 +216,7 @@ const PortalSupplierDashboard: React.FC = () => {
     };
 
     // TABS 2: Items
-    const allItems = pos.filter((po: any) => po.type !== 'POOLED' && po.status !== 'CANCELLED').flatMap((po: any) => (po.items || []).map((item: any) => ({ ...item, po_code: po.po_code, po_status: po.status, po_uuid: po.uuid, po_type: po.type, expected_delivery_date: po.expected_delivery_date })));
+    const allItems = pos.filter((po: any) => po.type !== 'POOLED' && po.status !== 'CANCELLED').flatMap((po: any) => (po.items || []).map((item: any) => ({ ...item, po_code: po.po_code, po_status: po.status, po_uuid: po.uuid, po_type: po.type, expected_delivery_date: po.expected_delivery_date, qc_remaining: getItemQcRemaining(po, item.id) })));
     
     // Tạo danh sách filter cho công đoạn
     const uniqueSteps = Array.from(new Set(allItems.map((i: any) => i.description ? i.description.replace(/^Gia công:\s*/i, '').replace(/\s*\[.*?\]$/, '').trim() : '-').filter((v:any) => v !== '-')));
@@ -187,7 +229,7 @@ const PortalSupplierDashboard: React.FC = () => {
             filters: Array.from(new Set(allItems.map((p: any) => p.expected_delivery_date ? dayjs(p.expected_delivery_date).format('DD/MM/YYYY') : null).filter(Boolean))).map((d: any) => ({ text: d, value: d })),
             onFilter: (value: any, record: any) => record.expected_delivery_date ? dayjs(record.expected_delivery_date).format('DD/MM/YYYY') === value : false
         },
-        { title: 'Hình ảnh', width: 60, render: (_: any, r: any) => { const img = r.product?.image_url || r.material?.image_url; const finalImg = getGoogleDriveImageUrl(img, 'w100'); return finalImg ? <img src={finalImg} alt="img" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4 }} /> : '-'; } },
+        { title: 'Hình ảnh', width: 60, render: (_: any, r: any) => { const img = r.product?.image_url || r.material?.image_url; const finalImg = getGoogleDriveImageUrl(img, 'w100'); return finalImg ? <img src={finalImg} alt="Ảnh sản phẩm" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4 }} /> : '-'; } },
         { 
             title: 'Sản phẩm/NPL', key: 'product_name', render: (_: any, record: any) => {
                 const catName = record.product?.category_link?.outsourcing_category_name;
@@ -224,12 +266,28 @@ const PortalSupplierDashboard: React.FC = () => {
         { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', render: (val: any) => `${Number(val).toLocaleString()} đ` },
         { title: 'Thành tiền', dataIndex: 'subtotal', key: 'subtotal', render: (val: any) => `${Number(val).toLocaleString()} đ` },
         {
-            title: 'Hành động', key: 'action', render: (_: any, record: any) => (
+            title: 'Hành động', key: 'action', fixed: isMobile ? undefined : 'right' as const, render: (_: any, record: any) => {
+                const statusBlocked = ['DRAFT', 'CANCELLED'].includes(record.po_status);
+                const noQuota = record.qc_remaining !== null && record.qc_remaining !== undefined && record.qc_remaining <= 0;
+                const syncingQc = syncingQcItemIds.has(Number(record.id));
+                const reason = statusBlocked
+                    ? 'Đơn hàng ở trạng thái hiện tại không thể gửi QC'
+                    : noQuota
+                        ? 'Đã hết lượt gửi QC. Liên hệ người phụ trách mua hàng để mở thêm.'
+                        : syncingQc
+                            ? 'Chưa đồng bộ được số lượt QC mới. Vui lòng bấm "Làm mới" để thử lại.'
+                            : '';
+                return (
                 <Space>
                     <Button size="small" icon={<SendOutlined />} onClick={() => window.open(`/portal/po/${record.po_uuid}`, '_blank')} title="Báo cáo tiến độ PO">Báo cáo SX</Button>
-                    <Button size="small" type="dashed" icon={<SafetyCertificateOutlined />} onClick={() => openQcModal(record)} disabled={['DRAFT', 'CANCELLED'].includes(record.po_status)}>Kiểm QC</Button>
+                    <Tooltip title={reason}>
+                        <Button size="small" type="dashed" icon={<SafetyCertificateOutlined />} onClick={() => openQcModal(record)} disabled={statusBlocked || noQuota || syncingQc || actionLoading}>
+                            {record.qc_remaining !== null && record.qc_remaining !== undefined ? `Kiểm QC (${record.qc_remaining})` : 'Kiểm QC'}
+                        </Button>
+                    </Tooltip>
                 </Space>
-            )
+                );
+            }
         }
     ];
 
@@ -279,12 +337,8 @@ const PortalSupplierDashboard: React.FC = () => {
         { 
             title: 'Trạng thái', dataIndex: 'status', key: 'status',
             render: (status: string) => {
-                let color = 'default';
-                if (status === 'PASSED') color = 'success';
-                if (status === 'FAILED') color = 'error';
-                if (status === 'CONDITIONAL') color = 'warning';
-                if (status === 'IN_PROGRESS') color = 'processing';
-                return <Tag color={color}>{status}</Tag>;
+                const meta = getSupplierPortalQcStatus(status);
+                return <Tag color={meta.color}>{meta.label}</Tag>;
             }
         },
         { title: 'SL Kiểm / Nhận', key: 'qty', render: (_: any, r: any) => `${r.inspected_quantity} / ${r.total_quantity}` },
@@ -300,7 +354,7 @@ const PortalSupplierDashboard: React.FC = () => {
                     <Col>
                         <Title level={isMobile ? 4 : 3} style={{ margin: 0, color: '#0050b3' }}>
                             <ShopOutlined style={{ marginRight: 10 }} />
-                            {supplier.name} - Supplier Portal
+                            {supplier.name} — Cổng nhà cung cấp
                         </Title>
                         <Text type="secondary">Mã NCC: <b>{supplier.code}</b></Text>
                     </Col>
@@ -332,7 +386,7 @@ const PortalSupplierDashboard: React.FC = () => {
                     },
                     {
                         key: '2',
-                        label: <span><UnorderedListOutlined /> Danh Sách Items</span>,
+                        label: <span><UnorderedListOutlined /> Danh sách mặt hàng</span>,
                         children: (
                             <Card style={{ borderRadius: 12 }}>
                                 <Table 

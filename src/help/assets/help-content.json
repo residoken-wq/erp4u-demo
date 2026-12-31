@@ -237,12 +237,12 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/pages/PurchasingPage.tsx:670",
-        "frontend/src/pages/PurchasingPage.tsx:1397",
-        "frontend/src/pages/PurchasingPage.tsx:1946",
+        "frontend/src/pages/PurchasingPage.tsx:703",
+        "frontend/src/pages/PurchasingPage.tsx:1430",
+        "frontend/src/pages/PurchasingPage.tsx:1987",
         "frontend/src/components/purchasing/PurchaseReturnListPanel.tsx:208",
         "frontend/src/components/purchasing/PurchaseReturnListPanel.tsx:574",
-        "src/purchasing/purchasing.controller.ts:137",
+        "src/purchasing/purchasing.controller.ts:149",
         "src/inventory/inventory.controller.ts:130",
         "src/inventory/inventory.controller.ts:145",
         "src/inventory/purchase-returns.service.ts:2978",
@@ -725,17 +725,17 @@
         "src/finance/cash-flow.service.ts:302",
         "src/finance/finance.controller.ts:132",
         "src/finance/finance.controller.ts:134",
-        "frontend/src/pages/PurchasingPage.tsx:2350",
+        "frontend/src/pages/PurchasingPage.tsx:2405",
         "frontend/src/components/purchasing/POPayments.tsx:204",
         "frontend/src/components/purchasing/POPayments.tsx:212",
         "frontend/src/components/purchasing/POPayments.tsx:429",
         "frontend/src/components/purchasing/POPayments.tsx:443",
         "frontend/src/components/purchasing/POPayments.tsx:566",
-        "src/purchasing/purchasing.controller.ts:82",
+        "src/purchasing/purchasing.controller.ts:94",
         "frontend/src/components/purchasing/POPayments.tsx:49",
         "frontend/src/components/purchasing/POPayments.tsx:532",
         "frontend/src/components/purchasing/POPayments.tsx:544",
-        "src/purchasing/purchasing.controller.ts:88",
+        "src/purchasing/purchasing.controller.ts:100",
         "src/finance/finance.service.ts:487"
       ],
       "related": [
@@ -947,13 +947,13 @@
         "frontend/src/App.tsx:666",
         "frontend/src/pages/PlanningPage.tsx:188",
         "frontend/src/pages/PlanningPage.tsx:535",
-        "frontend/src/pages/PurchasingPage.tsx:869",
-        "frontend/src/pages/PurchasingPage.tsx:1350",
+        "frontend/src/pages/PurchasingPage.tsx:902",
+        "frontend/src/pages/PurchasingPage.tsx:1383",
         "frontend/src/pages/QCPage.tsx:117",
         "frontend/src/pages/InventoryPage.tsx:705",
         "src/planning/planning.controller.ts:162",
         "src/planning/planning.service.ts:537",
-        "src/purchasing/purchasing.controller.ts:76",
+        "src/purchasing/purchasing.controller.ts:88",
         "src/qc/qc.controller.ts:15",
         "src/inventory/inventory.controller.ts:145"
       ],
@@ -1275,7 +1275,7 @@
         "frontend/src/components/hr/EmployeesTab.tsx:104",
         "src/hr/hr.controller.ts:88",
         "src/hr/hr.controller.ts:95",
-        "src/hr/hr.service.ts:47"
+        "src/hr/hr.service.ts:48"
       ],
       "related": [
         "HR-001",
@@ -2813,7 +2813,7 @@
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:109",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:120",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:131",
-        "frontend/src/pages/PurchasingPage.tsx:2437"
+        "frontend/src/pages/PurchasingPage.tsx:2492"
       ],
       "related": [
         "BP-002",
@@ -2866,11 +2866,11 @@
         "frontend/src/App.tsx:640",
         "frontend/src/App.tsx:633",
         "src/inventory/inventory.service.ts:2307",
-        "frontend/src/pages/PurchasingPage.tsx:691",
-        "frontend/src/pages/PurchasingPage.tsx:694",
-        "frontend/src/pages/PurchasingPage.tsx:721",
-        "frontend/src/pages/PurchasingPage.tsx:1946",
-        "frontend/src/pages/PurchasingPage.tsx:2074",
+        "frontend/src/pages/PurchasingPage.tsx:724",
+        "frontend/src/pages/PurchasingPage.tsx:727",
+        "frontend/src/pages/PurchasingPage.tsx:754",
+        "frontend/src/pages/PurchasingPage.tsx:1987",
+        "frontend/src/pages/PurchasingPage.tsx:2129",
         "src/inventory/inventory.controller.ts:146",
         "src/inventory/inventory.controller.ts:147"
       ],
@@ -2924,10 +2924,10 @@
       "evidence": [
         "frontend/src/App.tsx:632",
         "frontend/src/App.tsx:640",
-        "frontend/src/pages/PurchasingPage.tsx:649",
-        "src/purchasing/purchasing.controller.ts:82",
-        "src/purchasing/purchasing.controller.ts:83",
-        "src/purchasing/purchasing.service.ts:455"
+        "frontend/src/pages/PurchasingPage.tsx:682",
+        "src/purchasing/purchasing.controller.ts:94",
+        "src/purchasing/purchasing.controller.ts:95",
+        "src/purchasing/purchasing.service.ts:457"
       ],
       "related": [
         "BP-002",
@@ -2990,14 +2990,14 @@
         "frontend/src/App.tsx:643",
         "src/finance/finance.controller.ts:137",
         "src/finance/finance.controller.ts:139",
-        "frontend/src/pages/PurchasingPage.tsx:2339",
+        "frontend/src/pages/PurchasingPage.tsx:2394",
         "frontend/src/components/purchasing/POPayments.tsx:54",
         "frontend/src/components/purchasing/POPayments.tsx:218",
         "frontend/src/components/purchasing/POPayments.tsx:227",
         "frontend/src/components/purchasing/POPayments.tsx:567",
         "frontend/src/components/purchasing/POPayments.tsx:589",
-        "src/purchasing/purchasing.controller.ts:85",
-        "src/purchasing/purchasing.controller.ts:107"
+        "src/purchasing/purchasing.controller.ts:97",
+        "src/purchasing/purchasing.controller.ts:119"
       ],
       "related": [
         "FIN-013",
@@ -3767,7 +3767,7 @@
         "frontend/src/components/hr/LeaveTab.tsx:255",
         "src/hr/hr.controller.ts:160",
         "src/hr/hr.controller.ts:235",
-        "src/hr/hr.service.ts:358"
+        "src/hr/hr.service.ts:359"
       ],
       "related": [
         "HR-011",
@@ -3829,9 +3829,9 @@
         "frontend/src/components/hr/PayslipTab.tsx:347",
         "frontend/src/components/hr/PayslipTab.tsx:424",
         "frontend/src/utils/payslipHelpers.ts:124",
-        "src/hr/hr.service.ts:1022",
-        "src/hr/hr.service.ts:1229",
-        "src/hr/hr.service.ts:1557",
+        "src/hr/hr.service.ts:1023",
+        "src/hr/hr.service.ts:1230",
+        "src/hr/hr.service.ts:1558",
         "src/hr/hr.controller.ts:109",
         "src/hr/hr.controller.ts:291",
         "src/hr/hr.controller.ts:306"
@@ -4281,8 +4281,8 @@
       },
       "evidence": [
         "src/hr/hr.controller.ts:456",
-        "src/hr/hr.service.ts:1144",
-        "src/hr/hr.service.ts:1190",
+        "src/hr/hr.service.ts:1145",
+        "src/hr/hr.service.ts:1191",
         "frontend/src/components/hr/RecruitmentTab.tsx:571"
       ],
       "related": [
@@ -6752,9 +6752,9 @@
       "evidence": [
         "frontend/src/App.tsx:621",
         "frontend/src/App.tsx:352",
-        "frontend/src/pages/PurchasingPage.tsx:234",
-        "frontend/src/pages/PurchasingPage.tsx:638",
-        "src/purchasing/purchasing.controller.ts:31",
+        "frontend/src/pages/PurchasingPage.tsx:241",
+        "frontend/src/pages/PurchasingPage.tsx:671",
+        "src/purchasing/purchasing.controller.ts:43",
         "src/inventory/inventory.controller.ts:141"
       ],
       "related": [
@@ -7538,9 +7538,9 @@
         "frontend/src/App.tsx:632",
         "frontend/src/App.tsx:358",
         "frontend/src/App.tsx:640",
-        "frontend/src/pages/PurchasingPage.tsx:769",
-        "frontend/src/pages/PurchasingPage.tsx:1194",
-        "frontend/src/pages/PurchasingPage.tsx:2500",
+        "frontend/src/pages/PurchasingPage.tsx:802",
+        "frontend/src/pages/PurchasingPage.tsx:1227",
+        "frontend/src/pages/PurchasingPage.tsx:2555",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:320",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:325",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:574",
@@ -7548,8 +7548,8 @@
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:755",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:763",
         "src/purchasing/purchasing.controller.ts:18",
-        "src/purchasing/purchasing.controller.ts:82",
-        "src/purchasing/purchasing.controller.ts:125",
+        "src/purchasing/purchasing.controller.ts:94",
+        "src/purchasing/purchasing.controller.ts:137",
         "src/planning/planning.controller.ts:13",
         "src/planning/planning.controller.ts:142",
         "src/planning/planning.service.ts:263"
@@ -7644,21 +7644,21 @@
         "src/planning/pfo-sourcing.service.ts:95",
         "src/planning/pfo-sourcing.service.ts:211",
         "src/planning/pfo-sourcing.service.ts:241",
-        "frontend/src/pages/PurchasingPage.tsx:868",
-        "frontend/src/pages/PurchasingPage.tsx:884",
-        "frontend/src/pages/PurchasingPage.tsx:919",
-        "frontend/src/pages/PurchasingPage.tsx:928",
-        "frontend/src/pages/PurchasingPage.tsx:1170",
-        "frontend/src/pages/PurchasingPage.tsx:1184",
-        "frontend/src/pages/PurchasingPage.tsx:1185",
-        "frontend/src/pages/PurchasingPage.tsx:1187",
-        "frontend/src/pages/PurchasingPage.tsx:1188",
-        "frontend/src/pages/PurchasingPage.tsx:1357",
+        "frontend/src/pages/PurchasingPage.tsx:901",
+        "frontend/src/pages/PurchasingPage.tsx:917",
+        "frontend/src/pages/PurchasingPage.tsx:952",
+        "frontend/src/pages/PurchasingPage.tsx:961",
+        "frontend/src/pages/PurchasingPage.tsx:1203",
+        "frontend/src/pages/PurchasingPage.tsx:1217",
+        "frontend/src/pages/PurchasingPage.tsx:1218",
+        "frontend/src/pages/PurchasingPage.tsx:1220",
+        "frontend/src/pages/PurchasingPage.tsx:1221",
+        "frontend/src/pages/PurchasingPage.tsx:1390",
         "src/purchasing/purchasing.controller.ts:18",
-        "src/purchasing/purchasing.controller.ts:31",
-        "src/purchasing/purchasing.controller.ts:71",
-        "src/purchasing/purchasing.controller.ts:76",
-        "src/purchasing/purchasing.service.ts:1632"
+        "src/purchasing/purchasing.controller.ts:43",
+        "src/purchasing/purchasing.controller.ts:83",
+        "src/purchasing/purchasing.controller.ts:88",
+        "src/purchasing/purchasing.service.ts:1649"
       ],
       "related": [
         "INV-009",
@@ -7691,8 +7691,8 @@
         {
           "image": "/help/screenshots/INV-010-step-01-vi.png",
           "title": "1. Chọn PO nguồn và tạo PO gộp",
-          "description": "Trên giao diện máy tính, mở “Mua NPL” (hoặc “Gia công”) rồi tích chọn các PO nháp, hoặc chọn từ “Tổng Hợp Nhu Cầu NPL” / “Tổng Hợp Nhu Cầu GC”. Chỉ gộp được các PO ở trạng thái nháp (DRAFT), cùng loại và cùng một nhà cung cấp; không gộp chung NPL với gia công. Bấm “Gộp PO” hoặc “+ Tạo PO Gộp”, chọn Công ty Test 01 trong hộp thoại “Chọn Nhà Cung Cấp cho PO” và xác nhận. Sau thông báo “Gộp PO thành công!”, mở mã mới trong tab “PO Gộp”.",
-          "warning": "Hệ thống chặn gộp các PO khác nhà cung cấp hoặc PO đã qua trạng thái nháp."
+          "description": "Trên giao diện máy tính, mở “Mua NPL” (hoặc “Gia Công”) rồi tích chọn các PO nháp, hoặc chọn từ “Tổng Hợp Nhu Cầu NPL” / “Tổng Hợp Nhu Cầu GC”. Có thể dùng ô “Tìm PO...”, lọc “Nhà cung cấp”, đổi cỡ trang 20/50/100 và tích chọn PO qua nhiều trang; nếu PO vừa đổi trạng thái, hệ thống tự bỏ chọn và báo mã đơn đó. Chỉ gộp được các PO ở trạng thái nháp (DRAFT), cùng loại và cùng một nhà cung cấp; không gộp chung NPL với gia công. Bấm “Gộp PO” hoặc “+ Tạo PO Gộp”, chọn Công ty Test 01 trong hộp thoại “Chọn Nhà Cung Cấp cho PO” và xác nhận. Sau thông báo “Gộp PO thành công!”, mở mã mới trong tab “PO Gộp”.",
+          "warning": "Hệ thống chặn gộp các PO khác nhà cung cấp hoặc PO đã qua trạng thái nháp. Nếu chọn nhiều PO nháp để bấm “Xóa PO”, các đơn không xóa được (ví dụ đã đổi trạng thái) sẽ được liệt kê rõ mã PO và lý do."
         },
         {
           "image": "/help/screenshots/INV-010-step-02-vi.png",
@@ -7740,26 +7740,26 @@
         "frontend/src/App.tsx:358",
         "frontend/src/App.tsx:505",
         "frontend/src/App.tsx:640",
-        "frontend/src/pages/PurchasingPage.tsx:756",
-        "frontend/src/pages/PurchasingPage.tsx:1413",
-        "frontend/src/pages/PortalPurchasePage.tsx:19",
-        "frontend/src/pages/PortalPurchasePage.tsx:20",
-        "frontend/src/pages/PortalPurchasePage.tsx:56",
-        "frontend/src/pages/PortalPurchasePage.tsx:75",
-        "frontend/src/pages/PortalPurchasePage.tsx:266",
-        "frontend/src/pages/PortalPurchasePage.tsx:268",
-        "frontend/src/pages/PortalPurchasePage.tsx:270",
-        "frontend/src/pages/PortalPurchasePage.tsx:273",
-        "frontend/src/pages/PortalPurchasePage.tsx:506",
-        "frontend/src/pages/PortalPurchasePage.tsx:511",
+        "frontend/src/pages/PurchasingPage.tsx:789",
+        "frontend/src/pages/PurchasingPage.tsx:1446",
+        "frontend/src/pages/PortalPurchasePage.tsx:26",
+        "frontend/src/pages/PortalPurchasePage.tsx:27",
+        "frontend/src/pages/PortalPurchasePage.tsx:72",
+        "frontend/src/pages/PortalPurchasePage.tsx:100",
+        "frontend/src/pages/PortalPurchasePage.tsx:335",
+        "frontend/src/pages/PortalPurchasePage.tsx:337",
+        "frontend/src/pages/PortalPurchasePage.tsx:339",
+        "frontend/src/pages/PortalPurchasePage.tsx:342",
+        "frontend/src/pages/PortalPurchasePage.tsx:574",
+        "frontend/src/pages/PortalPurchasePage.tsx:579",
         "src/purchasing/purchasing.controller.ts:18",
-        "src/purchasing/purchasing.controller.ts:82",
-        "src/purchasing/purchasing.controller.ts:145",
-        "src/purchasing/purchasing.controller.ts:150",
-        "src/purchasing/purchasing.service.ts:1311",
-        "src/purchasing/purchasing.service.ts:1356",
-        "src/purchasing/purchasing.service.ts:1362",
-        "src/purchasing/purchasing.service.ts:1366"
+        "src/purchasing/purchasing.controller.ts:94",
+        "src/purchasing/purchasing.controller.ts:157",
+        "src/purchasing/purchasing.controller.ts:162",
+        "src/purchasing/purchasing.service.ts:1328",
+        "src/purchasing/purchasing.service.ts:1373",
+        "src/purchasing/purchasing.service.ts:1379",
+        "src/purchasing/purchasing.service.ts:1383"
       ],
       "related": [
         "INV-010",
@@ -7784,12 +7784,17 @@
         {
           "image": "/help/screenshots/INV-011-step-01-vi.png",
           "title": "1. Lấy liên kết của PO",
-          "description": "Nhân viên mua hàng mở mã PO, chọn “Copy Link Portal” và chuyển liên kết cho nhà cung cấp của PO. Nhà cung cấp mở liên kết riêng của chứng từ."
+          "description": "Nhân viên mua hàng mở chi tiết PO, bấm “Link cổng PO” → “Sao chép link” rồi gửi cho nhà cung cấp. Link của đơn đang thực hiện dùng được đến khi đơn hoàn tất (sau khi giao đủ, hoàn tất hoặc hủy, link hết hạn khi đã quá 180 ngày từ lúc tạo). Người có quyền sửa mua hàng có thể chọn “Tạo link mới” trong cùng menu; khi xác nhận, link cũ mất hiệu lực ngay.",
+          "warning": "Khi mở link đã hết hạn, trang cổng hiển thị màn hình “Đường dẫn đã hết hạn” và hướng dẫn liên hệ người phụ trách mua hàng để nhận link mới."
         },
         {
           "image": "/help/screenshots/INV-011-step-02-vi.png",
           "title": "2. Xác nhận hoặc từ chối",
           "description": "Khi có nút “Xác nhận đơn hàng”, nhà cung cấp kiểm tra đơn và chọn “Xác nhận” trong hộp thoại. Portal hiển thị “Đã xác nhận” (CONFIRMED). Nếu từ chối, chọn “Từ chối”, nhập “Lý do từ chối” bắt buộc và chọn “Xác nhận từ chối”. PO chuyển CANCELLED."
+        },
+        {
+          "title": "3. Gửi QC trên trang tổng nhà cung cấp",
+          "description": "Nhà cung cấp gửi kết quả QC tại trang tổng của nhà cung cấp (bấm “Kiểm QC” trên dòng mặt hàng rồi chọn “Gửi kết quả QC”), không gửi ở trang chi tiết từng đơn PO. Mỗi mặt hàng trên một đơn được gửi QC tối đa 5 lần; hết lượt cần liên hệ người phụ trách mua hàng mở thêm."
         }
       ]
     },
@@ -7826,31 +7831,31 @@
         "frontend/src/App.tsx:607",
         "src/inventory/inventory.service.ts:1127",
         "src/inventory/inventory.service.ts:1193",
-        "frontend/src/pages/PurchasingPage.tsx:234",
-        "frontend/src/pages/PurchasingPage.tsx:495",
-        "frontend/src/pages/PurchasingPage.tsx:638",
-        "frontend/src/pages/PurchasingPage.tsx:756",
-        "frontend/src/pages/PurchasingPage.tsx:758",
-        "frontend/src/pages/PurchasingPage.tsx:756",
-        "frontend/src/pages/PurchasingPage.tsx:1184",
-        "frontend/src/pages/PurchasingPage.tsx:1185",
-        "frontend/src/pages/PurchasingPage.tsx:1472",
-        "frontend/src/pages/PurchasingPage.tsx:1486",
-        "frontend/src/pages/PurchasingPage.tsx:1518",
-        "frontend/src/pages/PurchasingPage.tsx:2023",
+        "frontend/src/pages/PurchasingPage.tsx:241",
+        "frontend/src/pages/PurchasingPage.tsx:528",
+        "frontend/src/pages/PurchasingPage.tsx:671",
+        "frontend/src/pages/PurchasingPage.tsx:789",
+        "frontend/src/pages/PurchasingPage.tsx:791",
+        "frontend/src/pages/PurchasingPage.tsx:789",
+        "frontend/src/pages/PurchasingPage.tsx:1217",
+        "frontend/src/pages/PurchasingPage.tsx:1218",
+        "frontend/src/pages/PurchasingPage.tsx:1505",
+        "frontend/src/pages/PurchasingPage.tsx:1519",
+        "frontend/src/pages/PurchasingPage.tsx:1559",
+        "frontend/src/pages/PurchasingPage.tsx:2078",
         "src/purchasing/purchasing.controller.ts:18",
-        "src/purchasing/purchasing.controller.ts:31",
-        "src/purchasing/purchasing.controller.ts:82",
+        "src/purchasing/purchasing.controller.ts:43",
+        "src/purchasing/purchasing.controller.ts:94",
         "src/inventory/inventory.controller.ts:158",
         "src/purchasing/purchasing.controller.ts:12",
         "src/purchasing/purchasing.controller.ts:28",
-        "src/purchasing/purchasing.controller.ts:79",
+        "src/purchasing/purchasing.controller.ts:91",
         "src/inventory/inventory.controller.ts:142",
-        "frontend/src/pages/PurchasingPage.tsx:758",
-        "frontend/src/pages/PurchasingPage.tsx:1456",
-        "frontend/src/pages/PurchasingPage.tsx:1496",
-        "src/purchasing/purchasing.service.ts:675",
-        "src/purchasing/purchasing.service.ts:693"
+        "frontend/src/pages/PurchasingPage.tsx:791",
+        "frontend/src/pages/PurchasingPage.tsx:1489",
+        "frontend/src/pages/PurchasingPage.tsx:1537",
+        "src/purchasing/purchasing.service.ts:678",
+        "src/purchasing/purchasing.service.ts:696"
       ],
       "related": [
         "INV-010",
@@ -7881,12 +7886,12 @@
         {
           "image": "/help/screenshots/INV-012-step-01-vi.png",
           "title": "1. Tìm PO và đọc trạng thái",
-          "description": "Trong “Đơn Mua Hàng & GC”, mở “Mua NPL” (di động: “NPL”) hoặc “Tất cả PO” (di động: “Tất cả”). Tìm mã PO Test 01, đọc cột “Trạng thái” và bấm mã PO hoặc “Xem”."
+          "description": "Trong “Đơn Mua Hàng & GC”, mở “Mua NPL” (di động: “NPL”) hoặc “Tất cả PO” (di động: “Tất cả”). Danh sách hiển thị theo trang 20, 50 hoặc 100 đơn; dùng ô “Tìm PO...” (di động: “Tìm...”) và bộ lọc “Nhà cung cấp” (ở tab “Mua NPL” và “Gia Công”) để lọc đơn. Có thể chọn PO nháp qua nhiều trang để bấm “Gộp PO” hoặc “Xóa PO”; PO đổi trạng thái sẽ tự bỏ chọn, và khi xóa nhiều PO hệ thống báo rõ PO nào không xóa được kèm lý do. Bấm mã PO hoặc “Xem” để mở chi tiết."
         },
         {
           "image": "/help/screenshots/INV-012-step-02-vi.png",
           "title": "2. So sánh thông tin đặt và giao",
-          "description": "Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.",
+          "description": "Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Ở bảng hàng hóa (trừ PO gộp), cột “Lượt QC” hiện số lượt nhà cung cấp còn được gửi QC; người có quyền sửa mua hàng có thể bấm “Mở thêm lượt” để cấp thêm 1–5 lượt rồi bấm “Xác nhận”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.",
           "warning": "Kho chỉ xác nhận nhập kho được khi PO đang ở trạng thái Đã xác nhận (CONFIRMED), Đã đặt hàng (ORDERED) hoặc Giao 1 phần (PARTIAL_DELIVERED). PO Nháp, Đã gửi, Đã giao đủ, Hoàn thành hoặc Đã hủy sẽ bị khóa xác nhận nhập kho."
         },
         {
@@ -7996,16 +8001,16 @@
         "src/inventory/inventory.service.ts:1070",
         "src/inventory/inventory.service.ts:1127",
         "src/inventory/inventory.service.ts:1193",
-        "frontend/src/pages/PurchasingPage.tsx:756",
-        "frontend/src/pages/PurchasingPage.tsx:965",
-        "frontend/src/pages/PurchasingPage.tsx:1038",
-        "frontend/src/pages/PurchasingPage.tsx:1058",
-        "frontend/src/pages/PurchasingPage.tsx:1058",
-        "frontend/src/pages/PurchasingPage.tsx:1405",
-        "frontend/src/pages/PurchasingPage.tsx:2023",
-        "frontend/src/pages/PurchasingPage.tsx:1946",
-        "frontend/src/pages/PurchasingPage.tsx:691",
-        "frontend/src/pages/PurchasingPage.tsx:694",
+        "frontend/src/pages/PurchasingPage.tsx:789",
+        "frontend/src/pages/PurchasingPage.tsx:998",
+        "frontend/src/pages/PurchasingPage.tsx:1071",
+        "frontend/src/pages/PurchasingPage.tsx:1091",
+        "frontend/src/pages/PurchasingPage.tsx:1091",
+        "frontend/src/pages/PurchasingPage.tsx:1438",
+        "frontend/src/pages/PurchasingPage.tsx:2078",
+        "frontend/src/pages/PurchasingPage.tsx:1987",
+        "frontend/src/pages/PurchasingPage.tsx:724",
+        "frontend/src/pages/PurchasingPage.tsx:727",
         "frontend/src/pages/InventoryPage.tsx:722",
         "frontend/src/pages/InventoryPage.tsx:1581",
         "frontend/src/pages/InventoryPage.tsx:1952",
@@ -8017,17 +8022,17 @@
         "src/inventory/inventory.controller.ts:152",
         "src/inventory/inventory.controller.ts:161",
         "src/purchasing/purchasing.controller.ts:18",
-        "src/purchasing/purchasing.controller.ts:82",
-        "frontend/src/pages/PurchasingPage.tsx:756",
-        "frontend/src/pages/PurchasingPage.tsx:952",
-        "frontend/src/pages/PurchasingPage.tsx:1025",
-        "frontend/src/pages/PurchasingPage.tsx:1030",
-        "frontend/src/pages/PurchasingPage.tsx:1035",
-        "frontend/src/pages/PurchasingPage.tsx:1379",
-        "frontend/src/pages/PurchasingPage.tsx:1979",
-        "frontend/src/pages/PurchasingPage.tsx:1986",
-        "frontend/src/pages/PurchasingPage.tsx:684",
-        "frontend/src/pages/PurchasingPage.tsx:684",
+        "src/purchasing/purchasing.controller.ts:94",
+        "frontend/src/pages/PurchasingPage.tsx:789",
+        "frontend/src/pages/PurchasingPage.tsx:985",
+        "frontend/src/pages/PurchasingPage.tsx:1058",
+        "frontend/src/pages/PurchasingPage.tsx:1063",
+        "frontend/src/pages/PurchasingPage.tsx:1068",
+        "frontend/src/pages/PurchasingPage.tsx:1412",
+        "frontend/src/pages/PurchasingPage.tsx:2034",
+        "frontend/src/pages/PurchasingPage.tsx:2041",
+        "frontend/src/pages/PurchasingPage.tsx:717",
+        "frontend/src/pages/PurchasingPage.tsx:717",
         "frontend/src/pages/InventoryPage.tsx:705",
         "frontend/src/pages/InventoryPage.tsx:1530",
         "frontend/src/pages/InventoryPage.tsx:1894",
@@ -8039,10 +8044,10 @@
         "src/inventory/inventory.controller.ts:136",
         "src/inventory/inventory.controller.ts:145",
         "src/purchasing/purchasing.controller.ts:12",
-        "src/purchasing/purchasing.controller.ts:79",
-        "frontend/src/pages/PurchasingPage.tsx:1397",
-        "frontend/src/pages/PurchasingPage.tsx:670",
-        "frontend/src/pages/PurchasingPage.tsx:675"
+        "src/purchasing/purchasing.controller.ts:91",
+        "frontend/src/pages/PurchasingPage.tsx:1430",
+        "frontend/src/pages/PurchasingPage.tsx:703",
+        "frontend/src/pages/PurchasingPage.tsx:708"
       ],
       "related": [
         "INV-012",
@@ -8069,7 +8074,8 @@
         {
           "image": "/help/screenshots/INV-013-step-01-vi.png",
           "title": "1. Tạo phiếu nhập nháp từ PO",
-          "description": "Nếu có quyền cập nhật đơn mua hoặc tạo phiếu kho, mở PO NPL đã xác nhận, đã đặt hàng hoặc đã giao một phần rồi bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này."
+          "description": "Nếu có quyền cập nhật đơn mua hoặc tạo phiếu kho, mở PO NPL đã xác nhận, đã đặt hàng hoặc đã giao một phần rồi bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này.",
+          "tip": "Trên danh sách PO, có thể tìm bằng ô “Tìm PO...”, lọc “Nhà cung cấp” (ở tab “Mua NPL” / “Gia Công”), chọn số dòng mỗi trang 20/50/100 và tích chọn PO nháp qua nhiều trang để gộp/xóa (PO đổi trạng thái tự bỏ chọn; xóa nhiều PO báo rõ đơn không xóa được). Trong chi tiết PO (trừ PO gộp), cột “Lượt QC” cho xem số lượt gửi QC còn lại và người có quyền sửa mua hàng bấm “Mở thêm lượt” để thêm 1–5 lượt."
         },
         {
           "image": "/help/screenshots/INV-013-step-02-vi.png",
@@ -8128,10 +8134,10 @@
         "src/inventory/inventory.service.ts:2660",
         "src/inventory/inventory.service.ts:2680",
         "src/inventory/inventory.service.ts:4231",
-        "frontend/src/pages/PurchasingPage.tsx:756",
-        "frontend/src/pages/PurchasingPage.tsx:966",
-        "frontend/src/pages/PurchasingPage.tsx:1058",
-        "frontend/src/pages/PurchasingPage.tsx:1406",
+        "frontend/src/pages/PurchasingPage.tsx:789",
+        "frontend/src/pages/PurchasingPage.tsx:999",
+        "frontend/src/pages/PurchasingPage.tsx:1091",
+        "frontend/src/pages/PurchasingPage.tsx:1439",
         "frontend/src/pages/InventoryPage.tsx:739",
         "frontend/src/pages/InventoryPage.tsx:1632",
         "frontend/src/pages/InventoryPage.tsx:2000",
@@ -8142,8 +8148,8 @@
         "src/inventory/inventory.controller.ts:168",
         "src/inventory/inventory.controller.ts:177",
         "src/purchasing/purchasing.controller.ts:21",
-        "src/purchasing/purchasing.controller.ts:85",
-        "frontend/src/pages/PurchasingPage.tsx:670"
+        "src/purchasing/purchasing.controller.ts:97",
+        "frontend/src/pages/PurchasingPage.tsx:703"
       ],
       "related": [
         "INV-013",
@@ -8731,7 +8737,7 @@
         "date": "2026-12-25"
       },
       "evidence": [
-        "frontend/src/pages/PurchasingPage.tsx:2058",
+        "frontend/src/pages/PurchasingPage.tsx:2113",
         "frontend/src/pages/InventoryPage.tsx:1479",
         "frontend/src/pages/InventoryPage.tsx:1918",
         "frontend/src/components/purchasing/CreatePurchaseReturnModal.tsx:467",
@@ -9981,13 +9987,13 @@
       "evidence": [
         "frontend/src/App.tsx:632",
         "frontend/src/App.tsx:640",
-        "frontend/src/pages/PurchasingPage.tsx:769",
+        "frontend/src/pages/PurchasingPage.tsx:802",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:313",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:568",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:751",
         "src/inventory/inventory.controller.ts:267",
-        "src/purchasing/purchasing.controller.ts:31",
-        "src/purchasing/purchasing.controller.ts:125",
+        "src/purchasing/purchasing.controller.ts:43",
+        "src/purchasing/purchasing.controller.ts:137",
         "src/planning/planning.controller.ts:13",
         "src/planning/planning.controller.ts:142",
         "src/planning/planning.controller.ts:143",
@@ -10136,23 +10142,23 @@
         "date": "2026-12-07"
       },
       "evidence": [
-        "src/purchasing/purchasing.service.ts:761",
-        "src/purchasing/purchasing.service.ts:775",
+        "src/purchasing/purchasing.service.ts:764",
+        "src/purchasing/purchasing.service.ts:778",
         "src/inventory/inventory.service.ts:3296",
         "src/inventory/inventory.service.ts:3304",
         "src/inventory/inventory.service.ts:2569",
         "frontend/src/App.tsx:632",
         "frontend/src/App.tsx:640",
         "frontend/src/App.tsx:633",
-        "frontend/src/pages/PurchasingPage.tsx:769",
+        "frontend/src/pages/PurchasingPage.tsx:802",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:170",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:204",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:213",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:376",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:424",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:704",
-        "src/purchasing/purchasing.controller.ts:106",
-        "src/purchasing/purchasing.controller.ts:125",
+        "src/purchasing/purchasing.controller.ts:118",
+        "src/purchasing/purchasing.controller.ts:137",
         "src/inventory/inventory.controller.ts:225",
         "src/inventory/inventory.controller.ts:267",
         "src/inventory/inventory.controller.ts:282",
@@ -10333,17 +10339,17 @@
         "src/inventory/inventory.service.ts:1344",
         "src/inventory/inventory.service.ts:1127",
         "src/inventory/inventory.service.ts:1193",
-        "frontend/src/pages/PurchasingPage.tsx:756",
-        "frontend/src/pages/PurchasingPage.tsx:965",
-        "frontend/src/pages/PurchasingPage.tsx:971",
-        "frontend/src/pages/PurchasingPage.tsx:1058",
-        "frontend/src/pages/PurchasingPage.tsx:1405",
+        "frontend/src/pages/PurchasingPage.tsx:789",
+        "frontend/src/pages/PurchasingPage.tsx:998",
+        "frontend/src/pages/PurchasingPage.tsx:1004",
+        "frontend/src/pages/PurchasingPage.tsx:1091",
+        "frontend/src/pages/PurchasingPage.tsx:1438",
         "frontend/src/pages/InventoryPage.tsx:722",
         "frontend/src/pages/InventoryPage.tsx:1581",
         "frontend/src/pages/InventoryPage.tsx:1952",
         "frontend/src/pages/InventoryPage.tsx:2229",
-        "src/purchasing/purchasing.controller.ts:31",
-        "src/purchasing/purchasing.controller.ts:82",
+        "src/purchasing/purchasing.controller.ts:43",
+        "src/purchasing/purchasing.controller.ts:94",
         "src/inventory/inventory.controller.ts:146",
         "src/inventory/inventory.controller.ts:152",
         "src/inventory/inventory.controller.ts:161",
@@ -10351,11 +10357,11 @@
         "src/inventory/inventory.controller.ts:136",
         "src/inventory/inventory.controller.ts:145",
         "src/purchasing/purchasing.controller.ts:28",
-        "src/purchasing/purchasing.controller.ts:79",
-        "frontend/src/pages/PurchasingPage.tsx:1397",
-        "frontend/src/pages/PurchasingPage.tsx:1456",
-        "src/purchasing/purchasing.service.ts:675",
-        "frontend/src/pages/PurchasingPage.tsx:670"
+        "src/purchasing/purchasing.controller.ts:91",
+        "frontend/src/pages/PurchasingPage.tsx:1430",
+        "frontend/src/pages/PurchasingPage.tsx:1489",
+        "src/purchasing/purchasing.service.ts:678",
+        "frontend/src/pages/PurchasingPage.tsx:703"
       ],
       "related": [
         "PRD-018",
@@ -10438,7 +10444,7 @@
         "src/qc/qc.controller.ts:21",
         "src/qc/qc.controller.ts:51",
         "src/qc/qc.controller.ts:71",
-        "src/purchasing/purchasing.controller.ts:31",
+        "src/purchasing/purchasing.controller.ts:43",
         "src/qc/qc.service.ts:93"
       ],
       "related": [
@@ -12420,7 +12426,7 @@
         "src/qc/qc.controller.ts:51",
         "src/qc/qc.controller.ts:58",
         "src/qc/qc.controller.ts:64",
-        "src/purchasing/purchasing.controller.ts:31",
+        "src/purchasing/purchasing.controller.ts:43",
         "src/qc/qc.service.ts:133"
       ],
       "related": [
@@ -13357,8 +13363,8 @@
         "src/finance/finance.controller.ts:99",
         "src/finance/finance.controller.ts:132",
         "src/finance/finance.controller.ts:140",
-        "frontend/src/pages/PurchasingPage.tsx:495",
-        "frontend/src/pages/PurchasingPage.tsx:2350",
+        "frontend/src/pages/PurchasingPage.tsx:528",
+        "frontend/src/pages/PurchasingPage.tsx:2405",
         "frontend/src/components/purchasing/POPayments.tsx:49",
         "frontend/src/components/purchasing/POPayments.tsx:53",
         "frontend/src/components/purchasing/POPayments.tsx:191",
@@ -13368,15 +13374,15 @@
         "frontend/src/components/purchasing/POPayments.tsx:595",
         "frontend/src/components/purchasing/POPayments.tsx:601",
         "src/purchasing/purchasing.controller.ts:18",
-        "src/purchasing/purchasing.controller.ts:82",
+        "src/purchasing/purchasing.controller.ts:94",
         "src/finance/finance.service.ts:486",
-        "frontend/src/pages/SuppliersPage.tsx:424",
-        "frontend/src/pages/SuppliersPage.tsx:541",
-        "frontend/src/pages/SuppliersPage.tsx:764",
-        "frontend/src/pages/SuppliersPage.tsx:794",
-        "frontend/src/pages/SuppliersPage.tsx:844",
+        "frontend/src/pages/SuppliersPage.tsx:466",
+        "frontend/src/pages/SuppliersPage.tsx:583",
+        "frontend/src/pages/SuppliersPage.tsx:806",
+        "frontend/src/pages/SuppliersPage.tsx:836",
+        "frontend/src/pages/SuppliersPage.tsx:886",
         "src/suppliers/suppliers.controller.ts:25",
-        "frontend/src/pages/PurchasingPage.tsx:756"
+        "frontend/src/pages/PurchasingPage.tsx:789"
       ],
       "related": [
         "FIN-008",
@@ -13574,9 +13580,9 @@
         "src/planning/pfo-sourcing.service.ts:150",
         "src/planning/pfo-sourcing.service.ts:183",
         "src/planning/pfo-sourcing.service.ts:189",
-        "frontend/src/pages/PurchasingPage.tsx:769",
-        "frontend/src/pages/PurchasingPage.tsx:1194",
-        "frontend/src/pages/PurchasingPage.tsx:2500",
+        "frontend/src/pages/PurchasingPage.tsx:802",
+        "frontend/src/pages/PurchasingPage.tsx:1227",
+        "frontend/src/pages/PurchasingPage.tsx:2555",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:146",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:170",
         "frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:173",
@@ -13592,8 +13598,8 @@
         "src/inventory/inventory.controller.ts:282",
         "src/inventory/inventory.controller.ts:289",
         "src/purchasing/purchasing.controller.ts:18",
-        "src/purchasing/purchasing.controller.ts:31",
-        "src/purchasing/purchasing.controller.ts:125",
+        "src/purchasing/purchasing.controller.ts:43",
+        "src/purchasing/purchasing.controller.ts:137",
         "src/common/utils/production-bom.ts:8",
         "src/common/utils/production-order-status.util.ts:134",
         "src/production/production.service.ts:542",
@@ -17039,14 +17045,14 @@
         "date": "2026-12-08"
       },
       "evidence": [
-        "frontend/src/pages/SuppliersPage.tsx:277",
+        "frontend/src/pages/SuppliersPage.tsx:299",
         "frontend/src/App.tsx:604",
         "frontend/src/App.tsx:612",
-        "frontend/src/pages/SuppliersPage.tsx:65",
-        "frontend/src/pages/SuppliersPage.tsx:111",
-        "frontend/src/pages/SuppliersPage.tsx:487",
-        "frontend/src/pages/SuppliersPage.tsx:579",
-        "frontend/src/pages/SuppliersPage.tsx:591",
+        "frontend/src/pages/SuppliersPage.tsx:72",
+        "frontend/src/pages/SuppliersPage.tsx:118",
+        "frontend/src/pages/SuppliersPage.tsx:529",
+        "frontend/src/pages/SuppliersPage.tsx:621",
+        "frontend/src/pages/SuppliersPage.tsx:633",
         "src/suppliers/suppliers.controller.ts:19",
         "src/suppliers/suppliers.controller.ts:25"
       ],
@@ -17082,6 +17088,10 @@
           "warning": "Ở cột “Đối trừ trả hàng”, “Chưa xác định trạng thái hoàn tiền” nghĩa là dữ liệu hoàn tiền chưa tải được do thiếu gói hoặc quyền. Rê chuột lên thông báo để xem lý do và nhờ quản trị viên tenant kiểm tra gói hoặc quyền xem của nhóm.",
           "description": "Nhập “Mã NCC” NCC-TEST-01 và “Tên Nhà Cung Cấp” Công ty Test 01. Có thể điền “SĐT Liên hệ” 0900000001, “Email” test01@example.com và thông tin pháp nhân nếu cần. Bấm “Lưu Thông Tin” và kiểm tra dòng mới trong danh sách.",
           "tip": "Trong “Lịch sử Giao Dịch”, người thiếu quyền xem Mua hàng có thể dùng “Tra cứu PO” theo mã đơn hoặc tên nhà cung cấp để xem mã và trạng thái. Lịch sử đơn mua kèm số tiền cần quyền xem Mua hàng."
+        },
+        {
+          "title": "3. Sao chép và tạo lại link cổng NCC",
+          "description": "Trên dòng nhà cung cấp trong “Nhà cung cấp (NPL)”, bấm nút hình mắt xích “Link cổng NCC”. Menu hiện hạn dùng của link và mục “Sao chép link” để gửi nhà cung cấp; nếu chưa có link, người có quyền sửa chọn “Tạo link”. Link dùng được 180 ngày kể từ lúc tạo. Khi cần đổi hoặc link đã hết hạn (nút chuyển màu đỏ), người có quyền sửa chọn “Tạo link mới” rồi xác nhận; link cũ mất hiệu lực ngay."
         }
       ]
     },
@@ -17113,14 +17123,14 @@
       "evidence": [
         "frontend/src/App.tsx:604",
         "frontend/src/App.tsx:612",
-        "frontend/src/pages/SuppliersPage.tsx:92",
-        "frontend/src/pages/SuppliersPage.tsx:170",
+        "frontend/src/pages/SuppliersPage.tsx:99",
         "frontend/src/pages/SuppliersPage.tsx:177",
-        "frontend/src/pages/SuppliersPage.tsx:311",
-        "frontend/src/pages/SuppliersPage.tsx:619",
-        "frontend/src/pages/SuppliersPage.tsx:632",
+        "frontend/src/pages/SuppliersPage.tsx:184",
+        "frontend/src/pages/SuppliersPage.tsx:333",
+        "frontend/src/pages/SuppliersPage.tsx:661",
+        "frontend/src/pages/SuppliersPage.tsx:674",
         "src/suppliers/suppliers.controller.ts:35",
-        "src/suppliers/suppliers.controller.ts:75",
+        "src/suppliers/suppliers.controller.ts:81",
         "src/materials/materials.controller.ts:10"
       ],
       "related": [
@@ -17144,7 +17154,8 @@
         {
           "image": "/help/screenshots/COR-016-step-01-vi.webp",
           "title": "1. Mở bảng giá",
-          "description": "Trong “Nhà cung cấp (NPL)”, tìm Công ty Test 01 và chọn “Bảng giá”. Chuẩn bị mã nguyên liệu đã có trong danh mục."
+          "description": "Trong “Nhà cung cấp (NPL)”, tìm Công ty Test 01 và chọn “Bảng giá”. Chuẩn bị mã nguyên liệu đã có trong danh mục.",
+          "tip": "Ngay tại cột thao tác của nhà cung cấp có nút “Link cổng NCC”: xem hạn dùng (180 ngày), “Sao chép link” và “Tạo link mới” (tạo xong link cũ mất hiệu lực ngay)."
         },
         {
           "title": "2. Thêm giá",
@@ -19644,8 +19655,8 @@
         "src/hr/hr.controller.ts:109",
         "src/hr/hr.controller.ts:124",
         "src/hr/hr.controller.ts:131",
-        "src/hr/hr.service.ts:146",
-        "src/hr/hr.service.ts:189"
+        "src/hr/hr.service.ts:147",
+        "src/hr/hr.service.ts:190"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -19935,8 +19946,8 @@
         "src/hr/hr.controller.ts:66",
         "src/hr/hr.controller.ts:160",
         "src/hr/hr.controller.ts:174",
-        "src/hr/hr.service.ts:296",
-        "src/hr/hr.service.ts:358"
+        "src/hr/hr.service.ts:297",
+        "src/hr/hr.service.ts:359"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20006,7 +20017,7 @@
         "src/hr/hr.controller.ts:66",
         "src/hr/hr.controller.ts:160",
         "src/hr/hr.controller.ts:235",
-        "src/hr/hr.service.ts:358"
+        "src/hr/hr.service.ts:359"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20088,10 +20099,10 @@
         "src/hr/hr.controller.ts:109",
         "src/hr/hr.controller.ts:291",
         "src/hr/hr.controller.ts:306",
-        "src/hr/hr.service.ts:338",
-        "src/hr/hr.service.ts:1022",
-        "src/hr/hr.service.ts:1229",
-        "src/hr/hr.service.ts:1557"
+        "src/hr/hr.service.ts:339",
+        "src/hr/hr.service.ts:1023",
+        "src/hr/hr.service.ts:1230",
+        "src/hr/hr.service.ts:1558"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20180,8 +20191,8 @@
         "src/hr/hr.controller.ts:13",
         "src/hr/hr.controller.ts:66",
         "src/hr/hr.controller.ts:291",
-        "src/hr/hr.service.ts:1022",
-        "src/hr/hr.service.ts:1229"
+        "src/hr/hr.service.ts:1023",
+        "src/hr/hr.service.ts:1230"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20260,9 +20271,9 @@
         "src/hr/hr.controller.ts:13",
         "src/hr/hr.controller.ts:66",
         "src/hr/hr.controller.ts:291",
-        "src/hr/hr.service.ts:1022",
-        "src/hr/hr.service.ts:1229",
-        "src/hr/hr.service.ts:1557"
+        "src/hr/hr.service.ts:1023",
+        "src/hr/hr.service.ts:1230",
+        "src/hr/hr.service.ts:1558"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20481,7 +20492,7 @@
         "src/hr/hr.controller.ts:539",
         "src/hr/hr.controller.ts:546",
         "src/hr/hr.controller.ts:553",
-        "src/hr/hr.service.ts:1279"
+        "src/hr/hr.service.ts:1280"
       ],
       "deepLink": {
         "label": "Nhân sự (HR)",
@@ -20545,12 +20556,12 @@
       },
       "evidence": [
         "src/public/public.controller.ts:203",
-        "src/hr/hr.service.ts:899",
+        "src/hr/hr.service.ts:900",
         "src/hr/hr.controller.ts:450",
         "src/hr/hr.controller.ts:456",
-        "src/hr/hr.service.ts:1101",
-        "src/hr/hr.service.ts:1144",
-        "src/hr/hr.service.ts:1190",
+        "src/hr/hr.service.ts:1102",
+        "src/hr/hr.service.ts:1145",
+        "src/hr/hr.service.ts:1191",
         "frontend/src/components/hr/RecruitmentTab.tsx:564",
         "frontend/src/components/hr/RecruitmentTab.tsx:611"
       ],
@@ -20573,7 +20584,8 @@
         },
         {
           "title": "Xác nhận điểm và xử lý kết quả",
-          "description": "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận. Email ứng viên mặc định tắt. Quản trị viên có thể bật “Cho phép gửi email ứng viên” và cấu hình SMTP trong Cài đặt hệ thống → Email (SMTP) & Mẫu Thư. Trong danh sách Ứng Viên, chọn “Xem trước email”, kiểm tra người nhận, tiêu đề, nội dung và cảnh báo lần gửi trước rồi bấm “Gửi”. Các bước xử lý hồ sơ và đặt lịch phỏng vấn chỉ cập nhật tiến trình tuyển dụng."
+          "description": "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận. Email ứng viên mặc định tắt. Quản trị viên có thể bật “Cho phép gửi email ứng viên” và cấu hình SMTP trong Cài đặt hệ thống → Email (SMTP) & Mẫu Thư. Trong danh sách Ứng Viên, chọn “Xem trước email”, kiểm tra người nhận, tiêu đề, nội dung và cảnh báo lần gửi trước rồi bấm “Gửi”. Các bước xử lý hồ sơ và đặt lịch phỏng vấn chỉ cập nhật tiến trình tuyển dụng.",
+          "tip": "Link Cổng ứng viên dùng được 90 ngày kể từ lần cập nhật hồ sơ gần nhất. Khi hết hạn, trang cổng báo “Đường dẫn đã hết hạn”; HR bấm “Xem trước email” rồi “Gửi” lại email cho ứng viên để cấp link mới."
         }
       ]
     },
@@ -23566,7 +23578,7 @@
         "frontend/src/components/copilot/DraftCard.tsx:168",
         "frontend/src/components/copilot/draftApi.ts:77",
         "frontend/src/App.tsx:621",
-        "frontend/src/pages/PurchasingPage.tsx:2502",
+        "frontend/src/pages/PurchasingPage.tsx:2557",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:120",
         "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:223"
       ],
@@ -24728,18 +24740,18 @@
         "src/inventory/inventory.service.ts:767",
         "src/inventory/inventory.service.ts:1331",
         "frontend/src/pages/MaterialsPage.tsx:14",
-        "frontend/src/pages/SuppliersPage.tsx:24",
-        "frontend/src/pages/PurchasingPage.tsx:200",
-        "frontend/src/pages/PurchasingPage.tsx:249",
-        "frontend/src/pages/PurchasingPage.tsx:1535",
+        "frontend/src/pages/SuppliersPage.tsx:26",
+        "frontend/src/pages/PurchasingPage.tsx:207",
+        "frontend/src/pages/PurchasingPage.tsx:256",
+        "frontend/src/pages/PurchasingPage.tsx:1576",
         "frontend/src/pages/ProductsPage.tsx:1258",
         "src/auth/permission-catalog.ts:1",
         "src/auth/permission-catalog.ts:26",
         "src/auth/permission-catalog.ts:25",
         "src/auth/permission-catalog.ts:27",
         "src/auth/default-group-templates.ts:61",
-        "frontend/src/pages/PurchasingPage.tsx:1402",
-        "src/purchasing/purchasing.service.ts:466"
+        "frontend/src/pages/PurchasingPage.tsx:1435",
+        "src/purchasing/purchasing.service.ts:468"
       ],
       "related": [
         "INV-012",
@@ -24870,8 +24882,8 @@
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:64",
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:74",
         "frontend/src/pages/inventory/SampleInventoryPage.tsx:559",
-        "frontend/src/pages/SuppliersPage.tsx:666",
-        "frontend/src/pages/SuppliersPage.tsx:687",
+        "frontend/src/pages/SuppliersPage.tsx:708",
+        "frontend/src/pages/SuppliersPage.tsx:729",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1330",
         "frontend/src/pages/inventory/StocktakePage.tsx:1210",
         "src/auth/permission-catalog.ts:1",
@@ -25040,8 +25052,8 @@
         "frontend/src/components/designs/DesignOrderList.tsx:20",
         "src/auth/default-group-templates.ts:74",
         "frontend/src/pages/ProductionRoutePage.tsx:116",
-        "frontend/src/pages/SuppliersPage.tsx:666",
-        "frontend/src/pages/SuppliersPage.tsx:687",
+        "frontend/src/pages/SuppliersPage.tsx:708",
+        "frontend/src/pages/SuppliersPage.tsx:729",
         "frontend/src/pages/QCPage.tsx:113",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1295",
         "frontend/src/components/planning/ProductionOrdersTab.tsx:1090",
@@ -25233,7 +25245,7 @@
         "frontend/src/components/SalesOrderDetail.tsx:2621",
         "frontend/src/components/SalesOrderDetail.tsx:2688",
         "frontend/src/components/sales/SalesPayments.tsx:692",
-        "frontend/src/pages/SuppliersPage.tsx:42",
+        "frontend/src/pages/SuppliersPage.tsx:49",
         "frontend/src/pages/DeliveriesManagementPage.tsx:106",
         "frontend/src/pages/FinancePage.tsx:137",
         "frontend/src/pages/FinancePage.tsx:213",
@@ -25394,8 +25406,8 @@
         "src/auth/permission-catalog.ts:30",
         "src/auth/default-group-templates.ts:90",
         "src/hr/hr.controller.ts:174",
-        "src/hr/hr.service.ts:1022",
-        "src/hr/hr.service.ts:1229"
+        "src/hr/hr.service.ts:1023",
+        "src/hr/hr.service.ts:1230"
       ],
       "related": [
         "HR-007",

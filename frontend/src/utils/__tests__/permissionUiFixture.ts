@@ -9,6 +9,7 @@ import * as permissions from '../permissions.ts';
 import * as authSession from '../authSession.ts';
 import * as importPermissions from '../importPermissions.ts';
 import * as purchaseReturns from '../purchaseReturnHelper.ts';
+import * as portalLinkHelper from '../portalLinkHelper.ts';
 import * as posResponsive from '../posResponsive.ts';
 
 type Element = React.ReactElement<Record<string, any>>;
@@ -175,6 +176,7 @@ export function inventoryWriteControls(user: User) {
         '../hooks/usePermission': permissionHook,
         '../hooks/useMobile': () => false,
         '../utils/purchaseReturnHelper': purchaseReturns,
+        '../utils/portalLinkHelper': portalLinkHelper,
         '../hooks/usePendingActions': () => ({ pending: new Map(), start: () => true, finish: noOp }),
     };
     const page = (name: string) => load(`../../pages/${name}.tsx`, imports, user).default();

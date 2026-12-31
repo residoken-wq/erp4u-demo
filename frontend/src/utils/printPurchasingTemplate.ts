@@ -1,3 +1,4 @@
+import { portalAmountHtml } from './supplierPortalHelpers.ts';
 import { formatVnDate } from './dateUtils.ts';
 import { escapeHtml, sanitizeClientHtml } from './sanitizeHtml.ts';
 
@@ -8,6 +9,7 @@ export const buildPOPrintHtml = (
     template: string,
     showPrice = true,
     companyConfig: any,
+    portal = false,
 ): string => {
     let content = '';
     const dateStr = formatVnDate(new Date(), '');
@@ -87,10 +89,10 @@ export const buildPOPrintHtml = (
                 </thead>
                 <tbody>${rows}</tbody>
                 <tfoot>
-                    <tr>
+                    ${portal ? portalAmountHtml(currentPO, 6) : `<tr>
                         <td colspan="5" style="text-align:right; font-weight:bold;">Total</td>
                         <td style="font-weight:bold;">${Number(currentPO?.total_amount).toLocaleString()}</td>
-                    </tr>
+                    </tr>`}
                 </tfoot>
             </table>
         `;
@@ -204,6 +206,7 @@ export const buildPOPrintHtml = (
                         <td style="font-weight:bold;">${Number(currentPO?.items?.reduce((s: number, i: any) => s + Number(i.quantity || 0), 0)).toLocaleString()}</td>
                         <td colspan="${2 + priceColspan}"></td>
                     </tr>
+                    ${portal && showPrice ? portalAmountHtml(currentPO, 11) : ''}
                 </tfoot>
             </table>
             <div style="margin-top:20px;">
@@ -510,11 +513,11 @@ export const buildPOPrintHtml = (
     return `<html><head><title>Print PO ${escapeHtml(poCode)}</title></head><body>${content}</body></html>`;
 };
 
-export const handlePrintPO = (currentPO: any, packingList: any[], template: string, showPrice = true, companyConfig: any) => {
+export const handlePrintPO = (currentPO: any, packingList: any[], template: string, showPrice = true, companyConfig: any, portal = false) => {
     const w = window.open('', '_blank');
     if (!w) return;
 
-    const html = buildPOPrintHtml(currentPO, packingList, template, showPrice, companyConfig);
+    const html = buildPOPrintHtml(currentPO, packingList, template, showPrice, companyConfig, portal);
     w.document.write(html);
     w.document.close();
     w.focus();

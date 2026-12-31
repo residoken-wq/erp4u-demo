@@ -3,6 +3,11 @@ import { useParams } from 'react-router-dom';
 import { Spin, Card, Typography, Steps, Button, Form, Input, Alert, message, Result, Tag, Divider, Space } from 'antd';
 import { CheckCircleOutlined, SolutionOutlined, IdcardOutlined, SendOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { extractPortalExpiredMessage } from '../utils/portalLinkHelper';
+import {
+    getRecruitmentInterviewStatus,
+    getRecruitmentJobTypeLabel,
+} from '../utils/supplierPortalHelpers';
 import dayjs from 'dayjs';
 import PackageLockedPage from './PackageLockedPage';
 
@@ -13,6 +18,7 @@ const PortalRecruitmentPage: React.FC = () => {
     const { token } = useParams<{ token: string }>();
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState<any>(null);
+    const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
     const [lockedPackage, setLockedPackage] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [form] = Form.useForm();
@@ -23,10 +29,18 @@ const PortalRecruitmentPage: React.FC = () => {
 
     const loadData = async () => {
         setLoading(true);
+        setExpiredMessage(null);
         try {
             const res = await api.get(`/public/recruitment/portal/${token}`);
             setData(res.data);
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setExpiredMessage(expMsg);
+                setData(null);
+                setLoading(false);
+                return;
+            }
             if (e?.response?.status === 429) {
                 const retryAfter = e?.response?.data?.retryAfter;
                 setData({
@@ -60,6 +74,12 @@ const PortalRecruitmentPage: React.FC = () => {
             message.success('Đã nộp bài đánh giá thành công!');
             loadData();
         } catch (e: any) {
+            const expMsg = extractPortalExpiredMessage(e);
+            if (expMsg) {
+                setExpiredMessage(expMsg);
+                setSubmitting(false);
+                return;
+            }
             if (e?.response?.status === 429) {
                 const retryAfter = e?.response?.data?.retryAfter;
                 message.error(
@@ -75,6 +95,15 @@ const PortalRecruitmentPage: React.FC = () => {
     };
 
     if (loading) return <div style={{ textAlign: 'center', padding: 50 }}><Spin size="large" /></div>;
+    if (expiredMessage) {
+        return (
+            <div style={{ maxWidth: 600, margin: '40px auto', padding: '0 16px' }}>
+                <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
+                    <Result status="warning" title="Đường dẫn đã hết hạn" subTitle={expiredMessage} />
+                </Card>
+            </div>
+        );
+    }
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
 
     if (!data || data.error) {
@@ -104,7 +133,7 @@ const PortalRecruitmentPage: React.FC = () => {
 
                     <Steps current={currentStep} style={{ marginBottom: 40 }}>
                         <Step title="Đã Ứng Tuyển" icon={<IdcardOutlined />} />
-                        <Step title="Bài Test" icon={<SolutionOutlined />} />
+                        <Step title="Bài đánh giá" icon={<SolutionOutlined />} />
                         <Step title="Phỏng Vấn" icon={<SendOutlined />} />
                         <Step title="Kết Quả" icon={<CheckCircleOutlined />} />
                     </Steps>
@@ -125,7 +154,7 @@ const PortalRecruitmentPage: React.FC = () => {
                                 showIcon
                                 style={{ marginBottom: 16 }}
                             />
-                            <Card type="inner" title="Form Đánh Giá Năng Lực">
+                            <Card type="inner" title="Bài đánh giá năng lực">
                                 <Form form={form} layout="vertical" onFinish={submitAssessment}>
                                     {assessment.questions_json?.map((q: any, i: number) => (
                                         <Form.Item
@@ -161,9 +190,9 @@ const PortalRecruitmentPage: React.FC = () => {
                             {interviews.map((intv: any) => (
                                 <Card size="small" style={{ marginBottom: 16, borderColor: '#272F72' }} key={intv.id}>
                                     <Paragraph><b>Thời gian:</b> {dayjs(intv.scheduled_at).format('HH:mm - DD/MM/YYYY')}</Paragraph>
-                                    <Paragraph><b>Địa điểm:</b> {intv.location || 'Online'}</Paragraph>
-                                    {intv.meeting_link && <Paragraph><b>Link:</b> <a href={intv.meeting_link} target="_blank" rel="noreferrer">{intv.meeting_link}</a></Paragraph>}
-                                    <Paragraph><b>Trạng thái:</b> <Tag color={intv.result_status === 'PASS' ? 'green' : (intv.result_status === 'FAIL' ? 'red' : 'blue')}>{intv.result_status}</Tag></Paragraph>
+                                    <Paragraph><b>Địa điểm:</b> {intv.location || 'Trực tuyến'}</Paragraph>
+                                    {intv.meeting_link && <Paragraph><b>Liên kết:</b> <a href={intv.meeting_link} target="_blank" rel="noreferrer">{intv.meeting_link}</a></Paragraph>}
+                                    <Paragraph><b>Trạng thái:</b> {(() => { const meta = getRecruitmentInterviewStatus(intv.result_status); return <Tag color={meta.color}>{meta.label}</Tag>; })()}</Paragraph>
                                 </Card>
                             ))}
                         </div>
@@ -187,7 +216,7 @@ const PortalRecruitmentPage: React.FC = () => {
 
 const Descriptions = ({ item, job }: { item: any, job: any }) => (
     <Space direction="vertical" style={{ width: '100%' }}>
-        <Text><b>Vị trí:</b> {job?.title} ({job?.job_type})</Text>
+        <Text><b>Vị trí:</b> {job?.title}{job?.job_type ? ` (${getRecruitmentJobTypeLabel(job.job_type)})` : ''}</Text>
         <Text><b>Ngày ứng tuyển:</b> {dayjs(item.applied_at).format('DD/MM/YYYY')}</Text>
         <Text><b>Email:</b> {item.email}</Text>
         <Text><b>SĐT:</b> {item.phone}</Text>

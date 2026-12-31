@@ -26,6 +26,8 @@ describe('SuppliersService.create', () => {
 });
 
 describe('SuppliersService.findAll', () => {
+    const portal_issued_at = new Date('2026-01-01T00:00:00Z');
+    const portal_expires_at = new Date('2026-06-30T00:00:00Z');
     function setup() {
         const qb = {
             select: jest.fn().mockReturnThis(),
@@ -33,7 +35,7 @@ describe('SuppliersService.findAll', () => {
             where: jest.fn().mockReturnThis(),
             andWhere: jest.fn().mockReturnThis(),
             leftJoin: jest.fn().mockReturnThis(),
-            getMany: jest.fn().mockResolvedValue([{ id: 1, type: 'MIX' }]),
+            getMany: jest.fn().mockResolvedValue([{ id: 1, type: 'MIX', portal_issued_at }]),
         };
         const orders = { getSupplierPurchaseBalances: jest.fn() };
         const service = new SuppliersService({ createQueryBuilder: () => qb } as any, null, null, null, orders);
@@ -42,7 +44,7 @@ describe('SuppliersService.findAll', () => {
 
     it('filters active manufacturers in SQL and skips payments and balances for lite=1', async () => {
         const { controller, qb, orders } = setup();
-        expect(await controller.findAll(undefined, 'PROCESSING,MIX', '1')).toEqual([{ id: 1, type: 'MIX' }]);
+        expect(await controller.findAll(undefined, 'PROCESSING,MIX', '1')).toEqual([{ id: 1, type: 'MIX', portal_issued_at, portal_expires_at }]);
         expect(qb.where).toHaveBeenCalledWith('s.is_active = :active', { active: true });
         expect(qb.andWhere).toHaveBeenCalledWith('s.type IN (:...types)', { types: ['PROCESSING', 'MIX'] });
         expect(qb.leftJoin).not.toHaveBeenCalled();
@@ -70,7 +72,8 @@ describe('SuppliersService.findAll', () => {
     });
 
     it('keeps entity order, payment normalization, normalized debt IDs and missing aggregate defaults', async () => {
-        const entities = [{ id: 3, name: 'Demo 03' }, { id: 2, name: 'Demo 02' }, { id: 1, name: 'Demo 01' }];
+        const entities = [{ id: 3, name: 'Demo 03' }, { id: 2, name: 'Demo 02' }, { id: 1, name: 'Demo 01' }]
+            .map(row => ({ ...row, portal_issued_at }));
         const suppliers = {
             leftJoin: jest.fn().mockReturnThis(),
             select: jest.fn().mockReturnThis(),
@@ -100,9 +103,9 @@ describe('SuppliersService.findAll', () => {
         expect((await service.findOne(2)).debt).toBe(9);
         expect((await service.findOne(1)).debt).toBe(0);
         expect(await new SuppliersController(service).findAll()).toEqual([
-            { ...entities[0], debt: 305.5, paid_po: 0, paid_other: 12 },
-            { ...entities[1], debt: 9, paid_po: 0, paid_other: 0 },
-            { ...entities[2], debt: 0, paid_po: 25, paid_other: 0 },
+            { ...entities[0], portal_expires_at, debt: 305.5, paid_po: 0, paid_other: 12 },
+            { ...entities[1], portal_expires_at, debt: 9, paid_po: 0, paid_other: 0 },
+            { ...entities[2], portal_expires_at, debt: 0, paid_po: 25, paid_other: 0 },
         ]);
         // Both paid_po and paid_other must exclude pending and cancelled vouchers.
         expect(suppliers.leftJoin).toHaveBeenCalledWith(

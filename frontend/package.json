@@ -243,7 +243,9 @@
     "src/utils/__tests__/optionSearch.test.ts",
     "src/utils/__tests__/purchasingListState.test.ts",
     "src/utils/__tests__/purchasingPage.test.ts",
-    "src/components/finance/__tests__/customerOpeningBalancesTab.test.ts"
+    "src/components/finance/__tests__/customerOpeningBalancesTab.test.ts",
+    "src/utils/__tests__/portalLinkHelper.test.ts",
+    "src/utils/__tests__/supplierPortalHelpers.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

@@ -1,3 +1,4 @@
+import { parseSupplierAction } from '../supplier-action.dto';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PurchasingService } from '../purchasing.service';
 import { PurchaseOrder, POStatus, POType } from '../entities/purchase-order.entity';
@@ -53,10 +54,16 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       findOne: jest.fn().mockResolvedValue(null),
     };
 
+    const requests = new Map();
     const manager: any = {
+      transaction: (cb: any) => cb(manager),
       connection: { options: { type: 'postgres' } },
       query: jest.fn(),
       getRepository: jest.fn((entity: any) => {
+        if (entity?.name === 'PortalWriteRequest') return {
+          findOneBy: ({ key_hash }) => requests.get(key_hash),
+          insert: row => requests.set(row.key_hash, structuredClone(row)),
+        };
         if (entity === PurchaseOrder) return mockPoRepo;
         if (entity === PurchaseOrderItem) return mockPoItemRepo;
         if (entity === GoodsReceipt || entity === 'GoodsReceipt') return mockGrRepo;
@@ -308,8 +315,10 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         .mockResolvedValueOnce(po);
       mockGiRepo.find.mockResolvedValue([]);
 
+      const renew = jest.spyOn(service, 'renewPortalLink').mockResolvedValue({ uuid: 'demo', expires_at: null });
       const saved = await service.updatePO(35, { supplier_id: 6 });
 
+      expect(renew).toHaveBeenCalledWith(35, mockPoRepo, saved);
       expect(saved.supplier).toEqual({ id: 6 });
       expect(mockPoRepo.save).toHaveBeenCalled();
     });
@@ -509,6 +518,33 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
   });
 
   describe('getByUuid & supplierAction', () => {
+    it.each([
+      { action: 'UPDATE_PROGRESS', items: [{ item_id: 701, completed_qty: 12 }] },
+      { action: 'SUBMIT_QC', item_id: 701, inspected_quantity: 10, passed_quantity: 10 },
+    ])('returns the first $action result for the same form', async body => {
+      const item = { id: 701, quantity: 10, actual_quantity: 0, unit_price: 50 };
+      const po = { id: 61, uuid: 'demo', po_code: 'PO-61', status: POStatus.ORDERED, items: [item] };
+      mockPoRepo.findOne.mockResolvedValue(po);
+      mockPoItemRepo.findBy.mockResolvedValue([item]);
+      const action = parseSupplierAction({ ...body, client_request_id: '632c8853-33b6-43b2-975c-45fa7671a1d7' });
+      const first = await service.supplierAction(po.uuid, action);
+      po.po_code = 'PO-62';
+      expect(await service.supplierAction(po.uuid, action)).toEqual(first);
+      expect(mockPoRepo.update).toHaveBeenCalledTimes(1);
+      if (body.action === 'SUBMIT_QC') expect(mockQcRepo.save).toHaveBeenCalledTimes(1);
+      else expect(item.actual_quantity).toBe(12);
+      await expect(service.supplierAction(po.uuid, { ...action, note: 'Demo' })).rejects.toMatchObject({ status: 409 });
+      mockPoRepo.findOne.mockResolvedValue(null);
+      await expect(service.supplierAction(po.uuid, action)).rejects.toThrow(NotFoundException);
+    });
+
+    it('limits material lookup to non-draft orders of the supplier', async () => {
+      mockPoRepo.manager.findOne = async () => ({ id: 7, portal_issued_at: new Date() });
+      await expect(service.getSupplierPortalOutsourcingMaterials('demo', 1)).rejects.toThrow(NotFoundException);
+      expect(mockPoRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 1, supplier_id: 7, status: expect.objectContaining({ type: 'not', value: POStatus.DRAFT }) },
+      });
+    });
     it('throws NotFoundException in getByUuid and supplierAction when PO does not exist', async () => {
       mockPoRepo.findOne.mockResolvedValue(null);
 

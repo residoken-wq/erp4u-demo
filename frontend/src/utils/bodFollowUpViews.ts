@@ -66,7 +66,7 @@ export function ownerName(row?: FollowUpOwnerRow | null): string {
     return owner?.full_name?.trim() || owner?.username?.trim() || 'Chưa phân công';
 }
 
-const PURCHASE_ORDER_STATUS: Record<string, { color: string; label: string }> = {
+export const PURCHASE_ORDER_STATUS: Record<string, { color: string; label: string }> = {
     DRAFT: { color: 'default', label: 'Nháp' },
     SENT: { color: 'blue', label: 'Đã gửi' },
     CONFIRMED: { color: 'purple', label: 'Đã xác nhận' },

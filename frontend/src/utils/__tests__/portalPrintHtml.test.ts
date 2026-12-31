@@ -184,6 +184,20 @@ describe('portalPrintHtml & print template escaping', () => {
     assert.ok(html.includes('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'));
   });
 
+  it('hiển thị các khoản của đơn trên các mẫu cổng có giá', () => {
+    const po = { items: [{ subtotal: 100, quantity: 1, unit_price: 100 }], total_amount: '108',
+      supplier: { po_template: '{{itemsTable}}' } };
+    for (const html of [
+      buildPortalPurchasePrintHtml(po, 'full'),
+      buildPOPrintHtml(po, [], 'STANDARD', true, {}, true),
+      buildPOPrintHtml(po, [], 'OUTSOURCING', true, {}, true),
+    ]) {
+      assert.match(html, /Cộng tiền hàng.*100.*Thuế\/khác.*8 ₫.*Tổng đơn.*108 ₫/s);
+    }
+    assert.doesNotMatch(buildPortalPurchasePrintHtml(po, 'no-price'), /Cộng tiền hàng|Thuế\/khác|Tổng đơn/);
+    assert.doesNotMatch(buildPOPrintHtml(po, [], 'OUTSOURCING', false, {}, true), /Cộng tiền hàng|Thuế\/khác|Tổng đơn/);
+  });
+
   it('Portal Purchase sanitize mẫu PO và escape dữ liệu đơn/sản phẩm', () => {
     const html = buildPortalPurchasePrintHtml(
       {
