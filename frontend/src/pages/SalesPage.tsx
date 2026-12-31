@@ -1,4 +1,4 @@
-import type { OptionsState } from '../components/common/EmptyOptionsHint';
+import { createDetailLookup, type DetailLookupState } from '../utils/salesDetailLookup';
 import { salesOrderStatus } from '../utils/salesOrderStatus';
 import { isCurrentRequest, isCurrentOrderRequest, matchesOrderRoute, refreshOrder } from '../utils/requestGuard';
 import { orderRefreshWarning } from '../utils/salesRefresh';
@@ -52,6 +52,12 @@ const getInvoiceSummary = (vatData: any) => {
 
 const listStorageKey = 'erp4u.sales.list.v1';
 
+function useDetailLookup(fetchItems: () => Promise<{ data: unknown }>) {
+    const [state, setState] = useState<DetailLookupState>({ items: [], loading: false, error: false });
+    const [lookup] = useState(() => createDetailLookup(fetchItems, setState));
+    return { ...state, ...lookup };
+}
+
 const SalesPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -87,10 +93,8 @@ const SalesPage: React.FC = () => {
         setFilters(current => ({ ...current, ...next }));
     };
     const { products, loading: productsLoading, error: productsError, ensureLoaded: ensureProductsLoaded, invalidate: invalidateProducts } = useSalesProductCatalog();
-    const [customerRevision, setCustomerRevision] = useState(0);
-    const [customerState, setCustomerState] = useState<OptionsState>({ loading: true });
-    const [customers, setCustomers] = useState<any[]>([]);
-    const [users, setUsers] = useState<any[]>([]);
+    const customers = useDetailLookup(() => api.get('/customers?lite=1'));
+    const users = useDetailLookup(() => api.get('/lookups/users'));
 
     // State Modals
     const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -122,6 +126,8 @@ const SalesPage: React.FC = () => {
     React.useLayoutEffect(() => () => { ++activeSession.current; }, []);
 
     const beginDetail = (tab: string | null = null, highlight: string | null = null) => {
+        void customers.ensureLoaded();
+        void users.ensureLoaded();
         const session = ++activeSession.current;
         setDetailModalOpen(false);
         setDeepLinkTab(tab);
@@ -191,27 +197,6 @@ const SalesPage: React.FC = () => {
         gate.reset();
         setRevision(value => value + 1);
     };
-
-    useEffect(() => {
-        let active = true;
-        setCustomerState({ loading: true });
-        api.get('/customers?lite=1').then(({ data }) => {
-            if (!active) return;
-            setCustomerState({ error: !Array.isArray(data) });
-            if (Array.isArray(data)) setCustomers(data);
-        }).catch(() => {
-            if (active) setCustomerState({ error: true });
-        });
-        return () => { active = false; };
-    }, [revision, customerRevision]);
-
-    useEffect(() => {
-        let active = true;
-        api.get('/lookups/users').then(({ data }) => {
-            if (active && Array.isArray(data)) setUsers(data);
-        }).catch(() => {});
-        return () => { active = false; };
-    }, [revision]);
 
     React.useLayoutEffect(() => {
         const request = gate.begin(salesPageParams(filters, page, pageSize));
@@ -714,14 +699,17 @@ const SalesPage: React.FC = () => {
                         setEditingOrder(created);
                     }}
                     initialData={editingOrder}
-                    customers={customers}
-                    customerState={customerState}
-                    onReloadCustomers={() => setCustomerRevision(n => n + 1)}
+                    customers={customers.items}
+                    customerState={customers}
+                    onReloadCustomers={() => {
+                        customers.invalidate();
+                        void customers.ensureLoaded();
+                    }}
                     products={products}
                     productsLoading={productsLoading}
                     productsError={productsError}
                     onRetryProducts={() => { void ensureProductsLoaded(); }}
-                    users={users}
+                    users={users.items}
                     isQuotation={false}
                     defaultCommentTab={deepLinkTab || undefined}
                     highlightCommentId={deepLinkHighlight || undefined}

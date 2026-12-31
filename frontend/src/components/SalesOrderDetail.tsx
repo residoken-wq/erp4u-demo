@@ -56,6 +56,7 @@ import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
 import { canFetchOrderZnsLog } from '../utils/premiumGuards';
 import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
+import { withOrderCustomer } from '../utils/salesDetailLookup';
 import { cleanComboDescription } from '../utils/productDescription';
 import { formatInvoiceDate, formatVnDate, toVnDateString, vnCalendarDay, formatVnDateTime } from '../utils/dateUtils';
 import { orderDateForSave } from '../utils/orderDate';
@@ -149,7 +150,7 @@ const DetailShell: React.FC<ShellProps> = ({ isPage, open, onClose, isMobile, or
 };
 
 
-const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCreated, initialData, customers, customerState, onReloadCustomers, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
+const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCreated, initialData, customers: customerCatalog, customerState, onReloadCustomers, products, productsLoading = false, productsError = false, onRetryProducts, users = [], isQuotation = false, defaultCommentTab, highlightCommentId, aiDraftId, variant = 'drawer', readOnly = false }) => {
     const productCatalogUnavailable = productsLoading || (productsError && products.length === 0);
     const navigate = useNavigate();
     const isPage = variant === 'page';
@@ -243,6 +244,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
     const canCreateFinance = usePermission('FINANCE', 'create');
     const [createdOrderForCredit, setCreatedOrderForCredit] = useState<any>(null);
     const activeInitialData = initialData?.id ? initialData : (createdOrderForCredit ?? initialData);
+    const customers = React.useMemo(() => withOrderCustomer(customerCatalog, activeInitialData), [customerCatalog, activeInitialData]);
     const [newOrderCreditBalance, setNewOrderCreditBalance] = useState<number>(0);
     const [rememberCreditOffset, setRememberCreditOffset] = useState<boolean>(false);
     const [pendingCreditModalAfterCreate, setPendingCreditModalAfterCreate] = useState<boolean>(false);
@@ -920,7 +922,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                 openedOrderDate.current = orderDate.format('YYYY-MM-DD');
                 form.setFieldsValue({
                     ...initialData,
-                    customer_id: initialData.customer?.id,
+                    customer_id: initialData.customer?.id ?? initialData.customer_id,
                     assigned_to_id: initialData.assigned_to?.id, // Map assigned user
                     order_date: orderDate,
                     delivery_date: initialData.delivery_date ? dayjs(initialData.delivery_date) : null,
@@ -1966,9 +1968,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                                             ...(initialData?.isInternal ? [{ label: 'NỘI BỘ', value: -1 }] : []),
                                             // Đơn cũ có khách đã ngừng dùng: vẫn hiện tên thay vì id
                                             ...withCurrentCatalogOption(
-                                                customers.map((c: any) => ({ label: `${c.name} - ${c.phone}`, value: c.id })),
-                                                initialData?.customer?.id,
-                                                initialData?.customer,
+                                                customerCatalog.map((c: any) => ({ label: `${c.name} - ${c.phone || 'Chưa có SĐT'}`, value: c.id })),
+                                                activeInitialData?.customer?.id ?? activeInitialData?.customer_id,
+                                                { ...activeInitialData?.customer, name: activeInitialData?.customer?.name || activeInitialData?.customer_name },
                                             )
                                         ]}
                                         disabled={lockedQuote || initialData?.isInternal}
@@ -2047,7 +2049,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                             <Col xs={24} sm={8}><Form.Item name="delivery_date" label={isMobile ? 'Ngày giao' : 'Ngày giao dự kiến'}><DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item></Col>
                             <Col xs={24} sm={8}>
                                 <Form.Item name="assigned_to_id" label={isMobile ? 'Phụ trách' : 'Nhân sự phụ trách'}>
-                                    <Select allowClear showSearch optionFilterProp="label" options={users.map(u => ({ label: u.full_name || u.username, value: u.id }))} placeholder="Chọn NV" />
+                                    <Select allowClear showSearch optionFilterProp="label" options={withCurrentCatalogOption(
+                                        users.map(u => ({ label: u.full_name || u.username, value: u.id })),
+                                        initialData?.assigned_to?.id,
+                                        { name: initialData?.assigned_to?.full_name || initialData?.assigned_to?.username },
+                                    )} placeholder="Chọn NV" />
                                 </Form.Item>
                             </Col>
                         </Row>
