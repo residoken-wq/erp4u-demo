@@ -38,7 +38,7 @@ export interface SalesPageQuery {
     status: string[];
     source: 'ALL' | 'WEBSITE';
     sort: typeof sorts[number];
-    withKpi: boolean;
+    withKpi: boolean | 'only';
 }
 
 export function parseSalesPageQuery(raw: Record<string, unknown>): SalesPageQuery | null {
@@ -85,8 +85,9 @@ export function parseSalesPageQuery(raw: Record<string, unknown>): SalesPageQuer
     const sort = sorts.find(s => s === sortName);
     if (!sort) throw new BadRequestException('sort không hợp lệ');
     const withKpi = param('with_kpi', '1');
-    if (withKpi !== '0' && withKpi !== '1') throw new BadRequestException('with_kpi không hợp lệ');
-    return { page, pageSize, q, customerId, excludeId, codes, from, to, group: group.value, status, source, sort, withKpi: withKpi === '1' };
+    if (withKpi !== '0' && withKpi !== '1' && withKpi !== 'only') throw new BadRequestException('with_kpi không hợp lệ');
+    return { page, pageSize, q, customerId, excludeId, codes, from, to, group: group.value, status, source, sort,
+        withKpi: withKpi === 'only' ? 'only' : withKpi === '1' };
 }
 
 export function searchSalesOrders(qb: SelectQueryBuilder<SalesOrder>, filter: SalesPageQuery) {

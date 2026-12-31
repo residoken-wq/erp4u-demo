@@ -12,7 +12,7 @@ import dayjs from 'dayjs';
 import { formatVnDate, vnCalendarDay } from '../utils/dateUtils';
 import ColumnVisibilityPicker, { useColumnVisibility } from '../components/common/ColumnVisibilityPicker';
 import { salesGroups, statusOptions, type SalesGroup } from '../utils/salesOrderFilters';
-import { createSalesPageGate, salesPageFallback, salesPageParams, type SalesPageFilters, type SalesPageResponse } from '../utils/salesPage';
+import { createSalesPageGate, salesPageFallback, salesPageParams, type SalesPageFilters, type SalesPageResponse, type SalesKpiState } from '../utils/salesPage';
 import { parseSalesListState, serializeSalesListState } from '../utils/salesListState';
 import './SalesPage.css';
 import QuickTaskModal from '../components/QuickTaskModal';
@@ -82,7 +82,11 @@ const SalesPage: React.FC = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [revision, setRevision] = useState(0);
-    const [gate] = useState(createSalesPageGate);
+    const [kpi, setKpi] = useState<SalesKpiState>('loading');
+    const [gate] = useState(() => createSalesPageGate(
+        async params => (await api.get('/sales', { params })).data.kpi, setKpi,
+    ));
+    React.useLayoutEffect(() => gate.reset, [gate]);
     const lastSearch = React.useRef(searchText);
     const [result, setResult] = useState<SalesPageResponse | null>(null);
     const [loading, setLoading] = useState(true);
@@ -214,6 +218,7 @@ const SalesPage: React.FC = () => {
                     return;
                 }
                 setResult(next);
+                void request.loadKpi();
             } catch {
                 if (!request.current()) return;
                 gate.reset();
@@ -492,7 +497,10 @@ const SalesPage: React.FC = () => {
                 </div>
 
                 {/* STATS CARDS - GSAP & Glassmorphism */}
-                {result?.kpi && <SalesKpiDashboard metrics={result.kpi} isMobile={!!isMobile} />}
+                {!loadError && (kpi === 'error'
+                    ? <Alert type="warning" message="Không tải được tổng đơn hàng"
+                        action={<Button size="small" onClick={gate.retry}>Thử lại</Button>} />
+                    : <SalesKpiDashboard metrics={kpi === 'loading' ? undefined : kpi} isMobile={!!isMobile} />)}
             </div>
 
             <PostCreateAttentionAlert canRetry={canUpdate} onRetried={fetchData} />

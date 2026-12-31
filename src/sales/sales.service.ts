@@ -2560,6 +2560,10 @@ export class SalesService {
         const matches = searchSalesOrders(scoped.clone(), filter);
         const groups = await countSalesGroups(matches.clone());
         const filtered = filterSalesOrders(matches, filter);
+        const processingCount = groups.find(g => g.value === 'PROCESSING').count;
+        if (filter.withKpi === 'only') {
+            return { kpi: await this.salesPageKpi(filtered, [], processingCount) };
+        }
         const total = filter.group === 'ALL' && !filter.status.length && filter.source === 'ALL'
             ? groups.find(g => g.value === 'ALL').count
             : await filtered.clone().getCount();
@@ -2580,7 +2584,6 @@ export class SalesService {
         const items = sorted.length ? await this.prepareSalesOrders(sorted, scope) : [];
 
         if (filter.withKpi === false) return { items, total, groups };
-        const processingCount = groups.find(g => g.value === 'PROCESSING').count;
         const kpi = total ? await this.salesPageKpi(filtered, items, processingCount)
             : { totalRevenue: 0, totalPaid: 0, totalRemaining: 0, count: 0, processingCount };
         return { items, total, groups, kpi };

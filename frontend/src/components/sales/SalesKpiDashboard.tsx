@@ -6,7 +6,7 @@ import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { formatCompactVnd } from '../../utils/chartHelpers';
 
 interface SalesKpiDashboardProps {
-  metrics: {
+  metrics?: {
     totalRevenue: number;
     totalPaid: number;
     totalRemaining: number;
@@ -59,21 +59,21 @@ export const SalesKpiDashboard: React.FC<SalesKpiDashboardProps> = ({ metrics, i
   const cards = [
     {
       title: "Tổng GT",
-      value: metrics.totalRevenue,
+      value: metrics?.totalRevenue,
       prefixIcon: <DollarOutlined />,
       isCurrency: true,
       colorClass: "glass-panel from-blue-50/50 to-white/50 text-blue-600 border-blue-200/50"
     },
     {
       title: "Thực Thu",
-      value: metrics.totalPaid,
+      value: metrics?.totalPaid,
       prefixIcon: <WalletOutlined />,
       isCurrency: true,
       colorClass: "glass-panel from-green-50/50 to-white/50 text-green-600 border-green-200/50"
     },
     {
       title: "Công Nợ",
-      value: metrics.totalRemaining,
+      value: metrics?.totalRemaining,
       prefixIcon: <AuditOutlined />,
       isCurrency: true,
       colorClass: "glass-panel from-orange-50/50 to-white/50 text-orange-600 border-orange-200/50"
@@ -81,14 +81,14 @@ export const SalesKpiDashboard: React.FC<SalesKpiDashboardProps> = ({ metrics, i
     ...(!isMobile ? [
       {
         title: "Số Đơn",
-        value: metrics.count,
+        value: metrics?.count,
         prefixIcon: <ShoppingCartOutlined />,
         isCurrency: false,
         colorClass: "glass-panel from-indigo-50/50 to-white/50 text-indigo-600 border-indigo-200/50"
       },
       {
         title: "Đang XL",
-        value: metrics.processingCount,
+        value: metrics?.processingCount,
         prefixIcon: <FileTextOutlined />,
         isCurrency: false,
         colorClass: "glass-panel from-yellow-50/50 to-white/50 text-yellow-600 border-yellow-200/50"
@@ -110,7 +110,9 @@ export const SalesKpiDashboard: React.FC<SalesKpiDashboardProps> = ({ metrics, i
               <span className="text-lg">{card.prefixIcon}</span>
               <span className="font-heading font-medium text-sm md:text-base">{card.title}</span>
             </div>
-            <NumberCounter value={card.value} isCurrency={card.isCurrency} />
+            {card.value === undefined
+              ? <span role="status">Đang tải…</span>
+              : <NumberCounter value={card.value} isCurrency={card.isCurrency} />}
           </div>
         </Col>
       ))}

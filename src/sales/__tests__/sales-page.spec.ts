@@ -51,6 +51,7 @@ describe('GET /sales paging', () => {
         { from: '2026-02-02', to: '2026-02-01' }, { group: 'CANCELLED' }, { source: 'ERP' },
         { status: 'LEAD' }, { status: 'QUOTATION,' }, { status: ['SO_PENDING'] }, { lite: '1' },
         { sort: 'id' }, { sort: 'order_date:asc,other' }, { with_kpi: 'false' }, { with_kpi: ['0'] },
+        { with_kpi: 'ONLY' }, { with_kpi: ['only'] }, { with_kpi: '2' },
     ])('rejects %j with HTTP 400', raw => {
         expect(() => parseSalesPageQuery({ page: '1', ...raw })).toThrow(BadRequestException);
     });
@@ -74,6 +75,7 @@ describe('SalesService.findPage vs SalesPage', () => {
     // Mô phỏng các tham số truy vấn trên dữ liệu giả. SQL thật được kiểm ở int-spec.
     function make(data = all) {
         const detailIds: number[][] = [];
+        const pageRead = jest.fn();
         class Query {
             rows = data;
             grouped = false;
@@ -102,7 +104,7 @@ describe('SalesService.findPage vs SalesPage', () => {
                 });
                 return this;
             }
-            offset(n: number) { this.offsetN = n; return this; }
+            offset(n: number) { pageRead(); this.offsetN = n; return this; }
             limit(n: number) { this.limitN = n; return this; }
             andWhere(sql: string, p: any = {}) {
                 if (p.ids) detailIds.push(p.ids);
@@ -139,12 +141,13 @@ describe('SalesService.findPage vs SalesPage', () => {
                 { hasAny: async () => false } as any),
             transRepo: { find: async () => [
                 { type: 'INCOME', reference_code: 'DEMO-1', amount: 60, date: '2026-01-01' },
+                { type: 'INCOME', reference_code: 'DEMO-1', amount: 15, date: '2026-01-02' },
             ] },
             salesReturnService: { getOrderReturnFinancialSummaryWithLinksMap: async () =>
                 new Map([[1, { returned_amount: 20, refunded_amount: 10, credited_amount: 0 }]]) },
             salesReturnSourceService: { getOrderReturnProgressMap: progress },
         });
-        return { service, progress, detailIds };
+        return { service, progress, detailIds, pageRead };
     }
 
     it('scopes customer search and exact references before counting and paging', async () => {
@@ -184,7 +187,13 @@ describe('SalesService.findPage vs SalesPage', () => {
         const expected = salesPageFrontend([...legacy].sort((a, b) => b.id - a.id), filter);
         const ids = expected.ids.slice((filter.page - 1) * 2, filter.page * 2);
         progress.mockClear();
-        const { items, ...summary } = await service.findPage(filter, actor);
+        const only = make();
+        const metrics = await only.service.findPage({ ...filter, withKpi: 'only' }, actor);
+        expect(only.pageRead).not.toHaveBeenCalled();
+        expect(only.detailIds).toEqual([]);
+        expect(only.progress).not.toHaveBeenCalled();
+        const { items, ...summary } = await service.findPage({ ...filter, withKpi: true }, actor);
+        expect(metrics).toEqual({ kpi: summary.kpi });
         expect(summary).toEqual({ total: expected.total, kpi: expected.kpi, groups: expected.groups });
         expect(items).toEqual(ids.map(id => legacy.find(o => o.id === id)));
         expect(detailIds).toEqual(ids.length ? [ids] : []);
@@ -217,6 +226,8 @@ describe('SalesService.findPage vs SalesPage', () => {
         expect(result.total).toBe(0);
         expect(result.groups.every(g => g.count === 0)).toBe(true);
         expect(result.kpi).toEqual({ count: 0, processingCount: 0, totalPaid: 0, totalRevenue: 0, totalRemaining: 0 });
+        expect(await service.findPage(parseSalesPageQuery({ page: '1', with_kpi: 'only' }), null))
+            .toEqual({ kpi: result.kpi });
         expect(detailIds).toEqual([]);
     });
 
