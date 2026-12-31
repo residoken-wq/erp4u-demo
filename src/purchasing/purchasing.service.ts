@@ -167,7 +167,7 @@ export const PO_CANCEL_REQUIRE_REVERSAL_KEY = 'PO_CANCEL_REQUIRE_REVERSAL';
 type POListOptions = {
     lite?: boolean;
     btp?: boolean;
-    projection?: 'qc' | 'design';
+    projection?: 'qc' | 'design' | 'dashboard';
     status?: string[];
     supplier_id?: number;
 };
@@ -263,7 +263,7 @@ export class PurchasingService {
      * Danh sách PO. Không tham số = hành vi cũ (tải đủ items).
      * lite: bỏ join items; status/supplier_id lọc trong SQL. Sai status => 400.
      */
-    getAllPOs(opts?: POListOptions & { projection?: 'design' }): Promise<PurchaseOrder[]>;
+    getAllPOs(opts?: POListOptions & { projection?: 'design' | 'dashboard' }): Promise<PurchaseOrder[]>;
     getAllPOs(opts: POListOptions): Promise<PurchaseOrder[] | QcOrderSummary[]>;
     async getAllPOs(opts: POListOptions = {}) {
         const where: any = {};
@@ -303,6 +303,17 @@ export class PurchasingService {
             return orders.map(({ items, ...po }) => ({
                 ...po, total_quantity: (items || []).reduce((sum, i) => sum + (Number(i.quantity) || 0), 0),
             }));
+        }
+        // Tổng quan sản xuất tự đếm và cộng tiền, chỉ cần các cột này.
+        if (opts.lite && opts.projection === 'dashboard') {
+            return this.poRepo.find({
+                where,
+                select: {
+                    id: true, po_code: true, type: true, status: true, total_amount: true,
+                    paid_amount: true, expected_delivery_date: true, created_at: true,
+                },
+                order: { created_at: 'DESC' },
+            });
         }
         if (opts.lite && opts.projection === 'design') {
             return this.poRepo.find({

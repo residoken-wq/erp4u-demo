@@ -87,7 +87,7 @@ export class PurchasingController {
     return this.s.getAllPOs({
       lite: isLite, status: statuses, supplier_id: sid,
       ...(isLite && btp === '1' ? { btp: true } : {}),
-      ...(isLite && (projection === 'qc' || projection === 'design') ? { projection } : {}),
+      ...(isLite && (projection === 'qc' || projection === 'design' || projection === 'dashboard') ? { projection } : {}),
     });
   }
 

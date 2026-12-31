@@ -68,12 +68,12 @@ const ProductionDashboardPage: React.FC = () => {
         setLoading(true);
         try {
             const [plansRes, posRes, qcRes, assignRes] = await Promise.all([
-                api.get('/planning?lite=1').catch(error => {
+                api.get('/planning?lite=1&projection=dashboard').catch(error => {
                     console.error(error);
                     return null;
                 }),
                 canViewPurchasing
-                    ? api.get('/purchasing?lite=1').then(({ data }) => ({ data, unavailableMessage: null })).catch(classifyListError)
+                    ? api.get('/purchasing?lite=1&projection=dashboard').then(({ data }) => ({ data, unavailableMessage: null })).catch(classifyListError)
                     : Promise.resolve({ data: [], unavailableMessage: null }),
                 api.get('/qc/summary').catch(() => ({ data: null })),
                 api.get('/production/assignments?summary=1')

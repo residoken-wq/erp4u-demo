@@ -36,3 +36,15 @@ test('design list selects only card fields and design presence, preserving order
     });
     expect(options.select.pfo.sales_order.customer.name).toBe(true);
 });
+
+test('production dashboard keeps every order and loads no relations', async () => {
+    const rows = [{ id: 2, type: 'POOLED' }, { id: 1, type: 'MATERIAL' }];
+    const { find, controller } = fixture(rows);
+    expect(await controller.findAll('1', undefined, undefined, undefined, undefined, undefined,
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, 'dashboard')).toEqual(rows);
+    const options = find.mock.calls[0][0];
+    expect(options.relations).toBeUndefined();
+    expect(options.where).toEqual({});
+    expect(Object.keys(options.select)).toEqual(expect.arrayContaining(
+        ['id', 'po_code', 'type', 'status', 'total_amount', 'paid_amount', 'expected_delivery_date']));
+});
