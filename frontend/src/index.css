@@ -170,6 +170,10 @@ body {
     min-width: 0;
   }
   .help-keyword-chip { min-height: 36px; }
+  /* Bộ chọn dạng đoạn dài thì cuộn trong khung, không đẩy rộng trang */
+  .ant-segmented { max-width: 100%; overflow-x: auto; }
+  .ant-space:has(> .ant-space-item > .ant-segmented),
+  .ant-space-item:has(> .ant-segmented) { min-width: 0; max-width: 100%; }
   .ant-input, .ant-input-number, .ant-select-selector, .ant-picker { min-height: 36px; }
   /* Tránh iOS tự phóng to khi focus ô nhập */
   input, textarea, select { font-size: 16px; }
