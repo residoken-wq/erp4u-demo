@@ -22,6 +22,8 @@ export const brandColors = {
   navySelected: '#343E8F', // Selected menu item background on dark navy sider
   navyDarker: '#1E2456',  // Submenu dark background
   navySubtle: '#F0F1F8',  // Soft navy background tint
+  navySubtleHover: '#E3E5F2', // Hover on soft navy tint
+  navyBorder: '#C5C9E3',  // Soft navy border
 
   // Cream variants
   creamLayout: '#FAF8F5', // Very light cream for ERP app layout background (data-dense)
@@ -69,6 +71,15 @@ export const antdTheme: ThemeConfig = {
     colorLinkHover: brandColors.navyHover,
     colorLinkActive: brandColors.navyActive,
     colorInfo: brandColors.navy,
+    // Ant Design tự suy nền nhạt từ navy ra xám đậm (#a8abb3), nên khai rõ các tông nhạt:
+    // nền thông báo, dòng đang chọn trong bảng, mục đang chọn trong danh sách.
+    colorPrimaryBg: brandColors.navySubtle,
+    colorPrimaryBgHover: brandColors.navySubtleHover,
+    colorPrimaryBorder: brandColors.navyBorder,
+    colorInfoBg: brandColors.navySubtle,
+    colorInfoBgHover: brandColors.navySubtleHover,
+    colorInfoBorder: brandColors.navyBorder,
+    controlOutline: 'rgba(39, 47, 114, 0.12)',
     borderRadius: 8,
     colorBgLayout: brandColors.creamLayout,
     colorBgContainer: brandColors.white,

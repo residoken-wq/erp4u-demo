@@ -1,5 +1,6 @@
 import EmptyOptionsHint, { type OptionsState } from '../components/common/EmptyOptionsHint';
 import usePermission from '../hooks/usePermission';
+import useMobile from '../hooks/useMobile';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, InputNumber, Select, Row, Col, Space, Divider, Tooltip, Statistic, Popconfirm, Tag } from 'antd';
 import { PlusOutlined, DeleteOutlined, GiftOutlined, DollarOutlined, EditOutlined, WarningOutlined, SearchOutlined, CalculatorOutlined, RiseOutlined, FallOutlined, MenuOutlined } from '@ant-design/icons';
@@ -62,6 +63,7 @@ const ExpandedComboRow = ({ comboSku, productMap }: { comboSku: string, productM
 };
 
 const CombosPage: React.FC = () => {
+    const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PRODUCT');
     const [loading, setLoading] = useState(false);
     const [combos, setCombos] = useState<any[]>([]);
@@ -293,9 +295,9 @@ const CombosPage: React.FC = () => {
                 <Form form={form} layout="vertical" onFinish={handleSave} onValuesChange={(_, all) => calculateMetrics(all)}>
                     {/* --- THÔNG TIN CHUNG --- */}
                     <Row gutter={16}>
-                        <Col span={8}><Form.Item name="sku" label="Mã Combo" rules={[{ required: true }]}><Input disabled={!!editingItem} /></Form.Item></Col>
-                        <Col span={8}><Form.Item name="name" label="Tên Combo" rules={[{ required: true }]}><Input /></Form.Item></Col>
-                        <Col span={8}>
+                        <Col xs={24} sm={8}><Form.Item name="sku" label="Mã Combo" rules={[{ required: true }]}><Input disabled={!!editingItem} /></Form.Item></Col>
+                        <Col xs={24} sm={8}><Form.Item name="name" label="Tên Combo" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                        <Col xs={24} sm={8}>
                             {/* FIX: Đổi tên field thành base_price để khớp với ProductsPage */}
                             <Form.Item
                                 name="base_price"
@@ -339,11 +341,11 @@ const CombosPage: React.FC = () => {
                                                 return (
                                                     <DraggableRow key={key} id={key.toString()}>
                                                         {(listeners) => (
-                                                            <Row gutter={8} align="middle" style={{ marginBottom: 10, background: '#fafafa', padding: 8, borderRadius: 6, border: '1px solid #f0f0f0' }}>
-                                                                <Col span={1} style={{ textAlign: 'center', cursor: 'grab' }} {...listeners}>
+                                                            <Row gutter={[8, 8]} align="middle" style={{ marginBottom: 10, background: '#fafafa', padding: 8, borderRadius: 6, border: '1px solid #f0f0f0' }}>
+                                                                <Col xs={2} sm={1} style={{ textAlign: 'center', cursor: 'grab' }} {...listeners}>
                                                                     <MenuOutlined style={{ color: '#999' }} />
                                                                 </Col>
-                                                                <Col span={10}>
+                                                                <Col xs={22} sm={10}>
                                                                     <Form.Item {...restField} name={[name, 'sku']} noStyle rules={[{ required: true }]}>
                                                                         <Select placeholder="Chọn sản phẩm con" notFoundContent={<EmptyOptionsHint {...productState} hasOptions={products.length > 0} label="sản phẩm" to="/products" />} options={products} showSearch optionFilterProp="label" style={{ width: '100%' }} />
                                                                     </Form.Item>
@@ -352,15 +354,15 @@ const CombosPage: React.FC = () => {
                                                                         {info.customer_description && <div style={{ marginTop: 2, fontStyle: 'italic', color: '#666' }}>{info.customer_description}</div>}
                                                                     </div>
                                                                 </Col>
-                                                                <Col span={4}>
+                                                                <Col xs={9} sm={4}>
                                                                     <Form.Item {...restField} name={[name, 'quantity']} noStyle rules={[{ required: true }]}>
                                                                         <InputNumber min={1} placeholder="SL" addonAfter={info.unit} style={{ width: '100%' }} />
                                                                     </Form.Item>
                                                                 </Col>
-                                                                <Col span={6} style={{ textAlign: 'right', color: '#555' }}>
+                                                                <Col xs={12} sm={6} style={{ textAlign: 'right', color: '#555' }}>
                                                                     Thành tiền: <b>{(info.price * (form.getFieldValue(['items', name, 'quantity']) || 0)).toLocaleString()}</b>
                                                                 </Col>
-                                                                <Col span={3} style={{ textAlign: 'center' }}>
+                                                                <Col xs={3} sm={3} style={{ textAlign: 'center' }}>
                                                                     <DeleteOutlined onClick={() => remove(name)} style={{ color: 'red', cursor: 'pointer' }} />
                                                                 </Col>
                                                             </Row>
@@ -380,8 +382,8 @@ const CombosPage: React.FC = () => {
 
                     {/* --- KHU VỰC THỐNG KÊ TÀI CHÍNH --- */}
                     <div style={{ background: '#f6ffed', padding: 16, borderRadius: 8, border: '1px solid #b7eb8f' }}>
-                        <Row gutter={24} style={{ textAlign: 'center' }}>
-                            <Col span={6}>
+                        <Row gutter={[{ xs: 16, md: 24 }, 12]} style={{ textAlign: 'center' }}>
+                            <Col xs={12} md={6}>
                                 {canViewCost ? (
                                     <>
                                         <Statistic
@@ -399,7 +401,7 @@ const CombosPage: React.FC = () => {
                                 )}
                             </Col>
 
-                            <Col span={6} style={{ borderLeft: '1px solid #d9d9d9' }}>
+                            <Col xs={12} md={6} style={{ borderLeft: isMobile ? undefined : '1px solid #d9d9d9' }}>
                                 <Statistic
                                     title="1. Tổng Giá Bán Lẻ (Tham Khảo)"
                                     value={metrics.totalRefSell}
@@ -408,7 +410,7 @@ const CombosPage: React.FC = () => {
                                 <div style={{ fontSize: 11, color: '#888' }}>(Tổng giá bán SP con)</div>
                             </Col>
 
-                            <Col span={6} style={{ borderLeft: '1px solid #d9d9d9' }}>
+                            <Col xs={12} md={6} style={{ borderLeft: isMobile ? undefined : '1px solid #d9d9d9' }}>
                                 <Statistic
                                     title="5. Chênh lệch (So với mua lẻ)"
                                     value={Math.abs(metrics.diff)}
@@ -418,7 +420,7 @@ const CombosPage: React.FC = () => {
                                 />
                             </Col>
 
-                            <Col span={6} style={{ borderLeft: '1px solid #d9d9d9', background: '#fff7e6' }}>
+                            <Col xs={12} md={6} style={{ borderLeft: isMobile ? undefined : '1px solid #d9d9d9', background: '#fff7e6' }}>
                                 {canViewCost ? (
                                     <>
                                         <Statistic

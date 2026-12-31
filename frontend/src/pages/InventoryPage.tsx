@@ -1958,10 +1958,11 @@ const InventoryPage: React.FC = () => {
                                         const parentBlockReason = getGiParentBlockReason(r);
                                         const deleteBlockReason = giListBlockReason || getGoodsIssueDeleteBlockReason(r.status);
                                         return (
-                                            <Space>
+                                            <Space wrap={isMobile} size={isMobile ? 10 : 8}>
                                                 {canCreate && r.status === 'DRAFT' && (
                                                     <Tooltip title={parentBlockReason || ''}>
                                                         <Button
+                                                            style={actionStyle}
                                                             type="primary"
                                                             size="small"
                                                             icon={<CheckCircleOutlined />}
@@ -1976,6 +1977,7 @@ const InventoryPage: React.FC = () => {
                                                 {canUpdate && (
                                                     <Tooltip title={parentBlockReason || ''}>
                                                         <Button
+                                                            style={actionStyle}
                                                             size="small"
                                                             icon={<EditOutlined />}
                                                             disabled={Boolean(parentBlockReason)}
@@ -1988,7 +1990,7 @@ const InventoryPage: React.FC = () => {
                                                 {canCreate && r.status === 'CONFIRMED' && (
                                                     parentBlockReason ? (
                                                         <Tooltip title={parentBlockReason}>
-                                                            <Button size="small" icon={<CarOutlined />} disabled>Đã giao NCC</Button>
+                                                            <Button style={actionStyle} size="small" icon={<CarOutlined />} disabled>Đã giao NCC</Button>
                                                         </Tooltip>
                                                     ) : (
                                                         <Popconfirm title="Đã giao đến NCC thành công?" onConfirm={async () => {
@@ -2000,7 +2002,7 @@ const InventoryPage: React.FC = () => {
                                                                 message.error(e.response?.data?.message || 'Lỗi xác nhận');
                                                             }
                                                         }}>
-                                                            <Button style={{backgroundColor:'#52c41a', color:'#fff'}} size="small" icon={<CarOutlined />}>Đã giao NCC</Button>
+                                                            <Button style={{ backgroundColor: '#52c41a', color: '#fff', ...(actionStyle || {}) }} size="small" icon={<CarOutlined />}>Đã giao NCC</Button>
                                                         </Popconfirm>
                                                     )
                                                 )}
@@ -2010,7 +2012,7 @@ const InventoryPage: React.FC = () => {
                                                             size="small"
                                                             icon={<RollbackOutlined />}
                                                             disabled={Boolean(giListBlockReason)}
-                                                            style={{ color: '#722ed1', borderColor: '#722ed1' }}
+                                                            style={{ color: '#722ed1', borderColor: '#722ed1', ...(actionStyle || {}) }}
                                                             onClick={() => setReturnIssueId(r.id)}
                                                         >
                                                             Hoàn NPL

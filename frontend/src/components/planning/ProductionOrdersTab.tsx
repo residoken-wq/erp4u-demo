@@ -852,12 +852,12 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
 
         <Form form={form} layout="vertical" onFinish={handleSubmitCreate}>
           <Row gutter={12}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="code" label="Mã Lệnh SX (để trống để tự sinh)">
                 <Input placeholder="VD: LSX-20261203-01" />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="quantity"
                 label="Số lượng sản xuất"
@@ -893,7 +893,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
           </Form.Item>
 
           <Row gutter={12}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="pfo_id" label="Liên kết Kế hoạch SX (PFO - tùy chọn)">
                 <Select
                   allowClear
@@ -915,7 +915,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="so_code" label="Mã Đơn hàng bán (SO - tùy chọn)">
                 <Input placeholder="VD: SO-2026-001" />
               </Form.Item>
@@ -1345,7 +1345,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                                 />
                               </Form.Item>
                               <Row gutter={12}>
-                                <Col span={8}>
+                                <Col xs={24} sm={8}>
                                   <Form.Item
                                     name="quantity"
                                     label="Lượng tiêu hao thực tế"
@@ -1354,12 +1354,12 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                                     <InputNumber min={0.01} step={0.1} style={{ width: '100%' }} />
                                   </Form.Item>
                                 </Col>
-                                <Col span={8}>
+                                <Col xs={24} sm={8}>
                                   <Form.Item name="consumption_date" label="Ngày ghi nhận">
                                     <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
                                   </Form.Item>
                                 </Col>
-                                <Col span={8}>
+                                <Col xs={24} sm={8}>
                                   <Form.Item name="note" label="Ghi chú">
                                     <Input placeholder="VD: Thực dùng tổ may ca 1" />
                                   </Form.Item>
@@ -1559,7 +1559,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                 )}
 
                 <Row gutter={12}>
-                  <Col span={12}>
+                  <Col xs={24} sm={12}>
                     <Form.Item
                       name="received_quantity"
                       label="Lượng thực nhận thành phẩm"
@@ -1575,7 +1575,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                       />
                     </Form.Item>
                   </Col>
-                  <Col span={12}>
+                  <Col xs={24} sm={12}>
                     <Form.Item
                       name="warehouse_code"
                       label="Kho nhập thành phẩm"

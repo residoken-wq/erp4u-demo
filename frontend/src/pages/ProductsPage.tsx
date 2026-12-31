@@ -1248,7 +1248,7 @@ const ProductsPage: React.FC = () => {
             },
         },
         {
-            title: '', key: 'action', width: 210, fixed: 'right' as const, align: 'center' as const,
+            title: '', key: 'action', width: 210, ...(isMobile ? {} : { fixed: 'right' as const }), align: 'center' as const,
             render: (_: any, r: any) => (
                 <Space size="small">
                     <Tooltip title="Tìm sản phẩm có tên tương tự">
@@ -1807,18 +1807,18 @@ const ProductsPage: React.FC = () => {
                         children: (
                             <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ is_active: true }} onValuesChange={handleFormValuesChange}>
                                 <Row gutter={16}>
-                                    <Col span={8}>
+                                    <Col xs={24} md={8}>
                                         <Form.Item name="sku" label="Mã Sản Phẩm (SKU)" rules={[{ required: true }]}><Input /></Form.Item>
                                         <Form.Item name="name" label="Tên Sản Phẩm" rules={[{ required: true }]}><Input /></Form.Item>
                                         <SimilarNameWarning form={form} editingItem={editingItem} showInactive={showInactive} />
                                         <Row gutter={16}>
-                                            <Col span={12}><Form.Item name="unit" label="ĐVT"><Input /></Form.Item></Col>
-                                            <Col span={12}><Form.Item name="is_active" label="Trạng thái"><Select><Option value={true}>Hoạt động</Option><Option value={false}>Ngừng bán</Option></Select></Form.Item></Col>
+                                            <Col xs={24} sm={12}><Form.Item name="unit" label="ĐVT"><Input /></Form.Item></Col>
+                                            <Col xs={24} sm={12}><Form.Item name="is_active" label="Trạng thái"><Select><Option value={true}>Hoạt động</Option><Option value={false}>Ngừng bán</Option></Select></Form.Item></Col>
                                         </Row>
                                         <Form.Item name="category_id" label="Phân loại"><Select showSearch optionFilterProp="label" options={categories.map(c => ({ label: c.name, value: c.id }))} /></Form.Item>
                                     </Col>
 
-                                    <Col span={8}>
+                                    <Col xs={24} md={8}>
                                         <Divider orientation="left">Thông tin Giá & Tồn</Divider>
                                         <Form.Item label="Link hình ảnh (Google Drive)" tooltip="Paste link chia sẻ (Public) từ Google Drive. Hệ thống sẽ tự tạo thumbnail.">
                                             <Space.Compact style={{ width: '100%' }}>
@@ -1899,7 +1899,7 @@ const ProductsPage: React.FC = () => {
                                         <Form.Item name="quantity_in_stock" label="Tồn kho"><InputNumber style={{ width: '100%' }} disabled /></Form.Item>
                                     </Col>
 
-                                    <Col span={8}>
+                                    <Col xs={24} md={8}>
                                         <Divider orientation="left"><FileTextOutlined /> Mô tả & Thông tin chi tiết</Divider>
                                         <Form.Item 
                                             name="customer_description" 
@@ -1927,11 +1927,11 @@ const ProductsPage: React.FC = () => {
                                         <>
                                             <Divider orientation="left"><ForkOutlined /> Thuộc tính Biến thể</Divider>
                                             <Row gutter={10}>
-                                                <Col span={12}><Form.Item name={['attributes', 'front_color']} label="Màu sắc (Mặt trước)"><Input /></Form.Item></Col>
-                                                <Col span={12}><Form.Item name={['attributes', 'back_color']} label="Màu sắc (Mặt sau)"><Input /></Form.Item></Col>
-                                                <Col span={12}><Form.Item name={['attributes', 'size']} label="Kích thước"><Input /></Form.Item></Col>
-                                                <Col span={12}><Form.Item name={['attributes', 'logo']} label="Logo (Hình in/Thêu)"><Input /></Form.Item></Col>
-                                                <Col span={12}><Form.Item name={['attributes', 'design']} label="Design (Thiết kế)"><Input /></Form.Item></Col>
+                                                <Col xs={24} sm={12}><Form.Item name={['attributes', 'front_color']} label="Màu sắc (Mặt trước)"><Input /></Form.Item></Col>
+                                                <Col xs={24} sm={12}><Form.Item name={['attributes', 'back_color']} label="Màu sắc (Mặt sau)"><Input /></Form.Item></Col>
+                                                <Col xs={24} sm={12}><Form.Item name={['attributes', 'size']} label="Kích thước"><Input /></Form.Item></Col>
+                                                <Col xs={24} sm={12}><Form.Item name={['attributes', 'logo']} label="Logo (Hình in/Thêu)"><Input /></Form.Item></Col>
+                                                <Col xs={24} sm={12}><Form.Item name={['attributes', 'design']} label="Design (Thiết kế)"><Input /></Form.Item></Col>
                                             </Row>
                                         </>
                                     </Col>
@@ -2046,12 +2046,12 @@ const ProductsPage: React.FC = () => {
                     <Form.Item name="base_sku" label="SKU Gốc" ><Input disabled /></Form.Item>
                     <Divider />
                     <Row gutter={16}>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                             <Form.Item name="variant_sku_suffix" label="Hậu tố SKU Biến thể" rules={[{ required: true, message: 'Nhập hậu tố SKU (VD: RED)' }]}>
                                 <Input addonBefore={baseProductForVariant?.sku} addonAfter='_' placeholder="VD: RED, L" />
                             </Form.Item>
                         </Col>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                             <Form.Item name="variant_name_suffix" label="Hậu tố Tên Biến thể">
                                 <Input addonBefore={baseProductForVariant?.name + ' '} placeholder="VD: Đỏ, Size L" />
                             </Form.Item>
@@ -2059,15 +2059,15 @@ const ProductsPage: React.FC = () => {
                     </Row>
                     <Divider orientation="left">Thuộc tính Biến thể</Divider>
                     <Row gutter={16}>
-                        <Col span={12}><Form.Item name="front_color" label="Màu sắc (Mặt trước)"><Input placeholder="VD: Đỏ, Xanh Navy" /></Form.Item></Col>
-                        <Col span={12}><Form.Item name="back_color" label="Màu sắc (Mặt sau)"><Input placeholder="VD: Đen, Trắng" /></Form.Item></Col>
+                        <Col xs={24} sm={12}><Form.Item name="front_color" label="Màu sắc (Mặt trước)"><Input placeholder="VD: Đỏ, Xanh Navy" /></Form.Item></Col>
+                        <Col xs={24} sm={12}><Form.Item name="back_color" label="Màu sắc (Mặt sau)"><Input placeholder="VD: Đen, Trắng" /></Form.Item></Col>
                     </Row>
                     <Row gutter={16}>
-                        <Col span={12}><Form.Item name="size" label="Kích thước (Size)"><Input placeholder="VD: L, 40x60cm" /></Form.Item></Col>
-                        <Col span={12}><Form.Item name="logo" label="Logo (Hình in/Thêu)"><Input placeholder="VD: Logo ngực trái, In Pet" /></Form.Item></Col>
+                        <Col xs={24} sm={12}><Form.Item name="size" label="Kích thước (Size)"><Input placeholder="VD: L, 40x60cm" /></Form.Item></Col>
+                        <Col xs={24} sm={12}><Form.Item name="logo" label="Logo (Hình in/Thêu)"><Input placeholder="VD: Logo ngực trái, In Pet" /></Form.Item></Col>
                     </Row>
                     <Row gutter={16}>
-                        <Col span={12}><Form.Item name="design" label="Design (Thiết kế)"><Input placeholder="VD: Mẫu A, Hình in rồng" /></Form.Item></Col>
+                        <Col xs={24} sm={12}><Form.Item name="design" label="Design (Thiết kế)"><Input placeholder="VD: Mẫu A, Hình in rồng" /></Form.Item></Col>
                     </Row>
                 </Form>
             </Modal>

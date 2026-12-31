@@ -143,10 +143,10 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
                 <Step title="Hoàn Thành" />
             </Steps>
 
-            <Row gutter={16}>
-                <Col span={16}>
+            <Row gutter={[16, 16]}>
+                <Col xs={24} md={16}>
                     <Card title="Thông tin chi tiết" size="small">
-                        <Descriptions column={2} size="small" bordered>
+                        <Descriptions column={{ xs: 1, sm: 2 }} size="small" bordered>
                             <Descriptions.Item label="Mã Đơn">{order.code}</Descriptions.Item>
                             <Descriptions.Item label="Đơn vị">{order.school_name}</Descriptions.Item>
                             <Descriptions.Item label="Sản phẩm">{order.product_type} {order.product_style ? `(${order.product_style})` : ''}</Descriptions.Item>
@@ -180,7 +180,7 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
                     </Card>
                 </Col>
 
-                <Col span={8}>
+                <Col xs={24} md={8}>
                     <Card title="Cập nhật Tiến độ" size="small">
                         {canUpdate ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>

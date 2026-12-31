@@ -234,7 +234,7 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
             <Descriptions
               size="small"
               bordered
-              column={2}
+              column={{ xs: 1, sm: 2 }}
               style={{ marginBottom: 12 }}
             >
               <Descriptions.Item label="NCC / Nhà gia công">

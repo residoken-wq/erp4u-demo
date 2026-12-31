@@ -253,6 +253,7 @@ const WarehousesPage: React.FC = () => {
           dataSource={filteredWarehouses}
           rowKey="id"
           size="small"
+          scroll={{ x: 1390 }}
           pagination={{ pageSize: 15 }}
           columns={[
             {
@@ -275,6 +276,7 @@ const WarehousesPage: React.FC = () => {
             {
               title: 'Tên kho',
               dataIndex: 'name',
+              width: 200,
               render: (name: string) => <b>{name}</b>,
             },
             {
@@ -322,6 +324,7 @@ const WarehousesPage: React.FC = () => {
             {
               title: 'Ghi chú',
               dataIndex: 'note',
+              width: 240,
               render: (note: string | null) =>
                 note ? <Text type="secondary">{note}</Text> : '-',
             },
@@ -408,7 +411,7 @@ const WarehousesPage: React.FC = () => {
       >
         <Form form={form} layout="vertical">
           <Row gutter={16}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="code"
                 label="Mã kho"
@@ -427,7 +430,7 @@ const WarehousesPage: React.FC = () => {
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="type"
                 label="Loại kho"
@@ -453,7 +456,7 @@ const WarehousesPage: React.FC = () => {
           </Form.Item>
 
           <Row gutter={16}>
-            <Col span={14}>
+            <Col xs={24} sm={14}>
               <Form.Item
                 name="allowed_types"
                 label="Loại hàng cho phép"
@@ -468,7 +471,7 @@ const WarehousesPage: React.FC = () => {
                 />
               </Form.Item>
             </Col>
-            <Col span={10}>
+            <Col xs={24} sm={10}>
               <Form.Item name="color" label="Màu hiển thị">
                 <Select options={COLOR_OPTIONS} />
               </Form.Item>
@@ -476,12 +479,12 @@ const WarehousesPage: React.FC = () => {
           </Row>
 
           <Row gutter={16}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="sort_order" label="Thứ tự hiển thị">
                 <InputNumber style={{ width: '100%' }} min={1} max={9999} />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="is_active"
                 label="Trạng thái hoạt động"

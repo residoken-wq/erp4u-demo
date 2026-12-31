@@ -577,7 +577,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                                     </div>
                                 </div>
                             </div>
-                            <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                                 <Popover 
                                     content={<PriceRangesEditor ranges={record.price_ranges} onChange={(r) => onItemChange(index, 'price_ranges', r)} />} 
                                     title="Báo giá sỉ" 
@@ -587,7 +587,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                                         <TagsOutlined /> {record.price_ranges && record.price_ranges.length > 0 ? `${record.price_ranges.length} mốc giá` : 'Mốc giá'}
                                     </Button>
                                 </Popover>
-                                <Space>
+                                <Space wrap>
                                     <NotePopover 
                                         title="Ghi chú KH (Hiển thị Báo giá)" 
                                         placeholder="Nhập ghi chú cho Khách hàng thấy..." 

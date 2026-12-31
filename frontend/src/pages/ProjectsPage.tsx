@@ -560,7 +560,7 @@ const ProjectsPage: React.FC = () => {
                     <Form.Item name="title" label="Tên dự án" rules={[{ required: true, message: 'Vui lòng nhập tên dự án' }]}><Input size="large" placeholder="Nhập tên dự án..." /></Form.Item>
                     <Form.Item name="description" label="Mô tả"><Input.TextArea rows={3} placeholder="Mô tả dự án (không bắt buộc)" /></Form.Item>
                     <Row gutter={16}>
-                        <Col span={8}>
+                        <Col xs={24} sm={8}>
                             <Form.Item name="status" label="Trạng thái">
                                 <Select size="large">
                                     <Option value="PLANNING">{projectStatusLabel('PLANNING')}</Option>
@@ -572,7 +572,7 @@ const ProjectsPage: React.FC = () => {
                                 </Select>
                             </Form.Item>
                         </Col>
-                        <Col span={8}>
+                        <Col xs={24} sm={8}>
                             <Form.Item name="project_type" label="Loại dự án">
                                 <Select size="large">
                                     <Option value="GENERAL">Dự án chung</Option>
@@ -580,7 +580,7 @@ const ProjectsPage: React.FC = () => {
                                 </Select>
                             </Form.Item>
                         </Col>
-                        <Col span={8}>
+                        <Col xs={24} sm={8}>
                             <Form.Item name="manager_id" label="Người quản lý">
                                 <Select size="large" showSearch optionFilterProp="children" placeholder="Chọn người quản lý...">
                                     <Option value={null}>Chưa phân công</Option>
@@ -590,7 +590,7 @@ const ProjectsPage: React.FC = () => {
                         </Col>
                     </Row>
                     <Row gutter={16}>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                             <Form.Item name="budget" label="Ngân sách dự kiến (đ)">
                                 <InputNumber<number>
                                     size="large"
@@ -602,7 +602,7 @@ const ProjectsPage: React.FC = () => {
                                 />
                             </Form.Item>
                         </Col>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                             <Form.Item name="member_ids" label="Thành viên">
                                 <Select
                                     size="large"
@@ -617,12 +617,12 @@ const ProjectsPage: React.FC = () => {
                         </Col>
                     </Row>
                     <Row gutter={16}>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                             <Form.Item name="start_date" label="Ngày bắt đầu">
                                 <DatePicker placeholder="Chọn ngày" size="large" style={{ width: '100%' }} format="DD/MM/YYYY" />
                             </Form.Item>
                         </Col>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                             <Form.Item name="end_date" label="Ngày kết thúc dự kiến">
                                 <DatePicker placeholder="Chọn ngày" size="large" style={{ width: '100%' }} format="DD/MM/YYYY" />
                             </Form.Item>

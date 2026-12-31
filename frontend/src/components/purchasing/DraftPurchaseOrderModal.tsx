@@ -16,6 +16,7 @@ import {
 } from 'antd';
 import { RobotOutlined, PlusOutlined, DeleteOutlined, ShoppingCartOutlined } from '@ant-design/icons';
 import usePermission from '../../hooks/usePermission';
+import useMobile from '../../hooks/useMobile';
 import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { confirmDraft } from '../copilot/draftApi';
 import { mapDraftValidationErrors } from '../copilot/draftRoutes';
@@ -40,6 +41,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
   suppliers = [],
   onSuccess,
 }) => {
+  const isMobile = useMobile();
   const canCreatePurchase = usePermission('PURCHASE', 'create');
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
@@ -239,7 +241,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
       />
 
       <Form form={form} layout="vertical" onFinish={handleSubmit}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 16 }}>
           <Form.Item name="po_code" label="Mã PO (để trống để tự sinh)">
             <Input placeholder="Tự sinh nếu để trống" />
           </Form.Item>

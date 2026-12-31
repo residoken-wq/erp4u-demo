@@ -383,26 +383,26 @@ const CustomersPage: React.FC = () => {
                             children: (
                                 <>
                                     <Row gutter={16}>
-                                        <Col span={8}><Form.Item name="code" label="Mã KH" tooltip="Để trống để tự động tạo mã"><Input disabled={!!editingItem} placeholder="Tự động: KH-YYMM-XXXX" /></Form.Item></Col>
-                                        <Col span={16}><Form.Item name="name" label="Tên Khách Hàng" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                                        <Col xs={24} sm={8}><Form.Item name="code" label="Mã KH" tooltip="Để trống để tự động tạo mã"><Input disabled={!!editingItem} placeholder="Tự động: KH-YYMM-XXXX" /></Form.Item></Col>
+                                        <Col xs={24} sm={16}><Form.Item name="name" label="Tên Khách Hàng" rules={[{ required: true }]}><Input /></Form.Item></Col>
                                     </Row>
-                                    <Row gutter={16}><Col span={12}><Form.Item name="phone" label="SĐT"><Input /></Form.Item></Col><Col span={12}><Form.Item name="email" label="Email"><Input /></Form.Item></Col></Row>
+                                    <Row gutter={16}><Col xs={24} sm={12}><Form.Item name="phone" label="SĐT"><Input /></Form.Item></Col><Col xs={24} sm={12}><Form.Item name="email" label="Email"><Input /></Form.Item></Col></Row>
                                     <Row gutter={16}>
-                                        <Col span={12}><Form.Item name="facebook" label="Facebook"><Input placeholder="Link Facebook" /></Form.Item></Col>
-                                        <Col span={12}><Form.Item name="website" label="Website"><Input placeholder="Link Website" /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="facebook" label="Facebook"><Input placeholder="Link Facebook" /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="website" label="Website"><Input placeholder="Link Website" /></Form.Item></Col>
                                     </Row>
                                     <Form.Item name="address" label="Địa Chỉ (Trụ sở chính)"><Input /></Form.Item>
                                     <Row gutter={16}>
-                                        <Col span={12}><Form.Item name="province" label="Tỉnh/Thành phố"><Input placeholder="VD: Hà Nội, TP.HCM..." /></Form.Item></Col>
-                                        <Col span={12}><Form.Item name="district" label="Quận/Huyện"><Input placeholder="VD: Cầu Giấy, Quận 1..." /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="province" label="Tỉnh/Thành phố"><Input placeholder="VD: Hà Nội, TP.HCM..." /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="district" label="Quận/Huyện"><Input placeholder="VD: Cầu Giấy, Quận 1..." /></Form.Item></Col>
                                     </Row>
                                     <Row gutter={16}>
-                                        <Col span={12}><Form.Item name="parent_id" label="Công ty mẹ"><Select allowClear showSearch filterOption={false} onSearch={searchParents} options={parentSelectOptions} /></Form.Item></Col>
-                                        <Col span={12}><Form.Item name="credit_limit" label="Hạn Mức Nợ"><InputNumber style={{ width: '100%' }} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="parent_id" label="Công ty mẹ"><Select allowClear showSearch filterOption={false} onSearch={searchParents} options={parentSelectOptions} /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="credit_limit" label="Hạn Mức Nợ"><InputNumber style={{ width: '100%' }} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
                                     </Row>
                                     <Row gutter={16}>
-                                        <Col span={12}><Form.Item name="type" label="Phân Loại"><Select><Option value="LEAD">Tiềm Năng</Option><Option value="CUSTOMER">Khách Hàng</Option></Select></Form.Item></Col>
-                                        <Col span={12}>
+                                        <Col xs={24} sm={12}><Form.Item name="type" label="Phân Loại"><Select><Option value="LEAD">Tiềm Năng</Option><Option value="CUSTOMER">Khách Hàng</Option></Select></Form.Item></Col>
+                                        <Col xs={24} sm={12}>
                                             <Form.Item name="assigned_to_id" label="Nhân viên phụ trách">
                                                 <Select allowClear showSearch optionFilterProp="label" options={users.map(u => ({ label: u.full_name || u.username, value: u.id }))} />
                                             </Form.Item>
@@ -418,11 +418,11 @@ const CustomersPage: React.FC = () => {
                                     {(fields, { add, remove }) => (
                                         <>
                                             {fields.map(({ key, name, ...restField }) => (
-                                                <Row key={key} gutter={8} align="middle" style={{ marginBottom: 8, borderBottom: '1px dashed #eee', paddingBottom: 5 }}>
-                                                    <Col span={8}><Form.Item {...restField} name={[name, 'full_name']} noStyle rules={[{ required: true }]}><Input placeholder="Họ Tên" prefix={<UserOutlined />} /></Form.Item></Col>
-                                                    <Col span={6}><Form.Item {...restField} name={[name, 'job_title']} noStyle><Input placeholder="Chức danh" /></Form.Item></Col>
-                                                    <Col span={8}><Form.Item {...restField} name={[name, 'phone']} noStyle><Input placeholder="SĐT/Email" /></Form.Item></Col>
-                                                    <Col span={2}><MinusCircleOutlined onClick={() => remove(name)} style={{ color: 'red' }} /></Col>
+                                                <Row key={key} gutter={[8, 8]} align="middle" style={{ marginBottom: 8, borderBottom: '1px dashed #eee', paddingBottom: 5 }}>
+                                                    <Col xs={24} sm={8}><Form.Item {...restField} name={[name, 'full_name']} noStyle rules={[{ required: true }]}><Input placeholder="Họ Tên" prefix={<UserOutlined />} /></Form.Item></Col>
+                                                    <Col xs={24} sm={6}><Form.Item {...restField} name={[name, 'job_title']} noStyle><Input placeholder="Chức danh" /></Form.Item></Col>
+                                                    <Col xs={20} sm={8}><Form.Item {...restField} name={[name, 'phone']} noStyle><Input placeholder="SĐT/Email" /></Form.Item></Col>
+                                                    <Col xs={4} sm={2} style={{ textAlign: 'right' }}><MinusCircleOutlined onClick={() => remove(name)} style={{ color: 'red' }} /></Col>
                                                 </Row>
                                             ))}
                                             <Button type="dashed" onClick={() => add()} block icon={<PlusOutlined />}>Thêm liên hệ</Button>
@@ -438,8 +438,8 @@ const CustomersPage: React.FC = () => {
                                     <Form.Item name="legal_name" label="Tên Pháp Nhân (Trên Hóa Đơn)"><Input /></Form.Item>
                                     <Form.Item name="legal_address" label="Địa Chỉ Pháp Lý"><Input /></Form.Item>
                                     <Row gutter={16}>
-                                        <Col span={12}><Form.Item name="tax_code" label="Mã Số Thuế"><Input /></Form.Item></Col>
-                                        <Col span={12}><Form.Item name="legal_representative" label="Người Đại Diện"><Input /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="tax_code" label="Mã Số Thuế"><Input /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="legal_representative" label="Người Đại Diện"><Input /></Form.Item></Col>
                                     </Row>
                                     <Form.Item name="einvoice_email" label="Email Nhận Hóa Đơn eInvoice"><Input /></Form.Item>
                                 </>
@@ -458,8 +458,8 @@ const CustomersPage: React.FC = () => {
                                                         <MinusCircleOutlined onClick={() => remove(name)} style={{ color: 'red', cursor: 'pointer' }} />
                                                     </div>
                                                     <Row gutter={8}>
-                                                        <Col span={8}><Form.Item {...restField} name={[name, 'name']} label="Tên Chi Nhánh / Kho" rules={[{ required: true }]}><Input placeholder="Vd: Kho HCM..." /></Form.Item></Col>
-                                                        <Col span={16}><Form.Item {...restField} name={[name, 'address']} label="Địa chỉ giao hàng" rules={[{ required: true }]}><Input placeholder="Số nhà, đường..." /></Form.Item></Col>
+                                                        <Col xs={24} sm={8}><Form.Item {...restField} name={[name, 'name']} label="Tên Chi Nhánh / Kho" rules={[{ required: true }]}><Input placeholder="Vd: Kho HCM..." /></Form.Item></Col>
+                                                        <Col xs={24} sm={16}><Form.Item {...restField} name={[name, 'address']} label="Địa chỉ giao hàng" rules={[{ required: true }]}><Input placeholder="Số nhà, đường..." /></Form.Item></Col>
                                                     </Row>
                                                 </div>
                                             ))}

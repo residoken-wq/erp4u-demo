@@ -15,6 +15,7 @@ import {
 import { CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
+import useMobile from '../../hooks/useMobile';
 import {
   PURCHASE_RETURN_TYPE_META,
   PURCHASE_RETURN_WAREHOUSE_OPTIONS,
@@ -34,6 +35,7 @@ const PurchaseReturnConfirmStockModal: React.FC<Props> = ({
   onClose,
   onSuccess,
 }) => {
+  const isMobile = useMobile();
   const [headerWarehouse, setHeaderWarehouse] = useState('KHO_NPL');
   const [itemWarehouses, setItemWarehouses] = useState<Record<number, string>>({});
   const [returnDate, setReturnDate] = useState<dayjs.Dayjs>(vnCalendarDay());
@@ -131,7 +133,7 @@ const PurchaseReturnConfirmStockModal: React.FC<Props> = ({
         />
       )}
 
-      <Descriptions size="small" bordered column={2} style={{ marginBottom: 12 }}>
+      <Descriptions size="small" bordered column={{ xs: 1, sm: 2 }} style={{ marginBottom: 12 }}>
         <Descriptions.Item label="Loại phiếu">
           <Tag color={typeMeta.color}>{typeMeta.label}</Tag>
         </Descriptions.Item>
@@ -157,7 +159,7 @@ const PurchaseReturnConfirmStockModal: React.FC<Props> = ({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
+          gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
           gap: 12,
           marginBottom: 12,
         }}

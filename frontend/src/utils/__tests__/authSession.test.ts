@@ -73,6 +73,7 @@ async function loadRealAppBundle() {
     export const TeamOutlined = Icon;
     export const ShopOutlined = Icon;
     export const DropboxOutlined = Icon;
+    export const CloudOutlined = Icon;
     export const CloudUploadOutlined = Icon;
     export const SettingOutlined = Icon;
     export const UserOutlined = Icon;

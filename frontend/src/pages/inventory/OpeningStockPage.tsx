@@ -735,7 +735,7 @@ const OpeningStockPage: React.FC = () => {
             gap: 8,
           }}
         >
-          <Space>
+          <Space wrap>
             <Button icon={<PlusOutlined />} onClick={addGridRow}>
               Thêm dòng
             </Button>
@@ -922,21 +922,21 @@ const OpeningStockPage: React.FC = () => {
                 message={`Phát hiện ${draftPreview.summary.conflict_lines} dòng bị chặn (đã có giao dịch hoặc trùng lặp)`}
               />
             )}
-            <Row gutter={12} style={{ marginBottom: 10 }}>
-              <Col span={6}>
+            <Row gutter={[12, 12]} style={{ marginBottom: 10 }}>
+              <Col xs={12} sm={6}>
                 <Statistic
                   title="Tồn kho trước chốt"
                   value={draftPreview.summary?.before_warehouse_total_qty || 0}
                 />
               </Col>
-              <Col span={6}>
+              <Col xs={12} sm={6}>
                 <Statistic
                   title="Nhập đầu kỳ (+)"
                   value={draftPreview.summary?.delta_qty || 0}
                   valueStyle={{ color: '#3f8600' }}
                 />
               </Col>
-              <Col span={6}>
+              <Col xs={12} sm={6}>
                 <Statistic
                   title="Dự kiến sau chốt"
                   value={draftPreview.summary?.after_warehouse_total_qty || 0}
@@ -944,7 +944,7 @@ const OpeningStockPage: React.FC = () => {
                 />
               </Col>
               {canViewCost && (
-                <Col span={6}>
+                <Col xs={12} sm={6}>
                   <Statistic
                     title="Tổng giá trị vốn"
                     value={draftPreview.summary?.total_value || 0}
@@ -1042,27 +1042,27 @@ const OpeningStockPage: React.FC = () => {
       >
         {reconcileData && (
           <div>
-            <Row gutter={12} style={{ marginBottom: 12 }}>
-              <Col span={4}>
+            <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
+              <Col xs={12} sm={8} md={4}>
                 <Statistic
                   title="Trạng thái"
                   value={reconcileData.voucher.status === 'POSTED' ? 'Đã chốt' : 'Nháp'}
                 />
               </Col>
-              <Col span={5}>
+              <Col xs={12} sm={8} md={5}>
                 <Statistic
                   title="Tồn kho trước chốt"
                   value={reconcileData.reconciliation?.summary?.before_warehouse_total_qty || 0}
                 />
               </Col>
-              <Col span={5}>
+              <Col xs={12} sm={8} md={5}>
                 <Statistic
                   title="Nhập đầu kỳ (+)"
                   value={reconcileData.reconciliation?.summary?.delta_qty || 0}
                   valueStyle={{ color: '#3f8600' }}
                 />
               </Col>
-              <Col span={5}>
+              <Col xs={12} sm={8} md={5}>
                 <Statistic
                   title="Tồn kho sau chốt"
                   value={reconcileData.reconciliation?.summary?.after_warehouse_total_qty || 0}
@@ -1070,7 +1070,7 @@ const OpeningStockPage: React.FC = () => {
                 />
               </Col>
               {canViewCost && (
-                <Col span={5}>
+                <Col xs={12} sm={8} md={5}>
                   <Statistic
                     title="Tổng giá trị"
                     value={reconcileData.reconciliation?.summary?.total_value || 0}

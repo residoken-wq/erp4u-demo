@@ -1017,7 +1017,7 @@ const StocktakePage: React.FC = () => {
       >
         <Form form={createForm} layout="vertical">
           <Row gutter={12}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="warehouse_code"
                 label="Kho kiểm kê"
@@ -1033,7 +1033,7 @@ const StocktakePage: React.FC = () => {
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="effective_date"
                 label="Ngày kiểm kê"
@@ -1045,7 +1045,7 @@ const StocktakePage: React.FC = () => {
           </Row>
 
           <Row gutter={12}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="scope_type"
                 label="Phạm vi kiểm kê"
@@ -1054,7 +1054,7 @@ const StocktakePage: React.FC = () => {
                 <Select options={SCOPE_OPTIONS} />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="code" label="Mã phiếu (để trống để tự sinh)">
                 <Input placeholder="VD: KK-20261203-01" />
               </Form.Item>
@@ -1152,23 +1152,23 @@ const StocktakePage: React.FC = () => {
 
         {activeVoucher && (
           <div style={{ marginBottom: 12 }}>
-            <Row gutter={12} style={{ marginBottom: 12 }}>
-              <Col span={4}>
+            <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
+              <Col xs={12} sm={8} md={4}>
                 <Statistic title="Tổng dòng" value={clientSummary.totalLines} />
               </Col>
-              <Col span={4}>
+              <Col xs={12} sm={8} md={4}>
                 <Statistic
                   title="Đã đếm / Chưa đếm"
                   value={`${clientSummary.countedLines} / ${clientSummary.uncountedLines}`}
                 />
               </Col>
-              <Col span={4}>
+              <Col xs={12} sm={8} md={4}>
                 <Statistic title="Tổng số sổ" value={clientSummary.totalBookQty} />
               </Col>
-              <Col span={4}>
+              <Col xs={12} sm={8} md={4}>
                 <Statistic title="Tổng số đếm" value={clientSummary.totalCountedQty} />
               </Col>
-              <Col span={4}>
+              <Col xs={12} sm={8} md={4}>
                 <Statistic
                   title="Tổng chênh lệch"
                   value={clientSummary.totalVarianceQty}
@@ -1182,7 +1182,7 @@ const StocktakePage: React.FC = () => {
                   }}
                 />
               </Col>
-              <Col span={4}>
+              <Col xs={12} sm={8} md={4}>
                 <Statistic
                   title="Biến động sau chụp"
                   value={changedCount}
