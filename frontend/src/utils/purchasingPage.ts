@@ -190,3 +190,25 @@ export function mergePageSelection<T extends { id: number }>(
     }
     return result;
 }
+
+type SelectablePO = { id: number; po_code?: string; status: string; type: string; parent_po_id?: number | null };
+
+export function reconcilePurchasingSelection<T extends SelectablePO>(selected: T[], rows: T[], complete = false) {
+    const fresh = new Map(rows.map(row => [row.id, row]));
+    const kept: T[] = [];
+    const removed: string[] = [];
+    for (const old of selected) {
+        const row = fresh.get(old.id);
+        if (!row && !complete) kept.push(old);
+        else if (row && row.status === 'DRAFT' && row.type === old.type && row.type !== 'POOLED' && row.parent_po_id == null) kept.push(row);
+        else removed.push(row?.po_code || old.po_code || '#' + old.id);
+    }
+    return { kept, removed };
+}
+
+export function batchDeleteWarning(count: number, deleted: number, skipped: { id: number; po_code?: string; reason: string }[] = []) {
+    if (deleted >= count && !skipped.length) return '';
+    const details = skipped.map(row => (row.po_code || '#' + row.id) + ': ' + row.reason);
+    return 'Không xóa được ' + Math.max(count - deleted, skipped.length) + ' PO. ' +
+        (details.join('; ') || 'Máy chủ không trả lý do.');
+}

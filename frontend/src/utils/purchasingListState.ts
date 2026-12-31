@@ -70,6 +70,9 @@ function isDateString(value: unknown): value is string | null {
     );
 }
 
+const MAX_PG_INT = 2147483647;
+export const MAX_PO_SEARCH = 200;
+
 function isValidSupplierFilter(value: unknown): value is SupplierFilter {
     return (
         value === 'ALL' ||
@@ -115,12 +118,12 @@ export function parsePurchasingListState(raw: string | null): PurchasingListStat
 
         return {
             activeTab,
-            searchText,
+            searchText: searchText.length <= MAX_PO_SEARCH ? searchText : '',
             dateRange: [start ? dayjs(start) : null, end ? dayjs(end) : null],
             hideDelivered,
-            supplierFilter,
+            supplierFilter: typeof supplierFilter === 'number' && supplierFilter > MAX_PG_INT ? 'ALL' : supplierFilter,
             sort,
-            page,
+            page: page > MAX_PG_INT ? 1 : page,
             pageSize,
         };
     } catch {

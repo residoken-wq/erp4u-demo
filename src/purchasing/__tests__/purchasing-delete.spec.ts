@@ -169,7 +169,25 @@ describe('PurchasingService remove & batchDelete (TEST-COV10)', () => {
     });
   });
 
+  it('chỉ nạp mô tả công đoạn cho lite BTP gia công', async () => {
+    mockPoRepo.find = jest.fn();
+    await service.getAllPOs({ lite: true });
+    expect(mockPoRepo.find.mock.calls[0][0].relations).not.toContain('items');
+    await service.getAllPOs({ lite: true, btp: true });
+    expect(mockPoRepo.find.mock.calls[1][0]).toMatchObject({
+      where: { type: 'OUTSOURCING' }, relations: expect.arrayContaining(['items']),
+      select: { items: { id: true, description: true } },
+    });
+  });
+
   describe('batchDelete', () => {
+    it('bỏ qua PO đổi trạng thái trước khi lấy khóa', async () => {
+      mockPoRepo.findOne.mockResolvedValue({ id: 1, status: POStatus.DRAFT });
+      mockPoRepo._txPoRepo.findOne.mockResolvedValue({ id: 1, status: POStatus.ORDERED });
+      expect(await service.batchDelete([1])).toMatchObject({ deletedCount: 0, skipped: [{ id: 1 }] });
+      expect(mockPoRepo._txPoRepo.delete).not.toHaveBeenCalled();
+    });
+
     it('chỉ xóa các PO ở trạng thái DRAFT và bỏ qua PO không tồn tại hoặc khác DRAFT', async () => {
       mockPoRepo.findOne
         .mockResolvedValueOnce({ id: 1, po_code: 'PO-TEST-01', status: POStatus.DRAFT })
@@ -183,7 +201,10 @@ describe('PurchasingService remove & batchDelete (TEST-COV10)', () => {
 
       const res = await service.batchDelete([1, 2, 3, 4]);
 
-      expect(res).toEqual({ deletedCount: 2 });
+      expect(res).toEqual({ deletedCount: 2, skipped: [
+        { id: 2, po_code: 'PO-TEST-02', reason: 'PO không còn ở trạng thái nháp' },
+        { id: 3, reason: 'PO không tồn tại' },
+      ] });
       expect(mockPoRepo._txPoRepo.delete).toHaveBeenCalledTimes(2);
       expect(mockPoRepo._txPoRepo.delete).toHaveBeenNthCalledWith(1, 1);
       expect(mockPoRepo._txPoRepo.delete).toHaveBeenNthCalledWith(2, 4);

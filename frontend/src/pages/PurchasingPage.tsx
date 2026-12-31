@@ -6,6 +6,7 @@ import { ReloadOutlined, EyeOutlined, DeleteOutlined, SendOutlined, CheckCircleO
 import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import {
+    MAX_PO_SEARCH,
     parsePurchasingListState,
     serializePurchasingListState,
     type PurchasingSort,
@@ -18,6 +19,8 @@ import {
     createPurchasingPageGate,
     isPagedPurchasingTab,
     mergePageSelection,
+    reconcilePurchasingSelection,
+    batchDeleteWarning,
     purchasingPageFallback,
     purchasingPageParams,
     sortToAntdOrder,
@@ -115,6 +118,27 @@ const PurchasingPage: React.FC = () => {
     const [pageSize, setPageSize] = useState<20 | 50 | 100>(savedState?.pageSize ?? 20);
     const [revision, setRevision] = useState(0);
     const [gate] = useState(createPurchasingPageGate);
+    const [requirementsGate] = useState(createPurchasingPageGate);
+    const [requirements, setRequirements] = useState<any[]>([]);
+    const [selectedReqs, setSelectedReqs] = useState<any[]>([]);
+    const [selectedMainRows, setSelectedMainRows] = useState<any[]>([]);
+    const selection = React.useRef({ selectedReqs, selectedMainRows, activeTab });
+    React.useLayoutEffect(() => {
+        selection.current = { selectedReqs, selectedMainRows, activeTab };
+    }, [selectedReqs, selectedMainRows, activeTab]);
+
+    const refreshSelection = (rows: any[], complete: boolean, requirementsTab: boolean) => {
+        const current = selection.current;
+        const selected = requirementsTab ? current.selectedReqs : current.selectedMainRows;
+        if (!selected.length) return;
+        const { kept, removed } = reconcilePurchasingSelection(selected, rows, complete);
+        // Hai phản hồi có thể về trước lần render tiếp theo.
+        if (requirementsTab) current.selectedReqs = kept;
+        else current.selectedMainRows = kept;
+        if (requirementsTab) setSelectedReqs(kept);
+        else setSelectedMainRows(kept);
+        if (removed.length) message.warning(`Đã bỏ chọn PO ${removed.join(', ')} vì trạng thái đã đổi`);
+    };
     const lastSearch = React.useRef(searchText);
     const [btpPurchaseOrders, setBtpPurchaseOrders] = useState<any[]>([]);
     const isMobile = useMobile();
@@ -248,7 +272,7 @@ const PurchasingPage: React.FC = () => {
     React.useLayoutEffect(() => {
         if (!isPagedPurchasingTab(activeTab)) {
             gate.reset();
-            setLoading(false);
+            if (!activeTab.startsWith('REQ')) setLoading(false);
             setLoadError(false);
             return;
         }
@@ -272,6 +296,7 @@ const PurchasingPage: React.FC = () => {
                     return;
                 }
                 setResult(next);
+                refreshSelection(next.items, false, false);
             } catch {
                 if (!request.current()) return;
                 gate.reset();
@@ -313,7 +338,6 @@ const PurchasingPage: React.FC = () => {
             message.success(status === 'CANCELLED' ? 'Đã hủy đơn mua hàng' : 'Cập nhật trạng thái thành công');
             setSelectedMainRows([]);
             fetchData();
-            if (activeTab.startsWith('REQ')) fetchRequirements();
             if (currentPO && currentPO.id === id) setCurrentPO({ ...currentPO, status });
         } catch (e: any) {
             const errMsg = e?.response?.data?.message || 'Lỗi cập nhật';
@@ -346,7 +370,6 @@ const PurchasingPage: React.FC = () => {
             setReasonText('');
             setSelectedMainRows([]);
             fetchData();
-            if (activeTab.startsWith('REQ')) fetchRequirements();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi cập nhật');
         } finally {
@@ -368,11 +391,13 @@ const PurchasingPage: React.FC = () => {
         if (!canDelete) return;
         try {
             const res = await api.post(`/purchasing/batch-delete`, { ids });
-            message.success(`Đã xóa ${res.data?.deletedCount || 0} PO (DRAFT)`);
+            const deleted = res.data?.deletedCount ?? 0;
+            const warning = batchDeleteWarning(ids.length, deleted, res.data?.skipped);
+            if (warning) message.warning(warning, 8);
+            else message.success(`Đã xóa ${deleted} PO (DRAFT)`);
             setSelectedMainRows([]);
             setSelectedReqs([]);
             fetchData();
-            if (activeTab.startsWith('REQ')) fetchRequirements();
         } catch (e) { message.error('Lỗi xóa PO'); }
     };
 
@@ -505,9 +530,13 @@ const PurchasingPage: React.FC = () => {
 
             setCurrentPO(poDetail);
             if (poDetail?.type === 'OUTSOURCING') {
-                api.get('/purchasing?lite=1')
-                    .then(r => setBtpPurchaseOrders(Array.isArray(r.data) ? r.data : []))
-                    .catch(() => {});
+                setBtpPurchaseOrders([]);
+                api.get('/purchasing?lite=1&btp=1')
+                    .then(r => {
+                        if (!Array.isArray(r.data)) throw new Error();
+                        setBtpPurchaseOrders(r.data);
+                    })
+                    .catch(() => message.error('Lỗi tải danh sách PO gia công cho BTP'));
             }
             if (poDetail.project_id) {
                 loadProjectTasks(poDetail.project_id);
@@ -823,6 +852,9 @@ const PurchasingPage: React.FC = () => {
 
     const handleTabChange = (nextTab: string) => {
         gate.reset();
+        requirementsGate.reset();
+        setRequirements([]);
+        setResult(null);
         setActiveTab(nextTab as PurchasingTab);
         setSupplierFilter('ALL');
         setPage(1);
@@ -864,9 +896,6 @@ const PurchasingPage: React.FC = () => {
     };
 
     // --- LOGIC REQUIREMENT (PO GỘP) ---
-    const [requirements, setRequirements] = useState<any[]>([]);
-    const [selectedReqs, setSelectedReqs] = useState<any[]>([]);
-    const [selectedMainRows, setSelectedMainRows] = useState<any[]>([]); // Chọn PO trên tab chính để gộp
 
     const filteredRequirements = requirements.filter((r: any) => {
         if (!searchText) return true;
@@ -878,20 +907,29 @@ const PurchasingPage: React.FC = () => {
         return poMatch || supplierMatch || customerMatch;
     });
 
-    const fetchRequirements = async () => {
-        setLoading(true);
+    const fetchRequirements = async (tab: PurchasingTab) => {
+        const requirementsTab = tab.startsWith('REQ');
+        const request = requirementsGate.begin();
+        if (requirementsTab) setLoading(true);
         try {
-            // Lấy danh sách PO có thể gộp (chưa có parent_po_id, status=DRAFT)
-            const type = (activeTab === 'REQ_GC' || activeTab === 'OUTSOURCING') ? 'OUTSOURCING' : 'MATERIAL';
-            const res = await api.get(`/purchasing/available-for-pooling?type=${type}`);
-            setRequirements(Array.isArray(res.data) ? res.data : []);
-        } catch (e) { message.error('Lỗi tải danh sách PO'); }
-        setLoading(false);
+            const type = tab === 'REQ_GC' || tab === 'OUTSOURCING' ? 'OUTSOURCING' : 'MATERIAL';
+            const res = await api.get('/purchasing/available-for-pooling', { params: { type } });
+            if (!request.current()) return;
+            if (!Array.isArray(res.data)) throw new Error();
+            if (requirementsTab) setRequirements(res.data);
+            refreshSelection(res.data, true, requirementsTab);
+        } catch {
+            if (request.current()) message.error('Lỗi tải danh sách PO có thể gộp');
+        } finally {
+            if (requirementsTab && request.current()) setLoading(false);
+        }
     };
 
-    useEffect(() => {
-        if (activeTab.startsWith('REQ')) fetchRequirements();
-    }, [activeTab]);
+    React.useLayoutEffect(() => {
+        if (!activeTab.startsWith('REQ')) return;
+        fetchRequirements(activeTab);
+        return () => requirementsGate.reset();
+    }, [activeTab, revision, requirementsGate]);
 
     const handleCreatePooledPO = async () => {
         if (!canCreate) return;
@@ -935,9 +973,17 @@ const PurchasingPage: React.FC = () => {
             setIsSelectSupplierOpen(false);
             setSelectedReqs([]);
             setSelectedMainRows([]);
-            if (activeTab.startsWith('REQ')) fetchRequirements(); // Refresh list
             fetchData(); // Refresh main list
-        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi gộp PO'); }
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi gộp PO');
+            setIsSelectSupplierOpen(false);
+            if (selection.current.activeTab !== activeTab) return;
+            fetchData();
+            if (supportsSupplierAndHideDelivered(activeTab)) {
+                setSelectedReqs([]);
+                fetchRequirements(activeTab);
+            }
+        }
     }
 
     const handleSavePOChanges = async () => {
@@ -946,7 +992,6 @@ const PurchasingPage: React.FC = () => {
             const res = await api.put(`/purchasing/${currentPO.id}`, poUpdatePayload(currentPO, editingItems, packingList));
             message.success('Đã lưu thay đổi PO');
             fetchData(); // Refresh global list
-            fetchRequirements(); // Refresh requirements list
             
             // Update local currentPO using backend-computed total_amount
             const savedPO = res?.data && typeof res.data === 'object' ? res.data : {};
@@ -1183,8 +1228,8 @@ const PurchasingPage: React.FC = () => {
                 extra={
                     isMobile ? (
                         <Space size={4}>
-                            <Input prefix={<SearchOutlined />} placeholder="Tìm..." value={searchText} onChange={e => handleSearchChange(e.target.value)} style={{ width: 100 }} allowClear />
-                            <Button icon={<ReloadOutlined />} onClick={() => activeTab.startsWith('REQ') ? fetchRequirements() : fetchData()} />
+                            <Input prefix={<SearchOutlined />} placeholder="Tìm..." maxLength={MAX_PO_SEARCH} value={searchText} onChange={e => handleSearchChange(e.target.value)} style={{ width: 100 }} allowClear />
+                            <Button icon={<ReloadOutlined />} onClick={() => fetchData()} />
                         </Space>
                     ) : (
                         <Space wrap>
@@ -1211,8 +1256,8 @@ const PurchasingPage: React.FC = () => {
                                 fetchData();
                             }}><Button danger>Xóa Data Gộp (Test)</Button></Popconfirm>}
                             <RangePicker value={dateRange as any} onChange={(dates) => handleDateRangeChange(dates as any)} format="DD/MM/YYYY" allowClear style={{ width: 220 }} />
-                            <Input prefix={<SearchOutlined />} placeholder="Tìm PO..." value={searchText} onChange={e => handleSearchChange(e.target.value)} style={{ width: 160 }} allowClear />
-                            <Button icon={<ReloadOutlined />} onClick={() => activeTab.startsWith('REQ') ? fetchRequirements() : fetchData()}>Làm mới</Button>
+                            <Input prefix={<SearchOutlined />} placeholder="Tìm PO..." maxLength={MAX_PO_SEARCH} value={searchText} onChange={e => handleSearchChange(e.target.value)} style={{ width: 160 }} allowClear />
+                            <Button icon={<ReloadOutlined />} onClick={() => fetchData()}>Làm mới</Button>
                         </Space>
                     )
                 }
@@ -1321,7 +1366,7 @@ const PurchasingPage: React.FC = () => {
                             { title: 'Ngày tạo', dataIndex: 'created_at', width: 100, align: 'right' as const, render: (t: any) => vnCalendarDay(t).format('DD/MM/YY') }
                         ];
 
-                        if (sortedSuppliers.length === 0) return <Alert message="Không có dữ liệu tổng hợp nhu cầu" type="info" />;
+                        if (sortedSuppliers.length === 0) return <Alert message={loading ? 'Đang tải nhu cầu…' : 'Không có dữ liệu tổng hợp nhu cầu'} type="info" />;
                         
                         return (
                             <div>
@@ -1381,7 +1426,7 @@ const PurchasingPage: React.FC = () => {
                                       selectedRowKeys: selectedMainRows.map(r => r.id),
                                       onChange: (keys) => setSelectedMainRows(prev => mergePageSelection(prev, data, keys)),
                                       getCheckboxProps: (record: any) => ({
-                                          disabled: record.status !== 'DRAFT' || record.type === 'POOLED',
+                                          disabled: record.status !== 'DRAFT' || record.type === 'POOLED' || record.parent_po_id != null,
                                       }),
                                   }
                                 : undefined

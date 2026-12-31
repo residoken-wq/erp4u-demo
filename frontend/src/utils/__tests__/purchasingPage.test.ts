@@ -7,6 +7,8 @@ import {
     createPurchasingPageGate,
     isPagedPurchasingTab,
     mergePageSelection,
+    reconcilePurchasingSelection,
+    batchDeleteWarning,
     purchasingPageFallback,
     purchasingPageParams,
     sortToAntdOrder,
@@ -175,4 +177,23 @@ it('merges multi-page selections while keeping items from other pages', () => {
     // Turn back to page 1, uncheck id 1 (keep id 2 on page 1 and id 3 on page 2)
     const backToPage1 = mergePageSelection(afterPage2, page1, [2]);
     assert.deepEqual(backToPage1.map((x) => x.id), [3, 2]);
+});
+
+it('refreshes selected rows and only drops absent IDs after a complete check', () => {
+    const a = { id: 1, type: 'MATERIAL', status: 'DRAFT', po_code: 'A' };
+    const b = { ...a, id: 2, po_code: 'B' };
+    const c = { ...a, id: 3, po_code: 'C' };
+    const updated = { ...a, supplier_id: 7 };
+    const page = reconcilePurchasingSelection([a, b, c], [updated, { ...b, status: 'ORDERED' }]);
+    assert.deepEqual(page, { kept: [updated, c], removed: ['B'] });
+    assert.deepEqual(reconcilePurchasingSelection(page.kept, [updated], true), { kept: [updated], removed: ['C'] });
+    const pooled = { ...a, parent_po_id: 4 };
+    assert.deepEqual(reconcilePurchasingSelection([a], [pooled]).removed, ['A']);
+});
+
+it('warns on partial deletion with codes, fallback IDs and reasons', () => {
+    assert.equal(batchDeleteWarning(2, 2), '');
+    assert.match(batchDeleteWarning(3, 1, [{ id: 1, po_code: 'A', reason: 'ordered' }, { id: 2, reason: 'missing' }]),
+        /2 PO.*A: ordered.*#2: missing/);
+    assert.match(batchDeleteWarning(2, 1), /1 PO/);
 });

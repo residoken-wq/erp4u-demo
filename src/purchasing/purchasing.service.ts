@@ -242,7 +242,7 @@ export class PurchasingService {
      * Danh sách PO. Không tham số = hành vi cũ (tải đủ items).
      * lite: bỏ join items; status/supplier_id lọc trong SQL. Sai status => 400.
      */
-    async getAllPOs(opts: { lite?: boolean; status?: string[]; supplier_id?: number } = {}) {
+    async getAllPOs(opts: { lite?: boolean; btp?: boolean; status?: string[]; supplier_id?: number } = {}) {
         const where: any = {};
         if (opts.status && opts.status.length) {
             const valid = Object.values(POStatus) as string[];
@@ -253,6 +253,19 @@ export class PurchasingService {
         if (opts.supplier_id !== undefined) {
             if (!Number.isInteger(opts.supplier_id)) throw new BadRequestException('supplier_id không hợp lệ');
             where.supplier_id = opts.supplier_id;
+        }
+        if (opts.lite && opts.btp) {
+            return this.poRepo.find({
+                where: { ...where, type: POType.OUTSOURCING },
+                relations: ['supplier', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer', 'items'],
+                select: {
+                    id: true, po_code: true, type: true, note: true, supplier_id: true,
+                    supplier: { id: true, name: true },
+                    pfo: { id: true, sales_order: { id: true, customer_name: true, customer: { id: true, name: true } } },
+                    items: { id: true, description: true },
+                },
+                order: { created_at: 'DESC' },
+            });
         }
         const relations = opts.lite
             ? ['supplier', 'pfo', 'pfo.sales_order', 'pfo.sales_order.customer']
@@ -1642,7 +1655,7 @@ export class PurchasingService {
     }
     // ------------------------------------------------------
 
-    async remove(id: number) {
+    async remove(id: number, draftOnly = false) {
         return this.poRepo.manager.transaction(async (manager) => {
             const repo = manager.getRepository(PurchaseOrder);
             const po = await repo.findOne({
@@ -1650,6 +1663,9 @@ export class PurchasingService {
                 lock: { mode: 'pessimistic_write' },
             });
             if (!po) throw new NotFoundException('PO không tồn tại');
+            if (draftOnly && po.status !== POStatus.DRAFT) {
+                throw new ConflictException('PO không còn ở trạng thái nháp');
+            }
 
             await this.assertCanCancelOrRemovePo(po.id, po.po_code, manager);
             await repo.update({ parent_po_id: id }, { parent_po_id: null });
@@ -1659,14 +1675,22 @@ export class PurchasingService {
 
     async batchDelete(ids: number[]) {
         let deletedCount = 0;
+        const skipped: { id: number; po_code?: string; reason: string }[] = [];
         for (const id of ids) {
-            const po = await this.poRepo.findOne({ where: { id } });
-            if (po && po.status === POStatus.DRAFT) {
-                await this.remove(id);
+            const po = await this.poRepo.findOne({ where: { id }, select: { id: true, po_code: true, status: true } });
+            if (!po || po.status !== POStatus.DRAFT) {
+                skipped.push({ id, po_code: po?.po_code, reason: po ? 'PO không còn ở trạng thái nháp' : 'PO không tồn tại' });
+                continue;
+            }
+            try {
+                await this.remove(id, true);
                 deletedCount++;
+            } catch (error) {
+                if (!(error instanceof BadRequestException || error instanceof NotFoundException || error instanceof ConflictException)) throw error;
+                skipped.push({ id, po_code: po.po_code, reason: error.message });
             }
         }
-        return { deletedCount };
+        return { deletedCount, skipped };
     }
 
     async createGoodsReceipt(poId: number, data: any) {

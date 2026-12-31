@@ -65,3 +65,19 @@ it('discards missing, malformed or invalid session data', () => {
         assert.equal(parsePurchasingListState(JSON.stringify({ ...stored, ...change })), null);
     }
 });
+
+it('preserves API limits and resets only overflowing filters', () => {
+    const stored = JSON.parse(serializePurchasingListState(sampleState));
+    const restore = (n: number, length: number) => parsePurchasingListState(JSON.stringify({
+        ...stored, page: n, supplierFilter: n, searchText: 'x'.repeat(length),
+    }))!;
+    const max = restore(2147483647, 200);
+    assert.equal(max.page, 2147483647);
+    assert.equal(max.supplierFilter, 2147483647);
+    assert.equal(max.searchText.length, 200);
+    const over = restore(2147483648, 201);
+    assert.equal(over.page, 1);
+    assert.equal(over.supplierFilter, 'ALL');
+    assert.equal(over.searchText, '');
+    assert.equal(over.activeTab, sampleState.activeTab);
+});

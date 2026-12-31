@@ -45,6 +45,7 @@ export class PurchasingController {
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
     @Query('supplier_groups') supplierGroups?: string,
+    @Query('btp') btp?: string,
   ) {
     const paging = parsePurchasingPageQuery({
       page,
@@ -70,7 +71,7 @@ export class PurchasingController {
       sid = parseInt(String(supplierId), 10);
     }
     const isLite = lite === '1' || lite === 'true';
-    return this.s.getAllPOs({ lite: isLite, status: statuses, supplier_id: sid });
+    return this.s.getAllPOs({ lite: isLite, ...(isLite && btp === '1' ? { btp: true } : {}), status: statuses, supplier_id: sid });
   }
 
   @Perm('PURCHASE', 'view')
