@@ -44,6 +44,7 @@ export class PurchasingController {
     @Query('hide_delivered') hideDelivered?: string,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
+    @Query('supplier_groups') supplierGroups?: string,
   ) {
     const paging = parsePurchasingPageQuery({
       page,
@@ -57,6 +58,7 @@ export class PurchasingController {
       date_from: dateFrom,
       date_to: dateTo,
       lite,
+      supplier_groups: supplierGroups,
     });
     if (paging) {
       return this.s.findPage(paging);

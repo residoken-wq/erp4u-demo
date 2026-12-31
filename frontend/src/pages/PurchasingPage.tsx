@@ -3,7 +3,27 @@ import { vnCalendarDay, formatVnDate, formatVnDateTime } from '../utils/dateUtil
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, Card, Tabs, Space, Tooltip, Popconfirm, message, Modal, Descriptions, Divider, Input, Statistic, Row, Col, InputNumber, Select, DatePicker, Form, Alert, AutoComplete, Checkbox } from 'antd';
 import { ReloadOutlined, EyeOutlined, DeleteOutlined, SendOutlined, CheckCircleOutlined, ShopOutlined, ScissorOutlined, PrinterOutlined, SearchOutlined, DollarOutlined, CarOutlined, LinkOutlined, ImportOutlined, FileExcelOutlined, RollbackOutlined, ClockCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
+import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
+import {
+    parsePurchasingListState,
+    serializePurchasingListState,
+    type PurchasingSort,
+    type PurchasingTab,
+    type SupplierFilter,
+} from '../utils/purchasingListState';
+import {
+    antdSorterToPurchasingSort,
+    buildSupplierFilterOptions,
+    createPurchasingPageGate,
+    isPagedPurchasingTab,
+    mergePageSelection,
+    purchasingPageFallback,
+    purchasingPageParams,
+    sortToAntdOrder,
+    supportsSupplierAndHideDelivered,
+    type PurchasingPageResponse,
+} from '../utils/purchasingPage';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
@@ -70,13 +90,33 @@ const mapPooledAggregatedItems = (aggregatedItems: any[]) =>
 
 const { RangePicker } = DatePicker;
 
+const listStorageKey = 'erp4u.purchasing.list.v1';
+
 const PurchasingPage: React.FC = () => {
-    const [data, setData] = useState<any[]>([]);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [savedState] = useState(() => {
+        try {
+            return parsePurchasingListState(sessionStorage.getItem(listStorageKey));
+        } catch {
+            return null;
+        }
+    });
+    const [result, setResult] = useState<PurchasingPageResponse | null>(null);
+    const data = result?.items ?? [];
     const [loading, setLoading] = useState(false);
-    const [activeTab, setActiveTab] = useState('ALL');
-    const [searchText, setSearchText] = useState('');
-    const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
-    const [hideDelivered, setHideDelivered] = useState<boolean>(true);
+    const [loadError, setLoadError] = useState(false);
+    const [activeTab, setActiveTab] = useState<PurchasingTab>(savedState?.activeTab ?? 'ALL');
+    const [searchText, setSearchText] = useState(savedState?.searchText ?? '');
+    const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>(savedState?.dateRange ?? [null, null]);
+    const [hideDelivered, setHideDelivered] = useState<boolean>(savedState?.hideDelivered ?? true);
+    const [supplierFilter, setSupplierFilter] = useState<SupplierFilter>(savedState?.supplierFilter ?? 'ALL');
+    const [sort, setSort] = useState<PurchasingSort>(savedState?.sort ?? 'created_at:desc');
+    const [page, setPage] = useState<number>(savedState?.page ?? 1);
+    const [pageSize, setPageSize] = useState<20 | 50 | 100>(savedState?.pageSize ?? 20);
+    const [revision, setRevision] = useState(0);
+    const [gate] = useState(createPurchasingPageGate);
+    const lastSearch = React.useRef(searchText);
+    const [btpPurchaseOrders, setBtpPurchaseOrders] = useState<any[]>([]);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
     const { canUpdate: canRevertStatus } = usePermission('DOC_STATUS_REVERT');
@@ -177,21 +217,77 @@ const PurchasingPage: React.FC = () => {
         }
     };
 
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            const res = await api.get(`/purchasing`);
-            setData(Array.isArray(res.data) ? res.data : []);
-        } catch (e) { message.error('Lỗi tải dữ liệu PO'); }
-        setLoading(false);
+    const fetchData = () => {
+        gate.reset();
+        setRevision(v => v + 1);
     };
 
     useEffect(() => {
-        fetchData();
+        try {
+            sessionStorage.setItem(listStorageKey, serializePurchasingListState({
+                activeTab,
+                searchText,
+                dateRange,
+                hideDelivered,
+                supplierFilter,
+                sort,
+                page,
+                pageSize,
+            }));
+        } catch {
+            // Filters still work in memory when sessionStorage is unavailable.
+        }
+    }, [activeTab, searchText, dateRange, hideDelivered, supplierFilter, sort, page, pageSize]);
+
+    useEffect(() => {
         api.get(`/products`).then(res => setProducts(res.data)).catch(console.error);
         api.get(`/lookups/suppliers`).then(res => setSuppliers(res.data)).catch(console.error);
         api.get(`/system/company`).then(res => setCompanyConfig(res.data)).catch(console.error);
     }, []);
+
+    React.useLayoutEffect(() => {
+        if (!isPagedPurchasingTab(activeTab)) {
+            gate.reset();
+            setLoading(false);
+            setLoadError(false);
+            return;
+        }
+        const params = purchasingPageParams(
+            { tab: activeTab, searchText, dateRange, hideDelivered, supplierFilter, sort },
+            page,
+            pageSize,
+        );
+        const request = gate.begin();
+        setLoading(true);
+        setLoadError(false);
+        const load = async () => {
+            lastSearch.current = searchText;
+            try {
+                const res = await api.get<PurchasingPageResponse>('/purchasing', { params });
+                const next = request.accept(res.data);
+                if (!next) return;
+                const target = purchasingPageFallback(page, pageSize, next);
+                if (target !== page) {
+                    setPage(target);
+                    return;
+                }
+                setResult(next);
+            } catch {
+                if (!request.current()) return;
+                gate.reset();
+                setResult(null);
+                setLoadError(true);
+                message.error('Lỗi tải dữ liệu PO');
+            }
+            setLoading(false);
+        };
+        const delay = lastSearch.current === searchText ? 0 : 300;
+        const timer = window.setTimeout(load, delay);
+        return () => {
+            window.clearTimeout(timer);
+            request.cancel();
+        };
+    }, [activeTab, searchText, dateRange, hideDelivered, supplierFilter, sort, page, pageSize, revision, gate]);
 
     useEffect(() => {
         if (!isProjectsEnabled) {
@@ -215,8 +311,9 @@ const PurchasingPage: React.FC = () => {
         try {
             await api.post(`/purchasing/${id}/status`, { status });
             message.success(status === 'CANCELLED' ? 'Đã hủy đơn mua hàng' : 'Cập nhật trạng thái thành công');
+            setSelectedMainRows([]);
             fetchData();
-            fetchRequirements();
+            if (activeTab.startsWith('REQ')) fetchRequirements();
             if (currentPO && currentPO.id === id) setCurrentPO({ ...currentPO, status });
         } catch (e: any) {
             const errMsg = e?.response?.data?.message || 'Lỗi cập nhật';
@@ -247,8 +344,9 @@ const PurchasingPage: React.FC = () => {
             setCurrentPO({ ...currentPO, status: res.data?.status ?? currentPO.status, delivery_info: res.data?.delivery_info ?? currentPO.delivery_info, remaining_amount: reasonAction === 'close-short' ? res.data?.remaining_amount ?? currentPO.remaining_amount : 0 });
             setReasonAction(null);
             setReasonText('');
+            setSelectedMainRows([]);
             fetchData();
-            fetchRequirements();
+            if (activeTab.startsWith('REQ')) fetchRequirements();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi cập nhật');
         } finally {
@@ -261,6 +359,7 @@ const PurchasingPage: React.FC = () => {
         try {
             await api.delete(`/purchasing/${id}`);
             message.success('Đã xóa PO');
+            setSelectedMainRows([]);
             fetchData();
         } catch (e) { message.error('Lỗi xóa PO'); }
     };
@@ -405,6 +504,11 @@ const PurchasingPage: React.FC = () => {
             const poDetail = res.data;
 
             setCurrentPO(poDetail);
+            if (poDetail?.type === 'OUTSOURCING') {
+                api.get('/purchasing?lite=1')
+                    .then(r => setBtpPurchaseOrders(Array.isArray(r.data) ? r.data : []))
+                    .catch(() => {});
+            }
             if (poDetail.project_id) {
                 loadProjectTasks(poDetail.project_id);
             } else {
@@ -671,13 +775,26 @@ const PurchasingPage: React.FC = () => {
         return '-';
     };
 
+    useEffect(() => {
+        const poParam = searchParams.get('po') || searchParams.get('id');
+        if (!poParam) return;
+        const poId = Number(poParam);
+        if (Number.isInteger(poId) && poId > 0) {
+            void viewDetail({ id: poId });
+        }
+        const remaining = new URLSearchParams(searchParams);
+        remaining.delete('po');
+        remaining.delete('id');
+        setSearchParams(remaining, { replace: true });
+    }, [searchParams]);
+
     const columns = [
-        { title: 'Mã PO', dataIndex: 'po_code', render: (t: any, r: any) => <Space><a onClick={() => viewDetail(r)}><b>{t}</b></a>{r.parent_po_id && <Tooltip title="PO này đã được gộp chung"><Tag color="purple" style={{ margin: 0, fontSize: 10, lineHeight: '16px' }}>Đã gộp</Tag></Tooltip>}</Space> },
+        { title: 'Mã PO', key: 'po_code', dataIndex: 'po_code', sorter: true, sortOrder: sortToAntdOrder(sort, 'po_code'), render: (t: any, r: any) => <Space><a onClick={() => viewDetail(r)}><b>{t}</b></a>{r.parent_po_id && <Tooltip title="PO này đã được gộp chung"><Tag color="purple" style={{ margin: 0, fontSize: 10, lineHeight: '16px' }}>Đã gộp</Tag></Tooltip>}</Space> },
         { title: 'Khách hàng', key: 'customer', render: (r: any) => getCustomerName(r) },
         { title: 'Loại', dataIndex: 'type', align: 'center' as const, width: 100, render: (t: string) => t === 'MATERIAL' ? <Tag color="blue">NPL</Tag> : t === 'POOLED' ? <Tag color="purple">Gộp</Tag> : <Tag color="orange">Gia công</Tag> },
-        { title: 'Ngày', dataIndex: 'created_at', render: (t: any) => formatVnDate(t) },
+        { title: 'Ngày', key: 'created_at', dataIndex: 'created_at', sorter: true, sortOrder: sortToAntdOrder(sort, 'created_at'), render: (t: any) => formatVnDate(t) },
         { title: 'Đối tác', dataIndex: 'supplier', render: (s: any, r: any) => s?.name || (r.note?.split('NCC: ')[1] || '-') },
-        { title: 'Tổng tiền', dataIndex: 'total_amount', align: 'right' as const, render: (v: number) => <b>{Number(v).toLocaleString()}</b> },
+        { title: 'Tổng tiền', key: 'total_amount', dataIndex: 'total_amount', sorter: true, sortOrder: sortToAntdOrder(sort, 'total_amount'), align: 'right' as const, render: (v: number) => <b>{Number(v).toLocaleString()}</b> },
         { title: 'Trạng thái', dataIndex: 'status', align: 'center' as const, render: (t: string) => <Tag color={t === 'COMPLETED' ? 'green' : t === 'DELIVERED' ? 'cyan' : t === 'PARTIAL_DELIVERED' ? 'orange' : t === 'ORDERED' ? 'geekblue' : t === 'SENT' ? 'blue' : t === 'CONFIRMED' ? 'purple' : 'default'}>{t === 'DELIVERED' ? 'Đã giao đủ' : t === 'PARTIAL_DELIVERED' ? 'Giao 1 phần' : t === 'ORDERED' ? 'Đã đặt' : t === 'CONFIRMED' ? 'Đã xác nhận' : t === 'SENT' ? 'Đã gửi' : t === 'COMPLETED' ? 'Hoàn thành' : t}</Tag> },
         {
             title: '', key: 'act', align: 'right' as const,
@@ -704,29 +821,47 @@ const PurchasingPage: React.FC = () => {
         }
     ];
 
-    const filteredData = data.filter((d: any) => {
-        const tabMatch = activeTab === 'ALL' || d.type === activeTab;
-        if (!tabMatch) return false;
+    const handleTabChange = (nextTab: string) => {
+        gate.reset();
+        setActiveTab(nextTab as PurchasingTab);
+        setSupplierFilter('ALL');
+        setPage(1);
+        setSelectedMainRows([]);
+        setSelectedReqs([]);
+    };
 
-        if (dateRange && dateRange.length === 2) {
-            const poDate = vnCalendarDay(d.created_at || d.order_date);
-            if (poDate.isBefore(dateRange[0], 'day') || poDate.isAfter(dateRange[1], 'day')) {
-                return false;
-            }
-        }
+    const handleSearchChange = (value: string) => {
+        gate.reset();
+        setSearchText(value);
+        setPage(1);
+        setSelectedMainRows([]);
+    };
 
-        if (hideDelivered && (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING')) {
-            if (d.status === 'DELIVERED') return false;
-        }
+    const handleDateRangeChange = (dates: [dayjs.Dayjs | null, dayjs.Dayjs | null] | null) => {
+        gate.reset();
+        setDateRange(dates ?? [null, null]);
+        setPage(1);
+        setSelectedMainRows([]);
+    };
 
-        if (!searchText) return true;
-        const q = searchText.toLowerCase();
-        const poMatch = d.po_code?.toLowerCase().includes(q);
-        const supplierMatch = (d.supplier?.name || d.note?.split('NCC: ')[1] || '').toLowerCase().includes(q);
-        const customerNames = getCustomerName(d);
-        const customerMatch = customerNames.toLowerCase().includes(q);
-        return poMatch || supplierMatch || customerMatch;
-    });
+    const handleSupplierFilterChange = (value: SupplierFilter) => {
+        gate.reset();
+        setSupplierFilter(value);
+        setPage(1);
+        setSelectedMainRows([]);
+    };
+
+    const handleHideDeliveredChange = (checked: boolean) => {
+        gate.reset();
+        setHideDelivered(checked);
+        setPage(1);
+    };
+
+    const handleTableSortChange = (sorter: unknown) => {
+        gate.reset();
+        setSort(antdSorterToPurchasingSort(sorter));
+        setPage(1);
+    };
 
     // --- LOGIC REQUIREMENT (PO GỘP) ---
     const [requirements, setRequirements] = useState<any[]>([]);
@@ -744,19 +879,18 @@ const PurchasingPage: React.FC = () => {
     });
 
     const fetchRequirements = async () => {
+        setLoading(true);
         try {
             // Lấy danh sách PO có thể gộp (chưa có parent_po_id, status=DRAFT)
             const type = (activeTab === 'REQ_GC' || activeTab === 'OUTSOURCING') ? 'OUTSOURCING' : 'MATERIAL';
             const res = await api.get(`/purchasing/available-for-pooling?type=${type}`);
-            setRequirements(res.data);
+            setRequirements(Array.isArray(res.data) ? res.data : []);
         } catch (e) { message.error('Lỗi tải danh sách PO'); }
+        setLoading(false);
     };
 
     useEffect(() => {
         if (activeTab.startsWith('REQ')) fetchRequirements();
-        // Reset selection khi đổi tab
-        setSelectedMainRows([]);
-        setSelectedReqs([]);
     }, [activeTab]);
 
     const handleCreatePooledPO = async () => {
@@ -800,7 +934,8 @@ const PurchasingPage: React.FC = () => {
             message.success('Gộp PO thành công!');
             setIsSelectSupplierOpen(false);
             setSelectedReqs([]);
-            fetchRequirements(); // Refresh list
+            setSelectedMainRows([]);
+            if (activeTab.startsWith('REQ')) fetchRequirements(); // Refresh list
             fetchData(); // Refresh main list
         } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi gộp PO'); }
     }
@@ -1048,11 +1183,11 @@ const PurchasingPage: React.FC = () => {
                 extra={
                     isMobile ? (
                         <Space size={4}>
-                            <Input prefix={<SearchOutlined />} placeholder="Tìm..." value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: 100 }} allowClear />
+                            <Input prefix={<SearchOutlined />} placeholder="Tìm..." value={searchText} onChange={e => handleSearchChange(e.target.value)} style={{ width: 100 }} allowClear />
                             <Button icon={<ReloadOutlined />} onClick={() => activeTab.startsWith('REQ') ? fetchRequirements() : fetchData()} />
                         </Space>
                     ) : (
-                        <Space>
+                        <Space wrap>
                             {canCreate && <DocumentScanButton
                                 kind="supplier_quote"
                                 moduleCode="PURCHASE"
@@ -1062,8 +1197,8 @@ const PurchasingPage: React.FC = () => {
                                 }}
                             />}
                             {canCreate && (activeTab === 'REQ_NPL' || activeTab === 'REQ_GC') && <Button type="primary" onClick={handleCreatePooledPO} disabled={selectedReqs.length === 0}>+ Tạo PO Gộp ({selectedReqs.length})</Button>}
-                            {canCreate && (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') && <Button type="primary" onClick={handleCreatePooledPO} disabled={selectedMainRows.length === 0} icon={<LinkOutlined />}>Gộp PO ({selectedMainRows.length})</Button>}
-                            {canDelete && (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') && selectedMainRows.length > 0 && (
+                            {canCreate && supportsSupplierAndHideDelivered(activeTab) && <Button type="primary" onClick={handleCreatePooledPO} disabled={selectedMainRows.length === 0} icon={<LinkOutlined />}>Gộp PO ({selectedMainRows.length})</Button>}
+                            {canDelete && supportsSupplierAndHideDelivered(activeTab) && selectedMainRows.length > 0 && (
                                 <Popconfirm title={`Xóa ${selectedMainRows.length} PO đã chọn?`} onConfirm={() => handleBatchDelete(selectedMainRows.map(r => r.id))}>
                                     <Button danger icon={<DeleteOutlined />}>Xóa PO ({selectedMainRows.length})</Button>
                                 </Popconfirm>
@@ -1072,17 +1207,18 @@ const PurchasingPage: React.FC = () => {
                                 if (!canDelete) return;
                                 await api.delete(`/purchasing/pooled/all`);
                                 message.success('Đã xóa dữ liệu gộp');
+                                setSelectedMainRows([]);
                                 fetchData();
                             }}><Button danger>Xóa Data Gộp (Test)</Button></Popconfirm>}
-                            <RangePicker onChange={(dates) => setDateRange(dates as any)} format="DD/MM/YYYY" allowClear style={{ width: 220 }} />
-                            <Input prefix={<SearchOutlined />} placeholder="Tìm PO..." value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: 160 }} allowClear />
+                            <RangePicker value={dateRange as any} onChange={(dates) => handleDateRangeChange(dates as any)} format="DD/MM/YYYY" allowClear style={{ width: 220 }} />
+                            <Input prefix={<SearchOutlined />} placeholder="Tìm PO..." value={searchText} onChange={e => handleSearchChange(e.target.value)} style={{ width: 160 }} allowClear />
                             <Button icon={<ReloadOutlined />} onClick={() => activeTab.startsWith('REQ') ? fetchRequirements() : fetchData()}>Làm mới</Button>
                         </Space>
                     )
                 }
             >
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Tabs style={{ maxWidth: '100%' }} activeKey={activeTab} onChange={setActiveTab} size={isMobile ? 'small' : 'middle'} items={[
+                    <Tabs style={{ maxWidth: '100%' }} activeKey={activeTab} onChange={handleTabChange} size={isMobile ? 'small' : 'middle'} items={[
                         { key: 'ALL', label: isMobile ? 'Tất cả' : 'Tất cả PO' },
                         { key: 'MATERIAL', label: isMobile ? 'NPL' : 'Mua NPL' },
                         { key: 'OUTSOURCING', label: isMobile ? 'GC' : 'Gia Công' },
@@ -1091,12 +1227,67 @@ const PurchasingPage: React.FC = () => {
                         { key: 'REQ_GC', label: isMobile ? 'NC GC' : 'Tổng Hợp Nhu Cầu GC' },
                         { key: 'PURCHASE_RETURNS', label: isMobile ? 'Trả NCC' : 'Trả hàng NCC' }
                     ]} />
-                    {(activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') && (
-                        <div style={{ marginBottom: 16 }}>
-                            <Checkbox checked={hideDelivered} onChange={(e) => setHideDelivered(e.target.checked)}>Ẩn PO đã giao đủ</Checkbox>
-                        </div>
-                    )}
                 </div>
+
+                {isPagedPurchasingTab(activeTab) && (isMobile || supportsSupplierAndHideDelivered(activeTab)) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                        {isMobile && (
+                            <RangePicker
+                                value={dateRange as any}
+                                onChange={(dates) => handleDateRangeChange(dates as any)}
+                                format="DD/MM/YYYY"
+                                allowClear
+                                style={{ width: '100%' }}
+                            />
+                        )}
+                        {supportsSupplierAndHideDelivered(activeTab) && (
+                            <>
+                                <Select
+                                    showSearch
+                                    optionFilterProp="label"
+                                    aria-label="Nhà cung cấp"
+                                    placeholder="Nhà cung cấp"
+                                    style={{ width: isMobile ? '100%' : 280 }}
+                                    value={supplierFilter}
+                                    onChange={handleSupplierFilterChange}
+                                    options={buildSupplierFilterOptions(result?.supplier_groups ?? [], supplierFilter)}
+                                />
+                                <Checkbox checked={hideDelivered} onChange={(e) => handleHideDeliveredChange(e.target.checked)}>
+                                    Ẩn PO đã giao đủ
+                                </Checkbox>
+                            </>
+                        )}
+                    </div>
+                )}
+
+                {supportsSupplierAndHideDelivered(activeTab) && selectedMainRows.length > 0 && (
+                    <div style={{ marginBottom: 12, padding: '8px 12px', background: '#f0f5ff', border: '1px solid #adc6ff', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                        <Space wrap>
+                            <span>Đã chọn <b>{selectedMainRows.length}</b> đơn</span>
+                            <Button size="small" onClick={() => setSelectedMainRows([])}>Bỏ chọn</Button>
+                        </Space>
+                        {isMobile && (
+                            <Space wrap>
+                                {canCreate && <Button size="small" type="primary" onClick={handleCreatePooledPO} icon={<LinkOutlined />}>Gộp PO ({selectedMainRows.length})</Button>}
+                                {canDelete && (
+                                    <Popconfirm title={`Xóa ${selectedMainRows.length} PO đã chọn?`} onConfirm={() => handleBatchDelete(selectedMainRows.map(r => r.id))}>
+                                        <Button size="small" danger icon={<DeleteOutlined />}>Xóa PO ({selectedMainRows.length})</Button>
+                                    </Popconfirm>
+                                )}
+                            </Space>
+                        )}
+                    </div>
+                )}
+
+                {isPagedPurchasingTab(activeTab) && loadError && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        message="Không tải được danh sách đơn mua hàng"
+                        action={<Button size="small" onClick={fetchData}>Thử lại</Button>}
+                    />
+                )}
 
                 {activeTab === 'PURCHASE_RETURNS' ? (
                     <PurchaseReturnListPanel
@@ -1174,57 +1365,45 @@ const PurchasingPage: React.FC = () => {
                             </div>
                         );
                     })()
-                ) : (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') ? (
-                    (() => {
-                        const supplierGroups: Record<string, any[]> = {};
-                        filteredData.forEach(d => {
-                            const supplierName = d.supplier?.name || (d.note?.split('NCC: ')[1]) || 'Chưa chỉ định NCC';
-                            if (!supplierGroups[supplierName]) supplierGroups[supplierName] = [];
-                            supplierGroups[supplierName].push(d);
-                        });
-                        const sortedSuppliers = Object.keys(supplierGroups).sort((a, b) => {
-                            if (a === 'Chưa chỉ định NCC') return 1;
-                            if (b === 'Chưa chỉ định NCC') return -1;
-                            return a.localeCompare(b);
-                        });
-                        if (sortedSuppliers.length === 0) return <Alert message="Không có dữ liệu PO nào cho tab này" type="info" />;
-                        return (
-                            <Tabs 
-                                tabPosition="top" 
-                                size="small" 
-                                type="card" 
-                                onChange={() => setSelectedMainRows([])}
-                                items={sortedSuppliers.map(supName => ({
-                                key: supName,
-                                label: `${supName} (${supplierGroups[supName].length})`,
-                                children: (
-                                    <Table
-                                        dataSource={supplierGroups[supName]}
-                                        columns={columns}
-                                        rowKey="id"
-                                        loading={loading}
-                                        expandable={{ expandedRowRender, rowExpandable: record => record.items && record.items.length > 0 }}
-                                        rowSelection={{
-                                            type: 'checkbox',
-                                            selectedRowKeys: selectedMainRows.map(r => r.id),
-                                            onChange: (_, rows) => setSelectedMainRows(rows),
-                                            getCheckboxProps: (record: any) => ({
-                                                disabled: record.status !== 'DRAFT' || record.type === 'POOLED',
-                                            }),
-                                        }}
-                                    />
-                                )
-                            }))} />
-                        );
-                    })()
                 ) : (
                     <Table
-                        dataSource={filteredData}
+                        dataSource={data}
                         columns={columns}
                         rowKey="id"
                         loading={loading}
+                        scroll={{ x: 'max-content' }}
+                        locale={{ emptyText: loadError ? 'Chưa tải được dữ liệu' : 'Không có dữ liệu PO nào cho tab này' }}
                         expandable={{ expandedRowRender, rowExpandable: record => record.items && record.items.length > 0 }}
-                        rowSelection={undefined}
+                        rowSelection={
+                            supportsSupplierAndHideDelivered(activeTab)
+                                ? {
+                                      type: 'checkbox',
+                                      selectedRowKeys: selectedMainRows.map(r => r.id),
+                                      onChange: (keys) => setSelectedMainRows(prev => mergePageSelection(prev, data, keys)),
+                                      getCheckboxProps: (record: any) => ({
+                                          disabled: record.status !== 'DRAFT' || record.type === 'POOLED',
+                                      }),
+                                  }
+                                : undefined
+                        }
+                        pagination={{
+                            current: page,
+                            pageSize,
+                            total: result?.total ?? 0,
+                            disabled: loading,
+                            showSizeChanger: true,
+                            pageSizeOptions: [20, 50, 100],
+                            showTotal: (total) => `Tổng ${total} đơn`,
+                            onChange: (nextPage, nextSize) => {
+                                setPage(nextSize === pageSize ? nextPage : 1);
+                                setPageSize(nextSize as 20 | 50 | 100);
+                            },
+                        }}
+                        onChange={(_pagination, _filters, sorter, extra) => {
+                            if (extra.action === 'sort') {
+                                handleTableSortChange(sorter);
+                            }
+                        }}
                     />
                 )}
             </Card>
@@ -2291,7 +2470,7 @@ const PurchasingPage: React.FC = () => {
                                 suppliers={suppliers}
                                 products={products}
                                 planProducts={planProducts}
-                                purchaseOrders={data}
+                                purchaseOrders={btpPurchaseOrders}
                                 onSave={(btpList) => {
                                     setCurrentPO((prev: any) => ({ ...prev, semi_finished_products: btpList }));
                                     fetchData();

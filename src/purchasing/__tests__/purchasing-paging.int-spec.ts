@@ -439,4 +439,63 @@ describe('Purchasing paging SQL (PURCH-PAGE-FIX)', () => {
       'PO-DEMO-06',
     ]);
   });
+
+  it('supports supplier_id=none, supplier_groups=1 ignoring supplier_id, and child PO customer search on POOLED PO', async () => {
+    const poRepo = ds.getRepository(PurchaseOrder);
+    const pooledId = idsByCode['PO-DEMO-05'];
+    const childId = idsByCode['PO-DEMO-02'];
+    await poRepo.update(childId, { parent_po_id: pooledId });
+
+    try {
+      // 1. supplier_id=none + supplier_groups=1 (computed on same filters without supplier_id)
+      const noneRes = await service.findPage({
+        page: 1,
+        pageSize: 20,
+        q: '',
+        sort: 'id:asc',
+        supplierId: null,
+        hideDelivered: false,
+        withSupplierGroups: true,
+      });
+      expect(noneRes.total).toBe(1);
+      expect(codesOf(noneRes.items)).toEqual(['PO-DEMO-03']);
+      expect(noneRes.supplier_groups).toEqual([
+        { supplier_id: sup3Id, name: 'Đặng Xưởng Demo', count: 1 },
+        { supplier_id: sup1Id, name: 'NCC Vải Demo 01', count: 3 },
+        { supplier_id: sup2Id, name: 'Xưởng In 50%_Demo', count: 2 },
+        { supplier_id: null, name: 'Chưa chỉ định NCC', count: 1 },
+      ]);
+
+      // 2. type + hideDelivered + supplierId still computes supplier_groups across all suppliers of that tab
+      const outRes = await service.findPage({
+        page: 1,
+        pageSize: 20,
+        q: '',
+        sort: 'id:asc',
+        type: POType.OUTSOURCING,
+        hideDelivered: true,
+        supplierId: sup2Id,
+        withSupplierGroups: true,
+      });
+      expect(outRes.total).toBe(0);
+      expect(outRes.items).toEqual([]);
+      expect(outRes.supplier_groups).toEqual([
+        { supplier_id: null, name: 'Chưa chỉ định NCC', count: 1 },
+      ]);
+
+      // 3. q matching customer_name of child PO (PO-DEMO-02: 'Khách Dự Án 02') also matches parent POOLED PO (PO-DEMO-05)
+      const byChildCustomer = await service.findPage({
+        page: 1,
+        pageSize: 20,
+        q: 'Khách Dự Án 02',
+        sort: 'id:asc',
+        hideDelivered: false,
+      });
+      expect(codesOf(byChildCustomer.items)).toEqual(['PO-DEMO-02', 'PO-DEMO-05']);
+      const pooledRow = byChildCustomer.items.find((x) => x.po_code === 'PO-DEMO-05');
+      expect(pooledRow?.child_pos?.some((c) => c.pfo?.sales_order?.customer_name === 'Khách Dự Án 02')).toBe(true);
+    } finally {
+      await poRepo.update(childId, { parent_po_id: null as any });
+    }
+  });
 });

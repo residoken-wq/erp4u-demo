@@ -41,6 +41,7 @@ export interface PurchasingPageRawQuery {
   date_from?: string;
   date_to?: string;
   lite?: string;
+  supplier_groups?: string;
 }
 
 export interface PurchasingPageParams {
@@ -49,11 +50,12 @@ export interface PurchasingPageParams {
   q: string;
   sort: PurchasingSort;
   statuses?: POStatus[];
-  supplierId?: number;
+  supplierId?: number | null;
   type?: POType;
   hideDelivered: boolean;
   dateFrom?: string;
   dateTo?: string;
+  withSupplierGroups?: boolean;
 }
 
 function asString(value: unknown, name: string): string {
@@ -140,13 +142,17 @@ export function parsePurchasingPageQuery(raw: PurchasingPageRawQuery): Purchasin
     statuses = parsed as POStatus[];
   }
 
-  let supplierId: number | undefined;
+  let supplierId: number | null | undefined;
   if (raw.supplier_id !== undefined && raw.supplier_id !== '') {
     const sidStr = asString(raw.supplier_id, 'supplier_id');
-    if (!INT_RE.test(sidStr) || Number(sidStr) < 1 || Number(sidStr) > MAX_PG_INT) {
-      throw new BadRequestException('supplier_id không hợp lệ');
+    if (sidStr === 'none') {
+      supplierId = null;
+    } else {
+      if (!INT_RE.test(sidStr) || Number(sidStr) < 1 || Number(sidStr) > MAX_PG_INT) {
+        throw new BadRequestException('supplier_id không hợp lệ');
+      }
+      supplierId = Number(sidStr);
     }
-    supplierId = Number(sidStr);
   }
 
   let type: POType | undefined;
@@ -161,6 +167,7 @@ export function parsePurchasingPageQuery(raw: PurchasingPageRawQuery): Purchasin
   }
 
   const hideDelivered = parseBooleanFlag(raw.hide_delivered, 'hide_delivered');
+  const withSupplierGroups = parseBooleanFlag(raw.supplier_groups, 'supplier_groups');
 
   const dateFrom = raw.date_from !== undefined && raw.date_from !== ''
     ? parseIsoDate(raw.date_from, 'date_from')
@@ -183,5 +190,6 @@ export function parsePurchasingPageQuery(raw: PurchasingPageRawQuery): Purchasin
     hideDelivered,
     ...(dateFrom ? { dateFrom } : {}),
     ...(dateTo ? { dateTo } : {}),
+    ...(withSupplierGroups ? { withSupplierGroups: true } : {}),
   };
 }

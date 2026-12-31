@@ -266,10 +266,14 @@ export class PurchasingService {
     }
 
     /**
-     * Danh sách PO phân trang: { items, total }.
+     * Danh sách PO phân trang: { items, total, supplier_groups? }.
      * Chỉ nạp quan hệ đầy đủ cho các id thuộc trang hiện tại; thứ tự ổn định (phá hoà theo po.id).
      */
-    async findPage(filter: PurchasingPageParams): Promise<{ items: PurchaseOrder[]; total: number }> {
+    async findPage(filter: PurchasingPageParams): Promise<{
+        items: PurchaseOrder[];
+        total: number;
+        supplier_groups?: { supplier_id: number | null; name: string; count: number }[];
+    }> {
         const base = this.poRepo.createQueryBuilder('po');
 
         if (filter.statuses && filter.statuses.length > 0) {
@@ -277,10 +281,6 @@ export class PurchasingService {
             const bad = filter.statuses.filter((st) => !valid.includes(st));
             if (bad.length) throw new BadRequestException(`Trạng thái PO không hợp lệ: ${bad.join(', ')}`);
             base.andWhere('po.status IN (:...statuses)', { statuses: filter.statuses });
-        }
-        if (filter.supplierId !== undefined) {
-            if (!Number.isInteger(filter.supplierId)) throw new BadRequestException('supplier_id không hợp lệ');
-            base.andWhere('po.supplier_id = :supplierId', { supplierId: filter.supplierId });
         }
         if (filter.type) {
             base.andWhere('po.type = :poType', { poType: filter.type });
@@ -309,12 +309,58 @@ export class PurchasingService {
                 .leftJoin('pfo.sales_order', 'sales_order')
                 .leftJoin('sales_order.customer', 'customer');
             const like = `%${PurchasingService.escapeLike(q)}%`;
+            const childCustomerSubquery = base
+                .subQuery()
+                .select('1')
+                .from(PurchaseOrder, 'child_po')
+                .leftJoin('child_po.pfo', 'child_pfo')
+                .leftJoin('child_pfo.sales_order', 'child_so')
+                .leftJoin('child_so.customer', 'child_cust')
+                .where('child_po.parent_po_id = po.id')
+                .andWhere(
+                    `LOWER(COALESCE(NULLIF(child_cust.name, ''), child_so.customer_name, '')) LIKE LOWER(:pq) ESCAPE '\\'`,
+                )
+                .getQuery();
             base.andWhere(
                 `(LOWER(COALESCE(po.po_code, '')) LIKE LOWER(:pq) ESCAPE '\\'` +
                 ` OR LOWER(COALESCE(NULLIF(supplier.name, ''), CASE WHEN POSITION('NCC: ' IN COALESCE(po.note, '')) > 0 THEN SPLIT_PART(po.note, 'NCC: ', 2) ELSE '' END)) LIKE LOWER(:pq) ESCAPE '\\'` +
-                ` OR LOWER(COALESCE(NULLIF(customer.name, ''), sales_order.customer_name, '')) LIKE LOWER(:pq) ESCAPE '\\')`,
+                ` OR LOWER(COALESCE(NULLIF(customer.name, ''), sales_order.customer_name, '')) LIKE LOWER(:pq) ESCAPE '\\'` +
+                ` OR EXISTS ${childCustomerSubquery})`,
                 { pq: like },
             );
+        }
+
+        let supplierGroups: { supplier_id: number | null; name: string; count: number }[] | undefined;
+        if (filter.withSupplierGroups) {
+            const sgQb = base.clone();
+            if (!q.trim()) {
+                sgQb.leftJoin('po.supplier', 'supplier');
+            }
+            const rawGroups = await sgQb
+                .select('po.supplier_id', 'supplier_id')
+                .addSelect('supplier.name', 'name')
+                .addSelect('COUNT(po.id)', 'count')
+                .groupBy('po.supplier_id')
+                .addGroupBy('supplier.name')
+                .getRawMany<{ supplier_id: number | string | null; name: string | null; count: number | string }>();
+            supplierGroups = rawGroups
+                .map((row) => ({
+                    supplier_id: row.supplier_id === null || row.supplier_id === undefined ? null : Number(row.supplier_id),
+                    name: row.supplier_id == null ? 'Chưa chỉ định NCC' : (row.name || `NCC #${row.supplier_id}`),
+                    count: Number(row.count || 0),
+                }))
+                .sort((a, b) => {
+                    if (a.supplier_id === null && b.supplier_id !== null) return 1;
+                    if (a.supplier_id !== null && b.supplier_id === null) return -1;
+                    return a.name.localeCompare(b.name);
+                });
+        }
+
+        if (filter.supplierId === null) {
+            base.andWhere('po.supplier_id IS NULL');
+        } else if (filter.supplierId !== undefined) {
+            if (!Number.isInteger(filter.supplierId)) throw new BadRequestException('supplier_id không hợp lệ');
+            base.andWhere('po.supplier_id = :supplierId', { supplierId: filter.supplierId });
         }
 
         const applyOrder = (qb: ReturnType<Repository<PurchaseOrder>['createQueryBuilder']>) => {
@@ -341,7 +387,9 @@ export class PurchasingService {
             .limit(filter.pageSize)
             .getRawMany<{ id: number | string }>();
         const ids = idRows.map((r) => Number(r.id));
-        if (!ids.length) return { items: [], total };
+        if (!ids.length) {
+            return { items: [], total, ...(supplierGroups ? { supplier_groups: supplierGroups } : {}) };
+        }
 
         const qb = this.poRepo
             .createQueryBuilder('po')
@@ -353,10 +401,14 @@ export class PurchasingService {
             .leftJoinAndSelect('po.pfo', 'pfo')
             .leftJoinAndSelect('pfo.sales_order', 'sales_order')
             .leftJoinAndSelect('sales_order.customer', 'customer')
+            .leftJoinAndSelect('po.child_pos', 'child_pos')
+            .leftJoinAndSelect('child_pos.pfo', 'child_pfo')
+            .leftJoinAndSelect('child_pfo.sales_order', 'child_sales_order')
+            .leftJoinAndSelect('child_sales_order.customer', 'child_customer')
             .where('po.id IN (:...pids)', { pids: ids });
         applyOrder(qb);
         const items = await qb.getMany();
-        return { items, total };
+        return { items, total, ...(supplierGroups ? { supplier_groups: supplierGroups } : {}) };
     }
 
     async getPOByCode(code: string) {

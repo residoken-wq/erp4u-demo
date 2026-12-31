@@ -46,7 +46,17 @@ describe('parsePurchasingPageQuery', () => {
       dateTo: '2026-05-31',
     });
 
-    expect(parsePurchasingPageQuery({ page: '1', type: 'ALL', hide_delivered: 'false' })).toEqual({
+    expect(parsePurchasingPageQuery({ page: '1', supplier_id: 'none', supplier_groups: '1' })).toEqual({
+      page: 1,
+      pageSize: 20,
+      q: '',
+      sort: 'created_at:desc',
+      supplierId: null,
+      hideDelivered: false,
+      withSupplierGroups: true,
+    });
+
+    expect(parsePurchasingPageQuery({ page: '1', type: 'ALL', hide_delivered: 'false', supplier_groups: '0' })).toEqual({
       page: 1,
       pageSize: 20,
       q: '',
@@ -78,8 +88,10 @@ describe('parsePurchasingPageQuery', () => {
     [{ page: '1', supplier_id: '0' }],
     [{ page: '1', supplier_id: '-3' }],
     [{ page: '1', supplier_id: 'abc' }],
+    [{ page: '1', supplier_id: 'NONE' }],
     [{ page: '1', type: 'INVALID' }],
     [{ page: '1', hide_delivered: 'yes' }],
+    [{ page: '1', supplier_groups: 'yes' }],
     [{ page: '1', date_from: '2026/05/01' }],
     [{ page: '1', date_from: '2026-02-30' }],
     [{ page: '1', date_to: '2026-13-01' }],
@@ -171,14 +183,14 @@ describe('PurchasingController.findAll + CostVisibilityInterceptor', () => {
       canViewCostPrice: jest.fn().mockResolvedValue(false),
       canViewPurchaseCost: jest.fn().mockResolvedValue(false),
     } as any);
-    const rawResult = await cNoCost.findAll(undefined, undefined, undefined, '1', '10');
+    const rawResult = await cNoCost.findAll(undefined, undefined, 'none', '1', '10', undefined, undefined, undefined, undefined, undefined, undefined, '1');
     const obsNoCost$ = await noCostInterceptor.intercept(makeCtx(), {
       handle: () => of(rawResult),
     } as CallHandler);
     const stripped: any = await lastValueFrom(obsNoCost$);
 
     expect(sNoCost.getAllPOs).not.toHaveBeenCalled();
-    expect(sNoCost.findPage).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
+    expect(sNoCost.findPage).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10, supplierId: null, withSupplierGroups: true }));
     expect(stripped.total).toBe(12);
     expect(stripped.items[0].po_code).toBe('PO-DEMO-01');
     expect(stripped.items[0].items[0]).not.toHaveProperty('unit_price');
@@ -214,6 +226,7 @@ describe('PurchasingService.findPage parity against getAllPOs + FE filters', () 
     status: POStatus;
     supplier_id: number | null;
     supplier: { id: number; name: string } | null;
+    parent_po_id?: number | null;
     note: string | null;
     total_amount: number;
     created_at: Date;
@@ -334,6 +347,7 @@ describe('PurchasingService.findPage parity against getAllPOs + FE filters', () 
         limitVal?: number;
         joins: string[];
         pids?: number[];
+        groupedBySupplier?: boolean;
       } = {
         filters: [],
         orders: [],
@@ -378,6 +392,8 @@ describe('PurchasingService.findPage parity against getAllPOs + FE filters', () 
         andWhere: jest.fn((sql: string, params: any = {}) => {
           if (sql.includes('po.status IN')) {
             state.filters.push((po) => params.statuses.includes(po.status));
+          } else if (sql.includes('po.supplier_id IS NULL')) {
+            state.filters.push((po) => po.supplier_id === null);
           } else if (sql.includes('po.supplier_id =')) {
             state.filters.push((po) => po.supplier_id === params.supplierId);
           } else if (sql.includes('po.type =')) {
@@ -394,7 +410,12 @@ describe('PurchasingService.findPage parity against getAllPOs + FE filters', () 
               const code = (po.po_code || '').toLowerCase();
               const sup = (po.supplier?.name || (po.note?.split('NCC: ')[1] ?? '')).toLowerCase();
               const cust = (po.pfo?.sales_order?.customer?.name || po.pfo?.sales_order?.customer_name || '').toLowerCase();
-              return matchesLike(code, pat) || matchesLike(sup, pat) || matchesLike(cust, pat);
+              const childCustMatch = rows.some((child) => {
+                if (child.parent_po_id !== po.id) return false;
+                const childCust = (child.pfo?.sales_order?.customer?.name || child.pfo?.sales_order?.customer_name || '').toLowerCase();
+                return matchesLike(childCust, pat);
+              });
+              return matchesLike(code, pat) || matchesLike(sup, pat) || matchesLike(cust, pat) || childCustMatch;
             });
           } else if (sql.includes('po.id IN')) {
             state.pids = params.pids;
@@ -411,6 +432,23 @@ describe('PurchasingService.findPage parity against getAllPOs + FE filters', () 
           return qb;
         }),
         select: jest.fn(() => qb),
+        addSelect: jest.fn(() => qb),
+        groupBy: jest.fn(() => {
+          state.groupedBySupplier = true;
+          return qb;
+        }),
+        addGroupBy: jest.fn(() => qb),
+        subQuery: jest.fn(() => {
+          const sq: any = {
+            select: () => sq,
+            from: () => sq,
+            leftJoin: () => sq,
+            where: () => sq,
+            andWhere: () => sq,
+            getQuery: () => '(SELECT 1 FROM child_po)',
+          };
+          return sq;
+        }),
         offset: jest.fn((n: number) => {
           state.offsetVal = n;
           return qb;
@@ -434,6 +472,23 @@ describe('PurchasingService.findPage parity against getAllPOs + FE filters', () 
         getCount: jest.fn(async () => applyAll().length),
         getRawMany: jest.fn(async () => {
           const sorted = applyAll();
+          if (state.groupedBySupplier) {
+            const buckets = new Map<string, { supplier_id: number | null; name: string | null; count: number }>();
+            for (const po of sorted) {
+              const key = po.supplier_id == null ? 'none' : String(po.supplier_id);
+              const prev = buckets.get(key);
+              if (prev) {
+                prev.count += 1;
+              } else {
+                buckets.set(key, {
+                  supplier_id: po.supplier_id ?? null,
+                  name: po.supplier?.name ?? null,
+                  count: 1,
+                });
+              }
+            }
+            return Array.from(buckets.values());
+          }
           const end = state.limitVal !== undefined ? state.offsetVal + state.limitVal : undefined;
           return sorted.slice(state.offsetVal, end).map((po) => ({ id: po.id }));
         }),
@@ -612,5 +667,60 @@ describe('PurchasingService.findPage parity against getAllPOs + FE filters', () 
 
   it('escapes %, _ and backslash in PurchasingService.escapeLike', () => {
     expect(PurchasingService.escapeLike('a%b_c\\d')).toBe('a\\%b\\_c\\\\d');
+  });
+
+  it('supports supplier_id=none, supplier_groups=1 (ignoring supplier_id), and child PO customer search in POOLED PO', async () => {
+    const withChildRows: FakePO[] = dataset.map((po) =>
+      po.id === 101 ? { ...po, parent_po_id: 105 } : { ...po },
+    );
+    const { repo } = createInMemoryPoRepo(withChildRows);
+    const service = createService(repo);
+
+    // 1. supplier_id=none filters supplier_id === null, while supplier_groups still includes all matching groups
+    const nonePage = await service.findPage({
+      page: 1,
+      pageSize: 20,
+      q: '',
+      sort: 'id:asc',
+      supplierId: null,
+      hideDelivered: false,
+      withSupplierGroups: true,
+    });
+    expect(nonePage.items.map((x) => x.id)).toEqual([103]);
+    expect(nonePage.total).toBe(1);
+    expect(nonePage.supplier_groups).toEqual([
+      { supplier_id: 30, name: 'NCC Phụ Liệu Demo 04', count: 1 },
+      { supplier_id: 10, name: 'NCC Vải Demo 01', count: 2 },
+      { supplier_id: 20, name: 'Xưởng In 50%_Demo', count: 2 },
+      { supplier_id: null, name: 'Chưa chỉ định NCC', count: 1 },
+    ]);
+
+    // 2. supplier_groups respects type & hideDelivered, ignores supplierId, and still returns groups when page is empty
+    const matEmptyPage = await service.findPage({
+      page: 9,
+      pageSize: 20,
+      q: '',
+      sort: 'id:asc',
+      type: POType.MATERIAL,
+      hideDelivered: true,
+      supplierId: 10,
+      withSupplierGroups: true,
+    });
+    expect(matEmptyPage.items).toEqual([]);
+    expect(matEmptyPage.total).toBe(1);
+    expect(matEmptyPage.supplier_groups).toEqual([
+      { supplier_id: 30, name: 'NCC Phụ Liệu Demo 04', count: 1 },
+      { supplier_id: 10, name: 'NCC Vải Demo 01', count: 1 },
+    ]);
+
+    // 3. q matching customer of child PO 101 also returns parent POOLED PO 105
+    const byChildCust = await service.findPage({
+      page: 1,
+      pageSize: 20,
+      q: 'Khách hàng Demo 01',
+      sort: 'id:asc',
+      hideDelivered: false,
+    });
+    expect(byChildCust.items.map((x) => x.id)).toEqual([101, 105]);
   });
 });
