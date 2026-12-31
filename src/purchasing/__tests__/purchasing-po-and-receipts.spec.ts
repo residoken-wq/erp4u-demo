@@ -352,7 +352,10 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
 
       const res = await service.batchDelete([1, 2, 3]);
 
-      expect(res).toEqual({ deletedCount: 1 });
+      expect(res).toEqual({ deletedCount: 1, skipped: [
+        { id: 2, po_code: 'PO-2', reason: 'PO không còn ở trạng thái nháp' },
+        { id: 3, reason: 'PO không tồn tại' },
+      ] });
       expect(mockPoRepo.delete).toHaveBeenCalledTimes(1);
       expect(mockPoRepo.delete).toHaveBeenCalledWith(1);
     });
