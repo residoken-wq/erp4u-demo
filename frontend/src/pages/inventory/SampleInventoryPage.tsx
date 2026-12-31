@@ -539,7 +539,7 @@ const SampleInventoryPage: React.FC = () => {
                 <Form form={form} layout="vertical" onFinish={handleCreateTransaction}>
                     {modalType === 'EXPORT' && (
                         <Row gutter={16}>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item name="customer_id" label="Khách hàng" extra={customerError ? "Lỗi tải khách hàng." : undefined}>
                                     <Select showSearch filterOption={matchOption} placeholder="Chọn khách hàng" disabled={customerError} onChange={val => {
                                         setSelectedCustomerId(val);
@@ -563,7 +563,7 @@ const SampleInventoryPage: React.FC = () => {
                                     </Select>
                                 </Form.Item>
                             </Col>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item name="reference_id" label="Chọn Báo giá / SO">
                                     <OrderPicker key={String(selectedCustomerId) + ':' + canViewSales}
                                         mode={canViewSales ? 'sample' : 'lookup'}
@@ -574,7 +574,7 @@ const SampleInventoryPage: React.FC = () => {
                                 </Form.Item>
                                 <Form.Item name="reference_type" hidden><Input /></Form.Item>
                             </Col>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item name="deposit_amount" label="Phí đặt cọc (VND)">
                                     <InputNumber style={{width:'100%'}} formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={(val: any) => val!.replace(/\$\s?|(,*)/g, '')} placeholder="Vd: 50,000" />
                                 </Form.Item>
@@ -585,12 +585,12 @@ const SampleInventoryPage: React.FC = () => {
                     {modalType === 'EXPORT' && (
                         <>
                             <Row gutter={16}>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="receiver_name" label="Người nhận (Tên)">
                                         <Input placeholder="Tên người nhận mẫu" />
                                     </Form.Item>
                                 </Col>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="receiver_phone" label="SĐT Người nhận">
                                         <Input placeholder="Số điện thoại" />
                                     </Form.Item>
@@ -611,8 +611,8 @@ const SampleInventoryPage: React.FC = () => {
                     </Form.Item>
 
                     <Card size="small" title="Danh sách sản phẩm" style={{ marginTop: 10 }}>
-                        <div style={{ display: 'flex', gap: 10, marginBottom: 15, alignItems: 'flex-start' }}>
-                            <div style={{ width: '45%' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 15, alignItems: 'flex-start' }}>
+                            <div style={{ flex: '1 1 240px', minWidth: 0 }}>
                                 <Select 
                                     showSearch 
                                     style={{ width: '100%' }}
@@ -632,7 +632,7 @@ const SampleInventoryPage: React.FC = () => {
                                     }))}
                                 />
                             </div>
-                            <div style={{ width: '15%' }}>
+                            <div style={{ flex: '0 0 96px' }}>
                                 <InputNumber 
                                     min={1} 
                                     placeholder="Số lượng" 

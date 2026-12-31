@@ -558,7 +558,7 @@ const TasksPage: React.FC = () => {
                             <Form.Item name="description" label="Mô tả chi tiết"><Input.TextArea rows={3} /></Form.Item>
 
                             <Row gutter={16}>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="priority" label="Mức độ ưu tiên">
                                         <Select>
                                             <Option value="LOW">{projectPriorityLabel('LOW')}</Option>
@@ -568,7 +568,7 @@ const TasksPage: React.FC = () => {
                                         </Select>
                                     </Form.Item>
                                 </Col>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="status" label="Trạng thái">
                                         <Select>
                                             <Option value="TODO">{projectStatusLabel('TODO')}</Option>
@@ -581,7 +581,7 @@ const TasksPage: React.FC = () => {
                             </Row>
 
                             <Row gutter={16}>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="project_id" label="Dự án">
                                         <Select allowClear placeholder="Chọn dự án..." onChange={(val) => {
                                             setSelectedProject(val);
@@ -592,7 +592,7 @@ const TasksPage: React.FC = () => {
                                         </Select>
                                     </Form.Item>
                                 </Col>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="milestone_id" label="Milestone" validateStatus={milestoneError ? 'error' : undefined} help={milestoneError || undefined}>
                                         <Select allowClear placeholder="Chọn milestone..." disabled={!selectedProject}>
                                             {milestones.map((m: any) =>
@@ -604,26 +604,26 @@ const TasksPage: React.FC = () => {
                             </Row>
 
                             <Row gutter={16}>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="assignee_id" label="Giao cho ai?">
                                         <Select showSearch optionFilterProp="children">
                                             {users.map(u => <Option key={u.id} value={u.id}>{u.full_name} ({u.username})</Option>)}
                                         </Select>
                                     </Form.Item>
                                 </Col>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="due_date" label="Hạn chót (Sẽ nhắc nhở)">
                                         <DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
                                     </Form.Item>
                                 </Col>
                             </Row>
                             <Row gutter={16}>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="estimated_cost" label="Chi phí dự toán (đ)">
                                         <Input type="number" />
                                     </Form.Item>
                                 </Col>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="actual_cost" label="Chi phí thực tế (đ)">
                                         <Input type="number" />
                                     </Form.Item>

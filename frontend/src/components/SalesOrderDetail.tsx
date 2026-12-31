@@ -2398,7 +2398,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                     <Form form={form} layout="vertical" disabled={lockedQuote} onValuesChange={markQuoteDirty}>
                         {!lockedQuote && <div style={{ padding: 10, background: '#fff', border: '1px solid #d9d9d9', borderRadius: 4, marginBottom: 15 }}>
                             <div style={{ fontWeight: 600, marginBottom: 10, color: '#272F72' }}><FileTextOutlined /> TẠO HỢP ĐỒNG</div>
-                            <Row gutter={16} align="middle">
+                            <Row gutter={[16, 8]} align="middle">
                                 <Col flex="auto">
                                     <i>Soạn thảo hợp đồng, tự động điền biến và thêm phụ lục hình ảnh.</i>
                                     {initialData?.contract_html && initialData?.contract_stale && (
@@ -2448,12 +2448,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                                 </Button>}
                             </div>
                             <Row gutter={16}>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="vat_company_name" label="Tên đơn vị (Xuất HĐ)">
                                         <Input placeholder="Công ty TNHH..." />
                                     </Form.Item>
                                 </Col>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="vat_tax_code" label="Mã số thuế">
                                         <Input placeholder="VD: 031..." />
                                     </Form.Item>
@@ -2496,12 +2496,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                                 </Col>
                             </Row>
                             <Row gutter={16}>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="vat_email" label="Email Nhận Hóa Đơn">
                                         <Input placeholder="email@example.com" />
                                     </Form.Item>
                                 </Col>
-                                <Col span={12}>
+                                <Col xs={24} sm={12}>
                                     <Form.Item name="vat_invoice_link" label="Link Hóa Đơn (Tự nhập tay nếu HĐ ngoài hệ thống)">
                                         <Input placeholder="https://..." prefix={<LinkOutlined />} />
                                     </Form.Item>
@@ -3128,23 +3128,23 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                 
                 <Card size="small" title="Thông tin người mua" style={{ marginBottom: 16 }}>
                     <Row gutter={[16, 8]}>
-                        <Col span={8}><span style={{ color: '#888' }}>Tên đơn vị:</span></Col>
-                        <Col span={16}><b>{form.getFieldValue('vat_company_name') || initialData?.customer?.legal_name || initialData?.customer?.name || ''}</b></Col>
+                        <Col xs={24} sm={8}><span style={{ color: '#888' }}>Tên đơn vị:</span></Col>
+                        <Col xs={24} sm={16}><b>{form.getFieldValue('vat_company_name') || initialData?.customer?.legal_name || initialData?.customer?.name || ''}</b></Col>
                         
-                        <Col span={8}><span style={{ color: '#888' }}>Mã số thuế:</span></Col>
-                        <Col span={16}><b>{form.getFieldValue('vat_tax_code') || initialData?.customer?.tax_code || ''}</b></Col>
+                        <Col xs={24} sm={8}><span style={{ color: '#888' }}>Mã số thuế:</span></Col>
+                        <Col xs={24} sm={16}><b>{form.getFieldValue('vat_tax_code') || initialData?.customer?.tax_code || ''}</b></Col>
                         
-                        <Col span={8}><span style={{ color: '#888' }}>Địa chỉ:</span></Col>
-                        <Col span={16}><b>{form.getFieldValue('vat_address') || initialData?.customer?.legal_address || initialData?.customer?.address || ''}</b></Col>
+                        <Col xs={24} sm={8}><span style={{ color: '#888' }}>Địa chỉ:</span></Col>
+                        <Col xs={24} sm={16}><b>{form.getFieldValue('vat_address') || initialData?.customer?.legal_address || initialData?.customer?.address || ''}</b></Col>
                         
-                        <Col span={8}><span style={{ color: '#888' }}>Người mua hàng:</span></Col>
-                        <Col span={16}><b>{form.getFieldValue('contact_name') || form.getFieldValue('receiver_name') || 'Khách hàng'}</b></Col>
+                        <Col xs={24} sm={8}><span style={{ color: '#888' }}>Người mua hàng:</span></Col>
+                        <Col xs={24} sm={16}><b>{form.getFieldValue('contact_name') || form.getFieldValue('receiver_name') || 'Khách hàng'}</b></Col>
                         
-                        <Col span={8}><span style={{ color: '#888' }}>Email nhận HĐ:</span></Col>
-                        <Col span={16}><b>{form.getFieldValue('vat_email') || initialData?.customer?.einvoice_email || ''}</b></Col>
+                        <Col xs={24} sm={8}><span style={{ color: '#888' }}>Email nhận HĐ:</span></Col>
+                        <Col xs={24} sm={16}><b>{form.getFieldValue('vat_email') || initialData?.customer?.einvoice_email || ''}</b></Col>
 
-                        <Col span={8}><span style={{ color: '#888' }}>Hình thức thanh toán:</span></Col>
-                        <Col span={16}><b>2 - Chuyển khoản</b></Col>
+                        <Col xs={24} sm={8}><span style={{ color: '#888' }}>Hình thức thanh toán:</span></Col>
+                        <Col xs={24} sm={16}><b>2 - Chuyển khoản</b></Col>
                     </Row>
                 </Card>
 

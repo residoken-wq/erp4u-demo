@@ -5,6 +5,7 @@ import { PlusOutlined, ReloadOutlined, SettingOutlined, CalendarOutlined, RiseOu
 import api, { isRequestTimeoutError } from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
 import usePermission from '../hooks/usePermission';
+import useMobile from '../hooks/useMobile';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
 import { getAiActionState } from '../utils/premiumGuards';
@@ -19,6 +20,7 @@ const { RangePicker } = DatePicker;
 const { Title } = Typography;
 
 const PriceListsPage: React.FC = () => {
+    const isMobile = useMobile();
     const [loading, setLoading] = useState(false);
     const [priceLists, setPriceLists] = useState<any[]>([]);
     const [productState, setProductState] = useState<OptionsState>({ loading: true });
@@ -322,21 +324,21 @@ const PriceListsPage: React.FC = () => {
                 <Form form={formList} layout="vertical" onFinish={handleCreateList}>
                     <Form.Item name="name" label="Tên bảng giá" rules={[{ required: true }]}><Input placeholder="VD: Giá bán lẻ - Nhóm kinh doanh HN" /></Form.Item>
                     <Row gutter={16}>
-                        <Col span={12}>
+                        <Col xs={24} sm={12}>
                             <Form.Item name="group_id" label="Nhóm nhân viên dùng bảng giá này" extra="Chỉ để phân loại; không ảnh hưởng quyền sửa bảng giá." rules={[{ required: true }]}>
                                 <Select placeholder="Chọn nhóm áp dụng">
                                     {groups.map((g: any) => <Select.Option key={g.id} value={g.id}>{g.name}</Select.Option>)}
                                 </Select>
                             </Form.Item>
                         </Col>
-                        <Col span={12}><Form.Item name="validity" label="Thời gian hiệu lực" rules={[{ required: true }]}><RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item></Col>
+                        <Col xs={24} sm={12}><Form.Item name="validity" label="Thời gian hiệu lực" rules={[{ required: true }]}><RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item></Col>
                     </Row>
                     <Form.Item name="description" label="Mô tả"><Input.TextArea rows={2} /></Form.Item>
                 </Form>
             </Modal>
 
             {/* DRAWER RULES */}
-            <Drawer title={currentPriceList ? `Cấu hình chi tiết: ${currentPriceList.name}` : 'Chi tiết bảng giá'} width={800} open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} bodyStyle={{ paddingTop: 10, background: '#f0f2f5' }}>
+            <Drawer title={currentPriceList ? `Cấu hình chi tiết: ${currentPriceList.name}` : 'Chi tiết bảng giá'} width={isMobile ? '100%' : 800} open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} bodyStyle={{ paddingTop: 10, background: '#f0f2f5' }}>
                 {canCreate && <div style={{ background: '#fff', padding: 20, borderRadius: 8, marginBottom: 15, boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
                         <div style={{ fontWeight: 600, color: '#0050b3', textTransform: 'uppercase', fontSize: 13 }}>Thêm / cập nhật giá sỉ</div>
@@ -357,7 +359,7 @@ const PriceListsPage: React.FC = () => {
 
                     <Form form={formRule} layout="vertical" onFinish={handleAddRule}>
                         <Row gutter={16}>
-                            <Col span={16}>
+                            <Col xs={24} sm={16}>
                                 <Form.Item name="product_sku" label="Sản phẩm áp dụng" rules={[{ required: true }]}>
                                     <Select
                                         showSearch
@@ -369,23 +371,23 @@ const PriceListsPage: React.FC = () => {
                                     />
                                 </Form.Item>
                             </Col>
-                            <Col span={8}><Form.Item label=" " colon={false}><Button type="primary" htmlType="submit" icon={<PlusOutlined />} block>Lưu cấu hình</Button></Form.Item></Col>
+                            <Col xs={24} sm={8}><Form.Item label={isMobile ? undefined : ' '} colon={false}><Button type="primary" htmlType="submit" icon={<PlusOutlined />} block>Lưu cấu hình</Button></Form.Item></Col>
                         </Row>
 
                         <Divider orientation="left" style={{ margin: '5px 0 15px 0', fontSize: 13, color: '#fa541c' }}>Bảng giá sỉ (đề xuất)</Divider>
                         <Row gutter={16}>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item name="price_100" label="Từ SL 100 → Giá (giá gốc)" rules={[{ required: true }]}>
                                     <InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="0" />
                                 </Form.Item>
                                 <div style={{ fontSize: 11, color: '#888', marginTop: -5 }}>Đây là giá tham chiếu gốc</div>
                             </Col>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item name="price_50" label="Từ SL 50 → Giá">
                                     <InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="0" />
                                 </Form.Item>
                             </Col>
-                            <Col span={8}>
+                            <Col xs={24} sm={8}>
                                 <Form.Item name="price_30" label="Từ SL 30 → Giá">
                                     <InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="0" />
                                 </Form.Item>
@@ -394,8 +396,8 @@ const PriceListsPage: React.FC = () => {
 
                         <Divider orientation="left" style={{ margin: '15px 0 15px 0', fontSize: 12 }}>Giới hạn (tùy chọn)</Divider>
                         <Row gutter={16}>
-                            <Col span={6}><Form.Item name="min_price" label="Giá tối thiểu (₫)"><InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="Thấp nhất" /></Form.Item></Col>
-                            <Col span={6}><Form.Item name="min_margin" label="Biên lãi tối thiểu (%)"><InputNumber style={{ width: '100%' }} placeholder="Lãi tối thiểu" /></Form.Item></Col>
+                            <Col xs={24} sm={6}><Form.Item name="min_price" label="Giá tối thiểu (₫)"><InputNumber style={{ width: '100%' }} formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} placeholder="Thấp nhất" /></Form.Item></Col>
+                            <Col xs={24} sm={6}><Form.Item name="min_margin" label="Biên lãi tối thiểu (%)"><InputNumber style={{ width: '100%' }} placeholder="Lãi tối thiểu" /></Form.Item></Col>
                         </Row>
                     </Form>
                 </div>}

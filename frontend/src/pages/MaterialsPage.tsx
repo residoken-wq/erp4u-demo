@@ -222,28 +222,28 @@ const MaterialsPage: React.FC = () => {
       <Modal title={editingItem ? "Sửa Nguyên Liệu" : "Thêm Nguyên Liệu Mới"} open={isModalOpen && (editingItem ? canUpdate : canCreate)} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()}>
         <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ conversion_factor: 1 }}>
           <Row gutter={16}>
-             <Col span={12}><Form.Item name="code" label="Mã VL" rules={[{ required: true }]}><Input /></Form.Item></Col>
-             <Col span={12}><Form.Item name="name" label="Tên Nguyên Liệu" rules={[{ required: true }]}><Input /></Form.Item></Col>
+             <Col xs={24} sm={12}><Form.Item name="code" label="Mã VL" rules={[{ required: true }]}><Input /></Form.Item></Col>
+             <Col xs={24} sm={12}><Form.Item name="name" label="Tên Nguyên Liệu" rules={[{ required: true }]}><Input /></Form.Item></Col>
           </Row>
           <Row gutter={16}>
-             <Col span={12}><Form.Item name="category" label="Nhóm"><Input placeholder="Vải, Chỉ..."/></Form.Item></Col>
-             <Col span={12}><Form.Item name="material_type" label="Loại"><Input placeholder="Cotton..."/></Form.Item></Col>
+             <Col xs={24} sm={12}><Form.Item name="category" label="Nhóm"><Input placeholder="Vải, Chỉ..."/></Form.Item></Col>
+             <Col xs={24} sm={12}><Form.Item name="material_type" label="Loại"><Input placeholder="Cotton..."/></Form.Item></Col>
           </Row>
           
           <Divider orientation="left" style={{ borderColor: '#272F72', color: '#272F72' }}>Quy Cách & Tồn Kho</Divider>
           
           <Row gutter={16}>
-             <Col span={8}><Form.Item name="unit" label="ĐVT Kho (Gốc)" rules={[{ required: true }]}><Input placeholder="m, kg" /></Form.Item></Col>
-             <Col span={8}><Form.Item name="purchase_unit" label="ĐVT Mua"><Input placeholder="Tấm, Cây" /></Form.Item></Col>
-             <Col span={8}><Form.Item name="conversion_factor" label="Hệ số"><InputNumber style={{width:'100%'}} /></Form.Item></Col>
+             <Col xs={24} sm={8}><Form.Item name="unit" label="ĐVT Kho (Gốc)" rules={[{ required: true }]}><Input placeholder="m, kg" /></Form.Item></Col>
+             <Col xs={24} sm={8}><Form.Item name="purchase_unit" label="ĐVT Mua"><Input placeholder="Tấm, Cây" /></Form.Item></Col>
+             <Col xs={24} sm={8}><Form.Item name="conversion_factor" label="Hệ số"><InputNumber style={{width:'100%'}} /></Form.Item></Col>
           </Row>
 
           <div style={{ background: '#f0f5ff', padding: '10px', borderRadius: 4, marginBottom: 20 }}>
              <Row gutter={16}>
                 {canViewCost && (
-                  <Col span={12}><Form.Item name="cost_per_unit" label="Giá Vốn (trên 1 ĐVT Gốc)" style={{marginBottom:0}}><InputNumber style={{width:'100%'}} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
+                  <Col xs={24} sm={12}><Form.Item name="cost_per_unit" label="Giá Vốn (trên 1 ĐVT Gốc)" style={{marginBottom:0}}><InputNumber style={{width:'100%'}} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
                 )}
-                <Col span={canViewCost ? 12 : 24}><Form.Item name="quantity_in_stock" label="Số lượng Tồn (ĐVT Gốc)" style={{marginBottom:0}}><InputNumber style={{width:'100%'}} /></Form.Item></Col>
+                <Col xs={24} sm={canViewCost ? 12 : 24}><Form.Item name="quantity_in_stock" label="Số lượng Tồn (ĐVT Gốc)" style={{marginBottom:0}}><InputNumber style={{width:'100%'}} /></Form.Item></Col>
              </Row>
           </div>
         </Form>
