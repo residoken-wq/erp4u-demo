@@ -181,6 +181,10 @@ body {
   .ant-space-compact { max-width: 100%; }
   .ant-descriptions-item-label { white-space: normal; }
   .ant-card .ant-card-head { padding: 0 12px; }
+  /* Tiêu đề thẻ không đủ chỗ thì nhóm nút xuống dòng, không cắt chữ tiêu đề */
+  .ant-card .ant-card-head-wrapper { flex-wrap: wrap; column-gap: 8px; }
+  .ant-card .ant-card-head-title { flex: 1 1 auto; white-space: normal; }
+  .ant-card .ant-card-extra { max-width: 100%; }
   .ant-card .ant-card-body { padding: 12px; }
 }
 

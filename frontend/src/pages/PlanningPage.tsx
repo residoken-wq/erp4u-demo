@@ -316,7 +316,7 @@ const PlanningPage: React.FC = () => {
                 style={{ borderRadius: 12, border: '1px solid #e8e8e8', boxShadow: '0 4px 16px rgba(0,0,0,0.04)' }}
                 title={
                     <span style={{ fontSize: isMobile ? 14 : 17, fontWeight: 600, color: '#1d39c4' }}>
-                        Outsourced Manufacturing Control Tower
+                        Điều phối gia công ngoài
                     </span>
                 }
                 extra={

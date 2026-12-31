@@ -1248,7 +1248,7 @@ const ProductsPage: React.FC = () => {
             },
         },
         {
-            title: '', key: 'action', width: 210, fixed: 'right' as const, align: 'center' as const,
+            title: '', key: 'action', width: 210, ...(isMobile ? {} : { fixed: 'right' as const }), align: 'center' as const,
             render: (_: any, r: any) => (
                 <Space size="small">
                     <Tooltip title="Tìm sản phẩm có tên tương tự">
