@@ -6,7 +6,7 @@ import viVN from 'antd/locale/vi_VN';
 import { antdTheme, brandColors } from './theme/brand';
 import type { MenuProps } from 'antd';
 import {
-    DesktopOutlined, PieChartOutlined, TeamOutlined, ShopOutlined, DropboxOutlined, CloudUploadOutlined,
+    DesktopOutlined, PieChartOutlined, TeamOutlined, ShopOutlined, DropboxOutlined, CloudOutlined, CloudUploadOutlined,
     SettingOutlined, UserOutlined, LogoutOutlined, BankOutlined, CalendarOutlined, ShoppingCartOutlined, QuestionCircleOutlined, CodeOutlined, MenuOutlined, IdcardOutlined,
     LinkOutlined, RocketOutlined, FacebookOutlined, NotificationOutlined, FolderOutlined, MessageOutlined, GlobalOutlined, ExperimentOutlined, RobotOutlined,
     SafetyCertificateOutlined, AlertOutlined, BarChartOutlined
@@ -279,21 +279,7 @@ const AppShell: React.FC<AppShellProps> = ({
         const items: MenuItem[] = [];
 
         const cloudBadge = (
-            <span
-                style={{
-                    marginLeft: 6,
-                    fontSize: 10,
-                    padding: '1px 5px',
-                    borderRadius: 4,
-                    background: brandColors.navy,
-                    color: '#fff',
-                    fontWeight: 'normal',
-                    display: 'inline-block',
-                    lineHeight: '14px',
-                }}
-            >
-                Cloud
-            </span>
+            <CloudOutlined title="Có trên bản Cloud" aria-label="Có trên bản Cloud" style={{ marginLeft: 4, fontSize: 12, opacity: 0.75 }} />
         );
         const isAiInstalled = isAddonInstalled(AddonKey.AI);
         const isOmniInstalled = isAddonInstalled(AddonKey.OMNICHANNEL);
@@ -583,6 +569,7 @@ const AppShell: React.FC<AppShellProps> = ({
                             {/* DESKTOP SIDER */}
                             {!isMobile && (
                                 <Sider
+                                    width={240}
                                     collapsible
                                     collapsed={collapsed}
                                     onCollapse={(value) => {
@@ -592,7 +579,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                     style={{ background: brandColors.navy }}
                                 >
                                     <div style={{ height: 32, margin: 16, background: 'rgba(255, 255, 255, 0.12)', textAlign: 'center', color: '#fff', lineHeight: '32px', fontWeight: 'bold', borderRadius: 8, letterSpacing: 1 }}>ERP4U</div>
-                                    <Menu theme="dark" selectedKeys={[pathname]} mode="inline" items={menuItems} style={{ background: brandColors.navy }} />
+                                    <Menu theme="dark" selectedKeys={[pathname]} mode="inline" inlineIndent={16} items={menuItems} style={{ background: brandColors.navy }} />
                                 </Sider>
                             )}
 
