@@ -1,3 +1,5 @@
+import { randomUUID } from 'crypto';
+import { supplierExpiry } from '../common/portal-links';
 import { Injectable, NotFoundException, BadRequestException, ConflictException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, Not } from 'typeorm';
@@ -33,7 +35,8 @@ export class SuppliersService {
         if (!String(data?.code ?? '').trim()) throw new BadRequestException('Vui lòng nhập mã nhà cung cấp');
         if (!String(data?.name ?? '').trim()) throw new BadRequestException('Vui lòng nhập tên nhà cung cấp');
         try {
-            return await this.supplierRepo.save(this.supplierRepo.create(data));
+            const { uuid, portal_issued_at, portal_expires_at, ...fields } = data;
+            return await this.supplierRepo.save(this.supplierRepo.create(fields));
         } catch (error) {
             const db = error?.driverError ?? error;
             if (db?.code === '23505' && (!db.detail || /\(code\)/.test(db.detail))) {
@@ -44,7 +47,7 @@ export class SuppliersService {
     }
     async findAll(options?: { includeInactive?: boolean; types?: string | string[]; lite?: boolean }) {
         const qb = this.supplierRepo.createQueryBuilder('s')
-            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active', 's.legal_name', 's.tax_code'])
+            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.portal_issued_at', 's.is_active', 's.legal_name', 's.tax_code'])
             .orderBy('s.created_at', 'DESC');
         if (!options?.includeInactive) {
             qb.where('s.is_active = :active', { active: true });
@@ -59,7 +62,7 @@ export class SuppliersService {
             }
             qb.andWhere('s.type IN (:...types)', { types });
         }
-        if (options?.lite) return qb.getMany();
+        if (options?.lite) return (await qb.getMany()).map(e => ({ ...e, portal_expires_at: supplierExpiry(e.portal_issued_at) }));
 
         qb
             .leftJoin('s.transactions', 't', 't.type = :type AND t.status = :paymentStatus AND t.is_external_order = false', {
@@ -79,6 +82,7 @@ export class SuppliersService {
             const r = paymentsBySupplier.get(e.id);
             return {
                 ...e,
+                portal_expires_at: supplierExpiry(e.portal_issued_at),
                 debt: (debtBySupplier.get(e.id) ?? 0) / 100,
                 paid_po: r ? Math.abs(Number(r.paid_po)) : 0,
                 paid_other: r ? Math.abs(Number(r.paid_other)) : 0
@@ -105,10 +109,19 @@ export class SuppliersService {
         const debtBySupplier = await this.purchaseDebtInCents();
         return { ...supplier, debt: (debtBySupplier.get(Number(supplier.id)) ?? 0) / 100 };
     }
+    async renewPortalLink(id: number) {
+        const uuid = randomUUID();
+        const result = await this.supplierRepo.createQueryBuilder().update()
+            .set({ uuid, portal_issued_at: () => 'now()' }).where({ id })
+            .returning(['portal_issued_at']).execute();
+        if (!result.affected) throw new NotFoundException('Không tìm thấy nhà cung cấp');
+        return { uuid, expires_at: supplierExpiry(result.raw[0].portal_issued_at) };
+    }
+
     async update(id: number, data: any) {
         // DEL-SOFT: is_active chỉ đổi qua deactivate/reactivate (có ghi nhật ký)
         // Công nợ và số dư tín dụng chỉ đổi qua chứng từ; bỏ qua số đang hiển thị mà form gửi kèm.
-        const { debt: _debt, credit_balance: _credit, ...clean } = stripCatalogActiveFlag(data) as any;
+        const { debt: _debt, credit_balance: _credit, uuid, portal_issued_at, portal_expires_at, ...clean } = stripCatalogActiveFlag(data) as any;
         if (Object.keys(clean).length > 0) await this.supplierRepo.update(id, clean);
         return this.findOne(id);
     }

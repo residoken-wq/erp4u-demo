@@ -102,6 +102,8 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
         transaction: jest.fn(async (cb: any) => cb(mockManager)),
       },
     };
+    mockManager.getRepository.mockReturnValue(mockPoRepo);
+    mockPoRepo.update = jest.fn().mockResolvedValue({ affected: 1 });
     mockProductsService = {
       getBomByProductSku: jest.fn().mockResolvedValue([]),
     };
@@ -132,6 +134,65 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
   it.each(['2027-02-29', '01/02/2027', 123])('rejects bad delivery day %s', async day => {
     mockManager.getRepository.mockReturnValue({ findOne: async () => ({ id: 1, items: [] }), save: async (p: any) => p });
     await expect(service.updatePO(1, { expected_delivery_date: day })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('expires supplier and closed order links at 180 days, keeping active orders accessible', async () => {
+    const issued = new Date('2026-01-01T00:00:00Z');
+    const boundary = issued.getTime() + 180 * 86400000;
+    jest.useFakeTimers().setSystemTime(boundary - 1);
+    try {
+      const order = { id: 10, status: 'DELIVERED', portal_issued_at: issued };
+      mockManager.findOne.mockResolvedValue({ id: 1, portal_issued_at: issued });
+      mockPoRepo.findOne.mockResolvedValue(order);
+      await service.getByUuid('demo');
+      await service.getSupplierPortalData('demo');
+      jest.setSystemTime(boundary);
+      const gone = { status: 410, response: { code: 'PORTAL_LINK_EXPIRED' } };
+      await expect(service.getSupplierPortalData('demo')).rejects.toMatchObject(gone);
+      await expect(service.getSupplierPortalOutsourcingMaterials('demo', 10)).rejects.toMatchObject(gone);
+      for (const status of ['DELIVERED', 'COMPLETED', 'CANCELLED']) {
+        order.status = status;
+        await expect(service.getByUuid('demo')).rejects.toMatchObject(gone);
+        await expect(service.supplierAction('demo', { action: 'CONFIRM' })).rejects.toMatchObject(gone);
+      }
+      jest.setSystemTime(boundary + 1);
+      order.status = 'ORDERED';
+      await expect(service.getByUuid('demo')).resolves.toMatchObject({ status: 'ORDERED' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('charges all selected lines atomically and honours one extra attempt', async () => {
+    const items = [{ id: 11, quantity: 1 }, { id: 12, quantity: 1 }];
+    const order = { id: 10, status: 'ORDERED', items };
+    mockPoRepo.findOne.mockResolvedValue(order);
+    mockPoRepo.update.mockImplementation(async (_id: number, patch: any) => {
+      Object.assign(order, patch);
+      return { affected: 1 };
+    });
+    const qc = { find: async () => [], create: (row: any) => row, save: jest.fn() };
+    mockManager.getRepository.mockImplementation((entity: any) => {
+      if (entity.name === 'PurchaseOrder') return mockPoRepo;
+      if (entity.name === 'PurchaseOrderItem') return mockPoItemRepo;
+      if (entity.name === 'GoodsReceipt') return mockGrRepo;
+      return qc;
+    });
+    mockPoItemRepo.findBy.mockResolvedValue(items);
+    mockGrRepo.find.mockResolvedValue([]);
+    const action = { action: 'SUBMIT_QC' as const, inspected_quantity: 1, passed_quantity: 1, defect_quantity: 0 };
+    for (let i = 0; i < 5; i++) await service.supplierAction('demo', { ...action, item_id: 12 });
+    await expect(service.supplierAction('demo', action)).rejects.toMatchObject({ status: 400 });
+    expect((await service.getByUuid('demo')).qc_remaining).toEqual({ 11: 5, 12: 0 });
+    for (const count of [0, 1.5, 6]) await expect(service.addQcExtra(10, 12, count)).rejects.toMatchObject({ status: 400 });
+    await expect(service.addQcExtra(10, 13, 1)).rejects.toMatchObject({ status: 400 });
+    expect(await service.addQcExtra(10, 12, 1)).toEqual({ item_id: 12, qc_remaining: 1 });
+    const dto = await service.supplierAction('demo', action);
+    expect(dto.qc_remaining).toEqual({ 11: 4, 12: 0 });
+    expect(dto.outsourcing_delivery_info).toEqual({});
+    expect(order.status).toBe('ORDERED');
+    await expect(service.supplierAction('demo', { ...action, item_id: 12 })).rejects.toMatchObject({ status: 400 });
+    expect(qc.save).toHaveBeenCalledTimes(6);
   });
 
   function pooledOrder() {
@@ -257,7 +318,7 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
   });
 
   it('getByUuid strips sensitive price fields while preserving name/sku/unit on items', async () => {
-    mockPoRepo.findOne.mockResolvedValueOnce({
+    mockPoRepo.findOne.mockResolvedValue({
       id: 10,
       uuid: 'po-uuid-10',
       po_code: 'PO-DEMO-10',
@@ -563,7 +624,7 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
     );
     expect(dashboard.pos.map((po: any) => po.po_code)).toEqual(['PO-SENT-01', 'PO-CONF-01']);
 
-    mockPoRepo.findOne.mockResolvedValueOnce(draftPo);
+    mockPoRepo.findOne.mockResolvedValue(draftPo);
     const direct = await service.getByUuid('po-draft-uuid');
     expect(direct).toMatchObject({ po_code: 'PO-DRAFT-01', status: POStatus.DRAFT });
   });

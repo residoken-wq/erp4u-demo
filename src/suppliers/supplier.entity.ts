@@ -69,4 +69,7 @@ export class Supplier {
   // DEL-SOFT: ngừng sử dụng thay vì xoá khi đã phát sinh chứng từ
   @Column({ default: true })
   is_active: boolean;
+
+  @Column({ type: 'timestamptz', default: () => 'now()' })
+  portal_issued_at: Date;
 }

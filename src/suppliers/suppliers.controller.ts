@@ -1,5 +1,5 @@
 import { AnyPerm, AuthOnly, RequireAnyPermission } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Body, Param, Put, Patch, Delete, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Put, Patch, Delete, Query, Req, ParseIntPipe, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
@@ -47,6 +47,12 @@ export class SuppliersController {
     return await this.s.getTransactions(id);
   }
   // ----------------------------------
+
+  @AnyPerm(['INVENTORY', 'update'], ['PURCHASE', 'update'])
+  @Post(':id/portal-link')
+  renewPortalLink(@Param('id', ParseIntPipe) id: number) {
+    return this.s.renewPortalLink(id);
+  }
 
   @AnyPerm(['INVENTORY', 'update'], ['PURCHASE', 'update'])
   @Put(':id')

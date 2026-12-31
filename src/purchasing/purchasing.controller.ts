@@ -26,6 +26,18 @@ export { parsePurchasingPageQuery };
 export class PurchasingController {
   constructor(private readonly s: PurchasingService) { }
 
+  @Perm('PURCHASE', 'update')
+  @Post(':id/portal-link')
+  renewPortalLink(@Param('id', ParseIntPipe) id: number) {
+    return this.s.renewPortalLink(id);
+  }
+
+  @Perm('PURCHASE', 'update')
+  @Post(':id/qc-extra')
+  addQcExtra(@Param('id', ParseIntPipe) id: number, @Body() body: { item_id: number; count: number }) {
+    return this.s.addQcExtra(id, body?.item_id, body?.count);
+  }
+
   @Perm('PURCHASE', 'create')
   @Post()
   create(@Body() b: any) { return this.s.createPO(b); }

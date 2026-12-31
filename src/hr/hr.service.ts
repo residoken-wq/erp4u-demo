@@ -1,3 +1,4 @@
+import { candidateExpired, expiredLink } from '../common/portal-links';
 import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, EntityManager, In, LessThan, MoreThanOrEqual, Not, QueryFailedError } from 'typeorm';
@@ -1855,10 +1856,12 @@ export class HrService {
     }
 
     async getCandidateByToken(token: string) {
-        return this.candidateRepo.findOne({ 
+        const candidate = await this.candidateRepo.findOne({
             where: { portal_token: token },
-            relations: ['job_post'] 
+            relations: ['job_post'],
         });
+        if (candidate && candidateExpired(candidate.updated_at, Date.now())) throw expiredLink(true);
+        return candidate;
     }
 
     async createCandidate(data: Partial<Candidate>, manager?: EntityManager) {
@@ -1974,11 +1977,15 @@ export class HrService {
                 throw new ConflictException('Email cho ứng viên này đang được gửi. Vui lòng thử lại sau.');
             }
 
-            const built = await this.buildCandidateEmail(id, manager);
+            let built = await this.buildCandidateEmail(id, manager);
             if (previewVersion !== built.previewVersion) {
                 throw new ConflictException('Nội dung hoặc lịch sử gửi đã thay đổi. Vui lòng mở lại bản xem trước.');
             }
             await this.requireCandidateEmailEnabled(manager);
+            if (candidateExpired(candidate.updated_at, Date.now())) {
+                await manager.getRepository(Candidate).update(id, { portal_token: randomUUID() });
+                built = await this.buildCandidateEmail(id, manager);
+            }
             const logDetails = {
                 subject: built.subject,
                 previewVersion: built.previewVersion,

@@ -1,3 +1,4 @@
+import { qcRemaining } from '../common/portal-links';
 import type { FilesService } from '../files/files.service';
 
 type PortalSigner = Pick<FilesService, 'signPortalSample'>;
@@ -142,6 +143,8 @@ export function toSupplierPortalPo(po: any, dashboard = false, files?: PortalSig
     Object.assign(dto, fields(po, ['note']));
     if (po.supplier) dto.supplier = fields(po.supplier, ['name', 'legal_name', 'po_template']);
   }
+  dto.qc_remaining = Object.fromEntries(portalLines(po, false).map(item =>
+    [item.id, qcRemaining(po.outsourcing_delivery_info, item.id)]));
   dto.items = portalLines(po, dashboard).map(item => portalItem(item, dashboard, files));
   if (po.outsourcing_delivery_info) dto.outsourcing_delivery_info = deliveryInfo(po.outsourcing_delivery_info, dashboard);
   return dto;

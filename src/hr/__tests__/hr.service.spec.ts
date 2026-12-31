@@ -290,6 +290,35 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
       return { ...harness, manager, logs };
     }
 
+    it('expires at exactly 90 days and renews the link when reserving an email', async () => {
+      const { service, candidateRepo, emailService, manager } = candidateEmailHarness();
+      const candidate = await candidateRepo.findOne({});
+      const issued = new Date('2026-01-01T00:00:00Z');
+      candidate.updated_at = issued;
+      const boundary = issued.getTime() + 90 * 86400000;
+      jest.useFakeTimers().setSystemTime(boundary - 1);
+      try {
+        await expect(service.getCandidateByToken(candidate.portal_token)).resolves.toBe(candidate);
+        jest.setSystemTime(boundary);
+        await expect(service.getCandidateByToken(candidate.portal_token)).rejects.toMatchObject({
+          status: 410, response: { code: 'PORTAL_LINK_EXPIRED', message: expect.stringContaining('bộ phận tuyển dụng') },
+        });
+        const preview = await service.previewCandidateEmail(12);
+        const old = candidate.portal_token;
+        candidateRepo.update = jest.fn(async (_id, patch) => {
+          Object.assign(candidate, patch, { updated_at: new Date() });
+          return { affected: 1 };
+        });
+        await service.sendCandidateEmail(12, preview.previewVersion, { id: 5 });
+        expect(candidateRepo.update.mock.invocationCallOrder[0]).toBeLessThan(manager.save.mock.invocationCallOrder[0]);
+        expect(candidate.portal_token).not.toBe(old);
+        expect(emailService.sendRequiredHtmlMail.mock.calls[0][2]).toContain(candidate.portal_token);
+        await expect(service.getCandidateByToken(candidate.portal_token)).resolves.toBe(candidate);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('previews escaped content with the tenant portal link and never sends while previewing', async () => {
       const { service, emailService, configService } = candidateEmailHarness();
       const preview = await service.previewCandidateEmail(12);
