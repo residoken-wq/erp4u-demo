@@ -73,6 +73,10 @@ describe('CostFormulasService & CostFormulasController', () => {
     let nextVerId = versions.reduce((m, v) => Math.max(m, v.id), 0) + 1;
 
     const defRepo = {
+      find: jest.fn(async ({ where }: any) => definitions
+        .filter(d => d.target_scope === where.target_scope &&
+          d.category_id === (where.category_id?.type === 'isNull' ? null : where.category_id))
+        .sort((a, b) => a.id - b.id)),
       findOne: jest.fn(async ({ where }: any) => {
         if (where?.id !== undefined) {
           const found = definitions.find((d) => d.id === where.id) ?? null;
@@ -426,9 +430,11 @@ describe('CostFormulasService & CostFormulasController', () => {
         expect.anything(),
         { contextLabel: 'kích hoạt công thức giá vốn' },
       );
-      expect(defRepo.findOne).toHaveBeenCalledWith(
-        expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
-      );
+      expect(defRepo.findOne).toHaveBeenCalledWith({ where: { id: 1 } });
+      expect(defRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+        order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
+      }));
+      expect(defRepo.find.mock.invocationCallOrder[0]).toBeLessThan(verRepo.find.mock.invocationCallOrder[0]);
       expect(verRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
       );
@@ -440,6 +446,19 @@ describe('CostFormulasService & CostFormulasController', () => {
         new Date('2026-12-09T09:00:00+07:00'),
       );
       expect(definitions[0].current_version_id).toBe(2);
+    });
+
+    it('locks the same category in ascending order before switching the active formula', async () => {
+      const { service, definitions, defRepo } = createHarness({
+        definitions: [{ id: 3, category_id: 7, is_active: false }, { id: 1, category_id: 7 }, { id: 2 }],
+        versions: [{ id: 3, formula_id: 3, status: 'DRAFT' }],
+      });
+      await service.activate(3, {});
+      expect(defRepo.find).toHaveBeenCalledWith({
+        where: { target_scope: 'MATERIAL_PURCHASE', category_id: 7 },
+        order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
+      });
+      expect(definitions.filter(d => d.is_active).map(d => d.id)).toEqual([3, 2]);
     });
 
     it('blocks activation when effective_from falls in a LOCKED accounting period', async () => {
