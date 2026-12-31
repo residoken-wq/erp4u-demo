@@ -1285,8 +1285,8 @@ const FinancePage: React.FC = () => {
                         children: (
                             <div style={{ padding: 10 }}>
                                 {/* TOOLBAR */}
-                                <div style={{ marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fff', padding: '12px 20px', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-                                    <Space size="large">
+                                <div style={{ marginBottom: 20, display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center', background: '#fff', padding: '12px 20px', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
+                                    <Space size={isMobile ? "small" : "large"} wrap>
                                         <div>
                                             <span style={{ marginRight: 8, fontWeight: 500 }}>Xem theo:</span>
                                             <Segmented options={[{ label: 'Tháng', value: 'MONTH' }, { label: 'Năm', value: 'YEAR' }]} value={reportType} onChange={(v: any) => setReportType(v)} />
@@ -1304,8 +1304,8 @@ const FinancePage: React.FC = () => {
                                 </div>
 
                                 {/* SUMMARY CARDS */}
-                                <Row gutter={24} style={{ marginBottom: 24 }}>
-                                    <Col span={8}>
+                                <Row gutter={[24, 12]} style={{ marginBottom: 24 }}>
+                                    <Col xs={24} md={8}>
                                         <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(63, 134, 0, 0.1)' }}>
                                             <Statistic
                                                 title={<span style={{ fontWeight: 600, color: '#555' }}>Tổng Thu (Hạch toán)</span>}
@@ -1316,7 +1316,7 @@ const FinancePage: React.FC = () => {
                                             />
                                         </Card>
                                     </Col>
-                                    <Col span={8}>
+                                    <Col xs={24} md={8}>
                                         <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(207, 19, 34, 0.1)' }}>
                                             <Statistic
                                                 title={<span style={{ fontWeight: 600, color: '#555' }}>Tổng Chi (Hạch toán)</span>}
@@ -1327,7 +1327,7 @@ const FinancePage: React.FC = () => {
                                             />
                                         </Card>
                                     </Col>
-                                    <Col span={8}>
+                                    <Col xs={24} md={8}>
                                         <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(24, 144, 255, 0.1)' }}>
                                             <Statistic
                                                 title={<span style={{ fontWeight: 600, color: '#555' }}>Lợi Nhuận Thuần</span>}
@@ -1341,10 +1341,10 @@ const FinancePage: React.FC = () => {
                                 </Row>
 
                                 {/* CHARTS SECTION */}
-                                <Row gutter={24} style={{ marginBottom: 24 }}>
+                                <Row gutter={[24, 12]} style={{ marginBottom: 24 }}>
                                     {reportType === 'MONTH' ? (
                                         <>
-                                            <Col span={12}>
+                                            <Col xs={24} md={12}>
                                                 <Card title="Cơ cấu Khoản Thu (Theo Danh mục)" bordered={false} style={{ borderRadius: 12 }}>
                                                     <Pie
                                                         data={reportData.transactions.filter((t: any) => t.type === 'INCOME').reduce((acc: any[], t: any) => {
@@ -1365,7 +1365,7 @@ const FinancePage: React.FC = () => {
                                                     />
                                                 </Card>
                                             </Col>
-                                            <Col span={12}>
+                                            <Col xs={24} md={12}>
                                                 <Card title="Cơ cấu Khoản Chi (Theo Danh mục)" bordered={false} style={{ borderRadius: 12 }}>
                                                     <Pie
                                                         data={reportData.transactions.filter((t: any) => t.type === 'EXPENSE').reduce((acc: any[], t: any) => {
@@ -1463,11 +1463,11 @@ const FinancePage: React.FC = () => {
                         key: 'CATEGORIES',
                         label: <span><FileTextOutlined /> Danh Mục</span>,
                         children: (
-                            <Row gutter={24}>
-                                <Col span={16}>
+                            <Row gutter={[24, 12]}>
+                                <Col xs={24} md={16}>
                                     <Table dataSource={categories} columns={columnsCat} rowKey="id" pagination={false} size="small" />
                                 </Col>
-                                <Col span={8}>
+                                <Col xs={24} md={8}>
                                     <Card
                                         title={editingCategory ? "Cập nhật Danh mục" : "Thêm Danh mục mới"}
                                         size="small"
@@ -1494,8 +1494,8 @@ const FinancePage: React.FC = () => {
                         children: (
                             <div style={{ padding: 10 }}>
                                 {/* Summary Cards */}
-                                <Row gutter={16} style={{ marginBottom: 16 }}>
-                                    <Col span={6}>
+                                <Row gutter={[16, 12]} style={{ marginBottom: 16 }}>
+                                    <Col xs={12} md={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #f6ffed 0%, #d9f7be 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#389e0d', fontWeight: 600, fontSize: 12 }}>Tổng Thực Thu</span>}
                                                 value={filteredSOProfitData.reduce((s, r) => s + Number(r.real_income || 0), 0)}
@@ -1503,7 +1503,7 @@ const FinancePage: React.FC = () => {
                                                 prefix={<ArrowUpOutlined />} />
                                         </Card>
                                     </Col>
-                                    <Col span={6}>
+                                    <Col xs={12} md={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #fff1f0 0%, #ffa39e 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#cf1322', fontWeight: 600, fontSize: 12 }}>Tổng Thực Chi</span>}
                                                 value={filteredSOProfitData.some(r => r.real_expense != null)
@@ -1513,7 +1513,7 @@ const FinancePage: React.FC = () => {
                                                 prefix={<ArrowDownOutlined />} />
                                         </Card>
                                     </Col>
-                                    <Col span={6}>
+                                    <Col xs={12} md={6}>
                                         {(() => { 
                                             const hasAnyProfit = filteredSOProfitData.some(r => r.profit != null);
                                             const totalProfit = filteredSOProfitData.reduce((s, r) => s + Number(r.profit || 0), 0); 
@@ -1527,7 +1527,7 @@ const FinancePage: React.FC = () => {
                                             ); 
                                         })()}
                                     </Col>
-                                    <Col span={6}>
+                                    <Col xs={12} md={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #f9f0ff 0%, #d3adf7 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#722ed1', fontWeight: 600, fontSize: 12 }}>Số đơn hàng</span>}
                                                 value={filteredSOProfitData.length}
