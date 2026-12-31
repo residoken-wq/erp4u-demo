@@ -68,6 +68,7 @@ export function useOrderSearch(open: boolean, size: number, customer?: number | 
         setError(null);
         if (!open) {
             setResult({ items: [], total: 0 });
+            setLoading(false);
             return;
         }
         setLoading(true);
