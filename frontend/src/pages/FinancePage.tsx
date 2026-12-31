@@ -265,6 +265,7 @@ const FinancePage: React.FC = () => {
     const [formApprove] = Form.useForm();
     const [printingTransaction, setPrintingTransaction] = useState<any>(null);
     const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+    const summaryMonthLabel = loadedMonth ? ` ${loadedMonth.slice(5, 7)}/${loadedMonth.slice(0, 4)}` : '';
     const monthCodes = useMemo(() => referenceCodes(transactions), [transactions]);
     const monthly = useReferencedOrders(monthCodes, sales.canView, transactions);
     const detail = useReferencedOrders(referenceCodes([selectedTransaction, approvingTrans]), sales.canView);
@@ -287,7 +288,7 @@ const FinancePage: React.FC = () => {
             const [resTrans, resCat, resSum, resCust, resSup, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
                 api.get(`/finance/transactions?month=${monthStr}&view=list`),
                 api.get(`/finance/categories`),
-                api.get(`/finance/summary`),
+                api.get(`/finance/summary?month=${monthStr}`),
                 api.get(`/lookups/customers`).catch(() => ({ data: null })),
                 api.get(`/lookups/suppliers`).catch(() => ({ data: null })),
                 api.get('/finance/sales-returns?status=RECEIVED&count_only=1').catch(() => null),
@@ -1079,7 +1080,7 @@ const FinancePage: React.FC = () => {
                     <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #237804 0%, #52c41a 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(35,120,4,0.15)' }}>
                             <Statistic 
-                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Tổng Thu (mọi tháng)</span>} 
+                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>{`Tổng Thu${summaryMonthLabel}`}</span>} 
                                 value={summary.income} 
                                 precision={0} 
                                 valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: isMobile ? 16 : 22 }} 
@@ -1090,7 +1091,7 @@ const FinancePage: React.FC = () => {
                     <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #a8071a 0%, #f5222d 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(168,7,26,0.15)' }}>
                             <Statistic 
-                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Tổng Chi (mọi tháng)</span>} 
+                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>{`Tổng Chi${summaryMonthLabel}`}</span>} 
                                 value={summary.expense} 
                                 precision={0} 
                                 valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: isMobile ? 16 : 22 }} 
