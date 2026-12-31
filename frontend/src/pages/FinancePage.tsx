@@ -1,5 +1,6 @@
 import ReceiptActions from '../components/finance/ReceiptActions';
 import { isPendingReceipt, isSalesDraft } from '../utils/orderPayment';
+import { exportFinanceReport } from '../utils/exportFinanceReport';
 import { vnCalendarDay } from '../utils/dateUtils';
 import EmptyOptionsHint, { type OptionsState } from '../components/common/EmptyOptionsHint';
 import { resolveVoucherAttempt, type VoucherAttempt } from '../utils/paymentRequestId';
@@ -51,7 +52,7 @@ import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseMod
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import { hasPermission } from '../utils/permissions';
-import { buildReceiptAllocations, receiptAllocationError } from '../utils/allocateAmount';
+import { dropZeroAllocations, getExistingReceiptAllocations, planReceiptAllocations, receiptAllocationError, receiptAllocationRows } from '../utils/allocateAmount';
 import { summarizeSoProfitRows } from '../utils/moneyDisplayHelpers';
 
 const { Option } = Select;
@@ -107,6 +108,13 @@ const FinancePage: React.FC = () => {
         if (isTransModalOpen) voucherAttempt.current = null;
     }, [isTransModalOpen]);
     const changedTransactionFields = useRef(new Set<string>());
+    const [allocationPlanNotice, setAllocationPlanNotice] = useState<{
+        zeroAmountCodes: string[];
+        excessAmount: number;
+        excessTargetCode: string | null;
+        missingDebtInfo: boolean;
+        missingDebtCodes: string[];
+    } | null>(null);
     // isCatModalOpen không còn dùng vì Form nằm trên trang, ta dùng editingCategory để control
     const [editingCategory, setEditingCategory] = useState<any>(null); // <--- MỚI: Lưu danh mục đang sửa
     const [editingTransaction, setEditingTransaction] = useState<any>(null); // <--- State for editing transaction
@@ -145,18 +153,44 @@ const FinancePage: React.FC = () => {
     const salesOrders = selected.items;
     const linkedKind = orderKind(codes, salesOrders);
     const externalOrder = Form.useWatch('is_external_order', formTrans);
+    const applyReceiptAllocations = (targetCodes: string[], rawAmount: unknown, targetType: string, isExternal: boolean) => {
+        if (isExternal) {
+            setAllocationPlanNotice(null);
+            return [];
+        }
+        const plan = planReceiptAllocations(targetCodes || [], rawAmount, salesOrders, {
+            type: targetType,
+            existingAllocations: getExistingReceiptAllocations(editingTransaction),
+        });
+        if (
+            targetType === 'INCOME' &&
+            (plan.zeroAmountCodes.length > 0 || plan.excessAmount > 0 || plan.missingDebtInfo)
+        ) {
+            setAllocationPlanNotice({
+                zeroAmountCodes: plan.zeroAmountCodes,
+                excessAmount: plan.excessAmount,
+                excessTargetCode: plan.excessTargetCode,
+                missingDebtInfo: plan.missingDebtInfo,
+                missingDebtCodes: plan.missingDebtCodes,
+            });
+        } else {
+            setAllocationPlanNotice(null);
+        }
+        return receiptAllocationRows(plan);
+    };
     const resetOrderMode = (codes: string[], type: string) => {
         const kind = orderKind(codes, salesOrders);
         const external = editingTransaction ? !!editingTransaction.is_external_order : defaultExternalOrder(type, kind);
         formTrans.setFieldsValue({
             is_external_order: external,
-            allocations: external ? [] : buildReceiptAllocations(codes || [], formTrans.getFieldValue('amount'), salesOrders),
+            allocations: applyReceiptAllocations(codes || [], formTrans.getFieldValue('amount'), type, external),
         });
     };
     const resetOnLookup = useRef(false);
     useEffect(() => {
         if (!isTransModalOpen) {
             resetOnLookup.current = false;
+            setAllocationPlanNotice(null);
             suggestions.search('');
         } else if (resetOnLookup.current && !selected.pending && !selected.failed) {
             resetOnLookup.current = false;
@@ -231,6 +265,7 @@ const FinancePage: React.FC = () => {
     const [formApprove] = Form.useForm();
     const [printingTransaction, setPrintingTransaction] = useState<any>(null);
     const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+    const summaryMonthLabel = loadedMonth ? ` ${loadedMonth.slice(5, 7)}/${loadedMonth.slice(0, 4)}` : '';
     const monthCodes = useMemo(() => referenceCodes(transactions), [transactions]);
     const monthly = useReferencedOrders(monthCodes, sales.canView, transactions);
     const detail = useReferencedOrders(referenceCodes([selectedTransaction, approvingTrans]), sales.canView);
@@ -253,7 +288,7 @@ const FinancePage: React.FC = () => {
             const [resTrans, resCat, resSum, resCust, resSup, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
                 api.get(`/finance/transactions?month=${monthStr}&view=list`),
                 api.get(`/finance/categories`),
-                api.get(`/finance/summary`),
+                api.get(`/finance/summary?month=${monthStr}`),
                 api.get(`/lookups/customers`).catch(() => ({ data: null })),
                 api.get(`/lookups/suppliers`).catch(() => ({ data: null })),
                 api.get('/finance/sales-returns?status=RECEIVED&count_only=1').catch(() => null),
@@ -300,15 +335,21 @@ const FinancePage: React.FC = () => {
 
     const accountState = { loading, error: accountsFailed, onReload: fetchData };
 
+    const reportSeqRef = useRef(0);
     const fetchReport = async () => {
+        const seq = ++reportSeqRef.current;
         try {
             let query = '';
             if (reportType === 'MONTH') query = `month=${reportFilter.format('YYYY-MM')}`;
             if (reportType === 'YEAR') query = `year=${reportFilter.format('YYYY')}`;
 
             const res = await api.get(`/finance/report?${query}`);
-            setReportData(res.data || { transactions: [], summary: { income: 0, expense: 0, profit: 0 } });
-        } catch (e) { if (!isRequestTimeoutError(e)) message.error('Lỗi tải báo cáo'); }
+            if (seq !== reportSeqRef.current) return;
+            setReportData({
+                ...(res.data || { transactions: [], summary: { income: 0, expense: 0, profit: 0 } }),
+                period: reportFilter.format(reportType === 'MONTH' ? 'MM/YYYY' : 'YYYY'),
+            });
+        } catch (e) { if (seq === reportSeqRef.current && !isRequestTimeoutError(e)) message.error('Lỗi tải báo cáo'); }
     }
 
     const fetchSOProfit = async () => {
@@ -354,6 +395,10 @@ const FinancePage: React.FC = () => {
             if (values.type === 'EXPENSE' && !values.is_other_expense && values.supplier_id) {
                 const sup = suppliers.find(s => s.id === values.supplier_id);
                 if (sup) finalPartnerName = sup.name;
+            }
+
+            if (values.type === 'INCOME' && Array.isArray(values.allocations)) {
+                values = { ...values, allocations: dropZeroAllocations(values.allocations) };
             }
 
             // Clean Payload: Remove UI-only fields and customer_id (not in entity)
@@ -431,6 +476,7 @@ const FinancePage: React.FC = () => {
 
     const handleEditTransaction = (record: any) => {
         changedTransactionFields.current.clear();
+        setAllocationPlanNotice(null);
         setEditingTransaction(record);
 
         // Try to find customer by name if no ID (Entity lacks customer_id)
@@ -1034,7 +1080,7 @@ const FinancePage: React.FC = () => {
                     <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #237804 0%, #52c41a 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(35,120,4,0.15)' }}>
                             <Statistic 
-                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Tổng Thu</span>} 
+                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>{`Tổng Thu${summaryMonthLabel}`}</span>} 
                                 value={summary.income} 
                                 precision={0} 
                                 valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: isMobile ? 16 : 22 }} 
@@ -1045,7 +1091,7 @@ const FinancePage: React.FC = () => {
                     <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #a8071a 0%, #f5222d 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(168,7,26,0.15)' }}>
                             <Statistic 
-                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Tổng Chi Thực Tế</span>} 
+                                title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>{`Tổng Chi${summaryMonthLabel}`}</span>} 
                                 value={summary.expense} 
                                 precision={0} 
                                 valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: isMobile ? 16 : 22 }} 
@@ -1300,7 +1346,11 @@ const FinancePage: React.FC = () => {
                                         />
                                         <Button type="primary" onClick={fetchReport} icon={<ReloadOutlined />}>Tải dữ liệu</Button>
                                     </Space>
-                                    <Button disabled>Xuất Excel</Button>
+                                    <Tooltip title={!reportData.transactions.length ? 'Chưa có giao dịch để xuất' : undefined}>
+                                        <Button disabled={!reportData.transactions.length} onClick={() =>
+                                            exportFinanceReport(reportData).catch(() => message.error('Lỗi xuất báo cáo Excel'))
+                                        }>Xuất Excel</Button>
+                                    </Tooltip>
                                 </div>
 
                                 {/* SUMMARY CARDS */}
@@ -1831,7 +1881,11 @@ const FinancePage: React.FC = () => {
                     form={formTrans}
                     disabled={selected.pending}
                     layout="vertical"
-                    onValuesChange={changes => Object.keys(changes).forEach(key => changedTransactionFields.current.add(key))}
+                    onValuesChange={changes => {
+                        Object.keys(changes).forEach(key => changedTransactionFields.current.add(key));
+                        // Đã sửa tay từng dòng thì cảnh báo của lần tự chia không còn đúng.
+                        if ('allocations' in changes) setAllocationPlanNotice(null);
+                    }}
                     onFinish={handleSaveTrans} initialValues={{ date: vnCalendarDay(), type: activeTab === 'EXPENSE' ? 'EXPENSE' : 'INCOME' }}>
 
                     <Form.Item name="type" label="Loại phiếu" rules={[{ required: true }]}>
@@ -1911,8 +1965,12 @@ const FinancePage: React.FC = () => {
                                     onChange={(v: any) => {
                                         // Nhập số tiền sau khi đã chọn đơn: chia lại phân bổ cho các đơn đã chọn
                                         const codes = formTrans.getFieldValue('reference_code');
-                                        if (!externalOrder && Array.isArray(codes) && codes.length > 0) {
-                                            formTrans.setFieldsValue({ allocations: buildReceiptAllocations(codes, v, salesOrders) });
+                                        const type = formTrans.getFieldValue('type');
+                                        const isExternal = !!formTrans.getFieldValue('is_external_order');
+                                        if (!isExternal && Array.isArray(codes) && codes.length > 0) {
+                                            formTrans.setFieldsValue({ allocations: applyReceiptAllocations(codes, v, type, false) });
+                                        } else {
+                                            setAllocationPlanNotice(null);
                                         }
                                     }}
                                 />
@@ -2027,8 +2085,12 @@ const FinancePage: React.FC = () => {
                             <Form.Item name="is_external_order" label="Liên kết đơn hàng">
                                 <Radio.Group disabled={!!editingTransaction} onChange={event => {
                                     formTrans.setFieldsValue({
-                                        allocations: event.target.value ? [] : buildReceiptAllocations(
-                                            formTrans.getFieldValue('reference_code'), formTrans.getFieldValue('amount'), salesOrders),
+                                        allocations: applyReceiptAllocations(
+                                            formTrans.getFieldValue('reference_code') || [],
+                                            formTrans.getFieldValue('amount'),
+                                            formTrans.getFieldValue('type'),
+                                            !!event.target.value,
+                                        ),
                                     });
                                 }}>
                                     <Space direction="vertical">
@@ -2078,11 +2140,40 @@ const FinancePage: React.FC = () => {
                                                     </Space>
                                                 );
                                             })}
+                                            {currentTransType === 'INCOME' && (
+                                                <div style={{ fontSize: 12, color: '#595959', marginTop: 4 }}>
+                                                    Tự chia: trả hết nợ đơn cũ trước. Có thể sửa từng dòng.
+                                                </div>
+                                            )}
                                         </div>
                                     )}
                                 </>
                             )}
                         </Form.List>}
+                        {!externalOrder && allocationPlanNotice?.missingDebtInfo && (
+                            <Alert
+                                type="warning"
+                                showIcon
+                                style={{ marginTop: 8 }}
+                                message={`Thiếu số còn nợ (${allocationPlanNotice.missingDebtCodes.join(', ')}); đang chia theo giá trị đơn. Vui lòng kiểm tra tay.`}
+                            />
+                        )}
+                        {!externalOrder && allocationPlanNotice && allocationPlanNotice.zeroAmountCodes.length > 0 && (
+                            <Alert
+                                type="info"
+                                showIcon
+                                style={{ marginTop: 8 }}
+                                message={`Đơn chưa được chia tiền (0 đ): ${allocationPlanNotice.zeroAmountCodes.join(', ')}.`}
+                            />
+                        )}
+                        {!externalOrder && allocationPlanNotice && allocationPlanNotice.excessAmount > 0 && allocationPlanNotice.excessTargetCode && (
+                            <Alert
+                                type="warning"
+                                showIcon
+                                style={{ marginTop: 8 }}
+                                message={`Số tiền thu vượt tổng công nợ ${allocationPlanNotice.excessAmount.toLocaleString()} đ, đang để ở đơn ${allocationPlanNotice.excessTargetCode}. Giảm số tiền trước khi lưu, hoặc mở thanh toán trên đơn để ghi Credit.`}
+                            />
+                        )}
                     </div>
 
                     {selected.failed && (

@@ -71,7 +71,7 @@ const QCPage: React.FC = () => {
 
     const handleOpenCreateFromPO = (po: any) => {
         setSelectedPO(po);
-        const totalQty = (po.items || []).reduce((sum: number, item: any) => sum + (Number(item.quantity) || 0), 0);
+        const totalQty = po.total_quantity;
         form.setFieldsValue({
             type: 'OUTSOURCING',
             po_id: po.id,
@@ -116,7 +116,7 @@ const QCPage: React.FC = () => {
         setPOError('');
         if (!canViewPO) return;
         let active = true;
-        api.get('/purchasing').then(({ data }) => {
+        api.get('/purchasing', { params: { lite: 1, projection: 'qc' } }).then(({ data }) => {
             if (active) setPos(Array.isArray(data) ? data : []);
         }).catch(error => {
             if (active) setPOError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để xem và liên kết PO.' : 'Lỗi tải danh sách PO.');
@@ -293,7 +293,7 @@ const QCPage: React.FC = () => {
                                 { title: 'NCC/GC', render: (_: any, r: any) => r.supplier?.name || '-' },
                                 { title: 'Trạng thái', dataIndex: 'status', width: 120, align: 'center' as const, render: (t: string) => <Tag color={t === 'DELIVERED' ? 'green' : 'blue'}>{t}</Tag> },
                                 { title: 'Tổng SL', render: (_: any, r: any) => {
-                                    const qty = (r.items || []).reduce((sum: number, i: any) => sum + (Number(i.quantity) || 0), 0);
+                                    const qty = r.total_quantity;
                                     return <b>{qty.toLocaleString()}</b>;
                                 }, width: 100, align: 'right' as const },
                                 { title: 'Ngày tạo', dataIndex: 'created_at', width: 100, render: (t: any) => t ? vnCalendarDay(t).format('DD/MM/YY') : '-' },
@@ -446,7 +446,7 @@ const QCPage: React.FC = () => {
                                         onChange={(val) => {
                                             const po = pos.find(p => p.id === val);
                                             if (po) {
-                                                const totalQty = (po.items || []).reduce((sum: number, item: any) => sum + (Number(item.quantity) || 0), 0);
+                                                const totalQty = po.total_quantity;
                                                 form.setFieldsValue({
                                                     supplier_id: po.supplier_id,
                                                     total_quantity: totalQty

@@ -1,5 +1,6 @@
+import type { Response } from 'express';
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
-import { Controller, Post, Get, Body, Param, ParseIntPipe, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional, Inject, forwardRef } from '@nestjs/common';
+import { Controller, Res, Post, Get, Body, Param, ParseIntPipe, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InventoryAdjustmentRequestsService } from './inventory-adjustment-requests.service';
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
@@ -249,9 +250,10 @@ export class InventoryController {
   @Perm('INVENTORY', 'view')
   @Get('adjustment-requests')
   @RequirePermission('INVENTORY', 'can_view')
-  async listAdjustmentRequests(@Query('status') status?: string, @Query('count_only') countOnly?: string) {
+  async listAdjustmentRequests(@Query('status') status?: string, @Query('count_only') countOnly?: string, @Res({ passthrough: true }) res?: Response) {
+    const markTruncated = () => res?.setHeader('X-Truncated', '1');
     if (!this.adjustmentRequests) return countOnly === '1' ? { count: 0 } : [];
-    return countOnly === '1' ? this.adjustmentRequests.count(status) : this.adjustmentRequests.list(status);
+    return countOnly === '1' ? this.adjustmentRequests.count(status) : this.adjustmentRequests.list(status, markTruncated);
   }
 
   @Perm('INVENTORY', 'view')

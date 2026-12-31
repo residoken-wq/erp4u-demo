@@ -60,7 +60,9 @@ const MarketingPage: React.FC = () => {
             const [cRes, sRes, dRes] = results;
             if (cRes.status === 'fulfilled') setCampaigns(cRes.value.data);
             if (sRes.status === 'fulfilled') setSegments(sRes.value.data);
-            if (dRes.status === 'fulfilled') setDashboardStats(dRes.value.data || {});
+            setDashboardStats(dRes.status === 'fulfilled' ? dRes.value.data || {} : {});
+            const failed = results.find(r => r.status === 'rejected');
+            if (failed) throw (failed as PromiseRejectedResult).reason;
         } catch (e: any) {
             if (e.response?.status === 403) {
                 message.error('Bạn không có quyền xem dữ liệu marketing (yêu cầu MARKETING:view).');
@@ -257,14 +259,14 @@ const MarketingPage: React.FC = () => {
             <Row gutter={16} style={{ marginBottom: 24 }}>
                 <Col span={6}>
                     <Card size="small">
-                        <Statistic title="Tổng chiến dịch" value={dashboardStats.total_campaigns || 0} prefix={<RocketOutlined />} />
+                        <Statistic title="Tổng chiến dịch" value={dashboardStats.total_campaigns ?? '—'} prefix={<RocketOutlined />} />
                     </Card>
                 </Col>
                 <Col span={6}>
                     <Card size="small">
                         <Statistic
                             title="Đang chạy"
-                            value={dashboardStats.active_campaigns || 0}
+                            value={dashboardStats.active_campaigns ?? '—'}
                             valueStyle={{ color: '#52c41a' }}
                             prefix={<PlayCircleOutlined />}
                         />
@@ -272,14 +274,14 @@ const MarketingPage: React.FC = () => {
                 </Col>
                 <Col span={6}>
                     <Card size="small">
-                        <Statistic title="Phân khúc" value={dashboardStats.total_segments || 0} prefix={<TeamOutlined />} />
+                        <Statistic title="Phân khúc" value={dashboardStats.total_segments ?? '—'} prefix={<TeamOutlined />} />
                     </Card>
                 </Col>
                 <Col span={6}>
                     <Card size="small">
                         <Statistic
                             title="Automation"
-                            value={dashboardStats.active_workflows || 0}
+                            value={dashboardStats.active_workflows ?? '—'}
                             prefix={<ThunderboltOutlined />}
                         />
                     </Card>

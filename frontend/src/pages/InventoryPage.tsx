@@ -1329,6 +1329,20 @@ const InventoryPage: React.FC = () => {
         return data;
     }, [masterData, searchText, showNegativeOnly]);
 
+    // Tổng từng kho không đổi theo ô tìm kiếm; combo là tồn ảo suy ra từ thành phần nên không cộng.
+    const warehouseTotals = useMemo(() => {
+        const counted = new Set(masterData
+            .filter(item => item.product_type !== 'COMBO')
+            .map(item => `${item.item_type}_${item.id}`));
+        const allowed = new Map(warehouses.map(w => [w.code, w.allowedTypes || ['PRODUCT', 'MATERIAL']]));
+        const totals = new Map<string, number>();
+        for (const s of stocks) {
+            if (!counted.has(`${s.item_type}_${s.item_id}`) || !allowed.get(s.warehouse_code)?.includes(s.item_type)) continue;
+            totals.set(s.warehouse_code, (totals.get(s.warehouse_code) ?? 0) + Number(s.quantity || 0));
+        }
+        return totals;
+    }, [masterData, warehouses, stocks]);
+
     const activeWarehouses = useMemo(
         () => warehouses.filter(w => w.is_active !== false),
         [warehouses],
@@ -1481,8 +1495,7 @@ const InventoryPage: React.FC = () => {
             <div style={{ overflowX: isMobile ? 'auto' : 'visible', marginBottom: 16 }}>
                 <Row gutter={[isMobile ? 8 : 16, 8]} wrap={!isMobile} style={{ flexWrap: isMobile ? 'nowrap' : 'wrap', minWidth: isMobile ? 700 : 'auto' }}>
                     {activeWarehouses.map(wh => {
-                        const whData = getDataByWarehouse(wh.code);
-                        const totalInWh = whData.reduce((sum, item) => sum + getStockQty(item.item_type, item.id, wh.code), 0);
+                        const totalInWh = warehouseTotals.get(wh.code) ?? 0;
                         return (
                             <Col flex={isMobile ? '140px' : 1} key={wh.code}>
                                 <Card size="small" bodyStyle={{ padding: isMobile ? 8 : 12 }} style={{ borderTop: `3px solid ${wh.color || 'geekblue'}` }}>

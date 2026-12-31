@@ -137,6 +137,8 @@ export const AlertsSummaryWidget: React.FC = () => {
         <div style={{ textAlign: 'center', padding: '12px 0' }}>
           <Spin size="small" />
         </div>
+      ) : !data ? (
+        <Text type="secondary">Không tải được số cảnh báo. Bấm “Xem tất cả” để mở danh sách.</Text>
       ) : (
         <Row gutter={[12, 12]}>
           <Col xs={12} sm={6}>

@@ -54,6 +54,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
   let mockPfoExecutionService: any;
   let mockSystemService: any;
   let nextId: number;
+  let transactions: any;
 
   const makeRepo = (name: string, getter: () => any[]) => {
     const repo: any = {
@@ -219,6 +220,14 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
     };
 
     const returnRepo = makeRepo('PurchaseReturn', () => store.returns);
+    transactions = makeRepo('Transaction', () => [
+      { id: 71, reference_type: 'PURCHASE_RETURN_REFUND', status: 'DRAFT' },
+      { id: 72, reference_type: 'PURCHASE_RETURN_REFUND', status: 'COMPLETED' },
+      { id: 73, reference_type: 'OTHER', status: 'DRAFT' },
+    ]);
+    returnRepo.manager = {
+      getRepository: (name: string) => name === 'Transaction' ? transactions : undefined,
+    };
     const returnItemRepo = makeRepo('PurchaseReturnItem', () => store.returnItems);
     const poRepo = makeRepo('PurchaseOrder', () => store.pos);
     const poItemRepo = makeRepo('PurchaseOrderItem', () => store.poItems);
@@ -354,6 +363,29 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       mockSystemService,
       mockDataSource,
     );
+  });
+
+  it('loads only linked refund statuses in one query for the whole list', async () => {
+    store.returns.push(
+      { id: 1, finance_transaction_id: 72 },
+      { id: 2, finance_transaction_id: 71 },
+      { id: 3, finance_transaction_id: 73 },
+      { id: 4, finance_transaction_id: 74 },
+      { id: 5 },
+    );
+    const rows = await service.listAll();
+    expect(rows.map(row => row.refund_transaction_status)).toEqual([
+      'COMPLETED', 'DRAFT', null, null, null,
+    ]);
+    expect(transactions.find).toHaveBeenCalledTimes(1);
+    expect(transactions.find.mock.calls[0][0].select).toEqual({ id: true, status: true });
+  });
+
+  it('skips the lookup for unlinked details and returns the linked draft status', async () => {
+    store.returns.push({ id: 1 }, { id: 2, finance_transaction_id: 71 });
+    expect((await service.getDetail(1)).refund_transaction_status).toBeNull();
+    expect(transactions.find).not.toHaveBeenCalled();
+    expect((await service.getDetail(2)).refund_transaction_status).toBe('DRAFT');
   });
 
   describe('1. Quantity caps & state machine (VENDOR_RETURN)', () => {

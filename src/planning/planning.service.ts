@@ -500,7 +500,17 @@ export class PlanningService {
      * Danh sách PFO. Không tham số = hành vi cũ (kèm milestones, material_requirements và khử trùng tên NCC).
      * lite: giữ đủ cột PFO + sales_order + sales_order.customer, bỏ join milestones/material_requirements.
      */
-    async findAll(opts: { lite?: boolean } = {}) {
+    async findAll(opts: { lite?: boolean; projection?: 'dashboard' } = {}) {
+        if (opts.lite && opts.projection === 'dashboard') {
+            return this.planRepo.find({
+                order: { id: 'DESC' },
+                relations: ['sales_order'],
+                select: {
+                    id: true, code: true, status: true, planned_start_date: true, committed_finish_date: true,
+                    sales_order: { id: true, order_code: true },
+                },
+            });
+        }
         if (opts.lite) {
             return this.planRepo.find({
                 order: { id: 'DESC' },

@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { paymentAccess, prepareReceipt } from './payment-access';
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
+import { isLedgerMonthKey } from './ledger-window.util';
 import { Controller, Get, Post, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Inject, forwardRef, BadRequestException } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -49,7 +50,10 @@ export class FinanceController {
     private readonly salesReturnService?: SalesReturnService,
   ) { }
 
-  @Perm('FINANCE', 'view') @Get('summary') @RequirePermission('FINANCE', 'can_view') getSummary(@Req() req?: any) { return this.s.getSummary(req?.user ?? null); }
+  @Perm('FINANCE', 'view') @Get('summary') @RequirePermission('FINANCE', 'can_view') getSummary(@Req() req?: any, @Query('month') month?: string) {
+    if (month !== undefined && !isLedgerMonthKey(month)) throw new BadRequestException('Tháng phải có định dạng YYYY-MM');
+    return this.s.getSummary(req?.user ?? null, month);
+  }
   @Perm('FINANCE', 'view') @Get('categories') @RequirePermission('FINANCE', 'can_view') getCategories() { return this.s.getCategories(); }
   @Perm('FINANCE', 'create') @Post('categories') @RequirePermission('FINANCE', 'can_create') createCategory(@Body() b: any) { return this.s.createCategory(b); }
   @Perm('FINANCE', 'update') @Put('categories/:id') @RequirePermission('FINANCE', 'can_update') updateCategory(@Param('id') id: number, @Body() b: any) { return this.s.updateCategory(id, b); }

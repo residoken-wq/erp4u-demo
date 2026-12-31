@@ -10,6 +10,7 @@ import {
 } from '../supplier-portal.dto';
 
 const SENSITIVE_PRICE_FIELDS = [
+  'staff_note',
   'internal_note', 'supplier_score', 'defect_items', 'inspector', 'private_data', 'bank_account',
   'base_price',
   'website_price',
@@ -22,6 +23,7 @@ const SENSITIVE_PRICE_FIELDS = [
 
 function expectNoSensitivePriceFields(obj: unknown) {
   const serialized = JSON.stringify(obj);
+  expect(serialized).not.toContain('Demo staff only');
   for (const field of SENSITIVE_PRICE_FIELDS) {
     expect(serialized).not.toContain(`"${field}"`);
   }
@@ -331,7 +333,7 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
       },
       items: [
         {
-          id: 1001, unit_price: 5, subtotal: 250, internal_note: 'demo',
+          id: 1001, unit_price: 5, subtotal: 250, internal_note: 'demo', staff_note: 'Demo staff only',
           print_design: { name: 'Demo', type: 'PRINT', layout_image_url: 'demo', private_data: 'demo' },
           quantity: 50,
           description: 'May thân áo',
@@ -369,7 +371,7 @@ describe('Supplier Portal Product/Material DTO whitelist', () => {
         type: POType.MATERIAL,
         items: [
           {
-            id: 2101, internal_note: 'demo', unit_price: 5, subtotal: 50,
+          id: 2101, internal_note: 'demo', unit_price: 5, subtotal: 50, staff_note: 'Demo staff only',
             product_id: 101,
             material_id: 201,
             quantity: 10,

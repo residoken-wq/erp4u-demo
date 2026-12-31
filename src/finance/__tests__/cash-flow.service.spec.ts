@@ -408,6 +408,50 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
       expect(purchaseReturns.getSupplierPurchaseBalances).toHaveBeenCalledTimes(2); // 1x no-arg payables + 1x 7d forecast
     });
 
+    it('getAlertsWithTotals equals getAlertsWithSources except orders, and selects only needed sales columns', async () => {
+      const yesterday = new Date(Date.now() - 86400000);
+      const makeOpts = () => ({
+        threshold: '20000000',
+        summaryRaw: {
+          totalIncome: 5000000, totalExpense: 1000000, todayIncome: 200000,
+          todayExpense: 100000, expectedIncome: 1000000, expectedExpense: 10000000,
+        },
+        salesOrders: [
+          {
+            order_code: 'SO-TOT-01', customer_id: 1, customer: { name: 'Khách hàng Demo 01' },
+            total_amount: 4000000, paid_amount: 1000000, delivery_date: yesterday,
+          },
+        ],
+        purchaseOrders: [
+          {
+            po_code: 'PO-TOT-01', supplier_id: 2, supplier_name: 'NCC Demo 02',
+            total_amount: 12000000, paid_amount: 0, remaining: 12000000,
+            created_at: new Date(),
+          },
+        ],
+      });
+
+      const sourcesService = createService(makeOpts());
+      const totalsService = createService(makeOpts());
+      const full = await sourcesService.getAlertsWithSources();
+      const totals = await totalsService.getAlertsWithTotals();
+
+      expect(full.receivables[0].orders.length).toBeGreaterThan(0);
+      expect(full.payables[0].orders.length).toBeGreaterThan(0);
+      expect(totals.summary).toEqual(full.summary);
+      expect(totals.alerts).toEqual(full.alerts);
+      expect(totals.alerts.length).toBeGreaterThan(0);
+      expect(totals.receivables).toEqual(full.receivables.map(row => ({ ...row, orders: [] })));
+      expect(totals.payables).toEqual(full.payables.map(row => ({ ...row, orders: [] })));
+
+      const findArg = (totalsService as any).salesRepo.find.mock.calls[0][0];
+      expect(findArg.select).toEqual(expect.objectContaining({
+        id: true, order_code: true, total_amount: true, paid_amount: true,
+        payment_status: true, delivery_date: true, customer_id: true, customer_name: true,
+        customer: { id: true, name: true },
+      }));
+    });
+
     it('preserves sales owner scope in getAlertsWithSources and computes scoped sources once', async () => {
       const actor = { id: 7, groupId: 2 };
       const yesterday = new Date(Date.now() - 86400000);

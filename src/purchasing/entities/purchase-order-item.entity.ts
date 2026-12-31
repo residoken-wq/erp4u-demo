@@ -91,4 +91,11 @@ export class PurchaseOrderItem {
   // --- MỚI: Ghi chú nội bộ ---
   @Column('text', { nullable: true })
   internal_note: string;
+
+  // Khoá của quan hệ purchase_order; khai báo ở đây để thứ tự cột khớp với migration.
+  @Column({ nullable: true })
+  po_id: number;
+
+  @Column('text', { nullable: true })
+  staff_note: string | null;
 }

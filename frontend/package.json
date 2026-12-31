@@ -11,6 +11,9 @@
     "test": "node scripts/run-node-tests.mjs"
   },
   "nodeTestFiles": [
+    "src/utils/__tests__/productionFigures.test.ts",
+    "src/utils/__tests__/designPurchase.test.ts",
+    "src/utils/__tests__/exportFinanceReport.test.ts",
     "src/components/help/setupSteps.test.ts",
     "src/utils/__tests__/vnCalendarDay.test.ts",
     "src/utils/__tests__/systemSettingsAccess.test.ts",
@@ -81,6 +84,7 @@
     "src/utils/__tests__/stateGuards.test.ts",
     "src/utils/__tests__/salesReturnHelper.test.ts",
     "src/utils/__tests__/purchaseReturnHelper.test.ts",
+    "src/utils/__tests__/purchaseReturnDebtOffset.test.ts",
     "src/components/purchasing/__tests__/CreatePurchaseReturnModal.test.ts",
     "src/utils/__tests__/aiConsent.test.ts",
     "src/utils/__tests__/aiErrorMessages.test.ts",

@@ -107,14 +107,7 @@ const DeliveriesManagementPage: React.FC = () => {
     const [loading, setLoading] = useState<boolean>(false);
     const [deliveries, setDeliveries] = useState<DeliveryRecord[]>([]);
     const [deliveriesTruncated, setDeliveriesTruncated] = useState<boolean>(false);
-    const [stats, setStats] = useState<DeliveryStats>({
-        total_count: 0,
-        ghtk_count: 0,
-        lalamove_count: 0,
-        other_count: 0,
-        total_shipping_cost: 0,
-        total_pick_money: 0
-    });
+    const [stats, setStats] = useState<DeliveryStats | null>(null);
 
     // Filters
     const [carrierFilter, setCarrierFilter] = useState<string>('ALL');
@@ -190,6 +183,7 @@ const DeliveriesManagementPage: React.FC = () => {
                 }
             }
         } catch (error: any) {
+            setStats(null); // không giữ số của bộ lọc trước
             message.error(error.response?.data?.message || 'Lỗi khi tải danh sách vận đơn');
         } finally {
             setLoading(false);
@@ -772,7 +766,7 @@ const DeliveriesManagementPage: React.FC = () => {
                     <Card size="small" style={{ borderRadius: 8, borderColor: '#e2e8f0' }} hoverable onClick={() => setCarrierFilter('ALL')}>
                         <Statistic 
                             title={<span style={{ fontSize: 12, color: '#64748b' }}>Tổng Vận Đơn</span>}
-                            value={stats.total_count}
+                            value={stats?.total_count ?? '—'}
                             valueStyle={{ color: '#0f172a', fontWeight: 700, fontSize: 20 }}
                             prefix={<DropboxOutlined style={{ color: '#272F72' }} />}
                         />
@@ -782,7 +776,7 @@ const DeliveriesManagementPage: React.FC = () => {
                     <Card size="small" style={{ borderRadius: 8, borderColor: '#b7eb8f', background: carrierFilter === 'GHTK' ? '#f6ffed' : '#fff' }} hoverable onClick={() => setCarrierFilter('GHTK')}>
                         <Statistic 
                             title={<span style={{ fontSize: 12, color: '#008444', fontWeight: 600 }}>Vận Đơn GHTK</span>}
-                            value={stats.ghtk_count}
+                            value={stats?.ghtk_count ?? '—'}
                             valueStyle={{ color: '#008444', fontWeight: 700, fontSize: 20 }}
                             prefix={<ThunderboltOutlined />}
                         />
@@ -792,7 +786,7 @@ const DeliveriesManagementPage: React.FC = () => {
                     <Card size="small" style={{ borderRadius: 8, borderColor: '#ffd591', background: carrierFilter === 'LALAMOVE' ? '#fff7e6' : '#fff' }} hoverable onClick={() => setCarrierFilter('LALAMOVE')}>
                         <Statistic 
                             title={<span style={{ fontSize: 12, color: '#eb6100', fontWeight: 600 }}>Vận Đơn Lalamove</span>}
-                            value={stats.lalamove_count}
+                            value={stats?.lalamove_count ?? '—'}
                             valueStyle={{ color: '#eb6100', fontWeight: 700, fontSize: 20 }}
                             prefix={<CarOutlined />}
                         />
@@ -802,7 +796,7 @@ const DeliveriesManagementPage: React.FC = () => {
                     <Card size="small" style={{ borderRadius: 8, borderColor: '#e2e8f0' }}>
                         <Statistic 
                             title={<span style={{ fontSize: 12, color: '#64748b' }}>Tổng Cước Phí</span>}
-                            value={stats.total_shipping_cost}
+                            value={stats?.total_shipping_cost ?? '—'}
                             precision={0}
                             valueStyle={{ color: '#1e293b', fontWeight: 700, fontSize: 18 }}
                             suffix="đ"
@@ -813,7 +807,7 @@ const DeliveriesManagementPage: React.FC = () => {
                     <Card size="small" style={{ borderRadius: 8, borderColor: '#e2e8f0' }}>
                         <Statistic 
                             title={<span style={{ fontSize: 12, color: '#d97706' }}>Thu Hộ COD</span>}
-                            value={stats.total_pick_money}
+                            value={stats?.total_pick_money ?? '—'}
                             precision={0}
                             valueStyle={{ color: '#d97706', fontWeight: 700, fontSize: 18 }}
                             suffix="đ"

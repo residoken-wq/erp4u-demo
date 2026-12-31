@@ -34,6 +34,9 @@ export interface DeliveriesSummary {
     total_pick_money: number;
 }
 
+/** GHTK ghi mã -1 khi huỷ; Lalamove ghi tên trạng thái. */
+const CARRIER_CANCELLED_SQL = "(d.shipping_status_id = -1 OR UPPER(COALESCE(d.shipping_status_text, '')) IN ('CANCELED', 'CANCELLED', 'REJECTED', 'EXPIRED'))";
+
 @Controller('shipping')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -317,8 +320,9 @@ export class ShippingController {
                     "COUNT(CASE WHEN UPPER(COALESCE(d.shipping_carrier, '')) NOT LIKE '%GHTK%' AND UPPER(COALESCE(d.shipping_carrier, '')) NOT LIKE '%LALAMOVE%' THEN 1 END)",
                     'other_count',
                 )
-                .addSelect('COALESCE(SUM(COALESCE(d.shipping_cost, 0)), 0)', 'total_shipping_cost')
-                .addSelect('COALESCE(SUM(COALESCE(d.pick_money, 0)), 0)', 'total_pick_money')
+                // Vận đơn đã huỷ vẫn nằm trong danh sách nhưng không còn cước phải trả hay tiền thu hộ.
+                .addSelect(`COALESCE(SUM(CASE WHEN ${CARRIER_CANCELLED_SQL} THEN 0 ELSE COALESCE(d.shipping_cost, 0) END), 0)`, 'total_shipping_cost')
+                .addSelect(`COALESCE(SUM(CASE WHEN ${CARRIER_CANCELLED_SQL} THEN 0 ELSE COALESCE(d.pick_money, 0) END), 0)`, 'total_pick_money')
                 .getRawOne();
 
             const summary: DeliveriesSummary = {

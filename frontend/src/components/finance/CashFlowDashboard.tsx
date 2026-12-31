@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Row, Col, Card, Statistic, Tag, Table, Button, Badge, Tooltip, Empty, Spin, Space, Segmented, message } from 'antd';
+import { Row, Col, Card, Statistic, Tag, Table, Button, Badge, Tooltip, Empty, Spin, Space, Segmented, message, Alert } from 'antd';
 import {
     WalletOutlined, ArrowUpOutlined, ArrowDownOutlined,
     AlertOutlined, ReloadOutlined, UserOutlined, ShopOutlined,
@@ -47,7 +47,7 @@ interface Payable {
     orders: { po_code: string; amount: number; remaining: number }[];
 }
 
-interface Alert {
+interface CashFlowAlert {
     id: string;
     type: string;
     severity: 'warning' | 'error' | 'info';
@@ -56,38 +56,44 @@ interface Alert {
     link?: string;
 }
 
-const REFRESH_INTERVAL = 30000; // 30 seconds
+const REFRESH_INTERVAL = 300000; // 5 phút
 
 const CashFlowDashboard: React.FC = () => {
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [summary, setSummary] = useState<CashFlowSummary | null>(null);
     const [chartData, setChartData] = useState<CashFlowChartPoint[]>([]);
     const [receivables, setReceivables] = useState<Receivable[]>([]);
     const [payables, setPayables] = useState<Payable[]>([]);
-    const [alerts, setAlerts] = useState<Alert[]>([]);
+    const [alerts, setAlerts] = useState<CashFlowAlert[]>([]);
     const [chartDays, setChartDays] = useState<number>(30);
+    const [exporting, setExporting] = useState<'excel' | 'print' | null>(null);
 
     const fetchData = useCallback(async () => {
         setLoading(true);
         try {
             const [chartRes, alertSourcesRes] = await Promise.all([
                 api.get(`/finance/cash-flow/chart?days=${chartDays}`),
-                api.get('/finance/cash-flow/alerts?include=sources'),
+                api.get('/finance/cash-flow/alerts?include=totals'),
             ]);
             setChartData(chartRes.data);
             setSummary(alertSourcesRes.data.summary);
             setReceivables(alertSourcesRes.data.receivables);
             setPayables(alertSourcesRes.data.payables);
             setAlerts(alertSourcesRes.data.alerts);
+            setLoadFailed(false);
         } catch (e) {
             console.error('Error fetching cash flow data:', e);
+            setLoadFailed(true);
         }
         setLoading(false);
     }, [chartDays]);
 
     useEffect(() => {
         fetchData();
-        const interval = setInterval(fetchData, REFRESH_INTERVAL);
+        const interval = setInterval(() => {
+            if (!document.hidden) fetchData();
+        }, REFRESH_INTERVAL);
         return () => clearInterval(interval);
     }, [fetchData]);
 
@@ -98,7 +104,7 @@ const CashFlowDashboard: React.FC = () => {
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #272F72 0%, #353F94 100%)', borderRadius: 12 }}>
                     <Statistic
                         title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>Quỹ tiền mặt</span>}
-                        value={summary?.currentBalance || 0}
+                        value={summary?.currentBalance ?? '—'}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
                         prefix={<WalletOutlined />}
@@ -110,7 +116,7 @@ const CashFlowDashboard: React.FC = () => {
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #3f8600 0%, #52c41a 100%)', borderRadius: 12 }}>
                     <Statistic
                         title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}><ArrowUpOutlined /> Thu hôm nay</span>}
-                        value={summary?.todayIncome || 0}
+                        value={summary?.todayIncome ?? '—'}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
                         prefix={<ArrowUpOutlined />}
@@ -122,7 +128,7 @@ const CashFlowDashboard: React.FC = () => {
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #cf1322 0%, #ff4d4f 100%)', borderRadius: 12 }}>
                     <Statistic
                         title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}><ArrowDownOutlined /> Chi hôm nay</span>}
-                        value={summary?.todayExpense || 0}
+                        value={summary?.todayExpense ?? '—'}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
                         prefix={<ArrowDownOutlined />}
@@ -134,7 +140,7 @@ const CashFlowDashboard: React.FC = () => {
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #d48806 0%, #faad14 100%)', borderRadius: 12 }}>
                     <Statistic
                         title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>Dự báo 7 ngày</span>}
-                        value={summary?.forecast7Days || 0}
+                        value={summary?.forecast7Days ?? '—'}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
                         prefix={summary?.forecast7Days && summary.forecast7Days >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
@@ -251,12 +257,28 @@ const CashFlowDashboard: React.FC = () => {
     );
 
     const debtHeaders = RECEIVABLES_EXCEL_HEADERS;
-    const debtRows = receivables.flatMap(customer => customer.orders.map(order => [
-        customer.customer_name, order.order_code, order.amount, order.remaining,
-    ]));
+    const hasDebtors = receivables.length > 0;
+
+    // Chi tiết từng đơn chỉ tải khi người dùng bấm xuất / in (màn hình chỉ cần tổng)
+    async function loadDebtRows(): Promise<(string | number)[][] | null> {
+        try {
+            const res = await api.get('/finance/cash-flow/alerts?include=sources');
+            const rows: Receivable[] = res.data.receivables ?? [];
+            return rows.flatMap(customer => customer.orders.map(order => [
+                customer.customer_name, order.order_code, order.amount, order.remaining,
+            ]));
+        } catch (e) {
+            console.error('Error fetching receivable details:', e);
+            message.error('Không tải được chi tiết công nợ từng đơn. Vui lòng thử lại.');
+            return null;
+        }
+    }
 
     async function exportReceivablesExcel() {
+        setExporting('excel');
         try {
+            const debtRows = await loadDebtRows();
+            if (!debtRows) return;
             const [{ default: ExcelJS }, { saveAs }] = await Promise.all([
                 import('exceljs'), import('file-saver'),
             ]);
@@ -267,10 +289,20 @@ const CashFlowDashboard: React.FC = () => {
             }), 'so-cong-no-phai-thu.xlsx');
         } catch {
             message.error('Không xuất được sổ công nợ.');
+        } finally {
+            setExporting(null);
         }
     }
 
-    function printReceivables() {
+    async function printReceivables() {
+        setExporting('print');
+        let debtRows: (string | number)[][] | null;
+        try {
+            debtRows = await loadDebtRows();
+        } finally {
+            setExporting(null);
+        }
+        if (!debtRows) return;
         const frame = document.createElement('iframe');
         frame.title = 'Sổ công nợ phải thu';
         frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
@@ -311,13 +343,13 @@ const CashFlowDashboard: React.FC = () => {
             title={
                 <span>
                     <UserOutlined style={{ color: '#272F72' }} /> Công nợ phải thu
-                    <Tag color="blue" style={{ marginLeft: 8 }}>{(summary?.receivablesTotal || 0).toLocaleString()}đ</Tag>
+                    <Tag color="blue" style={{ marginLeft: 8 }}>{summary ? `${summary.receivablesTotal.toLocaleString()}đ` : '—'}</Tag>
                 </span>
             }
             extra={
                 <Space>
-                    <Button disabled={!debtRows.length} onClick={exportReceivablesExcel}>Xuất Excel</Button>
-                    <Button disabled={!debtRows.length} onClick={printReceivables}>In / lưu PDF</Button>
+                    <Button disabled={!hasDebtors || exporting !== null} loading={exporting === 'excel'} onClick={exportReceivablesExcel}>Xuất Excel</Button>
+                    <Button disabled={!hasDebtors || exporting !== null} loading={exporting === 'print'} onClick={printReceivables}>In / lưu PDF</Button>
                 </Space>
             }
             bordered={false}
@@ -360,7 +392,7 @@ const CashFlowDashboard: React.FC = () => {
             title={
                 <span>
                     <ShopOutlined style={{ color: '#722ed1' }} /> Công nợ phải trả
-                    <Tag color="purple" style={{ marginLeft: 8 }}>{(summary?.payablesTotal || 0).toLocaleString()}đ</Tag>
+                    <Tag color="purple" style={{ marginLeft: 8 }}>{summary ? `${summary.payablesTotal.toLocaleString()}đ` : '—'}</Tag>
                 </span>
             }
             bordered={false}
@@ -408,7 +440,7 @@ const CashFlowDashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h2 style={{ margin: 0 }}>Quản lý Dòng tiền</h2>
                 <Space>
-                    <Tooltip title="Tự động làm mới mỗi 30 giây">
+                    <Tooltip title="Tự động làm mới mỗi 5 phút (bỏ qua khi tab đang ẩn)">
                         <Tag icon={<ClockCircleOutlined />} color="blue">Auto-refresh</Tag>
                     </Tooltip>
                     <Button icon={<ReloadOutlined />} onClick={fetchData} loading={loading}>
@@ -417,6 +449,10 @@ const CashFlowDashboard: React.FC = () => {
                 </Space>
             </div>
 
+            {loadFailed && (
+                <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+                    message={summary ? 'Chưa cập nhật được, đang hiện số của lần tải trước.' : 'Không tải được dữ liệu dòng tiền. Bấm "Làm mới" để thử lại.'} />
+            )}
             <Spin spinning={loading}>
                 {/* QUICK STATS */}
                 {summary?.currentBalance !== null && <StatCards />}

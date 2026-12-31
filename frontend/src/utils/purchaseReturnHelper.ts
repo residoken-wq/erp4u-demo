@@ -354,6 +354,7 @@ export interface PurchaseReturnAvailableActions {
   canSubmit: boolean;
   canConfirmStock: boolean;
   canSettle: boolean;
+  canConvertToDebtOffset: boolean;
   canCancel: boolean;
   canDeleteDraft: boolean;
 }
@@ -364,6 +365,10 @@ export interface PurchaseReturnAvailableActions {
 export function getPurchaseReturnAvailableActions(
   status: PurchaseReturnStatus | string | null | undefined,
   perms: PurchaseReturnPermissionsInput,
+  record?: {
+    settlement_method?: string | null;
+    refund_transaction_status?: string | null;
+  } | null,
 ): PurchaseReturnAvailableActions {
   const canEditPerm = Boolean(
     perms.canUpdatePurchase || perms.canUpdateInventory || perms.canUpdateProduction,
@@ -385,6 +390,11 @@ export function getPurchaseReturnAvailableActions(
     canSubmit: status === 'DRAFT' && canSubmitPerm,
     canConfirmStock: status === 'PENDING_STOCK' && canConfirmStockPerm,
     canSettle: status === 'STOCK_CONFIRMED' && canSettlePerm,
+    canConvertToDebtOffset:
+      status === 'COMPLETED' &&
+      record?.settlement_method === 'CASH_REFUND' &&
+      record.refund_transaction_status === 'DRAFT' &&
+      canSettlePerm,
     canCancel: (status === 'DRAFT' || status === 'PENDING_STOCK' || status === 'STOCK_CONFIRMED') && canCancelPerm,
     canDeleteDraft: status === 'DRAFT' && canDeletePerm,
   };

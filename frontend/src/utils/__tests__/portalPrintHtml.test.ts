@@ -184,6 +184,17 @@ describe('portalPrintHtml & print template escaping', () => {
     assert.ok(html.includes('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'));
   });
 
+  it('không in ghi chú nội bộ của dòng PO', () => {
+    const items = [{ description: 'Demo', quantity: 1, unit_price: 10, staff_note: 'Demo staff only' }];
+    const po = { items, supplier: { po_template: '{{itemsTable}}' } };
+    for (const template of ['STANDARD', 'OUTSOURCING', 'CARA', 'HQ', 'TV', 'SUPPLIER_TEMPLATE']) {
+      assert.doesNotMatch(buildPOPrintHtml(po, items, template, true, {}), /staff_note|Demo staff only/);
+    }
+    for (const mode of ['full', 'no-price'] as const) {
+      assert.doesNotMatch(buildPortalPurchasePrintHtml(po, mode), /staff_note|Demo staff only/);
+    }
+  });
+
   it('hiển thị các khoản của đơn trên các mẫu cổng có giá', () => {
     const po = { items: [{ subtotal: 100, quantity: 1, unit_price: 100 }], total_amount: '108',
       supplier: { po_template: '{{itemsTable}}' } };

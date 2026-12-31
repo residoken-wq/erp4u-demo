@@ -2273,33 +2273,47 @@ export class FinanceService {
         return { transactions, summary: { income, expense, profit: income - expense } };
     }
 
-    async getSummary(actor?: ScopeActor | null) {
+    async getSummary(actor?: ScopeActor | null, month?: string) {
         const scope = await this.ownerScope?.predicate(actor, 'owner');
         const actorId = scope?.parameters.salesOwnerScopeActorId;
         if (scope && !actorId) {
             return { income: 0, expense: 0, balance: null };
         }
-        const cashFlow = this.transRepo.createQueryBuilder('t')
-            .select('t.type', 'type')
-            .addSelect('COALESCE(SUM(t.amount), 0)', 'total')
-            .where('t.status = :status', { status: 'COMPLETED' })
-            .andWhere(buildCashFlowSqlCondition('t.reference_type'))
-            .groupBy('t.type');
+        const bounds = month ? monthBoundsVN(month) : null;
+        const buildCashFlow = (withMonth: boolean) => {
+            const qb = this.transRepo.createQueryBuilder('t')
+                .select('t.type', 'type')
+                .addSelect('COALESCE(SUM(t.amount), 0)', 'total')
+                .where('t.status = :status', { status: 'COMPLETED' })
+                .andWhere(buildCashFlowSqlCondition('t.reference_type'))
+                .groupBy('t.type');
+            if (withMonth && bounds) {
+                qb.andWhere('t.date BETWEEN :monthStart AND :monthEnd',
+                    { monthStart: bounds.startDate, monthEnd: bounds.endDate });
+            }
+            return qb;
+        };
+        const cashFlow = buildCashFlow(true);
         if (!actorId) {
-            const [rows, initialBalance] = await Promise.all([
-                cashFlow.getRawMany(), getActiveCashAccountsInitialBalance(this.cashAccountsService),
+            const [rows, allRows, initialBalance] = await Promise.all([
+                cashFlow.getRawMany(),
+                bounds ? buildCashFlow(false).getRawMany() : Promise.resolve(null),
+                getActiveCashAccountsInitialBalance(this.cashAccountsService),
             ]);
-            const income = Number(rows.find(r => r.type === 'INCOME')?.total || 0);
-            const expense = Number(rows.find(r => r.type === 'EXPENSE')?.total || 0);
-            return { income, expense, balance: initialBalance + income - expense };
+            const sum = (list: any[], type: string) => Number(list.find(r => r.type === type)?.total || 0);
+            const income = sum(rows, 'INCOME');
+            const expense = sum(rows, 'EXPENSE');
+            const all = allRows ?? rows;
+            return { income, expense, balance: initialBalance + sum(all, 'INCOME') - sum(all, 'EXPENSE') };
         }
 
         // Group only identical visibility inputs. Bound each page even when every allocation differs.
         const pageSize = 1000;
         const page = cashFlow.subQuery().select('p.id', 'id').from('transactions', 'p')
             .where('p.status = :status AND p.id > :cursor')
-            .andWhere(buildCashFlowSqlCondition('p.reference_type'))
-            .orderBy('p.id', 'ASC').limit(pageSize);
+            .andWhere(buildCashFlowSqlCondition('p.reference_type'));
+        if (bounds) page.andWhere('p.date BETWEEN :monthStart AND :monthEnd');
+        page.orderBy('p.id', 'ASC').limit(pageSize);
         cashFlow.andWhere('t.id IN ' + page.getQuery())
             .addSelect('MAX(t.id)', 'last_id').addSelect('COUNT(*)', 'count');
         for (const field of ['reference_type', 'reference_code', 'allocations', 'customer_opening_balance_id']) {

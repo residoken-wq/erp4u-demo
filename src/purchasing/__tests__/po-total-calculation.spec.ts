@@ -128,6 +128,33 @@ describe('PO Total Calculation (INV-PO-TOTAL)', () => {
       );
     });
 
+    it('keeps staff notes per line on create, edit, omission and clearing', async () => {
+      const po = await service.createPO({
+        po_code: 'PO-DEMO', items: [{ quantity: 1, unit_price: 10, staff_note: '  Demo  ' }],
+      });
+      expect(po.items[0].staff_note).toBe('Demo');
+      po.items[0].id = 1;
+      po.items[0].internal_note = 'Workshop';
+      mockPoRepo.findOne.mockResolvedValue(po);
+      const update = (fields: object) => service.updatePO(po.id, { items: [{ id: 1, ...fields }] });
+      await update({ staff_note: '  Updated  ' });
+      expect(mockPoItemRepo.save).toHaveBeenCalledWith([expect.objectContaining({
+        staff_note: 'Updated', internal_note: 'Workshop',
+      })]);
+      expect((await update({ quantity: 2 })).items[0].staff_note).toBe('Updated');
+      expect((await update({ staff_note: '   ' })).items[0].staff_note).toBeNull();
+    });
+
+    it('validates the trimmed staff note on create and update', async () => {
+      const line = { quantity: 1, unit_price: 10, staff_note: 'x'.repeat(1001) };
+      await expect(service.createPO({ po_code: 'PO-DEMO', items: [line] })).rejects.toMatchObject({ status: 400 });
+      mockPoRepo.findOne.mockResolvedValue({ id: 1, items: [{ id: 2 }] });
+      await expect(service.updatePO(1, { items: [{ id: 2, ...line }] })).rejects.toMatchObject({ status: 400 });
+      expect(mockPoItemRepo.save).not.toHaveBeenCalled();
+      const po = await service.createPO({ po_code: 'PO-DEMO', items: [{ ...line, staff_note: ' ' + 'x'.repeat(1000) }] });
+      expect(po.items[0].staff_note).toHaveLength(1000);
+    });
+
     it('createPO computes line subtotals and total_amount consistently for multi-line + VAT', async () => {
       const po = await service.createPO({
         po_code: 'PO-MULTI-01',

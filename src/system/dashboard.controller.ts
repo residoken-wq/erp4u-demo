@@ -3,7 +3,7 @@ import { Perm } from '../auth/permissions.decorator';
 import { Controller, Get, Req, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { SalesService } from '../sales/sales.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import {
@@ -67,9 +67,14 @@ export class DashboardController {
         const packingOrders = await this.orderRepo.count({ where: { ...owner, status: SalesOrderStatus.IN_PRODUCTION } });
 
         // 2. Inventory Stats
-        const lowStockItems = await this.stockRepo.count({
-            where: { quantity: 0 } // Simple logic for now, ideally quantity < min_stock
-        });
+        // Mặt hàng hết tồn: cộng mọi kho theo mặt hàng, tính cả tồn âm (hệ thống chưa có mức tồn tối thiểu).
+        const outOfStock = await this.stockRepo.createQueryBuilder('stock')
+            .select('COUNT(*) OVER()', 'count')
+            .groupBy('stock.item_type').addGroupBy('stock.item_id')
+            .having('SUM(stock.quantity) <= 0')
+            .limit(1)
+            .getRawOne();
+        const lowStockItems = Number(outOfStock?.count) || 0;
 
         const pendingReceipts = await this.receiptRepo.count({
             where: { status: GoodsReceiptStatus.DRAFT }
@@ -77,7 +82,11 @@ export class DashboardController {
 
         // 3. Purchasing Stats
         const pendingPO = await this.poRepo.count({
-            where: { status: POStatus.SENT } // Adjust status key if needed
+            // Đơn gộp tính là một đơn; đơn con không đếm riêng vì có thể còn ở trạng thái nháp.
+            where: {
+                status: In([POStatus.SENT, POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED]),
+                parent_po_id: IsNull(),
+            },
         });
 
         return {

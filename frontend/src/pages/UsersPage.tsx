@@ -18,6 +18,7 @@ const UsersPage: React.FC = () => {
     const [form] = Form.useForm();
 
     // Online Users State
+    const [onlineUsersTruncated, setOnlineUsersTruncated] = useState(false);
     const [onlineUsers, setOnlineUsers] = useState<any[]>([]);
     const [isOnlineModalOpen, setIsOnlineModalOpen] = useState(false);
 
@@ -25,6 +26,7 @@ const UsersPage: React.FC = () => {
         try {
             const res = await api.get('/users/online');
             setOnlineUsers(res.data);
+            setOnlineUsersTruncated(res.headers?.['x-truncated'] === '1');
             setIsOnlineModalOpen(true);
         } catch (e) { message.error('Lỗi tải danh sách user online'); }
     };
@@ -206,6 +208,7 @@ const UsersPage: React.FC = () => {
                 footer={null}
                 width={900}
             >
+                {onlineUsersTruncated && <div role="status">Chỉ hiện {onlineUsers.length} người hoạt động gần nhất</div>}
                 <Table
                     dataSource={onlineUsers}
                     rowKey="id"

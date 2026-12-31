@@ -82,6 +82,14 @@ describe('BodFollowUpPage Excel metrics', () => {
 });
 
 describe('exportPOToExcel workbook dates and numeric quantity', () => {
+  it('không xuất ghi chú nội bộ của dòng PO', async () => {
+    const items = [{ description: 'Demo', quantity: 1, unit_price: 10, staff_note: 'Demo staff only' }];
+    const wb = await buildPOExcelWorkbook({ items }, items, items);
+    for (const sheet of wb.worksheets) {
+      assert.doesNotMatch(JSON.stringify(sheet.getSheetValues()), /staff_note|Demo staff only/);
+    }
+  });
+
   it('ghi ngày giờ Việt Nam, giữ ô trống không thành "-" và ép SL packing list thành số', async () => {
     for (const tz of ['UTC', 'Asia/Ho_Chi_Minh']) {
       await withTimezone(tz, async () => {
