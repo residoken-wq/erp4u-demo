@@ -12,7 +12,8 @@ interface FinanceReport {
         description?: string;
         accounting_note?: string;
         amount: Amount;
-        reference_code?: string;
+        reference_code?: string | null;
+        allocations?: { refCode?: string }[] | null;
         status: string;
     }[];
 }
@@ -42,11 +43,13 @@ export async function buildFinanceWorkbook(report: FinanceReport): Promise<Workb
         const incoming = row.type === 'INCOME';
         const status = row.status === 'DRAFT' ? 'Nháp' : row.status === 'CANCELLED' ? 'Đã hủy'
             : row.status === 'COMPLETED' ? (incoming ? 'Đã thu' : 'Đã chi') : '';
+        // Phiếu thu nhiều đơn không có mã chung, mã từng đơn nằm trong phân bổ.
+        const refs = row.reference_code || (row.allocations ?? []).map(a => a?.refCode).filter(Boolean).join(', ');
         // ExcelJS stores plain strings as text, including leading formula characters.
         sheet.addRow([
             date ? new Date(date + 'T00:00:00Z') : null, incoming ? 'Thu' : 'Chi',
             String(row.accounting_invoice_code ?? ''), String(row.description ?? ''),
-            String(row.accounting_note ?? ''), money(row.amount), String(row.reference_code ?? ''), status,
+            String(row.accounting_note ?? ''), money(row.amount), refs, status,
         ]);
     }
     return book;

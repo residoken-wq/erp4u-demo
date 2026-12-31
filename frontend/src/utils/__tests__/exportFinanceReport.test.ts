@@ -39,3 +39,12 @@ test('leaves hidden amounts blank and omits hidden profit', async () => {
     assert.equal(book.worksheets[0].getCell('B3').value, null);
     assert.equal(book.worksheets[1].getCell('F2').value, null);
 });
+
+test('phiếu thu nhiều đơn ghi đủ mã đơn lấy từ phân bổ', async () => {
+    const book = await buildFinanceWorkbook({
+        period: '12/2026', summary: { income: 300, expense: 0 },
+        transactions: [{ date: '2026-12-01', type: 'INCOME', amount: 300, status: 'COMPLETED', reference_code: null,
+            allocations: [{ refCode: 'SO-01' }, { refCode: 'SO-02' }] }],
+    });
+    assert.equal(book.worksheets[1].getCell('G2').value, 'SO-01, SO-02');
+});
