@@ -5,13 +5,6 @@ import { dayBoundsVN, shiftBusinessDate } from '../../common/business-date';
 import { PurchasingService } from '../purchasing.service';
 import { PurchaseOrder, POStatus, POType } from '../entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../entities/purchase-order-item.entity';
-import { GoodsReceipt } from '../../inventory/entities/goods-receipt.entity';
-import { ProductionFulfillmentOrder } from '../../planning/pfo.entity';
-import { Supplier } from '../../suppliers/supplier.entity';
-import { Material } from '../../materials/material.entity';
-import { Product } from '../../products/product.entity';
-import { Customer } from '../../customers/customer.entity';
-import { SalesOrder } from '../../sales/sales-order.entity';
 
 // CI chạy trên Postgres thật; không chạy ở máy local theo giao thức.
 describe('Purchasing paging SQL (PURCH-PAGE-FIX)', () => {
@@ -87,48 +80,48 @@ describe('Purchasing paging SQL (PURCH-PAGE-FIX)', () => {
     service = new PurchasingService(
       poRepo,
       poItemRepo,
-      ds.getRepository(GoodsReceipt),
+      ds.getRepository('GoodsReceipt'),
       null as any,
       null as any,
       null as any,
       null as any,
-      ds.getRepository(ProductionFulfillmentOrder),
+      ds.getRepository('ProductionFulfillmentOrder'),
     );
 
-    const [sup1, sup2, sup3] = await ds.getRepository(Supplier).save([
+    const [sup1, sup2, sup3] = await ds.getRepository('Supplier').save([
       { code: 'NCC-DEMO-01', name: 'NCC Vải Demo 01' },
       { code: 'NCC-DEMO-02', name: 'Xưởng In 50%_Demo' },
       { code: 'NCC-DEMO-03', name: 'Đặng Xưởng Demo' },
-    ] as Partial<Supplier>[]);
+    ]);
     sup1Id = sup1.id;
     sup2Id = sup2.id;
     sup3Id = sup3.id;
 
-    const cust = await ds.getRepository(Customer).save({
+    const cust = await ds.getRepository('Customer').save({
       code: 'KH-PO-DEMO-01',
       name: 'Đặng Demo Tiếng Việt',
-    } as Partial<Customer>);
+    });
 
-    const [so1, so2] = await ds.getRepository(SalesOrder).save([
+    const [so1, so2] = await ds.getRepository('SalesOrder').save([
       { order_code: 'SO-PO-DEMO-01', customer_id: cust.id, customer_name: 'Tên Phụ Demo', status: 'COMPLETED', total_amount: 1000, paid_amount: 0 },
       { order_code: 'SO-PO-DEMO-02', customer_id: null, customer_name: 'Khách Dự Án 02', status: 'COMPLETED', total_amount: 1000, paid_amount: 0 },
-    ] as any[]);
+    ]);
 
-    const [pfo1, pfo2] = await ds.getRepository(ProductionFulfillmentOrder).save([
+    const [pfo1, pfo2] = await ds.getRepository('ProductionFulfillmentOrder').save([
       { code: 'PFO-PO-DEMO-01', sales_order_id: so1.id },
       { code: 'PFO-PO-DEMO-02', sales_order_id: so2.id },
-    ] as Partial<ProductionFulfillmentOrder>[]);
+    ]);
 
-    const [mat1, mat2] = await ds.getRepository(Material).save([
+    const [mat1, mat2] = await ds.getRepository('Material').save([
       { code: 'MAT-PO-DEMO-01', name: 'Vải Demo 01', unit: 'm' },
       { code: 'MAT-PO-DEMO-02', name: 'Chỉ Demo 02', unit: 'cuộn' },
-    ] as Partial<Material>[]);
+    ]);
 
-    const prod1 = await ds.getRepository(Product).save({
+    const prod1 = await ds.getRepository('Product').save({
       sku: 'SP-PO-DEMO-01',
       name: 'Áo Demo 01',
       cost_price: 50000,
-    } as Partial<Product>);
+    });
 
     const defs: Array<{
       po_code: string;
@@ -229,7 +222,7 @@ describe('Purchasing paging SQL (PURCH-PAGE-FIX)', () => {
       { purchase_order: { id: idsByCode['PO-DEMO-01'] }, material_id: mat2.id, description: 'Dòng 2', quantity: 4, unit_price: 25000, subtotal: 100000 },
       { purchase_order: { id: idsByCode['PO-DEMO-01'] }, material_id: mat1.id, description: 'Dòng 3', quantity: 2, unit_price: 50000, subtotal: 100000 },
       { purchase_order: { id: idsByCode['PO-DEMO-01'] }, product_id: prod1.id, description: 'Dòng 4', quantity: 4, unit_price: 50000, subtotal: 200000 },
-    ] as any[]);
+    ]);
   });
 
   afterAll(async () => {
