@@ -34,7 +34,17 @@ describe('GET /sales paging', () => {
         });
     });
 
+    it('accepts 100 reference codes and rejects 101', () => {
+        const codes = Array.from({ length: 100 }, (_, i) => 'DEMO-' + i);
+        const parse = () => parseSalesPageQuery({ page: '1', codes: JSON.stringify(codes) });
+        expect(parse()?.codes).toEqual(codes);
+        codes.push('DEMO-100');
+        expect(parse).toThrow(BadRequestException);
+    });
+
     it.each([
+        ...['', '0', '-1', '2.5', '1e2', ['1'], '9007199254740992'].map(customer_id => ({ customer_id })),
+        { exclude_id: '0' }, { codes: '[]' }, { codes: '[1]' }, { codes: 'bad' },
         { page: '' }, { page: '0' }, { page: '-1' }, { page: '1.5' }, { page: ['1', '2'] },
         { page: '9007199254740991' }, { page_size: '0' }, { page_size: '101' }, { page_size: '1e2' },
         { q: ['abc'] }, { q: 'a'.repeat(201) }, { from: '2026-02-29' }, { to: '2026-01-01T10:00' },
@@ -99,6 +109,9 @@ describe('SalesService.findPage vs SalesPage', () => {
                 this.rows = this.rows.filter(o => {
                     if (sql === '1 = 0') return false;
                     if (p.salesOwnerScopeActorId) return p.salesOwnerScopeActorId === o.assigned_to_id;
+                    if (p.customerId) return o.customer_id === p.customerId;
+                    if (p.excludeId) return o.id !== p.excludeId;
+                    if (p.codes) return p.codes.includes(o.order_code.toLowerCase());
                     if (p.q) return [o.order_code, o.customer?.name].some(s => s?.toLowerCase().includes(p.q));
                     if (p.start) return o.order_date >= p.start && o.order_date < p.nextStart;
                     if (p.statuses || p.groupStatuses) return (p.statuses ?? p.groupStatuses).includes(o.status);
@@ -133,6 +146,18 @@ describe('SalesService.findPage vs SalesPage', () => {
         });
         return { service, progress, detailIds };
     }
+
+    it('scopes customer search and exact references before counting and paging', async () => {
+        const { service } = make();
+        const lookup = (params: Record<string, string>) => service.findPage(
+            parseSalesPageQuery({ page: '1', with_kpi: '0', ...params }), actor);
+        const copy = await lookup({ customer_id: '3', exclude_id: '9', q: 'demo', page_size: '1' });
+        expect(copy.total).toBe(7);
+        expect(copy.items.map(o => o.id)).toEqual([7]);
+        const refs = await lookup({ codes: '["demo-1","DEMO-8"]' });
+        expect(refs.total).toBe(1);
+        expect(refs.items[0]).toMatchObject({ id: 1, remaining_amount: expect.any(Number) });
+    });
 
     it('orders by calendar day then id before pagination, ignoring POS time', async () => {
         const { service } = make([

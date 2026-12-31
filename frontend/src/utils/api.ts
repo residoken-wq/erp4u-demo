@@ -48,6 +48,10 @@ api.interceptors.response.use(
             // Token expired or invalid
             handleUnauthorized();
         }
+        // Finance can display the saved partner when the reference lookup fails.
+        if (error.config?.url === '/lookups/sales-orders' && error.config.params?.codes) {
+            return Promise.reject(error);
+        }
         if (error.config?.silent) return Promise.reject(error);
         if (error.response?.status === 402) {
             const rawPkg = error.response?.data?.package || error.response?.data?.requiredPackage;

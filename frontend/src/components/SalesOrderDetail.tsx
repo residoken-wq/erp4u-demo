@@ -27,6 +27,7 @@ import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, Mo
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import api from '../utils/api';
+import { useOrderSearch } from '../hooks/useOrderSearch';
 import { companyBrand } from '../utils/companyBrandHelper';
 import dayjs from 'dayjs';
 import { useOrderPaymentHistory } from '../hooks/useOrderPaymentHistory';
@@ -218,10 +219,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
     const [copyQuotationModalOpen, setCopyQuotationModalOpen] = useState(false);
     const [quoteDetailsCache, setQuoteDetailsCache] = useState<Record<number, any>>({});
     const [loadingQuoteId, setLoadingQuoteId] = useState<number | null>(null);
-    const [allSalesList, setAllSalesList] = useState<any[]>([]);
     const [selectedCopyCustomer, setSelectedCopyCustomer] = useState<number | 'ALL'>('ALL');
-    const [copySearchText, setCopySearchText] = useState<string>('');
-    const [loadingQuotesList, setLoadingQuotesList] = useState(false);
+    const copyOrders = useOrderSearch(copyQuotationModalOpen, 8, selectedCopyCustomer, initialData?.id);
 
     // Zalo ZNS State & Permissions (requires MARKETING package + SALES:view/update)
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
@@ -1243,24 +1242,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
         }
     };
 
-    const handleOpenCopyModal = async () => {
+    const handleOpenCopyModal = () => {
+        const id = Number(form.getFieldValue('customer_id') ?? initialData?.customer_id ?? initialData?.customer?.id);
+        setSelectedCopyCustomer(id > 0 ? id : 'ALL');
+        copyOrders.search('');
         setCopyQuotationModalOpen(true);
-        setLoadingQuotesList(true);
-        try {
-            const currentCustId = form.getFieldValue('customer_id') || initialData?.customer_id || initialData?.customer?.id;
-            const res = await api.get('/sales?lite=1');
-            const all = Array.isArray(res.data) ? res.data : [];
-            setAllSalesList(all);
-            if (currentCustId && currentCustId !== -1) {
-                setSelectedCopyCustomer(currentCustId);
-            } else {
-                setSelectedCopyCustomer('ALL');
-            }
-        } catch (e) {
-            message.error('Không thể tải danh sách đơn/báo giá');
-        } finally {
-            setLoadingQuotesList(false);
-        }
     };
 
     const handleExpandQuote = async (expanded: boolean, record: any) => {
@@ -2957,7 +2943,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                         <Select
                             style={{ width: '100%' }}
                             value={selectedCopyCustomer}
-                            onChange={setSelectedCopyCustomer}
+                            onChange={id => { setSelectedCopyCustomer(id); copyOrders.setPage(1); }}
                             showSearch
                             optionFilterProp="label"
                             options={[
@@ -2970,16 +2956,16 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                         <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>Tìm mã đơn / tên khách:</div>
                         <Input
                             placeholder="Nhập mã SO / báo giá..."
-                            value={copySearchText}
-                            onChange={e => setCopySearchText(e.target.value)}
+                            value={copyOrders.q}
+                            onChange={e => copyOrders.search(e.target.value)}
                             allowClear
                             prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
                         />
                     </div>
                     <Button 
                         icon={<ReloadOutlined />} 
-                        loading={loadingQuotesList}
-                        onClick={handleOpenCopyModal} 
+                        loading={copyOrders.loading}
+                        onClick={copyOrders.reload}
                         style={{ alignSelf: 'flex-end' }}
                     >
                         Tải lại
@@ -2987,20 +2973,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, onOrderCr
                 </div>
 
                 <Table
-                    loading={loadingQuotesList}
-                    dataSource={allSalesList.filter(q => {
-                        if (initialData?.id && q.id === initialData.id) return false;
-                        if (selectedCopyCustomer !== 'ALL' && q.customer?.id !== selectedCopyCustomer) return false;
-                        if (copySearchText) {
-                            const matchCode = q.order_code?.toLowerCase().includes(copySearchText.toLowerCase());
-                            const matchName = q.customer?.name?.toLowerCase().includes(copySearchText.toLowerCase());
-                            if (!matchCode && !matchName) return false;
-                        }
-                        return true;
-                    })}
+                    loading={copyOrders.loading}
+                    dataSource={copyOrders.items}
                     rowKey="id"
                     size="small"
-                    pagination={{ pageSize: 8, showSizeChanger: true }}
+                    pagination={{ current: copyOrders.page, pageSize: copyOrders.pageSize, total: copyOrders.total,
+                        showSizeChanger: true, onChange: copyOrders.paginate }}
                     expandable={{
                         expandedRowRender: (record: any) => {
                             const detail = quoteDetailsCache[record.id];

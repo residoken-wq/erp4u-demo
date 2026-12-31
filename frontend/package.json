@@ -247,7 +247,8 @@
     "src/utils/__tests__/portalLinkHelper.test.ts",
     "src/utils/__tests__/supplierPortalHelpers.test.ts",
     "src/pages/inventory/__tests__/pendingPaging.test.ts",
-    "src/pages/inventory/__tests__/historyPaging.test.ts"
+    "src/pages/inventory/__tests__/historyPaging.test.ts",
+    "src/utils/__tests__/orderLookup.test.ts"
   ],
   "dependencies": {
     "@ant-design/icons": "^5.2.6",

@@ -12,9 +12,11 @@ import { useSearchParams } from 'react-router-dom';
 import { selectFinanceTab } from '../utils/financeTab';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { useFormOrders, useOrderSearch, useReferencedOrders } from '../hooks/useOrderSearch';
+import { orderOptions, referenceCodes } from '../utils/orderLookup';
 import {
     Card, Row, Col, Statistic, Table, Button, Tabs, Modal, Form,
-    Input, Select, DatePicker, Tag, message, Popconfirm,
+    Input, Select, DatePicker, Tag, message, Popconfirm, Pagination,
     Radio, InputNumber, Space, Segmented, Divider, Tooltip, Typography, Descriptions, Badge, Collapse
 } from 'antd';
 import { Pie, Column } from '@ant-design/plots';
@@ -78,7 +80,6 @@ const FinancePage: React.FC = () => {
     const [supplierState, setSupplierState] = useState<OptionsState>({ loading: true });
     const [suppliers, setSuppliers] = useState<any[]>([]); // <--- New State
     const [projects, setProjects] = useState<any[]>([]); 
-    const [salesOrders, setSalesOrders] = useState<any[]>([]); 
     const [cashAccounts, setCashAccounts] = useState<any[]>([]);
     const [unclassifiedCount, setUnclassifiedCount] = useState<number>();
     const [unclassifiedUnavailableMessage, setUnclassifiedUnavailableMessage] = useState<string | null>(null);
@@ -135,7 +136,13 @@ const FinancePage: React.FC = () => {
     const [formTrans] = Form.useForm();
     const [formCat] = Form.useForm();
 
-    const linkedKind = orderKind(Form.useWatch('reference_code', formTrans), salesOrders);
+    const currentTransType = Form.useWatch('type', formTrans);
+    const codes = Form.useWatch('reference_code', formTrans);
+    const canSuggest = sales.canView && (currentTransType !== 'INCOME' || canLinkReceipt);
+    const suggestions = useOrderSearch(isTransModalOpen && canSuggest, 20);
+    const selected = useFormOrders(codes || [], isTransModalOpen && sales.canView, suggestions.items);
+    const salesOrders = selected.items;
+    const linkedKind = orderKind(codes, salesOrders);
     const externalOrder = Form.useWatch('is_external_order', formTrans);
     const resetOrderMode = (codes: string[], type: string) => {
         const kind = orderKind(codes, salesOrders);
@@ -145,7 +152,16 @@ const FinancePage: React.FC = () => {
             allocations: external ? [] : buildReceiptAllocations(codes || [], formTrans.getFieldValue('amount'), salesOrders),
         });
     };
-    const currentTransType = Form.useWatch('type', formTrans);
+    const resetOnLookup = useRef(false);
+    useEffect(() => {
+        if (!isTransModalOpen) {
+            resetOnLookup.current = false;
+            suggestions.search('');
+        } else if (resetOnLookup.current && !selected.pending && !selected.failed) {
+            resetOnLookup.current = false;
+            resetOrderMode(codes, currentTransType);
+        }
+    }, [isTransModalOpen, codes, currentTransType, selected.pending, selected.failed]);
     const isRetail = Form.useWatch('is_retail', formTrans); // <--- Watch checkbox Income
     const isOtherExpense = Form.useWatch('is_other_expense', formTrans); // <--- Watch checkbox Expense
     const selectedProjectId = Form.useWatch('project_id', formTrans);
@@ -214,6 +230,17 @@ const FinancePage: React.FC = () => {
     const [formApprove] = Form.useForm();
     const [printingTransaction, setPrintingTransaction] = useState<any>(null);
     const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+    const monthCodes = useMemo(() => referenceCodes(transactions), [transactions]);
+    const monthly = useReferencedOrders(monthCodes, sales.canView, transactions);
+    const detail = useReferencedOrders(referenceCodes([selectedTransaction, approvingTrans]), sales.canView);
+    const linkedOrders = useMemo(() => {
+        const byCode = new Map<string, any>();
+        for (const order of orderOptions(monthly.items, [...detail.items, ...salesOrders])) {
+            const code = order.order_code?.trim().toLowerCase();
+            if (code && !byCode.has(code)) byCode.set(code, order);
+        }
+        return byCode;
+    }, [monthly.items, detail.items, salesOrders]);
 
     const fetchData = async () => {
         const request = ++badgeRequest.current;
@@ -222,13 +249,12 @@ const FinancePage: React.FC = () => {
         setLoading(true);
         try {
             const monthStr = filterMonth.format('YYYY-MM');
-            const [resTrans, resCat, resSum, resCust, resSup, resSO, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
+            const [resTrans, resCat, resSum, resCust, resSup, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
                 api.get(`/finance/transactions?month=${monthStr}`),
                 api.get(`/finance/categories`),
                 api.get(`/finance/summary`),
                 api.get(`/lookups/customers`).catch(() => ({ data: null })),
                 api.get(`/lookups/suppliers`).catch(() => ({ data: null })),
-                sales.canView ? api.get('/sales?lite=1').catch(() => ({ data: [] })) : { data: [] },
                 api.get('/finance/sales-returns?status=RECEIVED&count_only=1').catch(() => null),
                 api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED&count_only=1`)
                     .then(({ data }) => ({ data, unavailableMessage: null }))
@@ -247,7 +273,6 @@ const FinancePage: React.FC = () => {
             setSupplierState({ error: !Array.isArray(resSup.data) });
             setCustomers(Array.isArray(resCust.data) ? resCust.data : []);
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
-            setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
             if (request === badgeRequest.current) {
                 const sales = parseCountResponse(resRet?.data);
                 const purchases = parseCountResponse(resPurRet.data);
@@ -307,7 +332,7 @@ const FinancePage: React.FC = () => {
 
     // --- ACTIONS ---
     const handleSaveTrans = async (values: any) => {
-        if (savingTrans.current) return;
+        if (savingTrans.current || selected.pending || selected.failed) return;
         savingTrans.current = true;
         setIsSavingTrans(true);
         try {
@@ -573,7 +598,7 @@ const FinancePage: React.FC = () => {
         const rawStr = Array.isArray(codesStr) ? codesStr.join(', ') : String(codesStr);
         const codes = rawStr.split(',').map((s: string) => s.trim().toLowerCase()).filter(Boolean);
         for (const code of codes) {
-            const found = salesOrders.find((s: any) => s.order_code && s.order_code.trim().toLowerCase() === code);
+            const found = linkedOrders.get(code);
             if (found) {
                 const name = getOrderCustomerName(found);
                 if (name) return name;
@@ -598,7 +623,7 @@ const FinancePage: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {codes.map((code, idx) => {
                     const cleanCode = code.trim();
-                    const so = salesOrders.find((s: any) => s.order_code && s.order_code.trim().toLowerCase() === cleanCode.toLowerCase());
+                    const so = linkedOrders.get(cleanCode.toLowerCase());
                     let custName = getOrderCustomerName(so);
                     if (!custName && record?.type === 'INCOME' && record?.partner_name && (cleanCode.startsWith('SO-') || cleanCode.startsWith('BG-'))) {
                         custName = record.partner_name;
@@ -979,7 +1004,7 @@ const FinancePage: React.FC = () => {
 
             return true;
         });
-    }, [transactions, searchText, expenseStatusFilter]);
+    }, [transactions, searchText, expenseStatusFilter, linkedOrders, customers]);
 
     const filteredSOProfitData = soProfitData.filter(so => {
         if (!searchText) return true;
@@ -1799,6 +1824,7 @@ const FinancePage: React.FC = () => {
             <Modal title={editingTransaction ? "Cập nhật Giao Dịch" : "Lập Phiếu Thu / Chi"} open={isTransModalOpen} onCancel={() => { if (savingTrans.current) return; setIsTransModalOpen(false); setEditingTransaction(null); formTrans.resetFields(); }} footer={null}>
                 <Form
                     form={formTrans}
+                    disabled={selected.pending}
                     layout="vertical"
                     onValuesChange={changes => Object.keys(changes).forEach(key => changedTransactionFields.current.add(key))}
                     onFinish={handleSaveTrans} initialValues={{ date: vnCalendarDay(), type: activeTab === 'EXPENSE' ? 'EXPENSE' : 'INCOME' }}>
@@ -1970,19 +1996,25 @@ const FinancePage: React.FC = () => {
                                 style={{ width: '100%' }}
                                 placeholder="Chọn đơn hàng SO hoặc nhập mã (PO, Hợp đồng...)"
                                 showSearch
-                                filterOption={(input, option) =>
-                                    (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
-                                }
-                                options={currentTransType === 'INCOME' && !canLinkReceipt ? [] : salesOrders.map(so => {
+                                filterOption={false}
+                                loading={suggestions.loading && canSuggest}
+                                onSearch={suggestions.search}
+                                popupRender={menu => <>{menu}{canSuggest && suggestions.total > suggestions.pageSize &&
+                                    <div onMouseDown={e => e.preventDefault()}>
+                                        <Pagination simple current={suggestions.page} pageSize={suggestions.pageSize}
+                                            total={suggestions.total} onChange={suggestions.setPage} />
+                                    </div>}</>}
+                                options={orderOptions(salesOrders, canSuggest ? suggestions.items : []).map(so => {
                                     const custName = getOrderCustomerName(so);
                                     const custPart = custName ? ` - ${custName}` : '';
                                     const amountPart = so.total_amount != null ? ` (${Number(so.total_amount).toLocaleString()} đ)` : '';
                                     return {
                                         value: so.order_code,
-                                        label: `${so.order_code}${custPart}${amountPart}`
+                                        label: `${so.order_code}${custPart}${amountPart}` + (so.remaining_amount == null
+                                            ? '' : ` - Còn lại: ${Number(so.remaining_amount).toLocaleString()} đ`)
                                     };
                                 })}
-                                onChange={(val: string[]) => resetOrderMode(val, currentTransType)}
+                                onChange={() => { resetOnLookup.current = true; suggestions.search(''); }}
                             />
                         </Form.Item>
                         {linkedKind && (
@@ -2047,7 +2079,7 @@ const FinancePage: React.FC = () => {
                         </Form.List>}
                     </div>
 
-                    <Button type="primary" htmlType="submit" block size="large" loading={isSavingTrans}>Lưu Phiếu</Button>
+                    <Button type="primary" htmlType="submit" block size="large" disabled={selected.failed} loading={isSavingTrans}>Lưu Phiếu</Button>
                 </Form>
             </Modal>
 

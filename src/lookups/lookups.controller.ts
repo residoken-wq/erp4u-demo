@@ -3,6 +3,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthOnly } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { LookupsService } from './lookups.service';
+import { parseOrderCodes } from '../common/order-codes';
 
 @Controller('lookups')
 @CorePackage()
@@ -100,7 +101,11 @@ export class LookupsController {
   }
 
   @Get('sales-orders')
-  getSalesOrders(@Query('q') q?: string, @Query('limit') limit?: string, @Req() req?: any) {
+  getSalesOrders(@Query('q') q?: string, @Query('limit') limit?: string, @Req() req?: any,
+    @Query('codes') codes?: unknown) {
+    if (codes !== undefined) {
+      return this.lookupsService.getSalesOrders(undefined, undefined, req?.user ?? null, parseOrderCodes(codes, 200));
+    }
     return this.lookupsService.getSalesOrders(q, this.parseMinimalLookupLimit(q, limit), req?.user ?? null);
   }
 
