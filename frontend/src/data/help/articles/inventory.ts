@@ -66,6 +66,10 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
                 title: '4. Đối chiếu chứng từ của lệnh sản xuất',
                 description: 'Đối chiếu tiêu hao với phiếu xuất NPL gốc. Ghi tiêu hao chỉ cập nhật lượng thực dùng. Khi đã có phiếu nhập thành phẩm được xác nhận, chuyển mã phiếu cho Sản xuất chọn đối chiếu lúc hoàn tất lệnh và kiểm tra lần nhập tương ứng trong nhật ký.',
             },
+            {
+                title: '5. Xem hàng hết và sắp hết',
+                description: 'Chọn tab “Hết và sắp hết” hoặc bấm thẻ “Hàng hết hoặc sắp hết” ở trang tổng quan. Đọc “Tồn dùng được”, “Tồn tối thiểu” và “Còn thiếu”. Tồn ở kho hàng lỗi, thanh lý và hàng mẫu không được tính. Để đặt mức báo, mở sản phẩm hoặc nguyên phụ liệu và nhập ô “Tồn tối thiểu”; hệ thống đưa hàng vào danh sách khi tồn bằng hoặc dưới mức này. Để trống ô nếu chỉ cần biết khi hàng đã hết. Sản phẩm COMBO không có ô này.',
+            },
         ],
     },
 

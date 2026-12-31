@@ -172,6 +172,7 @@ const InventoryPage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'ALL_STOCKS'); // Tab chính
     const activeTabRef = useRef(activeTab);
+    const [lowStockReload, setLowStockReload] = useState(0);
     activeTabRef.current = activeTab;
     const [badgeCounts, setBadgeCounts] = useState<BadgeCountMap>(() => createInitialBadgeCounts());
     const [badgeErrors, setBadgeErrors] = useState<BadgeErrorMap>(() => createInitialBadgeErrors());
@@ -732,6 +733,7 @@ const InventoryPage: React.FC = () => {
             return;
         }
         const currentTab = activeTabRef.current;
+        if (currentTab === 'LOW_STOCK') setLowStockReload(n => n + 1);
         const activeKeys = new Set(getTabRequiredResources(currentTab, { canViewPurchasing, canViewPlanning, isProductionEnabled }));
 
         for (const key of ALL_RESOURCE_KEYS) {
@@ -1618,7 +1620,7 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB HẾT VÀ SẮP HẾT (chỉ gọi API khi mở tab; mở lại thì tải lại) */}
                     <Tabs.TabPane tab={<span><AlertOutlined /> Hết và sắp hết</span>} key="LOW_STOCK" destroyInactiveTabPane>
-                        <LowStockPanel />
+                        <LowStockPanel reloadSignal={lowStockReload} />
                     </Tabs.TabPane>
 
                     {/* TAB LỊCH SỬ */}

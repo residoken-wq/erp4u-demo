@@ -20,7 +20,7 @@ interface LowStockRow {
 }
 
 /** Tab "Hết và sắp hết". Chỉ mount khi tab đang mở; mở lại tab thì tải lại. */
-const LowStockPanel: React.FC = () => {
+const LowStockPanel: React.FC<{ reloadSignal?: number }> = ({ reloadSignal = 0 }) => {
     const [rows, setRows] = useState<LowStockRow[]>([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
@@ -65,7 +65,7 @@ const LowStockPanel: React.FC = () => {
 
     useEffect(() => {
         load();
-    }, [load]);
+    }, [load, reloadSignal]);
 
     useEffect(() => () => gateRef.current.cancel(), []);
 
