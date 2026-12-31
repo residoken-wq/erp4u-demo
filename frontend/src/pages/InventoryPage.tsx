@@ -47,8 +47,12 @@ import {
     BadgeErrorMap,
     BadgeCountMap,
     BadgeKey,
+    HistoryPageQuery,
+    HistoryTransactionType,
+    PENDING_PAGE_SIZE,
     PanelFlagMap,
     PanelSignalMap,
+    PendingPageQuery,
     ResourceKey,
     ResourceStatus,
     ResourceStatusMap,
@@ -61,10 +65,15 @@ import {
     getBadgesToFetchForTab,
     getResourceErrorMessage,
     getTabRequiredResources,
+    hasActiveHistoryFilter,
+    historyPageParams,
     isPanelTab,
     parseCountResponse,
+    pendingPageParams,
+    readPendingPageResponse,
     shouldFetchResource,
 } from './inventory/inventoryTabState';
+import { CUSTOMER_SEARCH_DEBOUNCE_MS, createLatestGate, pageToRetreatTo } from '../utils/customerPaging';
 
 
 const { Option } = Select;
@@ -116,8 +125,35 @@ const InventoryPage: React.FC = () => {
     const [stocks, setStocks] = useState<any[]>([]); // Dữ liệu tồn chi tiết
     const [warehouses, setWarehouses] = useState<any[]>(DEFAULT_WAREHOUSES);
     const [history, setHistory] = useState<any[]>([]);
+    const [historyPage, setHistoryPage] = useState(1);
+    const [historyLimit, setHistoryLimit] = useState(PENDING_PAGE_SIZE);
+    const [historyTotal, setHistoryTotal] = useState(0);
+    const [historySearch, setHistorySearch] = useState('');
+    const historySearchRef = useRef('');
+    const [historySearchPending, setHistorySearchPending] = useState(false);
+    const [historyType, setHistoryType] = useState<HistoryTransactionType | undefined>(undefined);
+    const [historyWarehouse, setHistoryWarehouse] = useState<string | undefined>(undefined);
+    const [historyFrom, setHistoryFrom] = useState<string | undefined>(undefined);
+    const [historyTo, setHistoryTo] = useState<string | undefined>(undefined);
+    const historyQueryRef = useRef<HistoryPageQuery>({ page: 1, limit: PENDING_PAGE_SIZE, q: '' });
+    const historyGate = useRef(createLatestGate()).current;
     const [pendingReceipts, setPendingReceipts] = useState<any[]>([]);
     const [pendingDeliveries, setPendingDeliveries] = useState<any[]>([]); // <--- New State: Pending Export Requests
+    const [receiptsPage, setReceiptsPage] = useState(1);
+    const [receiptsLimit, setReceiptsLimit] = useState(PENDING_PAGE_SIZE);
+    const [receiptsTotal, setReceiptsTotal] = useState(0);
+    const [receiptsSearch, setReceiptsSearch] = useState('');
+    const [receiptsSearchPending, setReceiptsSearchPending] = useState(false);
+    const receiptsQueryRef = useRef<PendingPageQuery>({ page: 1, limit: PENDING_PAGE_SIZE, q: '' });
+    const receiptsGate = useRef(createLatestGate()).current;
+
+    const [deliveriesPage, setDeliveriesPage] = useState(1);
+    const [deliveriesLimit, setDeliveriesLimit] = useState(PENDING_PAGE_SIZE);
+    const [deliveriesTotal, setDeliveriesTotal] = useState(0);
+    const [deliveriesSearch, setDeliveriesSearch] = useState('');
+    const [deliveriesSearchPending, setDeliveriesSearchPending] = useState(false);
+    const deliveriesQueryRef = useRef<PendingPageQuery>({ page: 1, limit: PENDING_PAGE_SIZE, q: '' });
+    const deliveriesGate = useRef(createLatestGate()).current;
     const [completedDeliveries, setCompletedDeliveries] = useState<IssueList>({ items: [] });
     const [shippingCarriers, setShippingCarriers] = useState<any[]>([]); // <--- Shipping Carriers
     const [goodsIssues, setGoodsIssues] = useState<IssueList>({ items: [] });
@@ -272,6 +308,77 @@ const InventoryPage: React.FC = () => {
         await Promise.all(keys.map(k => loadBadge(k)));
     }, [loadBadge]);
 
+    const fetchPagedWithRetreat = useCallback(async <Q extends PendingPageQuery>(opts: {
+        url: string;
+        key: 'pendingReceipts' | 'pendingDeliveries' | 'history';
+        reqSeq: number;
+        gate: ReturnType<typeof createLatestGate>;
+        queryRef: React.MutableRefObject<Q>;
+        toParams: (q: Q) => Record<string, string>;
+        setItems: (items: any[]) => void;
+        setTotal: (total: number) => void;
+        setPage: (page: number) => void;
+    }): Promise<number | null> => {
+        const fetchOnce = async (query: Q) => {
+            const turn = opts.gate.begin();
+            const isCurrent = () => turn.isCurrent() && opts.reqSeq === seqRef.current[opts.key];
+            const res = await api.get(opts.url, {
+                params: opts.toParams(query),
+                signal: turn.signal,
+            });
+            if (!isCurrent()) return null;
+            return readPendingPageResponse(res.data);
+        };
+
+        const initial = await fetchOnce(opts.queryRef.current);
+        if (!initial) return null;
+
+        let finalItems = initial.items;
+        let finalTotal = initial.total;
+        const back = pageToRetreatTo(
+            opts.queryRef.current.page,
+            initial.total,
+            initial.items.length,
+            opts.queryRef.current.limit,
+        );
+        if (back !== null) {
+            opts.queryRef.current = { ...opts.queryRef.current, page: back };
+            opts.setPage(back);
+            const retreated = await fetchOnce(opts.queryRef.current);
+            if (!retreated) return null;
+            finalItems = retreated.items;
+            finalTotal = retreated.total;
+        }
+
+        opts.setItems(finalItems);
+        opts.setTotal(finalTotal);
+        return finalTotal;
+    }, []);
+
+    const loadPendingTabPage = useCallback(async (opts: {
+        url: '/inventory/goods-receipt/pending' | '/inventory/deliveries/pending';
+        key: 'pendingReceipts' | 'pendingDeliveries';
+        badgeKey: 'RECEIPTS' | 'EXPORT_REQUESTS';
+        reqSeq: number;
+        gate: ReturnType<typeof createLatestGate>;
+        queryRef: React.MutableRefObject<PendingPageQuery>;
+        setItems: (items: any[]) => void;
+        setTotal: (total: number) => void;
+        setPage: (page: number) => void;
+    }): Promise<boolean> => {
+        const finalTotal = await fetchPagedWithRetreat({
+            ...opts,
+            toParams: pendingPageParams,
+        });
+        if (finalTotal === null) return false;
+        if (opts.queryRef.current.q.trim()) {
+            void loadBadge(opts.badgeKey);
+        } else {
+            updateBadgeCount(opts.badgeKey, finalTotal);
+        }
+        return true;
+    }, [fetchPagedWithRetreat, loadBadge, updateBadgeCount]);
+
     const loadResource = useCallback((key: ResourceKey, force = false): Promise<void> => {
         const current = resourceStatusRef.current[key];
         if (!force && current.loading && !current.stale && inFlightRef.current[key]) {
@@ -321,22 +428,43 @@ const InventoryPage: React.FC = () => {
                     return;
                 }
 
+                let applied = true;
                 if (key === 'history') {
-                    const { data } = await api.get('/inventory/history');
-                    if (reqSeq !== seqRef.current.history) return;
-                    setHistory(Array.isArray(data) ? data : []);
+                    applied = (await fetchPagedWithRetreat({
+                        url: '/inventory/history',
+                        key: 'history',
+                        reqSeq,
+                        gate: historyGate,
+                        queryRef: historyQueryRef,
+                        toParams: historyPageParams,
+                        setItems: setHistory,
+                        setTotal: setHistoryTotal,
+                        setPage: setHistoryPage,
+                    })) !== null;
                 } else if (key === 'pendingReceipts') {
-                    const { data } = await api.get('/inventory/goods-receipt/pending');
-                    if (reqSeq !== seqRef.current.pendingReceipts) return;
-                    const rows = Array.isArray(data) ? data : [];
-                    setPendingReceipts(rows);
-                    updateBadgeCount('RECEIPTS', rows.length);
+                    applied = await loadPendingTabPage({
+                        url: '/inventory/goods-receipt/pending',
+                        key: 'pendingReceipts',
+                        badgeKey: 'RECEIPTS',
+                        reqSeq,
+                        gate: receiptsGate,
+                        queryRef: receiptsQueryRef,
+                        setItems: setPendingReceipts,
+                        setTotal: setReceiptsTotal,
+                        setPage: setReceiptsPage,
+                    });
                 } else if (key === 'pendingDeliveries') {
-                    const { data } = await api.get('/inventory/deliveries/pending');
-                    if (reqSeq !== seqRef.current.pendingDeliveries) return;
-                    const rows = Array.isArray(data) ? data : [];
-                    setPendingDeliveries(rows);
-                    updateBadgeCount('EXPORT_REQUESTS', rows.length);
+                    applied = await loadPendingTabPage({
+                        url: '/inventory/deliveries/pending',
+                        key: 'pendingDeliveries',
+                        badgeKey: 'EXPORT_REQUESTS',
+                        reqSeq,
+                        gate: deliveriesGate,
+                        queryRef: deliveriesQueryRef,
+                        setItems: setPendingDeliveries,
+                        setTotal: setDeliveriesTotal,
+                        setPage: setDeliveriesPage,
+                    });
                 } else if (key === 'completedDeliveries') {
                     const { data } = await api.get('/inventory/deliveries/completed?limit_mode=1');
                     if (reqSeq !== seqRef.current.completedDeliveries) return;
@@ -381,11 +509,14 @@ const InventoryPage: React.FC = () => {
                     setPlanningLookupError('');
                 }
 
-                if (reqSeq === seqRef.current[key]) {
+                if (applied && reqSeq === seqRef.current[key]) {
                     updateResourceStatus(key, { loaded: true, error: null });
                 }
             } catch (error: any) {
                 if (reqSeq !== seqRef.current[key]) return;
+                if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || error?.name === 'AbortError') {
+                    return;
+                }
                 if (key === 'purchaseOrders') {
                     const errMsg = error?.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải PO.';
                     setPurchaseOrders([]);
@@ -402,7 +533,11 @@ const InventoryPage: React.FC = () => {
                 } else {
                     const errMsg = error?.response?.data?.message || 'Lỗi tải dữ liệu tab';
                     updateResourceStatus(key, { error: errMsg });
-                    if (key === 'pendingReceipts') void loadBadge('RECEIPTS');
+                    if (key === 'history') {
+                        // Không để dòng của trang/bộ lọc trước nằm dưới bộ lọc mới
+                        setHistory([]);
+                        setHistoryTotal(0);
+                    } else if (key === 'pendingReceipts') void loadBadge('RECEIPTS');
                     else if (key === 'pendingDeliveries') void loadBadge('EXPORT_REQUESTS');
                     else if (key === 'goodsIssues') void loadBadge('GOODS_ISSUE');
                 }
@@ -417,7 +552,156 @@ const InventoryPage: React.FC = () => {
 
         inFlightRef.current[key] = run;
         return run;
-    }, [isProductionEnabled, loadBadge, updateBadgeCount, updateResourceStatus]);
+    }, [deliveriesGate, fetchPagedWithRetreat, historyGate, isProductionEnabled, loadBadge, loadPendingTabPage, receiptsGate, updateBadgeCount, updateResourceStatus]);
+
+    const applyPendingSearch = useCallback((opts: {
+        q: string;
+        tab: 'RECEIPTS' | 'EXPORT_REQUESTS';
+        key: 'pendingReceipts' | 'pendingDeliveries';
+        queryRef: React.MutableRefObject<PendingPageQuery>;
+        setPage: (p: number) => void;
+    }) => {
+        opts.queryRef.current = { ...opts.queryRef.current, page: 1, q: opts.q };
+        opts.setPage(1);
+        if (activeTabRef.current === opts.tab) {
+            void loadResource(opts.key, true);
+        } else {
+            // Tab đang ẩn: bỏ lượt tải theo từ khoá cũ, lần mở tab sau tải lại theo từ khoá mới.
+            (opts.key === 'pendingReceipts' ? receiptsGate : deliveriesGate).cancel();
+            updateResourceStatus(opts.key, { stale: true });
+        }
+    }, [deliveriesGate, loadResource, receiptsGate, updateResourceStatus]);
+
+    useEffect(() => {
+        if (!receiptsSearchPending) return;
+        const timer = setTimeout(() => {
+            setReceiptsSearchPending(false);
+            applyPendingSearch({
+                q: receiptsSearch,
+                tab: 'RECEIPTS',
+                key: 'pendingReceipts',
+                queryRef: receiptsQueryRef,
+                setPage: setReceiptsPage,
+            });
+        }, CUSTOMER_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [applyPendingSearch, receiptsSearch, receiptsSearchPending]);
+
+    useEffect(() => {
+        if (!deliveriesSearchPending) return;
+        const timer = setTimeout(() => {
+            setDeliveriesSearchPending(false);
+            applyPendingSearch({
+                q: deliveriesSearch,
+                tab: 'EXPORT_REQUESTS',
+                key: 'pendingDeliveries',
+                queryRef: deliveriesQueryRef,
+                setPage: setDeliveriesPage,
+            });
+        }, CUSTOMER_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [applyPendingSearch, deliveriesSearch, deliveriesSearchPending]);
+
+    const changePendingSearch = (target: 'receipts' | 'deliveries', value: string) => {
+        if (target === 'receipts') {
+            receiptsGate.cancel();
+            setReceiptsSearchPending(true);
+            setReceiptsSearch(value);
+        } else {
+            deliveriesGate.cancel();
+            setDeliveriesSearchPending(true);
+            setDeliveriesSearch(value);
+        }
+    };
+
+    const flushPendingSearch = (target: 'receipts' | 'deliveries', value: string) => {
+        if (target === 'receipts') {
+            receiptsGate.cancel();
+            setReceiptsSearch(value);
+            setReceiptsSearchPending(false);
+            applyPendingSearch({
+                q: value,
+                tab: 'RECEIPTS',
+                key: 'pendingReceipts',
+                queryRef: receiptsQueryRef,
+                setPage: setReceiptsPage,
+            });
+        } else {
+            deliveriesGate.cancel();
+            setDeliveriesSearch(value);
+            setDeliveriesSearchPending(false);
+            applyPendingSearch({
+                q: value,
+                tab: 'EXPORT_REQUESTS',
+                key: 'pendingDeliveries',
+                queryRef: deliveriesQueryRef,
+                setPage: setDeliveriesPage,
+            });
+        }
+    };
+
+    const changePendingPage = (target: 'receipts' | 'deliveries', nextPage: number, nextPageSize: number) => {
+        if (target === 'receipts') {
+            const page = nextPageSize !== receiptsQueryRef.current.limit ? 1 : nextPage;
+            receiptsQueryRef.current = { ...receiptsQueryRef.current, page, limit: nextPageSize };
+            setReceiptsPage(page);
+            setReceiptsLimit(nextPageSize);
+            void loadResource('pendingReceipts', true);
+        } else {
+            const page = nextPageSize !== deliveriesQueryRef.current.limit ? 1 : nextPage;
+            deliveriesQueryRef.current = { ...deliveriesQueryRef.current, page, limit: nextPageSize };
+            setDeliveriesPage(page);
+            setDeliveriesLimit(nextPageSize);
+            void loadResource('pendingDeliveries', true);
+        }
+    };
+
+    const applyHistoryFilter = useCallback((patch: Partial<Omit<HistoryPageQuery, 'page' | 'limit'>>) => {
+        historyGate.cancel();
+        setHistorySearchPending(false);
+        historyQueryRef.current = {
+            ...historyQueryRef.current,
+            q: historySearchRef.current,
+            ...patch,
+            page: 1,
+        };
+        setHistoryPage(1);
+        if (activeTabRef.current === 'HISTORY') {
+            void loadResource('history', true);
+        } else {
+            updateResourceStatus('history', { stale: true });
+        }
+    }, [historyGate, loadResource, updateResourceStatus]);
+
+    useEffect(() => {
+        if (!historySearchPending) return;
+        const timer = setTimeout(() => {
+            setHistorySearchPending(false);
+            applyHistoryFilter({ q: historySearchRef.current });
+        }, CUSTOMER_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [applyHistoryFilter, historySearch, historySearchPending]);
+
+    const changeHistorySearch = (value: string) => {
+        historyGate.cancel();
+        historySearchRef.current = value;
+        setHistorySearchPending(true);
+        setHistorySearch(value);
+    };
+
+    const flushHistorySearch = (value: string) => {
+        historySearchRef.current = value;
+        setHistorySearch(value);
+        applyHistoryFilter({ q: value });
+    };
+
+    const changeHistoryPage = (nextPage: number, nextPageSize: number) => {
+        const page = nextPageSize !== historyQueryRef.current.limit ? 1 : nextPage;
+        historyQueryRef.current = { ...historyQueryRef.current, page, limit: nextPageSize };
+        setHistoryPage(page);
+        setHistoryLimit(nextPageSize);
+        void loadResource('history', true);
+    };
 
     const ensureTabResources = useCallback((tab: string, force = false): Promise<void> => {
         const tasks: Promise<void>[] = [];
@@ -1320,6 +1604,76 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB LỊCH SỬ */}
                     <Tabs.TabPane tab={<span><HistoryOutlined /> Nhật Ký GD</span>} key="HISTORY">
+                        <div style={{ marginBottom: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                            <Input.Search
+                                placeholder="Tìm mã hàng, mã chứng từ..."
+                                value={historySearch}
+                                onChange={e => changeHistorySearch(e.target.value)}
+                                onSearch={val => flushHistorySearch(val)}
+                                style={{ width: isMobile ? '100%' : 260, maxWidth: '100%' }}
+                                allowClear
+                            />
+                            <Select
+                                placeholder="Loại giao dịch"
+                                allowClear
+                                value={historyType}
+                                onChange={(val: HistoryTransactionType | undefined) => {
+                                    const next = val || undefined;
+                                    setHistoryType(next);
+                                    applyHistoryFilter({ type: next });
+                                }}
+                                style={{ width: isMobile ? 'calc(50% - 4px)' : 150, minWidth: 130 }}
+                            >
+                                <Option value="IMPORT">Nhập kho</Option>
+                                <Option value="EXPORT">Xuất kho</Option>
+                                <Option value="OPENING">Tồn đầu kỳ</Option>
+                            </Select>
+                            <Select
+                                placeholder="Tất cả kho"
+                                allowClear
+                                showSearch
+                                optionFilterProp="children"
+                                value={historyWarehouse}
+                                onChange={(val: string | undefined) => {
+                                    const next = val || undefined;
+                                    setHistoryWarehouse(next);
+                                    applyHistoryFilter({ warehouse: next });
+                                }}
+                                style={{ width: isMobile ? 'calc(50% - 4px)' : 180, minWidth: 140 }}
+                            >
+                                {warehouses.map(wh => <Option key={wh.code} value={wh.code}>{wh.name}</Option>)}
+                            </Select>
+                            <DatePicker
+                                format="DD/MM/YYYY"
+                                placeholder="Từ ngày"
+                                value={historyFrom ? dayjs(historyFrom) : null}
+                                disabledDate={d => Boolean(historyTo && d.format('YYYY-MM-DD') > historyTo)}
+                                onChange={d => {
+                                    const nextFrom = d ? d.format('YYYY-MM-DD') : undefined;
+                                    const nextTo = nextFrom && historyTo && nextFrom > historyTo ? nextFrom : historyTo;
+                                    setHistoryFrom(nextFrom);
+                                    if (nextTo !== historyTo) setHistoryTo(nextTo);
+                                    applyHistoryFilter({ from: nextFrom, to: nextTo });
+                                }}
+                                style={{ width: isMobile ? 'calc(50% - 4px)' : 140, minWidth: 120 }}
+                                allowClear
+                            />
+                            <DatePicker
+                                format="DD/MM/YYYY"
+                                placeholder="Đến ngày"
+                                value={historyTo ? dayjs(historyTo) : null}
+                                disabledDate={d => Boolean(historyFrom && d.format('YYYY-MM-DD') < historyFrom)}
+                                onChange={d => {
+                                    const nextTo = d ? d.format('YYYY-MM-DD') : undefined;
+                                    const nextFrom = nextTo && historyFrom && historyFrom > nextTo ? nextTo : historyFrom;
+                                    setHistoryTo(nextTo);
+                                    if (nextFrom !== historyFrom) setHistoryFrom(nextFrom);
+                                    applyHistoryFilter({ from: nextFrom, to: nextTo });
+                                }}
+                                style={{ width: isMobile ? 'calc(50% - 4px)' : 140, minWidth: 120 }}
+                                allowClear
+                            />
+                        </div>
                         {resourceStatus.history.error && (
                             <Alert
                                 type="error"
@@ -1329,11 +1683,48 @@ const InventoryPage: React.FC = () => {
                                 style={{ marginBottom: 12 }}
                             />
                         )}
-                        <Table dataSource={history} columns={historyColumns} loading={resourceStatus.history.loading} size="small" rowKey="id" scroll={{ x: 'max-content' }} pagination={{ pageSize: 15 }} />
+                        <Table
+                            dataSource={history}
+                            columns={historyColumns}
+                            loading={resourceStatus.history.loading}
+                            size="small"
+                            rowKey="id"
+                            scroll={{ x: 'max-content' }}
+                            locale={{
+                                emptyText: resourceStatus.history.error ? 'Chưa tải được giao dịch' : hasActiveHistoryFilter({
+                                    q: historySearch,
+                                    type: historyType,
+                                    warehouse: historyWarehouse,
+                                    from: historyFrom,
+                                    to: historyTo,
+                                })
+                                    ? 'Không có giao dịch phù hợp bộ lọc'
+                                    : 'Chưa có giao dịch nào',
+                            }}
+                            pagination={{
+                                current: historyPage,
+                                pageSize: historyLimit,
+                                total: historyTotal,
+                                showSizeChanger: true,
+                                pageSizeOptions: ['10', '20', '50', '100'],
+                                showTotal: (t) => `Tổng ${t} giao dịch`,
+                                onChange: (p, ps) => changeHistoryPage(p, ps),
+                            }}
+                        />
                     </Tabs.TabPane>
 
                     {/* TAB YÊU CẦU XUẤT KHO (New) */}
                     <Tabs.TabPane tab={<span><ArrowUpOutlined /> Yêu cầu Xuất kho <Badge count={badgeCounts.EXPORT_REQUESTS ?? 0} offset={[5, 0]} /></span>} key="EXPORT_REQUESTS">
+                        <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                            <Input.Search
+                                placeholder="Tìm mã PXK, mã đơn hàng, khách hàng..."
+                                value={deliveriesSearch}
+                                onChange={e => changePendingSearch('deliveries', e.target.value)}
+                                onSearch={val => flushPendingSearch('deliveries', val)}
+                                style={{ width: 320, maxWidth: '100%' }}
+                                allowClear
+                            />
+                        </div>
                         {resourceStatus.pendingDeliveries.error && (
                             <Alert
                                 type="error"
@@ -1349,6 +1740,15 @@ const InventoryPage: React.FC = () => {
                             loading={resourceStatus.pendingDeliveries.loading}
                             rowKey="id"
                             size="small"
+                            pagination={{
+                                current: deliveriesPage,
+                                pageSize: deliveriesLimit,
+                                total: deliveriesTotal,
+                                showSizeChanger: true,
+                                pageSizeOptions: ['10', '20', '50', '100'],
+                                showTotal: (t) => `Tổng ${t} phiếu`,
+                                onChange: (p, ps) => changePendingPage('deliveries', p, ps),
+                            }}
                             expandable={{
                                 expandedRowRender: record => (
                                     <Table
@@ -1652,6 +2052,16 @@ const InventoryPage: React.FC = () => {
 
                     {/* TAB PHIẾU NHẬP KHO CHỜ DUYỆT */}
                     <Tabs.TabPane tab={<span><InboxOutlined /> Nhập chờ duyệt <Badge count={badgeCounts.RECEIPTS ?? 0} offset={[5, 0]} /></span>} key="RECEIPTS">
+                        <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                            <Input.Search
+                                placeholder="Tìm mã phiếu, mã PO, mã đơn, khách hàng, NCC..."
+                                value={receiptsSearch}
+                                onChange={e => changePendingSearch('receipts', e.target.value)}
+                                onSearch={val => flushPendingSearch('receipts', val)}
+                                style={{ width: 360, maxWidth: '100%' }}
+                                allowClear
+                            />
+                        </div>
                         {getResourceErrorMessage(resourceStatus, getTabRequiredResources('RECEIPTS', { canViewPurchasing, canViewPlanning, isProductionEnabled })) && (
                             <Alert
                                 type="error"
@@ -1667,6 +2077,15 @@ const InventoryPage: React.FC = () => {
                             loading={resourceStatus.pendingReceipts.loading}
                             rowKey="id"
                             size="small"
+                            pagination={{
+                                current: receiptsPage,
+                                pageSize: receiptsLimit,
+                                total: receiptsTotal,
+                                showSizeChanger: true,
+                                pageSizeOptions: ['10', '20', '50', '100'],
+                                showTotal: (t) => `Tổng ${t} phiếu`,
+                                onChange: (p, ps) => changePendingPage('receipts', p, ps),
+                            }}
                             expandable={{
                                 defaultExpandAllRows: true,
                                 expandedRowRender: record => (

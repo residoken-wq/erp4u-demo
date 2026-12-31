@@ -8,6 +8,7 @@ import dayjs from 'dayjs';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as tabState from '../inventoryTabState.ts';
+import * as customerPaging from '../../../utils/customerPaging.ts';
 import { PackageKey } from '../../../config/packages.ts';
 import * as stateGuards from '../../../utils/stateGuards.ts';
 import * as lookups from '../../../utils/lookups.ts';
@@ -311,6 +312,7 @@ async function loadInventoryPage(opts: {
         '../components/common/catalogStatus': { CatalogInactiveTag: () => null },
         '../utils/stateGuards': stateGuards,
         './inventory/inventoryTabState': tabState,
+        '../utils/customerPaging': customerPaging,
     };
 
     const compiled: any = { exports: {} };

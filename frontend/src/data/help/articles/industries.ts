@@ -34,7 +34,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/planning/planning.controller.ts:133',
             'src/qc/qc.controller.ts:65',
             'src/qc/qc.controller.ts:72',
-            'src/inventory/inventory.controller.ts:171',
+            'src/inventory/inventory.controller.ts:276',
         ],
         related: ["GS-003","GS-012","COR-005","COR-017","COR-018","COR-021","COR-026","PRD-001","BP-001","BP-003","FIN-021","GLO-009","GLO-015","GLO-012","ROLE-005","ROLE-002","BP-008","BP-009"],
         steps: [
@@ -85,7 +85,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-                description: "native verified (src/sales/sales.controller.ts:184, src/inventory/inventory.controller.ts:138).",
+                description: "native verified (src/sales/sales.controller.ts:184, src/inventory/inventory.controller.ts:243).",
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
@@ -119,14 +119,14 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Mua hàng","Kinh doanh","Thủ kho","Kế toán"],
         verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
-            'src/inventory/inventory.controller.ts:131',
-            'src/inventory/inventory.controller.ts:146',
+            'src/inventory/inventory.controller.ts:236',
+            'src/inventory/inventory.controller.ts:251',
             'src/sales/sales.controller.ts:339',
             'src/sales/sales.controller.ts:183',
             'src/finance/finance.controller.ts:134',
-            'src/inventory/inventory.controller.ts:171',
-            'src/inventory/inventory.controller.ts:46',
-            'src/inventory/inventory.controller.ts:40',
+            'src/inventory/inventory.controller.ts:276',
+            'src/inventory/inventory.controller.ts:139',
+            'src/inventory/inventory.controller.ts:133',
         ],
         related: ["GS-003","GS-012","COR-005","COR-015","COR-016","GS-008","GS-006","BP-001","BP-002","BP-005","BP-006","INV-012","INV-005","FIN-008","GLO-007","GLO-006","GLO-013","ROLE-003","ROLE-002","BP-004"],
         steps: [
@@ -157,7 +157,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Xác nhận phiếu nhập từng đợt theo PO",
-                description: "native verified (src/inventory/inventory.controller.ts:98, src/inventory/inventory.controller.ts:113).",
+                description: "native verified (src/inventory/inventory.controller.ts:203, src/inventory/inventory.controller.ts:218).",
             },
             {
                 title: "Fit/gap — Chuyển báo giá thành đơn bán",
@@ -165,11 +165,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-                description: "native verified (src/sales/sales.controller.ts:184, src/inventory/inventory.controller.ts:138).",
+                description: "native verified (src/sales/sales.controller.ts:184, src/inventory/inventory.controller.ts:243).",
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
-                description: "native verified (src/inventory/inventory.controller.ts:25, src/inventory/inventory.controller.ts:19).",
+                description: "native verified (src/inventory/inventory.controller.ts:27, src/inventory/inventory.controller.ts:21).",
             },
             {
                 title: "Fit/gap — Ghi khoản trả nhà cung cấp theo PO",
@@ -208,8 +208,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/planning/planning.controller.ts:133',
             'src/production/production.controller.ts:126',
             'src/production/production.controller.ts:138',
-            'src/inventory/inventory.controller.ts:46',
-            'src/inventory/inventory.controller.ts:40',
+            'src/inventory/inventory.controller.ts:139',
+            'src/inventory/inventory.controller.ts:133',
         ],
         related: ["GS-003","GS-012","COR-005","COR-026","PRD-001","PRD-008","BP-003","BP-004","INV-005","GLO-009","GLO-010","GLO-015","ROLE-005","ROLE-004","BP-009"],
         steps: [
@@ -256,7 +256,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
-                description: "native verified (src/inventory/inventory.controller.ts:25, src/inventory/inventory.controller.ts:19).",
+                description: "native verified (src/inventory/inventory.controller.ts:27, src/inventory/inventory.controller.ts:21).",
             },
             {
                 title: "Fit/gap — Lập lịch hữu hạn tự động theo năng lực máy",
@@ -449,9 +449,9 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:30',
             'src/finance/finance.controller.ts:85',
             'frontend/src/pages/FinancePage.tsx:250',
-            'src/inventory/inventory.controller.ts:46',
-            'src/inventory/inventory.controller.ts:40',
-            'src/inventory/inventory.controller.ts:51',
+            'src/inventory/inventory.controller.ts:139',
+            'src/inventory/inventory.controller.ts:133',
+            'src/inventory/inventory.controller.ts:144',
         ],
         related: ["GS-003","GS-012","COR-005","GS-006","COR-017","INV-005","SAL-016","BP-004","FIN-021","GLO-004","GLO-011","ROLE-002","ROLE-004","BP-002"],
         steps: [
@@ -486,11 +486,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
-                description: "native verified (src/inventory/inventory.controller.ts:25, src/inventory/inventory.controller.ts:19).",
+                description: "native verified (src/inventory/inventory.controller.ts:27, src/inventory/inventory.controller.ts:21).",
             },
             {
                 title: "Fit/gap — Điều chỉnh tăng giảm tồn kho",
-                description: "native verified (src/inventory/inventory.controller.ts:30).",
+                description: "native verified (src/inventory/inventory.controller.ts:32).",
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",
@@ -528,9 +528,9 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:183',
             'src/finance/finance.controller.ts:85',
             'frontend/src/pages/FinancePage.tsx:250',
-            'src/inventory/inventory.controller.ts:171',
-            'src/inventory/inventory.controller.ts:46',
-            'src/inventory/inventory.controller.ts:40',
+            'src/inventory/inventory.controller.ts:276',
+            'src/inventory/inventory.controller.ts:139',
+            'src/inventory/inventory.controller.ts:133',
         ],
         related: ["GS-003","GS-012","COR-005","COR-017","WEB-008","SAL-006","INV-005","INV-025","BP-001","FIN-021","GLO-004","GLO-006","GLO-011","ROLE-002","ROLE-004","BP-015"],
         steps: [
@@ -565,11 +565,11 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Lập phiếu giao từ SO và xác nhận xuất kho",
-                description: "native verified (src/sales/sales.controller.ts:184, src/inventory/inventory.controller.ts:138).",
+                description: "native verified (src/sales/sales.controller.ts:184, src/inventory/inventory.controller.ts:243).",
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",
-                description: "native verified (src/inventory/inventory.controller.ts:25, src/inventory/inventory.controller.ts:19).",
+                description: "native verified (src/inventory/inventory.controller.ts:27, src/inventory/inventory.controller.ts:21).",
             },
             {
                 title: "Fit/gap — Báo cáo thu chi theo tháng hoặc năm",

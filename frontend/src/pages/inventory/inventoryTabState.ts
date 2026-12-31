@@ -178,3 +178,59 @@ export function getResourceErrorMessage(statusMap: ResourceStatusMap, keys: Reso
     }
     return null;
 }
+
+export const PENDING_PAGE_SIZE = 20;
+
+export interface PendingPageQuery {
+    page: number;
+    limit: number;
+    q: string;
+}
+
+export function pendingPageParams(query: PendingPageQuery): Record<string, string> {
+    const params: Record<string, string> = {
+        page: String(query.page),
+        limit: String(query.limit),
+    };
+    const q = query.q.trim();
+    if (q) params.q = q;
+    return params;
+}
+
+export type HistoryTransactionType = 'IMPORT' | 'EXPORT' | 'OPENING';
+
+export interface HistoryPageQuery extends PendingPageQuery {
+    type?: HistoryTransactionType;
+    warehouse?: string;
+    from?: string;
+    to?: string;
+}
+
+export function historyPageParams(query: HistoryPageQuery): Record<string, string> {
+    const params = pendingPageParams(query);
+    if (query.type) params.type = query.type;
+    if (query.warehouse) params.warehouse = query.warehouse;
+    if (query.from) params.from = query.from;
+    if (query.to) params.to = query.to;
+    return params;
+}
+
+export function hasActiveHistoryFilter(
+    query: Pick<HistoryPageQuery, 'q' | 'type' | 'warehouse' | 'from' | 'to'>,
+): boolean {
+    return Boolean(query.q.trim() || query.type || query.warehouse || query.from || query.to);
+}
+
+export function readPendingPageResponse(data: unknown): { items: any[]; total: number } {
+    if (Array.isArray(data)) {
+        return { items: data, total: data.length };
+    }
+    if (data && typeof data === 'object') {
+        const obj = data as { items?: unknown; total?: unknown };
+        const items = Array.isArray(obj.items) ? obj.items : [];
+        const rawTotal = Number(obj.total);
+        const total = Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : items.length;
+        return { items, total };
+    }
+    return { items: [], total: 0 };
+}

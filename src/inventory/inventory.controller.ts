@@ -14,6 +14,8 @@ import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService, SALES_RETURN_ALL_STATUSES } from '../sales/sales-return.service';
 import { ReceiveSalesReturnDto } from '../sales/dto/sales-return.dto';
 import { extractClientRequestId } from '../common/utils/client-request-id.util';
+import { businessDateStartVN } from '../common/business-date';
+import type { HistoryPageQuery, HistoryTransactionType } from './inventory.service';
 
 const INVENTORY_RETURN_COST_KEYS = [
   ...DEFAULT_COST_KEYS,
@@ -35,6 +37,97 @@ const GOODS_RECEIPT_COST_OPTIONS = {
   purchaseKeys: ['unit_price', 'subtotal', 'actual_subtotal', 'total_amount', 'paid_amount', 'payable_amount', 'child_payable_amount', 'price', 'cost_per_unit', 'cost_price'],
 };
 
+const PENDING_PAGE_INT_RE = /^\d+$/;
+
+export function parsePendingPageQuery(raw: {
+  page?: string;
+  limit?: string;
+  q?: string;
+}): { page: number; limit: number; q: string } | null {
+  if (raw.page === undefined) return null;
+  const str = (v: unknown, name: string): string => {
+    if (typeof v !== 'string') throw new BadRequestException(`${name} không hợp lệ`);
+    return v;
+  };
+  const pageStr = str(raw.page, 'page');
+  if (!PENDING_PAGE_INT_RE.test(pageStr) || Number(pageStr) < 1 || !Number.isSafeInteger(Number(pageStr))) {
+    throw new BadRequestException('page phải là số nguyên >= 1');
+  }
+  let limit = 20;
+  if (raw.limit !== undefined) {
+    const limStr = str(raw.limit, 'limit');
+    if (!PENDING_PAGE_INT_RE.test(limStr) || Number(limStr) < 1 || Number(limStr) > 100) {
+      throw new BadRequestException('limit phải là số nguyên từ 1 đến 100');
+    }
+    limit = Number(limStr);
+  }
+  let q = '';
+  if (raw.q !== undefined) {
+    q = str(raw.q, 'q');
+    if (q.length > 200) throw new BadRequestException('q tối đa 200 ký tự');
+  }
+  return { page: Number(pageStr), limit, q };
+}
+
+const HISTORY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HISTORY_TYPES = new Set<HistoryTransactionType>(['IMPORT', 'EXPORT', 'OPENING']);
+
+function parseHistoryDateParam(raw: unknown, field: 'from' | 'to'): string | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'string' || !HISTORY_DATE_RE.test(raw)) {
+    throw new BadRequestException(`${field} phải có định dạng YYYY-MM-DD`);
+  }
+  try {
+    businessDateStartVN(raw);
+  } catch {
+    throw new BadRequestException(`${field} không phải ngày hợp lệ`);
+  }
+  return raw;
+}
+
+export function parseHistoryQuery(raw: {
+  page?: string;
+  limit?: string;
+  q?: string;
+  type?: string;
+  warehouse?: string;
+  from?: string;
+  to?: string;
+}): HistoryPageQuery | null {
+  let type: HistoryTransactionType | undefined;
+  if (raw.type !== undefined) {
+    if (typeof raw.type !== 'string' || !HISTORY_TYPES.has(raw.type as HistoryTransactionType)) {
+      throw new BadRequestException('type phải là IMPORT, EXPORT hoặc OPENING');
+    }
+    type = raw.type as HistoryTransactionType;
+  }
+
+  let warehouse: string | undefined;
+  if (raw.warehouse !== undefined) {
+    if (typeof raw.warehouse !== 'string' || !raw.warehouse.trim() || raw.warehouse.trim().length > 64) {
+      throw new BadRequestException('warehouse phải là mã kho hợp lệ');
+    }
+    warehouse = raw.warehouse.trim();
+  }
+
+  const from = parseHistoryDateParam(raw.from, 'from');
+  const to = parseHistoryDateParam(raw.to, 'to');
+  if (from && to && from > to) {
+    throw new BadRequestException('from không được lớn hơn to');
+  }
+
+  const paging = parsePendingPageQuery({ page: raw.page, limit: raw.limit, q: raw.q });
+  if (!paging) return null;
+
+  return {
+    ...paging,
+    ...(type ? { type } : {}),
+    ...(warehouse ? { warehouse } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+  };
+}
+
 @Controller('inventory')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -52,7 +145,19 @@ export class InventoryController {
   @Perm('INVENTORY', 'view')
   @Get('history')
   @RequirePermission('INVENTORY', 'can_view')
-  async getHistory() { return this.inventoryService.getHistory(); }
+  async getHistory(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+    @Query('type') type?: string,
+    @Query('warehouse') warehouse?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    const query = parseHistoryQuery({ page, limit, q, type, warehouse, from, to });
+    if (query) return this.inventoryService.getHistory(query);
+    return this.inventoryService.getHistory();
+  }
 
   // API lấy chi tiết tồn kho (để Frontend map vào bảng)
   @Perm('INVENTORY', 'view')
@@ -242,8 +347,15 @@ export class InventoryController {
   @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
   @Perm('INVENTORY', 'view')
   @Get('goods-receipt/pending')
-  async getPendingGoodsReceipts(@Query('count_only') countOnly?: string) {
+  async getPendingGoodsReceipts(
+    @Query('count_only') countOnly?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+  ) {
     if (countOnly === '1') return this.inventoryService.countPendingReceipts();
+    const paging = parsePendingPageQuery({ page, limit, q });
+    if (paging) return this.inventoryService.getPendingReceipts(paging);
     return this.inventoryService.getPendingReceipts();
   }
   @CostVisible(GOODS_RECEIPT_COST_OPTIONS)
@@ -268,8 +380,16 @@ export class InventoryController {
   // --- EXPORT CONFIRMATION API ---
   @Perm('INVENTORY', 'view')
   @Get('deliveries/pending')
-  async getPendingDeliveries(@Query('count_only') countOnly?: string) {
-    return countOnly === '1' ? this.inventoryService.countPendingDeliveries() : this.inventoryService.getPendingDeliveries();
+  async getPendingDeliveries(
+    @Query('count_only') countOnly?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+  ) {
+    if (countOnly === '1') return this.inventoryService.countPendingDeliveries();
+    const paging = parsePendingPageQuery({ page, limit, q });
+    if (paging) return this.inventoryService.getPendingDeliveries(paging);
+    return this.inventoryService.getPendingDeliveries();
   }
 
   @Perm('INVENTORY', 'view')
