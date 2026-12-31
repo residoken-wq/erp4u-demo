@@ -1,6 +1,7 @@
+import type { Response } from 'express';
 import { Perm } from './permissions.decorator';
 import {
-  Controller,
+  Controller, Res,
   Get,
   Put,
   Body,
@@ -62,8 +63,9 @@ export class RbacController {
 
   @Perm('SYSTEM', 'view')
   @Get('unclassified')
-  async getUnclassified(@Req() req: any) {
+  async getUnclassified(@Req() req: any, @Res({ passthrough: true }) res?: Response) {
+    const markTruncated = () => res?.setHeader('X-Truncated', '1');
     await assertPermission(req?.user, this.permCacheService, 'SYSTEM', 'view');
-    return this.logService.getUnclassifiedRoutes();
+    return this.logService.getUnclassifiedRoutes(markTruncated);
   }
 }

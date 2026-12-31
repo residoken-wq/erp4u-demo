@@ -1,3 +1,4 @@
+import { RbacController } from '../rbac.controller';
 import { RbacAccessLogService } from '../rbac-access-log.service';
 import { RbacAccessLog } from '../entities/rbac-access-log.entity';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
@@ -249,6 +250,20 @@ describe('RbacAccessLogService', () => {
         .mockReturnValueOnce(makeQueryBuilder([]));
       await expect(service.getReadiness(0)).resolves.toMatchObject({ days: 7 });
     });
+  });
+
+  it.each([1000, 1001])('signals truncation only above 1000 rows (%i)', async (count) => {
+    const rows = Array.from({ length: count }, (_, id) => ({ id }));
+    const res = { setHeader: jest.fn() } as any;
+    const qb = makeQueryBuilder(rows);
+    const service = new RbacAccessLogService({ createQueryBuilder: () => qb } as any);
+    const controller = new RbacController({} as any, service, { hasAny: async () => true } as any);
+    const result = await controller.getUnclassified({ user: { groupId: 1 } }, res);
+    expect(qb.limit).toHaveBeenCalledWith(1001);
+    expect(result).toHaveLength(1000);
+    expect(result[999].id).toBe(999);
+    if (count > 1000) expect(res.setHeader).toHaveBeenCalledWith('X-Truncated', '1');
+    else expect(res.setHeader).not.toHaveBeenCalled();
   });
 
   describe('getReport and getUnclassifiedRoutes', () => {

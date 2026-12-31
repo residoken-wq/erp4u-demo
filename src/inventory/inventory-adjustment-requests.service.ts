@@ -1,3 +1,4 @@
+import { limitRows } from '../common/utils/limit-rows';
 import {
   BadRequestException,
   ConflictException,
@@ -318,9 +319,11 @@ export class InventoryAdjustmentRequestsService {
     return { count: await this.repo.countBy(this.requestWhere(status)) };
   }
 
-  async list(status?: string) {
+  async list(status?: string, onTruncated?: () => void) {
+    const limit = 500;
     const where = this.requestWhere(status);
-    const rows = await this.repo.find({ where, order: { id: 'DESC' }, take: 500 });
+    const result = await this.repo.find({ where, order: { id: 'DESC' }, take: limit + 1 });
+    const rows = limitRows(result, limit, onTruncated);
     const pending = rows.filter((r) => r.status === 'PENDING');
     if (pending.length === 0) return rows;
     const stockRepo = this.repo.manager.getRepository(InventoryStock);

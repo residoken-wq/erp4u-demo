@@ -1,3 +1,4 @@
+import { limitRows } from '../common/utils/limit-rows';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, UnauthorizedException, Inject, forwardRef, Optional } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -283,14 +284,16 @@ export class UsersService {
     return profile;
   }
 
-  async getOnlineUsers() {
+  async getOnlineUsers(onTruncated?: () => void) {
+    const limit = 200;
     const timeLimit = new Date(Date.now() - 15 * 60 * 1000); // 15 mins
-    return this.userRepo.createQueryBuilder('user')
+    const rows = await this.userRepo.createQueryBuilder('user')
       .leftJoinAndSelect('user.group', 'group')
       .where('user.last_activity_at > :timeLimit', { timeLimit })
       .orderBy('user.last_activity_at', 'DESC')
-      .take(200)
+      .take(limit + 1)
       .getMany();
+    return limitRows(rows, limit, onTruncated);
   }
 
   // --- GROUP & PERMISSION MANAGEMENT ---

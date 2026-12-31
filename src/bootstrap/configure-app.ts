@@ -229,6 +229,7 @@ export async function configureCoreApp(
         ]);
 
   app.enableCors({
+    exposedHeaders: ['X-Truncated'],
     origin: (origin, callback) => {
       if (isCorsOriginAllowed(origin, allowedOrigins, process.env.NODE_ENV)) {
         callback(null, true);

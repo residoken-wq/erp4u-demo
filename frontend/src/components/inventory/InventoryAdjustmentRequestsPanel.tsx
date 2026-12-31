@@ -67,6 +67,7 @@ const STATUS_TAG: Record<InventoryAdjustmentRequestRow['status'], { color: strin
 
 const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabel, refreshKey, onChanged, onPendingCountChange, onBadgeRefresh }) => {
     const [status, setStatus] = useState<string>('PENDING');
+    const [rowsTruncated, setRowsTruncated] = useState(false);
     const [rows, setRows] = useState<InventoryAdjustmentRequestRow[]>([]);
     const [loading, setLoading] = useState(false);
     const [rejecting, setRejecting] = useState<InventoryAdjustmentRequestRow | null>(null);
@@ -87,6 +88,7 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
             if (reqSeq !== loadSeqRef.current) return;
             const data: InventoryAdjustmentRequestRow[] = Array.isArray(res.data) ? res.data : [];
             setRows(data);
+            setRowsTruncated(res.headers?.['x-truncated'] === '1');
             if (status === 'PENDING') {
                 if (data.length < ADJUSTMENT_LIST_CAP) {
                     onPendingCountChangeRef.current?.(data.length);
@@ -166,6 +168,7 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
                 />
                 <Button icon={<ReloadOutlined />} onClick={load}>Tải lại</Button>
             </Space>
+            {rowsTruncated && <div role="status">Chỉ hiện {rows.length} dòng gần nhất</div>}
             <Table
                 rowKey="id"
                 size="small"

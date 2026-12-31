@@ -1,6 +1,7 @@
+import type { Response } from 'express';
 import { AuthOnly, Perm } from '../auth/permissions.decorator';
 import {
-  Controller,
+  Controller, Res,
   Get,
   Post,
   Put,
@@ -54,9 +55,10 @@ export class UsersController {
 
   @AuthOnly()
   @Get('online')
-  async getOnline(@Req() req: any) {
+  async getOnline(@Req() req: any, @Res({ passthrough: true }) res?: Response) {
+    const markTruncated = () => res?.setHeader('X-Truncated', '1');
     const hasFullView = await hasPermission(req?.user, this.permCacheService, 'USERS', 'view');
-    const onlineUsers = await this.service.getOnlineUsers();
+    const onlineUsers = await this.service.getOnlineUsers(markTruncated);
     if (hasFullView) {
       return onlineUsers;
     }

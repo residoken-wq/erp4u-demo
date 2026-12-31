@@ -55,6 +55,18 @@ describe('Inventory badge counts', () => {
     expect(repository.countBy).toHaveBeenCalledTimes(1);
   });
 
+  it.each([500, 501])('signals truncation only above 500 rows (%i)', async (count) => {
+    const rows = Array.from({ length: count }, (_, id) => ({ id }));
+    const res = { setHeader: jest.fn() } as any;
+    repo.find.mockResolvedValue(rows);
+    const result = await controller.listAdjustmentRequests(undefined, undefined, res);
+    expect(repo.find).toHaveBeenCalledWith(expect.objectContaining({ take: 501 }));
+    expect(result).toHaveLength(500);
+    expect(Array.isArray(result) && result[499].id).toBe(499);
+    if (count > 500) expect(res.setHeader).toHaveBeenCalledWith('X-Truncated', '1');
+    else expect(res.setHeader).not.toHaveBeenCalled();
+  });
+
   it('counts all pending adjustments before the list limit without looking up stock', async () => {
     repo.countBy.mockResolvedValue(601);
     await expect(controller.listAdjustmentRequests('PENDING', '1')).resolves.toEqual({ count: 601 });
@@ -68,13 +80,13 @@ describe('Inventory badge counts', () => {
     await expect(controller.listAdjustmentRequests('PENDING')).resolves.toEqual([
       { ...row, current_stock: 4, stock_changed_since_request: true },
     ]);
-    expect(repo.find).toHaveBeenCalledWith({ where: { status: 'PENDING' }, order: { id: 'DESC' }, take: 500 });
+    expect(repo.find).toHaveBeenCalledWith({ where: { status: 'PENDING' }, order: { id: 'DESC' }, take: 501 });
   });
 
   it('keeps the unfiltered adjustment list and the optional service fallback', async () => {
     repo.find.mockResolvedValue([]);
     await expect(controller.listAdjustmentRequests()).resolves.toEqual([]);
-    expect(repo.find).toHaveBeenCalledWith({ where: {}, order: { id: 'DESC' }, take: 500 });
+    expect(repo.find).toHaveBeenCalledWith({ where: {}, order: { id: 'DESC' }, take: 501 });
     const withoutAdjustments = new InventoryController(inventory);
     await expect(withoutAdjustments.listAdjustmentRequests()).resolves.toEqual([]);
     await expect(withoutAdjustments.listAdjustmentRequests('PENDING', '1')).resolves.toEqual({ count: 0 });

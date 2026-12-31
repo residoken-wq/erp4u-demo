@@ -130,6 +130,7 @@ const RbacLogPage: React.FC = () => {
     const [decisionFilter, setDecisionFilter] = useState<string>('ALL');
 
     // Unclassified (Tab 3)
+    const [unclassifiedTruncated, setUnclassifiedTruncated] = useState(false);
     const [unclassified, setUnclassified] = useState<UnclassifiedRouteItem[]>([]);
     const [unclassifiedLoading, setUnclassifiedLoading] = useState(false);
 
@@ -198,6 +199,7 @@ const RbacLogPage: React.FC = () => {
             const res = await api.get('/auth/rbac/unclassified');
             if (Array.isArray(res.data)) {
                 setUnclassified(res.data);
+                setUnclassifiedTruncated(res.headers?.['x-truncated'] === '1');
             }
         } catch (err: any) {
             message.error(err.response?.data?.message || 'Lỗi tải danh sách route chưa phân hạng');
@@ -869,6 +871,7 @@ const RbacLogPage: React.FC = () => {
                                         </Button>
                                     </Row>
 
+                                    {unclassifiedTruncated && <div role="status">Chỉ hiện {unclassified.length} dòng có nhiều lượt gọi nhất</div>}
                                     <Table
                                         dataSource={unclassified}
                                         columns={unclassifiedColumns}

@@ -1,5 +1,6 @@
 import ReceiptActions from '../components/finance/ReceiptActions';
 import { isPendingReceipt, isSalesDraft } from '../utils/orderPayment';
+import { exportFinanceReport } from '../utils/exportFinanceReport';
 import { vnCalendarDay } from '../utils/dateUtils';
 import EmptyOptionsHint, { type OptionsState } from '../components/common/EmptyOptionsHint';
 import { resolveVoucherAttempt, type VoucherAttempt } from '../utils/paymentRequestId';
@@ -300,15 +301,21 @@ const FinancePage: React.FC = () => {
 
     const accountState = { loading, error: accountsFailed, onReload: fetchData };
 
+    const reportSeqRef = useRef(0);
     const fetchReport = async () => {
+        const seq = ++reportSeqRef.current;
         try {
             let query = '';
             if (reportType === 'MONTH') query = `month=${reportFilter.format('YYYY-MM')}`;
             if (reportType === 'YEAR') query = `year=${reportFilter.format('YYYY')}`;
 
             const res = await api.get(`/finance/report?${query}`);
-            setReportData(res.data || { transactions: [], summary: { income: 0, expense: 0, profit: 0 } });
-        } catch (e) { if (!isRequestTimeoutError(e)) message.error('Lỗi tải báo cáo'); }
+            if (seq !== reportSeqRef.current) return;
+            setReportData({
+                ...(res.data || { transactions: [], summary: { income: 0, expense: 0, profit: 0 } }),
+                period: reportFilter.format(reportType === 'MONTH' ? 'MM/YYYY' : 'YYYY'),
+            });
+        } catch (e) { if (seq === reportSeqRef.current && !isRequestTimeoutError(e)) message.error('Lỗi tải báo cáo'); }
     }
 
     const fetchSOProfit = async () => {
@@ -1300,7 +1307,11 @@ const FinancePage: React.FC = () => {
                                         />
                                         <Button type="primary" onClick={fetchReport} icon={<ReloadOutlined />}>Tải dữ liệu</Button>
                                     </Space>
-                                    <Button disabled>Xuất Excel</Button>
+                                    <Tooltip title={!reportData.transactions.length ? 'Chưa có giao dịch để xuất' : undefined}>
+                                        <Button disabled={!reportData.transactions.length} onClick={() =>
+                                            exportFinanceReport(reportData).catch(() => message.error('Lỗi xuất báo cáo Excel'))
+                                        }>Xuất Excel</Button>
+                                    </Tooltip>
                                 </div>
 
                                 {/* SUMMARY CARDS */}

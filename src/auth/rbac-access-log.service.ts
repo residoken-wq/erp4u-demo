@@ -1,3 +1,4 @@
+import { limitRows } from '../common/utils/limit-rows';
 import { businessDateStartVN, businessFilterEndVN } from '../common/business-date';
 import { Injectable, OnModuleInit, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -227,8 +228,9 @@ export class RbacAccessLogService implements OnModuleInit {
     return { items, truncated };
   }
 
-  async getUnclassifiedRoutes() {
-    return await this.logRepo
+  async getUnclassifiedRoutes(onTruncated?: () => void) {
+    const limit = 1000;
+    const rows = await this.logRepo
       .createQueryBuilder('log')
       .select('log.route', 'route')
       .addSelect('log.method', 'method')
@@ -239,7 +241,8 @@ export class RbacAccessLogService implements OnModuleInit {
       .groupBy('log.route')
       .addGroupBy('log.method')
       .orderBy('hit_count', 'DESC')
-      .limit(1000)
+      .limit(limit + 1)
       .getRawMany();
+    return limitRows(rows, limit, onTruncated);
   }
 }
