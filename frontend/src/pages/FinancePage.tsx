@@ -251,7 +251,7 @@ const FinancePage: React.FC = () => {
         try {
             const monthStr = filterMonth.format('YYYY-MM');
             const [resTrans, resCat, resSum, resCust, resSup, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
-                api.get(`/finance/transactions?month=${monthStr}`),
+                api.get(`/finance/transactions?month=${monthStr}&view=list`),
                 api.get(`/finance/categories`),
                 api.get(`/finance/summary`),
                 api.get(`/lookups/customers`).catch(() => ({ data: null })),
