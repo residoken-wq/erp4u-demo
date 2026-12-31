@@ -1216,6 +1216,7 @@ const CrmPage: React.FC = () => {
                 highlightCommentId={deepLinkHighlight || undefined}
                 customers={allCustomers}
                 customerState={{ loading, error: customersFailed }}
+                onReloadCustomers={() => { void fetchData(); }}
                 products={products} 
                 productsLoading={productsLoading}
                 productsError={productsError}

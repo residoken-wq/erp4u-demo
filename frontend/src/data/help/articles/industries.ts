@@ -445,7 +445,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Thu ngân","Quản lý cửa hàng","Thủ kho"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/pages/PosPage.tsx:189',
+            'frontend/src/pages/PosPage.tsx:197',
             'src/sales/sales.controller.ts:30',
             'src/finance/finance.controller.ts:85',
             'frontend/src/pages/FinancePage.tsx:250',
@@ -482,7 +482,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Fit/gap — Thanh toán đơn tại POS",
-                description: "native verified (frontend/src/pages/PosPage.tsx:148, src/sales/sales.controller.ts:36).",
+                description: "native verified (frontend/src/pages/PosPage.tsx:156, src/sales/sales.controller.ts:36).",
             },
             {
                 title: "Fit/gap — Tra tồn theo mã và nhật ký giao dịch",

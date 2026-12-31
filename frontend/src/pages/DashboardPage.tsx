@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Skeleton, Grid } from 'antd';
 import api from '../utils/api';
+import SetupProgress from '../components/help/SetupProgress';
+import type { UserWithPermissions } from '../utils/permissions';
 import LeadCareModal from '../components/crm/LeadCareModal';
 import { DashboardDataProvider, useDashboardData } from '../dashboard/dashboardData';
 import { WIDGETS } from '../dashboard/widgets';
@@ -68,7 +70,7 @@ const DashboardGrid: React.FC<{ layout: DashboardLayout; useLayoutHeight?: boole
     );
 };
 
-const DashboardPage: React.FC = () => {
+const DashboardPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => {
     const [layout, setLayout] = useState<DashboardLayout>(FALLBACK_DASHBOARD_LAYOUT);
     const [customLayout, setCustomLayout] = useState(false);
     const [leadCareOpen, setLeadCareOpen] = useState(false);
@@ -90,6 +92,7 @@ const DashboardPage: React.FC = () => {
 
     return (
         <div style={{ padding: '0 0 24px' }}>
+            <SetupProgress key={user?.id} user={user} />
             <DashboardDataProvider
                 onOpenLead={(id) => {
                     setSelectedLeadId(id);

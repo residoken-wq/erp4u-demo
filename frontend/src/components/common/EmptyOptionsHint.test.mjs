@@ -24,6 +24,20 @@ test('Danh sách trống mở trang tạo trong tab mới và giữ focus của 
   assert.equal(prevented, true);
 });
 
+test('Không có quyền tạo vẫn tải lại được mà không cần tải lại trang', () => {
+  let calls = 0;
+  const props = { to: undefined, onReload: () => { calls++; } };
+  const element = hint(props);
+  const html = renderToStaticMarkup(element);
+  assert.doesNotMatch(html, /href=|tải lại trang/);
+  assert.match(html, /Tải lại/);
+  element.props.children.at(-1).props.onClick();
+  assert.equal(calls, 1);
+  const error = renderToStaticMarkup(hint({ ...props, error: true }));
+  assert.match(error, /Thử lại/);
+  assert.doesNotMatch(error, /Chưa có/);
+});
+
 test('Đang tải', () => {
   assert.equal(renderToStaticMarkup(hint({ loading: true })), 'Đang tải...');
 });

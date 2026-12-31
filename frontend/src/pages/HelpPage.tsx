@@ -27,6 +27,7 @@ import { ROLE_FILTERS } from '../data/help/helpTopicsData';
 import type { RoleCategory } from '../data/help/types';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { useHelpContent } from '../hooks/useHelpContent';
+import { setupTab } from '../components/help/setupSteps';
 import SetupChecklist from '../components/help/SetupChecklist';
 import usePermission from '../hooks/usePermission';
 import type { UserWithPermissions } from '../utils/permissions';
@@ -70,8 +71,8 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     const currentTopic = linkedTopic ?? visibleTopics[0];
 
     useEffect(() => {
-        if (requestedId !== null) setActiveTab('docs');
-    }, [requestedId, location.key]);
+        setActiveTab(setupTab(location.search, showSetup && requestedId === null));
+    }, [requestedId, location.key, location.search, showSetup]);
 
     const handleSelectTopic = (id: string) => {
         const topic = resolveHelpTopic(helpTopics, id, ctx);

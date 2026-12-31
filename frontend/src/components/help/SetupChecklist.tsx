@@ -6,28 +6,7 @@ import { useEntitlements } from '../../hooks/useEntitlements';
 import api from '../../utils/api';
 import { hasPermission, type UserWithPermissions } from '../../utils/permissions';
 
-type ManualStep = 'users' | 'warehouses' | 'openingStock' | 'smtp';
-type Confirmation = { done: boolean; updatedAt: string; updatedBy: number };
-type Checklist = {
-    company: boolean;
-    catalog: boolean;
-    confirmations: Record<ManualStep, Confirmation | null>;
-};
-
-const steps = [
-    { id: 'company', title: 'Thông tin công ty', detail: 'Lưu tên và địa chỉ doanh nghiệp.',
-        links: [['Cấu hình doanh nghiệp', '/system/settings?tab=company', 'SYSTEM']] },
-    { id: 'users', title: 'Người dùng và nhóm quyền', detail: 'Tạo tài khoản và rà soát quyền theo vai trò.',
-        links: [['Người dùng', '/users', 'USERS'], ['Nhóm và phân quyền', '/users/groups', 'USERS']] },
-    { id: 'catalog', title: 'Danh mục sản phẩm và nguyên liệu', detail: 'Cần có ít nhất một sản phẩm và một nguyên liệu.',
-        links: [['Sản phẩm', '/products', 'PRODUCT'], ['Nguyên liệu', '/materials', 'INVENTORY']] },
-    { id: 'warehouses', title: 'Kho', detail: 'Rà soát các kho sẽ sử dụng khi triển khai.',
-        links: [['Nhập xuất kho', '/inventory', 'INVENTORY']] },
-    { id: 'openingStock', title: 'Tồn đầu kỳ', detail: 'Xác nhận số tồn tại thời điểm chuyển đổi.',
-        links: [['Nhập xuất kho', '/inventory', 'INVENTORY']] },
-    { id: 'smtp', title: 'Email (SMTP)', detail: 'Xác nhận gửi email thử thành công.',
-        links: [['Cấu hình SMTP', '/system/settings?tab=email', 'SYSTEM']] },
-] as const;
+import { setupSteps, type Checklist, type Confirmation, type ManualStep } from './setupSteps';
 
 export default function SetupChecklist({ user, canUpdate }: { user?: UserWithPermissions | null; canUpdate: boolean }) {
     const { isEnabled } = useEntitlements();
@@ -61,15 +40,13 @@ export default function SetupChecklist({ user, canUpdate }: { user?: UserWithPer
     };
 
     return (
-        <Card title="Checklist triển khai">
+        <Card title="Bắt đầu">
             {loadError && <Alert type="error" message="Không thể tải checklist"
                 action={<Button onClick={() => setAttempt(value => value + 1)}>Thử lại</Button>} />}
             {!data && !loadError && <Spin />}
-            {data && <List dataSource={[...steps]} renderItem={step => {
-                const id = step.id;
-                const manualId = id === 'company' || id === 'catalog' ? undefined : id;
+            {data && <List dataSource={setupSteps(data, isEnabled)} renderItem={step => {
+                const { manualId, done } = step;
                 const confirmation = manualId ? data.confirmations[manualId] : null;
-                const done = id === 'company' || id === 'catalog' ? data[id] : confirmation?.done === true;
                 return (
                     <List.Item>
                         <Space direction="vertical" size={4} style={{ width: '100%' }}>

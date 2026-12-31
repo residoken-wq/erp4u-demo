@@ -15,8 +15,8 @@ import AttachmentUpload from '../common/AttachmentUpload';
 import useMobile from '../../hooks/useMobile';
 import { buildVietQRImageSrc, getCompanyBankInfo, roundVietQRAmount, VIETQR_UNSUPPORTED_NOTE } from '../../utils/companyBankHelper';
 import { handlePrintPaymentRequest } from '../../utils/printPaymentRequest';
-import CashAccountSelect from '../finance/CashAccountSelect';
-import { CashAccountOption, pickDefaultCashAccountId, isCashFlowReferenceType } from '../../utils/cashAccountHelpers';
+import CashAccountSelect, { useCashAccounts } from '../finance/CashAccountSelect';
+import { pickDefaultCashAccountId, isCashFlowReferenceType } from '../../utils/cashAccountHelpers';
 import { isOrderRefundItem, summarizeOrderPaymentHistory } from '../../utils/orderPayment.ts';
 import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId.ts';
 import { formatCurrencyVND } from '../../utils/alertsHelper';
@@ -82,7 +82,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const [date, setDate] = useState(vnCalendarDay());
     const [attachments, setAttachments] = useState<string[]>([]);
     const [overpaymentAction, setOverpaymentAction] = useState<'REFUND' | 'CREDIT'>('CREDIT');
-    const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
+    const { accounts: cashAccounts, state: accountState } = useCashAccounts(financePermissions.canView || canUpdate);
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
     const [paymentRequestId, setPaymentRequestId] = useState('');
     const [qrModalData, setQrModalData] = useState<any>(null);
@@ -150,22 +150,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     useEffect(() => {
-        let active = true;
         fetchCompanyConfig();
-        if (!financePermissions.canView && !canUpdate) {
-            setCashAccounts([]);
-            return;
-        }
-        api.get('/lookups/cash-accounts')
-            .then((res) => {
-                if (active) setCashAccounts(Array.isArray(res.data) ? res.data : []);
-            })
-            .catch(() => {
-                if (active) setCashAccounts([]);
-            });
-        return () => {
-            active = false;
-        };
     }, [financePermissions.canView, canUpdate]);
 
     useEffect(() => {
@@ -787,9 +772,9 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Gói hiện tại chưa gồm phân hệ Tài chính nên chưa ghi nhận thanh toán tại đây." />
             )}
             <ExternalOrderVouchers rows={payments.externalVouchers} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, flexWrap: isMobile ? 'wrap' : undefined, gap: isMobile ? 8 : undefined }}>
                 <b>Lịch sử thanh toán & cấn trừ công nợ:</b>
-                <Space>
+                <Space wrap={isMobile}>
                     {canCreateCredit && !isCancelled && customerId && remainingAmount > 0 && creditSummary.credit_balance > 0 && (
                         <Button
                             icon={<SwapOutlined />}
@@ -811,6 +796,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             </div>
 
             <Table
+                scroll={isMobile ? { x: 960 } : undefined}
                 dataSource={history}
                 rowKey="id"
                 pagination={false}
@@ -928,7 +914,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                             {canEdit && isSalesDraft(r) && <Tooltip title="Sửa và gửi lại">
                                                 <Button size="small" icon={<EditOutlined />} disabled={pending.has(r.id)} onClick={() => handleOpenEdit(r)} />
                                             </Tooltip>}
-                                            {canUpdate && isPendingReceipt(r) && <ReceiptActions row={r} accounts={cashAccounts}
+                                            {canUpdate && isPendingReceipt(r) && <ReceiptActions row={r} accounts={cashAccounts} accountState={accountState}
                                                 onSuccess={() => { void fetchHistory(); void fetchPaymentSummary(); void fetchCreditSummary(); onSuccess(); }} />}
                                             {canDelete && isSalesDraft(r) && <Tooltip title="Xóa nháp">
                                                 <Popconfirm
@@ -1132,7 +1118,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         )}
                     </Form.Item>
                     {canUpdate && <Form.Item label="Quỹ / Tài khoản nhận (khi ghi nhận ngay)">
-                        {missingBankAccount && (
+                        {missingBankAccount && !accountState.error && !accountState.loading && (
                             <Alert
                                 type="warning"
                                 showIcon
@@ -1142,6 +1128,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         )}
                         <CashAccountSelect
                             accounts={modalAccounts}
+                            accountState={accountState}
                             value={cashAccountId}
                             onChange={setCashAccountId}
                             autoSelectDefault={modalAutoSelectDefault}

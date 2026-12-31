@@ -189,6 +189,7 @@ interface ProductPickerSelectProps {
     products: Product[];
     productsLoading?: boolean;
     productsError?: boolean;
+    productHint?: React.ReactNode;
     record: OrderItem;
     canViewStock: boolean;
     isMobile: boolean;
@@ -199,6 +200,7 @@ const SalesProductSelect: React.FC<ProductPickerSelectProps> = ({
     products,
     productsLoading = false,
     productsError = false,
+    productHint,
     record,
     canViewStock,
     isMobile,
@@ -211,7 +213,7 @@ const SalesProductSelect: React.FC<ProductPickerSelectProps> = ({
         loading={productsLoading}
         disabled={catalogUnavailable}
         placeholder={productsLoading ? 'Đang tải danh mục sản phẩm...' : 'Chọn SP (Tìm tên hoặc mã SKU)'}
-        notFoundContent={productsLoading ? 'Đang tải danh mục sản phẩm...' : undefined}
+        notFoundContent={productsLoading ? 'Đang tải danh mục sản phẩm...' : productHint ?? undefined}
         filterOption={filterSalesProductOption}
         popupMatchSelectWidth={false}
         style={{ width: '100%' }}
@@ -295,6 +297,7 @@ interface Props {
     products: Product[];
     productsLoading?: boolean;
     productsError?: boolean;
+    productHint?: React.ReactNode;
     isMobile: boolean;
     onItemChange: (index: number, field: string, value: any) => void;
     onRemoveItem: (index: number) => void;
@@ -306,6 +309,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
     products,
     productsLoading = false,
     productsError = false,
+    productHint,
     isMobile,
     onItemChange,
     onRemoveItem,
@@ -354,6 +358,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                             products={products}
                             productsLoading={productsLoading}
                             productsError={productsError}
+                            productHint={productHint}
                             record={record}
                             canViewStock={canViewStock}
                             isMobile={false}
@@ -511,6 +516,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                                         products={products}
                                         productsLoading={productsLoading}
                                         productsError={productsError}
+                                        productHint={productHint}
                                         record={record}
                                         canViewStock={canViewStock}
                                         isMobile={true}

@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { Alert, Button, Input, Modal, Radio, Space, message } from 'antd';
 import api from '../../utils/api';
-import CashAccountSelect from './CashAccountSelect';
+import useMobile from '../../hooks/useMobile';
+import CashAccountSelect, { type AccountState } from './CashAccountSelect';
 import type { CashAccountOption } from '../../utils/cashAccountHelpers';
 import { isMissingRequiredBankAccount, MISSING_BANK_ACCOUNT_MESSAGE, resolveApprovalAccountState } from '../../utils/orderPayment';
 
-export default function ReceiptActions({ row, accounts, onSuccess }: {
+export default function ReceiptActions({ row, accounts, accountState, onSuccess }: {
     row: {
         id: number;
         amount: number;
@@ -15,6 +16,7 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
         cash_account?: { id?: number; type?: string | null; is_system?: boolean } | null;
     };
     accounts: CashAccountOption[];
+    accountState?: AccountState;
     onSuccess: () => void;
 }) {
     const [action, setAction] = useState<'approve' | 'return'>();
@@ -86,9 +88,10 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
             setBusy(false);
         }
     };
-    return <Space wrap>
-        <Button size="small" type="primary" onClick={() => { setAccount(approvalAccountState.initialAccountId); setOverpaidExcess(undefined); setOverpaidChoice(undefined); setAction('approve'); }}>Đã nhận tiền</Button>
-        <Button size="small" danger onClick={() => { setReason(''); setOverpaidExcess(undefined); setOverpaidChoice(undefined); setAction('return'); }}>Chưa nhận được tiền</Button>
+    const isMobile = useMobile();
+    return <Space wrap size={isMobile ? 10 : 8}>
+        <Button size="small" style={isMobile ? { minHeight: 36 } : undefined} type="primary" onClick={() => { setAccount(approvalAccountState.initialAccountId); setOverpaidExcess(undefined); setOverpaidChoice(undefined); setAction('approve'); }}>Đã nhận tiền</Button>
+        <Button size="small" style={isMobile ? { minHeight: 36 } : undefined} danger onClick={() => { setReason(''); setOverpaidExcess(undefined); setOverpaidChoice(undefined); setAction('return'); }}>Chưa nhận được tiền</Button>
         <Modal open={!!action} title={approve ? 'Đã nhận tiền' : 'Chưa nhận được tiền'}
             okText={isReturnStep ? 'Trả lại' : 'Xác nhận'} cancelText="Hủy" confirmLoading={busy}
             okButtonProps={{ disabled: approve && !isReturnStep && missingBankAccount }}
@@ -96,11 +99,12 @@ export default function ReceiptActions({ row, accounts, onSuccess }: {
             <p>Phiếu #{row.id} · {Number(row.amount).toLocaleString('vi-VN')} đ</p>
             {approve ? (
                 <Space direction="vertical" style={{ width: '100%' }} size={12}>
-                    {missingBankAccount && (
+                    {missingBankAccount && !accountState?.error && !accountState?.loading && (
                         <Alert type="warning" showIcon message={MISSING_BANK_ACCOUNT_MESSAGE} />
                     )}
                     <CashAccountSelect
                         accounts={approvalAccountState.accounts}
+                        accountState={accountState}
                         value={account}
                         onChange={setAccount}
                         autoSelectDefault={false}

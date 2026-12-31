@@ -158,16 +158,25 @@ export class SystemService {
 
     async getSetupChecklist() {
         const manager = this.configRepo.manager;
-        const [name, address, hasProduct, hasMaterial, ...manual] = await Promise.all([
+        const [name, address, hasProduct, hasMaterial, cashAccounts, sale, ...manual] = await Promise.all([
             this.getValue('COMPANY_NAME'),
             this.getValue('COMPANY_ADDRESS'),
             manager.getRepository(Product).exists(),
             this.materialsService.hasMaterials(),
+            manager.createQueryBuilder().from('cash_accounts', 'account')
+                .where('account.is_active = TRUE AND account.is_system = FALSE')
+                .andWhere('account.type <> :excluded', { excluded: 'UNCLASSIFIED' }).getExists(),
+            manager.createQueryBuilder().from('sales_orders', 'sale')
+                .where('sale.status <> :quotation', { quotation: 'QUOTATION' }).getExists(),
             ...SETUP_MANUAL_STEPS.map(step => this.getSetupConfirmation(step)),
         ]);
         return {
             company: Boolean(name?.trim() && address?.trim()),
             catalog: hasProduct && hasMaterial,
+            products: hasProduct,
+            materials: hasMaterial,
+            cashAccounts,
+            sale,
             confirmations: Object.fromEntries(SETUP_MANUAL_STEPS.map((step, i) => [step, manual[i]])),
         };
     }
