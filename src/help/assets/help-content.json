@@ -14079,7 +14079,7 @@
         {
           "image": "/help/screenshots/SAL-001-step-02-vi.png",
           "title": "2. Nhập thông tin",
-          "description": "Chọn “Khách hàng” và “Ngày đặt”. Dùng “Thêm sản phẩm” để chọn mặt hàng, kiểm tra số lượng và “Đơn giá”. Nếu vừa tạo khách mới hoặc tải lỗi, bấm “Tải lại” (hoặc “Thử lại”) ngay cạnh ô “Khách hàng” để tải lại mà không mất phần đang soạn. Khi danh mục sản phẩm trống, bấm “Tạo sản phẩm” rồi bấm “Tải lại”."
+          "description": "Chọn “Khách hàng” và “Ngày đặt”. Dùng “Thêm sản phẩm” để chọn mặt hàng, kiểm tra số lượng và “Đơn giá”. Nếu muốn lấy mặt hàng từ đơn hoặc báo giá trước, mở “Copy Báo Giá Cũ” (trên di động là “Copy từ Báo giá / Đơn cũ”) để lọc theo khách hàng, tìm theo mã đơn hoặc tên khách và chuyển trang trong danh sách trước khi sao chép vào đơn hiện tại. Nếu vừa tạo khách mới hoặc tải lỗi, bấm “Tải lại” (hoặc “Thử lại”) ngay cạnh ô “Khách hàng” để tải lại mà không mất phần đang soạn. Khi danh mục sản phẩm trống, bấm “Tạo sản phẩm” rồi bấm “Tải lại”."
         },
         {
           "image": "/help/screenshots/SAL-001-step-03-vi.png",
@@ -18702,7 +18702,7 @@
         {
           "image": "/help/screenshots/FIN-015-step-02-vi.webp",
           "title": "2. Lưu điều chỉnh",
-          "description": "Kiểm tra thông tin cần sửa, gồm ngày, số tiền, loại, đối tác và danh mục. Bấm “Lưu Phiếu” và kiểm tra dòng sau thông báo “Cập nhật thành công”. Nếu hiện “Lỗi lưu”, đối chiếu lại các trường và quyền cập nhật.",
+          "description": "Kiểm tra thông tin cần sửa, gồm ngày, số tiền, loại, đối tác và danh mục. Ở ô “Quỹ / Tài khoản”, nếu chưa có quỹ khả dụng thì dùng lối “Tạo quỹ / tài khoản” (khi có quyền) rồi bấm “Tải lại”, hoặc bấm “Thử lại” nếu tải danh sách quỹ bị lỗi. Ở ô “Mã tham chiếu (SO, PO, Hợp đồng...)”, gõ mã đơn hoặc tên khách để tìm trên toàn bộ đơn, chuyển trang trong danh sách và có thể chọn nhiều đơn; nếu chưa tra được đơn liên kết, hệ thống báo lỗi kèm nút “Thử lại” và tạm khóa nút “Lưu Phiếu”. Bấm “Lưu Phiếu” và kiểm tra dòng sau thông báo “Cập nhật thành công”. Nếu hiện “Lỗi lưu”, đối chiếu lại các trường và quyền cập nhật.",
           "warning": "Vì sao không sửa được số tiền, tham chiếu hoặc xóa giao dịch? Nếu chứng từ cha (SO/PO) đã hủy (CANCELLED), hệ thống chặn mọi thao tác sửa, duyệt và xóa. Nếu chứng từ cha đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, bạn chỉ sửa được diễn giải/ghi chú hoặc đính kèm; khi sai số liệu phải lập bút toán điều chỉnh mới."
         },
         {

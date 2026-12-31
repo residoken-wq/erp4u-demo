@@ -391,7 +391,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/FIN-015-step-02-vi.webp',
                 title: '2. Lưu điều chỉnh',
-                description: 'Kiểm tra thông tin cần sửa, gồm ngày, số tiền, loại, đối tác và danh mục. Bấm “Lưu Phiếu” và kiểm tra dòng sau thông báo “Cập nhật thành công”. Nếu hiện “Lỗi lưu”, đối chiếu lại các trường và quyền cập nhật.',
+                description: 'Kiểm tra thông tin cần sửa, gồm ngày, số tiền, loại, đối tác và danh mục. Ở ô “Quỹ / Tài khoản”, nếu chưa có quỹ khả dụng thì dùng lối “Tạo quỹ / tài khoản” (khi có quyền) rồi bấm “Tải lại”, hoặc bấm “Thử lại” nếu tải danh sách quỹ bị lỗi. Ở ô “Mã tham chiếu (SO, PO, Hợp đồng...)”, gõ mã đơn hoặc tên khách để tìm trên toàn bộ đơn, chuyển trang trong danh sách và có thể chọn nhiều đơn; nếu chưa tra được đơn liên kết, hệ thống báo lỗi kèm nút “Thử lại” và tạm khóa nút “Lưu Phiếu”. Bấm “Lưu Phiếu” và kiểm tra dòng sau thông báo “Cập nhật thành công”. Nếu hiện “Lỗi lưu”, đối chiếu lại các trường và quyền cập nhật.',
                 warning: 'Vì sao không sửa được số tiền, tham chiếu hoặc xóa giao dịch? Nếu chứng từ cha (SO/PO) đã hủy (CANCELLED), hệ thống chặn mọi thao tác sửa, duyệt và xóa. Nếu chứng từ cha đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, bạn chỉ sửa được diễn giải/ghi chú hoặc đính kèm; khi sai số liệu phải lập bút toán điều chỉnh mới.',
             },
             {

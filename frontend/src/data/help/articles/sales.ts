@@ -83,7 +83,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/SAL-001-step-02-vi.png',
                 title: "2. Nhập thông tin",
-                description: "Chọn “Khách hàng” và “Ngày đặt”. Dùng “Thêm sản phẩm” để chọn mặt hàng, kiểm tra số lượng và “Đơn giá”. Nếu vừa tạo khách mới hoặc tải lỗi, bấm “Tải lại” (hoặc “Thử lại”) ngay cạnh ô “Khách hàng” để tải lại mà không mất phần đang soạn. Khi danh mục sản phẩm trống, bấm “Tạo sản phẩm” rồi bấm “Tải lại”.",
+                description: "Chọn “Khách hàng” và “Ngày đặt”. Dùng “Thêm sản phẩm” để chọn mặt hàng, kiểm tra số lượng và “Đơn giá”. Nếu muốn lấy mặt hàng từ đơn hoặc báo giá trước, mở “Copy Báo Giá Cũ” (trên di động là “Copy từ Báo giá / Đơn cũ”) để lọc theo khách hàng, tìm theo mã đơn hoặc tên khách và chuyển trang trong danh sách trước khi sao chép vào đơn hiện tại. Nếu vừa tạo khách mới hoặc tải lỗi, bấm “Tải lại” (hoặc “Thử lại”) ngay cạnh ô “Khách hàng” để tải lại mà không mất phần đang soạn. Khi danh mục sản phẩm trống, bấm “Tạo sản phẩm” rồi bấm “Tải lại”.",
             },
             {
                 image: '/help/screenshots/SAL-001-step-03-vi.png',
