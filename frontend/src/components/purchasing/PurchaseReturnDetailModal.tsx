@@ -328,7 +328,7 @@ const PurchaseReturnDetailModal: React.FC<Props> = ({
               />
             )}
 
-            <Descriptions size="small" bordered column={2}>
+            <Descriptions size="small" bordered column={{ xs: 1, sm: 2 }}>
               <Descriptions.Item label="NCC / Nhà gia công">
                 <b>{detail.supplier?.name || '—'}</b>
               </Descriptions.Item>

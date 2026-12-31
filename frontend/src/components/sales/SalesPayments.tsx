@@ -796,7 +796,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             </div>
 
             <Table
-                scroll={isMobile ? { x: 960 } : undefined}
+                scroll={isMobile ? { x: 1160 } : undefined}
                 dataSource={history}
                 rowKey="id"
                 pagination={false}

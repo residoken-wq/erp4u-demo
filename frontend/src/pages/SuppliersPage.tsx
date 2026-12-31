@@ -645,11 +645,11 @@ const SuppliersPage: React.FC = () => {
                                 <div style={{ padding: '10px 0' }}>
                                     <Card size="small" bordered={false} style={{ background: '#f9f9f9', borderRadius: 8 }}>
                                         <Row gutter={16}>
-                                            <Col span={8}><Form.Item name="code" label="Mã NCC" rules={[{ required: true }]}><Input /></Form.Item></Col>
-                                            <Col span={16}><Form.Item name="name" label="Tên Nhà Cung Cấp" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                                            <Col xs={24} sm={8}><Form.Item name="code" label="Mã NCC" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                                            <Col xs={24} sm={16}><Form.Item name="name" label="Tên Nhà Cung Cấp" rules={[{ required: true }]}><Input /></Form.Item></Col>
                                         </Row>
                                         <Row gutter={16}>
-                                            <Col span={12}><Form.Item name="type" label="Loại hình"><Select options={[
+                                            <Col xs={24} sm={12}><Form.Item name="type" label="Loại hình"><Select options={[
                                                 { label: 'Bán NPL', value: 'MATERIAL' },
                                                 { label: 'Gia công', value: 'PROCESSING' },
                                                 { label: 'Hỗn hợp', value: 'MIX' },
@@ -657,7 +657,7 @@ const SuppliersPage: React.FC = () => {
                                                 { label: 'Vận chuyển', value: 'LOGISTICS' },
                                                 { label: 'Khác', value: 'OTHER' }
                                             ]} /></Form.Item></Col>
-                                            <Col span={12}><Form.Item name="phone" label="SĐT Liên hệ"><Input /></Form.Item></Col>
+                                            <Col xs={24} sm={12}><Form.Item name="phone" label="SĐT Liên hệ"><Input /></Form.Item></Col>
                                         </Row>
                                         <Form.Item name="email" label="Email"><Input /></Form.Item>
                                         <Form.Item name="address" label="Địa chỉ"><Input /></Form.Item>
@@ -665,8 +665,8 @@ const SuppliersPage: React.FC = () => {
                                     </Card>
                                     <Divider dashed >Thông tin Pháp nhân</Divider>
                                     <Row gutter={16}>
-                                        <Col span={12}><Form.Item name="legal_name" label="Tên Pháp Nhân VAT"><Input prefix={<BankOutlined />} /></Form.Item></Col>
-                                        <Col span={12}><Form.Item name="tax_code" label="Mã Số Thuế"><Input /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="legal_name" label="Tên Pháp Nhân VAT"><Input prefix={<BankOutlined />} /></Form.Item></Col>
+                                        <Col xs={24} sm={12}><Form.Item name="tax_code" label="Mã Số Thuế"><Input /></Form.Item></Col>
                                     </Row>
                                     <Form.Item name="vat_address" label="Đia chỉ ĐKKD"><Input /></Form.Item>
                                 </div>
@@ -681,8 +681,8 @@ const SuppliersPage: React.FC = () => {
                                         <div style={{ fontWeight: 'bold', color: '#0050b3', marginBottom: 10 }}><PlusOutlined /> Thêm giá mới</div>
                                         <Select showSearch placeholder="Chọn Nguyên Liệu..." style={{ width: '100%', marginBottom: 10 }} options={materials} value={selectedMatId} onChange={setSelectedMatId} filterOption={(input, option: any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
                                         <Row gutter={10} style={{ marginBottom: 10 }}>
-                                            <Col span={12}><InputNumber style={{ width: '100%' }} placeholder="Giá nhập" addonAfter="₫" value={inputPrice} onChange={(v: any) => setInputPrice(v ?? null)} formatter={v => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={parseVndInput as any} /></Col>
-                                            <Col span={12}><RangePicker style={{ width: '100%' }} value={dateRange} onChange={setDateRange} format="DD/MM/YY" /></Col>
+                                            <Col xs={24} sm={12}><InputNumber style={{ width: '100%' }} placeholder="Giá nhập" addonAfter="₫" value={inputPrice} onChange={(v: any) => setInputPrice(v ?? null)} formatter={v => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} parser={parseVndInput as any} /></Col>
+                                            <Col xs={24} sm={12}><RangePicker style={{ width: '100%' }} value={dateRange} onChange={setDateRange} format="DD/MM/YY" /></Col>
                                         </Row>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <Checkbox checked={isDefault} onChange={e => setIsDefault(e.target.checked)}>Đặt làm giá mặc định (Tính BOM)</Checkbox>
@@ -819,8 +819,8 @@ const SuppliersPage: React.FC = () => {
 
             {/* MODAL CÔNG NỢ (DEBT) - For Bulk Payment Action */}
             <Modal title={`Quản Lý Công Nợ: ${currentSupplier?.name}`} open={isDebtModalOpen} onCancel={() => { if (!submittingPayment) setIsDebtModalOpen(false); }} width={900} footer={null}>
-                <Row gutter={24}>
-                    <Col span={16}>
+                <Row gutter={[24, 16]}>
+                    <Col xs={24} md={16}>
                         <Table
                             dataSource={debtPOs}
                             rowKey="id"
@@ -878,7 +878,7 @@ const SuppliersPage: React.FC = () => {
                             scroll={{ y: 300 }}
                         />
                     </Col>
-                    <Col span={8} style={{ borderLeft: '1px solid #f0f0f0', paddingLeft: 16 }}>
+                    <Col xs={24} md={8} style={isMobile ? { borderTop: '1px solid #f0f0f0', paddingTop: 16 } : { borderLeft: '1px solid #f0f0f0', paddingLeft: 16 }}>
                         <div style={{ fontWeight: 'bold', marginBottom: 16 }}>Thông tin Thanh Toán</div>
                         <Form layout="vertical">
                             <Form.Item label="Tổng thanh toán">

@@ -1299,11 +1299,11 @@ const PosPage: React.FC = () => {
                                         />
                                     )}
                                 </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: isMobile ? 'wrap' : undefined }}>
                                     <Text type="secondary" style={{ fontSize: 12 }}>
                                         {lineIsCash ? 'Tiền khách đưa:' : 'Số tiền:'}
                                     </Text>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: isMobile ? 'wrap' : undefined }}>
                                         {paymentLines.length > 1 && (
                                             <Button
                                                 type="link"

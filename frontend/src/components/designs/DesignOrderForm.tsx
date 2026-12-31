@@ -74,12 +74,12 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
     return (
         <Form form={form} layout="vertical" onFinish={handleFinish}>
             <Row gutter={16}>
-                <Col span={12}>
+                <Col xs={24} sm={12}>
                     <Form.Item label="Tên đơn vị (Tiếng Việt/Anh)" name="school_name" rules={[{ required: true, message: 'Vui lòng nhập tên đơn vị' }]}>
                         <Input />
                     </Form.Item>
                 </Col>
-                <Col span={12}>
+                <Col xs={24} sm={12}>
                     <Form.Item label="Liên kết Đơn bán (SO)" name="sales_order_id">
                         <SalesOrderPicker />
                     </Form.Item>
@@ -87,7 +87,7 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
             </Row>
 
             <Row gutter={16}>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                     <Form.Item label="Loại sản phẩm" name="product_type" rules={[{ required: true }]}>
                         <Select>
                             <Option value="Túi">Túi</Option>
@@ -98,12 +98,12 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
                         </Select>
                     </Form.Item>
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                     <Form.Item label="Kích thước" name="dimensions" rules={[{ required: true }]}>
                         <Input placeholder="VD: 50x41 cm" />
                     </Form.Item>
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                     <Form.Item label="Số lượng đặt" name="quantity" rules={[{ required: true }]}>
                         <InputNumber style={{ width: '100%' }} />
                     </Form.Item>
@@ -111,17 +111,17 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
             </Row>
 
             <Row gutter={16}>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                     <Form.Item label="Kiểu (VD: ba lô rút)" name="product_style">
                         <Input />
                     </Form.Item>
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                     <Form.Item label="Mã màu nền túi" name="background_color">
                         <Input placeholder="VD: pc107" />
                     </Form.Item>
                 </Col>
-                <Col span={8}>
+                <Col xs={24} sm={8}>
                     <Form.Item label="Màu in nội dung" name="print_text_color">
                         <Input placeholder="VD: Trắng/Đen/Vàng" />
                     </Form.Item>
@@ -129,7 +129,7 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
             </Row>
 
             <Row gutter={16}>
-                <Col span={12}>
+                <Col xs={24} sm={12}>
                     <Form.Item label="Nguồn Logo" name="logo_source">
                         <Select>
                             <Option value="SELF_CHECK">Tự kiếm (Ưu tiên)</Option>
@@ -137,7 +137,7 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
                         </Select>
                     </Form.Item>
                 </Col>
-                <Col span={12}>
+                <Col xs={24} sm={12}>
                     <Form.Item label="Số lượng màu test" name="test_color_count">
                         <InputNumber min={0} max={2} style={{ width: '100%' }} placeholder="Tối đa 2 màu" />
                     </Form.Item>
@@ -149,12 +149,12 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
             </Form.Item>
 
             <Row gutter={16}>
-                <Col span={12}>
+                <Col xs={24} sm={12}>
                     <Form.Item label="Deadline Thiết Kế" name="design_deadline">
                         <DatePicker style={{ width: '100%' }} />
                     </Form.Item>
                 </Col>
-                <Col span={12}>
+                <Col xs={24} sm={12}>
                     <Form.Item label="Deadline In" name="print_deadline">
                         <DatePicker style={{ width: '100%' }} />
                     </Form.Item>
