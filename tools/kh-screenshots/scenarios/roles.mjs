@@ -21,7 +21,7 @@ const tour = (route, role, result, target, tab) => ({
 
 export default {
     'ROLE-001': tour('/', 'Admin', 'Bảng điều hành hiển thị doanh thu tháng này.', { text: 'Doanh thu tháng này' }),
-    'ROLE-002': tour('/sales', 'Kinh Doanh', 'Danh sách báo giá hiển thị cột mã báo giá.', column('Mã BG'), /Báo Giá/),
+    'ROLE-002': tour('/sales', 'Kinh Doanh', 'Danh sách báo giá hiển thị cột mã báo giá.', column('Mã báo giá'), /Báo Giá/),
     'ROLE-003': tour('/purchasing', 'Admin', 'Danh sách đơn mua hàng hiển thị mã PO.', column('Mã PO'), 'Tất cả PO'),
     'ROLE-004': tour('/inventory', 'Quản Lý Kho', 'Bảng tồn kho toàn hệ thống hiển thị tên hàng.', column('Tên hàng')),
     'ROLE-005': tour('/planning', 'Admin', 'Danh sách đơn cần lập kế hoạch hiển thị ngày giao.', column('Ngày Giao'), 'Danh sách cần lập KHSX'),

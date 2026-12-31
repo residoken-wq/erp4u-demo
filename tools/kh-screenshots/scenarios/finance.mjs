@@ -234,7 +234,7 @@ export default {
         steps: [
             step(2, 'FIN-009-step-02-vi.webp', ...payments('SO-2026-002'),
                 { type: 'wait', role: 'columnheader', name: 'Ngày TT', within: 'dialog' },
-                { type: 'expect', text: 'Còn lại', exact: true, within: 'dialog' }),
+                { type: 'expect', text: 'Còn phải thu', exact: true, within: 'dialog' }),
         ],
     },
     'FIN-008': {
@@ -296,9 +296,9 @@ export default {
         result: 'Hộp xác nhận xóa phiếu thu nháp hiện mã phiếu và số tiền.',
         steps: [
             step(1, 'FIN-016-step-02-vi.webp', ...payments('SO-2026-002'),
-                { type: 'wait', within: 'dialog', text: 'Nháp (Chờ TT)' }),
+                { type: 'wait', within: 'dialog', text: 'Chờ kế toán xác nhận' }),
             step(2, 'FIN-016-step-03-vi.webp',
-                { type: 'click', within: { rowText: /Nháp \(Chờ TT\)/ }, role: 'img', name: 'delete' },
+                { type: 'click', within: { rowText: /Chờ kế toán xác nhận/ }, role: 'img', name: 'delete' },
                 { type: 'expect', text: /Xóa phiếu thu nháp .* với số tiền/ }),
         ],
     },
@@ -479,7 +479,7 @@ export default {
                     });
                 }),
                 { type: 'expect', role: 'columnheader', name: /Biên LN/ },
-                { type: 'expect', role: 'columnheader', name: /LN Dự kiến/ }),
+                { type: 'expect', role: 'columnheader', name: /LN dự kiến/i }),
         ],
     },
     // CẦN S12 (DEMO-S12-PO: PO đã nhận hàng, chưa chi). Dừng ở hộp "Thêm Đợt Thanh Toán", không bấm xác nhận chi

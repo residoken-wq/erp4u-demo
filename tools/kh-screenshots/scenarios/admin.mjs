@@ -76,9 +76,9 @@ export const settingsViewOnly = {
         route: '/system/settings?tab=cost_formula', role: 'Admin',
         result: 'Tab Công thức giá vốn hiển thị danh sách công thức theo ngữ cảnh và nhóm hàng (chỉ xem, không kích hoạt).',
         steps: viewTab('ADM-027', 'cost_formula', [
-            { type: 'wait', text: /Công thức tính giá vốn/ },
-            { type: 'hover', text: 'Danh sách công thức theo ngữ cảnh & nhóm hàng' },
-            { type: 'expect', text: 'Danh sách công thức theo ngữ cảnh & nhóm hàng' },
+            { type: 'wait', text: 'Cách tính giá vốn' },
+            { type: 'hover', text: 'Cách tính riêng cho một nhóm hàng' },
+            { type: 'expect', text: 'Cách tính riêng cho một nhóm hàng' },
         ]),
     },
     // Quay bằng KH_SHOT_LOGIN=demo-button KH_SHOT_ARTICLES=ADM-029. Có ghi (PATCH mẫu mặc định) nhưng trả lại mẫu cũ ngay trong kịch bản.

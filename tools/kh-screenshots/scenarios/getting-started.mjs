@@ -125,7 +125,7 @@ export default {
             step('GS-011', 1, [
                 { type: 'click', role: 'tab', name: 'Bắt đầu' },
                 { type: 'hover', text: 'Thông tin công ty' },
-                { type: 'expect', text: 'Checklist triển khai' },
+                { type: 'expect', text: /^(Hoàn thành|Chưa hoàn thành)$/ },
             ]),
         ],
     },

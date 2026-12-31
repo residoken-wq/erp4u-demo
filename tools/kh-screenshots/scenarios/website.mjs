@@ -118,11 +118,11 @@ export default {
         steps: [
             { stepIndex: 0, file: 'WEB-014-step-01-vi.png', actions: [
                 { type: 'goto', path: '/orders' }, blur,
-                { type: 'click', role: 'tab', name: /Đơn hàng lẻ/ },
+                { type: 'select', label: 'Nguồn', option: 'Website' },
             ] },
             { stepIndex: 1, capture: false, actions: [
-                { type: 'fill', placeholder: 'Tìm kiếm...', value: 'Khách hàng Test 01' },
-                { type: 'expect', role: 'row', name: /Trống/ },
+                { type: 'fill', placeholder: 'Tìm mã đơn, khách hàng...', value: 'Khách hàng Test 01' },
+                { type: 'expect', text: 'Không có đơn hàng khớp bộ lọc', exact: true },
             ] },
         ],
     },
