@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { matchOption } from '../utils/optionSearch';
 import { Alert, Card, Table, Button, Tag, Tabs, Descriptions, Modal, Drawer, Form, Input, DatePicker, message, Row, Col, Progress, Select, Typography, Space, Avatar, Tooltip, Popconfirm, Segmented, Grid } from 'antd';
 import { PlusOutlined, ArrowLeftOutlined, EditOutlined, DeleteOutlined, WalletOutlined, DollarOutlined, LineChartOutlined, UserOutlined, ProjectOutlined, SearchOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -1258,7 +1259,7 @@ const ProjectDetailPage: React.FC = () => {
             >
                 <Form form={membersForm} layout="vertical" onFinish={handleUpdateMembers}>
                     <Form.Item name="member_ids" label="Chọn thành viên">
-                        <Select size="large" mode="multiple" placeholder="Chọn người dùng" filterOption={(input, option) => (option?.children as unknown as string).toLowerCase().includes(input.toLowerCase())}>
+                        <Select size="large" mode="multiple" placeholder="Chọn người dùng" filterOption={matchOption}>
                             {users.map(u => <Option key={u.id} value={u.id}>{u.full_name}</Option>)}
                         </Select>
                     </Form.Item>

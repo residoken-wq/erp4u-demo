@@ -515,6 +515,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     '../utils/posPayments': posPaymentsModule,
     '../utils/posManualDiscount': posManualDiscountModule,
     '../utils/posShiftHelpers': helpersModule,
+    '../utils/optionSearch': await import('../../../utils/optionSearch.ts'),
     '../utils/posResponsive': posResponsiveModule,
   });
 

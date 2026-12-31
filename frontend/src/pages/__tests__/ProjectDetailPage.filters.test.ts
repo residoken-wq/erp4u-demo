@@ -249,6 +249,7 @@ async function loadProjectDetailPage(opts: {
       useSearchParams,
     },
     '../utils/projectLabels': labels,
+    '../utils/optionSearch': await import('../../utils/optionSearch.ts'),
     '../utils/projectTaskFilters': taskFilters,
     '../utils/projectProgress': projectProgress,
     '../theme/brand': brand,

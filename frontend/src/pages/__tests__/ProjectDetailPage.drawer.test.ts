@@ -186,6 +186,7 @@ async function loadPage(opts: Opts) {
     dayjs,
     'react-router-dom': { useParams: () => ({ id: String(opts.project.id) }), useNavigate: () => () => {}, useSearchParams },
     '../utils/projectLabels': labels,
+    '../utils/optionSearch': await import('../../utils/optionSearch.ts'),
     '../utils/projectTaskFilters': taskFilters,
     '../utils/projectProgress': projectProgress,
     '../theme/brand': brand,
