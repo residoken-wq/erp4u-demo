@@ -633,7 +633,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Sao chép và tạo lại link cổng NCC',
-                description: 'Trên dòng nhà cung cấp trong “Nhà cung cấp (NPL)”, bấm nút “Sao chép link cổng NCC” để lấy link gửi nhà cung cấp (nếu chưa có link và có quyền sửa, bấm nút này sẽ tự tạo link). Link dùng được 180 ngày kể từ lúc tạo và hiện ngày hết hạn ngay bên cạnh. Khi cần đổi hoặc khi thấy “Đã hết hạn”, người có quyền sửa bấm nút “Tạo link cổng NCC mới” rồi chọn “Tạo link mới” để cấp link khác; link cũ mất hiệu lực ngay.',
+                description: 'Trên dòng nhà cung cấp trong “Nhà cung cấp (NPL)”, bấm nút hình mắt xích “Link cổng NCC”. Menu hiện hạn dùng của link và mục “Sao chép link” để gửi nhà cung cấp; nếu chưa có link, người có quyền sửa chọn “Tạo link”. Link dùng được 180 ngày kể từ lúc tạo. Khi cần đổi hoặc link đã hết hạn (nút chuyển màu đỏ), người có quyền sửa chọn “Tạo link mới” rồi xác nhận; link cũ mất hiệu lực ngay.',
             },
         ],
     },
@@ -673,7 +673,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
                 image: '/help/screenshots/COR-016-step-01-vi.webp',
                 title: '1. Mở bảng giá',
                 description: 'Trong “Nhà cung cấp (NPL)”, tìm Công ty Test 01 và chọn “Bảng giá”. Chuẩn bị mã nguyên liệu đã có trong danh mục.',
-                tip: 'Ngay tại cột thao tác của nhà cung cấp có nút “Sao chép link cổng NCC” (hạn dùng 180 ngày, có hiển thị ngày hết hạn) và nút “Tạo link cổng NCC mới” → “Tạo link mới” (tạo xong link cũ mất hiệu lực ngay).',
+                tip: 'Ngay tại cột thao tác của nhà cung cấp có nút “Link cổng NCC”: xem hạn dùng (180 ngày), “Sao chép link” và “Tạo link mới” (tạo xong link cũ mất hiệu lực ngay).',
             },
             {
                 title: '2. Thêm giá',

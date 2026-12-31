@@ -406,7 +406,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 image: '/help/screenshots/INV-011-step-01-vi.png',
                 title: '1. Lấy liên kết của PO',
-                description: 'Nhân viên mua hàng mở chi tiết PO, bấm “Sao chép link cổng PO” rồi gửi cho nhà cung cấp. Link của đơn đang thực hiện dùng được đến khi đơn hoàn tất (sau khi giao đủ, hoàn tất hoặc hủy, link hết hạn khi đã quá 180 ngày từ lúc tạo). Người có quyền sửa mua hàng có thể bấm “Tạo link mới” ngay trong chi tiết PO; khi xác nhận, link cũ mất hiệu lực ngay.',
+                description: 'Nhân viên mua hàng mở chi tiết PO, bấm “Link cổng PO” → “Sao chép link” rồi gửi cho nhà cung cấp. Link của đơn đang thực hiện dùng được đến khi đơn hoàn tất (sau khi giao đủ, hoàn tất hoặc hủy, link hết hạn khi đã quá 180 ngày từ lúc tạo). Người có quyền sửa mua hàng có thể chọn “Tạo link mới” trong cùng menu; khi xác nhận, link cũ mất hiệu lực ngay.',
                 warning: 'Khi mở link đã hết hạn, trang cổng hiển thị màn hình “Đường dẫn đã hết hạn” và hướng dẫn liên hệ người phụ trách mua hàng để nhận link mới.',
             },
             {

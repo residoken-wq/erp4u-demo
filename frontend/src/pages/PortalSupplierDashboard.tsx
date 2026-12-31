@@ -266,7 +266,7 @@ const PortalSupplierDashboard: React.FC = () => {
         { title: 'Đơn giá', dataIndex: 'unit_price', key: 'unit_price', render: (val: any) => `${Number(val).toLocaleString()} đ` },
         { title: 'Thành tiền', dataIndex: 'subtotal', key: 'subtotal', render: (val: any) => `${Number(val).toLocaleString()} đ` },
         {
-            title: 'Hành động', key: 'action', render: (_: any, record: any) => {
+            title: 'Hành động', key: 'action', fixed: isMobile ? undefined : 'right' as const, render: (_: any, record: any) => {
                 const statusBlocked = ['DRAFT', 'CANCELLED'].includes(record.po_status);
                 const noQuota = record.qc_remaining !== null && record.qc_remaining !== undefined && record.qc_remaining <= 0;
                 const syncingQc = syncingQcItemIds.has(Number(record.id));

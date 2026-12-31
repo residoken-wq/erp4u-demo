@@ -15,6 +15,7 @@ import RichTextEditor from '../components/common/RichTextEditor';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import { aggregateSupplierReturnMetrics } from '../utils/purchaseReturnHelper';
 import { formatPortalExpiryInfo } from '../utils/portalLinkHelper';
+import PortalLinkMenu from '../components/common/PortalLinkMenu';
 import { parseVndInput } from '../utils/manufacturerPriceHelper';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
@@ -243,6 +244,21 @@ const SuppliersPage: React.FC = () => {
             }
         },
         {
+            title: 'Công nợ',
+            dataIndex: 'debt',
+            align: 'right' as const,
+            width: 150,
+            render: (v: any, r: any) => (
+                <div>
+                    <div style={{ fontWeight: 'bold', color: Number(v) > 0 ? '#cf1322' : '#52c41a' }}>
+                        {Number(v || 0).toLocaleString()} <small>₫</small>
+                    </div>
+                    {Number(r.credit_balance) > 0 && <div>Tín dụng NCC {Number(r.credit_balance).toLocaleString()} ₫</div>}
+                    {canViewPO && canPay && Number(v) > 0 && <Button type="link" size="small" style={{ padding: 0, height: 'auto', fontSize: 12 }} onClick={() => openDebtModal(r)}>Thanh toán ngay</Button>}
+                </div>
+            )
+        },
+        {
             title: 'Địa chỉ / Ghi chú',
             dataIndex: 'address',
             ellipsis: true,
@@ -309,22 +325,7 @@ const SuppliersPage: React.FC = () => {
             }
         },
         {
-            title: 'Công nợ',
-            dataIndex: 'debt',
-            align: 'right' as const,
-            width: 150,
-            render: (v: any, r: any) => (
-                <div>
-                    <div style={{ fontWeight: 'bold', color: Number(v) > 0 ? '#cf1322' : '#52c41a' }}>
-                        {Number(v || 0).toLocaleString()} <small>₫</small>
-                    </div>
-                    {Number(r.credit_balance) > 0 && <div>Tín dụng NCC {Number(r.credit_balance).toLocaleString()} ₫</div>}
-                    {canViewPO && canPay && Number(v) > 0 && <Button type="link" size="small" style={{ padding: 0, height: 'auto', fontSize: 12 }} onClick={() => openDebtModal(r)}>Thanh toán ngay</Button>}
-                </div>
-            )
-        },
-        {
-            key: 'act', align: 'right' as const, width: 330,
+            key: 'act', align: 'right' as const, width: 260, fixed: isMobile ? undefined : 'right' as const,
             render: (_: any, r: any) => {
                 const expiryInfo = formatPortalExpiryInfo({
                     hasUuid: Boolean(r.uuid),
@@ -366,62 +367,23 @@ const SuppliersPage: React.FC = () => {
                         {canViewPO && canPay && <Button type="text" icon={<BankOutlined style={{ color: '#faad14' }} />} onClick={() => openDebtModal(r)} />}
                     </Tooltip>
                     {(r.uuid || canUpdate) && (
-                        <Space size={4}>
-                            <Tooltip title="Sao chép link cổng NCC">
-                                <Button
-                                    type="text"
-                                    icon={<LinkOutlined style={{ color: expiryInfo.expired ? '#ff4d4f' : '#722ed1' }} />}
-                                    loading={isRenewingPortalLink}
-                                    disabled={isRenewingPortalLink}
-                                    onClick={async () => {
-                                        if (isRenewingPortalLink) return;
-                                        if (r.uuid) {
-                                            if (expiryInfo.expired) {
-                                                message.warning('Link cổng NCC đã hết hạn. Vui lòng bấm "Tạo link mới".');
-                                                return;
-                                            }
-                                            try {
-                                                await navigator.clipboard.writeText(`${window.location.origin}/portal/supplier/${r.uuid}`);
-                                                message.success('Đã sao chép link cổng NCC!');
-                                            } catch {
-                                                message.warning('Không thể sao chép link vào bộ nhớ tạm');
-                                            }
-                                            return;
-                                        }
-                                        if (!canUpdate) return;
-                                        await renewPortalLink();
-                                    }}
-                                />
-                            </Tooltip>
-                            {expiryInfo.text && (
-                                <Tooltip title={expiryInfo.tooltip}>
-                                    {expiryInfo.expired ? (
-                                        <Tag color="error" style={{ margin: 0 }}>{expiryInfo.text}</Tag>
-                                    ) : (
-                                        <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{expiryInfo.text}</Text>
-                                    )}
-                                </Tooltip>
-                            )}
-                            {canUpdate && (
-                                <Popconfirm
-                                    title="Link cũ sẽ không dùng được nữa. Tạo link mới cho nhà cung cấp này?"
-                                    okText="Tạo link mới"
-                                    cancelText="Hủy"
-                                    disabled={isRenewingPortalLink}
-                                    onConfirm={renewPortalLink}
-                                >
-                                    <Button
-                                        type="text"
-                                        size="small"
-                                        icon={<ReloadOutlined />}
-                                        loading={isRenewingPortalLink}
-                                        disabled={isRenewingPortalLink}
-                                        title="Tạo link cổng NCC mới"
-                                        aria-label="Tạo link cổng NCC mới"
-                                    />
-                                </Popconfirm>
-                            )}
-                        </Space>
+                        <PortalLinkMenu
+                            title="Link cổng NCC"
+                            hasLink={Boolean(r.uuid)}
+                            expiry={expiryInfo}
+                            canUpdate={canUpdate}
+                            loading={isRenewingPortalLink}
+                            renewQuestion="Link cũ sẽ không dùng được nữa. Tạo link mới cho nhà cung cấp này?"
+                            onRenew={renewPortalLink}
+                            onCopy={async () => {
+                                try {
+                                    await navigator.clipboard.writeText(`${window.location.origin}/portal/supplier/${r.uuid}`);
+                                    message.success('Đã sao chép link cổng NCC!');
+                                } catch {
+                                    message.warning('Không thể sao chép link vào bộ nhớ tạm');
+                                }
+                            }}
+                        />
                     )}
                     {canUpdate && <Tooltip title="Chỉnh sửa">
                         <Button type="text" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => {
@@ -630,7 +592,7 @@ const SuppliersPage: React.FC = () => {
                         {
                             key: '1',
                             label: `Danh sách (${loading ? '...' : filteredData.length})`,
-                            children: <Table dataSource={filteredData} columns={columns} rowKey="id" loading={loading} pagination={{ pageSize: 8, showTotal: (total) => `Tổng ${total}` }} />
+                            children: <Table dataSource={filteredData} columns={columns} rowKey="id" loading={loading} scroll={{ x: 'max-content' }} pagination={{ pageSize: 8, showTotal: (total) => `Tổng ${total}` }} />
                         },
                         {
                             key: '2',

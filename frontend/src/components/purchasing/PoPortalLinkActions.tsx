@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Button, Popconfirm, Space, Tag, Tooltip, message } from 'antd';
-import { LinkOutlined, ReloadOutlined } from '@ant-design/icons';
+import { message } from 'antd';
+import PortalLinkMenu from '../common/PortalLinkMenu';
 import api from '../../utils/api';
 import usePendingActions from '../../hooks/usePendingActions';
 import { portalLink } from '../../utils/deepLink';
@@ -95,33 +95,17 @@ const PoPortalLinkActions: React.FC<PoPortalLinkActionsProps> = ({
     };
 
     return (
-        <Space size={6} wrap>
-            <Button icon={<LinkOutlined />} onClick={handleCopy}>
-                Sao chép link cổng PO
-            </Button>
-            {expiryInfo.text && (
-                <Tooltip title={expiryInfo.tooltip}>
-                    <Tag
-                        color={expiryInfo.expired ? 'error' : po?.portal_expires_at == null ? 'processing' : 'default'}
-                        style={{ margin: 0 }}
-                    >
-                        {expiryInfo.text}
-                    </Tag>
-                </Tooltip>
-            )}
-            {canUpdate && po?.id && (
-                <Popconfirm
-                    title="Link cũ sẽ không dùng được nữa. Tạo link mới cho đơn hàng này?"
-                    okText="Tạo link mới"
-                    cancelText="Hủy"
-                    onConfirm={handleRenew}
-                >
-                    <Button icon={<ReloadOutlined />} loading={renewing}>
-                        Tạo link mới
-                    </Button>
-                </Popconfirm>
-            )}
-        </Space>
+        <PortalLinkMenu
+            label="Link cổng PO"
+            title="Link cổng PO"
+            hasLink={Boolean(po?.uuid)}
+            expiry={expiryInfo}
+            canUpdate={Boolean(canUpdate && po?.id)}
+            loading={renewing}
+            renewQuestion="Link cũ sẽ không dùng được nữa. Tạo link mới cho đơn hàng này?"
+            onCopy={handleCopy}
+            onRenew={handleRenew}
+        />
     );
 };
 
